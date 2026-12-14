@@ -1,3 +1,7 @@
+> **Unofficial fork for RTX 30 cards with 8 GB.** This branch adds settings and engine changes that raised
+> Qwen4-35B-A3B Q4_K_M from about 62 to 92 tokens per second on an RTX 3070 Laptop (one code prompt).
+> See [results, settings and credits](docs/RTX3070_LAPTOP.md). Everything below is the original Strata README.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="app/host/public/brand/strata-lockup-dark.svg">
