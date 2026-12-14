@@ -1,5 +1,5 @@
 {
- "_about": "What each model family runs on, per kind of hardware. tools/capability_table.py builds docs/CAPABILITIES.md and the short summaries in AI_SETUP, AI_REFERENCE and MEDIA_KIT from this file and from the release's package names (docs/data/release.json). 'Packaged' is never typed here: it is read from the asset list. 'supported' is what the docs commit to: yes, untested (a package exists, nothing is claimed), or no. 'measured' names where numbers are published; an empty field means none are published, not that it fails.",
+ "_about": "What each model family runs on, per kind of hardware. tools/capability_table.py builds docs/CAPABILITIES.md and the short summaries in AI_SETUP and AI_REFERENCE from this file and from the release's package names (docs/data/release.json). 'Packaged' is never typed here: it is read from the asset list. 'supported' is what the docs commit to: yes, untested (a package exists, nothing is claimed), or no. 'measured' names where numbers are published; an empty field means none are published, not that it fails.",
  "columns": [
   {"id": "nvidia_win", "label": "NVIDIA on Windows"},
   {"id": "nvidia_linux", "label": "NVIDIA on Linux"},

@@ -2,8 +2,8 @@
 
 Last reviewed: 7 November 2026 against the 0.2.29 release tree (app and Terminal 0.2.29; Control 0.1.78, engines 0.1.74).
 App, Control and engine versions differ; use the release notes and the installed component information. This page
-holds the technical context behind the short [README](../README.md). Use [AI_SETUP.md](AI_SETUP.md) to install Strata for a user,
-[AGENTS.md](../AGENTS.md) for repository work, and [MEDIA_KIT.md](MEDIA_KIT.md) for articles or videos.
+holds the technical context behind the short [README](../README.md). Use [AI_SETUP.md](AI_SETUP.md) to install Strata for a user and
+[AGENTS.md](../AGENTS.md) for repository work.
 
 ## Product facts and sources
 
@@ -125,5 +125,4 @@ See [connection instructions and limits](TERMINAL_LAUNCH.md#connect-your-apps-st
   The [standard benchmark protocol](BENCHMARK_PROTOCOL.md) remains subject to its documented activation status;
   do not label legacy commands or results as implementing it.
 - Mark missing or unverified information explicitly. Never invent measurements, test results or download links.
-- For contribution evidence, follow [CONTRIBUTING.md](../.github/CONTRIBUTING.md). For video assets and narration,
-  follow [MEDIA_KIT.md](MEDIA_KIT.md).
+- For contribution evidence, follow [CONTRIBUTING.md](../.github/CONTRIBUTING.md).

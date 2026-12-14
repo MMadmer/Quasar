@@ -1,5 +1,8 @@
 # Security
 
+This is an unofficial fork. Vulnerabilities of the engine and the server, which come from the Strata project, go to that
+project as described below. Report problems in the changes made here as an [issue of this fork](https://github.com/MMadmer/Strata/issues).
+
 ## Reporting a vulnerability
 
 Please report anything that should not be public until it is fixed **privately**, through GitHub's private

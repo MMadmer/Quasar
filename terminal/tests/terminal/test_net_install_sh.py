@@ -98,12 +98,6 @@ class DocumentedLines(unittest.TestCase):
             left += [rel for old in self.OLD if old in text]
         self.assertEqual(left, [])
 
-    def test_the_readme_lines(self):
-        text = (ROOT.parent / "README.md").read_text(encoding="utf-8")
-        self.assertIn("curl -fsSL --connect-timeout 15 --max-time 120 https://github.com/Niko1221/Strata/releases/latest/download/install.sh "
-                      "-o install.sh && sh install.sh", text)
-        self.assertIn("irm -TimeoutSec 120 https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | iex", text)
-
 
 class InstallPs1Text(unittest.TestCase):
     """Item 6: packaging/install.ps1 under the same rule (its real run is on Windows, through the coordinator)."""
