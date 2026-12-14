@@ -1257,6 +1257,9 @@ def param_name(opener: str, declared=None) -> str | None:
     name = re.split(r"[\s<>]", opener.lstrip(), maxsplit=1)[0]
     if declared and name in declared:        # #6461: a tool may declare a parameter called `function` (Playwright's browser_evaluate)
         return name
+    # Without a schema (an undeclared tool) an opener that is exactly `function` is taken as a parameter too
+    if declared is not None and not declared and opener.strip() == "function":
+        return name
     if not name or name in NOT_PARAMS or name.lower() in ("null", "none"):
         return None
     return name

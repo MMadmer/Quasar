@@ -117,6 +117,14 @@ class Issue6461DeclaredFunctionParamTests(unittest.TestCase):
                 self.assertEqual(call.name, "browser_evaluate")
                 self.assertEqual(call.arguments, {"function": "() => document.title"})
 
+    def test_parse_tool_call_keeps_function_param_without_a_schema(self):
+        body = "<function=browser_evaluate>\n<parameter=function>\n() => document.title\n</parameter>\n</function>"
+        for recover in (False, True):
+            with self.subTest(recover=recover):
+                call = F.parse_tool_call(body, None, recover=recover)
+                self.assertEqual(call.name, "browser_evaluate")
+                self.assertEqual(call.arguments, {"function": "() => document.title"})
+
     def test_streaming_parser_keeps_declared_function_param(self):
         raw = ("<tool_call>\n<function=browser_evaluate>\n<parameter=function>\n"
                "() => document.title\n</parameter>\n</function>\n</tool_call>")
