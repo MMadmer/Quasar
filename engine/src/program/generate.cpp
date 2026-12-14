@@ -3818,6 +3818,16 @@ int main(int argc, char** argv) {
     // pipe or a file is block-buffered, so a program that dies loses every line it had already printed - which
     // turns "it crashed at step 7" into "it crashed somewhere", and the difference is a debugging session.
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+#if defined(_WIN32)
+    // STRATA_HIGH_QOS=1 (opt-in): opts this process out of Windows power throttling and restores the normal priority class that Task Scheduler lowers.
+    // Affects clock selection and scheduling only.
+    if (const char* q = std::getenv("STRATA_HIGH_QOS"); q != nullptr && q[0] == '1') {
+        PROCESS_POWER_THROTTLING_STATE ps{PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, 0};
+        const BOOL qos = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &ps, sizeof ps);
+        const BOOL prio = SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+        std::fprintf(stderr, "strata generate: STRATA_HIGH_QOS=1: power throttling off %s, normal priority %s\n", qos ? "ok" : "failed", prio ? "ok" : "failed");
+    }
+#endif
     // A requested pipelined MTP window needs deferred commits. Keep an explicit
     // self-commit choice, but prevent architecture defaults from silently overriding the request.
     if (strata::program::batch_groups::disable_default_self_commit(std::getenv("STRATA_PIPED_MTP"), std::getenv("STRATA_BATCH_SELF_COMMIT"))) {
