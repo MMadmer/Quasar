@@ -187,6 +187,13 @@ borrows for a smaller chunk (4096 tokens, then 512 fewer at a time, down to 1024
 - `QUASAR_BATCH_MTP_DRAFTS=N`: with `--batch-mtp`, up to N drafts per slot in one window (unset: 1). The rows left by the
   active slots are shared, so fewer active slots draft deeper. `QUASAR_BATCH_MTP_MIN_P` (0.4) ends a slot's chain at a
   draft less probable than that.
+- `QUASAR_BATCH_SPLIT=1`: a window of two slots or more runs as two groups of slots. The CPU computes the experts of one
+  group while the GPU runs the other, so the GPU no longer waits for the CPU part of the whole window. A window then
+  costs about the same for every row, and a less probable draft no longer pays: use `QUASAR_BATCH_MTP_MIN_P=0.6`.
+- `QUASAR_BATCH_LAYOUT_REUSE=N` (4 here): every assignment of rows to slots has its own pair of captured graphs, about
+  30 MiB of VRAM and 35-45 ms to make. With this setting a window takes the best assignment that has its graphs, and a
+  new one gets them once the substitutes have lost N drafts. Drafts are only proposals, so no token depends on it.
+- `QUASAR_PREFILL_CPU_SHARE_BATCH=1`: the CPU share of the prompt path also works with `--batch`, while no slot decodes.
 - `QUASAR_ADAPT_FETCH_BATCH=1`: the batch windows keep experts fetched over PCIe in the expert cache, as the solo path does.
 - `--lookup-max-t 12`: the default is off with `--batch`; given, the solo path keeps its long prompt-lookup windows while
   the batch windows stay at 8 rows.

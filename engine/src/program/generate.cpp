@@ -8999,6 +8999,10 @@ int main(int argc, char** argv) {
         const char* e = std::getenv("QUASAR_BATCH_MTP_MIN_P");
         return e == nullptr || e[0] == '\0' ? 0.4f : std::clamp((float) std::atof(e), 0.0f, 1.0f);
     }();
+    // QUASAR_BATCH_LAYOUT_REUSE=N (opt-in): such a window takes captured graphs where it can; a new layout gets its graphs
+    // once the substitutes have lost N drafts (batch_groups::MtpLayouts).
+    quasar::program::batch_groups::MtpLayouts bm_layouts;
+    if (const char* e = std::getenv("QUASAR_BATCH_LAYOUT_REUSE")) bm_layouts.build_cost = std::max(0.0, std::atof(e));
     // QUASAR_PIPED_LOOKUP (opt-in, #5864, off until the two-card measurement: =1 with QUASAR_PIPED_MTP and the prompt
     // lookup, --suffix-draft): a slot's window in
     // the pipelined groups may carry the lookup's drafts instead of the draft layer's - what followed an earlier
@@ -15905,6 +15909,10 @@ int main(int argc, char** argv) {
         ver.set_remote_expert_opt(remote_opt.get());
         if (pcie_balance() && n_stages == 1) ver.set_pcie_balance(&drive.d.pcie_model);
         if (batch_mtp) ver.set_batch_graph_limit(64);   // --batch-mtp only: slot rotation makes many layouts (LRU); 0.1.39 keeps all
+        if (o.batch > 1 && n_stages == 1) {
+            const char* bs = std::getenv("QUASAR_BATCH_SPLIT");
+            ver.set_batch_split(bs != nullptr && std::atoi(bs) != 0);
+        }
 #if defined(QUASAR_HAVE_DFLASH2)
         if (use_df2) ver.set_taps(df2.tap_layers(), o.draft_tap_block);
         if (batch_df2) ver.set_batch_taps(true);
@@ -20462,7 +20470,7 @@ int main(int argc, char** argv) {
 #endif
                 }
             }
-            int mtp_extra[64] = {};
+            int mtp_extra[64] = {}, mtp_order[64] = {}, mtp_slots = 0;   // mtp_slots > 0: the window holds these slots in this order
             if (batch_mtp && !batch_df2 && bm_drafts > 1) {
                 int act[64] = {}, have[64] = {}, got[64] = {}, n = 0;
                 const float* prob[64] = {};
@@ -20474,15 +20482,28 @@ int main(int argc, char** argv) {
                     have[n] = q.draft_ready ? (int) std::clamp<int64_t>(room, 0, std::min(q.n_drafts, bm_drafts)) : 0;
                     prob[n++] = q.dprob.data();
                 }
-                quasar::program::batch_groups::mtp_share_rows(win_cap - n, n, prob, have, bm_min_p, got);
+                namespace bg = quasar::program::batch_groups;
+                bg::mtp_share_rows(win_cap - n, n, prob, have, bm_min_p, got);
+                if (bm_layouts.build_cost > 0.0 && n <= win_cap) {
+                    int order[64] = {};
+                    bm_layouts.choose(act, n, prob, have, win_cap - n, bm_min_p, got, [&](const int* extra) {
+                        int r[quasar::kernels::kVerifyMaxT] = {}, R = 0;
+                        bg::mtp_window_order(extra, n, ver.batch_split(), order);
+                        for (int i = 0; i < n; ++i)
+                            for (int j = 0; j <= extra[order[i]]; ++j) r[R++] = act[order[i]];
+                        return ver.batch_captured(r, R);
+                    });
+                    bg::mtp_window_order(got, n, ver.batch_split(), order);
+                    for (int i = 0; i < n; ++i) mtp_order[mtp_slots++] = act[order[i]];
+                }
                 for (int a = 0; a < n; ++a) mtp_extra[act[a]] = got[a];
             }
             // When all active slots fit in one window, always pack in canonical ascending slot order (0, 1, ...) so CUDA graphs are reused 100%!
             const size_t saved_next_slot = next_slot;
             const size_t start_slot = quasar::program::batch_groups::df2_canonical_slot_order(
                 batch_df2, batch_wide_df2, df2_backoff, nact_all, win_cap) ? 0 : next_slot;
-            for (size_t offset = 0; offset < bs.size(); ++offset) {
-                const int b = (int) ((start_slot + offset) % bs.size());
+            for (size_t offset = 0; offset < (mtp_slots ? (size_t) mtp_slots : bs.size()); ++offset) {
+                const int b = mtp_slots ? mtp_order[offset] : (int) ((start_slot + offset) % bs.size());
                 if (!bs[(size_t) b].active) continue;
                 const int extra = skv_no_drafts ? 0
                     : batch_df2 ? (b < (int) (sizeof df2_extra / sizeof df2_extra[0]) ? df2_extra[b] : 0)

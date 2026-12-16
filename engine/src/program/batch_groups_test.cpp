@@ -47,8 +47,40 @@ static void test_mtp_share_rows() {
     if (extra[0] != 0 || extra[1] != 0) std::abort();
 }
 
+static void test_mtp_window_order() {
+    const int extra[3] = {1, 0, 3};
+    int order[3] = {};
+    bg::mtp_window_order(extra, 3, false, order);
+    if (order[0] != 0 || order[1] != 1 || order[2] != 2) std::abort();
+    bg::mtp_window_order(extra, 3, true, order);
+    if (order[0] != 2 || order[1] != 0 || order[2] != 1) std::abort();
+}
+
+static void test_mtp_layouts() {
+    const float sure[3] = {0.95f, 0.95f, 0.95f}, half[3] = {0.9f, 0.5f, 0.5f};
+    const float* prob[2] = {sure, half};
+    const int have[2] = {3, 3}, slot[2] = {0, 2};
+    auto only_2_1 = [](const int* e) { return e[0] == 2 && e[1] == 1; };
+    bg::MtpLayouts m;
+    int extra[2] = {3, 1};
+    m.choose(slot, 2, prob, have, 6, 0.8f, extra, only_2_1);
+    if (extra[0] != 3 || extra[1] != 1) std::abort();   // off: the shares stay
+    m.build_cost = 0.1;   // the third sure draft is worth 0.857 - 0.8, so the second substitute reaches the cost
+    m.choose(slot, 2, prob, have, 6, 0.8f, extra, only_2_1);
+    if (extra[0] != 2 || extra[1] != 1) std::abort();
+    extra[0] = 3;
+    m.choose(slot, 2, prob, have, 6, 0.8f, extra, only_2_1);
+    if (extra[0] != 3 || extra[1] != 1 || !m.lost.empty()) std::abort();
+    m.choose(slot, 2, prob, have, 6, 0.8f, extra, [](const int*) { return false; });
+    if (extra[0] != 3 || extra[1] != 1) std::abort();   // nothing captured yet: the graph is made
+    m.choose(slot, 2, prob, have, 2, 0.8f, extra, only_2_1);
+    if (extra[0] != 3) std::abort();   // a layout wider than the window is no substitute
+}
+
 int main() {
     test_mtp_share_rows();
+    test_mtp_window_order();
+    test_mtp_layouts();
     std::printf("batch_groups_test\n");
     check(bg::disable_default_self_commit("1", nullptr) && !bg::disable_default_self_commit("1", "1") &&
           !bg::disable_default_self_commit("1", "0") && !bg::disable_default_self_commit("0", nullptr),

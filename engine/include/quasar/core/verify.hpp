@@ -343,6 +343,13 @@ public:
     bool commit_slot_prefixes_wait(std::string& err);
     /// --batch-mtp: slot rotation makes many row layouts, so bound the captured batch graph pairs (LRU). 0 = unbounded.
     void set_batch_graph_limit(size_t n) { batch_graph_limit_ = n; }
+    /// QUASAR_BATCH_SPLIT: run_slot_rows cuts a window of two slots or more into two groups of slots, in the order of the
+    /// split window (record_window): the CPU computes one group's experts while the GPU runs the other group.
+    /// Before the first window; not with the batch_launch family, which serves one group.
+    void set_batch_split(bool on) { batch_split_ = on; }
+    bool batch_split() const { return batch_split_; }
+    /// Whether run_slot_rows can run these rows without capturing a graph.
+    bool batch_captured(const int* rows, int S, int hbase = 0) const;
     /// How many graphs every verifier of the process has instantiated so far (a window, a commit, a batch layout: each on
     /// its first use, and again after an eviction).  A round timed across a change of this number held a capture, tens
     /// of milliseconds that are not the round's cost: the pipelined slot groups' draft policy leaves such times out.
@@ -946,6 +953,9 @@ private:
     bool split_ = false;   // opt-in (--spec-split): exact but slower, see the overlap study
     std::function<bool(cudaStream_t, std::string&)> pre_launch_;   // set_pre_launch
     int groups_[quasar::kernels::kVerifyLongT + 1] = {};
+    bool batch_split_ = false;
+    int batch_cut(const int* rows, int S) const;   ///< the first row of the second group of slots, S with one group
+    int last_cut_ = 0;                             ///< batch_cut of the window staged last
     float* h_ymiss_ = nullptr;   float* m_ymiss_ = nullptr;     // T * k * n_embd
     PeerExperts* peer_ = nullptr;
     int parity_ = 0;

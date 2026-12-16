@@ -1864,9 +1864,11 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
     const int64_t TS = (s.idx_block - 1) * ID;
     const bool ple_on = ss.ple.ready() && ple_stage();
     auto Rt = [&](int t) { return R_ + (size_t) t * HC * N; };
-    // a batch window is one group; a window past kVerifyMaxT tokens is always two (--lookup-max-t: each group holds
+    // a batch window is one group, or two groups of slots (set_batch_split);
+    // a window past kVerifyMaxT tokens is always two (--lookup-max-t: each group holds
     // at most kVerifyMaxT, what the per-group kernels and the CPU experts take)
-    const int G = ((split_ && T >= 2) || T > kVerifyMaxT) && !batch_rec_ && !tree_rec_ ? 2 : 1;
+    const int bcut = batch_rec_ ? batch_cut(brow_, T) : T;
+    const int G = batch_rec_ ? (bcut < T ? 2 : 1) : ((split_ && T >= 2) || T > kVerifyMaxT) && !tree_rec_ ? 2 : 1;
     // Pipelined windows must wait for the host verdict/snapshot fence before mutating state.
     const bool self_commit = T == 1 && !always_publish_ && !batch_rec_ && !QUASAR_QFUSE_BLOCKS_SELF_COMMIT() && one_token_self_commit();   // see Verifier::commit
     static const bool dec_batch = [] { const char* v = std::getenv("QUASAR_DEC_BATCH"); return v == nullptr || std::atoi(v) != 0; }();
@@ -1905,7 +1907,8 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
         if (prof_on_ && grp == 0) gpu_stamp(prof_, (int) (l * kProfPer + i), cs);
         if (trace_m_ != nullptr) gpu_stamp(trace_m_, (int) ((l * kProfPer + i) * 2 + grp), cs);   // #649
     };
-    const int tb_[2] = {0, (T + 1) / 2}, te_[2] = {G == 2 ? (T + 1) / 2 : T, T};
+    const int cut = batch_rec_ ? bcut : (T + 1) / 2;
+    const int tb_[2] = {0, cut}, te_[2] = {G == 2 ? cut : T, T};
     // S26 QUASAR_LFUSE=1: where the shared expert's gate / scale fusions apply (the paths they replace are the ones taken)
     auto lfuse_on = [&](int n) {
 #if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
@@ -6206,12 +6209,12 @@ void Verifier::set_plan_slot(int grp) {
     sink_.ptr2 = sink_.ptr + cap;
     sink_.start2 = base + ptr_off + 4 * cap;
     sink_.dst2 = (unsigned long long*) (base + dst2_off_);
-    const int G = last_batch_ ? 1 : (groups_[last_t_] > 0 ? groups_[last_t_] : 1);
+    const int G = last_batch_ ? (last_cut_ < last_t_ ? 2 : 1) : (groups_[last_t_] > 0 ? groups_[last_t_] : 1);
     const int64_t per = G == 2 ? kStagingBlobs / 2 : kStagingBlobs;
     sink_.staging = (unsigned long long) (staging_ + (size_t) (grp * per) * quasar::kernels::cpu::expert_layout().max_blob);
     sink_.device_hits_only = !last_batch_ && device_hits_active();
     sink_.staging_cap = per;
-    const int tb = G == 2 && grp == 1 ? (last_t_ + 1) / 2 : 0;
+    const int tb = G == 2 && grp == 1 ? (last_batch_ ? last_cut_ : (last_t_ + 1) / 2) : 0;
     // QUASAR_P2P_DECODE_SCATTER=1 (opt-in; #6023 had it always on): the decode peer writes its experts' outputs straight into this
     // buffer over P2P (expert_pool_dispatch_multi); unset, they come back through the host as before.
     static const bool p2p_scatter = [] {
@@ -6858,6 +6861,22 @@ bool Verifier::init_slots(const std::vector<SessionState*>& slots, std::string& 
     return true;
 }
 
+// A slot's rows stay together: its recurrence and its indexer take them as one run.
+int Verifier::batch_cut(const int* rows, int S) const {
+    if (!batch_split_) return S;
+    int best = S;
+    for (int t = 1; t < S; ++t)
+        if (rows[t] != rows[t - 1] && (best == S || std::abs(2 * t - S) < std::abs(2 * best - S))) best = t;
+    return best;
+}
+
+bool Verifier::batch_captured(const int* rows, int S, int hbase) const {
+    const auto key = bkey(rows, S, hbase);
+    const auto window = exec_bm_.find(key), commit = commit_bm_.find(key);
+    return window != exec_bm_.end() && window->second &&
+           (batch_self_commits(rows, S) || (commit != commit_bm_.end() && commit->second));
+}
+
 bool Verifier::capture_batch(const int* rows, int S, int hbase, std::string& err) {
     cudaGraphExec_t& ex = exec_bm_[bkey(rows, S, hbase)];
     if (ex != nullptr) return true;
@@ -7186,6 +7205,7 @@ bool Verifier::capture_deferred(const int* rows, int S, int hbase, std::string& 
 
 bool Verifier::batch_launch_rows(const int* rows, int S, int hbase, const int32_t* tokens, const int64_t* pos,
                                  std::string& err) {
+    if (batch_split_) { err = "verify: a pipelined window has one group of slots (QUASAR_BATCH_SPLIT)"; return false; }
     const OnDevice on_device(device_);
     split_logits_materialized_ = false;
     bitplane_logits_materialized_ = false;
@@ -7528,11 +7548,15 @@ bool Verifier::stage_batch(const int* rows, int S, int hbase, const int32_t* tok
     refresh_ar();
     // --batch-mtp only (limit 0 = 0.1.39: no eviction): slot rotation creates new layouts; bound the captured graph
     // pairs, evicting the least recently used layout.  Without a limit the same eviction frees VRAM for a capture.
+    // A new pair also evicts when the card is full: under Windows an allocation past the card's memory is not refused.
     const auto key = bkey(rows, S, hbase);
     bool evicted = false;
-    if (batch_graph_limit_ > 0 && exec_bm_.find(key) == exec_bm_.end() && exec_bm_.size() >= batch_graph_limit_ &&
-        !evict_batch_graph(key, evicted, err))
-        return false;
+    if (batch_graph_limit_ > 0 && exec_bm_.find(key) == exec_bm_.end()) {
+        constexpr size_t kGraphPairBytes = 48ull << 20;
+        size_t vfree = 0, vtotal = 0;
+        const bool full = exec_bm_.size() > 1 && cudaMemGetInfo(&vfree, &vtotal) == cudaSuccess && vfree < kGraphPairBytes;
+        if ((full || exec_bm_.size() >= batch_graph_limit_) && !evict_batch_graph(key, evicted, err)) return false;
+    }
     bm_used_[key] = ++bm_tick_;
     // (a pipelined window that commits after the verdict has its own commit graph: capture_deferred)
     if (!capture_batch(rows, S, hbase, err) || (!staging_deferred_ && !capture_commit_batch(rows, S, hbase, err)))
@@ -7584,6 +7608,7 @@ bool Verifier::stage_batch(const int* rows, int S, int hbase, const int32_t* tok
     *(volatile uint32_t*) h_flagB_ = 0;
     std::atomic_thread_fence(std::memory_order_seq_cst);
     last_t_ = S;
+    last_cut_ = batch_cut(rows, S);
     for (int t = 0; t < S; ++t) last_rows_[t] = rows[t];
     row_base_ = hbase;   // the graphs' key (and nothing else) reads it until the next stage_batch
     last_batch_ = true;
@@ -7647,7 +7672,9 @@ bool Verifier::run_slot_rows(const int* rows, int S, const int32_t* tokens, cons
     (void) cudaStreamQuery(cs_);
     volatile uint32_t* const seq = h_seq_;
     volatile uint32_t* const flag = h_flag_;
-    const int64_t steps = le_ - lb_;
+    const int G = last_cut_ < S ? 2 : 1;
+    const int gtb[2] = {0, last_cut_}, gte[2] = {last_cut_, S};
+    const int64_t steps = (le_ - lb_) * G;
     // #646: a stage whose every expert is resident plans on the device and raises no host doorbells, so the
     // per-layer spin below has nothing to wait for: without the PLE flag the graph finishes with the ring silent
     // ("verify batch: layer K never rang (graph finished)" - K is that stage's first layer), and with it the graph
@@ -7695,7 +7722,8 @@ bool Verifier::run_slot_rows(const int* rows, int S, const int32_t* tokens, cons
         return true;
     }
     for (int64_t k = 0; k < steps; ++k) {
-        const int64_t l = lb_ + k;
+        const int64_t l = lb_ + k / G;
+        const int grp = (int) (k % G), tb = gtb[grp], n = gte[grp] - tb;
         const uint32_t want = (uint32_t) (k + 1);
         const Clock::time_point a = Clock::now();
         auto last_flush = a;
@@ -7722,12 +7750,14 @@ bool Verifier::run_slot_rows(const int* rows, int S, const int32_t* tokens, cons
         quasar_load_fence();   // as above, for the batch loop's wait
         const Clock::time_point b = Clock::now();
         cur_layer_ = want - 1;
-        set_plan_slot(0);
+        set_plan_slot(grp);
         progress_at("verify batch: the CPU experts of layer", l);
         // The recorded graph consumes the helper mask and weighted sum just as
         // the solo graph does. Reset both and supply this layer's routing weights.
-        if (remote_opt_) remote_opt_->begin(h_w_, 0, S);
-        if (pool != nullptr) pool(user, h_x_, h_ids_, S, ss_->k, h_ymiss_, l);
+        if (remote_opt_) remote_opt_->begin(h_w_ + (size_t) tb * ss_->k, tb, n);
+        if (pool != nullptr)
+            pool(user, h_x_ + (size_t) tb * g.n_embd, h_ids_ + (size_t) tb * ss_->k, n, ss_->k,
+                 h_ymiss_ + (size_t) tb * ss_->k * g.n_embd, l);
         if (remote_opt_) remote_opt_->end();
         progress_tick();
         std::atomic_thread_fence(std::memory_order_seq_cst);

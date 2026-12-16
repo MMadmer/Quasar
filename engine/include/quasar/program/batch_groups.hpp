@@ -21,6 +21,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <utility>
+#include <vector>
 
 namespace quasar::program::batch_groups {
 
@@ -65,6 +68,63 @@ inline void mtp_share_rows(int spare, int slots, const float* const* prob, const
         if (extra[best] < have[best]) chain[best] *= (double) prob[best][extra[best]];
     }
 }
+
+/// The order of the slots in a window that holds all of them: it depends on their rows alone, so equal shares always meet the
+/// same captured graph.  With two groups of slots (QUASAR_BATCH_SPLIT) the slot with the most rows comes first, which lets
+/// one cut balance the groups.
+inline void mtp_window_order(const int* extra, int slots, bool split, int* order) {
+    for (int a = 0; a < slots; ++a) order[a] = a;
+    if (!split || slots < 3) return;
+    const int widest = (int) (std::max_element(extra, extra + slots) - extra);
+    std::rotate(order, order + widest, order + widest + 1);
+}
+
+/// QUASAR_BATCH_LAYOUT_REUSE: a window whose layout (slot, drafts) has no graph yet takes the best captured layout instead.
+/// What the substitutes lose is added up for each layout, in drafts; its graph is made once the sum reaches the cost of
+/// making it.  Drafts are only proposals, so the choice never changes a token.
+struct MtpLayouts {
+    using Layout = std::vector<std::pair<int, int>>;
+    static constexpr int kMaxSlots = 4;
+    double build_cost = 0.0;   ///< 0: every layout gets its graph at once
+    std::map<Layout, double> lost;
+
+    /// `extra` holds the shares of mtp_share_rows and receives the shares to use; captured(extra) tells whether that window
+    /// has its graphs.
+    template <class Captured>
+    void choose(const int* slot, int slots, const float* const* prob, const int* have, int spare, float min_p, int* extra,
+                Captured&& captured) {
+        if (build_cost <= 0.0 || slots < 1 || slots > kMaxSlots || captured(extra)) return;
+        auto score = [&](const int* e) {
+            double sum = 0.0;
+            for (int a = 0; a < slots; ++a) {
+                double chain = 1.0;
+                for (int j = 0; j < e[a]; ++j) sum += (chain *= (double) prob[a][j]) - (double) min_p;
+            }
+            return sum;
+        };
+        int e[kMaxSlots] = {}, best[kMaxSlots] = {};
+        double top = 0.0;
+        bool found = false;
+        for (bool more = true; more;) {
+            int rows = 0;
+            for (int a = 0; a < slots; ++a) rows += e[a];
+            if (rows <= spare)
+                if (const double s = score(e); (!found || s > top) && captured(e)) {
+                    found = true;
+                    top = s;
+                    std::copy(e, e + slots, best);
+                }
+            int a = 0;
+            while (a < slots && ++e[a] > have[a]) e[a++] = 0;
+            more = a < slots;
+        }
+        if (!found) return;
+        Layout key;
+        for (int a = 0; a < slots; ++a) key.emplace_back(slot[a], extra[a]);
+        if ((lost[key] += std::max(0.0, score(extra) - top)) >= build_cost) lost.erase(key);
+        else std::copy(best, best + slots, extra);
+    }
+};
 
 /// Default active-slot ceiling for GGUF native-expert batch DFlash2 auto-backoff (#8956).
 /// At B=1..4, DFlash2 drafting accelerates each slot; at B>=5 on GGUF native MoE, skipping
