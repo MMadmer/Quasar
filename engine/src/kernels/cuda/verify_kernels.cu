@@ -10,6 +10,9 @@
 #include "quasar/core/emulate.hpp"
 #include "quasar/core/sm120_series.hpp"
 #include "quasar/core/nv8211.hpp"
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#endif  // QUASAR_RTX30_CUDA
 #define QUASAR_Q81_FASTMATH_DIV 1   // #3948: the q8_1 stores divide as native_mmvq.cu (--use_fast_math) does, see q8_1_finite.hpp
 #include "quasar/kernels/q8_1_finite.hpp"   // #606: q8_1_ds
 #include "quasar/kernels/window_start.hpp"  // KVA: the draft layer's window floor
@@ -2431,7 +2434,11 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
             }();
             if (env_mode == 0) return 0;
             if constexpr (kVerifyMaxT < 16) {
+#ifdef QUASAR_RTX30_CUDA
+                if (env_mode < 0 && quasar::core::rtx30_q4_request().mode == 0) return 0;
+#else  // not QUASAR_RTX30_CUDA: the base text
                 if (env_mode < 0) return 0;
+#endif  // QUASAR_RTX30_CUDA
             }
             static std::atomic<int> cache[64]{};   // 0 = uncached, otherwise (mode + 1)
             int dev = 0;
@@ -2451,6 +2458,11 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                     (void) cudaGetLastError();
                 } else if (env_mode > 0) {
                     resolved = env_mode;
+#ifdef QUASAR_RTX30_CUDA
+                } else if (quasar::core::rtx30_q4_active(dev) &&
+                           quasar::core::rtx30_q4_env_sub("QUASAR_RTX30_Q4_GDN_PIPE", true)) {
+                    resolved = 14;
+#endif  // QUASAR_RTX30_CUDA
                 } else if constexpr (kVerifyMaxT >= 16) {
                     if (!quasar::qwen_defaults_026() && quasar::sm120_series() &&
                         fa.binaryVersion >= 90 && fa.ptxVersion >= 90) {
@@ -2515,7 +2527,11 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
             }();
             if (env_min_t == 0) return 0;
             if constexpr (kVerifyMaxT < 16) {
+#ifdef QUASAR_RTX30_CUDA
+                if (env_min_t < 0 && quasar::core::rtx30_q4_request().mode == 0) return 0;
+#else  // not QUASAR_RTX30_CUDA: the base text
                 if (env_min_t < 0) return 0;
+#endif  // QUASAR_RTX30_CUDA
             }
             static std::atomic<int> cache[64]{};   // 0 = uncached, otherwise (min_t + 1)
             int dev = 0;
@@ -2533,6 +2549,11 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                     (void) cudaGetLastError();
                 } else if (env_min_t > 0) {
                     resolved = env_min_t;
+#ifdef QUASAR_RTX30_CUDA
+                } else if (quasar::core::rtx30_q4_active(dev) &&
+                           quasar::core::rtx30_q4_env_sub("QUASAR_RTX30_Q4_GDN_BV8", false)) {
+                    resolved = 2;
+#endif  // QUASAR_RTX30_CUDA
                 } else if constexpr (kVerifyMaxT >= 16) {
                     if (!quasar::qwen_defaults_026() && quasar::sm120_series() &&
                         fa.binaryVersion >= 90 && fa.ptxVersion >= 90) {

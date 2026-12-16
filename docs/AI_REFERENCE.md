@@ -1,6 +1,6 @@
 # Quasar reference for AI tools and automated readers
 
-Last reviewed: 7 November 2026 against the 0.2.32 release tree (app and Terminal 0.2.32; Control 0.1.82, engines 0.1.81).
+Last reviewed: 7 November 2026 against the 0.2.33 release tree (app and Terminal 0.2.33; Control 0.1.83, engines 0.1.83).
 App, Control and engine versions differ; use the release notes and the installed component information. This page
 holds the technical context behind the short [README](../README.md). Use [AI_SETUP.md](AI_SETUP.md) to install Quasar for a user,
 [AGENTS.md](../AGENTS.md) for repository work, and [MEDIA_KIT.md](MEDIA_KIT.md) for articles or videos.
@@ -10,8 +10,8 @@ holds the technical context behind the short [README](../README.md). Use [AI_SET
 - Quasar runs supported language models locally, with a desktop app, a terminal app, and an inference engine.
 - The engine uses the GPU, system RAM and, for applicable models and memory modes, SSD storage.
   See [how it works](HOW_IT_WORKS.md) and [engine details](DETAILS.md).
-- There is one app installer per system (`Quasar-0.2.32-windows-x64-setup.exe`, `Quasar-0.2.32-linux-x86_64.AppImage`,
-  `Quasar-0.2.32-macos-arm64.dmg`). The Windows and Linux installers carry no engine: the app downloads the engine for the
+- There is one app installer per system (`Quasar-0.2.33-windows-x64-setup.exe`, `Quasar-0.2.33-linux-x86_64.AppImage`,
+  `Quasar-0.2.33-macos-arm64.dmg`). The Windows and Linux installers carry no engine: the app downloads the engine for the
   graphics card on first start, or installs a file the user already has. The Mac dmg keeps its Metal engine inside.
   The Terminal's `quasar launch` downloads the appropriate engine and model.
   See [installation](INSTALL.md) and [Terminal launch](TERMINAL_LAUNCH.md).

@@ -1,6 +1,6 @@
 # Install Quasar
 
-This page is for anyone installing or updating Quasar (version 0.2.32). Use the **desktop app** for a graphical
+This page is for anyone installing or updating Quasar (version 0.2.33). Use the **desktop app** for a graphical
 interface, or the **Terminal** for `quasar launch` and coding tools. Both use released engine packages. A normal
 install does not need a source checkout or a startup `.bat` file.
 
@@ -37,10 +37,10 @@ hardware drivers. Models and updates need an internet connection to download.
 
 1. Open the [latest release](https://github.com/Niko1221/Strata/releases/latest).
 2. Download the one installer for your system. There is one per system, not one per graphics card:
-   - **Windows:** run `Quasar-0.2.32-windows-x64-setup.exe`. It installs for your user and needs no administrator rights.
-   - **Linux:** make `Quasar-0.2.32-linux-x86_64.AppImage` executable, then open it. If FUSE is unavailable, run the
+   - **Windows:** run `Quasar-0.2.33-windows-x64-setup.exe`. It installs for your user and needs no administrator rights.
+   - **Linux:** make `Quasar-0.2.33-linux-x86_64.AppImage` executable, then open it. If FUSE is unavailable, run the
      downloaded file with `--appimage-extract-and-run`. [Linux help](TROUBLESHOOTING.md).
-   - **Mac:** open `Quasar-0.2.32-macos-arm64.dmg`, drag Quasar into Applications, then open it. [Mac help](MAC.md).
+   - **Mac:** open `Quasar-0.2.33-macos-arm64.dmg`, drag Quasar into Applications, then open it. [Mac help](MAC.md).
 3. On Windows and Linux the installer has no engine inside. On first start the app shows the engine for your
    graphics card with its size and one **Download** button, with progress and resume. If you already downloaded the
    engine file, choose **I already have the file** and it installs without internet. The Mac file keeps its small

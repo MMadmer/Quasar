@@ -158,7 +158,7 @@ def fit_placement(cfg: dict, vram_gib: float | None, ram_gib: float, ctx: int | 
     the real file size. Inkling-2-Mini and HY-4 Flash only; None for a family whose fit does not depend on the file size (Qwen3.6: see `own_path_inputs`)."""
     if not is_custom_cfg(cfg):
         return None
-    fam, basequasar_controlbase_family"], str(cfg.get("base_model") or ""), cfg.get("custom_bytes")
+    fam, base, size = cfg["base_family"], str(cfg.get("base_model") or ""), cfg.get("custom_bytes")
     if fam == "inkling-2-mini":
         from quasar_control import inkling_fit as module
     elif fam == "hy4-flash":
@@ -173,7 +173,7 @@ def fit_placement(cfg: dict, vram_gib: float | None, ram_gib: float, ctx: int | 
 
 def own_path_inputs(cfg: dict) -> dict | None:
     """Qwen3.6 (and Ornith): the context rule's inputs for the closest published size (own_path_fit.inputs); the files' size does not enter that rule."""
-    if noquasar_controlg(cfg) or cfg["base_family"] not in ("qwen36", "ornith"):
+    if not is_custom_cfg(cfg) or cfg["base_family"] not in ("qwen36", "ornith"):
         return None
     from quasar_control import own_path_fit
     name = own_path_fit.FAMILY_NAME if cfg["base_family"] == "qwen36" else own_path_fit.FAMILY_NAME_ORNITH

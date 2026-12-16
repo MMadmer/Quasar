@@ -1,6 +1,6 @@
 # Quasar guides
 
-**New here? Start with [Install Quasar](INSTALL.md).** Download the one installer for your system (Windows, Linux or Mac), or install the Terminal with one line. Both use released engine packages. This documentation is for version 0.2.32.
+**New here? Start with [Install Quasar](INSTALL.md).** Download the one installer for your system (Windows, Linux or Mac), or install the Terminal with one line. Both use released engine packages. This documentation is for version 0.2.33.
 
 ## Use Quasar
 

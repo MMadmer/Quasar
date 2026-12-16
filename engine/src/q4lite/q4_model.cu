@@ -7,6 +7,9 @@
 #include "q4_tier.hpp"
 #include "q4_halo.hpp"
 #include "quasar/core/q4_arch_switch.hpp"
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#endif  // QUASAR_RTX30_CUDA
 
 #include <algorithm>
 #include <chrono>
@@ -282,7 +285,16 @@ bool GpuModel::load(const Q4File& f, const LoadOptions& opt, std::string& err) {
     device_ = opt.device;
     LoaderImpl L(*this, f, opt, err);
     {
+#ifdef QUASAR_RTX30_CUDA
+        static const bool pf_exp = [] {
+            const char* e = std::getenv("QUASAR_RTX30_Q4_PF_EXP");
+            return e != nullptr && e[0] != '\0' && e[0] != '0';
+        }();
+        const bool pack_on = quasar::core::q4_arch_flag("QUASAR_Q4_PACK_S8") ||
+                             (pf_exp && quasar::core::rtx30_q4_fast(device_));
+#else  // not QUASAR_RTX30_CUDA: the base text
         const bool pack_on = quasar::core::q4_arch_flag("QUASAR_Q4_PACK_S8");
+#endif  // QUASAR_RTX30_CUDA
         const char* np1 = std::getenv("QUASAR_Q4_NO_PACKED");
         const char* np2 = std::getenv("QUASAR_Q4_NO_PACK");
         const char* pf = std::getenv("QUASAR_Q4_PF_I8");

@@ -238,7 +238,7 @@ add_library(quasar_metal_host STATIC ${QUASAR_METAL_HOST_SOURCES})
 target_include_directories(quasar_metal_host PUBLIC ${QUASAR_ROOT}/include ${S}/core ${QUASAR_ROOT}/third_party/ggml)
 # `quasar --version`: the release script passes the engine version (tools/packaging/mac/build_engine.sh: -DQUASAR_METAL_VERSION=<version>-metal), as the
 # other backends take theirs from the build; a plain cmake build keeps the default below.
-set(QUASAR_METAL_VERSION "0.1.81-metal" CACHE STRING "the version `quasar --version` prints (the release script passes <engine version>-metal)")
+set(QUASAR_METAL_VERSION "0.1.83-metal" CACHE STRING "the version `quasar --version` prints (the release script passes <engine version>-metal)")
 target_compile_definitions(quasar_metal_host PUBLIC QUASAR_NATIVE_EXPERTS=1 QUASAR_HAVE_DFLASH2=1 QUASAR_VERSION="${QUASAR_METAL_VERSION}")
 target_compile_options(quasar_metal_host PRIVATE -Wno-unused-parameter -Wno-deprecated-declarations)
 target_link_libraries(quasar_metal_host PUBLIC quasar_gpu_metal)

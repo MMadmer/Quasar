@@ -115,7 +115,7 @@ Vous ne savez pas ce qui tient ? [Choisir un modèle pour votre ordinateur](../M
 
 Installez l'application, choisissez un modèle et commencez à discuter. Il y a un seul installateur par système. Au premier lancement, l'application télécharge le moteur de votre carte graphique. [Aide pour l'installateur](../INSTALL.md#the-app).
 
-<sub>Fichiers: `Quasar-0.2.32-windows-x64-setup.exe` · `Quasar-0.2.32-linux-x86_64.AppImage` · `Quasar-0.2.32-macos-arm64.dmg`</sub>
+<sub>Fichiers: `Quasar-0.2.33-windows-x64-setup.exe` · `Quasar-0.2.33-linux-x86_64.AppImage` · `Quasar-0.2.33-macos-arm64.dmg`</sub>
 
 <p align="center">
   <img src="../media/app-chat.png" width="900" alt="Application de bureau Quasar avec une discussion et un aperçu du code en direct côte à côte">

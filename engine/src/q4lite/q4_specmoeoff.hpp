@@ -15,6 +15,9 @@
 
 #include "q4_model.hpp"
 #include "q4_moe_cpu.hpp"
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#endif  // QUASAR_RTX30_CUDA
 #include "quasar/q4lite/q4_ple.hpp"
 
 #include <cuda_runtime.h>
@@ -42,14 +45,23 @@ inline int env_int_cfg(const char* name, int dflt) {
 }
 
 inline bool arch_master_on() {
+#ifdef QUASAR_RTX30_CUDA
+    static const bool on = env_tri_bool("QUASAR_Q4_ARCH", false) || quasar::core::rtx30_q4_active();
+#else  // not QUASAR_RTX30_CUDA: the base text
     static const bool on = env_tri_bool("QUASAR_Q4_ARCH", false);
+#endif  // QUASAR_RTX30_CUDA
     return on;
 }
 
 inline bool exact_mode() {
     static const bool ex = env_tri_bool("QUASAR_Q4_ARCH_EXACT", false) ||
                            env_tri_bool("QUASAR_EXACT", false) ||
+#ifdef QUASAR_RTX30_CUDA
+                           env_tri_bool("QUASAR_Q4_SPECMOEOFF_EXACT", false) ||
+                           quasar::core::rtx30_q4_exact();
+#else  // not QUASAR_RTX30_CUDA: the base text
                            env_tri_bool("QUASAR_Q4_SPECMOEOFF_EXACT", false);
+#endif  // QUASAR_RTX30_CUDA
     return ex;
 }
 

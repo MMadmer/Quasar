@@ -5,6 +5,8 @@
 
 # CUDA: runtime library, architectures (enable_language), the architecture checks, the gpu target variables
 macro(quasar_cuda_toolchain)
+  # the RTX 30 (sm_86) code of the shared sources is fenced by #ifdef QUASAR_RTX30_CUDA: only this (NVIDIA) toolchain defines it, so HIP, SYCL and Metal builds preprocess to the text they had before
+  add_compile_definitions(QUASAR_RTX30_CUDA=1)
   # #585: CMake links CUDA code with the STATIC runtime (cudart_static.lib) by default, while the targets below
   # (quasar, quasar-inkling, quasar-hy4, tests) also link CUDA::cudart (cudart.lib, the DLL import library).
   # On MSVC this produces LNK2005 / LNK1169 duplicate cudart symbols across both CUDA 12.x and CUDA 13.x builds

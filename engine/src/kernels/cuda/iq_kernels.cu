@@ -16,6 +16,9 @@
 #include "quasar/core/rdna23_opt.hpp"
 #include "quasar/core/halo_q4.hpp"
 #include "quasar/core/r9700_q4.hpp"
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#endif  // QUASAR_RTX30_CUDA
 #include "quasar/core/expert_nibble.hpp"
 #include "quasar/core/sm75_series.hpp"
 #include "quasar/core/sm120_series.hpp"
@@ -33,6 +36,9 @@
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#endif  // QUASAR_RTX30_CUDA
 
 #define GGML_COMMON_DECL_CUDA
 #define GGML_COMMON_IMPL_CUDA
@@ -8512,7 +8518,12 @@ static bool sh9_dev_cc_ok() {
 
 static bool iq3_sh9_env() {
     const char* v = std::getenv("QUASAR_IQ3_SH9");
+#ifdef QUASAR_RTX30_CUDA
+    if (v != nullptr && v[0] != '\0') return std::atoi(v) != 0;
+    return quasar::core::rtx30_q4_feature_exact("QUASAR_RTX30_Q4_IQ3_SH9", true);
+#else  // not QUASAR_RTX30_CUDA: the base text
     return v != nullptr && v[0] != '\0' && std::atoi(v) != 0;
+#endif  // QUASAR_RTX30_CUDA
 }
 
 static bool iq3_sh9_nt512_ok(bool iq_en) {

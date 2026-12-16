@@ -8,6 +8,10 @@
 #include "quasar/core/gfx12_platform_defaults.hpp"
 #include "quasar/core/q4_arch_switch.hpp"
 #include "quasar/core/r9700_q4_pf.hpp"
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#include "quasar/prefill/rtx30_pf_exp.hpp"
+#endif  // QUASAR_RTX30_CUDA
 #include <cstdlib>
 #include <cstring>
 #include "quasar/kernels/qsa_prompt_attn.hpp"
@@ -6169,7 +6173,12 @@ bool qsa_prompt_attn_batch_gated(const float* q, const QsaAttnPools& pools, cons
         }
         if (pools.k_q != nullptr && pools.v_q != nullptr && pools.k_scale != nullptr && pools.v_scale != nullptr &&
             pools.k_q4 == nullptr && pools.v_q4 == nullptr && !qsa_pools_fp8(pools)) {
+#ifdef QUASAR_RTX30_CUDA
+            static const int p2_env = [] { const char* v = std::getenv("QUASAR_PROMPT_ATTN_P2"); return (v && v[0]) ? std::atoi(v) : -1; }();
+            const int p2_mode = p2_env >= 0 ? p2_env : (quasar::prefill::rtx30_q4_pf_exp() ? 3 : 0);
+#else  // not QUASAR_RTX30_CUDA: the base text
             static const int p2_mode = [] { const char* v = std::getenv("QUASAR_PROMPT_ATTN_P2"); return v ? std::atoi(v) : 0; }();
+#endif  // QUASAR_RTX30_CUDA
             if (p2_mode >= 3 && pa_device_cc_v3() >= 80)
                 return launch_i8_v4<true>(q, pools, ids, steps, cap, s, nullptr, n_q, (cudaStream_t) stream, qf, o16, ld16);
         }
@@ -6303,7 +6312,12 @@ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int3
             g_pa_imma = v == nullptr ? 2 : (v[0] == '1' ? 1 : 0);   // 2: the default (on where the kernel can run)
         }
         if (!turing && (g_pa_imma == 1 || (g_pa_imma == 2 && quasar::prompt_attn_imma_default(false, 80, quasar::qwen_defaults_026())))) {
+#ifdef QUASAR_RTX30_CUDA
+            static const int p2_env = [] { const char* v = std::getenv("QUASAR_PROMPT_ATTN_P2"); return (v && v[0]) ? std::atoi(v) : -1; }();
+            const int p2_mode = p2_env >= 0 ? p2_env : (quasar::prefill::rtx30_q4_pf_exp() ? 3 : 0);
+#else  // not QUASAR_RTX30_CUDA: the base text
             static const int p2_mode = [] { const char* v = std::getenv("QUASAR_PROMPT_ATTN_P2"); return v ? std::atoi(v) : 0; }();
+#endif  // QUASAR_RTX30_CUDA
 #if !defined(__HIPCC__)
             if constexpr (G == 8) {
                 if (p2_mode >= 3 && launch_i8_v4<false>(q, pools, ids, steps, cap, s, attn, n_q, st)) return true;
