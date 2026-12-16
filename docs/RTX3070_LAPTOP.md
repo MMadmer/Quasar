@@ -90,8 +90,12 @@ Measured and left out, so that nobody has to repeat it:
 | Keeping 128 or 160 of the 256 draft-layer experts in VRAM | The same share of accepted drafts; 120 more slots for the main model changed the speed by less than 1% |
 | `--spec-split` for one request | No difference over seven pairs of runs |
 | All 16 threads for the experts | 10-23% slower than 7 workers on the 8 cores |
-| `QUASAR_RTX30_Q4_EXACT=1`, Strata's own RTX 30 path (0.2.33) | One request about as fast; three requests 15-20% slower. Its serving policy for batch slots replaces the one above |
+| `QUASAR_RTX30_Q4_EXACT=1`, Strata's own RTX 30 path (0.2.33) | One request about as fast; three requests 15-20% slower. Its fair packer (`QUASAR_RTX30_Q4_SERVE_FAIR`) gives each slot one draft a window, which turns off `QUASAR_BATCH_MTP_DRAFTS` and `QUASAR_BATCH_LAYOUT_REUSE`; the mode also replaces the `QUASAR_MMVQ_IL_86Q` tables and the `QUASAR_MOE_SH9` kernel. Not measured with the packer off |
 | The UD-Q4_K_XL weights | 13% slower. The perplexity of a fixed text of 5,000 tokens is 6.14 instead of 6.17, less than the error of the measurement |
+
+Since Strata 0.2.33, setup and `quasar update` replace a uniform expert profile with one calibrated on the original
+Qwen4 routing. This model is a fine-tune and the measurements above were made with the uniform profile, so
+`QUASAR_QWEN4_STRP_PROFILE=0` is set in the user environment here until the calibrated profile has been measured.
 
 The n-gram table in Q8_0 instead of Q5_0 (`--ple-gguf`) costs no speed. The perplexity changes from 6.20 to 6.17, also
 within the error; it is used here because its values are closer to the original weights.
