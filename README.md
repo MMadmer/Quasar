@@ -1,68 +1,72 @@
-# Quasar for RTX 30 laptops
+# Quasar
 
-A fork of the [Quasar](https://github.com/Niko1221/Strata) engine, tuned to run **Qwen4-35B-A3B Q4_K_M** on a laptop with
-an 8 GB RTX 30 card and 64 GB of RAM. On the RTX 3070 Laptop it was made for, a code prompt went from 62 to 92 tokens per
-second.
+An engine and server that run **Qwen4-35B-A3B** on a laptop with an 8 GB RTX 30 card and 64 GB of RAM: about 90 tokens
+per second for one request, and about 87 for three at once. Agents connect through an OpenAI- and Anthropic-compatible
+API.
 
-**[Download](https://github.com/MMadmer/Strata/releases/latest)** · [Settings](docs/RTX3070_LAPTOP.md#settings) ·
-[Build](docs/RTX3070_LAPTOP.md#build) · [Issues](https://github.com/MMadmer/Strata/issues)
+Quasar is a fork of [Strata](https://github.com/Niko1221/Strata), developed on its own since version 0.2.0. It keeps the
+other models and platforms of Strata, but only the configuration above is tuned and tested here.
+
+[Settings](docs/RTX3070_LAPTOP.md#settings) · [Build](docs/RTX3070_LAPTOP.md#build) ·
+[Documentation](docs/README.md) · [Issues](https://github.com/MMadmer/Quasar/issues)
 
 ## Results
 
-Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11. Tokens per second, one run per cell. "Before" is
-Quasar 0.1.78 as its setup configured it.
+Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11, Qwen4-35B-A3B Q4_K_M, 256K context. Tokens per second.
 
-| Prompt | Before | This fork |
+| Test | Strata 0.1.78, as its setup configures it | Quasar 0.2.0 |
 | --- | ---: | ---: |
-| Code | 61.7 | **91.7** |
-| Russian prose | 60.0 | **76.9** |
-| Agent, about 12K tokens | 49.3 | **65.6** |
-| After a prompt of 57,774 tokens | 45.0 | **62.6** |
-| Reading that prompt | 1,017 | **1,382** |
+| Code, one request | 61.7 | **88-100** |
+| Three requests at once, together | not measured | **87** |
+| After a prompt of 88K tokens | not measured | **82-89** |
+| Reading that prompt | not measured | **2,040** |
 
-The conditions, and later results with a 256K context, are in [docs/RTX3070_LAPTOP.md](docs/RTX3070_LAPTOP.md#results).
+The Strata column was measured with a 128K context. The conditions and the older results are in
+[docs/RTX3070_LAPTOP.md](docs/RTX3070_LAPTOP.md#results).
 
-## What is different
+## What is different from Strata
 
-- **Settings for 8 GB of VRAM and 64 GB of RAM.** The largest gain came from a lower PCIe share.
+- **Parallel requests.** The CPU computes the experts of one group of requests while the GPU runs the other. Three
+  requests at once went from 71 to 87 tokens per second.
+- **Drafts for parallel requests.** Every request gets its own chain of MTP drafts, and captured graphs are reused
+  instead of filling the VRAM.
+- **Settings for 8 GB of VRAM and 64 GB of RAM**, for one request and for three.
 - **Full AVX-512 speed on more CPUs.** The fast expert rows for one and two tokens no longer require Zen 5.
 - **No Windows power throttling** of the engine, also when Task Scheduler starts it.
 - **More reliable tool calls.** Calls of tools without a schema keep a parameter named `function`, which Playwright's
   `browser_evaluate` needs.
 - **RTX 30 kernels and more free VRAM**, collected from two contributors' branches. See [Credits](#credits).
 
-The engine changes are off until their settings are added.
+Most engine changes are off until their settings are added.
 
 ## Requirements
 
-- Windows x64 and an RTX 30 card. Other cards are not supported by the ready-made file.
+- Windows x64 and an NVIDIA RTX 30 card.
 - 64 GB of RAM for the settings as written.
-- An installed [Quasar](https://github.com/Niko1221/Strata/releases) with the model. Tested with terminal 0.1.78.
+- The model prepared by the setup of Strata or Quasar.
 
 ## Install
 
-1. Download the archive from the [latest release](https://github.com/MMadmer/Strata/releases/latest).
-2. Stop the model and copy Quasar's engine folder to a new place.
-3. Replace `quasar.exe` in the copy with the one from the archive.
-4. Point the model's settings file to it and add the settings.
-
-The exact paths, the settings and the way back are in
-[docs/RTX3070_LAPTOP.md](docs/RTX3070_LAPTOP.md#use-the-built-engine).
+There is no ready-made installer yet. [Build the engine](docs/RTX3070_LAPTOP.md#build) and follow
+[the installation steps](docs/RTX3070_LAPTOP.md#install). Configuration files and settings of Strata
+(`STRATA_...`) are accepted.
 
 ## Branches
 
-- `rtx3070-laptop`: this fork.
-- `main`: a copy of the original project. Its documentation in [docs](docs/README.md) applies here as well.
+- `quasar`: this engine.
+- `upstream`: the taken Strata versions under the new name. See [docs/UPSTREAM.md](docs/UPSTREAM.md).
+- `rtx3070-laptop`: the fork before it was renamed.
 
 ## Credits
 
-- [Niko1221](https://github.com/Niko1221/Strata) and the Quasar contributors: the engine this fork is based on.
+- [Niko1221](https://github.com/Niko1221/Strata) and the Strata contributors: the engine Quasar is based on.
 - [NentoR](https://github.com/nentor): the RTX 30 kernels, [pull request 8778](https://github.com/Niko1221/Strata/pull/8778).
 - [Zachary Blasczyk](https://github.com/zacharyblasczyk): the dense weight arena and the CUDA stack setting.
-- [Madmer](https://github.com/MMadmer): this fork, its settings, changes and measurements.
+- [Madmer](https://github.com/MMadmer): Quasar, its changes, settings and measurements.
 
-This fork is not affiliated with the Quasar project. Please report its problems [here](https://github.com/MMadmer/Strata/issues).
+Quasar is not affiliated with the Strata project. Please report its problems
+[here](https://github.com/MMadmer/Quasar/issues).
 
 ## License
 
-[MIT](LICENSE), as the original.
+[MIT](LICENSE), as Strata.

@@ -1,17 +1,28 @@
 # Qwen4-35B-A3B on an RTX 3070 Laptop (8 GB)
 
-This branch collects engine changes and settings for one kind of computer: an NVIDIA RTX 30 card with 8 GB of VRAM
-and 64 GB of RAM. It is based on Quasar's engine 0.1.78. Most of the speed comes from other contributors' branches,
-listed under [Credits](#credits); they are kept here as their own commits.
-
-It is an unofficial build. Please report problems with it in this fork, not to the Quasar project.
+The engine changes and settings for one kind of computer: an NVIDIA RTX 30 card with 8 GB of VRAM and 64 GB of RAM.
+Part of the speed comes from other contributors' branches, listed under [Credits](#credits).
 
 ## Results
 
-Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11. Qwen4-35B-A3B Q4_K_M with MTP drafts,
-temperature 1, 128K context. "Before" is Quasar 0.1.78 as its setup configured it. One run per cell, tokens per second.
+Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11, Qwen4-35B-A3B Q4_K_M with MTP drafts.
+Tokens per second.
 
-| Prompt | Before | This branch |
+**Quasar 0.2.0**, 256K context, up to three requests at once:
+
+| Test | Result |
+| --- | ---: |
+| One request: code | 88-100 |
+| One request: prose, explanations, agent answers | 75-95 |
+| Three requests, together | 87-88 |
+| Three requests before the two groups of a window | 71 |
+| After a prompt of 88K / 186K tokens | 82-89 / 78-88 |
+| Reading that prompt | 2,040 / 1,900 |
+
+**Before the fork was renamed**, one run per cell, 128K context, one request. "Strata" is version 0.1.78 as its setup
+configured it, "fork" is the branch `rtx3070-laptop`:
+
+| Prompt | Strata | Fork |
 | --- | ---: | ---: |
 | Code | 61.7 | 91.7 |
 | Russian prose | 60.0 | 76.9 |
@@ -19,9 +30,8 @@ temperature 1, 128K context. "Before" is Quasar 0.1.78 as its setup configured i
 | After a prompt of 57,774 tokens | 45.0 | 62.6 |
 | Reading that prompt | 1,017 | 1,382 |
 
-Later runs with a 256K context, `--ple-io direct` and a higher power mode: 82 to 95 on short prompts, 74 to 85 after
-prompts of 44K to 50K tokens, and about 2,000 to 2,170 for reading them. Expect a few percent of difference between
-equal runs, and lower figures on a hot laptop. Long everyday agent sessions are slower than these tests.
+Equal runs differ by up to about 8%, because the share of accepted drafts depends on the text. A hot laptop and long
+everyday agent sessions are slower than these tests.
 
 ## Settings
 
@@ -33,8 +43,8 @@ Every engine change is off until its variable is set. They go into `"env"` of th
 | `QUASAR_Q8_V70`, `QUASAR_MMVQ_IL_86Q`, `QUASAR_ATTN_PF`, `QUASAR_MOE_SH9`, `QUASAR_HC_Q8_UP32`, `QUASAR_UC_SWZ`, `QUASAR_I8_MMA` | `1` | Kernels for RTX 30 (sm_86), described by their author as bit-exact | NentoR |
 | `QUASAR_NATIVE_DENSE_ARENA` | `1` | One allocation for the dense weights, which leaves more VRAM for experts | Zachary Blasczyk |
 | `QUASAR_CUDA_STACK_BYTES` | `256` | A smaller CUDA stack, for the same purpose | Zachary Blasczyk |
-| `QUASAR_KQ512_DIRECT` | `1` | AVX-512 expert rows for one and two tokens on any CPU with VNNI and VBMI, checked bit for bit before first use | this fork |
-| `QUASAR_HIGH_QOS` | `1` | Opts the engine out of Windows power throttling and restores normal priority | this fork |
+| `QUASAR_KQ512_DIRECT` | `1` | AVX-512 expert rows for one and two tokens on any CPU with VNNI and VBMI, checked bit for bit before first use | Quasar |
+| `QUASAR_HIGH_QOS` | `1` | Opts the engine out of Windows power throttling and restores normal priority | Quasar |
 
 Arguments that differ from the ones setup writes, in `"args"` of the same file:
 
@@ -45,37 +55,69 @@ Arguments that differ from the ones setup writes, in `"args"` of the same file:
 --conversation-cache-min-free-mib 5120
 ```
 
-- `--pcie-frac 0.1` gave the largest gain: the automatic share was too high for this laptop.
+- `--pcie-frac 0.1`: the automatic share is too high for this laptop. Shares of 0, 0.05 and 0.1 give the same speed,
+  0.2 is slower.
 - `--vram-reserve-mib 200` suits a card that does not drive the display. Keep 512 or more if it does.
 - `--ple-io direct` reads the n-gram table from the SSD and frees about 13 GB of RAM. It needs a fast NVMe drive.
 - `"undeclared_tool_calls": "call"` at the top level of the file helps clients that hide MCP tools behind a tool
-  search. This branch also keeps a parameter named `function` in such calls, which Playwright's `browser_evaluate` needs.
+  search.
+
+### Several requests at once
+
+`"parallel": 3` and `--batch-mtp`, and in `"env"`:
+
+```text
+QUASAR_KV_GROW=1                   QUASAR_BATCH_SPLIT=1
+QUASAR_SLOT_KV_ELASTIC=1           QUASAR_BATCH_SLOT_RUNS=1
+QUASAR_SLOT_SLIM=1                 QUASAR_BATCH_GDN_GROUPS=1
+QUASAR_SLOT_KV_RESIDENT=4096       QUASAR_BATCH_LAYOUT_REUSE=4
+QUASAR_ADAPT_FETCH_BATCH=1         QUASAR_BATCH_MTP_DRAFTS=3
+QUASAR_PREFILL_CPU_SHARE_BATCH=1   QUASAR_BATCH_MTP_MIN_P=0.6
+```
+
+[docs/BATCHING.md](BATCHING.md) describes them.
+
+## What did not help on this laptop
+
+Measured and left out, so that nobody has to repeat it:
+
+| Idea | Result |
+| --- | --- |
+| Copying predicted experts to VRAM ahead of their layer | Windows 2-6% longer with one or two copies a layer and 16-19% with three. The prediction is right for 75-85% of the copies, but 40-70% of those arrive after the layer has asked for them |
+| Keeping 128 or 160 of the 256 draft-layer experts in VRAM | The same share of accepted drafts; 120 more slots for the main model changed the speed by less than 1% |
+| `--spec-split` for one request | No difference over seven pairs of runs |
+| All 16 threads for the experts | 10-23% slower than 7 workers on the 8 cores |
+| The UD-Q4_K_XL weights | 13% slower. The perplexity of a fixed text of 5,000 tokens is 6.14 instead of 6.17, less than the error of the measurement |
+
+The n-gram table in Q8_0 instead of Q5_0 (`--ple-gguf`) costs no speed. The perplexity changes from 6.20 to 6.17, also
+within the error; it is used here because its values are closer to the original weights.
 
 ## Build
 
-Windows, Visual Studio with the MSVC 14.44 toolset, CUDA 13.0, Ninja, from a Visual Studio x64 prompt:
+Windows, the MSVC 14.44 build tools, CUDA 13.0, Ninja, from an x64 tools prompt:
 
 ```text
-cmake -S engine -B build-rtx30 -G Ninja -DCMAKE_BUILD_TYPE=Release -DQUASAR_ENABLE_CUDA=ON -DQUASAR_PORTABLE=ON -DQUASAR_GEOMETRY=q4_lite -DQUASAR_BUILD_TESTS=OFF -DCMAKE_CUDA_ARCHITECTURES=86-real
-cmake --build build-rtx30 --target quasar
+cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DQUASAR_ENABLE_CUDA=ON -DQUASAR_PORTABLE=ON -DQUASAR_GEOMETRY=q4_lite -DQUASAR_BUILD_TESTS=OFF -DCMAKE_CUDA_ARCHITECTURES=86-real
+cmake --build build --target quasar
 ```
 
 `86-real` builds for RTX 30 only. Other cards need their own architecture here and have not been tested.
 
-## Use the built engine
+## Install
 
-1. Install Quasar and the model as usual, and stop the model.
-2. Copy the folder `components\shapes\q4_lite\engine\<version>-windows-x86_64-cuda-cuda13` to a new place. It holds the
-   NVIDIA and Microsoft libraries the engine needs.
-3. Replace `quasar.exe` in the copy.
-4. Back up `install\quasar-<model>.json`, then set `"exe"` in it to the new file and add the settings above.
+1. Prepare the model with the setup, as usual, and stop the model.
+2. Create an engine folder with the built `quasar.exe`, and copy into it the NVIDIA and Microsoft libraries from
+   `components\shapes\q4_lite\engine\<version>-windows-x86_64-cuda-cuda13` of the installation.
+3. Back up the model's configuration file in `install`, then set `"exe"` in it to the new file and add the settings
+   above.
 
-To go back, restore the saved file. Quasar's updates do not change the copied folder. Tested with terminal 0.1.78 only.
+To go back, restore the saved file. An installation of Strata works as well: its configuration and its `STRATA_...`
+settings are accepted.
 
 ## Credits
 
-- [Niko1221](https://github.com/Niko1221/Strata) and the Quasar contributors: the engine.
+- [Niko1221](https://github.com/Niko1221/Strata) and the Strata contributors: the engine Quasar is based on.
 - [NentoR](https://github.com/nentor): the sm_86 kernels, [pull request 8778](https://github.com/Niko1221/Strata/pull/8778).
 - [Zachary Blasczyk](https://github.com/zacharyblasczyk): the dense arena and the CUDA stack setting.
 
-Quasar is under the MIT license, and so is this branch.
+Quasar is under the MIT license, as Strata.
