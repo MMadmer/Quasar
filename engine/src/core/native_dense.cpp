@@ -208,6 +208,14 @@ bool bf16_as_q8_0(const strata::TensorInfo& tensor, const WeightRef& ref) {
            ref.ne0 > 0 && ref.ne0 <= INT_MAX && ref.ne1 > 0 && ref.ne1 <= INT_MAX && ref.ne0 % 32 == 0 &&
            tensor.shape[0] == (uint64_t) ref.ne0 && tensor.shape[1] == (uint64_t) ref.ne1;
 }
+// The arena needs a second slice only when decode keeps a separate packed copy.
+bool arena_packed_copy(const strata::TensorInfo& tensor, int n_in, int n_out) {
+    return tensor.type == 8 && tensor.name != "blk.1.ple_key.weight" &&
+           strata::kernels::native_q8_0_packed_enabled() &&
+           !(strata::kernels::native_q8_0_inplace_enabled() &&
+             strata::kernels::native_q8_0_inplace_eligible(n_in, n_out)) &&
+           strata::kernels::native_q8_0_packed_eligible(n_in, n_out);
+}
 struct DeviceFree { void operator()(void* p) const { if (p) cudaFree(p); } };
 using DevicePtr = std::unique_ptr<void, DeviceFree>;
 struct Pending {
@@ -241,9 +249,9 @@ bool NativeDense::served_names(const std::vector<std::string>& shards, bool incl
 
 void NativeDense::set_layer_range(int lb, int le) { g_layer_lb = lb; g_layer_le = le; }
 // The byte walk `load` does for the layers [lb, le), without the allocations: the same filters in the same order,
-// reading the GGUF headers and the canonical table only, so it needs no device.  A later stage's projections are not
-// on the card when the split search prices that stage, and `load` runs one cudaMalloc per matrix (#1238).  The two
-// have to stay in step.  A repeated name is skipped rather than refused (`load` refuses it).
+// reading the GGUF headers and the canonical table without loading weights. A later stage's projections are not
+// on the card when the split search prices that stage. Match the arena plan when enabled, otherwise keep the
+// per-matrix price (#1238). A repeated name is skipped rather than refused (`load` refuses it).
 bool NativeDense::weight_bytes_for(const std::vector<std::string>& shards, WeightTable& table, bool include_ple_key,
                                    int64_t lb, int64_t le, uint64_t& out, std::string& err) {
     out = 0;
@@ -298,7 +306,10 @@ bool NativeDense::weight_bytes_for(const std::vector<std::string>& shards, Weigh
                     err = "native dense: incompatible matrix " + tensor.name;
                     return false;
                 }
-                total += price_matrix(strata::kernels::native_mmvq_weight_bytes(tensor.type, (int) ref.ne0, (int) ref.ne1));
+                const auto bytes = strata::kernels::native_mmvq_weight_bytes(tensor.type, (int) ref.ne0, (int) ref.ne1);
+                total += price_matrix(bytes);
+                if (arena_on && arena_packed_copy(tensor, (int) ref.ne0, (int) ref.ne1))
+                    total += price_matrix(bytes);
             }
         }
         if (hc_q8_env())   // a bf16 pack: `load` quantizes the layers' down / up projections that the GGUF does not carry as Q8_0
@@ -342,11 +353,13 @@ void NativeDense::release() {
             for (void*& b : cl)
                 if (b != nullptr && std::find(weights_.begin(), weights_.end(), b) != weights_.end()) b = nullptr;
     for (const void* p : packed_keys_) strata::kernels::native_q8_0_packed_unregister(p);
+    for (const void* p : hc_soa_keys_) strata::kernels::fused_gr_hc_soa128_unregister(p);
     if (scratch_) cudaFree(scratch_);
     for (void* p : weights_) cudaFree(p);
     scratch_ = nullptr;
     weights_.clear();
     packed_keys_.clear();
+    hc_soa_keys_.clear();
     layer_bytes_.clear();
     bytes_ = 0;
     tensor_count_ = 0;
@@ -405,12 +418,7 @@ bool NativeDense::load(const std::vector<std::string>& shards, WeightTable& tabl
                                        tensor.shape[0] == (uint64_t) ref.ne0 && tensor.shape[1] == (uint64_t) ref.ne1) {
                                 const uint64_t mb = strata::kernels::native_mmvq_weight_bytes(tensor.type, (int) ref.ne0, (int) ref.ne1);
                                 if (!arena.plan_add(mb)) { err = "native dense arena overflow"; return false; }
-                                const bool do_inp = tensor.type == 8 && tensor.name != "blk.1.ple_key.weight" &&
-                                                    strata::kernels::native_q8_0_inplace_enabled() &&
-                                                    strata::kernels::native_q8_0_inplace_eligible((int) ref.ne0, (int) ref.ne1);
-                                if (!do_inp && tensor.type == 8 && tensor.name != "blk.1.ple_key.weight" &&
-                                    strata::kernels::native_q8_0_packed_enabled() &&
-                                    strata::kernels::native_q8_0_packed_eligible((int) ref.ne0, (int) ref.ne1)) {
+                                if (arena_packed_copy(tensor, (int) ref.ne0, (int) ref.ne1)) {
                                     if (!arena.plan_add(mb)) { err = "native dense arena overflow"; return false; }
                                 }
                             }
@@ -713,6 +721,26 @@ bool NativeDense::load(const std::vector<std::string>& shards, WeightTable& tabl
             }
             if (made && (cudaGetLastError() != cudaSuccess || cudaDeviceSynchronize() != cudaSuccess)) {
                 err = "native dense (STRATA_HC_Q8): quantizing the projections failed"; return false;
+            }
+        }
+        if (hc_q8_env() && strata::kernels::fused_gr_hc_soa128_enabled()) {
+            size_t soa_repacked = 0;
+            for (auto& [name, ref] : table.table_) {
+                if (ref.hc_q8 == nullptr || name.rfind("blk.", 0) != 0 || !hc_q8_name(name)) continue;
+                const bool is_down = name.ends_with("_down.weight");
+                const bool is_up = name.ends_with("_up.weight");
+                if (!is_down && !is_up) continue;
+                // A pair must share one layout. Earlier in-place writes cannot fall back to AoS.
+                if (!strata::kernels::fused_gr_hc_soa128_repack_inplace((uint8_t*) ref.hc_q8, ref.ne0, ref.ne1, is_up, nullptr)) {
+                    err = "native dense (STRATA_HC_SOA128): failed to repack " + name;
+                    return false;
+                }
+                hc_soa_keys_.push_back(ref.hc_q8);
+                ++soa_repacked;
+            }
+            if (soa_repacked > 0) {
+                std::fprintf(stderr, "strata: STRATA_HC_SOA128=1: repacked %zu HC Q8_0 matrices in-place (+0.0 MiB VRAM)\n",
+                             soa_repacked);
             }
         }
         if (hc_q8_env()) {   // the scratches of hc_bf16_view (rows without a bf16 copy), here and not on first use
