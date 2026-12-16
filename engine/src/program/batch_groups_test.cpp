@@ -31,7 +31,24 @@ bg::Input in(int batch, int stages) {
 }
 }  // namespace
 
+static void test_mtp_share_rows() {
+    using strata::program::batch_groups::mtp_share_rows;
+    const float sure[3] = {0.9f, 0.9f, 0.9f}, weak[3] = {0.5f, 0.5f, 0.5f}, bad[3] = {0.2f, 0.9f, 0.9f};
+    const float* two[2] = {sure, weak};
+    const int have[2] = {3, 3};
+    int extra[2] = {-1, -1};
+    mtp_share_rows(6, 2, two, have, 0.4f, extra);
+    if (extra[0] != 3 || extra[1] != 1) std::abort();   // 0.5 * 0.5 is below the limit
+    mtp_share_rows(2, 2, two, have, 0.4f, extra);
+    if (extra[0] != 2 || extra[1] != 0) std::abort();   // the surer chain takes the rows first
+    const float* low[2] = {bad, sure};
+    const int none[2] = {3, 0};
+    mtp_share_rows(6, 2, low, none, 0.4f, extra);
+    if (extra[0] != 0 || extra[1] != 0) std::abort();
+}
+
 int main() {
+    test_mtp_share_rows();
     std::printf("batch_groups_test\n");
     check(bg::disable_default_self_commit("1", nullptr) && !bg::disable_default_self_commit("1", "1") &&
           !bg::disable_default_self_commit("1", "0") && !bg::disable_default_self_commit("0", nullptr),

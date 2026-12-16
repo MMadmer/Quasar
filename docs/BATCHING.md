@@ -177,6 +177,28 @@ runs slower (the smaller expert cache): 11-24 % on a 12 GB card, see the measure
 on a Windows PC with integrated AMD graphics, the engine keeps less of the model's RAM copy so that every slot fits, and
 `STRATA_UMA_PIN_CAP=0` turns that off.
 
+**A long context on a small card (opt-in).** With `--kv-resident`, `STRATA_SLOT_KV_ELASTIC=1` (the slots) and
+`STRATA_KV_GROW=1` (the main session) take VRAM for the attention's index only as the context grows: 2 MiB chunks come
+from the expert cache and go back to it. The room grows towards the prompt path's loan, so a prompt read beside long contexts
+borrows for a smaller chunk (4096 tokens, then 512 fewer at a time, down to 1024). Beside them:
+
+- `STRATA_SLOT_KV_RESIDENT=N`: the streamed K/V window of a batch slot, in cells (unset: `--kv-resident`). The main
+  session keeps its own window.
+- `STRATA_BATCH_MTP_DRAFTS=N`: with `--batch-mtp`, up to N drafts per slot in one window (unset: 1). The rows left by the
+  active slots are shared, so fewer active slots draft deeper. `STRATA_BATCH_MTP_MIN_P` (0.4) ends a slot's chain at a
+  draft less probable than that.
+- `STRATA_ADAPT_FETCH_BATCH=1`: the batch windows keep experts fetched over PCIe in the expert cache, as the solo path does.
+- `--lookup-max-t 12`: the default is off with `--batch`; given, the solo path keeps its long prompt-lookup windows while
+  the batch windows stay at 8 rows.
+
+Measured on an RTX 3070 Laptop (8 GB, i7-11800H, 64 GB DDR4-3200), Qwen4-35B-A3B Q4_K_M, a 262K context, one run per row:
+
+| Setting | Expert cache | Two requests | One request |
+|---|---|---|---|
+| `--batch 2 --batch-mtp` | 840 slots | 54.7 tok/s | 69.0 tok/s |
+| the options above, `--batch 2`, 8192 cells per slot | 1520 slots | 79.9 tok/s | 96.2 tok/s |
+| the options above, `--batch 3`, 4096 cells per slot | 1480 slots | 73.2 tok/s (three: 75-76) | 98.2 tok/s |
+
 So setup recommends `"parallel"` **only where the experts mostly fit in VRAM**: the expert cache (each card's VRAM
 less ~5 GB, every card of a layer split counted) must still hold at least half of the model's experts beside the
 slots, and the slots may take at most a fifth of it, up to 4 slots. With Q2_0 at 32K that is 3 slots on a 24 GB

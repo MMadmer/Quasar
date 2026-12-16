@@ -45,6 +45,27 @@ inline int df2_extra_rows(int spare, int active, int ordinal, int max_drafts, in
     return std::min(want, requested_cap);
 }
 
+/// STRATA_BATCH_MTP_DRAFTS: shares the rows left beside the slots' tokens between the slots' MTP chains, the most probable
+/// draft first. `prob[a][j]` is the draft layer's confidence in draft j of slot a, so draft j is kept with about the product
+/// of prob[a][0..j]; a draft below `min_p` by that product gets no row. `have[a]` limits a slot to its drafts and budgets.
+inline void mtp_share_rows(int spare, int slots, const float* const* prob, const int* have, float min_p, int* extra) {
+    double chain[64] = {};
+    slots = std::min(slots, 64);
+    for (int a = 0; a < slots; ++a) {
+        extra[a] = 0;
+        chain[a] = have[a] > 0 ? (double) prob[a][0] : 0.0;
+    }
+    while (spare > 0) {
+        int best = -1;
+        for (int a = 0; a < slots; ++a)
+            if (extra[a] < have[a] && chain[a] >= (double) min_p && (best < 0 || chain[a] > chain[best])) best = a;
+        if (best < 0) return;
+        ++extra[best];
+        --spare;
+        if (extra[best] < have[best]) chain[best] *= (double) prob[best][extra[best]];
+    }
+}
+
 /// Default active-slot ceiling for GGUF native-expert batch DFlash2 auto-backoff (#8956).
 /// At B=1..4, DFlash2 drafting accelerates each slot; at B>=5 on GGUF native MoE, skipping
 /// per-slot drafting avoids wider verify windows, MoE expert fan-out, and per-slot D2H tap syncs.

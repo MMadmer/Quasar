@@ -111,6 +111,17 @@ class ReasoningLoopRecovery(unittest.TestCase):
         self.assertEqual(spliced[-len(tail):], tail)             # everything after the sentence is the same ids
         self.assertNotEqual(spliced, marked)
 
+    def test_close_mode_closes_the_thinking_and_lets_the_model_answer(self):
+        engine = RecordingEngine(self.tok, [self.loop, 'Complete solution.'])
+        service = Service(engine, self.tok, None)
+        service.answer_room = False      # these cases test the loop guards at the cap itself
+        service.reasoning_loop_recovery = "close"
+        events = list(service.run(self.ids, True, [], 40000, {}, threading.Event()))
+        self.assertEqual(len(engine.calls), 2)
+        self.assertEqual(engine.calls[1][0][:len(self.ids)], self.ids)      # the same prompt, continued
+        self.assertIn("</think>", self.tok.decode(engine.calls[1][0][len(self.ids):]))
+        self.assertIn("Complete solution.", "".join(e[1].text or "" for e in events if e[0] == "event" and e[1].kind == "content"))
+
     def test_stop_mode_ends_the_reply_at_the_loop(self):
         engine = RecordingEngine(self.tok, [self.loop])
         service = Service(engine, self.tok, None)

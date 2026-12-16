@@ -436,6 +436,41 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_ADAPT_FETCH_BATCH",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 17588,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "flag",
+   "default_state": "off",
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/BATCHING.md:189"
+   ],
+   "first_commit": null,
+   "first_date": null,
+   "since": null,
+   "last_commit": null,
+   "last_date": null,
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "The batch windows keep experts fetched over PCIe in the expert cache (docs/BATCHING.md)",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_ADAPT_FETCH_MARGIN",
    "backends": [
     "cuda-hip"
@@ -3077,6 +3112,41 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_BATCH_MTP_DRAFTS",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 8994,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/BATCHING.md:186"
+   ],
+   "first_commit": null,
+   "first_date": null,
+   "since": null,
+   "last_commit": null,
+   "last_date": null,
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "--batch-mtp: up to N drafts per slot in one window; unset: 1 (docs/BATCHING.md)",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_BATCH_MTP_FUSED",
    "backends": [
     "cuda-hip"
@@ -3106,6 +3176,41 @@
    "status": "opt-in",
    "owner": "core/mtp",
    "note": "PR #6547: fused multi-slot batched MTP drafting",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_BATCH_MTP_MIN_P",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 8999,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "float",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/BATCHING.md:187"
+   ],
+   "first_commit": null,
+   "first_date": null,
+   "since": null,
+   "last_commit": null,
+   "last_date": null,
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "--batch-mtp with STRATA_BATCH_MTP_DRAFTS: a draft less probable than this ends the chain; default 0.4 (docs/BATCHING.md)",
    "retire_after": "",
    "retired_in": ""
   },
@@ -19205,9 +19310,9 @@
    "doc_mentions": [
     "docs/RTX3070_LAPTOP.md:37"
    ],
-   "status": "",
-   "owner": "",
-   "note": "",
+   "status": "opt-in",
+   "owner": "kernels/cpu",
+   "note": "Windows: opts the engine out of power throttling and restores the normal priority class that Task Scheduler lowers",
    "retire_after": "",
    "retired_in": ""
   },
@@ -37741,9 +37846,9 @@
    "doc_mentions": [
     "docs/RTX3070_LAPTOP.md:36"
    ],
-   "status": "",
-   "owner": "",
-   "note": "",
+   "status": "opt-in",
+   "owner": "kernels/cpu",
+   "note": "The one- and two-token AVX-512 K-quant rows on any AVX-512 VNNI + VBMI CPU",
    "retire_after": "",
    "retired_in": ""
   },
@@ -79623,6 +79728,41 @@
    "status": "opt-in",
    "owner": "kernels/cuda",
    "note": "Opt-in consolidated PR #9141 switch (STRATA_SLOT_KV_ELASTIC)",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "STRATA_SLOT_KV_RESIDENT",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 9269,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/BATCHING.md:184"
+   ],
+   "first_commit": null,
+   "first_date": null,
+   "since": null,
+   "last_commit": null,
+   "last_date": null,
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "The streamed K/V window of a batch slot, in cells; unset: --kv-resident (docs/BATCHING.md)",
    "retire_after": "",
    "retired_in": ""
   },

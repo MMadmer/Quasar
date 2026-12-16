@@ -8757,14 +8757,15 @@ int main(int argc, char** argv) {
             bool remote = false;
             for (const int r : o.expert_cache_remote) remote = remote || r > 0;
             const bool asked = ev != nullptr && ev[0] != '\0' ? ev[0] != '0' : o.kv_grow;
-            const bool on = asked && !multi_gpu && o.kv_resident <= 0 &&
+            const bool streamed = o.kv_resident > 0;   // only the pooled index is elastic then (qsa_state_init)
+            const bool on = asked && !multi_gpu &&
                             !o.expert_profile.empty() && !o.resident_cpu_experts && o.expert_cache != 0 && !remote &&
                             strata::core::vmm_available() &&
                             // the batch slots carve their own K/V and --vram-elastic's cache is not one VMM range
-                            o.batch == 0 && !o.vram_elastic && o.peer_device < 0;
+                            (o.batch == 0 || streamed) && !o.vram_elastic && o.peer_device < 0;
             if (asked && !on)
-                std::fprintf(stderr, "strata generate: --kv-grow is off (one GPU, a profile, the whole K/V in VRAM, "
-                                     "every expert in RAM, no --batch, --vram-elastic or --peer-device)\n");
+                std::fprintf(stderr, "strata generate: --kv-grow is off (one GPU, a profile, every expert in RAM, "
+                                     "no --batch without --kv-resident, no --vram-elastic or --peer-device)\n");
             const char* iv = std::getenv("STRATA_KV_GROW_INIT");
             strata::core::qsa_set_kv_elastic(on, iv != nullptr && std::atoll(iv) > 0 ? std::atoll(iv) : 16384);
             strata::core::ExpertCache::set_vmm(on);
@@ -8986,6 +8987,18 @@ int main(int argc, char** argv) {
         pm_drafts = std::clamp(std::atoi(std::getenv("STRATA_PIPED_MTP")), 1,
                                std::max(1, std::min(o.spec - 1, (int) strata::kernels::kVerifyNarrowT - 1)));
     }
+    // STRATA_BATCH_MTP_DRAFTS=N (opt-in; unset or 1: one proposal per slot): the serial --batch-mtp windows check up to N
+    // proposals of each slot (at most --spec - 1), and STRATA_BATCH_MTP_MIN_P (default 0.4) is the probability a draft
+    // must have, with the ones before it, to take a row of the window (batch_groups::mtp_share_rows).
+    const int bm_drafts = [&] {
+        const char* e = std::getenv("STRATA_BATCH_MTP_DRAFTS");
+        return e == nullptr || e[0] == '\0' ? 1
+            : std::clamp(std::atoi(e), 1, std::max(1, std::min(o.spec - 1, (int) strata::kernels::kVerifyNarrowT - 1)));
+    }();
+    const float bm_min_p = [] {
+        const char* e = std::getenv("STRATA_BATCH_MTP_MIN_P");
+        return e == nullptr || e[0] == '\0' ? 0.4f : std::clamp((float) std::atof(e), 0.0f, 1.0f);
+    }();
     // STRATA_PIPED_LOOKUP (opt-in, #5864, off until the two-card measurement: =1 with STRATA_PIPED_MTP and the prompt
     // lookup, --suffix-draft): a slot's window in
     // the pipelined groups may carry the lookup's drafts instead of the draft layer's - what followed an earlier
@@ -9022,7 +9035,7 @@ int main(int argc, char** argv) {
     };
     auto pm_drafter_rows = [&]() -> int {
         return piped_mtp && pm_read_wide && o.batch_groups > 1 ? std::max<int>(o.spec, strata::kernels::kVerifyNarrowT)
-                                                               : o.spec;
+                                                               : std::min(o.spec, (int) strata::kernels::kVerifyNarrowT);   // --lookup-max-t raises --spec for the solo path alone
     };
     // The verifiers' window: the solo path's drafts (--spec rows), the plain batch windows (the slots) and, with
     // STRATA_PIPED_MTP, a group's rows: its slots, each its token and its proposals ((slots) * (1 + proposals), one slot
@@ -9041,7 +9054,7 @@ int main(int argc, char** argv) {
         if (batch_mtp_wide()) return strata::program::batch_groups::wide_batch_rows(batch_df2_wanted, o.spec, o.batch, (int) strata::kernels::kVerifyMaxT);
         if (batch_mtp && !piped_mtp)
             return g_nv8211_main ? strata::program::batch_groups::mtp_fallback_rows(o.batch, o.batch_groups, strata::kernels::kVerifyNarrowT, strata::kernels::kVerifyMaxT)
-                                 : (int) strata::kernels::kVerifyNarrowT;   // 0.1.75.1
+                                 : std::max(o.spec, (int) strata::kernels::kVerifyNarrowT);   // (--lookup-max-t: the solo path's windows)
         const int plain = std::max(o.spec, std::min(o.batch, (int) strata::kernels::kVerifyMaxT));
         const int group_rows = (piped_mtp && o.batch_groups > 1 && o.batch > 0)
             ? std::min<int>(strata::kernels::kVerifyNarrowT, pm_group_rows()) : 0;
@@ -9140,10 +9153,10 @@ int main(int argc, char** argv) {
         if (asked && !shared_kv_arenas.empty()) {
             if (!slot_kv_default) std::fprintf(stderr, "strata generate: STRATA_SLOT_KV_ELASTIC is off (superseded by STRATA_SHARED_KV_POOL=1)\n");
         } else {
-            slot_kv_elastic = asked && !multi_gpu && o.kv_resident <= 0 && !o.vram_elastic && o.peer_device < 0 &&
-                              strata::core::vmm_available() && !strata::core::qsa_kv_elastic();
+            slot_kv_elastic = asked && !multi_gpu && !o.vram_elastic && o.peer_device < 0 &&
+                              strata::core::vmm_available() && (o.kv_resident > 0 || !strata::core::qsa_kv_elastic());
             if (asked && !slot_kv_elastic && !slot_kv_default)
-                std::fprintf(stderr, "strata generate: STRATA_SLOT_KV_ELASTIC is off (requires one GPU, resident KV, VMM, no --vram-elastic/--peer-device)\n");
+                std::fprintf(stderr, "strata generate: STRATA_SLOT_KV_ELASTIC is off (requires one GPU, VMM, no --vram-elastic/--peer-device)\n");
             if (slot_kv_elastic) {
                 bool remote = false;
                 for (const int r : o.expert_cache_remote) remote = remote || r > 0;
@@ -9249,11 +9262,16 @@ int main(int argc, char** argv) {
         uint64_t bytes0 = 0;
         struct SlotKvVmmScope {
             bool on = false;
+            int64_t resident = strata::core::qsa_kv_resident();
             explicit SlotKvVmmScope(bool enable, int64_t init) : on(enable) {
                 if (on) strata::core::qsa_set_slot_kv_elastic(true, init);
+                // STRATA_SLOT_KV_RESIDENT=<cells>: the streamed K/V window of a batch slot (unset: --kv-resident, as the main session)
+                const char* v = std::getenv("STRATA_SLOT_KV_RESIDENT");
+                if (resident > 0 && v != nullptr && std::atoll(v) > 0) strata::core::qsa_set_kv_resident(std::atoll(v));
             }
             ~SlotKvVmmScope() {
                 if (on) strata::core::qsa_set_slot_kv_elastic(false, 0);
+                strata::core::qsa_set_kv_resident(resident);
             }
         } slot_kv_scope(slot_kv_elastic, slot_kv_init);
         for (size_t k = 0; k < bslot_ss.size(); ++k) {
@@ -9723,7 +9741,7 @@ int main(int argc, char** argv) {
                                  vram_free_note().c_str());
                     return 1;
                 }
-                d->set_max_drafts(piped_mtp ? pm_drafts : 1);   // the serial windows verify one proposal per slot
+                d->set_max_drafts(piped_mtp ? pm_drafts : bm_drafts);
                 d->set_ple_session(bslot_ss[0][(size_t) b].get());
                 slot_mtp.push_back(std::move(d));
             }
@@ -13380,6 +13398,9 @@ int main(int argc, char** argv) {
         bool from_cache = false;          // ... and the expert cache gives them its slots (else new VRAM only)
         int64_t top = 0, lo = 0;          // slots [lo, top) hold no expert; their whole chunks may be with the K/V
         int64_t floor = 128;              // the cache keeps at least these slots
+        bool up = false;                  // streamed K/V beside batch slots: [floor, top) grows towards the prompt path's loan,
+        int64_t limit = 0;                // up to this slot, and a later prompt borrows for a smaller chunk
+        std::function<int64_t()> lent_from;          // the first slot lent to a prompt right now
         int64_t step = 8192;              // the K/V grows in whole steps of cells
         int64_t cells = 0;                // what every K/V pool holds now
         std::vector<strata::core::VmmChunk> spare;   // out of the cache, not (yet) in the K/V
@@ -13389,6 +13410,37 @@ int main(int argc, char** argv) {
     // cache that cannot give slots (no VMM range, residency table or expert source, or a top at or under the floor)
     // only means the K/V grows from new VRAM (kv_grow_rules.hpp).  Before, such a start left the pools at their first
     // cells and a longer prompt wrote past them (an illegal memory access).
+    auto kvg_can_give = [&]() -> bool {
+        if (!kvg.up) return kvg.lo > kvg.floor;
+        return kvg.top < std::min<int64_t>(kvg.limit, kvg.lent_from ? kvg.lent_from() : kvg.limit);
+    };
+    auto kvg_give_slot = [&]() -> int64_t { return kvg.up ? kvg.top++ : --kvg.lo; };
+    // kvg.up: the chunks of kvg.spare go back from the top down; the slots that are whole again are [kvg.top, the result)
+    auto kvg_take_back_up = [&]() -> int64_t {
+        strata::core::VmmRange& r = *xcache.vmm_range();
+        const uint64_t G = strata::core::vmm_granularity();
+        const int64_t c0 = (int64_t) ((xcache.slot_offset(kvg.lo) + G - 1) / G);
+        const int64_t end = (int64_t) (xcache.slot_offset(kvg.top) / G);
+        int64_t c = end, need = (int64_t) kvg.spare.size();
+        while (c > c0 && need > 0) need -= r.mapped(--c) ? 0 : 1;
+        if (c < end && !r.map_range(c, end, [&]() -> strata::core::VmmChunk {
+                if (kvg.spare.empty()) return 0;
+                const strata::core::VmmChunk h = kvg.spare.back();
+                kvg.spare.pop_back();
+                return h;
+            }))
+            std::fprintf(stderr, "strata: the expert cache could not take its VRAM back from the K/V\n");
+        const int64_t top0 = kvg.top;
+        while (kvg.top > kvg.lo) {
+            const int64_t a = (int64_t) (xcache.slot_offset(kvg.top - 1) / G);
+            const int64_t b = (int64_t) ((xcache.slot_offset(kvg.top) + G - 1) / G);
+            bool all = true;
+            for (int64_t k = a; k < b && all; ++k) all = r.mapped(k);
+            if (!all) break;
+            --kvg.top;
+        }
+        return top0;
+    };
     auto kvg_start = [&](int64_t top) {
 #if defined(STRATA_HAVE_Q4S)
         // #8367: for Q4S (.strata), enforce a safe minimum expert-cache floor (>= 25% of initial slots, at least 128)
@@ -13407,6 +13459,9 @@ int main(int argc, char** argv) {
         kvg.from_cache = s.from_cache;
         if (!kvg.on && !kvg.slot_borrow) return;
         kvg.top = kvg.lo = top;
+        kvg.up = kvg.up && kvg.from_cache;
+        if (kvg.up) kvg.limit = top, kvg.top = kvg.lo = kvg.floor;
+        if (o.kv_resident > 0) kvg.step = 16384;   // one chunk of the index per layer
         if (kvg.on) kvg.cells = strata::core::qsa_kv_elastic_cells();
         if (const char* v = std::getenv("STRATA_KV_GROW_STEP"); v != nullptr && std::atoll(v) > 0) kvg.step = std::atoll(v);
         if (!kvg.from_cache) return;
@@ -13474,7 +13529,7 @@ int main(int argc, char** argv) {
             for (int64_t c = c0; c < c1; ++c) k += r.mapped(c) ? 1 : 0;
             return k;
         };
-        while ((int64_t) kvg.spare.size() + freeable() < need && kvg.lo > kvg.floor) {
+        while ((int64_t) kvg.spare.size() + freeable() < need && kvg_can_give()) {
             if (owner.empty()) {
                 owner.assign((size_t) xcache.slots(), -1);
                 for (size_t i = 0; i < host_res.size(); ++i)
@@ -13486,9 +13541,10 @@ int main(int argc, char** argv) {
                     if (host_res[i] >= kvg.top) cold.emplace_back(heat((int32_t) i), (int32_t) i);
                 std::sort(cold.begin(), cold.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
             }
-            --kvg.lo;
+            const int64_t given = kvg_give_slot();
             ++gave;
-            if (const int32_t oi = owner[(size_t) kvg.lo]; oi >= 0) {
+            while (!cold.empty() && host_res[(size_t) cold.back().second] < kvg.top) cold.pop_back();   // (kvg.up: given up since)
+            if (const int32_t oi = owner[(size_t) given]; oi >= 0) {
                 const int64_t layer = oi / g.n_expert;
                 int32_t vi = -1;
                 if (!cold.empty() && cold.back().first < heat(oi)) {
@@ -13496,12 +13552,13 @@ int main(int argc, char** argv) {
                     const int32_t vs = host_res[(size_t) vi];
                     nib::guard_raw(layer, "the elastic slot K/V's slot move (kvg_borrow_for_slot)");
                     if (xcache.slot_offset(vs + 1) - xcache.slot_offset(vs) < lay.blob_bytes(layer) ||
-                        cudaMemcpy(xcache.device_slot(vs), xcache.device_slot((int32_t) kvg.lo),
+                        cudaMemcpy(xcache.device_slot(vs), xcache.device_slot((int32_t) given),
                                    (size_t) lay.blob_bytes(layer), cudaMemcpyDeviceToDevice) != cudaSuccess)
                         vi = -1;
                     else {
                         cold.pop_back();
                         host_res[(size_t) oi] = vs;
+                        owner[(size_t) vs] = oi;
                         host_res[(size_t) vi] = strata::core::kNotResident;
                         ++moved;
                     }
@@ -13534,33 +13591,40 @@ int main(int argc, char** argv) {
         slots_back = 0;
         if (kvg.spare.empty()) return true;
         if (kvg.from_cache && kvg.lo < kvg.top) {
-            strata::core::VmmRange& r = *xcache.vmm_range();
-            const uint64_t G = strata::core::vmm_granularity();
-            const int64_t c1 = (int64_t) (xcache.slot_offset(kvg.top) / G);
-            const int64_t c0 = (int64_t) (xcache.slot_offset(kvg.lo) / G);
-            int64_t cend = c0, need = (int64_t) kvg.spare.size();
-            while (cend < c1 && need > 0) need -= r.mapped(cend++) ? 0 : 1;
-            if (cend > c0 && !r.map_range(c0, cend, [&]() -> strata::core::VmmChunk {
-                    if (kvg.spare.empty()) return 0;
-                    const strata::core::VmmChunk h = kvg.spare.back();
-                    kvg.spare.pop_back();
-                    return h;
-                }))
-                std::fprintf(stderr, "strata: the expert cache could not take its VRAM back from slot K/V\n");
-            const int64_t lo0 = kvg.lo;
-            while (kvg.lo < kvg.top) {
-                const int64_t a = (int64_t) (xcache.slot_offset(kvg.lo) / G);
-                const int64_t b = (int64_t) ((xcache.slot_offset(kvg.lo + 1) + G - 1) / G);
-                bool all = true;
-                for (int64_t c = a; c < b && all; ++c) all = r.mapped(c);
-                if (!all) break;
-                ++kvg.lo;
+            int64_t lo0 = 0, hi = 0;   // the slots that hold an expert again
+            if (kvg.up) {
+                hi = kvg_take_back_up();
+                lo0 = kvg.top;
+            } else {
+                strata::core::VmmRange& r = *xcache.vmm_range();
+                const uint64_t G = strata::core::vmm_granularity();
+                const int64_t c1 = (int64_t) (xcache.slot_offset(kvg.top) / G);
+                const int64_t c0 = (int64_t) (xcache.slot_offset(kvg.lo) / G);
+                int64_t cend = c0, need = (int64_t) kvg.spare.size();
+                while (cend < c1 && need > 0) need -= r.mapped(cend++) ? 0 : 1;
+                if (cend > c0 && !r.map_range(c0, cend, [&]() -> strata::core::VmmChunk {
+                        if (kvg.spare.empty()) return 0;
+                        const strata::core::VmmChunk h = kvg.spare.back();
+                        kvg.spare.pop_back();
+                        return h;
+                    }))
+                    std::fprintf(stderr, "strata: the expert cache could not take its VRAM back from slot K/V\n");
+                lo0 = kvg.lo;
+                while (kvg.lo < kvg.top) {
+                    const int64_t a = (int64_t) (xcache.slot_offset(kvg.lo) / G);
+                    const int64_t b = (int64_t) ((xcache.slot_offset(kvg.lo + 1) + G - 1) / G);
+                    bool all = true;
+                    for (int64_t c = a; c < b && all; ++c) all = r.mapped(c);
+                    if (!all) break;
+                    ++kvg.lo;
+                }
+                hi = kvg.lo;
             }
-            if (kvg.lo > lo0) {
+            if (hi > lo0) {
                 const auto& lay = strata::kernels::cpu::expert_layout();
                 std::vector<std::pair<size_t, int32_t>> filled;
                 size_t pi = 0, too_large = SIZE_MAX;
-                for (int64_t s = lo0; s < kvg.lo; ++s) {
+                for (int64_t s = lo0; s < hi; ++s) {
                     const uint64_t room = xcache.slot_offset(s + 1) - xcache.slot_offset(s);
                     if (too_large < pi) pi = too_large;
                     too_large = SIZE_MAX;
@@ -13586,7 +13650,7 @@ int main(int argc, char** argv) {
                 }
                 kvg.refilled += (int64_t) filled.size();
                 if (res_put(d_res) != cudaSuccess) return false;
-                slots_back = kvg.lo - lo0;
+                slots_back = hi - lo0;
                 ++kvg.trims;
             }
         }
@@ -13645,9 +13709,9 @@ int main(int argc, char** argv) {
                 return k;
             };
 #if defined(STRATA_HAVE_Q4S)
-            while ((int64_t) kvg.spare.size() + freeable() < need_from_cache && kvg.lo > kvg.floor) {
+            while ((int64_t) kvg.spare.size() + freeable() < need_from_cache && kvg_can_give()) {
 #else
-            while ((int64_t) kvg.spare.size() + freeable() < need && kvg.lo > kvg.floor) {
+            while ((int64_t) kvg.spare.size() + freeable() < need && kvg_can_give()) {
 #endif
                 if (owner.empty()) {
                     owner.assign((size_t) xcache.slots(), -1);
@@ -13660,9 +13724,10 @@ int main(int argc, char** argv) {
                         if (host_res[i] >= kvg.top) cold.emplace_back(heat((int32_t) i), (int32_t) i);
                     std::sort(cold.begin(), cold.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
                 }
-                --kvg.lo;
+                const int64_t given = kvg_give_slot();
                 ++gave;
-                if (const int32_t oi = owner[(size_t) kvg.lo]; oi >= 0) {
+                while (!cold.empty() && host_res[(size_t) cold.back().second] < kvg.top) cold.pop_back();   // (kvg.up: given up since)
+                if (const int32_t oi = owner[(size_t) given]; oi >= 0) {
 #if defined(STRATA_HAVE_Q4S)
                     const int64_t layer = oi / g.n_expert, ex = oi % g.n_expert;
                     const uint64_t ob = lay.blob_bytes(layer, ex);
@@ -13676,17 +13741,18 @@ int main(int argc, char** argv) {
                         nib::guard_raw(layer, "the elastic K/V's slot move (kvg_ensure)");
 #if defined(STRATA_HAVE_Q4S)
                         if (xcache.slot_offset(vs + 1) - xcache.slot_offset(vs) < ob ||
-                            cudaMemcpy(xcache.device_slot(vs), xcache.device_slot((int32_t) kvg.lo),
+                            cudaMemcpy(xcache.device_slot(vs), xcache.device_slot((int32_t) given),
                                        (size_t) ob, cudaMemcpyDeviceToDevice) != cudaSuccess)
 #else
                         if (xcache.slot_offset(vs + 1) - xcache.slot_offset(vs) < lay.blob_bytes(layer) ||
-                            cudaMemcpy(xcache.device_slot(vs), xcache.device_slot((int32_t) kvg.lo),
+                            cudaMemcpy(xcache.device_slot(vs), xcache.device_slot((int32_t) given),
                                        (size_t) lay.blob_bytes(layer), cudaMemcpyDeviceToDevice) != cudaSuccess)
 #endif
                             vi = -1;
                         else {
                             cold.pop_back();
                             host_res[(size_t) oi] = vs;
+                        owner[(size_t) vs] = oi;
                             host_res[(size_t) vi] = strata::core::kNotResident;
                             ++moved;
                         }
@@ -13757,35 +13823,42 @@ int main(int argc, char** argv) {
         if (kvg.cells < target + 2 * kvg.step || kvg.lo >= kvg.top) return true;
         strata::core::qsa_kv_elastic_shrink(target, [&](strata::core::VmmChunk h) { kvg.spare.push_back(h); });
         kvg.cells = strata::core::qsa_kv_elastic_cells();
-        strata::core::VmmRange& r = *xcache.vmm_range();
-        const uint64_t G = strata::core::vmm_granularity();
-        const int64_t c1 = (int64_t) (xcache.slot_offset(kvg.top) / G);
-        {   // one run from the lowest unmapped chunk, as long as the chunks handed back last (one access call)
-            const int64_t c0 = (int64_t) (xcache.slot_offset(kvg.lo) / G);
-            int64_t cend = c0, need = (int64_t) kvg.spare.size();
-            while (cend < c1 && need > 0) need -= r.mapped(cend++) ? 0 : 1;
-            if (!r.map_range(c0, cend, [&]() -> strata::core::VmmChunk {
-                    if (kvg.spare.empty()) return 0;
-                    const strata::core::VmmChunk h = kvg.spare.back();
-                    kvg.spare.pop_back();
-                    return h;
-                }))
-                std::fprintf(stderr, "strata: the expert cache could not take its VRAM back from the K/V\n");
-        }
-        const int64_t lo0 = kvg.lo;
-        while (kvg.lo < kvg.top) {   // a slot whose chunks are all mapped again holds an expert again
-            const int64_t a = (int64_t) (xcache.slot_offset(kvg.lo) / G);
-            const int64_t b = (int64_t) ((xcache.slot_offset(kvg.lo + 1) + G - 1) / G);
-            bool all = true;
-            for (int64_t c = a; c < b && all; ++c) all = r.mapped(c);
-            if (!all) break;
-            ++kvg.lo;
+        int64_t lo0 = 0, hi = 0;   // the slots that hold an expert again
+        if (kvg.up) {
+            hi = kvg_take_back_up();
+            lo0 = kvg.top;
+        } else {
+            strata::core::VmmRange& r = *xcache.vmm_range();
+            const uint64_t G = strata::core::vmm_granularity();
+            const int64_t c1 = (int64_t) (xcache.slot_offset(kvg.top) / G);
+            {   // one run from the lowest unmapped chunk, as long as the chunks handed back last (one access call)
+                const int64_t c0 = (int64_t) (xcache.slot_offset(kvg.lo) / G);
+                int64_t cend = c0, need = (int64_t) kvg.spare.size();
+                while (cend < c1 && need > 0) need -= r.mapped(cend++) ? 0 : 1;
+                if (!r.map_range(c0, cend, [&]() -> strata::core::VmmChunk {
+                        if (kvg.spare.empty()) return 0;
+                        const strata::core::VmmChunk h = kvg.spare.back();
+                        kvg.spare.pop_back();
+                        return h;
+                    }))
+                    std::fprintf(stderr, "strata: the expert cache could not take its VRAM back from the K/V\n");
+            }
+            lo0 = kvg.lo;
+            while (kvg.lo < kvg.top) {   // a slot whose chunks are all mapped again holds an expert again
+                const int64_t a = (int64_t) (xcache.slot_offset(kvg.lo) / G);
+                const int64_t b = (int64_t) ((xcache.slot_offset(kvg.lo + 1) + G - 1) / G);
+                bool all = true;
+                for (int64_t c = a; c < b && all; ++c) all = r.mapped(c);
+                if (!all) break;
+                ++kvg.lo;
+            }
+            hi = kvg.lo;
         }
         // the refills on one stream and one sync (a blocking copy each was a driver round trip per expert)
         const auto& lay = strata::kernels::cpu::expert_layout();
         std::vector<std::pair<size_t, int32_t>> filled;   // (residency index, slot), resident once the copies landed
         size_t pi = 0;
-        for (int64_t s = lo0; s < kvg.lo; ++s) {
+        for (int64_t s = lo0; s < hi; ++s) {
             const uint64_t room = xcache.slot_offset(s + 1) - xcache.slot_offset(s);
             for (; pi < profile.size(); ++pi) {
                 const int32_t l = profile[pi].first, e = profile[pi].second;
@@ -13830,7 +13903,7 @@ int main(int argc, char** argv) {
         kvg.spare.clear();
         ++kvg.trims;
         std::fprintf(stderr, "strata: K/V trimmed to %lld cells; %lld slots back to the expert cache, refilled from "
-                             "the profile\n", (long long) kvg.cells, (long long) (kvg.lo - lo0));
+                             "the profile\n", (long long) kvg.cells, (long long) (hi - lo0));
         return true;
     };
     // ---- the resident RAM mode (--resident-experts / --resident-cpu-experts): the experts the GPU cache does not
@@ -15474,6 +15547,17 @@ int main(int argc, char** argv) {
             const int64_t min_pf_slots = part_slots(pf_parts[0], 256);
             if (min_pf_slots > 0 && xcache.slots() - kvg_top < min_pf_slots)
                 kvg_top = std::max<int64_t>(0, xcache.slots() - min_pf_slots);
+        }
+        if (o.kv_resident > 0 && borrow != nullptr && o.batch > 0 && slot_kv_elastic && slot_kv_can_borrow && pf_parts.size() == 1 &&
+            pf_parts[0].sp && !strata::kernels::cpu::expert_layout().sk) {
+            if (const int64_t k = part_slots(pf_parts[0], std::min<int64_t>(o.prefill_chunk, 1024)); k > 0) {
+                kvg.up = true;
+                kvg_top = xcache.slots() - k;
+                kvg.lent_from = [&]() -> int64_t {
+                    const PfPart& p = pf_parts[0];
+                    return p.lent_chunk > 0 || !p.lent.empty() ? (int64_t) p.first_now : (int64_t) xcache.slots();
+                };
+            }
         }
         kvg_start(kvg_top);
         // the penalty-history buffer: one row per verify-window row (`penalty_rows`), each the last
@@ -17500,10 +17584,13 @@ int main(int argc, char** argv) {
             split_drive_b.pcie_num[0] = drive.d.pcie_num;
         };
         // the serial windows of one GPU, where the pool can admit (expert_pool_dispatch_multi's fetch_on)
+        // STRATA_ADAPT_FETCH_BATCH=1 (opt-in): the windows of the batch slots admit too (one group on one GPU: they are serial as well)
+        const char* fetch_batch_env = std::getenv("STRATA_ADAPT_FETCH_BATCH");
+        const bool fetch_batch = fetch_batch_env != nullptr && fetch_batch_env[0] == '1' && o.batch_groups <= 1;
         const char* no_pcie_block = d_res == nullptr ? "no residency table" : xcache.slots() <= 0 ? "0-slot expert cache" : o.spec_split ? "--spec-split"
                               : multi_gpu || !stages.empty() ? "a layer split" : peer.valid() ? "--peer-device"
                               : remote_opt || drive.d.remote_count > 0 ? "helper GPUs" : o.adapt_async ? "--adapt-async"
-                              : o.pipeline_windows > 0 ? "--pipeline-windows" : o.batch > 0 ? "--batch" : nullptr;
+                              : o.pipeline_windows > 0 ? "--pipeline-windows" : o.batch > 0 && !fetch_batch ? "--batch" : nullptr;
         const char* fetch_off = no_pcie_block != nullptr ? no_pcie_block : adapt_overlap() ? "STRATA_ADAPT_OVERLAP=1" : nullptr;
 #if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
         const bool rdna23_no_pcie = strata::core::rdna23_active_for(primary_device);
@@ -20266,7 +20353,7 @@ int main(int argc, char** argv) {
             // Wide DFlash2+Suffix batch uses the full kVerifyMaxT window (up to 16 or 32 rows across active slots!)
             const int win_cap = batch_df2
                                     ? std::min(batch_df2_win_cap, batch_wide_df2 ? (int) strata::kernels::kVerifyMaxT : batch_max_t())
-                                    : batch_mtp ? batch_max_t() : (int) strata::kernels::kVerifyMaxT;
+                                    : batch_mtp ? std::min(batch_max_t(), (int) strata::kernels::kVerifyMaxT) : (int) strata::kernels::kVerifyMaxT;
             int nrow[strata::kernels::kVerifyMaxT] = {};   // the rows slot a (the a-th active) holds: its token and its drafts
             int df2_extra[64] = {};
             bool used_sfx[64] = {};
@@ -20375,6 +20462,21 @@ int main(int argc, char** argv) {
 #endif
                 }
             }
+            int mtp_extra[64] = {};
+            if (batch_mtp && !batch_df2 && bm_drafts > 1) {
+                int act[64] = {}, have[64] = {}, got[64] = {}, n = 0;
+                const float* prob[64] = {};
+                for (size_t b = 0; b < bs.size() && n < 64; ++b) {
+                    const BSlot& q = bs[b];
+                    if (!q.active) continue;
+                    const int64_t room = std::min<int64_t>(strata::core::slot_cap(q.max_new, q.hold) - q.produced - 1, (int64_t) o.max_context - q.p - 2);
+                    act[n] = (int) b;
+                    have[n] = q.draft_ready ? (int) std::clamp<int64_t>(room, 0, std::min(q.n_drafts, bm_drafts)) : 0;
+                    prob[n++] = q.dprob.data();
+                }
+                strata::program::batch_groups::mtp_share_rows(win_cap - n, n, prob, have, bm_min_p, got);
+                for (int a = 0; a < n; ++a) mtp_extra[act[a]] = got[a];
+            }
             // When all active slots fit in one window, always pack in canonical ascending slot order (0, 1, ...) so CUDA graphs are reused 100%!
             const size_t saved_next_slot = next_slot;
             const size_t start_slot = strata::program::batch_groups::df2_canonical_slot_order(
@@ -20384,7 +20486,7 @@ int main(int argc, char** argv) {
                 if (!bs[(size_t) b].active) continue;
                 const int extra = skv_no_drafts ? 0
                     : batch_df2 ? (b < (int) (sizeof df2_extra / sizeof df2_extra[0]) ? df2_extra[b] : 0)
-                    : batch_mtp ? 1 : 0;
+                    : batch_mtp ? (bm_drafts > 1 ? mtp_extra[b] : 1) : 0;
                 if (S + 1 + extra > win_cap) break;
                 BSlot& q = bs[(size_t) b];
                 if (extra && batch_mtp && !q.draft_ready && !batch_df2) {
@@ -20732,6 +20834,17 @@ int main(int argc, char** argv) {
                 }
             }
             std::vector<int> df2_launched;   // batch DFlash2: slots whose draft graph is queued
+            // One slot's next drafts; with STRATA_BATCH_MTP_DRAFTS also their probabilities, and the chain ends at an improbable draft.
+            auto draft_slot = [&](int b, int rows, int at, int kept) -> bool {
+                BSlot& q = bs[(size_t) b];
+                int nd = 1;
+                const bool many = bm_drafts > 1;
+                if (!slot_mtp[(size_t) b]->draft(rows, outb + at, pos[at], kept - 1, q.draft.data(), err, many ? q.dprob.data() : nullptr,
+                                                 many ? bm_min_p : 0.0f, many ? &nd : nullptr))
+                    return false;
+                q.n_drafts = nd;
+                return true;
+            };
             // STRATA_BATCH_MTP_FUSED=1 (opt-in, default off): batch all active slots' MTP drafting into one
             // multi-slot forward pass on solo `mtp` (1x MTP + draft-head weight read instead of A separate passes).
             static const bool batch_mtp_fused = [] {
@@ -20877,8 +20990,7 @@ int main(int argc, char** argv) {
                                             ver.final_R_all() + (size_t) first[t] * stride,
                                             nrow[t] * stride * sizeof(float), cudaMemcpyDeviceToDevice,
                                             slot_mtp[(size_t) b]->stream()) != cudaSuccess ||
-                            !slot_mtp[(size_t) b]->draft(nrow[t], outb + first[t], pos[first[t]], keep[b] - 1,
-                                                        sl.draft.data(), err)) {
+                            !draft_slot(b, nrow[t], first[t], keep[b])) {
                             std::printf("ERR batch MTP slot %d: %s\n", b, err.c_str());
                             return false;
                         }
@@ -20931,8 +21043,7 @@ int main(int argc, char** argv) {
                                                 ver.final_R_all() + (size_t) pm.first * stride,
                                                 pm.nrow * stride * sizeof(float), cudaMemcpyDeviceToDevice,
                                                 slot_mtp[(size_t) pm.b]->stream()) != cudaSuccess ||
-                                !slot_mtp[(size_t) pm.b]->draft(pm.nrow, outb + pm.first, pos[pm.first], pm.keep - 1,
-                                                                sl.draft.data(), err)) {
+                                !draft_slot(pm.b, pm.nrow, pm.first, pm.keep)) {
                                 std::printf("ERR batch MTP slot %d: %s\n", pm.b, err.c_str());
                                 return false;
                             }
@@ -23933,7 +24044,8 @@ int main(int argc, char** argv) {
 #else
                 conversations.wants((int64_t) live.size()) && !conversations.has_reuse_for(live) &&
 #endif
-                stages.empty() && o.batch == 0 && !kvg.on &&
+                stages.empty() && o.batch == 0 &&
+                (!kvg.on || (o.kv_resident > 0 && kvg_ensure((int64_t) incoming->live.ids.size() + 256, kv_quiesce))) &&
                 (!strata::core::qsa_kv_host_lazy() ||
                  strata::core::qsa_kv_host_ensure(
                      std::min<int64_t>(o.max_context, (int64_t) incoming->live.ids.size() + 256)))) {
@@ -25129,7 +25241,7 @@ int main(int argc, char** argv) {
                         }
 #endif
                         while ((need_p <= 0 || need_p > lendable) && want_p > 256) {
-                            want_p = std::max<int64_t>(256, want_p / 2 / 256 * 256);
+                            want_p = std::max<int64_t>(256, kvg.up ? want_p - 512 : want_p / 2 / 256 * 256);
                             tail_p = tail_for(want_p);
                             need_p = part_slots(p, want_p, tail_p);
                         }
@@ -29449,9 +29561,10 @@ int main(int argc, char** argv) {
 #endif
                     if (batch_mtp) {
                         int nd = 1;   // (STRATA_PIPED_MTP: up to its proposals per window, as --spec-min-p allows)
+                        const bool many = !piped_mtp && bm_drafts > 1;
                         if (!slot_mtp[(size_t) admit_slot]->draft_first(1, ver.final_R_all(), sl.x,
-                                                                        sl.p - 1, sl.draft.data(), err, nullptr,
-                                                                        piped_mtp ? (float) o.spec_min_p : 0.0f, &nd)) {
+                                                                        sl.p - 1, sl.draft.data(), err, many ? sl.dprob.data() : nullptr,
+                                                                        piped_mtp ? (float) o.spec_min_p : many ? bm_min_p : 0.0f, &nd)) {
                             std::fprintf(stderr, "strata batch: MTP admission for slot %d failed: %s\n",
                                          admit_slot, err.c_str());
                             return 1;
