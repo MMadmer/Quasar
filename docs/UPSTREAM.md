@@ -1,0 +1,35 @@
+# Taking changes from Strata
+
+Quasar was forked from [Strata](https://github.com/Niko1221/Strata) 0.1.82 (commit `51c71e19b`) and renamed. Version
+numbers below 0.2.0, and the measurements made with them, are Strata's.
+
+The branch `upstream` holds each taken Strata version after `tools/quasar/rename_upstream.py` and nothing else. A merge
+into `quasar` then compares renamed files with renamed files, so only the real changes can conflict.
+
+## A new version
+
+The script needs Python 3.12 or later.
+
+```
+git fetch strata
+git worktree add ../upstream upstream
+cd ../upstream
+git read-tree -u --reset <strata commit>
+python <quasar>/tools/quasar/rename_upstream.py .
+git add -A
+git commit -m "Strata <version> (<commit>) under the name Quasar"
+cd <quasar>
+git merge upstream
+git worktree remove ../upstream
+```
+
+Use the script of the `quasar` branch, also when it has changed since the last merge.
+
+## What keeps the old name
+
+- **Formats and stored keys:** the `.strata` file extension, metadata keys such as `strata.ple.format`, the headers of
+  pack indexes and cost files, and the storage keys of the app. Files made by either program stay readable by both.
+- **Other people's work:** licences, notices, recorded measurements, model repositories and links to Strata's own
+  issues and pull requests.
+
+`STRATA_X` in the environment or in a configuration's `env` counts as `QUASAR_X` where `QUASAR_X` is not set.

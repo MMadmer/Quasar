@@ -32,7 +32,7 @@ from pathlib import Path
 
 #: Where the feed is read when nothing else is set: the files of the latest GitHub release of Niko1221/Strata (the same folder the
 #: one-line installers use). Only a feed signed with a key in update_keys.json (or QUASAR_UPDATE_TRUSTED_KEYS) is accepted.
-DEFAULT_FEED = "https://github.com/MMadmer/Quasar/releases/latest/download/strata-feed.json"
+DEFAULT_FEED = "https://github.com/MMadmer/Quasar/releases/latest/download/quasar-feed.json"
 ENV_FEED = "QUASAR_UPDATE_FEED"
 
 ENV_APP_VERSION = "QUASAR_APP_VERSION"

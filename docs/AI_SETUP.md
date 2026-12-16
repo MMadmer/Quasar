@@ -1,5 +1,8 @@
 # Set up Quasar for a user
 
+> **The installers, the one-line commands and the update feed linked on this page belong to Strata and install Strata.**
+> Quasar is installed from its [release archive for RTX 30 cards](RTX3070_LAPTOP.md#use-the-built-engine) or [built from source](SOURCE_INSTALL.md).
+
 Use this guide when a user asks an AI agent to install Quasar (version 0.2.32). There are two release routes. Pick
 one; do not start from a source checkout.
 

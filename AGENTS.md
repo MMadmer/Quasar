@@ -1,5 +1,8 @@
 # AGENTS.md
 
+> **The installers, the one-line commands and the update feed linked on this page belong to Strata and install Strata.**
+> Quasar is installed from its [release archive for RTX 30 cards](docs/RTX3070_LAPTOP.md#use-the-built-engine) or [built from source](docs/SOURCE_INSTALL.md).
+
 Version 0.2.32, engine 0.1.81. The public model families are
 Qwen3.8-Flash-Next and Qwen3.6-35B-A3B. Read **[docs/AI_REFERENCE.md](docs/AI_REFERENCE.md)** for model availability, APIs, hardware limits and
 source-backed claims.

@@ -304,7 +304,7 @@ PREBUILT_URL = "https://github.com/MMadmer/Quasar/releases/latest/download/"
 # The repository the release assets and their SHA-256 come from; `engine_digest` reads the API here even
 # when --prebuilt points the download somewhere else, because the hash is only worth having if it comes
 # from somewhere the download does not.
-REPO = "Niko1221/Strata"
+REPO = "MMadmer/Quasar"
 PREBUILT_TAG_URL = "https://github.com/MMadmer/Quasar/releases/download/v{version}/"
 PREBUILT_ASSET = "quasar-windows-x64.zip" if WIN else "quasar-linux-x64.zip"
 # the CUDA libraries the ready-made engine loads (the same CUDA 13.0 it is built with), from NVIDIA's pip packages
@@ -9104,7 +9104,7 @@ def update_pull(argv: list) -> int | None:
     if repo is None:
         if source_download():
             say("  This copy of Quasar was not made with git, so it cannot fetch new files itself. Download the newest one:")
-            say("    https://github.com/Niko1221/Strata/archive/refs/heads/main.zip")
+            say("    https://github.com/MMadmer/Quasar/archive/refs/heads/quasar.zip")
             say(f"  unzip it anywhere and run {'START-HERE.bat' if WIN else './setup.sh'} in it: it finds the model files in Quasar-data")
             say("  and sets itself up the same way - nothing big is downloaded again.")
             say("  Checking this copy's engine and settings meanwhile ...")
