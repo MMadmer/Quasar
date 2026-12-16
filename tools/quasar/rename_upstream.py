@@ -66,7 +66,7 @@ def rename_text(text: str) -> str:
 
 def rename_python(text: str) -> str:
     """Identifiers always change, also an attribute spelled `.strata`; the rest follows the rules for text."""
-    lines = text.splitlines(True)
+    lines = re.findall(r'[^\n]*\n|[^\n]+', text)   # as tokenize counts them: str.splitlines also breaks at U+2028
     starts = [0]
     for line in lines:
         starts.append(starts[-1] + len(line))

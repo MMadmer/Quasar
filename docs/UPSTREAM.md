@@ -18,12 +18,13 @@ git read-tree -u --reset <strata commit>
 python <quasar>/tools/quasar/rename_upstream.py .
 git add -A
 git commit -m "Strata <version> (<commit>) under the name Quasar"
+python <quasar>/tools/quasar/check_rename.py <strata commit> upstream
 cd <quasar>
 git merge upstream
 git worktree remove ../upstream
 ```
 
-Use the script of the `quasar` branch, also when it has changed since the last merge.
+`check_rename.py` must list nothing but links to the repository. Use the scripts of the `quasar` branch, also when it has changed since the last merge.
 
 ## What keeps the old name
 

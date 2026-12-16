@@ -35,6 +35,8 @@ The Strata column was measured with a 128K context. The conditions and the older
 - **No Windows power throttling** of the engine, also when Task Scheduler starts it.
 - **More reliable tool calls.** Calls of tools without a schema keep a parameter named `function`, which Playwright's
   `browser_evaluate` needs.
+- **A way out of looping reasoning.** With `"reasoning_loop_recovery": "close"` the server closes a reasoning that
+  repeats itself, and the model goes on to its answer.
 - **RTX 30 kernels and more free VRAM**, collected from two contributors' branches. See [Credits](#credits).
 
 Most engine changes are off until their settings are added.

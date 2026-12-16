@@ -61,6 +61,7 @@ Arguments that differ from the ones setup writes, in `"args"` of the same file:
 - `--ple-io direct` reads the n-gram table from the SSD and frees about 13 GB of RAM. It needs a fast NVMe drive.
 - `"undeclared_tool_calls": "call"` at the top level of the file helps clients that hide MCP tools behind a tool
   search.
+- `"reasoning_loop_recovery": "close"` at the same level closes a reasoning that repeats whole passages.
 
 ### Several requests at once
 
