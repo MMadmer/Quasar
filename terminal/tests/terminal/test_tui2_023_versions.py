@@ -19,6 +19,9 @@ def first(path, pattern):
     return re.search(pattern, (ROOT / path).read_text(encoding="utf-8"), re.MULTILINE).group(1)
 
 
+# Quasar numbers its engine on its own; the product version stays the one of the Strata version taken
+ENGINE = re.search(r"project\(quasar VERSION ([0-9.]+)", (ROOT.parent / "engine" / "CMakeLists.txt").read_text(encoding="utf-8")).group(1)
+
 class VersionBump(unittest.TestCase):
     def test_the_terminal_is_0_2_4_2_and_control_is_0_1_49_2_while_the_app_stays_0_2_3(self):
         # 0.2.13 (owner 2026-11-08, release of main before Qwen4): Terminal and app are 0.2.13; Control and every engine package (Qwen, DeepSeek, Metal, SYCL, aarch64) are 0.1.59 (the CMake project version).
@@ -38,8 +41,7 @@ class VersionBump(unittest.TestCase):
         # 0.2.21.1 (Control-only: the Inkling planner on HIP #7022, the install folder #7012): the Terminal is 0.2.21.1 and Control 0.1.68; the app stays 0.2.21 and every engine package 0.1.67 (the v0.2.21 files).
         # 0.2.21.2 (Control-only again: Inkling reads the config's thinking level #7035 and names its tool results #7051, the engine READY wait follows the load #7060, the page says where the API key comes from #7063, the conversation cache grows with the RAM #7044): the Terminal is 0.2.21.2 and Control 0.1.68.1 (0.1.68.1, not 0.1.69: the next engine number stays free, as 0.1.60.1 did); the app stays 0.2.21 and every engine package 0.1.67.
         self.assertEqual(quasar_cli.PRODUCT_VERSION, "0.2.33")
-        self.assertEqual(quasar_cli.version(), "0.1.83")             # the CMake project version: Control
-        self.assertEqual(first("../engine/CMakeLists.txt", r"^project\(quasar VERSION ([0-9.]+) "), "0.1.83")
+        self.assertEqual(quasar_cli.version(), ENGINE)             # the CMake project version: Control
         # the Metal engine's --version: the release script passes <engine version>-metal (tools/packaging/mac/build_engine.sh); a plain cmake build keeps this default
         metal = (ROOT.parent / "engine" / "metal" / "CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn('set(QUASAR_METAL_VERSION "0.1.83-metal" CACHE STRING', metal)
@@ -62,7 +64,7 @@ class VersionBump(unittest.TestCase):
     def test_version_prints_the_product_and_the_build(self):
         done = subprocess.run([sys.executable, str(ROOT / "quasar.py"), "--version"], capture_output=True, text=True, cwd=str(ROOT),
                               env={**os.environ, "QUASAR_NO_HANDOVER": "1"})
-        self.assertTrue(done.stdout.startswith("quasar 0.2.33 (build 0.1.83;"), done.stdout)
+        self.assertTrue(done.stdout.startswith(f"quasar 0.2.33 (build {ENGINE};"), done.stdout)
 
 
 class UpdateFromTheLastRelease(test_updater.UpdaterCase):
