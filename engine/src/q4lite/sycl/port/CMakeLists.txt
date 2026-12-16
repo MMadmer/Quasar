@@ -1,25 +1,25 @@
-# strata-q4-lite: the Qwen4-35B-A3B (.strata v1.1/v1.2, Compact / Balanced / Ultra + MTP + Loop + Vision) CUDA / SYCL engine.
+# quasar-q4-lite: the Qwen4-35B-A3B (.strata v1.1/v1.2, Compact / Balanced / Ultra + MTP + Loop + Vision) CUDA / SYCL engine.
 cmake_minimum_required(VERSION 3.24)
-project(strata_q4lite LANGUAGES C CXX)
+project(quasar_q4lite LANGUAGES C CXX)
 
 get_filename_component(engine_root "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)   # this copy lives in engine/src/q4lite/sycl/port (see README.md)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_LINK_DEPENDS_USE_LINKER OFF)
 
-set(STRATA_GEOMETRY "q4_lite" CACHE STRING "")
-include(${engine_root}/cmake/strata_geometry.cmake)
-include(${engine_root}/cmake/strata_symbols.cmake)
+set(QUASAR_GEOMETRY "q4_lite" CACHE STRING "")
+include(${engine_root}/cmake/quasar_geometry.cmake)
+include(${engine_root}/cmake/quasar_symbols.cmake)
 
 set(Q4LITE_VERSION "" CACHE STRING "override of the engine version (empty: read engine/CMakeLists.txt)")
 if(NOT Q4LITE_VERSION)
   file(READ "${engine_root}/CMakeLists.txt" _shared_cmake)
-  string(REGEX MATCH "project\\(strata VERSION ([0-9]+(\\.[0-9]+)*)" _ "${_shared_cmake}")
+  string(REGEX MATCH "project\\(quasar VERSION ([0-9]+(\\.[0-9]+)*)" _ "${_shared_cmake}")
   set(Q4LITE_VERSION "${CMAKE_MATCH_1}")
 endif()
-message(STATUS "strata-q4-lite version ${Q4LITE_VERSION}")
+message(STATUS "quasar-q4-lite version ${Q4LITE_VERSION}")
 
-option(Q4LITE_SYCL "Build strata-q4-lite for Intel GPUs (SYCL / Level Zero, oneAPI icx / icpx)" OFF)
+option(Q4LITE_SYCL "Build quasar-q4-lite for Intel GPUs (SYCL / Level Zero, oneAPI icx / icpx)" OFF)
 set(Q4LITE_SYCL_TARGETS "intel_gpu_bmg_g31" CACHE STRING "SYCL device targets (e.g. spir64 or intel_gpu_bmg_g31)")
 set(Q4LITE_SYCL_EXTRA_FLAGS "" CACHE STRING "Extra SYCL compile/link flags")
 set(Q4LITE_CUDA_ARCH "86" CACHE STRING "CUDA architectures (semicolon list)")
@@ -34,13 +34,13 @@ if(NOT Q4LITE_VENDORED_ZSTD AND ZSTD_LIBRARY AND ZSTD_INCLUDE_DIR)
   set(_zstd_inc "${ZSTD_INCLUDE_DIR}")
 else()
   set(_zd "${engine_root}/third_party/zstd-dec")
-  add_library(strata_zstd_dec STATIC
+  add_library(quasar_zstd_dec STATIC
     ${_zd}/common/debug.c ${_zd}/common/entropy_common.c ${_zd}/common/error_private.c ${_zd}/common/fse_decompress.c
     ${_zd}/common/xxhash.c ${_zd}/common/zstd_common.c ${_zd}/decompress/huf_decompress.c ${_zd}/decompress/zstd_ddict.c
     ${_zd}/decompress/zstd_decompress.c ${_zd}/decompress/zstd_decompress_block.c)
-  target_include_directories(strata_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
-  target_compile_definitions(strata_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
-  set(_zstd_link strata_zstd_dec)
+  target_include_directories(quasar_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
+  target_compile_definitions(quasar_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
+  set(_zstd_link quasar_zstd_dec)
   set(_zstd_inc "")
 endif()
 
@@ -48,7 +48,7 @@ set(_ling ${engine_root}/src/ling32)
 
 # --- the CPU core: container reader, S_K codecs, manifest, PLE hash and table reader, Vision preprocessing & CPU encoder ---
 add_library(q4lite_core STATIC
-  ${engine_root}/src/artifact/strata_reader.cpp
+  ${engine_root}/src/artifact/quasar_reader.cpp
   ${engine_root}/src/artifact/gguf_reader.cpp
   ${engine_root}/src/artifact/dequant.cpp
   ${engine_root}/src/quant/sk_codecs.cpp
@@ -119,16 +119,16 @@ if(Q4LITE_SYCL)
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${_ling})
   target_compile_definitions(q4lite_gpu PUBLIC
-    STRATA_USE_SYCL=1
-    STRATA_GDN_PAIR_GROUPED=1
-    STRATA_Q2_WORD_FAST=1
-    STRATA_IQ4NL_LUT_SWAR=1
-    STRATA_IQ4XS_LUT_SWAR=1
-    STRATA_IQ4_LUT_SWAR=1
-    STRATA_IQ3S_SIGN_FAST=1
-    STRATA_IQ3S_SIGN_APPLY_FAST=1)
+    QUASAR_USE_SYCL=1
+    QUASAR_GDN_PAIR_GROUPED=1
+    QUASAR_Q2_WORD_FAST=1
+    QUASAR_IQ4NL_LUT_SWAR=1
+    QUASAR_IQ4XS_LUT_SWAR=1
+    QUASAR_IQ4_LUT_SWAR=1
+    QUASAR_IQ3S_SIGN_FAST=1
+    QUASAR_IQ3S_SIGN_APPLY_FAST=1)
   if(Q4LITE_SYCL_TARGETS MATCHES "bmg|lnl")
-    target_compile_definitions(q4lite_gpu PUBLIC STRATA_XMX_SG16=1)
+    target_compile_definitions(q4lite_gpu PUBLIC QUASAR_XMX_SG16=1)
   endif()
   if(WIN32)
     target_compile_definitions(q4lite_gpu PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
@@ -170,9 +170,9 @@ if(Q4LITE_SYCL)
   endif()
   target_link_libraries(q4lite_gpu PUBLIC q4lite_core)
 
-  add_executable(strata-q4-lite q4_main.cpp)
-  target_compile_definitions(strata-q4-lite PRIVATE Q4LITE_VERSION="${Q4LITE_VERSION}")
-  target_link_libraries(strata-q4-lite PRIVATE q4lite_gpu)
+  add_executable(quasar-q4-lite q4_main.cpp)
+  target_compile_definitions(quasar-q4-lite PRIVATE Q4LITE_VERSION="${Q4LITE_VERSION}")
+  target_link_libraries(quasar-q4-lite PRIVATE q4lite_gpu)
 else()
   set(CMAKE_CUDA_ARCHITECTURES ${Q4LITE_CUDA_ARCH})
   set(CMAKE_CUDA_STANDARD 17)
@@ -196,8 +196,8 @@ else()
   target_link_libraries(q4lite_gpu PUBLIC q4lite_core CUDA::cudart)
   set_target_properties(q4lite_gpu PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
 
-  add_executable(strata-q4-lite q4_main.cpp)
-  target_compile_definitions(strata-q4-lite PRIVATE Q4LITE_VERSION="${Q4LITE_VERSION}")
-  target_link_libraries(strata-q4-lite PRIVATE q4lite_gpu)
-  set_target_properties(strata-q4-lite PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+  add_executable(quasar-q4-lite q4_main.cpp)
+  target_compile_definitions(quasar-q4-lite PRIVATE Q4LITE_VERSION="${Q4LITE_VERSION}")
+  target_link_libraries(quasar-q4-lite PRIVATE q4lite_gpu)
+  set_target_properties(quasar-q4-lite PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
 endif()

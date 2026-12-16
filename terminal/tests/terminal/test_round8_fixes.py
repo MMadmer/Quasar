@@ -11,9 +11,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import adopt, library, runner as R
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
+from quasar_cli.launch import adopt, library, runner as R
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
 from tests.terminal.launch_support import HW_12, HW_2X16, Home, catalog
 
 
@@ -34,7 +34,7 @@ class EngineExitIsExplained(unittest.TestCase):
         return cfg, log
 
     def test_arc_without_the_render_group_names_the_cause_the_next_step_and_the_log(self):
-        cfg, log = self.config_with_log(["strata generate: memory guard: limit 61.6 GiB", "strata generate: SYCL init",
+        cfg, log = self.config_with_log(["quasar generate: memory guard: limit 61.6 GiB", "quasar generate: SYCL init",
                                          "terminate called after throwing an instance of 'sycl::exception'",
                                          "  what():  No device of requested type available. -1 (PI_ERROR_DEVICE_NOT_FOUND)"])
         text, nxt = R.explain_engine_exit({"state": "failed", "error": "server_exited", "engine_exit_code": 134}, cfg)
@@ -45,7 +45,7 @@ class EngineExitIsExplained(unittest.TestCase):
         self.assertIn(str(log), nxt)
 
     def test_a_gpu_runtime_start_failure_gets_a_plain_sentence_and_keeps_the_runtime_text_out_of_it(self):
-        cfg, log = self.config_with_log(["strata generate: loading", "terminate called after throwing an instance of 'rocr::AMD::hsa_exception'",
+        cfg, log = self.config_with_log(["quasar generate: loading", "terminate called after throwing an instance of 'rocr::AMD::hsa_exception'",
                                          "  what():  "])
         text, nxt = R.explain_engine_exit({"state": "failed", "error": "server_exited", "engine_exit_code": 134}, cfg)
         self.assertIn("stopped while it was loading the model (exit code 134)", text)
@@ -61,7 +61,7 @@ class EngineExitIsExplained(unittest.TestCase):
         self.assertIn("graphics card was not ready yet", nxt)
 
     def test_a_real_cause_in_the_same_log_wins_over_the_gpu_runtime_start_failure(self):
-        cfg, log = self.config_with_log(["strata generate: CUDA error: out of memory",
+        cfg, log = self.config_with_log(["quasar generate: CUDA error: out of memory",
                                          "terminate called after throwing an instance of 'rocr::AMD::hsa_exception'", "  what():  "])
         text, nxt = R.explain_engine_exit({"state": "failed", "error": "server_exited", "engine_exit_code": 134}, cfg)
         self.assertIn("out of memory", text)
@@ -69,19 +69,19 @@ class EngineExitIsExplained(unittest.TestCase):
         self.assertNotIn("graphics card was not ready", nxt)
         cfg, _ = self.config_with_log(["Permission denied: /dev/dri/renderD128", "terminate called after throwing an instance of 'rocr::AMD::hsa_exception'"])
         self.assertIn("render group", R.explain_engine_exit({"error": "server_exited", "engine_exit_code": 134}, cfg)[1])
-        cfg, _ = self.config_with_log(["hsaKmtOpenKFD ok", "strata generate: CUDA error: out of memory"])
+        cfg, _ = self.config_with_log(["hsaKmtOpenKFD ok", "quasar generate: CUDA error: out of memory"])
         self.assertNotIn("graphics card was not ready", R.explain_engine_exit({"error": "server_exited"}, cfg)[1])
 
     def test_out_of_memory_and_old_engine_get_their_own_next_step(self):
-        cfg, _ = self.config_with_log(["strata generate: CUDA error: out of memory"])
+        cfg, _ = self.config_with_log(["quasar generate: CUDA error: out of memory"])
         self.assertIn("--context 16k", R.explain_engine_exit({"error": "server_exited"}, cfg)[1])
-        cfg, _ = self.config_with_log(["strata generate: no kernel for TQK6 on this engine"])
-        self.assertIn("strata update", R.explain_engine_exit({"error": "server_exited"}, cfg)[1])
+        cfg, _ = self.config_with_log(["quasar generate: no kernel for TQK6 on this engine"])
+        self.assertIn("quasar update", R.explain_engine_exit({"error": "server_exited"}, cfg)[1])
 
     def test_an_unreadable_log_still_says_the_stage_and_where_to_look(self):
         text, nxt = R.explain_engine_exit({"state": "failed", "error": "server_exited", "log_tail": "boom | Error: cannot map the pack"}, None)
         self.assertIn("cannot map the pack", text)
-        self.assertIn("strata logs", nxt)
+        self.assertIn("quasar logs", nxt)
         text, _ = R.explain_engine_exit({"state": "starting", "error": "startup_wait_expired"}, None)
         self.assertIn("did not finish loading in time", text)
 
@@ -91,7 +91,7 @@ class NoTuiNeverAsks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as old, tempfile.TemporaryDirectory() as new:
             (Path(old) / "models").mkdir()
             (Path(old) / "models" / "a.gguf").write_bytes(b"x" * 2048)
-            from strata_cli.launch import cmd
+            from quasar_cli.launch import cmd
             a = argparse.Namespace(data_dir=new, move_data=False, yes=False, plan=False, no_tui=True)
             cat = mock.Mock()
             cat.data_dir.return_value = Path(old)
@@ -104,7 +104,7 @@ class NoTuiNeverAsks(unittest.TestCase):
             self.assertIn("--move-data", out.getvalue())
 
     def test_a_run_without_a_keyboard_says_the_same(self):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         a = argparse.Namespace(data_dir="/new", move_data=False, yes=False, plan=False, no_tui=False)
         out = io.StringIO()
         with mock.patch.object(library, "movable_library", return_value=3.0), mock.patch("builtins.input", side_effect=AssertionError("asked")), \
@@ -116,7 +116,7 @@ class NoTuiNeverAsks(unittest.TestCase):
 
 class SetupArguments(unittest.TestCase):
     def installed(self, h: Home, **cfg):
-        path = h.base / "install" / "strata-iq3_xxs.json"
+        path = h.base / "install" / "quasar-iq3_xxs.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"exe": "x", "args": [], **cfg}), encoding="utf-8")
         return path
@@ -161,7 +161,7 @@ class SetupArguments(unittest.TestCase):
             two.say_remembered_cards(base)
             self.assertEqual(len(two.notices), 1)
             self.assertIn("stays on card 0", two.notices[0])
-            self.assertIn("strata launch --gpu 0,1", two.notices[0])
+            self.assertIn("quasar launch --gpu 0,1", two.notices[0])
             self.assertIn("remembered", two.notices[0])
             one = Runner(S.LaunchSettings(family="qwen", model="IQ3_XXS"), catalog=catalog(HW_12))
             one.say_remembered_cards(base)                                                     # one card in the PC: nothing to say
@@ -185,7 +185,7 @@ class SetupArguments(unittest.TestCase):
         text = (Path(__file__).resolve().parents[2] / "setup.py").read_text(encoding="utf-8")
         self.assertIn('if a.mtp == "off" and not (rt / "experts.bin").exists():', text)
         self.assertIn('if use_mtp and a.mtp == "off" and not (mtp / "mtp-q2_0.gguf").exists():', text)
-        self.assertIn('"use --data-dir on a bigger drive (strata launch --data-dir)" if CONTROL', text)       # N2: a launch option, not --models-dir
+        self.assertIn('"use --data-dir on a bigger drive (quasar launch --data-dir)" if CONTROL', text)       # N2: a launch option, not --models-dir
 
 
 class PlanPredictsEveryDownload(unittest.TestCase):
@@ -250,7 +250,7 @@ class EngineIsFreshEnough(unittest.TestCase):
     def test_an_old_engine_is_named_in_plain_words_and_a_current_one_is_not(self):
         with Home():
             r = runner_for()
-            r.catalog.strata.setup_module()           # loads setup.py's tables (MIN_ENGINE)
+            r.catalog.quasar.setup_module()           # loads setup.py's tables (MIN_ENGINE)
             words = r.stale_engine("0.1.45.3")
             self.assertIn("older than this model needs", words)
             self.assertIn("0.1.45.3", words)
@@ -280,35 +280,35 @@ class EngineIsFreshEnough(unittest.TestCase):
             proc = mock.Mock()
             proc.stdout = iter([])
             proc.wait.return_value = 0
-            from strata_control import engine_component as ec
+            from quasar_control import engine_component as ec
             with mock.patch.object(ec, "status", return_value=before), mock.patch.object(Runner, "_spawn", return_value=proc):
                 r.ensure_engine()
             self.assertTrue(any(level == "warn" and "older than this model needs" in text for level, text in events), events)
-            self.assertTrue(any("strata update" in n for n in r.notices), r.notices)
+            self.assertTrue(any("quasar update" in n for n in r.notices), r.notices)
 
 
 class InstallIsNotHijacked(unittest.TestCase):
     def test_an_earlier_install_outside_the_chosen_data_folder_is_named(self):
         with Home() as h:
             cat = mock.Mock()
-            cat.places = [mock.Mock(path=h.base / "old" / "Strata", source="app", configs=2)]
+            cat.places = [mock.Mock(path=h.base / "old" / "Quasar", source="app", configs=2)]
             words = R.install_isolation_words(cat, str(h.base / "scratch"))
             self.assertEqual(len(words), 1)
             self.assertIn("earlier install", words[0])
-            self.assertIn(str(h.base / "old" / "Strata"), words[0])
+            self.assertIn(str(h.base / "old" / "Quasar"), words[0])
             cat.places = [mock.Mock(path=h.base / "scratch" / "install", source="app", configs=1)]
             self.assertEqual(R.install_isolation_words(cat, str(h.base / "scratch")), [])
             cat.places = [mock.Mock(path=h.base / "old", source="explicit", configs=1)]
             self.assertEqual(R.install_isolation_words(cat, str(h.base / "scratch")), [])
             self.assertEqual(R.install_isolation_words(cat, None), [])
 
-    def test_an_install_inside_strata_data_dir_comes_first(self):
-        from strata_control import discovery
+    def test_an_install_inside_quasar_data_dir_comes_first(self):
+        from quasar_control import discovery
         with tempfile.TemporaryDirectory() as data, tempfile.TemporaryDirectory() as other:
             for folder in (Path(data) / "install", Path(other) / "install"):
                 folder.mkdir()
-                (folder / "strata-q.json").write_text("{}", encoding="utf-8")
-            env = {"STRATA_DATA_DIR": data}
+                (folder / "quasar-q.json").write_text("{}", encoding="utf-8")
+            env = {"QUASAR_DATA_DIR": data}
             found = discovery.places(environ=env, here=Path(other) / "install", home=Path(other))
             self.assertEqual(Path(found[0].path).resolve(), (Path(data) / "install").resolve())
 
@@ -318,7 +318,7 @@ class IdentityAndAdoption(unittest.TestCase):
         with Home() as h:
             r = Runner(S.LaunchSettings(family="swift", model="IQ2_XS", model_path=str(h.base)), catalog=catalog(HW_12))
             plan = {"candidate_selection": {"family": "qwen", "model": "IQ3_XXS"}, "folder_holds": [], "issues": []}
-            from strata_control import models
+            from quasar_control import models
             with mock.patch.object(models, "own_path_problem", return_value=None), mock.patch.object(models, "plan_import", return_value=plan), \
                     mock.patch.object(models, "import_target", return_value=str(h.base)):
                 r.resolve_own_files()
@@ -348,7 +348,7 @@ class IdentityAndAdoption(unittest.TestCase):
 
 class UpdateCheckNamesTheChoice(unittest.TestCase):
     def test_the_selected_package_is_printed_before_the_rejected_ones(self):
-        from strata_cli import update_cmd
+        from quasar_cli import update_cmd
         report = {"feed": {"sequence": 107, "channel": "stable", "key_id": "k", "trusted_by": "built-in keys"},
                   "engine": {"status": "install", "installed": None, "download_bytes": 5 << 20,
                              "offered": {"version": "0.1.47", "platform": "linux-x86_64", "backend": "cuda", "variant": "cuda12"},

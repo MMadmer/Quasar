@@ -1,9 +1,9 @@
 """Three things a field report found (Control 0.1.75.2, RTX 5060 Ti 16 GB, Windows 11, Qwen4 UD-IQ3_XXS GGUF).
 
-R1  `strata launch --tune thorough` said nothing and tuned nothing for a Qwen4 GGUF build, then reported success; `strata tune auto` works on the same profile.
-R2  `strata tune auto ... --allow-small-differences` died with an unhandled http.client.BadStatusLine "GET /health HTTP/1.1": a probe of a port nothing listens on can connect a socket to itself
+R1  `quasar launch --tune thorough` said nothing and tuned nothing for a Qwen4 GGUF build, then reported success; `quasar tune auto` works on the same profile.
+R2  `quasar tune auto ... --allow-small-differences` died with an unhandled http.client.BadStatusLine "GET /health HTTP/1.1": a probe of a port nothing listens on can connect a socket to itself
     (Windows, ephemeral range) and read its own request back. A health probe treats that as "not ready yet", and the tuner's engines use ports outside the ephemeral range.
-R3  `strata launch --stop` said "server_stop_failed" for a server that went down seconds later.
+R3  `quasar launch --stop` said "server_stop_failed" for a server that went down seconds later.
 
     python -m pytest tests/terminal/test_field_report_0177.py
 """
@@ -16,10 +16,10 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
-from strata_control import loopback, runtime, tune_knobs
-from strata_control import tune_session
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
+from quasar_control import loopback, runtime, tune_knobs
+from quasar_control import tune_session
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 EXTRA_HW = {**HW_12, "ram_gb": 64.0, "disk_free_gb": 900.0}

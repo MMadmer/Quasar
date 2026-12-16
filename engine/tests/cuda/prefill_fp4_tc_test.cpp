@@ -1,20 +1,20 @@
 // tests/cuda/prefill_fp4_tc_test.cpp - parity and throughput check for Blackwell (sm_120a / sm_121a) mxf4nvf4 prompt experts.
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
-// Validates strata::prefill::fp4_tc::quantize_act + fp4_tc::experts against:
+// Validates quasar::prefill::fp4_tc::quantize_act + fp4_tc::experts against:
 //   1. Exact FP64 dequantized MoE reference across edge token counts (1, 17, 64, 65, 517), including an all-zero token
 //      and 2-byte-shifted expert blobs;
-//   2. Strata's W4A8 int8 fused path (moe_fused_iq.cu) on the same synthetic 512-expert layer, reporting relative RMS
+//   2. Quasar's W4A8 int8 fused path (moe_fused_iq.cu) on the same synthetic 512-expert layer, reporting relative RMS
 //      error and paired GPU latency.
 // Exits with code 77 (skipped) when no CUDA GPU is present or when fp4_tc::available() is false (non-sm_120/sm_121 or
 // built without 120a/121a).
-#include "strata/prefill/dense_fp4_tc.hpp"
-#include "strata/prefill/moe_fp4_tc.hpp"
-#include "strata/prefill/moe_fused.hpp"
-#include "strata/prefill/moe_fused_iq.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/prefill/dense_fp4_tc.hpp"
+#include "quasar/prefill/moe_fp4_tc.hpp"
+#include "quasar/prefill/moe_fused.hpp"
+#include "quasar/prefill/moe_fused_iq.hpp"
+#include "quasar/quant/types.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -31,10 +31,10 @@
 
 namespace {
 
-namespace fused = strata::prefill::fused;
-namespace fp4_tc = strata::prefill::fp4_tc;
+namespace fused = quasar::prefill::fused;
+namespace fp4_tc = quasar::prefill::fp4_tc;
 
-constexpr int T_NVFP4 = (int) strata::quant::Type::NVFP4;
+constexpr int T_NVFP4 = (int) quasar::quant::Type::NVFP4;
 constexpr int N = fused::kMoeEmbd;
 constexpr int FF = fused::kMoeFF;
 constexpr int K = 10;
@@ -433,7 +433,7 @@ void run_bench_case(int T, int E, cudaStream_t s) {
 }
 
 void run_dense_fp4_parity_case(int T, int N_out, int K_in, float beta, cudaStream_t s) {
-    namespace dense_fp4 = strata::prefill::dense_fp4_tc;
+    namespace dense_fp4 = quasar::prefill::dense_fp4_tc;
     if (!dense_fp4::available()) {
         std::fprintf(stderr, "prefill_fp4_tc_test: dense_fp4_tc::available() is false on fp4_tc-capable device\n");
         std::exit(1);
@@ -536,7 +536,7 @@ void run_dense_fp4_parity_case(int T, int N_out, int K_in, float beta, cudaStrea
 }
 
 void run_dense_fp4_bench_case(int T, int N_out, int K_in, cudaStream_t s) {
-    namespace dense_fp4 = strata::prefill::dense_fp4_tc;
+    namespace dense_fp4 = quasar::prefill::dense_fp4_tc;
     const size_t w_bytes = (size_t) N_out * (size_t) (K_in / 64) * BS;
     DevBuf d_w(w_bytes);
     DevBuf d_x((size_t) T * K_in * sizeof(uint16_t));
@@ -559,7 +559,7 @@ void run_dense_fp4_bench_case(int T, int N_out, int K_in, cudaStream_t s) {
 }
 
 void run_long_dense_case(int T, cudaStream_t s) {
-    namespace dense_fp4 = strata::prefill::dense_fp4_tc;
+    namespace dense_fp4 = quasar::prefill::dense_fp4_tc;
     constexpr int N_out = 256;
     constexpr int K_in = N;
     const size_t w_row_bytes = (size_t) (K_in / 64) * BS;

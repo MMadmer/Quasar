@@ -1,5 +1,5 @@
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Standalone C++20 verification suite for Qwen4-35B-A3B Phase 1 (PRs 1.1 - 1.5):
 //   1. PR 1.1: Stream-packed S8_K (262 B -> qp + ep) bit-exactness & ~1.73 GiB VRAM savings accounting,

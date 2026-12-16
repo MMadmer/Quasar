@@ -4,13 +4,13 @@
 // limit is left alone. The scripted compaction service stands in for the Harness's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { guardPressureCompaction } from '../server/agent/plugins/strata-compaction.mjs';
+import { guardPressureCompaction } from '../server/agent/plugins/quasar-compaction.mjs';
 import { standardPreset } from '../server/agent/preset.mjs';
 import { compactionThreshold, localOutputBudget } from '../server/agent/profile.mjs';
 
 const limitOf = window => compactionThreshold(window, localOutputBudget(window));
 
-function scripted({ total, nodes, provider = 'strata-local', model = 'inkling', range = [0, nodes.length - 1] }) {
+function scripted({ total, nodes, provider = 'quasar-local', model = 'inkling', range = [0, nodes.length - 1] }) {
   const attempts = [];
   const agent = { session: { requestHeader: () => ({ config: { provider, model } }) } };
   const meter = { measure: () => ({ nodes, totalTokens: total() }) };
@@ -28,7 +28,7 @@ test('the limits the profile writes: 16K starts below the fixed part, 32K and 12
 });
 
 test('pressure compaction is left alone when the fixed part (instructions and tools) alone reaches the limit', async () => {
-  const limits = { 'strata-local': { inkling: limitOf(16384) } };
+  const limits = { 'quasar-local': { inkling: limitOf(16384) } };
   // 12,000 tokens in all: 1,500 in the conversation, 10,500 of instructions and tools (the limit is 10,036)
   const s = scripted({ total: () => 12000, nodes: [{ seq: 1, tokens: 600 }, { seq: 2, tokens: 900 }] });
   guardPressureCompaction(s.compaction, s.meter, () => {}, limits);
@@ -40,7 +40,7 @@ test('pressure compaction is left alone when the fixed part (instructions and to
 });
 
 test('a conversation the summary can bring under the limit is still summarised', async () => {
-  const limits = { 'strata-local': { inkling: limitOf(32768) } };
+  const limits = { 'quasar-local': { inkling: limitOf(32768) } };
   // 20,200 tokens in all (over the 20,071 limit): 8,000 in the conversation, 12,200 of instructions and tools, under the limit once it is a summary
   const s = scripted({ total: () => 20200, nodes: [{ seq: 1, tokens: 3000 }, { seq: 2, tokens: 5000 }] });
   guardPressureCompaction(s.compaction, s.meter, () => {}, limits);
@@ -52,7 +52,7 @@ test('a huge newest message outside the range does not stop the summary that mak
   // The real-Harness test "a chat the model server refused once is not stuck" met this: the range is the older messages (22,491 tokens by the meter), the
   // newest message is huge (30,678 more outside the range), the fixed part is small. 991fe4fc5b judged by what was outside the RANGE, skipped the summary,
   // and the chat stayed refused.
-  const limits = { 'strata-local': { inkling: limitOf(32768) } };
+  const limits = { 'quasar-local': { inkling: limitOf(32768) } };
   const nodes = [{ seq: 1, tokens: 9000 }, { seq: 2, tokens: 8000 }, { seq: 3, tokens: 5491 }, { seq: 4, tokens: 30000 }, { seq: 5, tokens: 678 }];
   const s = scripted({ total: () => 53169, nodes, range: [0, 2] });               // the nodes add up to the total: no fixed part measured
   guardPressureCompaction(s.compaction, s.meter, () => {}, limits);
@@ -65,10 +65,10 @@ test('a huge newest message outside the range does not stop the summary that mak
 
 test('without a limit for the model, or without a measured total, nothing changes', async () => {
   const none = scripted({ total: () => 50000, nodes: [{ seq: 1, tokens: 600 }, { seq: 2, tokens: 900 }] });
-  guardPressureCompaction(none.compaction, none.meter, () => {}, { 'strata-local': { other: 10036 } });
+  guardPressureCompaction(none.compaction, none.meter, () => {}, { 'quasar-local': { other: 10036 } });
   assert.equal(await none.compact('pressure'), 'checkpoint');
   const unmeasured = scripted({ total: () => undefined, nodes: [{ seq: 1, tokens: 600 }, { seq: 2, tokens: 900 }] });
-  guardPressureCompaction(unmeasured.compaction, unmeasured.meter, () => {}, { 'strata-local': { inkling: 10036 } });
+  guardPressureCompaction(unmeasured.compaction, unmeasured.meter, () => {}, { 'quasar-local': { inkling: 10036 } });
   assert.equal(await unmeasured.compact('pressure'), 'checkpoint');
   const old = scripted({ total: () => 50000, nodes: [{ seq: 1, tokens: 600 }, { seq: 2, tokens: 900 }] });
   guardPressureCompaction(old.compaction, old.meter, () => {});
@@ -76,9 +76,9 @@ test('without a limit for the model, or without a measured total, nothing change
 });
 
 test('the preset hands the limits to the compaction plugin and stays deterministic', () => {
-  const limits = { 'strata-local': { inkling: 10036 } };
-  const row = standardPreset({ compactionLimits: limits }).plugins.find(p => p.id === 'compaction').config.find(p => p.id === 'strata-compaction');
+  const limits = { 'quasar-local': { inkling: 10036 } };
+  const row = standardPreset({ compactionLimits: limits }).plugins.find(p => p.id === 'compaction').config.find(p => p.id === 'quasar-compaction');
   assert.deepEqual(row.config, { limits });
   assert.equal(JSON.stringify(standardPreset({ compactionLimits: limits })), JSON.stringify(standardPreset({ compactionLimits: limits })));
-  assert.deepEqual(standardPreset().plugins.find(p => p.id === 'compaction').config.find(p => p.id === 'strata-compaction').config, { limits: {} });
+  assert.deepEqual(standardPreset().plugins.find(p => p.id === 'compaction').config.find(p => p.id === 'quasar-compaction').config, { limits: {} });
 });

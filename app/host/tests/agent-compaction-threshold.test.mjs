@@ -1,4 +1,4 @@
-// The compaction threshold knob: the default is the Harness's own 0.8, and STRATA_COMPACTION_THRESHOLD_RATIO moves it
+// The compaction threshold knob: the default is the Harness's own 0.8, and QUASAR_COMPACTION_THRESHOLD_RATIO moves it
 // (on a large window the fraction is what decides, so 0.8 compacts a 256K chat far earlier than the window needs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,29 +20,29 @@ test('on a large window the headroom caps the start point, and the two ratios mo
   assert.ok(cap < 262144 * 0.8, 'the cap is what binds at 0.8 on this window');
   assert.equal(compactionThreshold(262144, out, {}), cap);
   // Raising the fraction lifts the threshold to the cap of the new headroom; shrinking the headroom lifts the cap itself.
-  assert.equal(compactionThreshold(262144, out, { STRATA_COMPACTION_THRESHOLD_RATIO: '0.95' }), cap);
-  const lifted = compactionThreshold(262144, out, { STRATA_COMPACTION_THRESHOLD_RATIO: '0.95', STRATA_COMPACTION_HEADROOM_FRACTION: '0.0625' });
-  assert.equal(lifted, 262144 - out - compactionHeadroom(262144, out, { STRATA_COMPACTION_HEADROOM_FRACTION: '0.0625' }));
+  assert.equal(compactionThreshold(262144, out, { QUASAR_COMPACTION_THRESHOLD_RATIO: '0.95' }), cap);
+  const lifted = compactionThreshold(262144, out, { QUASAR_COMPACTION_THRESHOLD_RATIO: '0.95', QUASAR_COMPACTION_HEADROOM_FRACTION: '0.0625' });
+  assert.equal(lifted, 262144 - out - compactionHeadroom(262144, out, { QUASAR_COMPACTION_HEADROOM_FRACTION: '0.0625' }));
   assert.ok(lifted > cap, `a smaller headroom starts compaction later (${lifted} > ${cap})`);
   assert.ok(lifted + out <= 262144, 'a prompt at the threshold plus a full reply still fits');
   // On a window where the fraction does bind, the ratio alone moves the start point.
   const w = 1_000_000, out1m = localOutputBudget(w);
   assert.equal(compactionThreshold(w, out1m, {}), Math.floor(w * 0.8));
-  assert.equal(compactionThreshold(w, out1m, { STRATA_COMPACTION_THRESHOLD_RATIO: '0.9' }), Math.floor(w * 0.9));
+  assert.equal(compactionThreshold(w, out1m, { QUASAR_COMPACTION_THRESHOLD_RATIO: '0.9' }), Math.floor(w * 0.9));
 });
 
 test('a ratio outside 0.1..0.99 or not a number keeps the default', () => {
-  for (const bad of ['0', '0.05', '1', '1.5', '-0.8', 'abc', '']) assert.equal(thresholdRatio({ STRATA_COMPACTION_THRESHOLD_RATIO: bad }), 0.8, bad);
-  for (const bad of ['0.6', '-1', 'x']) assert.equal(headroomFraction({ STRATA_COMPACTION_HEADROOM_FRACTION: bad }), 0.125, bad);
+  for (const bad of ['0', '0.05', '1', '1.5', '-0.8', 'abc', '']) assert.equal(thresholdRatio({ QUASAR_COMPACTION_THRESHOLD_RATIO: bad }), 0.8, bad);
+  for (const bad of ['0.6', '-1', 'x']) assert.equal(headroomFraction({ QUASAR_COMPACTION_HEADROOM_FRACTION: bad }), 0.125, bad);
 });
 
 test('the generated profile carries the ratio to the Harness per model', () => {
-  const before = process.env.STRATA_COMPACTION_THRESHOLD_RATIO;
-  process.env.STRATA_COMPACTION_THRESHOLD_RATIO = '0.95';
+  const before = process.env.QUASAR_COMPACTION_THRESHOLD_RATIO;
+  process.env.QUASAR_COMPACTION_THRESHOLD_RATIO = '0.95';
   try {
     const profile = buildProfile({ local: [{ id: 'a', modelId: 'm', baseUrl: 'http://x', context: 262144 }], connections: [] });
-    assert.match(profile.patch, /"provider": "strata-local",\s*"model": "m",\s*"headroomTokens": \d+,\s*"thresholdRatio": 0\.95/);
+    assert.match(profile.patch, /"provider": "quasar-local",\s*"model": "m",\s*"headroomTokens": \d+,\s*"thresholdRatio": 0\.95/);
   } finally {
-    if (before === undefined) delete process.env.STRATA_COMPACTION_THRESHOLD_RATIO; else process.env.STRATA_COMPACTION_THRESHOLD_RATIO = before;
+    if (before === undefined) delete process.env.QUASAR_COMPACTION_THRESHOLD_RATIO; else process.env.QUASAR_COMPACTION_THRESHOLD_RATIO = before;
   }
 });

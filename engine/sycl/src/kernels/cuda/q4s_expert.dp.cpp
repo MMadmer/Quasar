@@ -3,13 +3,13 @@
 // Ported from the proven engine/src/q4lite/sycl/port/sycl/q4_sy_moe.cpp and engine/src/ling32/sycl/ling32_sy.hpp
 // primitives onto the main SYCL engine's Q4sBlobHeader + grouped verify/prefill/MTP interfaces.
 //
-// Exact 0-ULP parity with strata::q4lite::cpu::expert_forward across all 8 S_K codes (1..8) on the SG32 float path
+// Exact 0-ULP parity with quasar::q4lite::cpu::expert_forward across all 8 S_K codes (1..8) on the SG32 float path
 // (both decode/verify and exact prefill), plus Xe2/Xe3 XMX joint_matrix (8x16x16, 256-GRF, 22-bit hi+lo) fast prefill.
-#include "strata/kernels/q4s_expert_sycl.hpp"
+#include "quasar/kernels/q4s_expert_sycl.hpp"
 
-#include "strata/core/q4s_header.hpp"
-#include "strata/kprof.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/core/q4s_header.hpp"
+#include "quasar/kprof.hpp"
+#include "quasar/sycl_queue.hpp"
 
 #if __has_include(<sycl/ext/intel/experimental/grf_size_properties.hpp>)
 #include <sycl/ext/intel/experimental/grf_size_properties.hpp>
@@ -27,8 +27,8 @@
 
 // Match engine/sycl/src/prefill/xmx_moe.dp.cpp: pure Alchemist / Xe-HPC AOT builds omit SG16 joint_matrix;
 // Xe2 AOT (bmg/lnl) and universal SPIR-V builds (compiled with -fsycl-device-code-split=per_kernel) include it
-// and dispatch at runtime via strata::intel_gpu_gen(q.get_device()) == IntelGpuGen::Battlemage.
-#if Q4S_HAVE_JM && !defined(STRATA_XMX_SG8_ONLY) && !defined(STRATA_NO_DG2_XMX)
+// and dispatch at runtime via quasar::intel_gpu_gen(q.get_device()) == IntelGpuGen::Battlemage.
+#if Q4S_HAVE_JM && !defined(QUASAR_XMX_SG8_ONLY) && !defined(QUASAR_NO_DG2_XMX)
 #define Q4S_HAVE_XMX_SG16 1
 #else
 #define Q4S_HAVE_XMX_SG16 0
@@ -43,12 +43,12 @@
 #include <utility>
 #include <vector>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
-using strata::core::Q4sBlobHeader;
-using strata::core::kQ4sFlagHasSxd;
-using strata::core::kQ4sHeaderBytes;
+using quasar::core::Q4sBlobHeader;
+using quasar::core::kQ4sFlagHasSxd;
+using quasar::core::kQ4sHeaderBytes;
 
 constexpr float kNorm128 = 0.08838834764831845f;
 constexpr int kDecRB = 2;    // rows per SG32 warp in decode/verify grouped kernel (8 rows / 128-thread WG)
@@ -85,7 +85,7 @@ inline uint32_t swar_sub4(uint32_t x, uint32_t y) {
     return ((x | 0x80808080u) - (y & 0x7F7F7F7Fu)) ^ ((x ^ ~y) & 0x80808080u);
 }
 
-// Device-safe Cephes expf matching strata::q4lite::q4_expf bit-for-bit using sycl::fma / sycl::floor.
+// Device-safe Cephes expf matching quasar::q4lite::q4_expf bit-for-bit using sycl::fma / sycl::floor.
 inline float q4s_expf(float x) {
     if (!(x == x)) return x;
     if (x > 88.7228f) return sycl::bit_cast<float>(0x7F800000u);
@@ -109,7 +109,7 @@ inline float q4s_expf(float x) {
 }
 inline float q4s_silu(float x) { return x / (1.0f + q4s_expf(-x)); }
 
-// Exact 256 x 8 E8P magnitude codebook (identical to strata::q4lite::build_e8p_codebook).
+// Exact 256 x 8 E8P magnitude codebook (identical to quasar::q4lite::build_e8p_codebook).
 void build_e8p_codebook_host(uint8_t out[2048]) {
     int n = 0;
     auto put = [&](const int (&v)[8]) {
@@ -305,7 +305,7 @@ inline float warp_sum_xor(sycl::sub_group sg, float v) {
 }
 
 // FWHT-128 across a 32-lane sub-group (lane l owns elements 4*l .. 4*l + 3).
-// Exact butterfly order of strata::q4lite::cpu::fwht128.
+// Exact butterfly order of quasar::q4lite::cpu::fwht128.
 inline void fwht128_warp(sycl::sub_group sg, float v[4]) {
     const float a0 = v[0] + v[1], a1 = v[0] - v[1], a2 = v[2] + v[3], a3 = v[2] - v[3];
     v[0] = a0 + a2;
@@ -378,7 +378,7 @@ inline void row_dot_f32(sycl::sub_group sg, const uint8_t* const (&rowp)[RB], in
 
 template <class F>
 inline void launch_sg32_grf(sycl::queue& q, int grid, int block, size_t smem, bool use_grf256, F f) {
-    strata::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
+    quasar::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
         sycl::local_accessor<char, 1> lm(sycl::range<1>(smem ? smem : 1), h);
 #if Q4S_HAVE_GRF
         if (use_grf256) {
@@ -590,32 +590,32 @@ bool try_q4s_prefill_xmx(sycl::queue& q, const uint8_t* const* grp_ptr, const in
                          const uint32_t* e8p, bool force_exact) {
     if (force_exact) return false;
     static const bool env_exact = [] {
-        const char* a = std::getenv("STRATA_Q4S_EXACT");
-        const char* b = std::getenv("STRATA_Q4_ARCH_EXACT");
+        const char* a = std::getenv("QUASAR_Q4S_EXACT");
+        const char* b = std::getenv("QUASAR_Q4_ARCH_EXACT");
         return (a && a[0] == '1') || (b && b[0] == '1');
     }();
     static const int xmx_on = [] {
-        const char* v = std::getenv("STRATA_Q4S_XMX");
+        const char* v = std::getenv("QUASAR_Q4S_XMX");
         return v ? std::atoi(v) : 1;
     }();
     static const int min_avg = [] {
-        const char* v = std::getenv("STRATA_Q4S_XMX_MIN");
+        const char* v = std::getenv("QUASAR_Q4S_XMX_MIN");
         return v ? std::atoi(v) : 4;
     }();
     static const int one_pass_env = [] {
-        const char* v = std::getenv("STRATA_Q4S_XMX_1PASS");
+        const char* v = std::getenv("QUASAR_Q4S_XMX_1PASS");
         return v ? std::atoi(v) : 0;
     }();
     if (env_exact || !xmx_on || (K & 255) != 0) return false;
-    if (strata::intel_gpu_gen(q.get_device()) != strata::IntelGpuGen::Battlemage) return false;
-    if (n_entries / std::max(1, n_groups) < min_avg && !std::getenv("STRATA_Q4S_XMX")) return false;
+    if (quasar::intel_gpu_gen(q.get_device()) != quasar::IntelGpuGen::Battlemage) return false;
+    if (n_entries / std::max(1, n_groups) < min_avg && !std::getenv("QUASAR_Q4S_XMX")) return false;
     const bool one_pass = (one_pass_env != 0) && (n_entries >= 256);
 
     const int gx = (rows + kXmxBmr - 1) / kXmxBmr;
     const size_t total_wgs = static_cast<size_t>(gx) * static_cast<size_t>(n_groups) * static_cast<size_t>(max_tiles_per_grp);
     if (total_wgs == 0) return true;
     const size_t smem = XmxSmem::bytes();
-    strata::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
+    quasar::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
         sycl::local_accessor<char, 1> lm(sycl::range<1>(smem), h);
         auto body = [=](sycl::nd_item<1> it) {
             const int bid = static_cast<int>(it.get_group(0));
@@ -650,7 +650,7 @@ bool try_q4s_prefill_xmx(sycl::queue& q, const uint8_t* const* grp_ptr, const in
         };
         const size_t global_items = total_wgs * kXmxWg;
 #if Q4S_HAVE_GRF
-        static const bool grf256 = !std::getenv("STRATA_Q4S_GRF") || std::atoi(std::getenv("STRATA_Q4S_GRF")) != 0;
+        static const bool grf256 = !std::getenv("QUASAR_Q4S_GRF") || std::atoi(std::getenv("QUASAR_Q4S_GRF")) != 0;
         if (grf256) {
             h.parallel_for(
                 sycl::nd_range<1>(global_items, kXmxWg),
@@ -676,7 +676,7 @@ void launch_q4s_prefill_scalar(sycl::queue& q, const uint8_t* const* grp_ptr, co
     const int gx = (rows + 4 * kPfRB - 1) / (4 * kPfRB);
     const int grid = gx * n_groups * max_tiles_per_grp;
     if (grid <= 0) return;
-    const bool use_grf = strata::intel_gpu_gen(q.get_device()) == strata::IntelGpuGen::Battlemage;
+    const bool use_grf = quasar::intel_gpu_gen(q.get_device()) == quasar::IntelGpuGen::Battlemage;
     launch_sg32_grf(q, grid, 128, 512 * sizeof(uint32_t), use_grf, [=](sycl::nd_item<1> it, char* smem) {
         uint32_t* s_tab = reinterpret_cast<uint32_t*>(smem);
         const int bid = static_cast<int>(it.get_group(0));
@@ -756,16 +756,16 @@ bool q4s_init(sycl::queue& q) {
 }
 
 bool q4s_init(void* stream) {
-    return q4s_init(*strata::q_of(stream));
+    return q4s_init(*quasar::q_of(stream));
 }
 
 void q4s_fwht128(const float* x, float* y, int M, int K, void* stream) {
     if (M <= 0 || K <= 0) return;
-    sycl::queue& q = *strata::q_of(stream);
+    sycl::queue& q = *quasar::q_of(stream);
     const int nblk = K / 128;
     const int warps = std::min(nblk, 8);
     const int block = warps * 32;
-    strata::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
+    quasar::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
         h.parallel_for(
             sycl::nd_range<1>(static_cast<size_t>(M) * block, static_cast<size_t>(block)),
             [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(32)]] {
@@ -804,13 +804,13 @@ void q4s_expert_grouped(const unsigned long long* grp_ptr,
                         void* stream) {
     (void) max_entries;
     if (max_groups <= 0 || n_embd <= 0 || n_ff <= 0) return;
-    sycl::queue& q = *strata::q_of(stream);
+    sycl::queue& q = *quasar::q_of(stream);
     const uint32_t* e8p = get_e8p_table(q);
     const int D = static_cast<int>(n_embd);
     const int I = static_cast<int>(n_ff);
     const int I2 = 2 * I;
     const int mg = static_cast<int>(max_groups);
-    const bool use_grf = strata::intel_gpu_gen(q.get_device()) == strata::IntelGpuGen::Battlemage;
+    const bool use_grf = quasar::intel_gpu_gen(q.get_device()) == quasar::IntelGpuGen::Battlemage;
 
     // Stage 1: Gate + Up  gu[e, 2*I] = W_gu . xr[ent_tok[e]]
     {
@@ -867,7 +867,7 @@ void q4s_expert_grouped(const unsigned long long* grp_ptr,
         const int nblk = I / 128;
         const int warps = std::min(nblk, 8);
         const int block = warps * 32;
-        strata::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
+        quasar::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
             h.parallel_for(
                 sycl::nd_range<1>(static_cast<size_t>(mg) * block, static_cast<size_t>(block)),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(32)]] {
@@ -977,7 +977,7 @@ void q4s_prefill_grouped(const uint8_t* const* grp_ptr_dev,
                          void* stream,
                          bool force_exact) {
     if (n_groups <= 0 || n_entries <= 0 || max_group_rows <= 0 || n_embd <= 0 || n_ff <= 0) return;
-    sycl::queue& q = *strata::q_of(stream);
+    sycl::queue& q = *quasar::q_of(stream);
     const uint32_t* e8p = get_e8p_table(q);
     const int D = static_cast<int>(n_embd);
     const int I = static_cast<int>(n_ff);
@@ -1003,7 +1003,7 @@ void q4s_prefill_grouped(const uint8_t* const* grp_ptr_dev,
         const int warps = std::min(nblk, 8);
         const int block = warps * 32;
         const size_t total_wgs = static_cast<size_t>(n_groups) * static_cast<size_t>(max_tiles);
-        strata::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
+        quasar::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
             h.parallel_for(
                 sycl::nd_range<1>(total_wgs * block, static_cast<size_t>(block)),
                 [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(32)]] {
@@ -1060,4 +1060,4 @@ void q4s_prefill_grouped(const uint8_t* const* grp_ptr_dev,
     }
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

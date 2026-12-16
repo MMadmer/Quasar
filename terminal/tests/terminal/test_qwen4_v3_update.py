@@ -24,9 +24,9 @@ if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
 import setup  # noqa: E402
-from strata_cli import tier_update_cmd  # noqa: E402
-from strata_cli.launch import modelstate  # noqa: E402
-from strata_control import model_scan, qwen4_family as F, qwen4_fit as FIT, qwen4_update as U  # noqa: E402
+from quasar_cli import tier_update_cmd  # noqa: E402
+from quasar_cli.launch import modelstate  # noqa: E402
+from quasar_control import model_scan, qwen4_family as F, qwen4_fit as FIT, qwen4_update as U  # noqa: E402
 
 REAL_ENGINE_PLAN = U.engine_plan
 _NO_ENGINE_STEP = mock.patch.object(U, "engine_plan", lambda cfg, components=None: None)
@@ -147,10 +147,10 @@ class V2IsAValidInstall(unittest.TestCase):
         self.assertEqual((pin3["sha"], pin3.get("generation")), (V3_SHA, None))
 
     def test_the_family_menu_and_the_model_check_call_v2_an_official_file(self):
-        from strata_control import models
-        self.assertTrue(models._official_strata("qwen4-35b-a3b", COMPACT, len(V2_BYTES)))
-        self.assertTrue(models._official_strata("qwen4-35b-a3b", COMPACT, len(V3_BYTES)))
-        self.assertFalse(models._official_strata("qwen4-35b-a3b", COMPACT, 123))
+        from quasar_control import models
+        self.assertTrue(models._official_quasar("qwen4-35b-a3b", COMPACT, len(V2_BYTES)))
+        self.assertTrue(models._official_quasar("qwen4-35b-a3b", COMPACT, len(V3_BYTES)))
+        self.assertFalse(models._official_quasar("qwen4-35b-a3b", COMPACT, 123))
 
     def test_the_model_state_calls_v2_whole_and_offers_the_update(self):
         self.put_v2()
@@ -198,7 +198,7 @@ class TierUpdateOffer(unittest.TestCase):
 
     def cfg(self, name="qwen4-35b-a3b-compact", **extra):
         build = F.build_of_model_name(name)
-        return {"model_name": name, "exe": "component:strata-q4-lite/strata-q4-lite",
+        return {"model_name": name, "exe": "component:quasar-q4-lite/quasar-q4-lite",
                 "args": ["--model", str(self.folder / F.MODEL_FILES[build]), "--ple-gguf", str(self.folder / F.PLE_FILES["Q4"]), "--max-ctx", "131072"], **extra}
 
     def test_a_v2_file_is_offered_v3(self):
@@ -233,7 +233,7 @@ class TierUpdateOffer(unittest.TestCase):
     def test_a_main_route_config_is_found_through_the_ple_table_and_says_converted(self):
         self.v2(mark_text=f"sha256 {V2_SHA}")
         mp = F.main_paths(self.folder, "Compact")
-        cfg = {"model_name": "qwen4-35b-a3b-compact", "exe": "component:strata-q4-lite", "args": F.main_engine_args(mp, self.folder / F.PLE_FILES["Q4"], ctx=131072, kv="int8", build="Compact", backend="cuda")}
+        cfg = {"model_name": "qwen4-35b-a3b-compact", "exe": "component:quasar-q4-lite", "args": F.main_engine_args(mp, self.folder / F.PLE_FILES["Q4"], ctx=131072, kv="int8", build="Compact", backend="cuda")}
         info = U.update_for_config(cfg)
         self.assertEqual(info["build"], "Compact")
         self.assertIs(info["converted"], True)
@@ -247,7 +247,7 @@ class TierUpdateOffer(unittest.TestCase):
 
 
 def _config(folder: Path, build="Compact") -> dict:
-    return {"model_name": F.model_key(build), "exe": "component:strata-q4-lite/strata-q4-lite",
+    return {"model_name": F.model_key(build), "exe": "component:quasar-q4-lite/quasar-q4-lite",
             "args": ["--model", str(folder / F.MODEL_FILES[build]), "--ple-gguf", str(folder / F.PLE_FILES["Q4"]), "--max-ctx", "131072"]}
 
 
@@ -469,7 +469,7 @@ class SetupUpdate(unittest.TestCase):
         self.path.write_bytes(V2_BYTES)
         self.path.with_name(COMPACT + ".done").write_text(f"sha256 {V2_SHA}", encoding="utf-8")
         (self.folder / F.PLE_FILES["Q4"]).write_bytes(b"ple")
-        self.cfg_path = Path(self.td.name) / "strata-qwen4-35b-a3b-compact.json"
+        self.cfg_path = Path(self.td.name) / "quasar-qwen4-35b-a3b-compact.json"
         self.cfg_path.write_text(json.dumps(_config(self.folder)), encoding="utf-8")
 
     def tearDown(self):
@@ -507,7 +507,7 @@ class SetupUpdate(unittest.TestCase):
             mp = F.main_paths(self.folder, "Compact")
             mp["dir"].mkdir(parents=True, exist_ok=True)
             mp["gguf"].write_text("conversion of v3", encoding="utf-8")
-            return {**cfg, "exe": "component:strata-q4-lite", "args": F.main_engine_args(mp, self.folder / F.PLE_FILES["Q4"], ctx=131072, kv="int8", build="Compact", backend="cuda")}
+            return {**cfg, "exe": "component:quasar-q4-lite", "args": F.main_engine_args(mp, self.folder / F.PLE_FILES["Q4"], ctx=131072, kv="int8", build="Compact", backend="cuda")}
         with mock.patch.object(F, "uses_main_converter", return_value=True), mock.patch.object(setup, "qwen4_main_prepare_if_needed", side_effect=prepare):
             res = setup.qwen4_update_tier(self.cfg_path, fetch=self.fetch_ok, free_bytes=10 ** 12, running=lambda p: False)
         self.assertEqual((res["updated"], res["rebuilt"], res["route_changed"]), (True, True, True), res)
@@ -563,7 +563,7 @@ class UpdateOfARealControl0178Install(unittest.TestCase):
 
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
-        self.data = Path(self.td.name) / "Strata-data"
+        self.data = Path(self.td.name) / "Quasar-data"
         self.folder = self.data / "models" / "qwen4-35b-a3b"
         self.folder.mkdir(parents=True)
         self.patches = small_pins()
@@ -586,7 +586,7 @@ class UpdateOfARealControl0178Install(unittest.TestCase):
             self.published[name] = data
             (self.raw / name).write_bytes(data)
         self.cfg = {**_config(self.folder), "tokenizer": str(self.runtime), "arch": "qwen4exp_q4_lite", "backend": "cuda"}
-        self.cfg_path = Path(self.td.name) / "strata-qwen4-35b-a3b-compact.json"
+        self.cfg_path = Path(self.td.name) / "quasar-qwen4-35b-a3b-compact.json"
         self.cfg_path.write_text(json.dumps(self.cfg), encoding="utf-8")
         self.assertFalse(F.main_paths(self.folder, "Compact")["dir"].exists(), "no main-route conversion in a 0.2.29 install")
 
@@ -638,7 +638,7 @@ class UpdateOfARealControl0178Install(unittest.TestCase):
 
 
 class UpdateBringsTheEngine(unittest.TestCase):
-    """W1-13 (owner: "Update brings the engine"): the person's Update of an install made by Control 0.1.78 (q4-lite 0.1.77, which does not declare strata_on_main) first installs the newer q4_lite engine from the
+    """W1-13 (owner: "Update brings the engine"): the person's Update of an install made by Control 0.1.78 (q4-lite 0.1.77, which does not declare quasar_on_main) first installs the newer q4_lite engine from the
     feed, THEN judges the route of the v3 file with it, THEN downloads v3.  A failing engine download leaves the v2 file, the config and the old engine as they were; an engine that is good enough is not downloaded
     again.  Only what leaves the PC is faked (the engine download, the v3 download, the conversion); the plan, the order and the route rule are the real ones."""
 
@@ -650,12 +650,12 @@ class UpdateBringsTheEngine(unittest.TestCase):
         self.addCleanup(patch.stop)
         self.log: list[str] = []
         self.engine = {"version": "0.1.77", "main": False}                  # what is installed: 0.2.29's q4-lite
-        self.feed_pkg = mock.Mock(version="0.1.79", size=905_000_000)       # what the kept feed offers this PC (declares strata_on_main)
+        self.feed_pkg = mock.Mock(version="0.1.79", size=905_000_000)       # what the kept feed offers this PC (declares quasar_on_main)
         patches = [
-            mock.patch("strata_control.shape_engine.newest_version", lambda shape, components=None: self.engine["version"]),
-            mock.patch("strata_control.shape_engine.planned_package", lambda shape, components=None, hardware=None: self.feed_pkg),
-            mock.patch.object(F, "engine_declares", lambda flag, components=None: bool(self.engine["main"]) if flag == "strata_on_main" else False),
-            mock.patch.object(F, "planned_features", lambda components=None, backend=None: {"strata_on_main"}),
+            mock.patch("quasar_control.shape_engine.newest_version", lambda shape, components=None: self.engine["version"]),
+            mock.patch("quasar_control.shape_engine.planned_package", lambda shape, components=None, hardware=None: self.feed_pkg),
+            mock.patch.object(F, "engine_declares", lambda flag, components=None: bool(self.engine["main"]) if flag == "quasar_on_main" else False),
+            mock.patch.object(F, "planned_features", lambda components=None, backend=None: {"quasar_on_main"}),
         ]
         for patch in patches:
             patch.start()
@@ -665,7 +665,7 @@ class UpdateBringsTheEngine(unittest.TestCase):
 
     def route(self, *args, **kwargs):
         self.log.append("route")
-        return bool(self.engine["main"])                                    # the main route needs an engine that declares strata_on_main
+        return bool(self.engine["main"])                                    # the main route needs an engine that declares quasar_on_main
 
     def fetch_v3(self, new: Path):
         self.log.append("v3 download")
@@ -688,13 +688,13 @@ class UpdateBringsTheEngine(unittest.TestCase):
 
     def test_the_plan_names_the_old_engine_the_new_one_and_what_it_lacks(self):
         plan = U.engine_plan(self.cfg)
-        self.assertEqual((plan["shape"], plan["from"], plan["to"], plan["bytes"], plan["lacks"]), ("q4_lite", "0.1.77", "0.1.79", 905_000_000, ["strata_on_main"]))
+        self.assertEqual((plan["shape"], plan["from"], plan["to"], plan["bytes"], plan["lacks"]), ("q4_lite", "0.1.77", "0.1.79", 905_000_000, ["quasar_on_main"]))
         self.assertEqual(tier_update_cmd.check(self.cfg_path)["engine"], plan)             # the app's card and the Terminal's question read it from the check
         self.engine.update(version="0.1.79", main=True)
         self.assertIsNone(U.engine_plan(self.cfg))                                           # good enough: no step
         self.assertIsNone(tier_update_cmd.check(self.cfg_path)["engine"])
         self.engine.update(version="0.1.79", main=False)
-        self.assertEqual(U.engine_plan(self.cfg)["lacks"], ["strata_on_main"])               # as new as the feed's but without what the route needs: the step is still named
+        self.assertEqual(U.engine_plan(self.cfg)["lacks"], ["quasar_on_main"])               # as new as the feed's but without what the route needs: the step is still named
         self.assertIsNone(U.engine_plan({**self.cfg, "backend": "metal"}))                   # a Mac has no q4_lite engine step
 
     def test_the_engine_comes_first_then_the_route_is_judged_with_it_then_v3_then_the_main_route(self):
@@ -756,16 +756,16 @@ class UpdateBringsTheEngine(unittest.TestCase):
 
     def test_the_installed_model_row_of_the_app_carries_the_engine_step(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-        import strata_mcp
-        row = strata_mcp.Strata.tier_update_of(self.cfg)
+        import quasar_mcp
+        row = quasar_mcp.Quasar.tier_update_of(self.cfg)
         self.assertIsNotNone(row)
         self.assertEqual(row["engine"]["to"], "0.1.79")
         self.assertEqual(row["engine"]["bytes"], 905_000_000)
         self.engine.update(version="0.1.79", main=True)
-        self.assertIsNone(strata_mcp.Strata.tier_update_of(self.cfg)["engine"])
+        self.assertIsNone(quasar_mcp.Quasar.tier_update_of(self.cfg)["engine"])
 
     def test_the_terminal_says_the_size_includes_the_engine(self):
-        from strata_cli.launch import screens
+        from quasar_cli.launch import screens
         row = mock.Mock(model="Compact")
         plain = screens.ModelScreen.update_words(None, row)
         with_engine = screens.ModelScreen.update_words(None, row, {"bytes": 905_000_000})
@@ -797,7 +797,7 @@ class ShapeEngineRefresh(unittest.TestCase):
     """shape_engine.refresh: the explicit engine step as a RESULT (ensure() hides an offline feed behind the installed engine)."""
 
     def run_refresh(self, **patches):
-        from strata_control import shape_engine, feed as feedmod, updater, signing
+        from quasar_control import shape_engine, feed as feedmod, updater, signing
         with tempfile.TemporaryDirectory() as td, mock.patch.object(signing, "load_trusted_keys", return_value={}), mock.patch.object(updater, "detect_hardware", return_value={"platform": "linux-x86_64"}), \
                 mock.patch.object(shape_engine, "newest_version", return_value="0.1.77"):
             ctxmgr = mock.MagicMock()
@@ -813,7 +813,7 @@ class ShapeEngineRefresh(unittest.TestCase):
                     mock.patch.stopall()
 
     def test_an_unreadable_feed_is_a_failed_result_not_a_silent_old_engine(self):
-        from strata_control import feed as feedmod
+        from quasar_control import feed as feedmod
 
         def no_feed(ctx, state):
             raise feedmod.FeedError("no connection")
@@ -826,7 +826,7 @@ class ShapeEngineRefresh(unittest.TestCase):
         self.assertEqual((got["ok"], got["changed"], got["status"]), (True, False, "current"))
 
     def test_a_refused_package_is_a_failed_result_with_the_reason(self):
-        from strata_control import updater
+        from quasar_control import updater
 
         def refused(ctx, feed, shape, **k):
             exc = updater.UpdateError("package refused", 6)
@@ -837,26 +837,26 @@ class ShapeEngineRefresh(unittest.TestCase):
         self.assertIn("it did not start", got["note"])
 
 
-class MainConversionIsNeverUsedWithAnotherStrata(unittest.TestCase):
+class MainConversionIsNeverUsedWithAnotherQuasar(unittest.TestCase):
     def test_the_conversion_is_current_only_for_the_file_it_was_made_from(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
-            strata, ple, gguf = d / "t.strata", d / "ple.gguf", d / "Compact.gguf"
-            strata.write_bytes(b"A" * 5000)
+            quasar, ple, gguf = d / "t.strata", d / "ple.gguf", d / "Compact.gguf"
+            quasar.write_bytes(b"A" * 5000)
             ple.write_bytes(b"p")
             gguf.write_bytes(b"conversion")
-            now = os.stat(strata).st_mtime
+            now = os.stat(quasar).st_mtime
             os.utime(gguf, (now + 10, now + 10))
             os.utime(ple, (now, now))
-            from strata_control import prepared_files
-            prepared_files.stamp(gguf, "qwen4_main_gguf", version=1, source=prepared_files.source_identity(strata))
-            self.assertTrue(setup.qwen4_main_gguf_current(gguf, strata, ple))
-            strata.write_bytes(b"B" * 5000)                                          # another file of the same size, an older time than the conversion: the file times say "fresh"
-            os.utime(strata, (now - 100, now - 100))
-            self.assertFalse(setup.qwen4_main_gguf_current(gguf, strata, ple))
-            strata.write_bytes(b"A" * 5000)
-            os.utime(strata, (now - 100, now - 100))
-            self.assertTrue(setup.qwen4_main_gguf_current(gguf, strata, ple))
+            from quasar_control import prepared_files
+            prepared_files.stamp(gguf, "qwen4_main_gguf", version=1, source=prepared_files.source_identity(quasar))
+            self.assertTrue(setup.qwen4_main_gguf_current(gguf, quasar, ple))
+            quasar.write_bytes(b"B" * 5000)                                          # another file of the same size, an older time than the conversion: the file times say "fresh"
+            os.utime(quasar, (now - 100, now - 100))
+            self.assertFalse(setup.qwen4_main_gguf_current(gguf, quasar, ple))
+            quasar.write_bytes(b"A" * 5000)
+            os.utime(quasar, (now - 100, now - 100))
+            self.assertTrue(setup.qwen4_main_gguf_current(gguf, quasar, ple))
 
 
 class CliAndCatalog(unittest.TestCase):
@@ -871,7 +871,7 @@ class CliAndCatalog(unittest.TestCase):
             folder = Path(td) / "qwen4-35b-a3b"
             folder.mkdir()
             (folder / COMPACT).write_bytes(V2_BYTES)
-            cfg = Path(td) / "strata-qwen4-35b-a3b-compact.json"
+            cfg = Path(td) / "quasar-qwen4-35b-a3b-compact.json"
             cfg.write_text(json.dumps(_config(folder)), encoding="utf-8")
             self.assertEqual(tier_update_cmd.check(cfg)["to"], "v3")
             out = []

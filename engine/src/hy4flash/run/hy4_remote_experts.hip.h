@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include "hy4_gpu_model.hip.h"
 #include "skhy4.hip.h"
-#include "strata/tp/nccl_session.hpp"
+#include "quasar/tp/nccl_session.hpp"
 
 namespace hy4 {
 
@@ -32,7 +32,7 @@ __global__ void k_moe_reduce_remote(const float* local, const float* remote, flo
 // same routed expert inputs as a local peer GPU, and returns its weighted slots.
 class RemoteExperts {
 public:
-    explicit RemoteExperts(strata::tp::MpiRuntime& mpi)
+    explicit RemoteExperts(quasar::tp::MpiRuntime& mpi)
         : mpi_(mpi), channel_(mpi, std::chrono::seconds(60)) {
         check(cudaStreamCreateWithFlags(&stream_, cudaStreamNonBlocking));
         check(cudaEventCreateWithFlags(&inputs_, cudaEventDisableTiming));
@@ -152,18 +152,18 @@ private:
         channel_.broadcast_bytes(weight, rows * 16 * sizeof(float), stream_);
     }
 
-    strata::tp::MpiRuntime& mpi_;
-    strata::tp::NcclSession channel_;
+    quasar::tp::MpiRuntime& mpi_;
+    quasar::tp::NcclSession channel_;
     cudaStream_t stream_ = nullptr;
     cudaEvent_t inputs_ = nullptr;
     float* result_ = nullptr;
 };
 
 inline std::string expert_model_identity(const std::string& model) {
-    strata::artifact::StrataFileReader reader;
+    quasar::artifact::QuasarFileReader reader;
     std::string err;
     if (!reader.open(model, err)) throw std::runtime_error(err);
-    std::string id = "strata-hy4-experts-v3:";
+    std::string id = "quasar-hy4-experts-v3:";
     constexpr char hex[] = "0123456789abcdef";
     for (const auto& section : reader.header().sections)
         for (uint8_t b : section.sha256) { id += hex[b >> 4]; id += hex[b & 15]; }

@@ -6,7 +6,7 @@
  */
 
 export const UI_RESUME_KEY = 'strata.ui-resume.v1';
-const DRAFT_PREFIX = 'strata.chat-draft.';
+const DRAFT_PREFIX = 'quasar.chat-draft.';
 const UPDATE_WINDOW_MS = 2 * 60 * 60 * 1000;
 const SESSION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 

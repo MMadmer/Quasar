@@ -1,4 +1,4 @@
-"""#4821 (opt-in): `strata tune auto --concurrency N` judges every setting on N requests decoding at once, not on one request at a time.
+"""#4821 (opt-in): `quasar tune auto --concurrency N` judges every setting on N requests decoding at once, not on one request at a time.
 
 The solo tune is untouched (clients 1, no loaded phase, the same metric). With N > 1 the engine run gets a loaded phase (all requests' tokens per second,
 median of three), the metric becomes that figure, and the report names N. Doubles only: a stub session and a tiny threaded HTTP worker."""
@@ -13,8 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from strata_control import autotune
-from strata_control.tune_session import RequestSet, StartFailed, WorkerEngine, WorkerSession
+from quasar_control import autotune
+from quasar_control.tune_session import RequestSet, StartFailed, WorkerEngine, WorkerSession
 from tests.tuning.stub_session import FakeClock, StubSession, flag
 from tests.tuning.test_autotune import BASE, make_ctx, speed_with
 
@@ -126,7 +126,7 @@ class TheCommand(unittest.TestCase):
         import argparse
         import io
         from contextlib import redirect_stderr, redirect_stdout
-        from strata_cli import tune_commands as TC
+        from quasar_cli import tune_commands as TC
         from tests.tuning.test_autotune import run_tuner
         res = tuner_result or run_tuner(speed_with({}), ctx=None)[2]
         seen = {}
@@ -151,7 +151,7 @@ class TheCommand(unittest.TestCase):
             (t / "engine.exe").write_bytes(b"x")
             (t / "model.gguf").write_bytes(b"gguf" * 100)
             (t / "tok").mkdir()
-            cfg = t / "strata-model.json"
+            cfg = t / "quasar-model.json"
             cfg.write_text(json.dumps({"exe": str(t / "engine.exe"), "tokenizer": str(t / "tok"), "model_name": "iq3_s-test",
                                        "args": ["--native", str(t / "model.gguf"), "--max-context", "65536"]}))
             ap = argparse.ArgumentParser()
@@ -159,10 +159,10 @@ class TheCommand(unittest.TestCase):
             a = ap.parse_args(["auto", str(cfg), "--work-dir", str(t / "work"), *extra])
             out, err = io.StringIO(), io.StringIO()
             import os
-            with mock.patch.dict(os.environ, {"STRATA_PRESET_DIR": str(t / "presets")}), \
-                    mock.patch("strata_control.tuning.engine_flag_inventory", return_value=None), \
-                    mock.patch("strata_control.tune_session.WorkerSession", side_effect=session), mock.patch.object(autotune, "Tuner", FakeTuner), \
-                    mock.patch("strata_control.presets.create", side_effect=create), redirect_stdout(out), redirect_stderr(err):
+            with mock.patch.dict(os.environ, {"QUASAR_PRESET_DIR": str(t / "presets")}), \
+                    mock.patch("quasar_control.tuning.engine_flag_inventory", return_value=None), \
+                    mock.patch("quasar_control.tune_session.WorkerSession", side_effect=session), mock.patch.object(autotune, "Tuner", FakeTuner), \
+                    mock.patch("quasar_control.presets.create", side_effect=create), redirect_stdout(out), redirect_stderr(err):
                 code = TC.auto(a)
         return code, out.getvalue(), err.getvalue(), seen
 
@@ -198,7 +198,7 @@ def autotune_result_improved():
 
 class TheAccountNamesIt(unittest.TestCase):
     def test_the_line_comes_after_the_solo_one(self):
-        from strata_control import tune_report
+        from quasar_control import tune_report
         r = {"outcome": "default_confirmed", "concurrency": 4, "base": {"decode_tok_s": 60.0, "load_tok_s": 180.0},
              "noise": {"threshold_pct": 3.0, "aa_gap": 0.001, "base_runs": [179.0, 180.0, 181.0]}, "arms": [], "skipped": []}
         lines = tune_report.build(r).splitlines()
@@ -215,12 +215,12 @@ class AppliedToTheRightStart(unittest.TestCase):
     def setUp(self):
         import copy
         import os
-        from strata_control import presets
+        from quasar_control import presets
         from tests.tuning.test_presets import CFG, RESULT, identity
         self.presets, self.CFG, self.RESULT, self.identity, self.copy = presets, CFG, RESULT, identity, copy
         self.tmp = tempfile.TemporaryDirectory()
-        os.environ["STRATA_PRESET_DIR"] = str(Path(self.tmp.name) / "presets")
-        self.addCleanup(lambda: os.environ.pop("STRATA_PRESET_DIR", None))
+        os.environ["QUASAR_PRESET_DIR"] = str(Path(self.tmp.name) / "presets")
+        self.addCleanup(lambda: os.environ.pop("QUASAR_PRESET_DIR", None))
         self.addCleanup(self.tmp.cleanup)
         self.choices = presets.choices_from_config(CFG)
 
@@ -278,7 +278,7 @@ class AppliedToTheRightStart(unittest.TestCase):
     def test_effective_says_so_in_words(self):
         import io
         from contextlib import redirect_stdout
-        from strata_cli import tune_commands as TC
+        from quasar_cli import tune_commands as TC
         why = "not applied: it was tuned for 4 requests at once, and this start runs one request at a time"
         out = io.StringIO()
         with mock.patch.object(TC, "_load_target", return_value=(Path("x.json"), self.CFG)), \

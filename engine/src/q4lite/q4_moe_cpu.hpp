@@ -15,7 +15,7 @@
 
 #include "q4_codec.hpp"
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 float half_to_float(uint16_t h);
 
@@ -124,4 +124,4 @@ private:
     CpuMoeIsa isa_ = CpuMoeIsa::Scalar;
 };
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

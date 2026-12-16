@@ -1,7 +1,7 @@
 // src/q4lite/q4_gdn_wmma_g11.inc - COPY of the gfx11 chunked-GDN WMMA kernels of src/prefill/kernels.cu (lines 1886-2201: helpers, gdn_wmma_prep_kernel, gdn_wmma_scan_kernel; not edited there: the q4lite lane keeps its changes inside src/q4lite)
 // with ONE difference: the key-head pairing of Qwen4 (HF order: value head vh uses key head vh / VPK) through Q4_GDN_VH / Q4_GDN_QH.  The comments below are the original ones.  Included by q4_gdn_wmma.cu (HIP only).
 #if defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1103__) || defined(__gfx1150__) || defined(__gfx1151__)
-#define STRATA_GDN_WMMA 1   // device pass with the gfx11 WMMA intrinsic (the list of gfx_arch_is_gfx11_wmma)
+#define QUASAR_GDN_WMMA 1   // device pass with the gfx11 WMMA intrinsic (the list of gfx_arch_is_gfx11_wmma)
 #endif
 constexpr int GW_CK = 16;          // tokens per chunk (a WMMA tile)
 constexpr int GW_NW = S / 16;      // the scan's waves per block: one per 16 value columns
@@ -15,7 +15,7 @@ typedef float gw_f8 __attribute__((ext_vector_type(8)));
 typedef float gw_f4 __attribute__((ext_vector_type(4)));   // (HIP's float4 copies through memcpy, which kept a staged
                                                            // copy in scratch: a store that waits for the load)
 __device__ __forceinline__ gw_f8 gw_mma(gw_h16 a, gw_h16 b, gw_f8 c) {
-#if defined(STRATA_GDN_WMMA)
+#if defined(QUASAR_GDN_WMMA)
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a, b, c);
 #else
     (void) a; (void) b; (void) c;
@@ -33,7 +33,7 @@ __device__ __forceinline__ gw_h16 gw_acc_to_b(gw_f8 x, GwSel ps) {
     for (int m = 0; m < 4; ++m) {
         const gw_h2 p = {(_Float16) x[2 * m], (_Float16) x[2 * m + 1]};
         const unsigned own = __builtin_bit_cast(unsigned, p);
-#if defined(STRATA_GDN_WMMA)
+#if defined(QUASAR_GDN_WMMA)
         const unsigned other = __builtin_amdgcn_permlanex16(own, own, 0x76543210u, 0xfedcba98u, false, false);
 #else
         const unsigned other = own;
@@ -50,14 +50,14 @@ __device__ __forceinline__ gw_h16 gw_ld(const _Float16* p) {   // 32 bytes of LD
 }
 // The wave's own LDS writes complete (read back across its lanes).  A gfx11 instruction: gfx12 device passes never run these kernels.
 __device__ __forceinline__ void gw_lds_wait() {
-#if defined(STRATA_GDN_WMMA)
+#if defined(QUASAR_GDN_WMMA)
     __asm__ volatile("s_waitcnt lgkmcnt(0)" ::: "memory");
 #endif
 }
 // A barrier over LDS only.  __syncthreads() is a workgroup fence over all memory, which on gfx11 also waits for every
 // global load in flight: the scan's loads of the next chunk would have to land before each barrier.
 __device__ __forceinline__ void gw_lds_barrier() {
-#if defined(STRATA_GDN_WMMA)
+#if defined(QUASAR_GDN_WMMA)
     __asm__ volatile("s_waitcnt lgkmcnt(0)\n\ts_barrier" ::: "memory");
 #else
     __syncthreads();   // the gfx11-only instruction must not reach a gfx12 device pass

@@ -6,7 +6,7 @@
   * the PLE hash tables (head vocabulary sizes, offsets, multipliers): the keys of the PLE GGUF (Qwen4-35B-A3B-PLE-Q4.gguf / -Q8_0.gguf).
 
 No Unsloth file is needed.  The keys and their order are the ones of Unsloth's UD-Q4_K_XL trunk view (checked key by key against it:
-`qwen4_strata_to_gguf.py --check-template FILE`), minus Unsloth's own quantization bookkeeping (quantize.imatrix.*, quantized_by, repo_url, tags).
+`qwen4_quasar_to_gguf.py --check-template FILE`), minus Unsloth's own quantization bookkeeping (quantize.imatrix.*, quantized_by, repo_url, tags).
 """
 from __future__ import annotations
 

@@ -34,7 +34,7 @@ from .pack_engram_vision import (
     ROWS_PER_4K_PAGE,
     compute_engram_metadata,
 )
-from .strata_format import PAGE_SIZE, parse_header_frame
+from .quasar_format import PAGE_SIZE, parse_header_frame
 
 ENGRAM_EPS = 1.1920929e-7  # FLT_EPSILON exact match to hy-v4-flash.cpp
 

@@ -1,9 +1,9 @@
-// ink_elastic_sec4_test.cpp - host test of InkElasticSec4Pool (the elastic expert pool of strata-inkling) and of the FP16 scaling TC_ATTN uses for K8V8 / K8V4
+// ink_elastic_sec4_test.cpp - host test of InkElasticSec4Pool (the elastic expert pool of quasar-inkling) and of the FP16 scaling TC_ATTN uses for K8V8 / K8V4
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
-// Self-contained: no GPU. `strata::core::VmmRange` is replaced by a stub over simulated 2 MiB pages (so this test does not link strata_engine), then
+// Self-contained: no GPU. `quasar::core::VmmRange` is replaced by a stub over simulated 2 MiB pages (so this test does not link quasar_engine), then
 //   1. the packing order: the 3x-looped core experts outscore the 1x prelude / coda experts,
 //   2. reclaim_chunks(): a hot expert in the tail is rescued by a swap with a colder one below the cut and its bytes arrive intact,
 //   3. the heat: a prefill chunk (M >= 16) does not change it, decode steps do,
@@ -22,13 +22,13 @@
 #include <unordered_map>
 #include <vector>
 
-#include "strata/core/vmm.hpp"
+#include "quasar/core/vmm.hpp"
 
 namespace {
 constexpr uint64_t kSimGran = 2ull << 20;  // 2 MiB
 uint64_t g_next_handle = 1;
 size_t g_live_os_chunks = 0;
-std::unordered_map<strata::core::VmmChunk, std::vector<uint8_t>> g_phys_pages;
+std::unordered_map<quasar::core::VmmChunk, std::vector<uint8_t>> g_phys_pages;
 std::unordered_map<unsigned long long, std::vector<uint8_t>*> g_backing;
 int g_failures = 0;
 
@@ -49,7 +49,7 @@ void set_env(const char* k, const char* v) {
 }
 }  // namespace
 
-namespace strata::core {
+namespace quasar::core {
 bool vmm_available() { return true; }
 uint64_t vmm_granularity() { return kSimGran; }
 VmmChunk vmm_chunk_new() {
@@ -95,7 +95,7 @@ VmmChunk VmmRange::unmap(int64_t i) {
     h_[(size_t)i] = 0;
     return h;
 }
-}  // namespace strata::core
+}  // namespace quasar::core
 
 #include "ink_elastic_sec4.hpp"
 
@@ -136,8 +136,8 @@ float f16_to_f32(uint16_t h) {
 }
 
 void test_elastic_pool_shrink_rescue_and_regrow() {
-    set_env("STRATA_INK_ELASTIC_MIN_EXP_MIB", "256");  // 256 MiB floor for the compact test (384 MiB pool)
-    strata::ink::InkElasticSec4Pool pool;
+    set_env("QUASAR_INK_ELASTIC_MIN_EXP_MIB", "256");  // 256 MiB floor for the compact test (384 MiB pool)
+    quasar::ink::InkElasticSec4Pool pool;
 
     constexpr int kLayers = 24;
     constexpr int kExpPerLayer = 8;  // 192 experts * 2 MiB = 384 MiB
@@ -157,11 +157,11 @@ void test_elastic_pool_shrink_rescue_and_regrow() {
     // 1. the 3x-looped core experts strictly outscore the 1x prelude / coda experts at start-up
     CHECK(pool.heat().score(6 * kExpPerLayer + 0) > 2.5f * pool.heat().score(0 * kExpPerLayer + 0));
 
-    std::vector<strata::ink::InkElasticSlot> slots;
+    std::vector<quasar::ink::InkElasticSlot> slots;
     std::vector<uint32_t> host_sig((size_t)kTotal, 0);
     uint64_t off = 0;
     for (uint16_t key : order) {
-        strata::ink::InkElasticSlot s{};
+        quasar::ink::InkElasticSlot s{};
         s.key        = key;
         s.body_off   = off;
         s.body_bytes = kBodyBytes;
@@ -193,12 +193,12 @@ void test_elastic_pool_shrink_rescue_and_regrow() {
 
     // 3b. the card's decayed counts: the token count behind them is read off their total, and a measured rate outvotes the prior only as that grows
     {
-        strata::ink::InkExpertHeatTracker t;
+        quasar::ink::InkExpertHeatTracker t;
         t.init(kLayers, kExpPerLayer, 6, 18, order);
-        const double full = 8.0 * 48.0 / (1.0 - (double)strata::ink::InkExpertHeatTracker::kDecayPerToken);
+        const double full = 8.0 * 48.0 / (1.0 - (double)quasar::ink::InkExpertHeatTracker::kDecayPerToken);
         std::vector<float> counts((size_t)kTotal, 0.0f);
         const int hot_key = order.back();
-        counts[(size_t)hot_key] = (float)(full * (1.0 - std::pow((double)strata::ink::InkExpertHeatTracker::kDecayPerToken, 64.0)));   // all the mass on one expert
+        counts[(size_t)hot_key] = (float)(full * (1.0 - std::pow((double)quasar::ink::InkExpertHeatTracker::kDecayPerToken, 64.0)));   // all the mass on one expert
         t.set_recent(counts.data(), kTotal);
         CHECK(std::fabs(t.tokens_seen() - 64.0f) < 1.5f);
         CHECK(t.score(hot_key) > t.score(order.front()));       // 64 tokens of a single pick: it beats the prior of the best core expert
@@ -241,7 +241,7 @@ void test_elastic_pool_shrink_rescue_and_regrow() {
     CHECK(evicted_n == (size_t)(kTotal - pool.resident_count()));
 
     // 5. the K/V takes the 16 chunks and gives them back, then the experts return
-    std::vector<strata::core::VmmChunk> kv_held;
+    std::vector<quasar::core::VmmChunk> kv_held;
     while (pool.donated_chunk_count() > 0) kv_held.push_back(pool.take_donated_chunk());
     CHECK(kv_held.size() == 16);
     for (auto h : kv_held) pool.donate_chunk(h);
@@ -284,16 +284,16 @@ void test_elastic_pool_shrink_rescue_and_regrow() {
 // A pool with no expert table (the hybrid engine's slot pool): the caller moves the end of the mapped prefix itself.
 // Several slots: the pool is not used (one allocation, the old placement); the decision is one function the loader and this test share.
 void test_pool_is_for_one_slot_only() {
-    CHECK(strata::ink::InkElasticSec4Pool::slots_allowed(1));
-    CHECK(!strata::ink::InkElasticSec4Pool::slots_allowed(2));
-    CHECK(!strata::ink::InkElasticSec4Pool::slots_allowed(16));
-    CHECK(!strata::ink::InkElasticSec4Pool::slots_allowed(64));
+    CHECK(quasar::ink::InkElasticSec4Pool::slots_allowed(1));
+    CHECK(!quasar::ink::InkElasticSec4Pool::slots_allowed(2));
+    CHECK(!quasar::ink::InkElasticSec4Pool::slots_allowed(16));
+    CHECK(!quasar::ink::InkElasticSec4Pool::slots_allowed(64));
     std::printf("[PASS] InkElasticSec4Pool: several slots keep the old placement\n");
 }
 
 void test_tail_moves_for_a_caller_managed_pool() {
-    set_env("STRATA_INK_ELASTIC_MIN_EXP_MIB", "256");   // 128 chunks kept
-    strata::ink::InkElasticSec4Pool pool;
+    set_env("QUASAR_INK_ELASTIC_MIN_EXP_MIB", "256");   // 128 chunks kept
+    quasar::ink::InkElasticSec4Pool pool;
     CHECK(pool.init_vmm(200 * kSimGran, 200 * kSimGran, {}));
     CHECK(pool.active() && pool.mapped_chunks() == 200);
     const size_t live0 = g_live_os_chunks;
@@ -303,7 +303,7 @@ void test_tail_moves_for_a_caller_managed_pool() {
     CHECK(pool.mapped_chunks() == 128 && pool.donated_chunk_count() == 72);
     CHECK(pool.unmap_tail(1, false) == 0);
     // the K/V takes 10 donated chunks and later gives them back; the pool maps what it is given first
-    std::vector<strata::core::VmmChunk> kv;
+    std::vector<quasar::core::VmmChunk> kv;
     for (int i = 0; i < 10; ++i) kv.push_back(pool.take_donated_chunk());
     CHECK(pool.donated_chunk_count() == 62);
     CHECK(pool.map_tail(100, /*allow_os_alloc=*/false) == 62);  // only donated chunks: 128 -> 190

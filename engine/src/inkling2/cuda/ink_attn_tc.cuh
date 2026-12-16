@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_attn_tc.cuh - tensor-core split-K decode attention for the 8 global visits at long context (sm_80+; tuned for sm_120).
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // FAST MODE ONLY. This kernel does not reproduce the rounding of k_ink_flash_gqa_splitk: q is rounded to FP16, the scores and the PV product run on
 // FP16 tensor cores with FP32 accumulation, the probabilities that feed PV are rounded to FP16 (x 2^15, with the V scale folded in), the
@@ -30,7 +30,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-namespace strata::ink {
+namespace quasar::ink {
 namespace tcattn {
 
 constexpr int kTile = 32;                 // keys per tile
@@ -626,7 +626,7 @@ inline bool tc_attn_dev_ok() {
 }
 
 // Slices per KV head for the card in use: 8 heads x nsp blocks = two full waves of the resident blocks (2 per SM), so no wave is left part empty
-// (5090, 170 SMs: 85 slices = 680 blocks; 5070, 48 SMs: 24). STRATA_INK_TC_ATTN_SPLITS=<n> (16..96) overrides it for the A/B runs.
+// (5090, 170 SMs: 85 slices = 680 blocks; 5070, 48 SMs: 24). QUASAR_INK_TC_ATTN_SPLITS=<n> (16..96) overrides it for the A/B runs.
 inline int splits_dev(int dev) {
     static int per_dev[16] = {};
     if (dev < 0 || dev >= 16) dev = 0;
@@ -634,7 +634,7 @@ inline int splits_dev(int dev) {
         int sms = 0;
         cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev);
         int n = (sms * 2 * 2) / kInkKVHeads;
-        if (const char* e = std::getenv("STRATA_INK_TC_ATTN_SPLITS")) n = std::atoi(e);
+        if (const char* e = std::getenv("QUASAR_INK_TC_ATTN_SPLITS")) n = std::atoi(e);
         per_dev[dev] = n < 16 ? 16 : (n > kMaxSplits ? kMaxSplits : n);
     }
     return per_dev[dev];
@@ -646,17 +646,17 @@ inline int splits_cur() {
 }
 
 // K/V tile buffers in shared memory: 2 = one barrier per tile (35 KB per block, 2 blocks per SM), 1 = two barriers (18 KB). D = tiles of raw K/V in flight per
-// thread (registers). STRATA_INK_TC_ATTN_NBUF=1|2 and STRATA_INK_TC_ATTN_DEPTH=1|2|3 pick them for the A/B runs.
+// thread (registers). QUASAR_INK_TC_ATTN_NBUF=1|2 and QUASAR_INK_TC_ATTN_DEPTH=1|2|3 pick them for the A/B runs.
 inline int nbuf_cfg() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_TC_ATTN_NBUF");
+        const char* e = std::getenv("QUASAR_INK_TC_ATTN_NBUF");
         return (e && e[0] == '1') ? 1 : 2;
     }();
     return v;
 }
 inline int depth_cfg() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_TC_ATTN_DEPTH");
+        const char* e = std::getenv("QUASAR_INK_TC_ATTN_DEPTH");
         return (e && e[0] >= '1' && e[0] <= '3') ? (e[0] - '0') : 2;
     }();
     return v;
@@ -677,21 +677,21 @@ inline void launch_one(cudaStream_t st, const float* q, const float* rel, const 
     k_ink_attn_tc<FMT, NBUF, D><<<grid, 128, kSmem, st>>>(q, rel, sinks, kv, slots, slot0, q_pos, tk, tv, anc, dep, anc_stride, chain_k, flags, pm, pl, po, M, rows_per_cta, nslab, nsp);
 }
 
-// STRATA_INK_TC_ATTN_MIN_CTX=<n>: below this KV capacity (kv.cap_pos: the allocated global positions, i.e. the context the run was started with, NOT the current
+// QUASAR_INK_TC_ATTN_MIN_CTX=<n>: below this KV capacity (kv.cap_pos: the allocated global positions, i.e. the context the run was started with, NOT the current
 // sequence length: the host does not know that during a captured step) the old kernel keeps the global visits. Default 0 = no gate (nothing changes for any format).
 inline int min_ctx_cur() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_TC_ATTN_MIN_CTX");
+        const char* e = std::getenv("QUASAR_INK_TC_ATTN_MIN_CTX");
         return e ? std::max(0, std::atoi(e)) : 0;
     }();
     return v;
 }
 
-// K8V8 / K8V4 through this kernel are opt-in (STRATA_INK_TC_ATTN_KV8=1, or force_ref() == 1 in the tests): they are not bit-exact against the old kernel and the K8V4
+// K8V8 / K8V4 through this kernel are opt-in (QUASAR_INK_TC_ATTN_KV8=1, or force_ref() == 1 in the tests): they are not bit-exact against the old kernel and the K8V4
 // quality is the K8V4 cache's own (KL ten times FP8's), so a card whose set carries TC_ATTN keeps the old kernel for them unless asked.
 inline bool kv8_enabled() {
     static const bool v = [] {
-        const char* e = std::getenv("STRATA_INK_TC_ATTN_KV8");
+        const char* e = std::getenv("QUASAR_INK_TC_ATTN_KV8");
         return e && e[0] == '1';
     }();
     return v;
@@ -700,12 +700,12 @@ inline bool kv8_enabled() {
 // The 0.2.26 default rule for the cards whose set does not carry TC_ATTN (every card that is not an RTX 5090 / PRO): the one-token decode step (no tree, no chain, M == 1) of the global
 // visits of an FP8 K/V runs through this kernel when the K/V capacity is at least kRuleMinCtx positions and the drafter is not loaded. Measured (worker B, SQ-15, RTX 5060 Ti 16 GB, same
 // memory plan in both arms, alternating): FP8 decode +6.8 % at 128K and +9.0 % at 255K with identical tokens (3 of 3 rounds); nothing below 32K; a drafter's 12-row verify -4 to -6 %, so
-// verify rows keep the old kernel. K8V8 / K8V4 stay opt-in (STRATA_INK_TC_ATTN_KV8=1: the tokens differ), COMPACT is not measured (the caller leaves it out).
-// STRATA_INK_TC_ATTN_DEFAULT=0 takes the rule out; the part asked for by name (STRATA_INK_SM120_TC_ATTN=1) or a card whose set carries it is not affected by the rule.
+// verify rows keep the old kernel. K8V8 / K8V4 stay opt-in (QUASAR_INK_TC_ATTN_KV8=1: the tokens differ), COMPACT is not measured (the caller leaves it out).
+// QUASAR_INK_TC_ATTN_DEFAULT=0 takes the rule out; the part asked for by name (QUASAR_INK_SM120_TC_ATTN=1) or a card whose set carries it is not affected by the rule.
 inline constexpr int kRuleMinCtx = 65536;
 inline bool rule_env_on() {
     static const bool v = [] {
-        const char* e = std::getenv("STRATA_INK_TC_ATTN_DEFAULT");
+        const char* e = std::getenv("QUASAR_INK_TC_ATTN_DEFAULT");
         return !(e && e[0] == '0');
     }();
     return v;
@@ -754,4 +754,4 @@ inline void merge(cudaStream_t st, const float* pm, const float* pl, const float
 }
 
 }  // namespace tcattn
-}  // namespace strata::ink
+}  // namespace quasar::ink

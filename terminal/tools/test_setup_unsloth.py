@@ -103,7 +103,7 @@ class Sha256(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.f = Path(self.tmp.name) / "x-00002-of-00004.gguf"
-        self.f.write_bytes(b"strata" * 1000)
+        self.f.write_bytes(b"quasar" * 1000)
         self.sha = hashlib.sha256(self.f.read_bytes()).hexdigest()
 
     def tearDown(self):
@@ -130,7 +130,7 @@ class Sha256(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("does not match the pinned SHA-256", out)
         self.assertFalse(self.f.exists())
-        self.assertEqual(self.f.with_name(self.f.name + ".bad").read_bytes(), b"strata" * 1000)   # the bytes are kept
+        self.assertEqual(self.f.with_name(self.f.name + ".bad").read_bytes(), b"quasar" * 1000)   # the bytes are kept
         self.assertFalse(self.f.with_name(self.f.name + ".done").exists())   # downloaded again next time
 
     def test_wrong_size(self):
@@ -143,10 +143,10 @@ class Sha256(unittest.TestCase):
 class Config(unittest.TestCase):
     def test_choices_from_config(self):
         with tempfile.TemporaryDirectory() as t:
-            for name, family, model in (("strata-unsloth-ud-q4_k_xl.json", "unsloth", M),
-                                        ("strata-swift-iq3_xxs.json", "swift", "IQ3_XXS"),
-                                        ("strata-iq3_s.json", "qwen", "IQ3_S"),
-                                        ("strata-coder-iq1_m.json", "coder", "IQ1_M")):
+            for name, family, model in (("quasar-unsloth-ud-q4_k_xl.json", "unsloth", M),
+                                        ("quasar-swift-iq3_xxs.json", "swift", "IQ3_XXS"),
+                                        ("quasar-iq3_s.json", "qwen", "IQ3_S"),
+                                        ("quasar-coder-iq1_m.json", "coder", "IQ1_M")):
                 p = Path(t) / name
                 p.write_text(json.dumps({"args": ["--max-context", "8192"]}))
                 ch = setup.choices_from_config(p)
@@ -201,7 +201,7 @@ class Base(unittest.TestCase):
             self.runs.append([str(x) for x in cmd])
 
         patches = [
-            mock.patch.dict(os.environ, {"STRATA_FEED_MODELS": "0"}),       # the feed's model list is not read from the real feed (the test guard in conftest.py)
+            mock.patch.dict(os.environ, {"QUASAR_FEED_MODELS": "0"}),       # the feed's model list is not read from the real feed (the test guard in conftest.py)
             mock.patch.object(setup, "ROOT", self.t),
             mock.patch.object(setup, "GPU_PICK", None),
             mock.patch.object(setup, "data_folder", lambda d, *a, **k: (self.t / "data", [])),
@@ -242,7 +242,7 @@ class Base(unittest.TestCase):
             for p in patches:
                 st.enter_context(p)
             code, out = quiet(setup.main)
-        cfg = self.t / f"strata-unsloth-{m.lower()}.json"
+        cfg = self.t / f"quasar-unsloth-{m.lower()}.json"
         return code, out, (json.loads(cfg.read_text()) if cfg.exists() else None)
 
 class Main(Base):
@@ -316,7 +316,7 @@ class Main(Base):
         self.assertIn("RAM budget: 47 GiB of UD-Q4_K_XL's experts", out)
 
     def test_amd_hipblaslt_table_keeps_the_unsloth_env(self):
-        """The hipBLASLt table setup finds for an AMD card is added to the configs env: UD-Q5_K_XLs STRATA_MMQ_KQ=1
+        """The hipBLASLt table setup finds for an AMD card is added to the configs env: UD-Q5_K_XLs QUASAR_MMQ_KQ=1
         (unsloth_default_env) stays beside it."""
         r9700 = [{"index": 0, "name": "AMD Radeon AI PRO R9700", "vram_gb": 31.9, "arch": "gfx1201",
                   "driver": "amdgpu"}]
@@ -324,12 +324,12 @@ class Main(Base):
         with mock.patch.object(setup, "get_prebuilt_hip", lambda *a, **k: self.t / "engine"), \
                 mock.patch.object(setup, "build_engine_hip", lambda *a, **k: self.t / "engine"), \
                 mock.patch.object(setup, "hipblaslt_table", lambda *a, **k: table), \
-                mock.patch.object(setup, "WIN", False):                    # the Windows device check needs a real strata-device.exe
+                mock.patch.object(setup, "WIN", False):                    # the Windows device check needs a real quasar-device.exe
             code, out, cfg = self.main(["--context", "8192", "--backend", "hip", "--vision", "no"], amd=r9700,
                                        ram=127.8, m="UD-Q5_K_XL", version="0.1.44")
         self.assertEqual(code, 0, out)
-        self.assertEqual(cfg["env"]["STRATA_HIPBLASLT_TUNING"], str(table))
-        self.assertEqual(cfg["env"]["STRATA_MMQ_KQ"], "1")
+        self.assertEqual(cfg["env"]["QUASAR_HIPBLASLT_TUNING"], str(table))
+        self.assertEqual(cfg["env"]["QUASAR_MMQ_KQ"], "1")
 
     def test_resumed_download_needs_room_for_the_rest_only(self):
         """#425: the disk check counts the finished shards and .part files already there (sizes scaled down: a
@@ -551,7 +551,7 @@ class IQ4XS(Base):
         self.assertEqual(cfg["tokenizer"], str(pack / "tokenizer"))
         self.assertFalse(cfg["vision"]["gpu"])                                 # pictures on by default, the CPU reader under 24 GB
         with tempfile.TemporaryDirectory() as t:                               # a start reads the choice back
-            p = Path(t) / "strata-unsloth-ud-iq4_xs.json"
+            p = Path(t) / "quasar-unsloth-ud-iq4_xs.json"
             p.write_text(json.dumps(cfg))
             ch = setup.choices_from_config(p)
             self.assertEqual((ch["family"], ch["model"]), ("unsloth", X))
@@ -607,8 +607,8 @@ class IQ4XS(Base):
         self.assertEqual(code, 1, out)
         self.assertNotIn("[ok] RAM", out)
         self.assertIn("[!]  RAM: 8 GB (less than", out)
-        self.assertIn("This PC cannot run Strata yet", out)
-        self.assertNotIn("This PC can run Strata", out)
+        self.assertIn("This PC cannot run Quasar yet", out)
+        self.assertNotIn("This PC can run Quasar", out)
 
     def test_engine_0138(self):
         code, out, cfg = self.main(["--context", "8192"], version="0.1.37", m=X)
@@ -781,9 +781,9 @@ class LayerSplit(unittest.TestCase):
     def start(self, ram, gpu=(0, 1), offered=None):
         from test_setup_risk import run
         with tempfile.TemporaryDirectory() as d:
-            exe = Path(d) / "strata.exe"
+            exe = Path(d) / "quasar.exe"
             exe.write_bytes(b"")
-            p = Path(d) / "strata-unsloth-ud-q4_k_xl.json"
+            p = Path(d) / "quasar-unsloth-ud-q4_k_xl.json"
             before = {"exe": str(exe), "args": ["--pack", "p", "--resident-budget-gib", "40", "--kv", "int8"],
                       "gpu": 0, "gpus_asked": offered is None}
             p.write_text(json.dumps(before))

@@ -1,11 +1,11 @@
-// Unit test of the ONE `--kv auto` rule (strata/core/ink_kv_rule.hpp): FP8 by default on CUDA, the 0.2.23 rule on HIP (FP16; FP8 from 16 slots on a card of 36 GiB or less), FP16 on Metal,
+// Unit test of the ONE `--kv auto` rule (quasar/core/ink_kv_rule.hpp): FP8 by default on CUDA, the 0.2.23 rule on HIP (FP16; FP8 from 16 slots on a card of 36 GiB or less), FP16 on Metal,
 // FP16 where a backend has no FP8, K8V8 / K8V4 never by the rule, and the start-up line.
 #include <cstdio>
 #include <string>
 
-#include "strata/core/ink_kv_rule.hpp"
+#include "quasar/core/ink_kv_rule.hpp"
 
-using namespace strata::core;
+using namespace quasar::core;
 
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
 

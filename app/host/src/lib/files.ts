@@ -1,5 +1,5 @@
 /**
- * "Use model files I have" and the Downloads panel: what Control's `strata scan` and `strata downloads` answer (the host passes them through), and the
+ * "Use model files I have" and the Downloads panel: what Control's `quasar scan` and `quasar downloads` answer (the host passes them through), and the
  * small helpers the two screens share.
  */
 import { useEffect, useSyncExternalStore } from 'react';

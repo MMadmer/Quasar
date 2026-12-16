@@ -1,9 +1,9 @@
 // 0.2.17 lane APP, items 1 and 6 (0.2.16 retest N-A1, N-A2, N-A3):
-//  - N-A1: about 1 fresh start in 8 the Welcome step said "Strata couldn't read its download list" for good. Control lets one `update --check` hold its update lock; the
+//  - N-A1: about 1 fresh start in 8 the Welcome step said "Quasar couldn't read its download list" for good. Control lets one `update --check` hold its update lock; the
 //    first-run read of the app window and a second reader (a browser tab, Settings, the test driver) asked at the same moment and the loser got "another update is already
 //    running", which the card shows as a list it cannot read.
 //  - N-A3: Settings > About "Check for updates" in the first seconds said "another update is already running".
-//  - N-A2: after a successful app update the old host's log said "update-strata failed: fetch failed" (the installer ends the shell, its address stops answering).
+//  - N-A2: after a successful app update the old host's log said "update-quasar failed: fetch failed" (the installer ends the shell, its address stops answering).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -92,7 +92,7 @@ test('another failure (not the lock) is not retried', async () => {
 // ---------------------------------------------------------------------------------- item 2: a quit ends the Control programs the host started
 
 test('killChildren ends a Control program that is still running (a download or a pack a closed app left writing) and waits for it', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-kill-children-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-kill-children-'));
   try {
     const pidfile = join(dir, 'pid');
     const script = join(dir, 'cli.mjs');
@@ -112,15 +112,15 @@ test('killChildren ends a Control program that is still running (a download or a
   } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });
 
-test('the downloads that Control runs for the host end with the host: STRATA_EXIT_WITH_PARENT is set for the acquiring calls only', () => {
+test('the downloads that Control runs for the host end with the host: QUASAR_EXIT_WITH_PARENT is set for the acquiring calls only', () => {
   const c = { dir: '/c', python: 'p', cli: 'c' };
-  assert.equal(controlEnvironment(c, { env: {}, components: '/k', acquire: true }).STRATA_EXIT_WITH_PARENT, '1');
-  assert.equal(controlEnvironment(c, { env: {}, components: '/k' }).STRATA_EXIT_WITH_PARENT, undefined);
+  assert.equal(controlEnvironment(c, { env: {}, components: '/k', acquire: true }).QUASAR_EXIT_WITH_PARENT, '1');
+  assert.equal(controlEnvironment(c, { env: {}, components: '/k' }).QUASAR_EXIT_WITH_PARENT, undefined);
 });
 
 // ---------------------------------------------------------------------------------- N-A2
 
-const bridge = { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:4000', STRATA_SHELL_TOKEN: 'tok' };
+const bridge = { QUASAR_SHELL_BRIDGE: 'http://127.0.0.1:4000', QUASAR_SHELL_TOKEN: 'tok' };
 const lost = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:4000'), { code: 'ECONNREFUSED' }) });
 
 test('N-A2: while the installer ends the app, the shell stops answering; the host waits for its own end instead of failing the update', async () => {

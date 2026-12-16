@@ -1,6 +1,6 @@
 """The engine options a person set by hand survive setup, the app and every start (#3216 control vectors, #3215 and #3270
---vram-reserve-mib).  strata_control/user_args.py is the rule; setup.carry_over, serve/server.py engine_args, serve/runconfig.py
-and strata_control/tune_apply.py use it.  Every outside effect is mocked (tools/test_setup_golden.py's install()).
+--vram-reserve-mib).  quasar_control/user_args.py is the rule; setup.carry_over, serve/server.py engine_args, serve/runconfig.py
+and quasar_control/tune_apply.py use it.  Every outside effect is mocked (tools/test_setup_golden.py's install()).
 
     python -m unittest tools.test_user_args
 """
@@ -16,10 +16,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
-import strata_mcp  # noqa: E402
+import quasar_mcp  # noqa: E402
 from serve import runconfig  # noqa: E402
 from serve.server import engine_args  # noqa: E402
-from strata_control import tune_apply, user_args  # noqa: E402
+from quasar_control import tune_apply, user_args  # noqa: E402
 from test_setup_golden import PROFILES, install  # noqa: E402
 
 CVEC = ["--control-vector-scaled", "C:/vectors/mine.gguf:1.0", "--control-vector-layer-range", "4", "44",
@@ -70,21 +70,21 @@ class SetupRerun(unittest.TestCase):
     def test_3216_control_vector_arguments_survive_a_load(self):
         first = self.first()
         old = {**first, "args": first["args"] + CVEC, "args_written": first["args"]}      # typed into the JSON editor
-        code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("strata-q2_0.json", old)])
+        code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("quasar-q2_0.json", old)])
         self.assertEqual(code, 0, out)
         a = cfg["args"]
         self.assertEqual(a[a.index("--control-vector-scaled"):][:9], CVEC)
         self.assertEqual(value(a, "--max-context"), "131072")                              # setup's own choice still applies
         self.assertEqual(cfg["user_args"], CVEC)
         # the second Load: the options are in user_args, so they stay
-        code, out, again, _ = self.run_setup("--context", "65536", configs=[("strata-q2_0.json", cfg)])
+        code, out, again, _ = self.run_setup("--context", "65536", configs=[("quasar-q2_0.json", cfg)])
         self.assertEqual(again["user_args"], CVEC)
         self.assertEqual(value(again["args"], "--cvec-mode"), "project")
 
     def test_3216_a_config_without_args_written_keeps_them_too(self):
         first = self.first()
         old = {**first, "args": first["args"] + CVEC}                                      # 0.2.0-beta: no copy of what was written
-        code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("strata-q2_0.json", old)])
+        code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("quasar-q2_0.json", old)])
         self.assertEqual(code, 0, out)
         self.assertEqual(cfg["user_args"], CVEC)
         self.assertEqual(cfg["args"][-len(CVEC):], CVEC)
@@ -96,7 +96,7 @@ class SetupRerun(unittest.TestCase):
         edited[edited.index("--vram-reserve-mib") + 1] = "0"
         for old in ({**first, "args": edited, "args_written": written},                    # with the copy of what was written
                     {**first, "args": edited}):                                           # a 0.2.0-beta file
-            code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("strata-q2_0.json", old)])
+            code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("quasar-q2_0.json", old)])
             self.assertEqual(code, 0, out)
             self.assertEqual(value(cfg["args"], "--vram-reserve-mib"), "0")
             self.assertEqual(cfg["user_args"], ["--vram-reserve-mib", "0"])
@@ -107,20 +107,20 @@ class SetupRerun(unittest.TestCase):
         for mib in ("1024", "256"):
             edited = [*written]
             edited[edited.index("--vram-reserve-mib") + 1] = mib
-            code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("strata-q2_0.json", {**first, "args": edited, "args_written": written})])
+            code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("quasar-q2_0.json", {**first, "args": edited, "args_written": written})])
             self.assertEqual(value(cfg["args"], "--vram-reserve-mib"), mib)
 
     def test_the_vision_default_is_not_taken_for_a_choice(self):
         first = self.first()                                                               # pictures on the GPU write 700 themselves
         self.assertEqual(value(first["args"], "--vram-reserve-mib"), "700")
-        code, out, cfg, _ = self.run_setup("--context", "131072", "--vision", "cpu", configs=[("strata-q2_0.json", first)])
+        code, out, cfg, _ = self.run_setup("--context", "131072", "--vision", "cpu", configs=[("quasar-q2_0.json", first)])
         self.assertNotIn("user_args", cfg)
         self.assertNotIn("--vram-reserve-mib", cfg["args"])                                # the CPU reader needs no reserve
 
     def test_an_option_given_on_the_command_line_wins_and_is_kept(self):
         first = self.first()
         old = {**first, "args": first["args"] + ["--vram-reserve-mib", "0"], "user_args": ["--vram-reserve-mib", "0"]}
-        code, out, cfg, _ = self.run_setup("--context", "131072", "--vram-reserve-mib", "256", configs=[("strata-q2_0.json", old)])
+        code, out, cfg, _ = self.run_setup("--context", "131072", "--vram-reserve-mib", "256", configs=[("quasar-q2_0.json", old)])
         self.assertEqual(code, 0, out)
         self.assertEqual(cfg["user_args"], ["--vram-reserve-mib", "256"])
         self.assertEqual(value(cfg["args"], "--vram-reserve-mib"), "256")
@@ -131,7 +131,7 @@ class SetupRerun(unittest.TestCase):
 
     def test_setup_writes_args_written_and_a_rerun_with_no_edit_makes_no_user_args(self):
         first = self.first()
-        code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("strata-q2_0.json", {**first, "args_written": first["args"]})])
+        code, out, cfg, _ = self.run_setup("--context", "131072", configs=[("quasar-q2_0.json", {**first, "args_written": first["args"]})])
         self.assertNotIn("user_args", cfg)
 
 
@@ -159,7 +159,7 @@ class BudgetRerun(unittest.TestCase):
     def test_a_budget_setup_wrote_in_0216_moves_to_47(self):
         first = self.first()
         written = self.with_budget(first["args"], 40)                                       # what 0.2.16 wrote, and its copy of what it wrote
-        code, out, cfg, _ = self.run_setup(configs=[("strata-unsloth-ud-q4_k_xl.json", {**first, "args": written, "args_written": written})])
+        code, out, cfg, _ = self.run_setup(configs=[("quasar-unsloth-ud-q4_k_xl.json", {**first, "args": written, "args_written": written})])
         self.assertEqual(code, 0, out)
         self.assertEqual(value(cfg["args"], "--resident-budget-gib"), "47")
         self.assertNotIn("user_args", cfg)
@@ -167,7 +167,7 @@ class BudgetRerun(unittest.TestCase):
     def test_a_budget_the_person_saved_wins(self):
         first = self.first()
         written = self.with_budget(first["args"], 40)
-        name = "strata-unsloth-ud-q4_k_xl.json"
+        name = "quasar-unsloth-ud-q4_k_xl.json"
         mine = ["--resident-budget-gib", "36"]
         for old in ({**first, "args": self.with_budget(first["args"], 36), "args_written": written, "user_args": mine},   # in user_args
                     {**first, "args": self.with_budget(first["args"], 36), "args_written": written},                       # a hand edit of args
@@ -217,7 +217,7 @@ class DisplayCards(unittest.TestCase):
 
     def test_nvidia_by_nvidia_smi(self):
         gpus = [{"vendor": "nvidia", "index": 0}, {"vendor": "nvidia", "index": 1}, {"vendor": "nvidia", "index": 2}]
-        strata_mcp.mark_display(gpus, {0: False, 1: True}, [])
+        quasar_mcp.mark_display(gpus, {0: False, 1: True}, [])
         self.assertIs(gpus[0]["drives_display"], False)
         self.assertIs(gpus[1]["drives_display"], True)
         self.assertNotIn("drives_display", gpus[2])                                        # not told: unknown
@@ -225,30 +225,30 @@ class DisplayCards(unittest.TestCase):
     def test_amd_by_the_windows_adapter_with_a_desktop(self):
         amd = {"vendor": "amd", "index": 1, "pci_id": 0x744C}
         gpus = [{"vendor": "amd", "index": 0, "pci_id": 0x164E}, amd]
-        strata_mcp.mark_display(gpus, {}, ["PCI\\VEN_1002&DEV_164E&SUBSYS_1"])
+        quasar_mcp.mark_display(gpus, {}, ["PCI\\VEN_1002&DEV_164E&SUBSYS_1"])
         self.assertIs(gpus[0]["drives_display"], True)
         self.assertIs(amd["drives_display"], False)
         twins = [{"vendor": "amd", "pci_id": 0x744C}, {"vendor": "amd", "pci_id": 0x744C}]
-        strata_mcp.mark_display(twins, {}, ["PCI\\VEN_1002&DEV_744C"])
+        quasar_mcp.mark_display(twins, {}, ["PCI\\VEN_1002&DEV_744C"])
         self.assertNotIn("drives_display", twins[0])                                       # two of one model: not told apart
-        strata_mcp.mark_display(gpus[:1] + [{"vendor": "amd", "pci_id": 0x1}], {}, [])
+        quasar_mcp.mark_display(gpus[:1] + [{"vendor": "amd", "pci_id": 0x1}], {}, [])
         self.assertTrue(True)
 
     def test_nvidia_windows_display_fallback(self):
         # #4641: When nvidia-smi reports Disabled on Windows, desktop_pnp matching DEV_xxxx marks display True,
         # and an unmatched card is left unknown so the app keeps a safety reserve
         gpus = [{"vendor": "nvidia", "index": 0, "pci_id": 0x2805}, {"vendor": "nvidia", "index": 1, "pci_id": 0x2C02}]
-        strata_mcp.mark_display(gpus, {0: False, 1: False}, ["PCI\\VEN_10DE&DEV_2805&SUBSYS_1"])
+        quasar_mcp.mark_display(gpus, {0: False, 1: False}, ["PCI\\VEN_10DE&DEV_2805&SUBSYS_1"])
         self.assertIs(gpus[0]["drives_display"], True)
         self.assertNotIn("drives_display", gpus[1])
 
     def test_nvidia_display_active_windows_memory(self):
         # #4641: nvidia_display_active fallback on Windows when memory.used > 400 MiB
-        with unittest.mock.patch.object(strata_mcp, "WIN", True):
-            with unittest.mock.patch.object(strata_mcp, "run_quiet", lambda cmd: "0, Disabled, 850\n1, Disabled, 0\n"):
-                self.assertEqual(strata_mcp.nvidia_display_active(), {0: True, 1: False})
-            with unittest.mock.patch.object(strata_mcp, "run_quiet", lambda cmd: "0, Enabled, 0\n"):
-                self.assertEqual(strata_mcp.nvidia_display_active(), {0: True})
+        with unittest.mock.patch.object(quasar_mcp, "WIN", True):
+            with unittest.mock.patch.object(quasar_mcp, "run_quiet", lambda cmd: "0, Disabled, 850\n1, Disabled, 0\n"):
+                self.assertEqual(quasar_mcp.nvidia_display_active(), {0: True, 1: False})
+            with unittest.mock.patch.object(quasar_mcp, "run_quiet", lambda cmd: "0, Enabled, 0\n"):
+                self.assertEqual(quasar_mcp.nvidia_display_active(), {0: True})
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 // tests/core/volta_forever_test.cpp - unit tests for volta-forever shim detection, LAZY vs EAGER module loading,
 // and sm_70 512-thread CUDA Graph block bounds.
 
-#include "strata/core/volta_forever.hpp"
+#include "quasar/core/volta_forever.hpp"
 
 #include <cassert>
 #include <cstdio>
@@ -11,11 +11,11 @@
 
 namespace {
 
-using strata::core::allow_1024_thread_cuda_graphs;
-using strata::core::apply_default_cuda_module_loading;
-using strata::core::default_cuda_module_loading;
-using strata::core::safe_cuda_graph_max_threads;
-using strata::core::volta_forever_active_from;
+using quasar::core::allow_1024_thread_cuda_graphs;
+using quasar::core::apply_default_cuda_module_loading;
+using quasar::core::default_cuda_module_loading;
+using quasar::core::safe_cuda_graph_max_threads;
+using quasar::core::volta_forever_active_from;
 
 void unset_var(const char* k) {
 #if defined(_WIN32)
@@ -41,8 +41,8 @@ void test_detection_precedence() {
     // Explicit override wins in both directions
     assert(!volta_forever_active_from("0", "/opt/vf/libvolta_forever.so", "0.4.2", "0.1.0"));
     assert(volta_forever_active_from("1", nullptr, nullptr, nullptr));
-    assert(strata::core::prefer_dp4a_mmq(true));
-    assert(!strata::core::prefer_dp4a_mmq(false));
+    assert(quasar::core::prefer_dp4a_mmq(true));
+    assert(!quasar::core::prefer_dp4a_mmq(false));
 }
 
 void test_module_loading_defaults() {
@@ -50,13 +50,13 @@ void test_module_loading_defaults() {
     assert(std::strcmp(default_cuda_module_loading(true), "LAZY") == 0);
 
     unset_var("CUDA_MODULE_LOADING");
-    unset_var("STRATA_VOLTA_FOREVER");
+    unset_var("QUASAR_VOLTA_FOREVER");
     unset_var("LD_PRELOAD");
     assert(!apply_default_cuda_module_loading());
     assert(std::strcmp(std::getenv("CUDA_MODULE_LOADING"), "EAGER") == 0);
 
     unset_var("CUDA_MODULE_LOADING");
-    set_var("STRATA_VOLTA_FOREVER", "1");
+    set_var("QUASAR_VOLTA_FOREVER", "1");
     assert(apply_default_cuda_module_loading());
     assert(std::strcmp(std::getenv("CUDA_MODULE_LOADING"), "LAZY") == 0);
 
@@ -65,7 +65,7 @@ void test_module_loading_defaults() {
     assert(!apply_default_cuda_module_loading());
     assert(std::strcmp(std::getenv("CUDA_MODULE_LOADING"), "EAGER") == 0);
 
-    unset_var("STRATA_VOLTA_FOREVER");
+    unset_var("QUASAR_VOLTA_FOREVER");
     unset_var("CUDA_MODULE_LOADING");
 }
 

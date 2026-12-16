@@ -9,7 +9,7 @@
 #include <cstring>
 #include <random>
 #include <vector>
-#include "strata/prefill/xmx_dense_gemm.hpp"
+#include "quasar/prefill/xmx_dense_gemm.hpp"
 
 static uint16_t f2bf(float f) { uint32_t u; std::memcpy(&u, &f, 4); u += 0x7fff + ((u >> 16) & 1); return (uint16_t) (u >> 16); }
 static float bf2f(uint16_t h) { uint32_t u = (uint32_t) h << 16; float f; std::memcpy(&f, &u, 4); return f; }
@@ -39,12 +39,12 @@ int main(int argc, char** argv) {
         uint16_t* dx = sycl::malloc_device<uint16_t>(nx, q);
         float* dy = sycl::malloc_device<float>(ny, q);
         q.memcpy(dw, w.data(), nw * 2); q.memcpy(dx, x.data(), nx * 2); q.memset(dy, 0, ny * 4).wait();
-        using strata::prefill::xmxd::Elem;
+        using quasar::prefill::xmxd::Elem;
         const Elem e = bf ? Elem::bf16 : Elem::f16;
-        for (int i = 0; i < 3; ++i) strata::prefill::xmxd::gemm_tn(q, e, dw, s.K, dx, s.K, dy, s.N, s.N, s.T, s.K, 1.0f, 0.0f);
+        for (int i = 0; i < 3; ++i) quasar::prefill::xmxd::gemm_tn(q, e, dw, s.K, dx, s.K, dy, s.N, s.N, s.T, s.K, 1.0f, 0.0f);
         q.wait();
         const auto t0 = std::chrono::steady_clock::now();
-        for (int i = 0; i < iters; ++i) strata::prefill::xmxd::gemm_tn(q, e, dw, s.K, dx, s.K, dy, s.N, s.N, s.T, s.K, 1.0f, 0.0f);
+        for (int i = 0; i < iters; ++i) quasar::prefill::xmxd::gemm_tn(q, e, dw, s.K, dx, s.K, dy, s.N, s.N, s.T, s.K, 1.0f, 0.0f);
         q.wait();
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / iters;
         std::vector<float> y(ny);

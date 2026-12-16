@@ -1,5 +1,5 @@
 // src/mgpu/transport_rt.cpp - the two working transports (peer copy, host-staged) and make_transport.  GPU builds.  Contract: transport.hpp.
-#include "strata/mgpu/transport.hpp"
+#include "quasar/mgpu/transport.hpp"
 
 #include "rt_util.hpp"
 
@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::mgpu {
+namespace quasar::mgpu {
 
 namespace {
 
@@ -271,4 +271,4 @@ std::unique_ptr<Transport> make_transport(const DeviceSet& s, size_t a, size_t b
     return nullptr;
 }
 
-}  // namespace strata::mgpu
+}  // namespace quasar::mgpu

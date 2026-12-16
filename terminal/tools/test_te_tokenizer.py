@@ -28,7 +28,7 @@ class TokenizerMatchesSdcpp(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         d = Path(cls.tmp.name)
-        cls.exe = d / "strata-te-tokens"
+        cls.exe = d / "quasar-te-tokens"
         r = subprocess.run([CXX, "-std=c++17", "-O2", "-I", str(ROOT.parent / "engine" / "include"), "-I", str(ROOT.parent / "engine" / "src" / "image" / "te"),
                             str(ROOT.parent / "engine" / "src" / "image" / "te" / "qwen2_tok.cpp"),
                             str(ROOT.parent / "engine" / "src" / "image" / "te" / "qwen2_tok_main.cpp"), "-o", str(cls.exe)],

@@ -8,11 +8,11 @@
 // are written to DIR/ID.tf.bin in the Ling --jobs layout: int32 P, int32 K; int32 ids[P][K] (descending by logit); float32 logits[P][K];
 // float32 lse[P] (logsumexp over the whole vocabulary).  Row j is position CONT_OFFSET + j.  This is teacher forcing by decode windows
 // (the engine's own decode path), not one prefill pass; the log says so.
-#include "strata/core/session.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/core/layer.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/artifact/gguf_reader.hpp"
+#include "quasar/core/session.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/core/layer.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
 #include <cuda_runtime.h>
 
 #include <algorithm>
@@ -27,22 +27,22 @@
 #include <string>
 #include <vector>
 
-namespace strata::metal_engine {
+namespace quasar::metal_engine {
 void set_model_shard(const char* shard1);
 void* window_create();
-bool window_init(void* w, const strata::core::ModelGeometry& g, strata::core::SessionState& ss, int max_t, int64_t max_cells, int64_t* n_vocab, std::string& err);
+bool window_init(void* w, const quasar::core::ModelGeometry& g, quasar::core::SessionState& ss, int max_t, int64_t max_cells, int64_t* n_vocab, std::string& err);
 bool window_run(void* w, int T, const int32_t* tokens, int64_t pos0, bool head, int32_t* out, std::string& err);
 bool window_commit(void* w, int n_keep, std::string& err);
 bool window_copy_logits(void* w, int t, float* host);
-void window_reset(const strata::core::SessionState* ss);
+void window_reset(const quasar::core::SessionState* ss);
 bool prompt_run(const int64_t* tokens, int64_t n, int64_t pos0, const float* const* embd_rows,
                 const std::function<bool(const float*, int64_t, int64_t, std::string&)>& on_chunk, std::string& err);
-}  // namespace strata::metal_engine
+}  // namespace quasar::metal_engine
 
-namespace strata::metal_engine {
+namespace quasar::metal_engine {
 void loop_adapter_set(const char* path, int passes);   // loop.inc
 void loop_coda_set(const char* sel);                  // loop.inc
-}  // namespace strata::metal_engine
+}  // namespace quasar::metal_engine
 
 namespace {
 struct Job { std::string id; int64_t off = 0; int rows = 0; std::string path; };
@@ -77,37 +77,37 @@ int main(int argc, char** argv) {
             jobs.push_back(j);
         } else { std::fprintf(stderr, "unknown argument %s\n", a.c_str()); return 2; }
     }
-    setenv("STRATA_METAL_STREAM", "0", 1);
-    strata::metal_engine::set_model_shard(argv[1]);
+    setenv("QUASAR_METAL_STREAM", "0", 1);
+    quasar::metal_engine::set_model_shard(argv[1]);
     if (!loop_path.empty()) {   // the looped core (Qwen4-35B-A3B-Loop.safetensors)
-        strata::metal_engine::loop_coda_set(loop_coda.c_str());
-        strata::metal_engine::loop_adapter_set(loop_path.c_str(), loop_passes);
+        quasar::metal_engine::loop_coda_set(loop_coda.c_str());
+        quasar::metal_engine::loop_adapter_set(loop_path.c_str(), loop_passes);
     }
-    strata::core::SessionState ss;
+    quasar::core::SessionState ss;
     std::string err;
-    strata::kernels::PleTable table;
+    quasar::kernels::PleTable table;
     static float dummy_f[16] = {};
     static uint16_t dummy_h[16] = {};
     static int32_t dummy_i[4] = {-1, -1, -1, -1};
     if (!ple_path.empty()) {
-        strata::kernels::PleIoOptions pio;
+        quasar::kernels::PleIoOptions pio;
         if (!table.open(ple_path, err, pio)) { std::printf("PLE table: %s\n", err.c_str()); return 5; }
         ss.ple.table = &table;
-        ss.ple.consts = strata::kernels::ple_artifact_consts();
+        ss.ple.consts = quasar::kernels::ple_artifact_consts();
         {   // the model file's own PLE hash constants (generate.cpp does the same); Qwen4's head sizes are not Flash-Next's
-            strata::GgufFile mg(argv[1]);
-            strata::GgufFile mp(ple_path);
-            const std::string pfx = std::string(strata::model_family_arch(strata::core::kCompiledGeometry.family)) + ".";
+            quasar::GgufFile mg(argv[1]);
+            quasar::GgufFile mp(ple_path);
+            const std::string pfx = std::string(quasar::model_family_arch(quasar::core::kCompiledGeometry.family)) + ".";
             auto arr = [&](const char* k, std::vector<uint64_t>& out) {
-                const strata::MetaValue* v = mp.get(pfx + k);   // the PLE table's own file first
+                const quasar::MetaValue* v = mp.get(pfx + k);   // the PLE table's own file first
                 if (v == nullptr) v = mg.get(pfx + k);
-                if (v == nullptr || v->type != strata::MetaType::ARRAY) return false;
-                for (const strata::MetaValue& e : v->items) out.push_back(e.u);
+                if (v == nullptr || v->type != quasar::MetaType::ARRAY) return false;
+                for (const quasar::MetaValue& e : v->items) out.push_back(e.u);
                 return true;
             };
             std::vector<uint64_t> pm, pv, po;
             if (arr("ple.layer_multipliers", pm) && arr("ple.head_vocab_sizes", pv) && arr("ple.head_offsets", po)) {
-                if (!strata::kernels::ple_consts_from_arrays(pm, pv, po, table.rows(), ss.ple.consts, err)) { std::printf("PLE constants: %s\n", err.c_str()); return 5; }
+                if (!quasar::kernels::ple_consts_from_arrays(pm, pv, po, table.rows(), ss.ple.consts, err)) { std::printf("PLE constants: %s\n", err.c_str()); return 5; }
                 std::printf("q4_tf_probe: PLE hash constants from the model file (head 0 vocabulary %llu)\n", (unsigned long long) pv[0]);
             } else {
                 std::printf("q4_tf_probe: the model file carries no PLE hash constants: Flash-Next's defaults\n");
@@ -122,9 +122,9 @@ int main(int argc, char** argv) {
         std::printf("q4_tf_probe: NO PLE table (the model's n-gram block is skipped; not the real model)\n");
     }
     int64_t nv = 0;
-    void* w = strata::metal_engine::window_create();
+    void* w = quasar::metal_engine::window_create();
     const auto t0 = std::chrono::steady_clock::now();
-    if (!strata::metal_engine::window_init(w, strata::core::kCompiledGeometry, ss, 8, cells, &nv, err)) { std::printf("init failed: %s\n", err.c_str()); return 3; }
+    if (!quasar::metal_engine::window_init(w, quasar::core::kCompiledGeometry, ss, 8, cells, &nv, err)) { std::printf("init failed: %s\n", err.c_str()); return 3; }
     std::printf("q4_tf_probe: init ok, vocabulary %lld, %lld cells, %.0f ms; teacher forcing by decode windows of 8 rows (not one prefill pass)\n",
                 (long long) nv, (long long) cells, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     int64_t last_pos = 0;
@@ -143,16 +143,16 @@ int main(int argc, char** argv) {
         if ((int64_t) ids.size() < j.off + j.rows) { std::printf("%s: only %zu ids for offset %lld + %d rows\n", j.id.c_str(), ids.size(), (long long) j.off, j.rows); return 6; }
         if (j.off + j.rows > cells) { std::printf("%s: %lld cells needed, --cells %lld\n", j.id.c_str(), (long long) (j.off + j.rows), (long long) cells); return 6; }
         const auto t1 = std::chrono::steady_clock::now();
-        strata::metal_engine::window_reset(&ss);
+        quasar::metal_engine::window_reset(&ss);
         ss.ple_prev[0] = ss.ple_prev[1] = -1;
         if (std::getenv("Q4_TF_WINDOW_PREFILL")) {   // the prompt through decode windows of 8 (a .strata expert source has no prompt-chain MoE yet)
             for (int64_t r0 = 0; r0 < j.off; r0 += 8) {
                 const int T = (int) std::min<int64_t>(8, j.off - r0);
                 int32_t win[8], out[8] = {};
                 for (int t = 0; t < T; ++t) win[t] = (int32_t) ids[(size_t) (r0 + t)];
-                if (!strata::metal_engine::window_run(w, T, win, r0, false, out, err) || !strata::metal_engine::window_commit(w, T, err)) { std::printf("%s: prefill window at %lld failed: %s\n", j.id.c_str(), (long long) r0, err.c_str()); return 6; }
+                if (!quasar::metal_engine::window_run(w, T, win, r0, false, out, err) || !quasar::metal_engine::window_commit(w, T, err)) { std::printf("%s: prefill window at %lld failed: %s\n", j.id.c_str(), (long long) r0, err.c_str()); return 6; }
             }
-        } else if (j.off > 0 && !strata::metal_engine::prompt_run(ids.data(), j.off, 0, nullptr, nullptr, err)) { std::printf("%s: prompt failed: %s\n", j.id.c_str(), err.c_str()); return 6; }
+        } else if (j.off > 0 && !quasar::metal_engine::prompt_run(ids.data(), j.off, 0, nullptr, nullptr, err)) { std::printf("%s: prompt failed: %s\n", j.id.c_str(), err.c_str()); return 6; }
         const double t_pre = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
         std::vector<int32_t> oid((size_t) j.rows * K);
         std::vector<float> olg((size_t) j.rows * K), lse((size_t) j.rows);
@@ -161,9 +161,9 @@ int main(int argc, char** argv) {
             const int T = std::min(8, j.rows - r0);
             int32_t win[8], out[8] = {};
             for (int t = 0; t < T; ++t) win[t] = (int32_t) ids[(size_t) (j.off + r0 + t)];
-            if (!strata::metal_engine::window_run(w, T, win, j.off + r0, true, out, err)) { std::printf("%s: window at row %d failed: %s\n", j.id.c_str(), r0, err.c_str()); return 7; }
+            if (!quasar::metal_engine::window_run(w, T, win, j.off + r0, true, out, err)) { std::printf("%s: window at row %d failed: %s\n", j.id.c_str(), r0, err.c_str()); return 7; }
             for (int t = 0; t < T; ++t) {
-                if (!strata::metal_engine::window_copy_logits(w, t, lg.data())) { std::printf("%s: no logits row %d\n", j.id.c_str(), r0 + t); return 8; }
+                if (!quasar::metal_engine::window_copy_logits(w, t, lg.data())) { std::printf("%s: no logits row %d\n", j.id.c_str(), r0 + t); return 8; }
                 const int r = r0 + t;
                 double mx = -1e300;
                 for (int64_t v = 0; v < nv; ++v) { if (!std::isfinite(lg[(size_t) v])) nan = true; mx = std::max(mx, (double) lg[(size_t) v]); }
@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
                 std::partial_sort(idx.begin(), idx.begin() + K, idx.end(), [&](int32_t a, int32_t b) { return lg[(size_t) a] > lg[(size_t) b] || (lg[(size_t) a] == lg[(size_t) b] && a < b); });
                 for (int k = 0; k < K; ++k) { oid[(size_t) r * K + k] = idx[(size_t) k]; olg[(size_t) r * K + k] = lg[(size_t) idx[(size_t) k]]; }
             }
-            if (!strata::metal_engine::window_commit(w, T, err)) { std::printf("%s: commit failed: %s\n", j.id.c_str(), err.c_str()); return 9; }
+            if (!quasar::metal_engine::window_commit(w, T, err)) { std::printf("%s: commit failed: %s\n", j.id.c_str(), err.c_str()); return 9; }
         }
         last_pos = j.off + j.rows;
         std::ofstream f(outdir + "/" + j.id + ".tf.bin", std::ios::binary | std::ios::trunc);
@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
         std::vector<double> ms;
         for (int i = 0; i < bench_n; ++i) {
             const auto tb = std::chrono::steady_clock::now();
-            if (!strata::metal_engine::window_run(w, 1, &tok, p0 + i, true, &out, err) || !strata::metal_engine::window_commit(w, 1, err)) { std::printf("bench window %d failed: %s\n", i, err.c_str()); return 10; }
+            if (!quasar::metal_engine::window_run(w, 1, &tok, p0 + i, true, &out, err) || !quasar::metal_engine::window_commit(w, 1, err)) { std::printf("bench window %d failed: %s\n", i, err.c_str()); return 10; }
             ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tb).count());
             tok = out;
         }

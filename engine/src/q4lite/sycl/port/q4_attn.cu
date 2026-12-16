@@ -3,26 +3,26 @@
 // glue kernels (index_qk split, batched fp16 KV append, rope position fill).  Plain CUDA, no tensor-core or PTX code of its own.
 #include "q4_attn.hpp"
 
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_qsa_indexer.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/qsa_prompt_attn.hpp"
-#include "strata/kernels/qsa_select.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/rope_scaling.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/mrope.hpp"
+#include "quasar/kernels/native_qsa.hpp"
+#include "quasar/kernels/native_qsa_indexer.hpp"
+#include "quasar/kernels/native_rope.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/qsa_prompt_attn.hpp"
+#include "quasar/kernels/qsa_select.hpp"
+#include "quasar/kernels/rope.hpp"
+#include "quasar/kernels/rope_scaling.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
 
-namespace strata::q4lite {
-namespace K = strata::kernels;
+namespace quasar::q4lite {
+namespace K = quasar::kernels;
 namespace {
 
 constexpr float kEps = 1e-6f;
@@ -34,7 +34,7 @@ float* g_cos = nullptr;
 float* g_sin = nullptr;
 
 bool shape_ok(const AttnShape& s, std::string& err) {
-    const auto& g = strata::core::kCompiledGeometry;
+    const auto& g = quasar::core::kCompiledGeometry;
     if (s.nh != g.n_head || s.nkv != g.n_head_kv || s.hd != g.head_dim || s.n_rot != g.n_rot || s.ixh != g.idx_q_heads || s.ixd != g.idx_key_dim ||
         s.ixb != g.idx_block || s.ix_budget != g.idx_top_k) {
         err = "attn: the shape differs from the compiled geometry (core/geometry.hpp)";
@@ -206,9 +206,9 @@ void attn_gamma_1pw(const float* w, float* out, int n, cudaStream_t st) { gamma_
 bool attn_global_init(const AttnShape& s, int max_pos, std::string& err) {
     if (!shape_ok(s, err)) return false;
 #if defined(_WIN32)
-    _putenv_s("STRATA_ROPE_TABLE", "1");
+    _putenv_s("QUASAR_ROPE_TABLE", "1");
 #else
-    setenv("STRATA_ROPE_TABLE", "1", 1);
+    setenv("QUASAR_ROPE_TABLE", "1", 1);
 #endif
     if (g_cos) attn_global_release();
     const int pairs = s.n_rot / 2;
@@ -315,4 +315,4 @@ bool attn_rollback(const AttnShape& s, const AttnWeights& w, const AttnState& st
     return launch_ok(err, "attn_rollback");
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

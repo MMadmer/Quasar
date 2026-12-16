@@ -1,4 +1,4 @@
-"""#4887: `strata models explain NAME` shows the folder lookup strata launch makes (Catalog.model_folder_trace, whose pick IS model_folder) and changes nothing.
+"""#4887: `quasar models explain NAME` shows the folder lookup quasar launch makes (Catalog.model_folder_trace, whose pick IS model_folder) and changes nothing.
 Throw-away data folders only."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_cli import models_explain as ME
+from quasar_cli import models_explain as ME
 from tests.terminal.launch_support import HW_12, Home, catalog, run_cli
 
 
@@ -22,7 +22,7 @@ class Explain(unittest.TestCase):
         home = Home()
         home.__enter__()
         self.addCleanup(home.__exit__, None, None, None)
-        temp = tempfile.TemporaryDirectory(prefix="strata-explain-")
+        temp = tempfile.TemporaryDirectory(prefix="quasar-explain-")
         self.addCleanup(temp.cleanup)
         self.data = Path(temp.name)
         self.cat = catalog(HW_12)
@@ -67,7 +67,7 @@ class Explain(unittest.TestCase):
         self.assertEqual((r["rule"], r["found"]), ("fallback", False))
         self.assertEqual(Path(r["folder"]), self.data / "models" / "IQ3_S")
         self.assertEqual(sorted(r["other_folders"]), ["IQ3_XXS", "notes", "q2_0"])
-        self.assertIn("Not found. strata launch would download the model into", ME.words(r))
+        self.assertIn("Not found. quasar launch would download the model into", ME.words(r))
 
     def test_no_models_folder(self):
         r = self.run_it("IQ3_S")

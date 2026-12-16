@@ -1,13 +1,13 @@
-// src/q4lite/q4_file.cpp - see include/strata/q4lite/q4_file.hpp
-#include "strata/q4lite/q4_file.hpp"
+// src/q4lite/q4_file.cpp - see include/quasar/q4lite/q4_file.hpp
+#include "quasar/q4lite/q4_file.hpp"
 
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 namespace {
 float bf16_to_f32(uint16_t b) {
@@ -30,7 +30,7 @@ bool Q4File::open(const std::string& path, std::string& err, bool keep_text) {
     close();
     if (!rd_.open(path, err)) return false;
     path_ = path;
-    if (rd_.header().layout != artifact::StrataLayout::Page16K) {
+    if (rd_.header().layout != artifact::QuasarLayout::Page16K) {
         err = "not a .strata v1.1 file (the 16 KiB layout, section table at 0x20): " + path;
         rd_.close();
         return false;
@@ -119,4 +119,4 @@ bool Q4File::validate_directory(std::string& err) const {
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

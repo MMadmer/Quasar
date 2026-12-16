@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 namespace {
 int g_fail = 0;

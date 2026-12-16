@@ -9,11 +9,11 @@
 
 #include "../../src/kernels/cpu/kq_dots_avx2.hpp"
 #include "probe_blocks.hpp"
-#include "strata/quant/act.hpp"
-#include "strata/quant/dot.hpp"
+#include "quasar/quant/act.hpp"
+#include "quasar/quant/dot.hpp"
 
-using namespace strata::quant;
-namespace kq = strata::kernels::cpu::kqd;
+using namespace quasar::quant;
+namespace kq = quasar::kernels::cpu::kqd;
 
 int main(int argc, char** argv) {
     const long iters = argc > 1 ? atol(argv[1]) : 2000;

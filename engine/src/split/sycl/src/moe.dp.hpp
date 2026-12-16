@@ -1206,7 +1206,7 @@ void gu_sd_launch(int T, const MoeW &w, const Job *jobs, const int *njobs,
                                                                                \
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});   \
                                                                                \
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) { \
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) { \
             auto iq2s_grid_ptr_ct1 = iq2s_grid.get_ptr();                      \
             auto iq3xxs_grid_ptr_ct1 = iq3xxs_grid.get_ptr();                  \
             auto iq3s_grid_ptr_ct1 = iq3s_grid.get_ptr();                      \
@@ -1270,7 +1270,7 @@ void moe_launch(bool down, const MoeW &w, const Job *jobs, const int *njobs,
             {
                 g_moe_hq.init(*s);
 
-                strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     auto g_moe_hq_acc_ct1 = g_moe_hq.get_access(cgh);
 
                     cgh.parallel_for(
@@ -1295,7 +1295,7 @@ void moe_launch(bool down, const MoeW &w, const Job *jobs, const int *njobs,
                 dpct::has_capability_or_fail(s->get_device(),
                                              {sycl::aspect::fp16});
 
-                strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     auto iq2s_grid_ptr_ct1 = iq2s_grid.get_ptr();
                     auto iq3xxs_grid_ptr_ct1 = iq3xxs_grid.get_ptr();
                     auto iq3s_grid_ptr_ct1 = iq3s_grid.get_ptr();
@@ -1340,7 +1340,7 @@ void moe_launch(bool down, const MoeW &w, const Job *jobs, const int *njobs,
 
             dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 auto iq2s_grid_ptr_ct1 = iq2s_grid.get_ptr();
                 auto iq3xxs_grid_ptr_ct1 = iq3xxs_grid.get_ptr();
                 auto iq3s_grid_ptr_ct1 = iq3s_grid.get_ptr();

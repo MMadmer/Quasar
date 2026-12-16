@@ -39,14 +39,14 @@
 #include <mutex>
 #include <type_traits>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 extern int g_tc_min_n;
 int moe_is_xe2(cudaStream_t s);
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-namespace sy = strata::ling32::gpu::sy;
+namespace sy = quasar::ling32::gpu::sy;
 
 namespace {
 
@@ -240,7 +240,7 @@ inline void row_dot_q4(const sy::Blk& b, const uint8_t* const (&rowp)[RB], int n
 // Launch with optional 256-GRF on Xe2 (reduces spill in multi-row/token inner loops)
 template <class F>
 inline void launch_sg32_grf(cudaStream_t s, int grid, int block, size_t smem, bool use_grf256, F f) {
-    auto& q = strata::sy::queue_of(s);
+    auto& q = quasar::sy::queue_of(s);
     q.submit([&](sycl::handler& h) {
         sycl::local_accessor<char, 1> lm(sycl::range<1>(smem ? smem : 1), h);
 #if Q4_HAVE_GRF
@@ -268,7 +268,7 @@ void launch_k_gemv(const uint8_t* sec4, const ExpertDesc* desc, int layer_base, 
     if (P <= 0) return;
     const int gx = (rows + 4 * kRB - 1) / (4 * kRB);
     static const bool grf = (!std::getenv("Q4_DEC_GRF") || std::atoi(std::getenv("Q4_DEC_GRF")) != 0);
-    const bool use_grf = grf && strata::ling32::gpu::moe_is_xe2(s) != 0;
+    const bool use_grf = grf && quasar::ling32::gpu::moe_is_xe2(s) != 0;
     launch_sg32_grf(s, gx * P, 128, 512 * sizeof(uint32_t), use_grf, [=](sy::Blk b, char* smem) {
         uint32_t* s_tab = reinterpret_cast<uint32_t*>(smem);
         const int bx = b.bid() % gx, p = b.bid() / gx;
@@ -502,15 +502,15 @@ bool try_q4_grouped_xmx(const GroupWork& w, const uint8_t* sec4, const ExpertDes
                         int P, int top_k, int rows, int K, int I, const float* x, float* out, const uint32_t* e8p, cudaStream_t s) {
     static const int xmx_on = std::getenv("Q4_MOE_XMX") ? std::atoi(std::getenv("Q4_MOE_XMX")) : 1;
     static const int min_avg = std::getenv("Q4_MOE_XMX_MIN") ? std::atoi(std::getenv("Q4_MOE_XMX_MIN")) : 4;
-    static const int moe_1p = std::getenv("STRATA_Q4_MOE_1PASS") ? std::atoi(std::getenv("STRATA_Q4_MOE_1PASS")) : 1;
-    if (!xmx_on || (K & 255) != 0 || strata::ling32::gpu::moe_is_xe2(s) == 0) return false;
+    static const int moe_1p = std::getenv("QUASAR_Q4_MOE_1PASS") ? std::atoi(std::getenv("QUASAR_Q4_MOE_1PASS")) : 1;
+    if (!xmx_on || (K & 255) != 0 || quasar::ling32::gpu::moe_is_xe2(s) == 0) return false;
     if (P / std::max(1, w.n_exp) < min_avg && !std::getenv("Q4_MOE_XMX")) return false;
     const bool one_pass = (moe_1p != 0) && (P >= 256);
 
     const int gx = (rows + kXmxBmr - 1) / kXmxBmr;
     const int max_tiles = std::min(w.max_tiles, P / kGNT + w.n_exp + 1);
     const int *perm = w.perm, *tile_e = w.tile_e, *tile_j = w.tile_j, *exp_start = w.exp_start, *exp_cnt = w.exp_cnt, *ntiles = w.ntiles;
-    auto& q = strata::sy::queue_of(s);
+    auto& q = quasar::sy::queue_of(s);
     const size_t smem = XmxSmem::bytes();
     q.submit([&](sycl::handler& h) {
         sycl::local_accessor<char, 1> lm(sycl::range<1>(smem), h);
@@ -555,7 +555,7 @@ void launch_k_grouped_scalar(const GroupWork& w, const uint8_t* sec4, const Expe
     const int max_tiles = std::min(w.max_tiles, P / kGNT + w.n_exp + 1);
     const int gx = (rows + 4 * kGRB - 1) / (4 * kGRB);
     const int *perm = w.perm, *tile_e = w.tile_e, *tile_j = w.tile_j, *exp_start = w.exp_start, *exp_cnt = w.exp_cnt, *ntiles = w.ntiles;
-    const bool use_grf = strata::ling32::gpu::moe_is_xe2(s) != 0;
+    const bool use_grf = quasar::ling32::gpu::moe_is_xe2(s) != 0;
     launch_sg32_grf(s, gx * max_tiles, 128, 512 * sizeof(uint32_t), use_grf, [=](sy::Blk b, char* smem) {
         uint32_t* s_tab = reinterpret_cast<uint32_t*>(smem);
         const int bx = b.bid() % gx, tile = b.bid() / gx;
@@ -635,9 +635,9 @@ bool moe_init(int device) {
     if (cudaGetDevice(&cur) != cudaSuccess) return false;
     if (device >= 0 && device != cur && cudaSetDevice(device) != cudaSuccess) return false;
     // Enable Xe2 XMX systolic trunk GEMM for prefill chunks (N >= 16) by default unless overridden
-    if (strata::ling32::gpu::g_tc_min_n == 0) {
+    if (quasar::ling32::gpu::g_tc_min_n == 0) {
         const char* ev = std::getenv("Q4_TRUNK_XMX_MIN");
-        strata::ling32::gpu::g_tc_min_n = ev ? std::atoi(ev) : 16;
+        quasar::ling32::gpu::g_tc_min_n = ev ? std::atoi(ev) : 16;
     }
     uint8_t tab[2048];
     build_e8p_codebook(tab);
@@ -654,11 +654,11 @@ bool moe_init(int device) {
 }
 
 void fwht128(const float* x, float* y, int M, int K, cudaStream_t s) {
-    strata::ling32::gpu::fwht128(x, y, M, K, s);
+    quasar::ling32::gpu::fwht128(x, y, M, K, s);
 }
 
 void quant_q8(const float* x, Q8Blk* out, int M, int K, bool fwht, cudaStream_t s) {
-    strata::ling32::gpu::quant_q8(x, out, M, K, fwht, s);
+    quasar::ling32::gpu::quant_q8(x, out, M, K, fwht, s);
 }
 
 void moe_gu(const uint8_t* sec4, const ExpertDesc* desc, int layer_base, const int* idx, int N, int top_k, int E, int D, int I, const void* act, bool act_q8, float* gu, cudaStream_t s,
@@ -854,4 +854,4 @@ void dot_rows(int code, const uint8_t* W, int rows, int K, const float* x, const
 
 }  // namespace debug
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

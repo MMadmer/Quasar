@@ -14,15 +14,15 @@ ROOT = Path(__file__).resolve().parents[2]
 # keys the split engine's parse_gen accepts (some only note that they change nothing: pin, pcie_frac, spec_min_p, pipe, aux_cpus, cvec)
 ACCEPTED = {"temperature", "top_p", "top_k", "min_p", "penalty_repeat", "penalty_freq", "penalty_present", "penalty_last_n", "seed", "keep", "ckpt", "pin",
             "pcie_frac", "spec_min_p", "pipe", "aux_cpus", "cvec", "img_keys"}
-# keys the server does not send to a split engine: pen_from is dropped (StrataEngine.pen_from_key), logprobs / allowed / logit_bias are refused with a 400 first
+# keys the server does not send to a split engine: pen_from is dropped (QuasarEngine.pen_from_key), logprobs / allowed / logit_bias are refused with a 400 first
 # (refuse_for_split, logit_bias.validate_request)
-DROPPED = {"pen_from", "loop_passes", "loop_cd_omega", "loop_cd_thinking"}   # the loop keys: StrataEngine.sampling_keys(split=True) leaves them out (the split engine has no loop)
+DROPPED = {"pen_from", "loop_passes", "loop_cd_omega", "loop_cd_thinking"}   # the loop keys: QuasarEngine.sampling_keys(split=True) leaves them out (the split engine has no loop)
 REFUSED = {"logprobs", "allowed", "logit_bias"}
 # keys only other engines are sent: the prefill-only request of serve/split.py,
 # and hold (the thinking budget's GEN hold=N:ID): the server sends it only to an engine whose READY line says "hold" (a --batch engine: "holdb" too), which is the
 # single-card engine (src/program/generate.cpp prints "READY <ctx> stop hold holdb"); the split engine says "READY <ctx> stop" (sfnx.cpp), so it is never sent it, and
 # the server also refuses it for a split engine by name (Service._run).  Sent to a split engine anyway, parse_gen would end the request with "GEN: unknown key hold".
-OTHER_ENGINES = {"prefill", "hold", "image", "loop_passes", "loop_cd_omega", "loop_cd_thinking"}   # loop_*: the Loop (2 steps) adapter of Qwen4-35B-A3B (Q4-LOOP), sent only to the qwen4exp engine when Loop is on; image: Hy4-Flash only (serve/hy4_kind.py): `image=<path>`, sent only when strata_hy4_images is set, i.e. to the strata-hy4 engine
+OTHER_ENGINES = {"prefill", "hold", "image", "loop_passes", "loop_cd_omega", "loop_cd_thinking"}   # loop_*: the Loop (2 steps) adapter of Qwen4-35B-A3B (Q4-LOOP), sent only to the qwen4exp engine when Loop is on; image: Hy4-Flash only (serve/hy4_kind.py): `image=<path>`, sent only when quasar_hy4_images is set, i.e. to the quasar-hy4 engine
 
 
 def server_keys() -> set[str]:
@@ -59,8 +59,8 @@ class SplitGenKeys(unittest.TestCase):
         from serve import server
 
         req = {"loop_passes": 1, "loop_cd_omega": 0.5, "loop_cd_thinking": True}
-        self.assertEqual(server.StrataEngine.sampling_keys(req, split=True), "")
-        sent = server.StrataEngine.sampling_keys(req)
+        self.assertEqual(server.QuasarEngine.sampling_keys(req, split=True), "")
+        sent = server.QuasarEngine.sampling_keys(req)
         for key in ("loop_passes=1", "loop_cd_omega=0.5", "loop_cd_thinking=1"):
             self.assertIn(key, sent)
 
@@ -84,9 +84,9 @@ class SplitGenKeys(unittest.TestCase):
     def test_pen_from_is_not_sent_to_a_split_engine_and_is_to_the_others(self):
         from serve import server
 
-        split = object.__new__(server.StrataEngine)
+        split = object.__new__(server.QuasarEngine)
         split.split_engine = True
-        other = object.__new__(server.StrataEngine)
+        other = object.__new__(server.QuasarEngine)
         other.split_engine = False
         self.assertEqual(split.pen_from_key(100, 130), "")
         self.assertEqual(other.pen_from_key(100, 130), " pen_from=99")
@@ -95,16 +95,16 @@ class SplitGenKeys(unittest.TestCase):
     def test_a_split_engine_name_is_found_by_its_executable(self):
         from serve import server
 
-        for exe, want in (("/x/strata-split-4-amd", True), ("/x/strata-split-2-sm86", True), ("C:/x/strata-split-2", True), ("/x/strata", False),
-                          ("/x/strata-vision", False)):
-            e = object.__new__(server.StrataEngine)
-            e.split_engine = __import__("os").path.basename(exe).startswith("strata-split")
+        for exe, want in (("/x/quasar-split-4-amd", True), ("/x/quasar-split-2-sm86", True), ("C:/x/quasar-split-2", True), ("/x/quasar", False),
+                          ("/x/quasar-vision", False)):
+            e = object.__new__(server.QuasarEngine)
+            e.split_engine = __import__("os").path.basename(exe).startswith("quasar-split")
             self.assertEqual(e.split_engine, want, exe)
 
     def test_logprobs_and_logit_bias_are_refused_with_a_400_for_a_split_engine(self):
         from serve import logit_bias, server
 
-        e = object.__new__(server.StrataEngine)
+        e = object.__new__(server.QuasarEngine)
         e.split_engine = True
         with self.assertRaises(ValueError) as cm:
             server.refuse_for_split(e, {"logprobs": True, "top_logprobs": 3})
@@ -113,7 +113,7 @@ class SplitGenKeys(unittest.TestCase):
         with self.assertRaises(ValueError) as cm:
             logit_bias.validate_request({"logit_bias": {"5": 1.0}}, e, 1000)
         self.assertIn("--split-engine off", str(cm.exception))
-        other = object.__new__(server.StrataEngine)
+        other = object.__new__(server.QuasarEngine)
         other.split_engine = False
         server.refuse_for_split(other, {"logprobs": True, "top_logprobs": 3})   # other engines unchanged
 

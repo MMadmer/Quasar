@@ -1,13 +1,13 @@
 /**
  * Blocked folders (#5737, Settings -> Tools): the folders the assistant may not touch, in any mode, until the person removes them. The
- * approval gate (plugins/strata-gate.mjs blockedFolderIn) refuses every tool call whose arguments name a path inside one. This module
+ * approval gate (plugins/quasar-gate.mjs blockedFolderIn) refuses every tool call whose arguments name a path inside one. This module
  * checks what the person enters and works out, once per folder, the spellings that reach the same place, so `D:\Private`,
  * `d:/private/`, `D:\PRIVAT~1`, `%USERPROFILE%\Secret`, `~/Secret` and `/mnt/d/private` are all caught.
  */
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { pathForm } from './plugins/strata-gate.mjs';
+import { pathForm } from './plugins/quasar-gate.mjs';
 
 export const MAX_BLOCKED = 50;
 

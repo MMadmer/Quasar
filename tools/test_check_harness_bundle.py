@@ -1,4 +1,4 @@
-"""tools/packaging/check_harness_bundle.py: the release gate that every installer ships the pinned Harness with all three Strata patches."""
+"""tools/packaging/check_harness_bundle.py: the release gate that every installer ships the pinned Harness with all three Quasar patches."""
 import hashlib
 import io
 import json
@@ -23,7 +23,7 @@ FILES = {  # patched file -> bytes of the patched version (a stand-in; the test 
     "node_modules/@deepseek-ai/dsh-tool-fs-search/lib/index.js": b"// patched search\n",
     "node_modules/@deepseek-ai/dsh-mcp-client/lib/index.js": b"// patched mcp\n",
 }
-IDS = ["strata-pi-ai-context-safety-v2", "strata-fs-search-partial-v1", "strata-mcp-session-reconnect-v1"]
+IDS = ["quasar-pi-ai-context-safety-v2", "quasar-fs-search-partial-v1", "quasar-mcp-session-reconnect-v1"]
 PKGS = ["@earendil-works/pi-ai", "@deepseek-ai/dsh-tool-fs-search", "@deepseek-ai/dsh-mcp-client"]
 
 
@@ -53,7 +53,7 @@ def write_tree(root, b, files=FILES):
 
 class GateTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="strata-harness-gate-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="quasar-harness-gate-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.pin = pin()
         self.pin_file = self.tmp / "pin.json"
@@ -89,8 +89,8 @@ class GateTests(unittest.TestCase):
         code, text = self.run_gate(str(self.tmp / "h"))
         self.assertEqual(code, 1)
         self.assertIn("commit None", text)
-        self.assertIn("strata-fs-search-partial-v1 is missing", text)
-        self.assertIn("strata-mcp-session-reconnect-v1 is missing", text)
+        self.assertIn("quasar-fs-search-partial-v1 is missing", text)
+        self.assertIn("quasar-mcp-session-reconnect-v1 is missing", text)
         self.assertIn("dsh-mcp-client/lib/index.js hashes to", text)
 
     def test_a_bundle_json_that_claims_the_patch_but_a_file_that_is_not_patched_fails(self):
@@ -107,7 +107,7 @@ class GateTests(unittest.TestCase):
             "commit": bundle(commit="a" * 40),
             "version": bundle(version="0.2.2"),
             "builtAt": bundle(builtAt=None),
-            "unknown patch": bundle(patches=bundle()["patches"] + [{"id": "strata-extra-v1", "package": "x", "file": "x", "afterSha256": "0" * 64}]),
+            "unknown patch": bundle(patches=bundle()["patches"] + [{"id": "quasar-extra-v1", "package": "x", "file": "x", "afterSha256": "0" * 64}]),
             "patch hash": bundle(patches=[dict(bundle()["patches"][0], afterSha256="0" * 64)] + bundle()["patches"][1:]),
             "empty patches": bundle(patches=[]),
             "no patches key": {k: v for k, v in bundle().items() if k != "patches"},
@@ -121,25 +121,25 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.run_gate(str(self.tmp / "plat"), extra=["--platform", "linux"])[0], 0)
 
     def test_the_platform_follows_the_installer_name(self):
-        self.assertEqual(gate.expected_platform("Strata-0.2.25-windows-x64-setup.exe"), "win32")
-        self.assertEqual(gate.expected_platform("Strata-0.2.25-linux-x86_64.AppImage"), "linux")
-        self.assertEqual(gate.expected_platform("Strata-0.2.25-macos-arm64.dmg"), "darwin")
-        self.assertEqual(gate.expected_platform("Strata.app.tar.gz"), "darwin")
+        self.assertEqual(gate.expected_platform("Quasar-0.2.25-windows-x64-setup.exe"), "win32")
+        self.assertEqual(gate.expected_platform("Quasar-0.2.25-linux-x86_64.AppImage"), "linux")
+        self.assertEqual(gate.expected_platform("Quasar-0.2.25-macos-arm64.dmg"), "darwin")
+        self.assertEqual(gate.expected_platform("Quasar.app.tar.gz"), "darwin")
         self.assertIsNone(gate.expected_platform("folder"))
 
     def test_the_macos_app_archive_is_read_and_checked_as_darwin(self):
         stage = self.tmp / "mac"
-        write_tree(stage / "Strata.app" / "Contents" / "Resources" / "harness", bundle("darwin"))
-        archive = self.tmp / "Strata.app.tar.gz"
+        write_tree(stage / "Quasar.app" / "Contents" / "Resources" / "harness", bundle("darwin"))
+        archive = self.tmp / "Quasar.app.tar.gz"
         with tarfile.open(archive, "w:gz") as tf:
-            tf.add(stage / "Strata.app", arcname="Strata.app")
+            tf.add(stage / "Quasar.app", arcname="Quasar.app")
         code, text = self.run_gate(str(archive))
         self.assertEqual(code, 0, text)
         self.assertIn("darwin", text)
-        write_tree(stage / "bad" / "Strata.app" / "Contents" / "Resources" / "harness", bundle("win32"))
-        bad = self.tmp / "Strata-bad.app.tar.gz"
+        write_tree(stage / "bad" / "Quasar.app" / "Contents" / "Resources" / "harness", bundle("win32"))
+        bad = self.tmp / "Quasar-bad.app.tar.gz"
         with tarfile.open(bad, "w:gz") as tf:
-            tf.add(stage / "bad" / "Strata.app", arcname="Strata.app")
+            tf.add(stage / "bad" / "Quasar.app", arcname="Quasar.app")
         self.assertEqual(self.run_gate(str(bad))[0], 1)
 
     def test_a_zip_install_is_read(self):
@@ -186,7 +186,7 @@ class GateTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("mksquashfs") and shutil.which("unsquashfs"), "squashfs-tools not installed")
     def test_an_appimage_is_read_through_unsquashfs(self):
         root = self.tmp / "AppDir"
-        write_tree(root / "usr" / "lib" / "Strata" / "harness", bundle("linux"))
+        write_tree(root / "usr" / "lib" / "Quasar" / "harness", bundle("linux"))
         image = self.tmp / "fs.squashfs"
         subprocess.run(["mksquashfs", str(root), str(image), "-noappend", "-quiet"], check=True, capture_output=True)
         head = bytearray(64)
@@ -195,7 +195,7 @@ class GateTests(unittest.TestCase):
         struct.pack_into("<Q", head, 0x28, 64)
         struct.pack_into("<HH", head, 0x3A, 64, 1)     # the runtime ends at 128
         runtime = bytes(head) + b"\0" * 64
-        appimage = self.tmp / "Strata-0.2.25-linux-x86_64.AppImage"
+        appimage = self.tmp / "Quasar-0.2.25-linux-x86_64.AppImage"
         appimage.write_bytes(runtime + image.read_bytes())
         code, text = self.run_gate(str(appimage))
         self.assertEqual(code, 0, text)

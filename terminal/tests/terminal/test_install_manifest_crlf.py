@@ -14,8 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SH = ROOT.parent / "tools" / "packaging" / "install.sh"
-MANIFEST = ("linux-x86_64 0.2.15 strata-control-0.1.61-linux-x86_64.tar.gz " + "a" * 64 + " 97550582\n"
-            "macos-arm64 0.2.15 strata-control-0.1.61-macos-arm64.tar.gz " + "b" * 64 + " 48715939\n")
+MANIFEST = ("linux-x86_64 0.2.15 quasar-control-0.1.61-linux-x86_64.tar.gz " + "a" * 64 + " 97550582\n"
+            "macos-arm64 0.2.15 quasar-control-0.1.61-macos-arm64.tar.gz " + "b" * 64 + " 48715939\n")
 
 
 def manifest_line() -> str:
@@ -34,7 +34,7 @@ class ManifestLineEnds(unittest.TestCase):
             return subprocess.run(["sh", "-c", script, "sh", d], capture_output=True, text=True, timeout=30)
 
     def test_lf_and_crlf_give_the_same_fields(self):
-        want = "linux-x86_64|0.2.15|strata-control-0.1.61-linux-x86_64.tar.gz|" + "a" * 64 + "|93\n"
+        want = "linux-x86_64|0.2.15|quasar-control-0.1.61-linux-x86_64.tar.gz|" + "a" * 64 + "|93\n"
         for text in (MANIFEST, MANIFEST.replace("\n", "\r\n")):
             r = self.read(text)
             self.assertEqual((r.returncode, r.stdout), (0, want), (repr(text[:20]), r.stderr))

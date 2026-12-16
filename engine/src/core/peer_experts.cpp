@@ -1,17 +1,17 @@
-// src/core/peer_experts.cpp - see include/strata/core/peer_experts.hpp.
-#include "strata/core/peer_experts.hpp"
+// src/core/peer_experts.cpp - see include/quasar/core/peer_experts.hpp.
+#include "quasar/core/peer_experts.hpp"
 
-#include "strata/core/device.hpp"   // primary_device() (STRATA_PRIMARY_DEVICE)
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/hadamard.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/s2_expert_grouped.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/window_limits.hpp"
+#include "quasar/core/device.hpp"   // primary_device() (QUASAR_PRIMARY_DEVICE)
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/hadamard.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/quantize_act.hpp"
+#include "quasar/kernels/s2_expert_grouped.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/kernels/window_limits.hpp"
 
-#include "../comm/uniep.hpp"   // STRATA_UNIEP_MULTICAST (opt-in): the window rows with no slot on the peer stay home
+#include "../comm/uniep.hpp"   // QUASAR_UNIEP_MULTICAST (opt-in): the window rows with no slot on the peer stay home
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -25,7 +25,7 @@
 #include <unistd.h>
 #endif
 
-namespace strata::core {
+namespace quasar::core {
 
 static bool g_peer_portable = false;
 void set_peer_portable(bool on) { g_peer_portable = on; }
@@ -33,8 +33,8 @@ bool peer_portable() { return g_peer_portable; }
 
 namespace {
 
-constexpr int64_t H = strata::kernels::cpu::H;
-constexpr int64_t CAP = strata::kernels::kWindowMaxT * 10;   // entries per layer: a window's rows x top-10
+constexpr int64_t H = quasar::kernels::cpu::H;
+constexpr int64_t CAP = quasar::kernels::kWindowMaxT * 10;   // entries per layer: a window's rows x top-10
 
 struct Meta {                           // one block, uploaded with one copy per layer
     unsigned long long ptr[CAP];
@@ -62,8 +62,8 @@ struct On {
 /// cudaDeviceEnablePeerAccess + cudaMemcpyPeer can fault GPU 1's CUDA context (unspecified launch failure)
 /// or stall at ~98 ms per copy. Skipping P2P upfront avoids poisoning the device and uses fast portable host staging.
 bool p2p_topology_safe(int dev0, int dev1) {
-    if (const char* np = std::getenv("STRATA_PEER_NO_P2P"); np != nullptr && np[0] != '\0' && std::atoi(np) == 0) return true;
-#if !defined(STRATA_USE_HIP)
+    if (const char* np = std::getenv("QUASAR_PEER_NO_P2P"); np != nullptr && np[0] != '\0' && std::atoi(np) == 0) return true;
+#if !defined(QUASAR_USE_HIP)
     int atomic_ok = 0;
     if (cudaDeviceGetP2PAttribute(&atomic_ok, cudaDevP2PAttrNativeAtomicSupported, dev0, dev1) == cudaSuccess && atomic_ok) {
         return true;   // NVLink or true hardware P2P switch with native atomics
@@ -166,8 +166,8 @@ PeerExperts::~PeerExperts() { close(); }
 
 void PeerExperts::close() {
     if (device_ < 0) return;
-    if (rows_window > 0)   // STRATA_UNIEP_MULTICAST: what the compaction kept home (rows of 4 * n_embd bytes)
-        std::fprintf(stderr, "strata peer: STRATA_UNIEP_MULTICAST sent %lld of %lld window rows (-%.1f%%, %.1f MiB kept off the link)\n",
+    if (rows_window > 0)   // QUASAR_UNIEP_MULTICAST: what the compaction kept home (rows of 4 * n_embd bytes)
+        std::fprintf(stderr, "quasar peer: QUASAR_UNIEP_MULTICAST sent %lld of %lld window rows (-%.1f%%, %.1f MiB kept off the link)\n",
                      (long long) rows_sent, (long long) rows_window, 100.0 * (1.0 - (double) rows_sent / (double) rows_window),
                      (double) (rows_window - rows_sent) * (double) H * 4.0 / 1048576.0);
     {
@@ -240,7 +240,7 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
               " devices, primary=" + std::to_string(primary_device()) + "; set CUDA_VISIBLE_DEVICES)";
         return false;
     }
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     n_layers_ = n_layers;
     n_expert_ = n_expert;
     src_ = &src;
@@ -249,11 +249,11 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
         int a = 0, b = 0;
         cudaDeviceCanAccessPeer(&a, primary_device(), device);
         cudaDeviceCanAccessPeer(&b, device, primary_device());
-        if (const char* np = std::getenv("STRATA_PEER_NO_P2P"); np != nullptr && std::atoi(np) != 0) a = 0;   // test knob: pretend the pair has no P2P
+        if (const char* np = std::getenv("QUASAR_PEER_NO_P2P"); np != nullptr && std::atoi(np) != 0) a = 0;   // test knob: pretend the pair has no P2P
         p2p_ = a && b;
         if (p2p_ && !p2p_topology_safe(primary_device(), device)) {
-            std::fprintf(stderr, "strata: peer GPU %d: GPUs sit behind a PCIe host bridge (PHB/SYS, no shared PCIe switch or NVLink); "
-                                 "using portable host-pinned staging instead of P2P (STRATA_PEER_NO_P2P=0 overrides)\n", device);
+            std::fprintf(stderr, "quasar: peer GPU %d: GPUs sit behind a PCIe host bridge (PHB/SYS, no shared PCIe switch or NVLink); "
+                                 "using portable host-pinned staging instead of P2P (QUASAR_PEER_NO_P2P=0 overrides)\n", device);
             p2p_ = false;
         }
         if (p2p_) {
@@ -266,9 +266,9 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
             p2p_ = e0 == cudaSuccess && e1 == cudaSuccess;
             // recommend, never force: the direct path is used only if a test copy each way arrives exact (#2666)
             if (p2p_ && !p2p_copies_data(device)) {
-                std::fprintf(stderr, "strata: peer GPU %d: peer access is enabled but a test copy between the two GPUs arrived wrong "
+                std::fprintf(stderr, "quasar: peer GPU %d: peer access is enabled but a test copy between the two GPUs arrived wrong "
                                      "(a host bridge between them, no real P2P): the prompt path takes the host route instead "
-                                     "(STRATA_PEER_NO_P2P=1 does that by hand)\n", device);
+                                     "(QUASAR_PEER_NO_P2P=1 does that by hand)\n", device);
                 { On q0(primary_device()); cudaDeviceDisablePeerAccess(device); cudaGetLastError(); }
                 { On q1(device); cudaDeviceDisablePeerAccess(primary_device()); cudaGetLastError(); }
                 p2p_ = false;
@@ -278,11 +278,11 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
     On on(device);
     device_ = device;
     // scratch first, so the slots take what is really left
-    int64_t ff = strata::kernels::cpu::FF;
+    int64_t ff = quasar::kernels::cpu::FF;
     if (lay.native)
         for (const auto& f : lay.fmt) ff = std::max<int64_t>(ff, f.n_ff);
-    const size_t scratch = std::max<size_t>((size_t) strata::kernels::moe_hit_grouped_scratch_bytes(CAP, H, ff),
-                                            strata::kernels::native_expert_scratch_bytes(CAP, ff));
+    const size_t scratch = std::max<size_t>((size_t) quasar::kernels::moe_hit_grouped_scratch_bytes(CAP, H, ff),
+                                            quasar::kernels::native_expert_scratch_bytes(CAP, ff));
     const bool alloc_ok =
         ck(cudaStreamCreateWithFlags(&stream_, cudaStreamNonBlocking), "stream", err) &&
         ck(cudaStreamCreateWithFlags(&refill_, cudaStreamNonBlocking), "refill stream", err) &&
@@ -296,9 +296,9 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
         ck(cudaMalloc((void**) &d_q8_, (size_t) CAP * (H / 32) * 36), "activations", err) &&
         ck(cudaMalloc(&d_scratch_, scratch), "scratch", err);
     if (!alloc_ok) { close(); return false; }
-    if (strata::kernels::cpu::hadamard_spec().any()) {   // APR: this device's copies of the sign vectors
-        d_sx_ = strata::kernels::hadamard_device_signs(strata::kernels::cpu::hadamard_signs((int) H), (int) H);
-        d_sh_ = strata::kernels::hadamard_device_signs(strata::kernels::cpu::hadamard_signs((int) ff), (int) ff);
+    if (quasar::kernels::cpu::hadamard_spec().any()) {   // APR: this device's copies of the sign vectors
+        d_sx_ = quasar::kernels::hadamard_device_signs(quasar::kernels::cpu::hadamard_signs((int) H), (int) H);
+        d_sh_ = quasar::kernels::hadamard_device_signs(quasar::kernels::cpu::hadamard_signs((int) ff), (int) ff);
     }
 
     // the pairs the primary does not hold, in rank order, as many as fit
@@ -311,7 +311,7 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
     uint64_t used = 0;
     for (const auto& pr : ranked) {
         if (primary.slot_of(pr.first, pr.second) >= 0) continue;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         const uint64_t b = lay.blob_bytes(pr.first, pr.second);
 #else
         const uint64_t b = lay.blob_bytes(pr.first);
@@ -338,7 +338,7 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
         if (advise && i + kAhead < pick.size()) (void) src.advise_pairs(&pick[i + kAhead], 1);
         const int32_t slot = cache_.admit(pr.first, pr.second);
         const uint8_t* b = src.blob(pr.first, pr.second);
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         if (slot < 0 || b == nullptr || !cache_.fill_slot_blocking(slot, b, err, (int64_t) lay.blob_bytes(pr.first, pr.second))) {
 #else
         if (slot < 0 || b == nullptr || !cache_.fill_slot_blocking(slot, b, err, (int64_t) lay.blob_bytes(pr.first))) {
@@ -351,7 +351,7 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
     }
     const auto& f0 = pick.front();
     if (!cache_.verify_slot(res_[(size_t) (f0.first * n_expert + f0.second)], src.blob(f0.first, f0.second), err,
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
                             (int64_t) lay.blob_bytes(f0.first, f0.second))) {
 #else
                             (int64_t) lay.blob_bytes(f0.first))) {
@@ -362,7 +362,7 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
     }
     resident_ = (int64_t) pick.size();
     static const bool auto_env = [] {
-        const char* e = std::getenv("STRATA_PEER_AUTONOMOUS");
+        const char* e = std::getenv("QUASAR_PEER_AUTONOMOUS");
         return e != nullptr && std::atoi(e) != 0;
     }();
     if (auto_env && direct_mode()) {
@@ -388,14 +388,14 @@ bool PeerExperts::open(int device, const std::vector<std::pair<int32_t, int32_t>
         autonomous_ = false;
     }
     if (auto_env) {
-        std::fprintf(stderr, "strata peer: STRATA_PEER_AUTONOMOUS requested: buffers %s (p2p=%d, direct=%d); the main card and the experts decide below\n",
+        std::fprintf(stderr, "quasar peer: QUASAR_PEER_AUTONOMOUS requested: buffers %s (p2p=%d, direct=%d); the main card and the experts decide below\n",
                      autonomous_ ? "ready" : "not available", (int) p2p_, (int) direct_mode());
     }
     return true;
 }
 
 bool PeerExperts::direct_mode() {
-    static const bool v = [] { const char* e = std::getenv("STRATA_PEER_DIRECT"); return e == nullptr || std::atoi(e) != 0; }();
+    static const bool v = [] { const char* e = std::getenv("QUASAR_PEER_DIRECT"); return e == nullptr || std::atoi(e) != 0; }();
     return v;
 }
 
@@ -406,14 +406,14 @@ void PeerExperts::set_target_flag(volatile uint32_t* h_flag) {
         On on(device_);
         cudaError_t e = cudaHostGetDevicePointer((void**) &d_target_flag_, (void*) h_flag, 0);
         if (e != cudaSuccess) {
-            std::fprintf(stderr, "strata peer: cudaHostGetDevicePointer failed for target flag: %s\n",
+            std::fprintf(stderr, "quasar peer: cudaHostGetDevicePointer failed for target flag: %s\n",
                          cudaGetErrorString(e));
             (void) cudaGetLastError();
             d_target_flag_ = nullptr;
         } else {
-            static const bool ds = [] { const char* e = std::getenv("STRATA_PEER_DIRECT_SIGNAL"); return e != nullptr && std::atoi(e) != 0; }();
-            if (ds)   // (the mapped flag is bound whenever a peer exists; it is only signalled with STRATA_PEER_DIRECT_SIGNAL=1)
-                std::fprintf(stderr, "strata peer: direct hardware flag handoff enabled (d_target_flag_=%p)\n", (void*) d_target_flag_);
+            static const bool ds = [] { const char* e = std::getenv("QUASAR_PEER_DIRECT_SIGNAL"); return e != nullptr && std::atoi(e) != 0; }();
+            if (ds)   // (the mapped flag is bound whenever a peer exists; it is only signalled with QUASAR_PEER_DIRECT_SIGNAL=1)
+                std::fprintf(stderr, "quasar peer: direct hardware flag handoff enabled (d_target_flag_=%p)\n", (void*) d_target_flag_);
         }
     }
 }
@@ -430,7 +430,7 @@ bool PeerExperts::bind_verifier_buffers(int par, volatile uint32_t* h_seq, volat
     if (h_ymiss) ok &= (cudaHostGetDevicePointer((void**) &d_m_ymiss_[par], (void*) h_ymiss, 0) == cudaSuccess);
     if (!ok) {
         (void) cudaGetLastError();
-        std::fprintf(stderr, "strata peer: bind_verifier_buffers failed for par=%d\n", par);
+        std::fprintf(stderr, "quasar peer: bind_verifier_buffers failed for par=%d\n", par);
         return false;
     }
     if (par == 0 && d_target_flag_p_[0]) d_target_flag_ = d_target_flag_p_[0];
@@ -451,7 +451,7 @@ bool PeerExperts::launch_window(int par, int64_t lb, int64_t le, int T, int k, u
     const cudaStream_t s = stream_;
     // the residency table follows the swaps' copies on refill_: this window's plan kernels read it only after the upload landed
     if (res_ev_pending_ && res_ev_ != nullptr) { cudaStreamWaitEvent(s, res_ev_, 0); res_ev_pending_ = false; }
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     if (!lay.native) return false;
 
     // nothing is queued for a window the plan cannot hold: a refusal half way would leave the peer's wait kernels spinning
@@ -469,10 +469,10 @@ bool PeerExperts::launch_window(int par, int64_t lb, int64_t le, int T, int k, u
 
         const auto& f = lay.fmt[(size_t) l];
 
-        strata::kernels::wait_flag_ge(d_seq, want, s);
+        quasar::kernels::wait_flag_ge(d_seq, want, s);
 
         PeerPlanDevice* pl = d_plans_ + (step % 256);
-        strata::kernels::peer_plan(
+        quasar::kernels::peer_plan(
             d_ids_m + (size_t) tb * k, (int) n_entries, k,
             d_res_peer_ + (size_t) l * (size_t) n_expert_, (int) n_expert_,
             cache_.device_slot(0), d_slot_off_peer_, (long long) lay.blob_bytes(l),
@@ -481,20 +481,20 @@ bool PeerExperts::launch_window(int par, int64_t lb, int64_t le, int T, int k, u
 
         const float* cur_x = d_x_m + (size_t) tb * H;
         if (f.had_gu) {
-            strata::kernels::hadamard_rows(cur_x, d_x_, n, H, f.had_block, d_sx_, s);
-            strata::kernels::quantize_q8_1_rows(d_x_, n, H, d_q8_, s);
+            quasar::kernels::hadamard_rows(cur_x, d_x_, n, H, f.had_block, d_sx_, s);
+            quasar::kernels::quantize_q8_1_rows(d_x_, n, H, d_q8_, s);
         } else {
-            strata::kernels::quantize_q8_1_rows(cur_x, n, H, d_q8_, s);
+            quasar::kernels::quantize_q8_1_rows(cur_x, n, H, d_q8_, s);
         }
 
-        auto L = strata::kernels::native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
+        auto L = quasar::kernels::native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
         if (f.had_d) { L.had_block = f.had_block; L.d_signs = d_sh_; }
-        strata::kernels::native_expert_grouped(
+        quasar::kernels::native_expert_grouped(
             L, pl->ptr, pl->start, pl->count, pl->dst, pl->tok,
             CAP, CAP, d_q8_, d_scratch_, d_out_, s
         );
 
-        strata::kernels::scatter_rows_and_signal_fixed_f32(
+        quasar::kernels::scatter_rows_and_signal_fixed_f32(
             d_out_, d_ymiss_m + (size_t) tb * k * H, pl->out_row, pl->count + 1, (int) n_entries, H,
             d_blocks_finished_arr_ + (step % 256), s, d_flag, want
         );
@@ -551,19 +551,19 @@ bool PeerExperts::launch(int64_t layer, const float* x, const int32_t* ids, int6
     m.count[1] = rows;
     entries_ += rows;
     launched_rows_ = rows;
-    // STRATA_UNIEP_MULTICAST=1 (opt-in, src/comm/uniep.hpp): each token already crosses once whatever number of its slots
+    // QUASAR_UNIEP_MULTICAST=1 (opt-in, src/comm/uniep.hpp): each token already crosses once whatever number of its slots
     // the peer computes; with the switch only the rows with at least one such slot cross (gathered into the pinned staging,
     // the plan's token indices renumbered to the compact rows).  The peer computes every row it gets from the same values
     // with the same row-wise kernels, so its results are bit-identical; the rows it does not get were never read.
-    static const bool uniep = strata::comm::uniep::multicast_on();
+    static const bool uniep = quasar::comm::uniep::multicast_on();
     int64_t n_x = n_tok;   // the rows that cross
     if (uniep) {
         static bool said = false;
         if (!said) {
             said = true;
-            std::fprintf(stderr, "strata peer: STRATA_UNIEP_MULTICAST: only the window rows with a slot on the peer are sent\n");
+            std::fprintf(stderr, "quasar peer: QUASAR_UNIEP_MULTICAST: only the window rows with a slot on the peer are sent\n");
         }
-        n_x = strata::comm::uniep::compact_rows(kind, n_tok, k, 2, uniep_sent_, uniep_compact_);
+        n_x = quasar::comm::uniep::compact_rows(kind, n_tok, k, 2, uniep_sent_, uniep_compact_);
         for (int r = 0; r < rows; ++r) m.tok[r] = uniep_compact_[(size_t) m.tok[r]];
         for (int64_t c = 0; c < n_x; ++c)
             std::memcpy(h_x_ + c * H, x + (int64_t) uniep_sent_[(size_t) c] * H, (size_t) H * sizeof(float));
@@ -579,15 +579,15 @@ bool PeerExperts::launch(int64_t layer, const float* x, const int32_t* ids, int6
         !ck(cudaMemcpyAsync(d_meta_, h_meta_, sizeof(Meta), cudaMemcpyHostToDevice, s), "plan", err))
         return false;
     Meta* dm = (Meta*) d_meta_;
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     if (lay.native) {
         const auto& f = lay.fmt[(size_t) layer];
         // APR: Hadamard-folded gate/up take H (s * x); d_x_ is this device's private copy, rotated in place
-        if (f.had_gu) strata::kernels::hadamard_rows(d_x_, d_x_, n_x, H, f.had_block, d_sx_, s);
-        strata::kernels::quantize_q8_1_rows(d_x_, n_x, H, d_q8_, s);
-        auto L = strata::kernels::native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
+        if (f.had_gu) quasar::kernels::hadamard_rows(d_x_, d_x_, n_x, H, f.had_block, d_sx_, s);
+        quasar::kernels::quantize_q8_1_rows(d_x_, n_x, H, d_q8_, s);
+        auto L = quasar::kernels::native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
         if (f.had_d) { L.had_block = f.had_block; L.d_signs = d_sh_; }
-        strata::kernels::native_expert_grouped(L, dm->ptr, dm->start, dm->count, dm->dst, dm->tok, groups, rows, d_q8_,
+        quasar::kernels::native_expert_grouped(L, dm->ptr, dm->start, dm->count, dm->dst, dm->tok, groups, rows, d_q8_,
                                                d_scratch_, d_out_, s);
     } else {
         err = "peer experts: only native packs are supported";
@@ -595,19 +595,19 @@ bool PeerExperts::launch(int64_t layer, const float* x, const int32_t* ids, int6
     }
     ++seq_;
     static const bool direct_signal_env = [] {
-        const char* e = std::getenv("STRATA_PEER_DIRECT_SIGNAL");
+        const char* e = std::getenv("QUASAR_PEER_DIRECT_SIGNAL");
         return e != nullptr && std::atoi(e) != 0;
     }();
     uint32_t* const flag_target = (direct && direct_signal_env && want_flag > 0) ? d_target_flag_ : nullptr;
     if (direct) {   // the rows straight into the host `out` (zero-copy, coalesced float4 writes)
         try {
             if (d_blocks_finished_ != nullptr) {
-                strata::kernels::scatter_rows_and_signal_f32(d_out_, out, dm->out_row, rows, H, d_done_seq_, seq_,
+                quasar::kernels::scatter_rows_and_signal_f32(d_out_, out, dm->out_row, rows, H, d_done_seq_, seq_,
                                                              d_blocks_finished_, s, flag_target, want_flag);
             } else {
-                strata::kernels::scatter_rows_f32(d_out_, out, dm->out_row, rows, H, s);
-                if (flag_target != nullptr) strata::kernels::signal_stream_done(flag_target, want_flag, s);
-                if (d_done_seq_ != nullptr) strata::kernels::signal_stream_done(d_done_seq_, seq_, s);
+                quasar::kernels::scatter_rows_f32(d_out_, out, dm->out_row, rows, H, s);
+                if (flag_target != nullptr) quasar::kernels::signal_stream_done(flag_target, want_flag, s);
+                if (d_done_seq_ != nullptr) quasar::kernels::signal_stream_done(d_done_seq_, seq_, s);
             }
         } catch (const std::exception& e) { err = std::string("peer experts: scatter: ") + e.what(); return false; }
         launched_direct_ = true;
@@ -648,7 +648,7 @@ bool PeerExperts::finish(float* out, std::string& err) {
 
 bool PeerExperts::adapt(const float* usage, const int32_t* res0, int max_swaps, std::string& err) {
     if (!pending_.empty() || max_swaps <= 0) return true;
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     struct Swap { float gain; int32_t layer, in, out; };
     std::vector<Swap> swaps;
     std::vector<std::pair<float, int32_t>> cand, vict;
@@ -702,7 +702,7 @@ bool PeerExperts::adapt(const float* usage, const int32_t* res0, int max_swaps, 
     for (const Swap& s : swaps) {
         const size_t in = (size_t) (s.layer * n_expert_ + s.in), out = (size_t) (s.layer * n_expert_ + s.out);
         const int32_t slot = res_[out];
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         if (lay.sk) {   // Qwen4 .strata (Q4S): a variable-size blob in pieces (header + mapped body), checked against the slot
             const uint64_t need_bytes = lay.blob_bytes(s.layer, s.in);
             if (slot < 0 || cache_.slot_capacity(slot) < (size_t) need_bytes) continue;
@@ -790,7 +790,7 @@ void PeerExperts::upload_device_table() {
 
 void PeerExperts::flip_pending() {
     for (const auto& [i, slot] : pending_) res_[(size_t) i] = slot;
-    upload_device_table();   // (STRATA_ADAPT_OVERLAP: the host table flips now; the device table must follow, not wait for apply_pending)
+    upload_device_table();   // (QUASAR_ADAPT_OVERLAP: the host table flips now; the device table must follow, not wait for apply_pending)
 }
 
 void PeerExperts::apply_pending(bool wait) {
@@ -805,4 +805,4 @@ void PeerExperts::apply_pending(bool wait) {
     pending_.clear();
 }
 
-}  // namespace strata::core
+}  // namespace quasar::core

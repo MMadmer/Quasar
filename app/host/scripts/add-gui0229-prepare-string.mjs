@@ -1,4 +1,4 @@
-// GUI-0229 A14: the button of a model whose saved options were planned by an older Strata (Control's settings_epoch.refresh).
+// GUI-0229 A14: the button of a model whose saved options were planned by an older Quasar (Control's settings_epoch.refresh).
 // Adds it to the ten gtui catalogs; a catalog that already has the key is left alone.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

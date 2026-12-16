@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """c1json_run.py - C1 (one request at a time) structured-output benchmark driver (lane Q4-C1, 0.2.27).
 
-Drives an engine directly over Strata's line protocol (`<engine> --serve <args>`: GEN / T / STAT / DONE, ids in, ids out), so that decode time is the
+Drives an engine directly over Quasar's line protocol (`<engine> --serve <args>`: GEN / T / STAT / DONE, ids in, ids out), so that decode time is the
 engine's own (DONE decode_ms), without the HTTP server in between.  The prompts come from mk_prompts.py (prompts/*.json); the chat template and the
 tokenizer are the pack's (tokenizer.json + chat_template.jinja).  Greedy (temperature 0), thinking off.
 

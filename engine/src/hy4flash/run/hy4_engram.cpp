@@ -13,8 +13,8 @@
 #include <thread>
 
 #include "hy4_json.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/platform/cgroup_mem.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/platform/cgroup_mem.hpp"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -146,9 +146,9 @@ bool load_engram_meta_json(const std::string& manifest_json, EngramMeta& m, std:
     }
 }
 
-bool load_engram_meta_file(const std::string& strata_path, EngramMeta& m, std::string& err) {
-    strata::artifact::StrataFileReader r;
-    if (!r.open(strata_path, err)) return false;
+bool load_engram_meta_file(const std::string& quasar_path, EngramMeta& m, std::string& err) {
+    quasar::artifact::QuasarFileReader r;
+    if (!r.open(quasar_path, err)) return false;
     return load_engram_meta_json(r.manifest_json(), m, err);
 }
 
@@ -322,7 +322,7 @@ bool PageFile::read_pages(const uint64_t* pages, size_t n, uint8_t* dst, int thr
 }
 #else
 static bool engram_in_cgroup_mem_limit() {
-    return strata::platform::cgroup_mem::in_cgroup_memory_limit();
+    return quasar::platform::cgroup_mem::in_cgroup_memory_limit();
 }
 // Returns true when host RAM is tight enough that OS page cache bloat from the 67.6 GB Engram shard
 // would cause swapping or evict resident experts (< 128 GiB total or < 80 GiB currently available).
@@ -447,9 +447,9 @@ bool EngramIO::open(const std::string& shard, const uint8_t* sec2, size_t sec2_b
     close();
     io_threads_ = std::max(1, io_threads);
     qd_ = std::max(1, qd);
-    strata::artifact::StrataFileReader hdr;
+    quasar::artifact::QuasarFileReader hdr;
     if (!hdr.open(shard, err)) return false;
-    if (hdr.header().profile != strata::artifact::StrataProfile::EngramShard) { err = "not an EngramShard profile: " + shard; return false; }
+    if (hdr.header().profile != quasar::artifact::QuasarProfile::EngramShard) { err = "not an EngramShard profile: " + shard; return false; }
     sec4_off_ = hdr.header().sections[4].file_offset;
     uint8_t sha[32];
     std::memcpy(sha, hdr.header().sections[4].sha256, 32);

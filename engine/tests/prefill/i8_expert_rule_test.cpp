@@ -1,12 +1,12 @@
-// i8_expert_rule (include/strata/kernels/i8_expert_rule.hpp): when a prompt layer's expert groups take our own int8 kernels (native_expert_i8).
+// i8_expert_rule (include/quasar/kernels/i8_expert_rule.hpp): when a prompt layer's expert groups take our own int8 kernels (native_expert_i8).
 // Nothing set: the HIP cards gfx1030 / gfx1031 / gfx1032 take them (groups averaging 256 entries or more, the layout and the device allowing it); every
-// other card keeps MMQ.  STRATA_EXPERT_I8=1 asks for them on any card, =0 goes back to the old kernels on the class.  No GPU, no model.
+// other card keeps MMQ.  QUASAR_EXPERT_I8=1 asks for them on any card, =0 goes back to the old kernels on the class.  No GPU, no model.
 #include <cstdio>
 #include <initializer_list>
 
-#include "strata/kernels/i8_expert_rule.hpp"
+#include "quasar/kernels/i8_expert_rule.hpp"
 
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)
@@ -108,7 +108,7 @@ int main() {
         CHECK(!i8_layer_takes(-1, false, gcn, 4096, true, true, false));                  // (with MMQ: fused first as well)
         CHECK(i8_layer_takes(-1, false, gcn, 4096, true, false, false) == gfx_arch_is_gfx103x_i8(gcn));
     }
-    // the few-rows route: the limit (STRATA_I8_FEWROWS: not set = the class default, 0 = off, N = N rows per expert)
+    // the few-rows route: the limit (QUASAR_I8_FEWROWS: not set = the class default, 0 = off, N = N rows per expert)
     CHECK(i8_fewrows_limit(nullptr, 10) == 10);
     CHECK(i8_fewrows_limit("", 8) == 8);
     CHECK(i8_fewrows_limit("0", 10) == 0);
@@ -195,13 +195,13 @@ int main() {
         CHECK(i8_tile_volta(2, 40, true) == 2);
     }
     {
-        // tile 6: only the measured configurations (sm_86, the 7 measured format pairs at 2048 x 512, the q4_lite build with STRATA_Q4_OPT on), and only with STRATA_I8_MMA=1
+        // tile 6: only the measured configurations (sm_86, the 7 measured format pairs at 2048 x 512, the q4_lite build with QUASAR_Q4_OPT on), and only with QUASAR_I8_MMA=1
         CHECK(i8t_allowed(true, 23, 12, 2048, 512, true));        // UD-IQ4_XS: IQ4_XS / Q4_K
         CHECK(i8t_allowed(true, 12, 12, 2048, 512, true) && i8t_allowed(true, 12, 14, 2048, 512, true));   // Q4_K_M: Q4_K / Q4_K, Q4_K / Q6_K
         CHECK(i8t_allowed(true, 12, 13, 2048, 512, true) && i8t_allowed(true, 13, 14, 2048, 512, true));   // UD-Q4_K_XL: Q4_K / Q5_K, Q5_K / Q6_K
         CHECK(i8t_allowed(true, 21, 12, 2048, 512, true) && i8t_allowed(true, 14, 14, 2048, 512, true));   // UD-Q3_K_XL: IQ3_S / Q4_K; UD-Q5_K_XL: Q6_K / Q6_K
         CHECK(!i8t_allowed(false, 23, 12, 2048, 512, true));      // sm_80 / sm_89 / sm_120, below sm_80, HIP
-        CHECK(!i8t_allowed(true, 23, 12, 2048, 512, false));      // another build, or STRATA_Q4_OPT=0
+        CHECK(!i8t_allowed(true, 23, 12, 2048, 512, false));      // another build, or QUASAR_Q4_OPT=0
         CHECK(!i8t_allowed(true, 12, 8, 2048, 512, true));        // an unmeasured pair: Q4_K / Q8_0
         CHECK(!i8t_allowed(true, 13, 13, 2048, 512, true));       // an unmeasured pair: Q5_K / Q5_K
         CHECK(!i8t_allowed(true, 23, 8, 2048, 512, true));        // UD-IQ4_XS's Q8_0 downs elsewhere
@@ -213,7 +213,7 @@ int main() {
         CHECK(i8t_card(8, 6, 86) && !i8t_card(8, 6, 75) && !i8t_card(8, 9, 86) && !i8t_card(8, 0, 80));   // no emulated card, either way
         CHECK(!i8t_switch_on(nullptr) && !i8t_switch_on("") && !i8t_switch_on("0") && i8t_switch_on("1"));
         CHECK(i8t_takes(true, true, 0, kI8tMinAvg) && !i8t_takes(true, true, 0, kI8tMinAvg - 1));   // =1: from kI8tMinAvg entries
-        CHECK(i8t_takes(true, true, 6, 1) && !i8t_takes(true, true, 4, 4096));                      // STRATA_I8_TM=6 drops the floor, another tile keeps it out
+        CHECK(i8t_takes(true, true, 6, 1) && !i8t_takes(true, true, 4, 4096));                      // QUASAR_I8_TM=6 drops the floor, another tile keeps it out
         for (int tm : {0, 4, 6}) CHECK(!i8t_takes(false, true, tm, 4096) && !i8t_takes(true, false, tm, 4096));   // switch off, or outside: never
     }
     if (failed) {

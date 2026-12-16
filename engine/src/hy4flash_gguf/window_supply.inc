@@ -21,7 +21,7 @@ struct WindowCpu {
     int count=0, tokens=0;
     struct Balance { int limit=0,samples=0,late=0; } balance[kWindowTokens+1];
     // Balance measured CPU and GPU branch times when assigning cache misses.
-    strata::hy4_flash::PcieModel cost{};
+    quasar::hy4_flash::PcieModel cost{};
     double cpu_ms=0;                 ///< the CPU branch of the layer in flight, written by the worker
     unsigned long long fits=0, solves=0;
     double cpu_total=0, pcie_total=0;        ///< the two branches' host-side durations, reported
@@ -94,7 +94,7 @@ void stop_window() {
                      c->fits,c->solves,(int)c->cost.ready(),c->cpu_total,c->pcie_total,
                      c->cpu_stall,c->pcie_stall,c->cost.a,c->cost.c,c->cost.d,c->cost.g0,c->cost.g);
     }
-    cudaStreamSynchronize(copy);strata::hy4_flash::own::device_sync();
+    cudaStreamSynchronize(copy);quasar::hy4_flash::own::device_sync();
     std::fprintf(stderr,"HY4_FLASH_WINDOW_STATS layers=%llu entries=%llu unique=%llu transfers=%llu h2d_bytes=%llu\n",
         window_exec.windows,window_exec.entries,window_exec.unique,window_exec.transfers,window_exec.bytes);
 }
@@ -147,7 +147,7 @@ int plan_window_cpu(WindowLayer& a,int tokens,const int* distinct,int nd,const i
     if(!balance.limit)balance.limit=std::min(cpu_max,std::max(1,kWindowTopK-int(kWindowTopK*cpu_gpu_frac)));
     // Fit both branches before solving for the split that balances layer time.
     static const bool balance_on=[] {
-        const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_BALANCE");
+        const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_BALANCE");
         return e==nullptr || std::atoi(e)!=0;
     }();
     const bool modeled=balance_on && cpu_split==CpuSplit::Auto && c.cost.ready();
@@ -198,7 +198,7 @@ void window_loop() {
     std::size_t cursor=0;
     unsigned spins=0;
     static const unsigned spin_cap=[] {
-        const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_SPIN");
+        const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_SPIN");
         const int v=e?std::atoi(e):4096;
         return v<0?0u:(unsigned)v;
     }();
@@ -385,7 +385,7 @@ bool prepare_window(Gguf& file,int tokens,int expert_dim,int expert_ff,float cla
         cudaStreamDestroy(copy);
         if(cudaStreamCreateWithFlags(&copy,cudaStreamNonBlocking)!=cudaSuccess)return false;
         if(!exclusive && !file.expert_pin_ready() && !window_exec.staging) {
-            if(!pool || cudaHostAlloc((void**)&window_exec.staging,kWindowStage*slot_bytes,strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault))!=cudaSuccess)
+            if(!pool || cudaHostAlloc((void**)&window_exec.staging,kWindowStage*slot_bytes,quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault))!=cudaSuccess)
                 return false;
         }
         if (!configure_cpu_experts()) return false;
@@ -394,7 +394,7 @@ bool prepare_window(Gguf& file,int tokens,int expert_dim,int expert_ff,float cla
             cpu=std::make_unique<WindowCpu>();
             auto& c=*cpu;
             c.input_elements=size_t(kWindowTokens)*expert_dim;
-            if(cudaHostAlloc((void**)&c.host,c.input_elements*(1+kWindowTopK)*sizeof(float),strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess ||
+            if(cudaHostAlloc((void**)&c.host,c.input_elements*(1+kWindowTopK)*sizeof(float),quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess ||
                cudaHostGetDevicePointer((void**)&c.device,c.host,0)!=cudaSuccess)return false;
             std::fprintf(stderr,"HY4_FLASH_WINDOW_CPU enabled cap_per_token=%d\n",cpu_max);
         }
@@ -418,7 +418,7 @@ bool prepare_window(Gguf& file,int tokens,int expert_dim,int expert_ff,float cla
                 a->device.cpu_input=c->device;
                 a->device.cpu_parts=c->device+c->input_elements;
             }
-            if(cudaHostAlloc((void**)&a->host,sizeof(WindowMailbox),strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess)return false;
+            if(cudaHostAlloc((void**)&a->host,sizeof(WindowMailbox),quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess)return false;
             std::memset(a->host,0,sizeof(WindowMailbox));
             if(cudaHostGetDevicePointer((void**)&a->device.mailbox,a->host,0)!=cudaSuccess ||
                cudaMalloc((void**)&a->device.index,sizeof(a->host->index))!=cudaSuccess)return false;
@@ -429,7 +429,7 @@ bool prepare_window(Gguf& file,int tokens,int expert_dim,int expert_ff,float cla
             a->device.scratch=window_exec.scratch.p;
             layers[il]=std::move(a);
         }
-        window_exec.device=strata::hy4_flash::own::engine_device();
+        window_exec.device=quasar::hy4_flash::own::engine_device();
         int khz=0;   // cudaDevAttrClockRate is kHz, which is cycles a millisecond
         if(cudaDeviceGetAttribute(&khz,cudaDevAttrClockRate,window_exec.device)==cudaSuccess&&khz>0)
             window_exec.cycles_per_ms=khz;

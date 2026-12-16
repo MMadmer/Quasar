@@ -1,11 +1,11 @@
-"""tools/nvfp4_convert.py - a ModelOpt NVFP4 Qwen3.8-Flash-Next checkpoint -> a GGUF Strata can pack.
+"""tools/nvfp4_convert.py - a ModelOpt NVFP4 Qwen3.8-Flash-Next checkpoint -> a GGUF Quasar can pack.
 
     python tools/nvfp4_convert.py --model <ModelOpt NVFP4 dir> --outfile <model.gguf>
 
 This is llama.cpp's own converter (third_party/llama.cpp at the commit setup.py pins), run with the type policy
-Strata's engine needs. The converter already repacks ModelOpt NVFP4 experts into ggml's block_nvfp4 without loss
+Quasar's engine needs. The converter already repacks ModelOpt NVFP4 experts into ggml's block_nvfp4 without loss
 (tools/nvfp4_verify.py proves it bit for bit) and writes each expert's weight_scale_2 as a separate F32 tensor
-`blk.N.ffn_{gate,up,down}_exps.scale`, one value per expert. What it does not know is Strata's layout:
+`blk.N.ffn_{gate,up,down}_exps.scale`, one value per expert. What it does not know is Quasar's layout:
 
   * the small projections the residual, router, GDN, QSA and PLE kernels read as BF16 (iq_pack.BF16_PROJECTIONS)
     must be BF16 - the converter would otherwise write routers and indexer projections as F32, which iq_pack
@@ -33,7 +33,7 @@ import time
 
 ENGINE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ENGINE / "tools"))
-from _paths import add_gguf_py, converter_dir  # noqa: E402  (the vendored gguf-py and converter, third_party/strata-gguf-py)
+from _paths import add_gguf_py, converter_dir  # noqa: E402  (the vendored gguf-py and converter, third_party/quasar-gguf-py)
 
 CONVERTER = pathlib.Path(converter_dir())
 add_gguf_py()
@@ -44,7 +44,7 @@ from conversion import qwen4exp as Q4  # noqa: E402
 
 T = gguf.GGMLQuantizationType
 
-# Strata reads these as BF16 (tools/iq_pack.py BF16_PROJECTIONS + BF16_OUTPUT, and the routers).
+# Quasar reads these as BF16 (tools/iq_pack.py BF16_PROJECTIONS + BF16_OUTPUT, and the routers).
 BF16_SUFFIXES = (
     "hc_attn_down.weight", "hc_attn_up.weight", "hc_attn_inject.weight",
     "hc_ffn_down.weight", "hc_ffn_up.weight", "hc_ffn_inject.weight",
@@ -112,7 +112,7 @@ def main() -> int:
     rc = C.main()
     took = time.time() - t0
 
-    commit = ""   # the converter is vendored at the llama.cpp pin: third_party/strata-gguf-py/UPSTREAM.md names it
+    commit = ""   # the converter is vendored at the llama.cpp pin: third_party/quasar-gguf-py/UPSTREAM.md names it
     try:
         for line in (CONVERTER.parent / "UPSTREAM.md").read_text(encoding="utf-8").splitlines():
             if line.startswith("pin:"):

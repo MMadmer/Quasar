@@ -95,7 +95,7 @@ def avg10(text: str) -> float | None:
 def applicable(environ=None) -> tuple[Path, float] | None:
     """(the memory.pressure file of the user manager, oomd's kill limit in percent) when pacing can matter here, else None."""
     environ = os.environ if environ is None else environ
-    if not sys.platform.startswith("linux") or environ.get("STRATA_OOMD_PACER") == "0":
+    if not sys.platform.startswith("linux") or environ.get("QUASAR_OOMD_PACER") == "0":
         return None
     cg = manager_cgroup()
     if cg is None:
@@ -379,16 +379,16 @@ def _mem_free() -> int | None:
 
 def make_room(args, say=None, environ=None, *, found=None, drop=_drop_cache, cache_of=None, free_of=None, sizes=None) -> int:
     """Before the engine starts: drop the file cache the user's cgroup holds for the model's files, when this desktop's memory guard watches us and
-    memory is tight (see above).  Returns the bytes given back (0: nothing done).  Never raises.  STRATA_OOMD_ROOM=0 turns it off."""
+    memory is tight (see above).  Returns the bytes given back (0: nothing done).  Never raises.  QUASAR_OOMD_ROOM=0 turns it off."""
     environ = os.environ if environ is None else environ
-    debug = environ.get("STRATA_OOMD_DEBUG") == "1"        # testers: one line saying why nothing was done
+    debug = environ.get("QUASAR_OOMD_DEBUG") == "1"        # testers: one line saying why nothing was done
 
     def why(text: str) -> int:
         if debug:
-            print(f"[strata] memory guard (debug): make_room: {text}", flush=True)
+            print(f"[quasar] memory guard (debug): make_room: {text}", flush=True)
         return 0
     try:
-        if environ.get("STRATA_OOMD_ROOM") == "0" or _DONTNEED is None:
+        if environ.get("QUASAR_OOMD_ROOM") == "0" or _DONTNEED is None:
             return why("turned off")
         guard = applicable(environ) if found is None else found
         boxed = guard is None and found is None and in_container(environ)      # 0.2.17: in a container the manager's cgroup cannot be seen, the host's can
@@ -430,10 +430,10 @@ def make_room(args, say=None, environ=None, *, found=None, drop=_drop_cache, cac
             if later is not None:
                 freed = max(freed, later - free)
         if debug:
-            print(f"[strata] memory guard (debug): make_room: cache {before} -> {after}, {len(files)} files, free {free}", flush=True)
+            print(f"[quasar] memory guard (debug): make_room: cache {before} -> {after}, {len(files)} files, free {free}", flush=True)
         if freed >= ROOM_MIN_FREED:
             (say or (lambda text: print(text, flush=True)))(
-                f"[strata] memory guard: freed {size_words(freed)} of memory that still held copies of this model's files from an earlier start, "
+                f"[quasar] memory guard: freed {size_words(freed)} of memory that still held copies of this model's files from an earlier start, "
                 + ("so that loading does not run short of memory and a memory guard of this computer (such as systemd-oomd) does not end the container"
                    if boxed else "so that loading does not run short of memory and this desktop (systemd-oomd) does not end it"))
         return freed
@@ -478,7 +478,7 @@ class Pacer:
             return
         if not self.trimmed:
             self.trimmed = True
-            self.say("[strata] memory guard: memory is tight, so the memory that holds copies of the model's file is given back as it loads "
+            self.say("[quasar] memory guard: memory is tight, so the memory that holds copies of the model's file is given back as it loads "
                      "(this does not slow the load)")
 
     def run(self, loading: threading.Event) -> None:
@@ -489,7 +489,7 @@ class Pacer:
                 self._maybe_trim(value)
                 if value is not None and value >= self.stop_at and self.now() - last_cont >= RUN_MIN_S:
                     if self.paused_s >= self.budget:
-                        self.say(f"[strata] memory guard: the engine was paused for {self.paused_s:.0f} s in all and is not paused any more; "
+                        self.say(f"[quasar] memory guard: the engine was paused for {self.paused_s:.0f} s in all and is not paused any more; "
                                  "the load goes on (this desktop may still end it)")
                         return
                     self._pause(value, loading)
@@ -499,7 +499,7 @@ class Pacer:
         finally:
             self._cont()
             if self.pauses and loading.is_set():
-                self.say(f"[strata] memory guard: the load needed {self.pauses} short pause(s), {self.paused_s:.0f} s in all, so that this desktop did not end it")
+                self.say(f"[quasar] memory guard: the load needed {self.pauses} short pause(s), {self.paused_s:.0f} s in all, so that this desktop did not end it")
 
     def _took_hold(self) -> bool:
         """Did the stop take hold within STOP_CONFIRM_S?  A stop signal is acted on by ONE thread of the engine when it returns to user code; while that
@@ -531,7 +531,7 @@ class Pacer:
             self.unstoppable += 1
             return
         self.pauses += 1
-        self.say(f"[strata] memory guard: this desktop (systemd-oomd) ends a program when memory has been under strain for 20 s "
+        self.say(f"[quasar] memory guard: this desktop (systemd-oomd) ends a program when memory has been under strain for 20 s "
                  f"(now {value:.0f} %, its limit {self.limit:.0f} %). The engine waits a few seconds while memory settles (pause {self.pauses}).")
         try:
             while self.alive() and not loading.is_set() and self.now() - start < PAUSE_MAX_S and self.paused_s + (self.now() - start) < self.budget:
@@ -586,10 +586,10 @@ def start(proc, loading: threading.Event, say=None, args=None) -> threading.Thre
                 return avg10(pressure.read_text(encoding="utf-8"))
             except OSError:
                 return None
-        targets = trim_files(args or []) if os.environ.get("STRATA_OOMD_TRIM") != "0" else []
+        targets = trim_files(args or []) if os.environ.get("QUASAR_OOMD_TRIM") != "0" else []
         pacer = Pacer(proc.pid, read, limit, say, alive=lambda: proc.poll() is None, state=lambda: process_state(proc.pid),
                       trim=(lambda: [_drop_cache(p) for p in targets]) if targets else None)
-        thread = threading.Thread(target=pacer.run, args=(loading,), name="strata-oomd-pacer", daemon=True)
+        thread = threading.Thread(target=pacer.run, args=(loading,), name="quasar-oomd-pacer", daemon=True)
         thread.start()
         return thread
     except Exception:                                    # noqa: BLE001 - a nicety, never a reason for a start to fail

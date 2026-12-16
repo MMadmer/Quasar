@@ -5,7 +5,7 @@
 #pragma once
 
 #include "q4_model.hpp"
-#include "strata/q4lite/q4_ple.hpp"
+#include "quasar/q4lite/q4_ple.hpp"
 
 #include <cuda_runtime.h>
 
@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-namespace strata::kernels { class PleTable; }
+namespace quasar::kernels { class PleTable; }
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 class LoopAdapter;
 struct Q4VisionSpan;
@@ -42,7 +42,7 @@ public:
     Q4Engine(const Q4Engine&) = delete;
     Q4Engine& operator=(const Q4Engine&) = delete;
 
-    bool init(GpuModel& model, const EngineOptions& opt, strata::kernels::PleTable* ple, std::string& err, const LoopAdapter* loop = nullptr);
+    bool init(GpuModel& model, const EngineOptions& opt, quasar::kernels::PleTable* ple, std::string& err, const LoopAdapter* loop = nullptr);
     void destroy();
 
     void reset();
@@ -99,4 +99,4 @@ private:
     friend class Mixers;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

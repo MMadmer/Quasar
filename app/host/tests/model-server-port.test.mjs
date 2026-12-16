@@ -27,20 +27,20 @@ test('#6475 validModelPort accepts 1024..65535 and rejects invalid/privileged va
 test('#6475 installerEnvironment suppresses default port 8080 probing unless explicitly configured to 8080', () => {
   const ctrl = { dir: '/fake/control' };
   const autoEnv = installerEnvironment(ctrl, { env: {}, installDir: '/fake/install', components: '/fake/components' });
-  assert.equal(autoEnv.STRATA_NO_DEFAULT_PORT, '1', 'default desktop mode suppresses blind port 8080 probes');
-  assert.equal(autoEnv.STRATA_MODEL_PORT, undefined);
+  assert.equal(autoEnv.QUASAR_NO_DEFAULT_PORT, '1', 'default desktop mode suppresses blind port 8080 probes');
+  assert.equal(autoEnv.QUASAR_MODEL_PORT, undefined);
 
   const customEnv = installerEnvironment(ctrl, { env: {}, installDir: '/fake/install', components: '/fake/components', modelPort: 19200 });
-  assert.equal(customEnv.STRATA_MODEL_PORT, '19200');
-  assert.equal(customEnv.STRATA_NO_DEFAULT_PORT, '1');
+  assert.equal(customEnv.QUASAR_MODEL_PORT, '19200');
+  assert.equal(customEnv.QUASAR_NO_DEFAULT_PORT, '1');
 
   const explicit8080 = installerEnvironment(ctrl, { env: {}, installDir: '/fake/install', components: '/fake/components', modelPort: 8080 });
-  assert.equal(explicit8080.STRATA_MODEL_PORT, '8080');
-  assert.equal(explicit8080.STRATA_NO_DEFAULT_PORT, undefined);
+  assert.equal(explicit8080.QUASAR_MODEL_PORT, '8080');
+  assert.equal(explicit8080.QUASAR_NO_DEFAULT_PORT, undefined);
 });
 
-test('#6475 native-control persists modelPort, rejects bad ports, and passes port env to strata_mcp.py', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-model-port-'));
+test('#6475 native-control persists modelPort, rejects bad ports, and passes port env to quasar_mcp.py', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'quasar-model-port-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dataDir = join(root, 'data');
   const installDir = join(root, 'install');
@@ -59,9 +59,9 @@ test('#6475 native-control persists modelPort, rejects bad ports, and passes por
           if (msg.method === 'initialize') {
             queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2024-11-05' } }) + '\n'));
           } else if (msg.method === 'tools/list') {
-            queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'strata_status' }, { name: 'strata_models' }] } }) + '\n'));
+            queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'quasar_status' }, { name: 'quasar_models' }] } }) + '\n'));
           } else if (msg.method === 'tools/call') {
-            const payload = msg.params.name === 'strata_models'
+            const payload = msg.params.name === 'quasar_models'
               ? { families: [], contexts: [32768], recommendation: { family: null, model: null } }
               : { summary: 'ok', installed: { models: [] }, hardware: { cpu: { cores: 8 }, ram_gb: 32, gpus: [] } };
             queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { structuredContent: payload } }) + '\n'));
@@ -74,7 +74,7 @@ test('#6475 native-control persists modelPort, rejects bad ports, and passes por
   };
 
   const controlStub = {
-    control: { dir: join(root, 'ctrl'), python: process.execPath, cli: join(root, 'ctrl', 'strata.py') },
+    control: { dir: join(root, 'ctrl'), python: process.execPath, cli: join(root, 'ctrl', 'quasar.py') },
     version: '0.2.19',
     installedModels: async () => ({ install_dir: installDir, models: [] }),
     engine: async () => ({ usable: true, backend: 'cuda', engine: { version: '0.1.65', platform: 'win', backend: 'cuda', root: join(root, 'eng') } }),
@@ -89,13 +89,13 @@ test('#6475 native-control persists modelPort, rejects bad ports, and passes por
   assert.throws(() => native.saveModelPort(70000), /1024 and 65535/);
 
   await native.refresh(true);
-  assert.equal(spawnedEnvs.at(-1).STRATA_NO_DEFAULT_PORT, '1');
-  assert.equal(spawnedEnvs.at(-1).STRATA_MODEL_PORT, undefined);
+  assert.equal(spawnedEnvs.at(-1).QUASAR_NO_DEFAULT_PORT, '1');
+  assert.equal(spawnedEnvs.at(-1).QUASAR_MODEL_PORT, undefined);
 
   assert.deepEqual(native.saveModelPort(19450), { port: 19450, defaultPort: 18500, activePorts: [] });
   await native.refresh(true);
-  assert.equal(spawnedEnvs.at(-1).STRATA_MODEL_PORT, '19450');
-  assert.equal(spawnedEnvs.at(-1).STRATA_NO_DEFAULT_PORT, '1');
+  assert.equal(spawnedEnvs.at(-1).QUASAR_MODEL_PORT, '19450');
+  assert.equal(spawnedEnvs.at(-1).QUASAR_NO_DEFAULT_PORT, '1');
 
   // Persists across restart
   const native2 = createNativeControl({ directory: dataDir, spawnProcess: spawnFakeMcp, control: controlStub });

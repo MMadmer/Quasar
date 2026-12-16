@@ -488,7 +488,7 @@ void k_hc(HcArgs a, float xs[T][512 /*H_SL*/], int8_t xq[T][512 /*H_SL*/],
 
 template <int T, int PHASE>
 void hc_stage(const HcArgs& a, dpct::queue_ptr st) {
-    strata::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& cgh) {
+    quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& cgh) {
         sycl::local_accessor<float[T][H_SL], 0> xs(cgh);
         sycl::local_accessor<int8_t[T][H_SL], 0> xq(cgh);
         sycl::local_accessor<float[T][H_SL / 32], 0> xd(cgh);
@@ -514,7 +514,7 @@ void hc_launch(const HcArgs &a, dpct::queue_ptr st, bool one, int grid) {
     if constexpr (T <= 8) {
         if (one) {
             
-                if (grid < H_BLOCKS) strata::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                if (grid < H_BLOCKS) quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     
                     sycl::local_accessor<float[T][512 /*H_SL*/], 0> xs_acc_ct1(
                         cgh);
@@ -539,7 +539,7 @@ void hc_launch(const HcArgs &a, dpct::queue_ptr st, bool one, int grid) {
                             });
                 });
             
-                else strata::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                else quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     
                     sycl::local_accessor<float[T][512 /*H_SL*/], 0> xs_acc_ct1(
                         cgh);
@@ -567,7 +567,7 @@ void hc_launch(const HcArgs &a, dpct::queue_ptr st, bool one, int grid) {
         }
     }
     
-        if (grid < H_BLOCKS) strata::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        if (grid < H_BLOCKS) quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             sycl::local_accessor<float[T][512 /*H_SL*/], 0> xs_acc_ct1(cgh);
             
@@ -589,7 +589,7 @@ void hc_launch(const HcArgs &a, dpct::queue_ptr st, bool one, int grid) {
                                  });
         });
     
-        else strata::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        else quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             sycl::local_accessor<float[T][512 /*H_SL*/], 0> xs_acc_ct1(cgh);
             

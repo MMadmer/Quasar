@@ -1,5 +1,5 @@
 /**
- * Strata Cognitive Memory Store (Tier 2 Episodic & Procedural Memory).
+ * Quasar Cognitive Memory Store (Tier 2 Episodic & Procedural Memory).
  *
  * Backed by Node's built-in `node:sqlite` (WAL + FTS5 BM25) with 256-dim L2-normalized Int8
  * semantic feature-hashed embeddings, Reciprocal Rank Fusion (RRF), file-citation staleness
@@ -66,7 +66,7 @@ function hashFeature(feature, seed = 0) {
 
 /**
  * Deterministic 256-dim L2-normalized Int8 semantic embedding combining words, stems,
- * word bigrams, character 4-grams (for identifiers like `ERR_STRATA_KV_` / `ttl_lru`),
+ * word bigrams, character 4-grams (for identifiers like `ERR_QUASAR_KV_` / `ttl_lru`),
  * and domain concept clusters.
  */
 export function embedTextInt8(text) {

@@ -1,6 +1,6 @@
-// take_pending_cuda_error (include/strata/core/pending_cuda_error.hpp): an error an earlier unchecked call left in the last-error slot is said and cleared,
+// take_pending_cuda_error (include/quasar/core/pending_cuda_error.hpp): an error an earlier unchecked call left in the last-error slot is said and cleared,
 // so the next launch check does not blame it on itself (#5636).  Needs a CUDA device for the failing call to be the invalid-argument one; exits 77 without.
-#include "strata/core/pending_cuda_error.hpp"
+#include "quasar/core/pending_cuda_error.hpp"
 
 #include <cuda_runtime.h>
 
@@ -15,7 +15,7 @@ int main() {
     CHECK(cudaFree(nullptr) == cudaSuccess);
     (void) cudaGetLastError();
     // nothing pending: nothing said, nothing changed
-    CHECK(strata::core::take_pending_cuda_error("the test") == cudaSuccess);
+    CHECK(quasar::core::take_pending_cuda_error("the test") == cudaSuccess);
     // an unchecked failing call (a copy from a null host pointer is an invalid argument and leaves no sticky state)
     char* d = nullptr;
     CHECK(cudaMalloc((void**) &d, 16) == cudaSuccess);
@@ -24,7 +24,7 @@ int main() {
     // before the helper: the slot still holds it (a launch check reading it now would blame its own launch)
     CHECK(cudaPeekAtLastError() == bad);
     // the helper returns it and clears it
-    CHECK(strata::core::take_pending_cuda_error("the test capture") == bad);
+    CHECK(quasar::core::take_pending_cuda_error("the test capture") == bad);
     CHECK(cudaPeekAtLastError() == cudaSuccess);
     CHECK(cudaGetLastError() == cudaSuccess);
     cudaFree(d);

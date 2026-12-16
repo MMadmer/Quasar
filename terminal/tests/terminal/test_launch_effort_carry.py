@@ -1,6 +1,6 @@
 """#8146: the thinking level the desktop app saves in the installed config is not replaced by the level the last start ran with.
 
-`strata launch` carries the thinking level from the previous launch copy (so a bare launch keeps an earlier `--effort off`). The desktop app writes the level into the
+`quasar launch` carries the thinking level from the previous launch copy (so a bare launch keeps an earlier `--effort off`). The desktop app writes the level into the
 installed (base) config instead, so that carry put the old level back at every start. The launch copy now records what the installed config said when it was made:
 an installed config that says something else is the newer choice.
 """
@@ -15,11 +15,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from strata_cli.launch import runner as R    # noqa: E402
+from quasar_cli.launch import runner as R    # noqa: E402
 
 
 def base(effort="high"):
-    return {"exe": "component:strata-engine", "args": ["--ctx", "65536"], "port": 8095, "effort": effort}
+    return {"exe": "component:quasar-engine", "args": ["--ctx", "65536"], "port": 8095, "effort": effort}
 
 
 class EffortCarry(unittest.TestCase):
@@ -56,8 +56,8 @@ class EffortCarry(unittest.TestCase):
         self.assertEqual(cfg["effort"], "xhigh")
 
     def test_the_derived_copy_records_the_installed_level_and_a_second_start_keeps_the_saved_one(self):
-        from strata_cli.launch import settings as L
-        from strata_control import tune_knobs
+        from quasar_cli.launch import settings as L
+        from quasar_control import tune_knobs
         first = R.derive_config(base("high"), L.LaunchSettings(), bool_flags=tune_knobs.BOOL_FLAGS)
         self.assertEqual(first[R.EFFORT_BASE_KEY], {"effort": "high"})
         second = R.derive_config(base("xhigh"), L.LaunchSettings(), bool_flags=tune_knobs.BOOL_FLAGS, prev=first)

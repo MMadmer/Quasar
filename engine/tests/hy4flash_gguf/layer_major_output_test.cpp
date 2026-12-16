@@ -1,8 +1,8 @@
 // Model-backed regression for the outputs consumed by MTP and the GPU sampler.
-#include "strata/hy4flash_gguf/forward.hpp"
-#include "strata/hy4flash_gguf/geometry.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/hy4flash_gguf/model_file.hpp"
+#include "quasar/hy4flash_gguf/forward.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/model_file.hpp"
 #include <cuda_runtime.h>
 #include <algorithm>
 #include <cmath>
@@ -33,26 +33,26 @@ std::vector<float> read_rows(const float* device, size_t count) {
 int main(int argc, char** argv) try {
     if (argc != 3) throw std::runtime_error("usage: hy4_flash_layer_major_output_test MODEL PACK");
 #ifdef _WIN32
-    _putenv_s("STRATA_HY4_FLASH_PREFILL_LAYER_MAJOR", "1");
-    _putenv_s("STRATA_HY4_FLASH_PREFILL_CHUNK", "32");
+    _putenv_s("QUASAR_HY4_FLASH_PREFILL_LAYER_MAJOR", "1");
+    _putenv_s("QUASAR_HY4_FLASH_PREFILL_CHUNK", "32");
 #else
-    setenv("STRATA_HY4_FLASH_PREFILL_LAYER_MAJOR", "1", 1);
-    setenv("STRATA_HY4_FLASH_PREFILL_CHUNK", "32", 1);
+    setenv("QUASAR_HY4_FLASH_PREFILL_LAYER_MAJOR", "1", 1);
+    setenv("QUASAR_HY4_FLASH_PREFILL_CHUNK", "32", 1);
 #endif
-    auto model = strata::GgufModel::open(argv[1]);
-    strata::hy4_flash::Geometry geom;
-    auto err = strata::hy4_flash::read_geometry(model.meta(), geom, 128, model.find("per_layer_token_embd.weight"));
+    auto model = quasar::GgufModel::open(argv[1]);
+    quasar::hy4_flash::Geometry geom;
+    auto err = quasar::hy4_flash::read_geometry(model.meta(), geom, 128, model.find("per_layer_token_embd.weight"));
     if (!err.empty()) throw std::runtime_error(err);
-    strata::hy4_flash::KvCache cache;
-    if (!strata::hy4_flash::kv_cache_init(cache, geom.trunk_blocks, geom.kv_lora_rank, geom.rope_dim, 128, err))
+    quasar::hy4_flash::KvCache cache;
+    if (!quasar::hy4_flash::kv_cache_init(cache, geom.trunk_blocks, geom.kv_lora_rank, geom.rope_dim, 128, err))
         throw std::runtime_error(err);
-    strata::hy4_flash::DenseResidency dense;
-    strata::hy4_flash::ForwardOptions opt;
+    quasar::hy4_flash::DenseResidency dense;
+    quasar::hy4_flash::ForwardOptions opt;
     opt.cache = &cache;
     opt.dense = &dense;
     opt.expert_vram_bytes = 16ull << 30;
     opt.logits_last_only = true;
-    if (!strata::hy4_flash::prepare_experts(argv[1], geom, opt, err)) throw std::runtime_error(err);
+    if (!quasar::hy4_flash::prepare_experts(argv[1], geom, opt, err)) throw std::runtime_error(err);
 
     // Aligned, single-row, multi-row short tails, and the first tail taking the large head.
     std::vector<float> prefix_hidden;
@@ -75,7 +75,7 @@ int main(int argc, char** argv) try {
             opt.hidden_all_rows = all;
             opt.device_logits_out = gpu ? &logits : nullptr;
             std::vector<float> host;
-            if (!strata::hy4_flash::forward_prefill(argv[1], geom, argv[2], ids, host, err, opt))
+            if (!quasar::hy4_flash::forward_prefill(argv[1], geom, argv[2], ids, host, err, opt))
                 throw std::runtime_error(err);
             if (cache.len != length) throw std::runtime_error("KV length did not advance to the end");
             const size_t valid = (all ? length : 1) * width;

@@ -4,7 +4,7 @@
 #include "ling32_dev.cuh"
 
 #include <cuda_fp16.h>
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <mma.h>
 #endif
 
@@ -15,10 +15,10 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
-int g_w2_nt = [] { const char* e = std::getenv("STRATA_L32_W2_NT"); return e ? std::atoi(e) : 0; }();
-int g_w2_pack = [] { const char* e = std::getenv("STRATA_L32_W2_PACK"); return e ? std::atoi(e) : -1; }();   // AMD trunk GEMM from a coalesced repack of the S8 weights: 1 on, 0 off, -1 = by the device (on for gfx12)
-int g_w2_etn = [] { const char* e = std::getenv("STRATA_L32_W2_ETN"); return e ? std::atoi(e) : 0; }();
+namespace quasar::ling32::gpu {
+int g_w2_nt = [] { const char* e = std::getenv("QUASAR_L32_W2_NT"); return e ? std::atoi(e) : 0; }();
+int g_w2_pack = [] { const char* e = std::getenv("QUASAR_L32_W2_PACK"); return e ? std::atoi(e) : -1; }();   // AMD trunk GEMM from a coalesced repack of the S8 weights: 1 on, 0 off, -1 = by the device (on for gfx12)
+int g_w2_etn = [] { const char* e = std::getenv("QUASAR_L32_W2_ETN"); return e ? std::atoi(e) : 0; }();
 
 #define L32_CHECK(call)                                                                                    \
     do {                                                                                                   \
@@ -207,7 +207,7 @@ __global__ void embed_s8k_kernel(const uint8_t* __restrict__ W, int D, const int
 // Block: 64 weight rows x 64 tokens, K in groups of 64 (one S_K scale per row and group), 4 warps, each 16 rows x 64 tokens with wmma 16x16x16.
 constexpr int kTcM = 64, kTcN = 64, kTcLd = 72;
 
-#if !defined(STRATA_USE_HIP)   // the CUDA kernel (PTX mma); AMD uses ling32_wmma2.inc
+#if !defined(QUASAR_USE_HIP)   // the CUDA kernel (PTX mma); AMD uses ling32_wmma2.inc
 // ONE: a single weight stage (the next superblock is loaded after the last group of the current one) instead of two.  The double-buffered S8 block needs 62 KB of shared memory (S6: 54 KB): on an SM with
 // 100 KB (sm_86 / sm_89 / sm_120 / sm_121) that is one block of 4 warps per SM, with ONE stage two blocks fit and hide each other's waits.  The launcher picks by the measured occupancy of the two variants
 // (prefer_one_stage), so a device with more shared memory keeps two stages.  Same decode and MMA sequence: the results are bit-identical.
@@ -363,7 +363,7 @@ __global__ void __launch_bounds__(128) gemm_sk_tc_kernel(const uint8_t* __restri
     }
 }
 
-#endif   // !STRATA_USE_HIP
+#endif   // !QUASAR_USE_HIP
 
 
 // ------------------------------------------------------------------------------------------------ packed S8_K (decode GEMV)
@@ -470,14 +470,14 @@ __global__ void __launch_bounds__(128) gemv_s8p1_kernel(const int8_t* __restrict
     }
 }
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #define W2_SUNROLL 4
 #include "ling32_wmma2.inc"
 #endif
 
 }  // namespace
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 const void* w2_split_acts(const float* x, size_t rows_n, int K, int mode, cudaStream_t s, size_t* dl, size_t* dm) {
     return (mode & 1) ? w2_split_impl<1>(x, rows_n, K, s, dl, dm) : w2_split_impl<0>(x, rows_n, K, s, dl, dm);
 }
@@ -526,7 +526,7 @@ int g_tc_mode = 0;   // bit 0: split the activation in three fp16 terms (exact f
 
 template <int CODE, int MODE>
 static void launch_tc_mode(const uint8_t* W, int rows, int K, const float* x, int N, float* out, int out_stride, bool accumulate, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     launch_w2<CODE, MODE>(W, rows, K, x, N, out, out_stride, accumulate, s);   // AMD: WMMA from registers (ling32_wmma2.inc)
     return;
 #else
@@ -584,8 +584,8 @@ void gemv_sk(const uint8_t* W, int code, int rows, int K, const void* act, bool 
     }
 }
 
-static bool gemv_f32_rows_on() {   // STRATA_L32_GATE_ROWS=0 turns the row-blocked batch kernel off (A/B); on by default, bit-identical to gemv_f32_kernel
-    static const bool on = [] { const char* e = std::getenv("STRATA_L32_GATE_ROWS"); return !(e && e[0] == '0'); }();
+static bool gemv_f32_rows_on() {   // QUASAR_L32_GATE_ROWS=0 turns the row-blocked batch kernel off (A/B); on by default, bit-identical to gemv_f32_kernel
+    static const bool on = [] { const char* e = std::getenv("QUASAR_L32_GATE_ROWS"); return !(e && e[0] == '0'); }();
     return on;
 }
 void gemv_f32(const float* W, int rows, int K, const float* x, int N, float* out, cudaStream_t s) {
@@ -599,4 +599,4 @@ void rmsnorm(const float* x, const float* gamma, float eps, float* y, int N, int
 
 void embed_s8k(const uint8_t* W, int D, const int* ids, int N, float* x, cudaStream_t s) { embed_s8k_kernel<<<N, 256, 0, s>>>(W, D, ids, x); }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

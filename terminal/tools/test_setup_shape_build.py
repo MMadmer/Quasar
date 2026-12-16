@@ -1,6 +1,6 @@
-"""#6952: a shape engine compiled with --build (strata-inkling, strata-hy4) gets code for the cards in the PC, like the Strata engine.
+"""#6952: a shape engine compiled with --build (quasar-inkling, quasar-hy4) gets code for the cards in the PC, like the Quasar engine.
 Its CMake step had no CMAKE_CUDA_ARCHITECTURES, so engine/cmake/backends/cuda.cmake built it for sm_120 only, and on an RTX 3090
-strata-inkling launched no kernel and answered "!!!!" at ~1,000 tok/s.
+quasar-inkling launched no kernel and answered "!!!!" at ~1,000 tok/s.
 
     python -m unittest tools.test_setup_shape_build
 """
@@ -17,7 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import setup  # noqa: E402
-from strata_control import shape_engine  # noqa: E402
+from quasar_control import shape_engine  # noqa: E402
 
 NVCC = "/usr/local/cuda-13.1/bin/nvcc"
 

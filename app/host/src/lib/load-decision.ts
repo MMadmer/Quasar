@@ -13,7 +13,7 @@ export interface LoadInstalled {
   lowRamMode?: string | null;
   draftLayer?: boolean | null;
   q4Loop?: string | null;
-  /** Control's word for a Qwen4 .strata model that runs on strata-q4-lite and that the route rule now sends to the main engine (strata_control/qwen4_move.py): `ok` = the free disk and the picture reader allow the one-time move now. */
+  /** Control's word for a Qwen4 .strata model that runs on quasar-q4-lite and that the route rule now sends to the main engine (quasar_control/qwen4_move.py): `ok` = the free disk and the picture reader allow the one-time move now. */
   move?: { ok?: boolean; note?: string | null; minutes?: number; pictures_dropped?: boolean } | null;
   q4Ple?: string | null;
 }
@@ -36,7 +36,7 @@ export interface LoadChoices {
 /**
  * One engine (owner, 2026-12-14): the FIRST Load of a model that Control says moves to the main engine (`installed.move.ok`) is not a plain load: it answers `install` (one job with progress: the one-time move, then the
  * model runs on the main engine); the Load after it is a plain `load` again (the move is gone from the row).  A move that the disk or the engine package does not allow now (`move` present, `ok` false) leaves the model on
- * strata-q4-lite: the decision stays `load`, no job, and the page says why in one line (moveNote).
+ * quasar-q4-lite: the decision stays `load`, no job, and the page says why in one line (moveNote).
  */
 export function movesToMain(installed: LoadInstalled | undefined): boolean {
   return !!installed?.move?.ok;

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "which job: hy4 (the Hy4-Flash checks), inkling (Inkling 2 Mini 0.2.23 gates: SQv2-20, GSQ-RCO-IQ3_S, UD-Q4_K_XL + DFlash 2 + STRATA_INK_INTELARC) inkspeed (Inkling speed: branch against 96113f298) or inkmix (Inkling mix and router groups split per kernel, UD-Q4_K_XL, branch against 5ef71af9b)"
+        description: "which job: hy4 (the Hy4-Flash checks), inkling (Inkling 2 Mini 0.2.23 gates: SQv2-20, GSQ-RCO-IQ3_S, UD-Q4_K_XL + DFlash 2 + QUASAR_INK_INTELARC) inkspeed (Inkling speed: branch against 96113f298) or inkmix (Inkling mix and router groups split per kernel, UD-Q4_K_XL, branch against 5ef71af9b)"
         required: false
         default: "hy4"
         type: choice
@@ -66,7 +66,7 @@ jobs:
 
       - name: 4. Keep the package on the runner for the check job (not the models)
         run: |
-          CACHE="$HOME/strata-ci-cache"; mkdir -p "$CACHE/pkg"
+          CACHE="$HOME/quasar-ci-cache"; mkdir -p "$CACHE/pkg"
           NAME=$(cat "$RUNNER_TEMP/r0178/results/package-name.txt")
           rm -rf "$CACHE/pkg/current"; mkdir -p "$CACHE/pkg/current"
           cp -a "$RUNNER_TEMP/r0178/pkg/$NAME" "$CACHE/pkg/current/$NAME"
@@ -112,7 +112,7 @@ jobs:
       - name: 1. Setup (package of the build job, venv, results folder)
         run: |
           set -euo pipefail
-          CACHE="$HOME/strata-ci-cache"; mkdir -p "$CACHE"
+          CACHE="$HOME/quasar-ci-cache"; mkdir -p "$CACHE"
           RES="$RUNNER_TEMP/r0178c/results"; mkdir -p "$RES"
           NAME=$(cat "$CACHE/pkg/current/NAME")
           echo "package $NAME built from $(cat "$CACHE/pkg/current/COMMIT")"; (cd "$CACHE/pkg/current" && cat ./*.sha256)
@@ -125,7 +125,7 @@ jobs:
             "$CACHE/venv/bin/pip" install -q --disable-pip-version-check -r terminal/requirements.txt && cp terminal/requirements.txt "$CACHE/venv/requirements.stamp"
           fi
           "$CACHE/venv/bin/python" -c "import numpy, jinja2, regex, yaml, PIL, requests; print('python deps ok')"
-          { echo "STRATA_SRC=$PWD"; echo "STRATA_CI_CACHE=$CACHE"; echo "STRATA_RESULTS=$RES"; echo "STRATA_PKG=$CACHE/pkg/current/$NAME"; echo "PY=$CACHE/venv/bin/python"; echo "PYTHONPATH=$PWD/.github/ci/intel0178"; } >> "$GITHUB_ENV"
+          { echo "QUASAR_SRC=$PWD"; echo "QUASAR_CI_CACHE=$CACHE"; echo "QUASAR_RESULTS=$RES"; echo "QUASAR_PKG=$CACHE/pkg/current/$NAME"; echo "PY=$CACHE/venv/bin/python"; echo "PYTHONPATH=$PWD/.github/ci/intel0178"; } >> "$GITHUB_ENV"
           cp "$CACHE/pkg/current/NAME" "$CACHE/pkg/current/COMMIT" "$RES/" ; cp "$CACHE"/pkg/current/*.sha256 "$RES/"
           { echo "dmesg before:"; (dmesg 2>/dev/null || journalctl -k --no-pager 2>/dev/null) | grep -c -i -E 'gpu hang|GPU HANG|xe .*reset|i915.*hang|engine reset' || true; } > "$RES/dmesg-before.txt" 2>&1 || true
           cat "$RES/dmesg-before.txt"
@@ -133,41 +133,41 @@ jobs:
       - name: 2. Models (pinned revisions and SHA-256 of the branch's tables; cached on the runner)
         run: |
           set -euo pipefail
-          "$PY" .github/ci/intel0178/models.py "$PWD" "$STRATA_CI_CACHE" compact ud gsq df2 2>&1 | tee "$STRATA_RESULTS/models.log"
+          "$PY" .github/ci/intel0178/models.py "$PWD" "$QUASAR_CI_CACHE" compact ud gsq df2 2>&1 | tee "$QUASAR_RESULTS/models.log"
 
       - name: 3. Prepare with the Control's own setup code (trunk view, pack, draft-layer runtimes, DFlash2 pack)
         run: |
           set -euo pipefail
           for w in ud gsq df2; do
             echo "== prep $w"
-            "$PY" .github/ci/intel0178/prep_gguf.py "$PWD" "$STRATA_CI_CACHE" "$w" 2>&1 | tee "$STRATA_RESULTS/prep-$w.log" | tail -n 25
+            "$PY" .github/ci/intel0178/prep_gguf.py "$PWD" "$QUASAR_CI_CACHE" "$w" 2>&1 | tee "$QUASAR_RESULTS/prep-$w.log" | tail -n 25
           done
 
       - name: 4. Compact.strata (selfcheck, 4K plain vs MTP, picture, serve resume and stop)
         if: always()
         run: |
-          cd .github/ci/intel0178 && timeout 5400 "$PY" chk_compact.py 2>&1 | tee "$STRATA_RESULTS/chk-compact.log" | grep -E "^(RESULT|Traceback|\w*Error)" || true
+          cd .github/ci/intel0178 && timeout 5400 "$PY" chk_compact.py 2>&1 | tee "$QUASAR_RESULTS/chk-compact.log" | grep -E "^(RESULT|Traceback|\w*Error)" || true
 
       - name: 5. UD-Q4_K_XL (plain vs MTP arms, DFlash2, routed experts on/off)
         if: always()
         run: |
-          cd .github/ci/intel0178 && timeout 7200 "$PY" chk_gguf.py ud 2>&1 | tee "$STRATA_RESULTS/chk-ud.log" | grep -E "^(RESULT|Traceback|\w*Error)" || true
+          cd .github/ci/intel0178 && timeout 7200 "$PY" chk_gguf.py ud 2>&1 | tee "$QUASAR_RESULTS/chk-ud.log" | grep -E "^(RESULT|Traceback|\w*Error)" || true
 
       - name: 6. GSQ-RCO-IQ3_S (plain vs MTP arms)
         if: always()
         run: |
-          cd .github/ci/intel0178 && timeout 7200 "$PY" chk_gguf.py gsq plain mtp mtpq4 mtpq4h 2>&1 | tee "$STRATA_RESULTS/chk-gsq.log" | grep -E "^(RESULT|Traceback|\w*Error)" || true
+          cd .github/ci/intel0178 && timeout 7200 "$PY" chk_gguf.py gsq plain mtp mtpq4 mtpq4h 2>&1 | tee "$QUASAR_RESULTS/chk-gsq.log" | grep -E "^(RESULT|Traceback|\w*Error)" || true
 
       - name: 7. What Auto picks (Control's own argv on this card)
         if: always()
         run: |
-          cd .github/ci/intel0178 && timeout 900 "$PY" chk_auto.py 2>&1 | tee "$STRATA_RESULTS/chk-auto.log" | grep -E "^(RESULT|Traceback|\w*Error)" || true
+          cd .github/ci/intel0178 && timeout 900 "$PY" chk_auto.py 2>&1 | tee "$QUASAR_RESULTS/chk-auto.log" | grep -E "^(RESULT|Traceback|\w*Error)" || true
 
       - name: 8. Summary
         if: always()
         run: |
-          { echo "dmesg after:"; (dmesg 2>/dev/null || journalctl -k --no-pager 2>/dev/null) | grep -c -i -E 'gpu hang|GPU HANG|xe .*reset|i915.*hang|engine reset' || true; } > "$STRATA_RESULTS/dmesg-after.txt" 2>&1 || true
-          "$PY" .github/ci/intel0178/summarize.py "$STRATA_RESULTS" | tee -a "$GITHUB_STEP_SUMMARY" || true
+          { echo "dmesg after:"; (dmesg 2>/dev/null || journalctl -k --no-pager 2>/dev/null) | grep -c -i -E 'gpu hang|GPU HANG|xe .*reset|i915.*hang|engine reset' || true; } > "$QUASAR_RESULTS/dmesg-after.txt" 2>&1 || true
+          "$PY" .github/ci/intel0178/summarize.py "$QUASAR_RESULTS" | tee -a "$GITHUB_STEP_SUMMARY" || true
 
       - name: 9. Upload results and logs (never models)
         if: always()
@@ -197,7 +197,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 10
 
-      - name: 1. Build strata-hy4-opt (bmg_g31), sy_opt_test (bmg_g31), and strata-hy4-base (v0.2.19 c6f6427d9)
+      - name: 1. Build quasar-hy4-opt (bmg_g31), sy_opt_test (bmg_g31), and quasar-hy4-base (v0.2.19 c6f6427d9)
         run: |
           set -euo pipefail
           set +u
@@ -236,7 +236,7 @@ jobs:
             local OUT="$2"
             local INC="-I$SRC/engine/include -I$SRC/engine/src/hy4flash/sycl -I$SRC/engine/src/hy4flash/run -I$SRC/engine/third_party/stb -I$SRC/engine/third_party/zstd-dec"
             mkdir -p "$OUT/obj"
-            g++ -O3 -std=c++17 -fPIC $INC -c "$SRC/engine/src/artifact/strata_reader.cpp" -o "$OUT/obj/strata_reader.o" &
+            g++ -O3 -std=c++17 -fPIC $INC -c "$SRC/engine/src/artifact/quasar_reader.cpp" -o "$OUT/obj/quasar_reader.o" &
             g++ -O3 -march=native -std=c++17 -fPIC $INC -c "$SRC/engine/src/quant/sk_codecs.cpp" -o "$OUT/obj/sk_codecs.o" &
             g++ -O3 -std=c++17 -fPIC $INC -c "$SRC/engine/src/ngram/hy4_engram_reader.cpp" -o "$OUT/obj/hy4_engram_reader.o" &
             g++ -O3 -std=c++17 -fPIC $INC -c "$SRC/engine/src/hy4flash/run/hy4_engram.cpp" -o "$OUT/obj/hy4_engram.o" &
@@ -245,13 +245,13 @@ jobs:
             local K512="$SRC/engine/src/hy4flash/run/hy4_cpu_k512.cpp"
             if [ -f "$K512" ]; then g++ -O3 -std=c++17 -fPIC -pthread $INC -c "$K512" -o "$OUT/obj/hy4_cpu_k512.o" & fi
             wait
-            local HOBJS="$OUT/obj/strata_reader.o $OUT/obj/sk_codecs.o $OUT/obj/hy4_engram_reader.o $OUT/obj/hy4_engram.o $OUT/obj/hy4_cpu_experts.o"
+            local HOBJS="$OUT/obj/quasar_reader.o $OUT/obj/sk_codecs.o $OUT/obj/hy4_engram_reader.o $OUT/obj/hy4_engram.o $OUT/obj/hy4_cpu_experts.o"
             if [ -f "$K512" ]; then HOBJS="$HOBJS $OUT/obj/hy4_cpu_k512.o"; fi
             icpx -O3 -std=c++17 -fiopenmp $SYCL_FLAGS $MKL_FLAGS $INC \
               "$SRC/engine/src/hy4flash/sycl/sy_main.cpp" \
               "$SRC/engine/src/hy4flash/sycl/sy_mla.cpp" \
               "$SRC/engine/src/hy4flash/sycl/sy_gpuexp.cpp" \
-              $HOBJS $MKL_LIBS "$BUILD/libzstd_dec.a" -lpthread -lm -o "$OUT/strata-hy4-sycl"
+              $HOBJS $MKL_LIBS "$BUILD/libzstd_dec.a" -lpthread -lm -o "$OUT/quasar-hy4-sycl"
           }
 
           echo "== Build opt (HEAD) =="
@@ -259,7 +259,7 @@ jobs:
 
           echo "== Build sy_opt_test (bmg_g31 GPU) =="
           INC_OPT="-I$PWD/engine/include -I$PWD/engine/src/hy4flash/sycl -I$PWD/engine/src/hy4flash/run -I$PWD/engine/third_party/stb -I$PWD/engine/third_party/zstd-dec"
-          HOBJS_OPT="$BUILD/opt/obj/strata_reader.o $BUILD/opt/obj/sk_codecs.o $BUILD/opt/obj/hy4_engram_reader.o $BUILD/opt/obj/hy4_engram.o $BUILD/opt/obj/hy4_cpu_experts.o $BUILD/opt/obj/hy4_cpu_k512.o"
+          HOBJS_OPT="$BUILD/opt/obj/quasar_reader.o $BUILD/opt/obj/sk_codecs.o $BUILD/opt/obj/hy4_engram_reader.o $BUILD/opt/obj/hy4_engram.o $BUILD/opt/obj/hy4_cpu_experts.o $BUILD/opt/obj/hy4_cpu_k512.o"
           icpx -O3 -std=c++17 -fiopenmp $SYCL_FLAGS $MKL_FLAGS $INC_OPT \
             "$PWD/engine/src/hy4flash/sycl/sy_opt_test.cpp" \
             "$PWD/engine/src/hy4flash/sycl/sy_mla.cpp" \
@@ -270,9 +270,9 @@ jobs:
           git archive c6f6427d9 | tar -x -C "$BUILD/base-src"
           build_tree "$BUILD/base-src" "$BUILD/base"
 
-          ls -lh "$BUILD/opt/strata-hy4-sycl" "$BUILD/opt/sy_opt_test" "$BUILD/base/strata-hy4-sycl"
-          "$BUILD/opt/strata-hy4-sycl" --version
-          "$BUILD/opt/strata-hy4-sycl" --info
+          ls -lh "$BUILD/opt/quasar-hy4-sycl" "$BUILD/opt/sy_opt_test" "$BUILD/base/quasar-hy4-sycl"
+          "$BUILD/opt/quasar-hy4-sycl" --version
+          "$BUILD/opt/quasar-hy4-sycl" --info
 
       - name: 2. Run sy_opt_test LIVE on Intel Arc Pro B70 32 GB GPU
         run: |
@@ -311,11 +311,11 @@ jobs:
           t1=$(date +%s)
           echo "Downloaded $(ls -lh "$MODEL") in $((t1 - t0)) s"
 
-          "$BUILD/opt/strata-hy4-sycl" --info "$MODEL"
-          "$BUILD/opt/strata-hy4-sycl" --export-tokenizer "$MODEL" "$TOKDIR"
+          "$BUILD/opt/quasar-hy4-sycl" --info "$MODEL"
+          "$BUILD/opt/quasar-hy4-sycl" --export-tokenizer "$MODEL" "$TOKDIR"
           ls -lh "$TOKDIR"
 
-          python3 - "$MODEL" "$TOKDIR" "$BUILD/opt/strata-hy4-sycl" "$BUILD/base/strata-hy4-sycl" "$BUILD" << 'PY'
+          python3 - "$MODEL" "$TOKDIR" "$BUILD/opt/quasar-hy4-sycl" "$BUILD/base/quasar-hy4-sycl" "$BUILD" << 'PY'
           import json, os, subprocess, sys, time
 
           model, tokdir, opt_bin, base_bin, build_dir = sys.argv[1:6]
@@ -436,7 +436,7 @@ jobs:
 
           echo "== [1] opt --spec-check (bmg_g31 GPU, UR_LOADER_USE_LEVEL_ZERO_V2 UNSET) =="
           env -u UR_LOADER_USE_LEVEL_ZERO_V2 ONEAPI_DEVICE_SELECTOR=level_zero:gpu \
-            stdbuf -oL -eL "$BUILD/opt/strata-hy4-sycl" --model "$MODEL" --no-engram --ctx 4096 \
+            stdbuf -oL -eL "$BUILD/opt/quasar-hy4-sycl" --model "$MODEL" --no-engram --ctx 4096 \
             --vram-experts-gb 18 --ram-experts-gb 14 --tokens "$BUILD/p512.ids" --out "$BUILD/out-opt" \
             --gen 32 --draft dfly2 --spec-check 2>&1 | grep -E "gpu|vram-cache|runner|prefill|decode|spec|check|ERR|FAIL" || true
 
@@ -444,10 +444,10 @@ jobs:
           head -c 100000 "$BUILD/p2048.ids" | awk '{for(i=1;i<=1024;i++) printf "%s%s",$i,(i<1024?" ":"\n")}' > "$BUILD/p1024.ids"
           for round in A1_base B1_opt B2_opt A2_base; do
             if [[ "$round" == *base* ]]; then
-              BIN="$BUILD/base/strata-hy4-sycl"
+              BIN="$BUILD/base/quasar-hy4-sycl"
               ENV_PREFIX="UR_LOADER_USE_LEVEL_ZERO_V2=0 ONEAPI_DEVICE_SELECTOR=level_zero:gpu"
             else
-              BIN="$BUILD/opt/strata-hy4-sycl"
+              BIN="$BUILD/opt/quasar-hy4-sycl"
               ENV_PREFIX="env -u UR_LOADER_USE_LEVEL_ZERO_V2 ONEAPI_DEVICE_SELECTOR=level_zero:gpu"
             fi
             echo "--- $round plain (1024 prompt, gen=64) ---"
@@ -466,7 +466,7 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/b70-hy4-0220" || true
 
   b70-inkling-sycl:
-    name: "Arc Pro B70 Inkling 2 Mini 0.2.23 SYCL (SQv2-20 + GSQ-RCO-IQ3_S + UD-Q4_K_XL + DFlash 2 + STRATA_INK_INTELARC)"
+    name: "Arc Pro B70 Inkling 2 Mini 0.2.23 SYCL (SQv2-20 + GSQ-RCO-IQ3_S + UD-Q4_K_XL + DFlash 2 + QUASAR_INK_INTELARC)"
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.job == 'inkling' }}
     runs-on: [self-hosted, Linux, X64, Intel]
     timeout-minutes: 240
@@ -474,7 +474,7 @@ jobs:
       NODE_OPTIONS: --use-system-ca
       SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
       REQUESTS_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
-      HF_STRATA: https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/5623ceb47d7a01db827460ce1c23e7818a75661b
+      HF_QUASAR: https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/5623ceb47d7a01db827460ce1c23e7818a75661b
       HF_GSQ: https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/resolve/357051619a8805c032e58a9976cea9bddb0832cd
       HF_UNSLOTH: https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1
       HF_DFLASH2: https://huggingface.co/strata-engine/Inkling-2-Mini-DFlash2/resolve/04ecd36faef74e696f0a7b6b3c119264442a6234
@@ -484,7 +484,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: 1. Build strata-inkling (SYCL, bmg_g31 + bmg_g21 + acm_g10 + spir64), Python venv, tokenizer, DFlash 2 sidecar
+      - name: 1. Build quasar-inkling (SYCL, bmg_g31 + bmg_g21 + acm_g10 + spir64), Python venv, tokenizer, DFlash 2 sidecar
         run: |
           set -euo pipefail
           set +u
@@ -500,19 +500,19 @@ jobs:
           "$W/venv/bin/python" -c "import numpy, jinja2, regex, yaml; print('python deps ok')"
           export PATH="$W/venv/bin:$PATH"
           cmake -S engine/src/inkling2 -B "$W/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx \
-            -DSTRATA_ENABLE_SYCL=ON -DSTRATA_SYCL_NO_ONEMKL=ON -DSTRATA_SYCL_TARGETS=spir64,intel_gpu_bmg_g31,intel_gpu_bmg_g21,intel_gpu_acm_g10 > "$W/logs/cmake.log" 2>&1 || { tail -30 "$W/logs/cmake.log"; exit 1; }
-          cmake --build "$W/build" --target strata-inkling -j "$(nproc)" > "$W/logs/build.log" 2>&1 || { tail -40 "$W/logs/build.log"; exit 1; }
-          ls -l "$W/build/strata-inkling"; "$W/build/strata-inkling" --version
-          ! ldd "$W/build/strata-inkling" | grep -i mkl || { echo "ERROR: unexpected oneMKL linkage"; exit 1; }
+            -DQUASAR_ENABLE_SYCL=ON -DQUASAR_SYCL_NO_ONEMKL=ON -DQUASAR_SYCL_TARGETS=spir64,intel_gpu_bmg_g31,intel_gpu_bmg_g21,intel_gpu_acm_g10 > "$W/logs/cmake.log" 2>&1 || { tail -30 "$W/logs/cmake.log"; exit 1; }
+          cmake --build "$W/build" --target quasar-inkling -j "$(nproc)" > "$W/logs/build.log" 2>&1 || { tail -40 "$W/logs/build.log"; exit 1; }
+          ls -l "$W/build/quasar-inkling"; "$W/build/quasar-inkling" --version
+          ! ldd "$W/build/quasar-inkling" | grep -i mkl || { echo "ERROR: unexpected oneMKL linkage"; exit 1; }
           for f in config.json tokenizer.json tokenizer_config.json special_tokens_map.json chat_template.jinja; do
-            curl -fsSL --retry 3 -o "$W/tok/$f" "$HF_STRATA/$f"
+            curl -fsSL --retry 3 -o "$W/tok/$f" "$HF_QUASAR/$f"
           done
           curl -fsSL --retry 3 --connect-timeout 30 -o "$W/models/dflash2.safetensors" "$HF_DFLASH2/Inkling-2-Mini-DFlash2-mix.safetensors"
           test "$(stat -c%s "$W/models/dflash2.safetensors")" = 551600700
           echo "cf7dbb08560dfd99544af0cdbab2915406fc571f516b19aff0fe113b9458d387  $W/models/dflash2.safetensors" | sha256sum -c -
           ls -l "$W/tok" "$W/models/dflash2.safetensors"
 
-      - name: 2. SQv2-20 (.strata) + DFlash 2 + STRATA_INK_INTELARC (off/exact/fast) gate
+      - name: 2. SQv2-20 (.strata) + DFlash 2 + QUASAR_INK_INTELARC (off/exact/fast) gate
         run: |
           set -uo pipefail
           set +u
@@ -522,16 +522,16 @@ jobs:
           AVAIL_GB=$(df -BG --output=avail "$RUNNER_TEMP" | tail -n1 | tr -dc '0-9')
           echo "free disk ${AVAIL_GB} GB"
           [ "$AVAIL_GB" -ge 35 ] || { echo "not enough disk for the 19.4 GB SQv2-20"; exit 1; }
-          curl -fsSL --retry 3 --connect-timeout 30 -o "$W/models/Inkling-2-Mini-SQv2-20.strata" "$HF_STRATA/Inkling-2-Mini-SQv2-20.strata"
+          curl -fsSL --retry 3 --connect-timeout 30 -o "$W/models/Inkling-2-Mini-SQv2-20.strata" "$HF_QUASAR/Inkling-2-Mini-SQv2-20.strata"
           echo "429671f8eb5b50e593856e6eb82ebb7da9d1f07e99b553438b196f72cc86a6d6  $W/models/Inkling-2-Mini-SQv2-20.strata" | sha256sum -c -
-          bash .github/ci/inkling/b70_gate.sh sqv20 "$W/models/Inkling-2-Mini-SQv2-20.strata" "$W/build/strata-inkling" "$W/tok" \
+          bash .github/ci/inkling/b70_gate.sh sqv20 "$W/models/Inkling-2-Mini-SQv2-20.strata" "$W/build/quasar-inkling" "$W/tok" \
             "$W/venv/bin/python" "$PWD" "$W/logs/sqv20" 2>&1 | tee "$W/logs/sqv20.summary"
           rc=${PIPESTATUS[0]}
           rm -f "$W/models/Inkling-2-Mini-SQv2-20.strata"
           echo "GATE_SQV20_RC=$rc"
           [ "$rc" -eq 0 ]
 
-      - name: 3. GSQ-RCO-IQ3_S (GGUF, native IQ3_S/IQ2/IQ1/Q2_0) + DFlash 2 + STRATA_INK_INTELARC gate
+      - name: 3. GSQ-RCO-IQ3_S (GGUF, native IQ3_S/IQ2/IQ1/Q2_0) + DFlash 2 + QUASAR_INK_INTELARC gate
         if: always()
         run: |
           set -uo pipefail
@@ -544,14 +544,14 @@ jobs:
           [ "$AVAIL_GB" -ge 25 ] || { echo "not enough disk for the 11.4 GB GSQ-RCO-IQ3_S"; exit 1; }
           curl -fsSL --retry 3 --connect-timeout 30 -o "$W/models/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf" "$HF_GSQ/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
           echo "8a3515374c3cd9b65a1677b17e805bb1e32df8e98756e5f0d2fe1837d62aa4cb  $W/models/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf" | sha256sum -c -
-          bash .github/ci/inkling/b70_gate.sh gsq_iq3s "$W/models/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf" "$W/build/strata-inkling" "$W/tok" \
+          bash .github/ci/inkling/b70_gate.sh gsq_iq3s "$W/models/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf" "$W/build/quasar-inkling" "$W/tok" \
             "$W/venv/bin/python" "$PWD" "$W/logs/gsq_iq3s" 2>&1 | tee "$W/logs/gsq_iq3s.summary"
           rc=${PIPESTATUS[0]}
           rm -f "$W/models/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
           echo "GATE_GSQ_IQ3S_RC=$rc"
           [ "$rc" -eq 0 ]
 
-      - name: 4. UD-Q4_K_XL (GGUF) + DFlash 2 + STRATA_INK_INTELARC gate
+      - name: 4. UD-Q4_K_XL (GGUF) + DFlash 2 + QUASAR_INK_INTELARC gate
         if: always()
         run: |
           set -uo pipefail
@@ -564,7 +564,7 @@ jobs:
           [ "$AVAIL_GB" -ge 35 ] || { echo "not enough disk for the 17.6 GB UD-Q4_K_XL"; exit 1; }
           curl -fsSL --retry 3 --connect-timeout 30 -o "$W/models/Inkling-2-Mini-UD-Q4_K_XL.gguf" "$HF_UNSLOTH/Inkling-2-Mini-UD-Q4_K_XL.gguf"
           echo "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3  $W/models/Inkling-2-Mini-UD-Q4_K_XL.gguf" | sha256sum -c -
-          bash .github/ci/inkling/b70_gate.sh q4kxl "$W/models/Inkling-2-Mini-UD-Q4_K_XL.gguf" "$W/build/strata-inkling" "$W/tok" \
+          bash .github/ci/inkling/b70_gate.sh q4kxl "$W/models/Inkling-2-Mini-UD-Q4_K_XL.gguf" "$W/build/quasar-inkling" "$W/tok" \
             "$W/venv/bin/python" "$PWD" "$W/logs/q4kxl" 2>&1 | tee "$W/logs/q4kxl.summary"
           rc=${PIPESTATUS[0]}
           rm -f "$W/models/Inkling-2-Mini-UD-Q4_K_XL.gguf"

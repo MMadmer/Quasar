@@ -1,11 +1,11 @@
-// fnx kernels (SYCL). The quantized decode dots are Strata's own (qdot.dp.hpp, written from the block formats); the rest
+// fnx kernels (SYCL). The quantized decode dots are Quasar's own (qdot.dp.hpp, written from the block formats); the rest
 // follows the qwen4exp graph operation by operation, as the CUDA/HIP file src/kernels.cu does.
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
 #include "sycl_port.hpp"
 #include "kernels.hpp"
-#include "strata/kprof.hpp"
+#include "quasar/kprof.hpp"
 #include "env.hpp"
 
 #include <algorithm>
@@ -1299,7 +1299,7 @@ void quantize_q8_1(const float* x, void* q, int n, int rows, void* st) {
     int8_t* tq;
     float* td;
     twin_of(q, n, tq, td);
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
             sycl::nd_range<3>(sycl::range<3>(1, rows, (n / 32 + 7) / 8) *
                                   sycl::range<3>(1, 1, 256),
                               sycl::range<3>(1, 1, 256)),
@@ -1330,7 +1330,7 @@ void mmvq_t(const DW &W, size_t w_stride, const Job *jobs, const int *njobs,
                                                                                \
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});   \
                                                                                \
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                    \
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                    \
             auto iq2s_grid_ptr_ct1 = iq2s_grid.get_ptr();                      \
             auto iq3xxs_grid_ptr_ct1 = iq3xxs_grid.get_ptr();                  \
             auto iq3s_grid_ptr_ct1 = iq3s_grid.get_ptr();                      \
@@ -1398,7 +1398,7 @@ template <int T>
 void gemv_f32_t(const float *W, const float *x, float *y, int rows,
                 dpct::queue_ptr s) {
     // a block per row while that still gives every SM a block or two; a warp per row beyond
-        if (rows <= 160) strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        if (rows <= 160) quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<float[T][4], 0> red_acc_ct1(cgh);
 
             cgh.parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, rows) *
@@ -1410,7 +1410,7 @@ void gemv_f32_t(const float *W, const float *x, float *y, int rows,
                                                       red_acc_ct1);
                                  });
         });
-        else strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        else quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<float[T][1], 0> red_acc_ct1(cgh);
 
             cgh.parallel_for(
@@ -1595,7 +1595,7 @@ catch (sycl::exception const &exc) {
 #if FNX_KPART == 0
 void route(const float* logits, int T, int* topi, float* topw, Job* jobs_gu, Job* jobs_down, int* njobs, void* st) {
     
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         
         sycl::local_accessor<float, 1> p_acc_ct1(sycl::range<1>(512 /*NEXP*/),
                                                  cgh);
@@ -1616,7 +1616,7 @@ void route(const float* logits, int T, int* topi, float* topw, Job* jobs_gu, Job
                            .get());
             });
     });
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
             sycl::nd_range<3>(sycl::range<3>(1, 1, 1), sycl::range<3>(1, 1, 1)),
             [=](sycl::nd_item<3> item_ct1) {
                 k_jobs(topi, T, jobs_gu, jobs_down, njobs);
@@ -1625,7 +1625,7 @@ void route(const float* logits, int T, int* topi, float* topw, Job* jobs_gu, Job
 }
 
 void swiglu_q8_1(const float* g, const float* u, void* q, int n, int rows, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
             sycl::nd_range<3>(sycl::range<3>(1, rows, (n / 32 + 7) / 8) *
                                   sycl::range<3>(1, 1, 256),
                               sycl::range<3>(1, 1, 256)),
@@ -1636,7 +1636,7 @@ void swiglu_q8_1(const float* g, const float* u, void* q, int n, int rows, void*
 }
 
 void moe_combine(const float* part, const float* topw, const float* sh, const float* sh_logit, float* out, int T, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, (N + 255) / 256) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, (N + 255) / 256) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -1646,7 +1646,7 @@ void moe_combine(const float* part, const float* topw, const float* sh, const fl
 }
 
 void gdn_conv(const float* qkv, float* hist, const float* w, float* out, int ch, int T, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
             sycl::nd_range<3>(sycl::range<3>(1, 1, (ch + 255) / 256) *
                                   sycl::range<3>(1, 1, 256),
                               sycl::range<3>(1, 1, 256)),
@@ -1656,7 +1656,7 @@ void gdn_conv(const float* qkv, float* hist, const float* w, float* out, int ch,
     ck_launch("gdn_conv");
 }
 void gdn_qk_norm(float* conv, int nk, int ch, int T, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
 
         cgh.parallel_for(
@@ -1674,7 +1674,7 @@ void gdn_qk_norm(float* conv, int nk, int ch, int T, void* st) {
 }
 void gdn_gates(const float* alpha, const float* beta_raw, const float* dt_bias, const float* ssm_a, float* g, float* beta, int nv,
                int T, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
             sycl::nd_range<3>(sycl::range<3>(1, 1, (nv * T + 127) / 128) *
                                   sycl::range<3>(1, 1, 128),
                               sycl::range<3>(1, 1, 128)),
@@ -1685,7 +1685,7 @@ void gdn_gates(const float* alpha, const float* beta_raw, const float* dt_bias, 
 }
 void gdn_step(float* S, const float* conv, const float* g, const float* beta, float* o, int nk, int nv, int ch, int T, void* st) {
     
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         
         sycl::local_accessor<float, 1> qs_acc_ct1(sycl::range<1>(128 /*HS*/),
                                                   cgh);
@@ -1709,7 +1709,7 @@ void gdn_step(float* S, const float* conv, const float* g, const float* beta, fl
     ck_launch("gdn_step");
 }
 void gdn_out_norm(const float* o, const float* z, const float* w, float* y, int nv, int T, float eps, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
 
         cgh.parallel_for(
@@ -1730,7 +1730,7 @@ void gdn_out_norm(const float* o, const float* z, const float* w, float* y, int 
 #if FNX_KPART == 5
 void attn_prep(float* qg, float* k, const float* q_norm, const float* k_norm, int nq, int nkv, const int* pos0, int T, float eps,
                Rope base, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
 
         cgh.parallel_for(
@@ -1763,7 +1763,7 @@ void qsa_index(const float* y, const float* qn, const float* kn, uint16_t* ring,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
             
             sycl::local_accessor<float, 1> buf_acc_ct1(
@@ -1789,7 +1789,7 @@ void qsa_index(const float* y, const float* qn, const float* kn, uint16_t* ring,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
             
             sycl::local_accessor<float, 1> buf_acc_ct1(
@@ -1822,7 +1822,7 @@ void qsa_select(const float* q, const uint16_t* pooled, const KvPages& g, float*
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             
             sycl::local_accessor<
@@ -1852,7 +1852,7 @@ void qsa_select(const float* q, const uint16_t* pooled, const KvPages& g, float*
     
     auto select = [&](auto thread_count) {
         constexpr int Threads = decltype(thread_count)::value;
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<unsigned, 1> hist_acc_ct1(sycl::range<1>(256), cgh);
             sycl::local_accessor<unsigned, 0> prefix_s_acc_ct1(cgh);
             sycl::local_accessor<unsigned, 0> want_s_acc_ct1(cgh);
@@ -1890,7 +1890,7 @@ void qsa_select_lanes(const float* q, const uint16_t* pooled, const KvPages& g, 
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             sycl::local_accessor<float, 1> qs_acc_ct1(
                 sycl::range<1>(512 /*QSA_HEADS * QSA_DIM*/), cgh);
@@ -1909,7 +1909,7 @@ void qsa_select_lanes(const float* q, const uint16_t* pooled, const KvPages& g, 
         });
     }
     
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<unsigned, 1> hist_acc_ct1(sycl::range<1>(256),
                                                        cgh);
         sycl::local_accessor<unsigned, 0> prefix_s_acc_ct1(cgh);
@@ -1945,7 +1945,7 @@ void qsa_proj(const uint16_t* wq, const uint16_t* wk, const float* x, float* y, 
     dpct::queue_ptr s = (dpct::queue_ptr)st;
     const int grid = (QSA_ROWS + 7) / 8;
 #define FNX_QP(t)                                                              \
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
         auto wq_ct0 = wq;                                                      \
         auto wk_ct1 = wk;                                                      \
         auto x_ct2 = x;                                                        \
@@ -1993,7 +1993,7 @@ void qsa(const uint16_t* wq, const uint16_t* wk, const float* x, float* y, const
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
             
             sycl::local_accessor<float, 1> buf_acc_ct1(
@@ -2027,7 +2027,7 @@ void qsa(const uint16_t* wq, const uint16_t* wk, const float* x, float* y, const
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             sycl::local_accessor<float, 1> qs_acc_ct1(
                 sycl::range<1>(512 /*QSA_HEADS * QSA_DIM*/), cgh);
@@ -2046,7 +2046,7 @@ void qsa(const uint16_t* wq, const uint16_t* wk, const float* x, float* y, const
         });
     }
     
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<unsigned, 1> hist_acc_ct1(sycl::range<1>(256),
                                                        cgh);
         sycl::local_accessor<unsigned, 0> prefix_s_acc_ct1(cgh);
@@ -2095,7 +2095,7 @@ void attn(const float* qg, const uint16_t* kc16, const uint16_t* vc16, const KvP
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             
             sycl::local_accessor<float[12 /*ATT_MAXH*/][256 /*HD*/], 0>
@@ -2131,20 +2131,20 @@ void attn(const float* qg, const uint16_t* kc16, const uint16_t* vc16, const KvP
                     });
         });
     }
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
         sycl::nd_range<3>(sycl::range<3>(1, T, NQH) * sycl::range<3>(1, 1, HD),
                           sycl::range<3>(1, 1, HD)),
         [=](sycl::nd_item<3> item_ct1) {
             k_attn_local(acc, mz, part);
         });
     if (ar.onehop)
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, ATT_OWN) *
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, ATT_OWN) *
                                               sycl::range<3>(1, 1, HD),
                                           sycl::range<3>(1, 1, HD)),
                         [=](sycl::nd_item<3> item_ct1) {
                             k_att_merge_a2a(ar, qg, part, out, T, tag, call);
                         });
-        else strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, ATT_OWN) *
+        else quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, ATT_OWN) *
                                                    sycl::range<3>(1, 1, HD),
                                                sycl::range<3>(1, 1, HD)),
                              [=](sycl::nd_item<3> item_ct1) {
@@ -2163,7 +2163,7 @@ void attn_part_lanes(const float* qg, const uint16_t* kc16, const uint16_t* vc16
             ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
             {sycl::aspect::fp16});
 
-        strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             
             sycl::local_accessor<float[12 /*ATT_MAXH*/][256 /*HD*/], 0>
@@ -2209,20 +2209,20 @@ void attn_finish(const float* qg, float* out, const AttRing& ar, const unsigned*
     AttPart* mz = reinterpret_cast<AttPart*>(scratch + (size_t) ATT_ROWS * NQH * ATT_SPLITS * HD);
     float* part = scratch + (size_t) ATT_ROWS * NQH * ATT_SPLITS * (HD + 2);
     dpct::queue_ptr s = (dpct::queue_ptr)st;
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
         sycl::nd_range<3>(sycl::range<3>(1, T, NQH) * sycl::range<3>(1, 1, HD),
                           sycl::range<3>(1, 1, HD)),
         [=](sycl::nd_item<3> item_ct1) {
             k_attn_local(scratch, mz, part);
         });
     if (ar.onehop)
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, ATT_OWN) *
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, ATT_OWN) *
                                               sycl::range<3>(1, 1, HD),
                                           sycl::range<3>(1, 1, HD)),
                         [=](sycl::nd_item<3> item_ct1) {
                             k_att_merge_a2a(ar, qg, part, out, T, tag, call);
                         });
-        else strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, ATT_OWN) *
+        else quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, ATT_OWN) *
                                                    sycl::range<3>(1, 1, HD),
                                                sycl::range<3>(1, 1, HD)),
                              [=](sycl::nd_item<3> item_ct1) {
@@ -2255,7 +2255,7 @@ void attn_prompt(const float* qg, const uint16_t* kc, const uint16_t* vc, const 
                 ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
                 {sycl::aspect::fp16});
 
-            strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     
                     sycl::local_accessor<uint8_t, 1> dpct_local_acc_ct1(
                         sycl::range<1>(sizeof(AiSmem)), cgh);
@@ -2287,7 +2287,7 @@ void attn_prompt(const float* qg, const uint16_t* kc, const uint16_t* vc, const 
             ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
             {sycl::aspect::fp16});
 
-        strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<uint8_t, 1> dpct_local_acc_ct1(
                 sycl::range<1>(AP_SMEM), cgh);
 
@@ -2311,7 +2311,7 @@ void attn_prompt(const float* qg, const uint16_t* kc, const uint16_t* vc, const 
 }
 
 void attn_prompt_merge(const float* own, const float* recv, const float* qg, float* out, int C, int card, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, ATT_OWN, C) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, ATT_OWN, C) *
                                              sycl::range<3>(1, 1, HD),
                                          sycl::range<3>(1, 1, HD)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -2327,7 +2327,7 @@ void ple_post(float* R, const float* key, const float* value, const float* nk, c
     float* gated = scratch;   // gated, then normalized rows
     float* normd = scratch + (size_t) T * D;
     
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
 
         cgh.parallel_for(
@@ -2341,7 +2341,7 @@ void ple_post(float* R, const float* key, const float* value, const float* nk, c
                         .get());
             });
     });
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, (D + 255) / 256) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, (D + 255) / 256) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -2381,7 +2381,7 @@ __dpct_inline__ void rb_signal(unsigned *flag, unsigned tag) {
         
         sycl::atomic_fence(sycl::memory_order::acq_rel,
                            sycl::memory_scope::system);
-        strata::sys_store(flag, tag);
+        quasar::sys_store(flag, tag);
     }
 }
 __dpct_inline__ void rb_wait(const unsigned *flag, unsigned tag,
@@ -2390,7 +2390,7 @@ __dpct_inline__ void rb_wait(const unsigned *flag, unsigned tag,
     if (item_ct1.get_local_id(2) == 0) {
         
         unsigned spins = 0;
-        while (strata::sys_load(flag) != tag)
+        while (quasar::sys_load(flag) != tag)
             
             if (++spins >= sycl_port::spin_limit) {
                 dpct::atomic_fetch_or<
@@ -2405,7 +2405,7 @@ __dpct_inline__ void rb_wait(const unsigned *flag, unsigned tag,
     item_ct1.barrier();
 }
 __dpct_inline__ sycl::float2 rb_load(const sycl::half2 *p) {
-    const unsigned w = strata::sys_load(reinterpret_cast<const unsigned*>(p));
+    const unsigned w = quasar::sys_load(reinterpret_cast<const unsigned*>(p));
     return (*reinterpret_cast<const sycl::half2 *>(&w))
         .template convert<float, sycl::rounding_mode::automatic>();
 }
@@ -2465,7 +2465,7 @@ void k_ring_big(Ring r, float *x, int T, const unsigned *tagp, int call,
         rb_wait(fl + (RSTEPS - 1 + f) * RB_BLOCKS + b, tag, r.err);
         for (int e = s0 + tid; e < s1; e += nt) {
             const int t = e / len, i = e % len;
-            const unsigned w = strata::sys_load(reinterpret_cast<const unsigned*>(ag + (size_t) t * NP + lo + i));
+            const unsigned w = quasar::sys_load(reinterpret_cast<const unsigned*>(ag + (size_t) t * NP + lo + i));
             nag[(size_t)t * NP + lo + i] =
                 *reinterpret_cast<const sycl::half2 *>(&w);
         }
@@ -2511,7 +2511,7 @@ void ring_sum(const Ring& r, float* x, int T, const unsigned* tag, int call, voi
                 ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
                 {sycl::aspect::fp16});
 
-            strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
+            quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
                                                      sycl::range<3>(1, 1, 256),
                                                  sycl::range<3>(1, 1, 256)),
                                [=](sycl::nd_item<3> item_ct1) {
@@ -2523,7 +2523,7 @@ void ring_sum(const Ring& r, float* x, int T, const unsigned* tag, int call, voi
                 ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
                 {sycl::aspect::fp16});
 
-            strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
+            quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
                                                      sycl::range<3>(1, 1, 256),
                                                  sycl::range<3>(1, 1, 256)),
                                [=](sycl::nd_item<3> item_ct1) {
@@ -2548,7 +2548,7 @@ void ring_sum(const Ring& r, float* x, int T, const unsigned* tag, int call, voi
                 ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
                 {sycl::aspect::fp16});
 
-            strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
+            quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
                                                      sycl::range<3>(1, 1, 256),
                                                  sycl::range<3>(1, 1, 256)),
                                [=](sycl::nd_item<3> item_ct1) {
@@ -2564,7 +2564,7 @@ void ring_sum(const Ring& r, float* x, int T, const unsigned* tag, int call, voi
                 ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
                 {sycl::aspect::fp16});
 
-            strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
+            quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
                                                      sycl::range<3>(1, 1, 256),
                                                  sycl::range<3>(1, 1, 256)),
                                [=](sycl::nd_item<3> item_ct1) {
@@ -2579,7 +2579,7 @@ void ring_sum(const Ring& r, float* x, int T, const unsigned* tag, int call, voi
             ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
             {sycl::aspect::fp16});
 
-        strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
+        quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
                                                  sycl::range<3>(1, 1, 256),
                                              sycl::range<3>(1, 1, 256)),
                            [=](sycl::nd_item<3> item_ct1) {
@@ -2590,7 +2590,7 @@ void ring_sum(const Ring& r, float* x, int T, const unsigned* tag, int call, voi
             ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
             {sycl::aspect::fp16});
 
-        strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
+        quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, grid) *
                                                  sycl::range<3>(1, 1, 256),
                                              sycl::range<3>(1, 1, 256)),
                            [=](sycl::nd_item<3> item_ct1) {
@@ -2604,7 +2604,7 @@ void top_tokens(float* logits, int n, int T, int v0, const int* pen_tok, const i
                 const float* pen_par, float* out_v, int* out_i, unsigned* err, void* st) {
     if (n < TOPK_N) throw std::runtime_error("top_tokens: a vocabulary slice smaller than the candidates");
     
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<unsigned, 1> hist_acc_ct1(sycl::range<1>(256),
                                                        cgh);
         sycl::local_accessor<unsigned, 0> prefix_s_acc_ct1(cgh);
@@ -2639,14 +2639,14 @@ void top_tokens(float* logits, int n, int T, int v0, const int* pen_tok, const i
 }
 
 void argmax(const float* logits, int rows, int T, int v0, float* best_v, int* best_i, unsigned long long* keys, unsigned* err, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, AM_BLOCKS) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, AM_BLOCKS) *
                                              sycl::range<3>(1, 1, AM_THREADS),
                                          sycl::range<3>(1, 1, AM_THREADS)),
                        [=](sycl::nd_item<3> item_ct1)
                            [[sycl::reqd_sub_group_size(32)]] {
                                k_argmax(logits, rows, keys, err);
                            });
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 32),
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 32),
                                          sycl::range<3>(1, 1, 32)),
                        [=](sycl::nd_item<3> item_ct1) {
                            k_argmax_fin(keys, T, v0, best_v, best_i);
@@ -2671,7 +2671,7 @@ void k_penalize_row(float* L, int n, const int* pen, const float* par) {
 }  // namespace
 
 void penalize_row(float* row, int n, const int* pen, const float* par, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 256),
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
                            k_penalize_row(row, n, pen, par);
@@ -2695,7 +2695,7 @@ void k_copy_many(const CopyJob* jobs) {
 
 void copy_many(const CopyJob* jobs, int n, void* st) {
     if (n <= 0) return;
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, n, 8) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, n, 8) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -2723,7 +2723,7 @@ void k_hc_write(float* R, const float* bo, const float* inj) {
 }
 }  // namespace
 void hc_write(float* R, const float* bo, const float* inj, int T, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, (D + 255) / 256) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, (D + 255) / 256) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -2938,7 +2938,7 @@ void k_cache_copy(ExpertCache ec, int p, const int* list, size_t gu_bytes, size_
 }
 }  // namespace
 void cache_copy(const ExpertCache& ec, int p, const int* list, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         auto ec_dn_off_p_ct3 = ec.dn_off[p];
         auto ec_slot_bytes_p_ec_dn_off_p_ct4 = ec.slot_bytes[p] - ec.dn_off[p];
 
@@ -2956,13 +2956,13 @@ void moe_cache(int layer, size_t gu_stride, size_t dn_stride, const ExpertCache&
     const int p = ec.pool_of[layer];
     if (gu_stride != ec.dn_off[p] || ec.dn_off[p] + dn_stride != ec.slot_bytes[p])
         throw std::runtime_error("moe_cache: the layer's experts are not its pool's size");
-        if (jobs)strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 32),
+        if (jobs)quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 32),
                                              sycl::range<3>(1, 1, 32)),
                            [=](sycl::nd_item<3> item_ct1)
                                [[sycl::reqd_sub_group_size(32)]] {
                                    k_cache_plan(jobs, njobs, layer, ec, list);
                                });
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 160) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 160) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -3001,7 +3001,7 @@ void arena_slots(const ExpertCache& ec, int from, int to, void* st) {
     if (ec.arena_pool < 0 || from < 0 || to < 0 || from > ec.n[ec.arena_pool] || to > ec.n[ec.arena_pool])
         throw std::runtime_error("arena_slots: slots out of range");
     if (from == to) return;
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 64) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 64) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -3010,7 +3010,7 @@ void arena_slots(const ExpertCache& ec, int from, int to, void* st) {
     ck_launch("arena_slots");
 }
 void route_trace(const int* topi, int n, int layer, unsigned* trace, unsigned long long* len, unsigned long long cap, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, (n + 255) / 256) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, (n + 255) / 256) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -3019,7 +3019,7 @@ void route_trace(const int* topi, int n, int layer, unsigned* trace, unsigned lo
     ck_launch("route_trace");
 }
 void route_count(const int* topi, int n, unsigned* cnt, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, (n + 255) / 256) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, (n + 255) / 256) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {
@@ -3029,7 +3029,7 @@ void route_count(const int* topi, int n, unsigned* cnt, void* st) {
 }
 void probe_guess(const float* logits, int T, int* guess, void* st) {
     
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 32 * MAXT),
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, 32 * MAXT),
                                          sycl::range<3>(1, 1, 32 * MAXT)),
                        [=](sycl::nd_item<3> item_ct1)
                            [[sycl::reqd_sub_group_size(32)]] {
@@ -3038,7 +3038,7 @@ void probe_guess(const float* logits, int T, int* guess, void* st) {
     ck_launch("probe_guess");
 }
 void probe_score(const int* topi, const int* guess, int T, const int* slot_of, unsigned long long* cnt, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         
         sycl::local_accessor<unsigned char, 1> a_acc_ct1(
             sycl::range<1>(512 /*NEXP*/), cgh);
@@ -3075,7 +3075,7 @@ void kv_append(const float* k, const float* v, uint16_t* kc, uint16_t* vc, const
             ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
             {sycl::aspect::fp16});
 
-        strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, 1) *
+        quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, 1) *
                                                  sycl::range<3>(1, 1, 256),
                                              sycl::range<3>(1, 1, 256)),
                            [=](sycl::nd_item<3> item_ct1)
@@ -3095,7 +3095,7 @@ void attn_prep_append(float* qg, float* k, const float* v, const float* q_norm, 
             ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
             {sycl::aspect::fp16});
 
-        strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
 
             cgh.parallel_for(
@@ -3139,7 +3139,7 @@ void gdn_core(const float* qkvz, const float* ab, float* hist, const float* conv
     float* td;
     twin_of(yq, nv * HS, tq, td);
 #define FNX_GDN(t)                                                             \
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
         /*                                                                     \
         DPCT1060:730: SYCL range can only be a 1D, 2D, or 3D vector. Adjust    \
         the code.                                                              \
@@ -3226,7 +3226,7 @@ void gdn_core_lanes(const float* qkvz, const float* ab, const float* convw, cons
     int8_t* tq;
     float* td;
     twin_of(yq, nv * HS, tq, td);
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<float[2][1][32][4], 0> xs_acc_ct1(cgh);
         
         sycl::local_accessor<float[1][32 /*GDN_QC*/], 0> vs_acc_ct1(cgh);
@@ -3260,7 +3260,7 @@ void gdn_core_segs(const float* qkvz, const float* ab, const float* convw, const
     float* td;
     twin_of(yq, nv * HS, tq, td);
 #define FNX_GDN(t)                                                             \
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
         sycl::local_accessor<float[2][t][32][4], 0> xs_acc_ct1(cgh);           \
         /*                                                                     \
         DPCT1101:735: 'GDN_QC' expression was replaced with a value. Modify    \
@@ -3342,7 +3342,7 @@ static void gdn_prompt_impl(const float* qkvz, const float* ab, float* hist, con
                        float* chw, void* st) {
     dpct::queue_ptr s = (dpct::queue_ptr)st;
     const int ch = (2 * nk + nv) * HS;
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         
         sycl::local_accessor<float, 1> red_acc_ct1(
             sycl::range<1>(4 /*HS / 32*/), cgh);
@@ -3358,18 +3358,18 @@ static void gdn_prompt_impl(const float* qkvz, const float* ab, float* hist, con
                         .get());
             });
     });
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, (ch + 255) / 256) *
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, 1, (ch + 255) / 256) *
                                           sycl::range<3>(1, 1, 256),
                                       sycl::range<3>(1, 1, 256)),
                     [=](sycl::nd_item<3> item_ct1) {
                         k_gdn_pf_hist(qkvz, hist, ctl, ng, C, nk, nv);
                     });
 #if FNX_GDN_TC_ON
-    // FNX_PFX_GDN_TC: on by default on NVIDIA sm_80+ except for the IQ3_S-type sets (FNX_PFX_GDN_TC=0/1 overrides): Strata's tensor-core chunk scan (gdn_tc_prompt.cuh); false -> this card cannot run it, the sub-chunk kernels below do
+    // FNX_PFX_GDN_TC: on by default on NVIDIA sm_80+ except for the IQ3_S-type sets (FNX_PFX_GDN_TC=0/1 overrides): Quasar's tensor-core chunk scan (gdn_tc_prompt.cuh); false -> this card cannot run it, the sub-chunk kernels below do
     static const int gdn_tc_env = (int) fnx::env_int("FNX_PFX_GDN_TC", -1);   // -1: the file decides (gdn_tc_set_default)
     const bool gdn_tc = gdn_tc_env >= 0 ? gdn_tc_env != 0 : g_gdn_tc_default.load();
     if (gdn_tc && gdn_tc_run(xc, ab, dt, a, S, y32, nk, nv, vmap, C, s)) {
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             sycl::local_accessor<float, 1> red_acc_ct1(
                 sycl::range<1>(4 /*HS / 32*/), cgh);
@@ -3421,7 +3421,7 @@ static void gdn_prompt_impl(const float* qkvz, const float* ab, float* hist, con
                 ck_launch("gdn check: alloc");
             
             s->memcpy(s0, S, ns * 4);
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 
                 
                 
@@ -3474,7 +3474,7 @@ static void gdn_prompt_impl(const float* qkvz, const float* ab, float* hist, con
         {
             dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp64});
 
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 
                 
                 sycl::local_accessor<float[32 /*GCH*/][129 /*HS + 1*/], 0>
@@ -3526,7 +3526,7 @@ static void gdn_prompt_impl(const float* qkvz, const float* ab, float* hist, con
                     });
             });
         }
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<uint8_t, 1> dpct_local_acc_ct1(
                 sycl::range<1>(GCH_REC_SMEM), cgh);
 
@@ -3558,7 +3558,7 @@ static void gdn_prompt_impl(const float* qkvz, const float* ab, float* hist, con
             std::fprintf(stderr, "gdn check: C %d, outputs %.3g, end state %.3g (largest difference over largest value)\n", C,
                          rel(y_ref, y), rel(s_ref, sn));
         }
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             sycl::local_accessor<float, 1> red_acc_ct1(
                 sycl::range<1>(4 /*HS / 32*/), cgh);
@@ -3577,7 +3577,7 @@ static void gdn_prompt_impl(const float* qkvz, const float* ab, float* hist, con
                     });
         });
     } else {
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             
             
@@ -3613,7 +3613,7 @@ static void gdn_prompt_impl(const float* qkvz, const float* ab, float* hist, con
                                      gates_acc_ct1, red_acc_ct1);
                     });
         });
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, nv, C) *
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, nv, C) *
                                               sycl::range<3>(1, 1, HS),
                                           sycl::range<3>(1, 1, HS)),
                         [=](sycl::nd_item<3> item_ct1) {
@@ -3697,7 +3697,7 @@ void router_route(const float* W, const float* x, float* logits, int T, int* top
 #define FNX_RR(t)                                                              \
     for (int pass = 0; pass < (split ? 2 : 1); ++pass) {                        \
     const int phase = split ? pass + 1 : 0;                                   \
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
         /*                                                                     \
         DPCT1101:774: 'RR_THREADS / 32' expression was replaced with a value.  \
         Modify the code to use the original expression, provided in comments,  \
@@ -3900,7 +3900,7 @@ void moe_mm_big(bool down, const DW& A, size_t sa, const BigJob* jobs, const int
             if (down) moe_launch_big<T_Q4_K>(down, w, jobs, njobs, njobs_cap, in, (float*) out, s);
             else {
                 if (w.ncols != N || w.row_a != (size_t) N / 256 * 144) throw std::runtime_error("moe gate|up q4_K: row layout");
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 sycl::local_accessor<BigJob, 0> jb_acc_ct1(cgh);
 
                 cgh.parallel_for(
@@ -3950,7 +3950,7 @@ void swiglu_stacked_q8_1(const float* gu, void* hq, int ffs, int T, void* st) {
     int8_t* tq;
     float* td;
     twin_of(hq, ffs, tq, td);
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
             sycl::nd_range<3>(sycl::range<3>(1, T, (ffs / 32 + 7) / 8) *
                                   sycl::range<3>(1, 1, 256),
                               sycl::range<3>(1, 1, 256)),
@@ -3971,7 +3971,7 @@ void q8s_launch(const Q8Segs &g, int rows, int cols, const block_q8_1 *y,
     const dpct::dim3 grid((rows + Q8S_THREADS / 32 * R - 1) /
                           (Q8S_THREADS / 32 * R));
 #define FNX_Q8S(t)                                                             \
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
         auto g_ct0 = g;                                                        \
         auto rows_ct1 = rows;                                                  \
         auto cols_ct2 = cols;                                                  \
@@ -4074,7 +4074,7 @@ void q8s_ab_launch(const Q8Segs &g, int rows, int cols, const block_q8_1 *y,
     const dpct::dim3 grid(rf + (rows + Q8S_THREADS / 32 * R - 1) /
                                    (Q8S_THREADS / 32 * R));
 #define FNX_QA(t)                                                              \
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                        \
         /*                                                                     \
         DPCT1101:780: 'WPR' expression was replaced with a value. Modify the   \
         code to use the original expression, provided in comments, if it is    \
@@ -4187,7 +4187,7 @@ void l2_prefetch(const void *p, size_t bytes, void *st) try {
     if (!sink && DPCT_CHECK_ERROR(sink = (unsigned int *)sycl_port::alloc_device(
                                       4, fnx::sycl_port::current_queue())) !=
                      0) throw std::runtime_error("l2_prefetch: sink");
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         auto sink_ct2 = sink;
 
         cgh.parallel_for(
@@ -4238,7 +4238,7 @@ void k_add_streams(const float* h, const float* e, float* R) {
 
 void rms_norm_rows(const float* x, const float* w, float* y, int rows, int n, float eps, void* st) {
     
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
 
         cgh.parallel_for(
@@ -4255,7 +4255,7 @@ void rms_norm_rows(const float* x, const float* w, float* y, int rows, int n, fl
     ck_launch("rms_norm_rows");
 }
 void add_streams(const float* h, const float* e, float* R, int T, void* st) {
-    strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, (D + 255) / 256) *
+    quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(sycl::nd_range<3>(sycl::range<3>(1, T, (D + 255) / 256) *
                                              sycl::range<3>(1, 1, 256),
                                          sycl::range<3>(1, 1, 256)),
                        [=](sycl::nd_item<3> item_ct1) {

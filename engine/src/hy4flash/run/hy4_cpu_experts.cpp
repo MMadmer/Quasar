@@ -14,12 +14,12 @@
 #include <thread>
 
 #include "hy4_io.h"
-#include "strata/artifact/strata_layout.hpp"
-#include "strata/core/moe_wave_plan.hpp"
-#include "strata/core/ssd_stream_scheduler.hpp"
-#include "strata/platform/cgroup_mem.hpp"
-#include "strata/platform/direct_file.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/artifact/quasar_layout.hpp"
+#include "quasar/core/moe_wave_plan.hpp"
+#include "quasar/core/ssd_stream_scheduler.hpp"
+#include "quasar/platform/cgroup_mem.hpp"
+#include "quasar/platform/direct_file.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
@@ -58,7 +58,7 @@ static inline float _cvtsh_ss(unsigned short h) {
 //   k2_vnni = AVX2 + FMA + F16C + VEX AVX-VNNI (_mm256_dpbusd_avx_epi32, Alder/Raptor/Meteor/Arrow Lake).
 //   k2      = AVX2 + FMA + F16C (Haswell / Zen 1-3+).
 // Chosen at init by CPUID + XGETBV; order of preference: k512, k2_vnni, k2, library gemm_sk_q8_1.
-// Override: STRATA_CPUEXP_KERNEL=avx512|avx2-vnni|avx2|lib; STRATA_FORCE_ISA=avx2|avx2-vnni|no-avx512|avx|sse.
+// Override: QUASAR_CPUEXP_KERNEL=avx512|avx2-vnni|avx2|lib; QUASAR_FORCE_ISA=avx2|avx2-vnni|no-avx512|avx|sse.
 #if (defined(__x86_64__) || defined(_M_X64)) && !defined(HY4_NO_FAST)
 #define HY4_KERNELS 1
 #define HY4_NEON_KERNELS 0
@@ -120,11 +120,11 @@ static inline float _cvtsh_ss(unsigned short h) {
 namespace hy4 {
 namespace {
 
-using strata::quant::sk::BlockQ8_1_G64;
-using strata::quant::sk::SkCode;
-using strata::quant::sk::gemm_sk_q8_1;
-using strata::quant::sk::quantize_q8_1_g64;
-using strata::quant::sk::superblock_bytes;
+using quasar::quant::sk::BlockQ8_1_G64;
+using quasar::quant::sk::SkCode;
+using quasar::quant::sk::gemm_sk_q8_1;
+using quasar::quant::sk::quantize_q8_1_g64;
+using quasar::quant::sk::superblock_bytes;
 
 constexpr int E = CpuExperts::kExperts, TOPK = CpuExperts::kTopK, D = CpuExperts::kDim;
 constexpr int NB = D / 64;          // 24 activation blocks per row
@@ -313,7 +313,7 @@ struct alignas(64) PadCnt {  // one counter per cache line
     std::atomic<int> v{0};
 };
 
-static int g_pf_rows = 0;  // software prefetch distance in weight rows for the fast kernels (STRATA_CPUEXP_PF, 0 = hw prefetcher)
+static int g_pf_rows = 0;  // software prefetch distance in weight rows for the fast kernels (QUASAR_CPUEXP_PF, 0 = hw prefetcher)
 
 struct alignas(64) TScratch {
     ABuf<BlockQ8_1_G64> xg, xg2;  // gathered z blocks for up to 16 tokens (library path; xg2 = residual term, hi mode)
@@ -1178,7 +1178,7 @@ static KernCaps probe_kernel_caps() {
         (void)maxsub;
 #endif
     }
-    if (const char* f = std::getenv("STRATA_FORCE_ISA")) {  // as in the main engine: avx2 = no AVX-512/VNNI, no-avx512 / avx2-vnni = no AVX-512, avx / sse = no AVX2 kernels either
+    if (const char* f = std::getenv("QUASAR_FORCE_ISA")) {  // as in the main engine: avx2 = no AVX-512/VNNI, no-avx512 / avx2-vnni = no AVX-512, avx / sse = no AVX2 kernels either
         if (!std::strcmp(f, "avx2")) { c.avx512 = false; c.avx_vnni = false; }
         else if (!std::strcmp(f, "avx2-vnni") || !std::strcmp(f, "no-avx512")) c.avx512 = false;
         else if (!std::strcmp(f, "avx") || !std::strcmp(f, "sse")) c.avx512 = c.avx_vnni = c.avx2 = false;
@@ -1211,7 +1211,7 @@ static KernCaps probe_kernel_caps() {
 #elif defined(__ARM_FEATURE_DOTPROD) || defined(__APPLE__)
     c.neon_dp = true;
 #endif
-    if (const char* f = std::getenv("STRATA_FORCE_ISA")) {
+    if (const char* f = std::getenv("QUASAR_FORCE_ISA")) {
         if (!std::strcmp(f, "scalar") || !std::strcmp(f, "lib")) c.neon_dp = false;
     }
     return c;
@@ -1321,7 +1321,7 @@ struct ColdStore {
     std::unordered_map<int64_t, int> where;
     uint64_t tick = 0;
     uint64_t gen = 1;
-    strata::core::TwoPriorityExpertScheduler sched;
+    quasar::core::TwoPriorityExpertScheduler sched;
     std::atomic<int64_t> last_done_ns{0};
     std::atomic<bool> err{false};
     std::atomic<uint64_t> short_reads{0};
@@ -1405,7 +1405,7 @@ struct ColdStore {
             if (GetFileInformationByHandleEx(h, FileStorageInfo, &fsi, sizeof(fsi))) {
                 const size_t phys = fsi.PhysicalBytesPerSectorForPerformance ? (size_t)fsi.PhysicalBytesPerSectorForPerformance
                                                                              : (size_t)fsi.LogicalBytesPerSector;
-                sector_align = strata::platform::round_up_sector_alignment(phys);
+                sector_align = quasar::platform::round_up_sector_alignment(phys);
             }
             if (sector_align > 4096) {
                 slot_bytes = (slot_bytes + sector_align - 1u) & ~(sector_align - 1u);
@@ -1432,7 +1432,7 @@ struct ColdStore {
             [this](int /*file_idx*/, uint64_t off, uint8_t* dst, size_t len) -> bool {
                 return read_chunk(off, dst, len);
             },
-            [this](const strata::core::StreamExpertReq& req, int& out_slot, uint8_t*& out_dst) -> bool {
+            [this](const quasar::core::StreamExpertReq& req, int& out_slot, uint8_t*& out_dst) -> bool {
                 std::lock_guard<std::mutex> lk(slot_mu);
                 if (where.find(req.key) != where.end()) return false;
                 int best = -1;
@@ -1454,7 +1454,7 @@ struct ColdStore {
                 out_dst = mem + (size_t)best * slot_bytes;
                 return true;
             },
-            [this](const strata::core::StreamExpertReq& req, bool ok, bool /*was_pf*/) {
+            [this](const quasar::core::StreamExpertReq& req, bool ok, bool /*was_pf*/) {
                 if (req.slot >= 0 && req.slot < nslots) {
                     std::lock_guard<std::mutex> lk(slot_mu);
                     if (slots[req.slot].io_active > 0) slots[req.slot].io_active--;
@@ -1470,7 +1470,7 @@ struct ColdStore {
     void enqueue_demand(int64_t key, int layer, int slot, uint8_t* dst, uint64_t off, size_t len, size_t dn_off) {
         const size_t align = std::max<size_t>(4096u, sector_align);
         const size_t alen = (len + align - 1u) & ~(align - 1u);
-        auto req = strata::core::StreamExpertReq::make_contiguous_split(
+        auto req = quasar::core::StreamExpertReq::make_contiguous_split(
             key, layer, gen, slot, dst, 0, off, alen, dn_off, align);
         sched.enqueue_demand(std::move(req));
     }
@@ -1482,7 +1482,7 @@ struct ColdStore {
         }
         const size_t align = std::max<size_t>(4096u, sector_align);
         const size_t alen = (len + align - 1u) & ~(align - 1u);
-        auto req = strata::core::StreamExpertReq::make_contiguous_split(
+        auto req = quasar::core::StreamExpertReq::make_contiguous_split(
             key, layer, gen, -1, nullptr, 0, off, alen, dn_off, align);
         sched.enqueue_prefetch(std::move(req));
     }
@@ -1526,14 +1526,14 @@ struct CpuExperts::Impl {
     ABuf<BlockQ8_1_G64> tokq2, h2q2;  // library path, hi mode: residual terms
     bool fast = false;              // kern != 0
     int kern = 0;                   // 0 = library gemm_sk_q8_1, 1 = AVX2 kernel (k2), 2 = AVX-512 kernel (k512); chosen at init
-    bool hi = false;                // high-precision activations (STRATA_CPUEXP_ACT=hi / set_hi_activations)
+    bool hi = false;                // high-precision activations (QUASAR_CPUEXP_ACT=hi / set_hi_activations)
     ABuf<float> Y;                  // [P][1536]
     size_t cap_tok = 0;
     std::vector<int> cnt, aoff, act_e, act_o, act_n, pair_tok, posof;
     std::vector<uint8_t> tok_used;
     PadCnt qctr, guctr, dnctr, cbctr, fctr;  // unit counters, one cache line each
     std::unique_ptr<PadCnt[]> gdone, dn_cc;  // flow scheduler: finished gate/up units per active expert, finished down units per column chunk
-    int sched = 0;                           // 0 = barriered phases, 1 = gate/up -> down -> combine dataflow (STRATA_CPUEXP_SCHED)
+    int sched = 0;                           // 0 = barriered phases, 1 = gate/up -> down -> combine dataflow (QUASAR_CPUEXP_SCHED)
     // ---- cold experts (set_cold_experts): body read from the file on demand; jobs touching them run in waves
     std::string path;
     std::vector<DirE> dir;
@@ -1557,7 +1557,7 @@ struct CpuExperts::Impl {
     // ---- stats (written by thread 0 only, read after wait())
     CpuExpertStats st;
     std::atomic<uint64_t> posted{0};
-    // ---- next-layer L3 prefetch (STRATA_L3_PF, preempted immediately when gen != seen)
+    // ---- next-layer L3 prefetch (QUASAR_L3_PF, preempted immediately when gen != seen)
     bool l3_pf_enabled = true;
     std::atomic<uint64_t> pf_gen{0};
     std::atomic<int> pf_cursor{0};
@@ -1671,9 +1671,9 @@ static bool read_dir(const std::string& path, std::vector<DirE>& dir, uint64_t& 
         err = "not a .strata file: " + path;
         return false;
     }
-    // either header layout (4 KiB or 16 KiB aligned): strata_layout.hpp
-    strata::artifact::StrataHeader shdr;
-    if (!strata::artifact::strata_parse_header_frame(frame, 4096, strata::artifact::strata_file_size(fp), shdr, err)) {
+    // either header layout (4 KiB or 16 KiB aligned): quasar_layout.hpp
+    quasar::artifact::QuasarHeader shdr;
+    if (!quasar::artifact::quasar_parse_header_frame(frame, 4096, quasar::artifact::quasar_file_size(fp), shdr, err)) {
         std::fclose(fp);
         err += ": " + path;
         return false;
@@ -1686,7 +1686,7 @@ static bool read_dir(const std::string& path, std::vector<DirE>& dir, uint64_t& 
     if (!seek(s3_off) || std::fread(raw.data(), 1, raw.size(), fp) != raw.size()) { std::fclose(fp); err = "short read of Section 3"; return false; }
     std::fclose(fp);
     size_t ndir = raw.size() / 32;
-    if (shdr.layout == strata::artifact::StrataLayout::Page16K) {  // Section 3 is padded to 16 KiB: the zero entries at the tail are padding, a real entry has a body
+    if (shdr.layout == quasar::artifact::QuasarLayout::Page16K) {  // Section 3 is padded to 16 KiB: the zero entries at the tail are padding, a real entry has a body
         static const uint8_t kZero[32] = {};
         while (ndir > 0 && std::memcmp(raw.data() + (ndir - 1) * 32, kZero, 32) == 0) --ndir;
     }
@@ -1768,7 +1768,7 @@ bool CpuExperts::Impl::load(const std::string& path, int n_threads, const std::v
     };
     const int nr = (int)std::min<size_t>(4, std::max<size_t>(1, runs.size()));
     std::vector<CpuTarget> rpins;
-    const char* numa_env = std::getenv("STRATA_NUMA_ARENA");
+    const char* numa_env = std::getenv("QUASAR_NUMA_ARENA");
     if (!numa_env || numa_env[0] != '0') rpins = pin_list(nr);
     std::vector<std::thread> rt;
     for (int i = 0; i < nr; ++i) {
@@ -1792,7 +1792,7 @@ bool CpuExperts::Impl::load(const std::string& path, int n_threads, const std::v
         r.dn_sb = (uint32_t)superblock_bytes((SkCode)d.dn);
     }
 #ifndef _WIN32
-    {   // transparent huge pages: report how much of the arena is backed by 2 MiB pages; STRATA_CPUEXP_COLLAPSE=1 asks the kernel
+    {   // transparent huge pages: report how much of the arena is backed by 2 MiB pages; QUASAR_CPUEXP_COLLAPSE=1 asks the kernel
         // (MADV_COLLAPSE, Linux >= 6.1) to collapse the populated arena into huge pages now (fewer TLB misses on the streaming reads)
 #ifndef MADV_COLLAPSE
 #define MADV_COLLAPSE 25
@@ -1810,7 +1810,7 @@ bool CpuExperts::Impl::load(const std::string& path, int n_threads, const std::v
         const long before = anon_huge_kb();
         size_t okb = 0, badb = 0;
         const double tc0 = now_s();
-        const char* ce = std::getenv("STRATA_CPUEXP_COLLAPSE");
+        const char* ce = std::getenv("QUASAR_CPUEXP_COLLAPSE");
         if (ce && ce[0] == '1') {
             const size_t CH = 64u << 20;
             for (size_t off = 0; off < arena_size; off += CH) {
@@ -1831,17 +1831,17 @@ bool CpuExperts::Impl::load(const std::string& path, int n_threads, const std::v
         const KernCaps kcaps = probe_kernel_caps();
         const int best = kcaps.avx512 ? 2 : (kcaps.avx_vnni ? 4 : (kcaps.avx2 ? 1 : 0));
         kern = best;
-        if (const char* k = std::getenv("STRATA_CPUEXP_KERNEL")) {
+        if (const char* k = std::getenv("QUASAR_CPUEXP_KERNEL")) {
             int want = -1;
             if (!std::strcmp(k, "lib")) want = 0;
             else if (!std::strcmp(k, "avx2")) want = 1;
             else if (!std::strcmp(k, "avx2-vnni") || !std::strcmp(k, "avxvnni")) want = 4;
             else if (!std::strcmp(k, "avx512")) want = 2;
-            else std::fprintf(stderr, "[cpuexp] STRATA_CPUEXP_KERNEL=%s is not avx512, avx2-vnni, avx2 or lib; ignored\n", k);
+            else std::fprintf(stderr, "[cpuexp] QUASAR_CPUEXP_KERNEL=%s is not avx512, avx2-vnni, avx2 or lib; ignored\n", k);
             if (want >= 0) {
                 const bool ok_want = (want == 0) || (want == 1 && kcaps.avx2) || (want == 4 && kcaps.avx_vnni) || (want == 2 && kcaps.avx512);
                 if (ok_want) kern = want;
-                else std::fprintf(stderr, "[cpuexp] STRATA_CPUEXP_KERNEL=%s is not supported by this CPU/OS; using %s\n", k, kern_name(best));
+                else std::fprintf(stderr, "[cpuexp] QUASAR_CPUEXP_KERNEL=%s is not supported by this CPU/OS; using %s\n", k, kern_name(best));
             }
         }
     }
@@ -1850,27 +1850,27 @@ bool CpuExperts::Impl::load(const std::string& path, int n_threads, const std::v
         const KernCaps kcaps = probe_kernel_caps();
         const int best = kcaps.neon_dp ? 3 : 0;
         kern = best;
-        if (const char* k = std::getenv("STRATA_CPUEXP_KERNEL")) {
+        if (const char* k = std::getenv("QUASAR_CPUEXP_KERNEL")) {
             int want = -1;
             if (!std::strcmp(k, "lib")) want = 0;
             else if (!std::strcmp(k, "neon")) want = 3;
-            else std::fprintf(stderr, "[cpuexp] STRATA_CPUEXP_KERNEL=%s is not neon or lib; ignored\n", k);
+            else std::fprintf(stderr, "[cpuexp] QUASAR_CPUEXP_KERNEL=%s is not neon or lib; ignored\n", k);
             if (want >= 0) {
                 if (want == 0 || kcaps.neon_dp) kern = want;
-                else std::fprintf(stderr, "[cpuexp] STRATA_CPUEXP_KERNEL=%s is not supported by this CPU/OS; using %s\n", k, kern_name(best));
+                else std::fprintf(stderr, "[cpuexp] QUASAR_CPUEXP_KERNEL=%s is not supported by this CPU/OS; using %s\n", k, kern_name(best));
             }
         }
     }
 #endif
     fast = kern != 0;
-    hi = (kern == 1);  // plain AVX2 is DRAM-bound so high-precision residual costs ~1%; AVX2-VNNI/AVX-512/NEON default to q8 for 2x throughput (STRATA_CPUEXP_ACT=hi overrides)
-    if (const char* a = std::getenv("STRATA_CPUEXP_ACT")) {
+    hi = (kern == 1);  // plain AVX2 is DRAM-bound so high-precision residual costs ~1%; AVX2-VNNI/AVX-512/NEON default to q8 for 2x throughput (QUASAR_CPUEXP_ACT=hi overrides)
+    if (const char* a = std::getenv("QUASAR_CPUEXP_ACT")) {
         if (!std::strcmp(a, "hi")) hi = true;
         else if (!std::strcmp(a, "q8")) hi = false;
     }
     std::fprintf(stderr, "[cpuexp] %llu experts resident, %.2f GB in %.1f s (%.2f GB/s), %zu reads, mlock=%s, isa=%s, kernel=%s, act=%s\n",
                  (unsigned long long)n_resident, arena_size / 1e9, t_load, arena_size / 1e9 / std::max(t_load, 1e-9), runs.size(),
-                 locked ? "yes" : "no", strata::quant::sk::active_sk_isa(), kern_name(kern), hi ? "hi(2xQ8_1)" : "q8");
+                 locked ? "yes" : "no", quasar::quant::sk::active_sk_isa(), kern_name(kern), hi ? "hi(2xQ8_1)" : "q8");
     start_threads(n_threads);
     return true;
 }
@@ -1912,7 +1912,7 @@ void pin_current_thread(const CpuTarget& t) {
 // physical-core-first list of logical CPU targets to pin to, spread round-robin across L3/CCD/NUMA domains
 // so multi-CCD / multi-socket CPUs (EPYC / Threadripper / dual Xeon, including Windows >64 logical CPUs) engage all memory channels.
 std::vector<CpuTarget> pin_list(int want) {
-    const char* pe = std::getenv("STRATA_CPUEXP_PIN");
+    const char* pe = std::getenv("QUASAR_CPUEXP_PIN");
     const bool linear = pe && !std::strcmp(pe, "linear");
     std::vector<std::vector<CpuTarget>> prim_g, sec_g;
 #ifdef _WIN32
@@ -2065,9 +2065,9 @@ void CpuExperts::Impl::start_threads(int n) {
     ts.reset(new TScratch[nth]);
     gdone.reset(new PadCnt[E]);
     dn_cc.reset(new PadCnt[NUNIT]);
-    if (const char* e = std::getenv("STRATA_CPUEXP_SCHED")) sched = std::atoi(e);
+    if (const char* e = std::getenv("QUASAR_CPUEXP_SCHED")) sched = std::atoi(e);
     else if (nth >= 8) sched = 1;  // dataflow scheduler avoids phase barriers on multi-core CPUs
-    if (const char* e = std::getenv("STRATA_CPUEXP_PF")) g_pf_rows = std::atoi(e);
+    if (const char* e = std::getenv("QUASAR_CPUEXP_PF")) g_pf_rows = std::atoi(e);
     else if (fast) g_pf_rows = 2;  // prefetch 2 weight rows ahead to cross 4 KiB page boundaries on fast kernels
     for (int ti = 0; ti < nth; ++ti) {
         TScratch& s = ts[ti];
@@ -2076,10 +2076,10 @@ void CpuExperts::Impl::start_threads(int n) {
         s.tg.alloc((size_t)MGF * RB);
         s.tu.alloc((size_t)MGF * RB);
     }
-    if (const char* e = std::getenv("STRATA_CPUEXP_SPIN_US")) spin_us = std::atoi(e);
-    if (const char* e = std::getenv("STRATA_L3_PF")) l3_pf_enabled = (e[0] != '0');
+    if (const char* e = std::getenv("QUASAR_CPUEXP_SPIN_US")) spin_us = std::atoi(e);
+    if (const char* e = std::getenv("QUASAR_L3_PF")) l3_pf_enabled = (e[0] != '0');
     std::vector<CpuTarget> pins;
-    const char* pe = std::getenv("STRATA_CPUEXP_PIN");
+    const char* pe = std::getenv("QUASAR_CPUEXP_PIN");
     const int host_cpus = total_logical_cpus();
     const double cg_cpus = cgroup_cpu_limit();
     const bool cg_constrained = (cg_cpus > 0.0 && cg_cpus < (double)host_cpus);
@@ -2213,7 +2213,7 @@ void CpuExperts::Impl::plan(const Job& J, int t0, int Tc) {
             // Compute pe128 prompt-end recency weights when Tc > 1 so Order-A waves keep prompt-end experts resident!
             std::vector<float> w_pe;
             if (Tc > 1) {
-                w_pe = strata::core::compute_pe128_scores(J.idx + (size_t)t0 * TOPK, Tc, TOPK, E);
+                w_pe = quasar::core::compute_pe128_scores(J.idx + (size_t)t0 * TOPK, Tc, TOPK, E);
             }
             {
                 std::lock_guard<std::mutex> lk(cs->slot_mu);
@@ -2732,10 +2732,10 @@ bool CpuExperts::Impl::set_cold(const std::vector<std::vector<bool>>& cold, std:
     }
     if (n == 0) return true;
     size_t cache_mb = 256;
-    if (const char* e = std::getenv("STRATA_CPUEXP_COLD_CACHE_MB")) cache_mb = (size_t)std::max(1, std::atoi(e));
+    if (const char* e = std::getenv("QUASAR_CPUEXP_COLD_CACHE_MB")) cache_mb = (size_t)std::max(1, std::atoi(e));
     int readers = 8, mode = 0;
-    if (const char* e = std::getenv("STRATA_CPUEXP_COLD_READERS")) readers = std::max(1, std::atoi(e));
-    if (const char* e = std::getenv("STRATA_CPUEXP_COLD_IO")) {
+    if (const char* e = std::getenv("QUASAR_CPUEXP_COLD_READERS")) readers = std::max(1, std::atoi(e));
+    if (const char* e = std::getenv("QUASAR_CPUEXP_COLD_IO")) {
         if (!std::strcmp(e, "buffered")) mode = 1;
         else if (!std::strcmp(e, "fadvise")) mode = 2;
     }
@@ -2779,11 +2779,11 @@ uint64_t CpuExperts::ram_budget_bytes() {
             if (std::sscanf(line, "MemTotal: %llu kB", &kb) == 1) { total = kb * 1024ull; break; }
         std::fclose(f);
     }
-    const auto cg = strata::platform::cgroup_mem::probe_cgroup_room(total);
-    if (cg.limited && cg.available_bytes != strata::platform::cgroup_mem::kUnlimited) {
+    const auto cg = quasar::platform::cgroup_mem::probe_cgroup_room(total);
+    if (cg.limited && cg.available_bytes != quasar::platform::cgroup_mem::kUnlimited) {
         return (total == 0) ? cg.available_bytes : std::min(total, cg.available_bytes);
     }
-    if (cg.limit_bytes != strata::platform::cgroup_mem::kUnlimited) {
+    if (cg.limit_bytes != quasar::platform::cgroup_mem::kUnlimited) {
         return (total == 0) ? cg.limit_bytes : std::min(total, cg.limit_bytes);
     }
     return total;
@@ -2946,7 +2946,7 @@ static bool selftest_lib_s15(std::string& report) {
         std::vector<float> out((size_t)m * nrows), wf(D);
         gemm_sk_q8_1(W.data(), SkCode::S1_5, A.p, out.data(), nrows, D, m);
         for (int r = 0; r < nrows; ++r) {
-            strata::quant::sk::dequant_sk_row(&W[r * rb], SkCode::S1_5, wf.data(), D);
+            quasar::quant::sk::dequant_sk_row(&W[r * rb], SkCode::S1_5, wf.data(), D);
             for (int t = 0; t < m; ++t) {
                 double ref = 0, mag = 0;
                 for (int i = 0; i < D; ++i) { ref += (double)wf[i] * xq[(size_t)t * D + i]; mag += std::fabs((double)wf[i] * xq[(size_t)t * D + i]); }
@@ -3011,7 +3011,7 @@ bool CpuExperts::selftest_kernels(std::string& report) {
             kern_gemm(kk, code, W.data(), nrows, xp, m, out.data(), false);
             std::vector<float> wf(D);
             for (int r = 0; r < nrows; ++r) {
-                strata::quant::sk::dequant_sk_row(&W[r * rb], (SkCode)code, wf.data(), D);
+                quasar::quant::sk::dequant_sk_row(&W[r * rb], (SkCode)code, wf.data(), D);
                 for (int t = 0; t < m; ++t) {
                     double ref = 0, mag = 0;
                     for (int i = 0; i < D; ++i) { ref += (double)wf[i] * xq[(size_t)t * D + i]; mag += std::fabs((double)wf[i] * xq[(size_t)t * D + i]); }
@@ -3035,7 +3035,7 @@ bool CpuExperts::selftest_kernels(std::string& report) {
             std::vector<float> outh((size_t)m * nrows);
             kern_gemm(kk, code, W.data(), nrows, xp, m, outh.data(), true);
             for (int r = 0; r < nrows; ++r) {
-                strata::quant::sk::dequant_sk_row(&W[r * rb], (SkCode)code, wf.data(), D);
+                quasar::quant::sk::dequant_sk_row(&W[r * rb], (SkCode)code, wf.data(), D);
                 for (int t = 0; t < m; ++t) {
                     double ref = 0, mag = 0, rex = 0;
                     for (int i = 0; i < D; ++i) {

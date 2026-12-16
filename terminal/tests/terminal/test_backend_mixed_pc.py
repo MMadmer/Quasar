@@ -1,13 +1,13 @@
 """A PC with an NVIDIA card and an AMD card (the lent boxia: RTX 3080 + RX 6700 XT gfx1031, 11-15).
 
-Before: `strata update --backend amd` said "The feed has no engine package for this PC" (the word amd was never turned into the hip family, and the
-hardware the choice read stayed the NVIDIA card's), `strata components engine --backend amd` exited 5 ("this PC needs amd (requested)"), and
-`strata components engines` marked the installed hip-rx6000 engine "not for this computer" although the PC has the card it is for.
+Before: `quasar update --backend amd` said "The feed has no engine package for this PC" (the word amd was never turned into the hip family, and the
+hardware the choice read stayed the NVIDIA card's), `quasar components engine --backend amd` exited 5 ("this PC needs amd (requested)"), and
+`quasar components engines` marked the installed hip-rx6000 engine "not for this computer" although the PC has the card it is for.
 
 Proves, with a faked two-card detection: amd / hip / hip-rx6000 / nvidia name their family; --backend amd reads the AMD card (gfx1031) and picks
 the rx6000 package from a feed that also has the CUDA, rx9070, rx7900 and halo builds; resolve / status accept the make's word; the engines list marks
 the AMD engine as one this computer can run (for its other card) and keeps "newest" on the engine of the make in use; switching to it keeps the
-AMD choice the way `strata launch --backend amd` does."""
+AMD choice the way `quasar launch --backend amd` does."""
 import argparse
 import io
 import json
@@ -16,9 +16,9 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from strata_cli import update_cmd
-from strata_control import engine_component as ec, engine_library as lib, feed as feedmod, updater
-from strata_control.targets import host_platform
+from quasar_cli import update_cmd
+from quasar_control import engine_component as ec, engine_library as lib, feed as feedmod, updater
+from quasar_control.targets import host_platform
 from tests.terminal import update_fixture as fx
 from tests.terminal.test_updater import UpdaterCase
 
@@ -32,7 +32,7 @@ def _detect_backend(environ=None):
 
 def _pkg(backend, variant, archs):
     return feedmod.EnginePackage(version="0.1.60", platform="linux-x86_64", backend=backend, variant=variant, archs=tuple(archs), min_driver={},
-                                 min_runtime=None, build_id="x", url=f"strata-engine-0.1.60-linux-x86_64-{backend}-{variant}.tar.gz", format="tar.gz",
+                                 min_runtime=None, build_id="x", url=f"quasar-engine-0.1.60-linux-x86_64-{backend}-{variant}.tar.gz", format="tar.gz",
                                  size=1, sha256="0" * 64, manifest_sha256="0" * 64, installed_bytes=1)
 
 
@@ -112,7 +112,7 @@ class MixedPcEngines(UpdaterCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.settings = self.root / "settings"
-        patch = mock.patch("strata_control.discovery.own_settings_file", return_value=self.settings / "settings.json")
+        patch = mock.patch("quasar_control.discovery.own_settings_file", return_value=self.settings / "settings.json")
         patch.start()
         self.addCleanup(patch.stop)
 

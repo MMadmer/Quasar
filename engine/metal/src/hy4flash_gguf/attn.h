@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 // The tiling the engine runs: hy4_flash_mla_qk_t<qk_hb, qk_tg, qk_u> and hy4_flash_mla_pv_t<pv_hb, pv_vec, pv_tg, pv_u>, the
 // instantiations at the end of hy4_flash_attn.metal.  Their host names carry the tile (qk_name / pv_name below), so this
@@ -98,4 +98,4 @@ inline void append_attn(std::vector<mtl::Dispatch>& ds, const AttnPipes& p, cons
     ds.push_back(d);
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

@@ -3,7 +3,7 @@
 #include <cuda_runtime.h>
 #include <cstdint>
 #include <cstdio>
-#include "strata/kernels/dp4a.hpp"
+#include "quasar/kernels/dp4a.hpp"
 
 __host__ __device__ uint32_t oracle(uint32_t a, uint32_t b, uint32_t c) {
     for (int lane = 0; lane < 4; ++lane) {
@@ -20,10 +20,10 @@ __global__ void probe(uint32_t* results) {
     const int b = int((t ^ 0xdeadbeefu) * 0x85ebca6bu);
     // These source operands intentionally have equal values. Without an
     // early-clobber constraint nvcc may share the accumulator's register.
-    results[4 * t + 0] = uint32_t(STRATA_DP4A(a, b, a));
-    results[4 * t + 1] = uint32_t(STRATA_DP4A(a, b, b));
-    results[4 * t + 2] = uint32_t(STRATA_DP4A(a, a, a));
-    results[4 * t + 3] = uint32_t(STRATA_DP4A(b, b, b));
+    results[4 * t + 0] = uint32_t(QUASAR_DP4A(a, b, a));
+    results[4 * t + 1] = uint32_t(QUASAR_DP4A(a, b, b));
+    results[4 * t + 2] = uint32_t(QUASAR_DP4A(a, a, a));
+    results[4 * t + 3] = uint32_t(QUASAR_DP4A(b, b, b));
 }
 
 int main() {

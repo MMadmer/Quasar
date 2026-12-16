@@ -4,9 +4,9 @@
 //           variants (striped / compact / grouped), bf16, all (default)
 // "old" for a variant main has no counterpart of is main's plain native_mmvq over a matrix of the same weight bytes and
 // the same number of columns (more than 8 columns: two calls, the old kernel's limit is 8).
-#include "strata/hy4flash_gguf/own_decode.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
 
 #include <cuda_runtime.h>
 
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace own = strata::hy4_flash::own;
+namespace own = quasar::hy4_flash::own;
 
 namespace {
 void ck(cudaError_t e) { if (e != cudaSuccess) { std::fprintf(stderr, "CUDA: %s\n", cudaGetErrorString(e)); std::exit(1); } }
@@ -78,7 +78,7 @@ struct Imgs {
     Dev x, nu, old;
     int K, cols;
     Imgs(int K_, int cols_)
-        : x((size_t) K_ * cols_ * 4), nu(own::act_size(K_, cols_)), old(strata::kernels::native_q8_1_bytes(K_, 1) * (size_t) cols_), K(K_), cols(cols_) {
+        : x((size_t) K_ * cols_ * 4), nu(own::act_size(K_, cols_)), old(quasar::kernels::native_q8_1_bytes(K_, 1) * (size_t) cols_), K(K_), cols(cols_) {
         std::mt19937 r(3);
         std::normal_distribution<float> nd;
         std::vector<float> hx((size_t) K * cols);
@@ -86,17 +86,17 @@ struct Imgs {
         ck(cudaMemcpy(x.p, hx.data(), hx.size() * 4, cudaMemcpyHostToDevice));
         own::quantize_act((float*) x.p, nu.p, K, cols, S);
         for (int c = 0; c < cols; ++c)
-            strata::kernels::native_quantize_q8_1((float*) x.p + (size_t) c * K, static_cast<char*>(old.p) + c * strata::kernels::native_q8_1_bytes(K, 1), K, 1, S);
+            quasar::kernels::native_quantize_q8_1((float*) x.p + (size_t) c * K, static_cast<char*>(old.p) + c * quasar::kernels::native_q8_1_bytes(K, 1), K, 1, S);
         ck(cudaStreamSynchronize(S));
     }
 };
 
 /// main's native_mmvq for any column count (its limit is 8 columns a call)
 void old_mmvq(int type, const void* w, const Imgs& im, float* y, int K, int n_out, int ncols) {
-    const size_t col = strata::kernels::native_q8_1_bytes(K, 1);
+    const size_t col = quasar::kernels::native_q8_1_bytes(K, 1);
     for (int c = 0; c < ncols; c += 8) {
         const int n = std::min(8, ncols - c);
-        strata::kernels::native_mmvq(type, w, static_cast<const char*>(im.old.p) + c * col, y + (size_t) c * n_out, K, n_out, n, S);
+        quasar::kernels::native_mmvq(type, w, static_cast<const char*>(im.old.p) + c * col, y + (size_t) c * n_out, K, n_out, n, S);
     }
 }
 
@@ -156,11 +156,11 @@ void section_heads() {
             Dev y((size_t) c.n_out * 64 * T * 4);
             const double mn = time_ms([&](int i) { own::mmvq_grouped_multi(own::kTypeQ8_0, st.at(i), stride, im.nu.p, own::act_size(c.K, T), (float*) y.p, c.K, c.n_out, 64, T, S, nullptr); });
             // old: what the engine does without a grouped kernel: one native_mmvq (T columns, 8 a call) a head
-            const size_t colo = strata::kernels::native_q8_1_bytes(c.K, 1);
+            const size_t colo = quasar::kernels::native_q8_1_bytes(c.K, 1);
             const double mo = time_ms([&](int i) {
                 for (int h = 0; h < 64; ++h)
                     for (int c0 = 0; c0 < T; c0 += 8)
-                        strata::kernels::native_mmvq(own::kTypeQ8_0, static_cast<const char*>(st.at(i)) + h * stride, static_cast<const char*>(im.old.p) + ((size_t) h * T + c0) * colo,
+                        quasar::kernels::native_mmvq(own::kTypeQ8_0, static_cast<const char*>(st.at(i)) + h * stride, static_cast<const char*>(im.old.p) + ((size_t) h * T + c0) * colo,
                                                      (float*) y.p + ((size_t) h * T + c0) * c.n_out, c.K, c.n_out, std::min(8, T - c0), S);
             });
             report(std::string(c.name) + " grouped_multi T " + std::to_string(T) + "  (old: 64 per-head calls)", mn, mo, (double) stride * 64);
@@ -284,7 +284,7 @@ void section_bf16() {
     ck(cudaMemset(x.p, 0, x.n));
     for (int ncols : {1, 2, 4, 8, 16}) {
         const double mn = time_ms([&](int) { own::bf16_gemv_cols((float*) x.p, (const uint16_t*) w.p, (float*) y.p, K, n_out, ncols, S); });
-        const double mo = time_ms([&](int) { strata::kernels::bf16_gemv_fp32_mmvf_cols((float*) x.p, (const uint16_t*) w.p, (float*) y.p, K, n_out, ncols, S); });
+        const double mo = time_ms([&](int) { quasar::kernels::bf16_gemv_fp32_mmvf_cols((float*) x.p, (const uint16_t*) w.p, (float*) y.p, K, n_out, ncols, S); });
         report("BF16 LM head 3072 x 120832 ncols " + std::to_string(ncols), mn, mo, (double) w.n);
     }
 }

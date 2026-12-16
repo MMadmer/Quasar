@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""kv_mkids.py - turn kv_mklong.py's long.jsonl into the files the strata-q4-lite runs read (lane Q4-KV):
+"""kv_mkids.py - turn kv_mklong.py's long.jsonl into the files the quasar-q4-lite runs read (lane Q4-KV):
   OUT/ids_gen_L4k.txt, ids_needle_L4k.txt (comma separated ids; --ids-file),  OUT/jobs_long.jsonl (teacher-forced needle answer rows: --jobs).
 usage: python -I -B kv_mkids.py long.jsonl OUTDIR"""
 import json, os, sys

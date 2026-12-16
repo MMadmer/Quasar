@@ -18,12 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "strata/kernels/native_ple_postops.hpp"
-#include "strata/kernels/tree_verify_kernels.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/native_gr_norm.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/window_limits.hpp"
+#include "quasar/kernels/native_ple_postops.hpp"
+#include "quasar/kernels/tree_verify_kernels.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/native_gr_norm.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/window_limits.hpp"
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <cmath>
@@ -33,10 +33,10 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
-constexpr int N = strata::core::kCompiledGeometry.n_embd, H = strata::core::kCompiledGeometry.hc, D = N * H, HISTORY = 9;
-static_assert(N == strata::core::kCompiledGeometry.n_embd && H == strata::core::kCompiledGeometry.hc, "native_ple_postops is compiled for core/geometry.hpp");
+constexpr int N = quasar::core::kCompiledGeometry.n_embd, H = quasar::core::kCompiledGeometry.hc, D = N * H, HISTORY = 9;
+static_assert(N == quasar::core::kCompiledGeometry.n_embd && H == quasar::core::kCompiledGeometry.hc, "native_ple_postops is compiled for core/geometry.hpp");
 __device__ float warp_sum(float x) {
     for (int offset = 16; offset; offset >>= 1) x += __shfl_xor_sync(0xffffffffu, x, offset);
     return x;
@@ -286,16 +286,16 @@ __global__ void history_tree_snap_kernel(const float* __restrict__ history,
 
 struct PleSlotHistories { float* p[kWindowMaxT]; int group[kWindowMaxT]; };
 
-#if !defined(__HIPCC__) && !defined(STRATA_EXPERIMENTAL_SM60) && defined(__CUDACC_VER_MAJOR__) && \
+#if !defined(__HIPCC__) && !defined(QUASAR_EXPERIMENTAL_SM60) && defined(__CUDACC_VER_MAJOR__) && \
     (__CUDACC_VER_MAJOR__ > 12 || (__CUDACC_VER_MAJOR__ == 12 && __CUDACC_VER_MINOR__ >= 1))
-#define STRATA_PLE_GRID_CONSTANT const __grid_constant__
+#define QUASAR_PLE_GRID_CONSTANT const __grid_constant__
 #else
-#define STRATA_PLE_GRID_CONSTANT const
+#define QUASAR_PLE_GRID_CONSTANT const
 #endif
 
 // One thread owns one channel of a slot. Proposals of the same slot advance its history in row order;
 // different slots and channels are independent. This also avoids a device-side pointer-array upload.
-__global__ void postops_slots_kernel(STRATA_PLE_GRID_CONSTANT PleSlotHistories histories, const float* normalized, const uint16_t* weights,
+__global__ void postops_slots_kernel(QUASAR_PLE_GRID_CONSTANT PleSlotHistories histories, const float* normalized, const uint16_t* weights,
                                      float* hidden, const float* gated, int T, int groups, float* snap) {
     const size_t i = size_t(blockIdx.x) * blockDim.x + threadIdx.x;
     if (i >= size_t(groups) * D) return;
@@ -454,4 +454,4 @@ void native_ple_postops_slot_batch(float* key, float* hidden, const float* value
     postops_slots_kernel<<<slot_blocks, 256, 0, st>>>(hs, query_norm, w.conv1d_f16, hidden, gated, T, groups, snap);
     launch_check();
 }
-} // namespace strata::kernels
+} // namespace quasar::kernels

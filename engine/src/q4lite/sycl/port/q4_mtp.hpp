@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 class Q4Engine;
 
@@ -118,4 +118,4 @@ private:
     int pos_ = 0;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

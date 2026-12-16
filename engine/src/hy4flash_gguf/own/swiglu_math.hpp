@@ -20,21 +20,21 @@
 #include <cstring>
 
 #if defined(__CUDACC__) || defined(__HIPCC__)
-#define STRATA_OWN_SWIGLU_HD __host__ __device__
+#define QUASAR_OWN_SWIGLU_HD __host__ __device__
 #else
-#define STRATA_OWN_SWIGLU_HD
+#define QUASAR_OWN_SWIGLU_HD
 #endif
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 
-STRATA_OWN_SWIGLU_HD inline float sw_fma(float a, float b, float c) {
+QUASAR_OWN_SWIGLU_HD inline float sw_fma(float a, float b, float c) {
 #if defined(__CUDA_ARCH__)
     return __fmaf_rn(a, b, c);
 #else
     return std::fmaf(a, b, c);
 #endif
 }
-STRATA_OWN_SWIGLU_HD inline float sw_mul(float a, float b) {
+QUASAR_OWN_SWIGLU_HD inline float sw_mul(float a, float b) {
 #if defined(__CUDA_ARCH__)
     return __fmul_rn(a, b);
 #else
@@ -42,7 +42,7 @@ STRATA_OWN_SWIGLU_HD inline float sw_mul(float a, float b) {
     return r;
 #endif
 }
-STRATA_OWN_SWIGLU_HD inline float sw_add(float a, float b) {
+QUASAR_OWN_SWIGLU_HD inline float sw_add(float a, float b) {
 #if defined(__CUDA_ARCH__)
     return __fadd_rn(a, b);
 #else
@@ -52,7 +52,7 @@ STRATA_OWN_SWIGLU_HD inline float sw_add(float a, float b) {
 }
 
 /// exp(x), bit-identical on host and device.  x <= -87.5 returns 0 (the true value is below 1.2e-38); x >= 88.7 returns +inf.
-STRATA_OWN_SWIGLU_HD inline float own_expf(float x) {
+QUASAR_OWN_SWIGLU_HD inline float own_expf(float x) {
     if (!(x > -87.5f)) return x != x ? x : 0.0f;
     if (x >= 88.7f) return INFINITY;
     const float t = sw_add(sw_mul(x, 1.44269504088896341f), 0.5f);
@@ -83,7 +83,7 @@ STRATA_OWN_SWIGLU_HD inline float own_expf(float x) {
 }
 
 /// silu(g) = g / (1 + exp(-g)): one correctly rounded add and one correctly rounded divide after own_expf.
-STRATA_OWN_SWIGLU_HD inline float own_silu(float g) {
+QUASAR_OWN_SWIGLU_HD inline float own_silu(float g) {
     const float e = own_expf(-g);
 #if defined(__CUDA_ARCH__)
     return __fdiv_rn(g, __fadd_rn(1.0f, e));
@@ -94,4 +94,4 @@ STRATA_OWN_SWIGLU_HD inline float own_silu(float g) {
 #endif
 }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

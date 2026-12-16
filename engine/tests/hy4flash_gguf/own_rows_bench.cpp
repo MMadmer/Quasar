@@ -2,8 +2,8 @@
 // quantiser.  Self-contained (links only own_rows.cpp, the tier files and native_expert.cpp); a measuring program.
 //   own_rows_bench [gate_up_type=12] [down_type=14] [tokens=1]
 // "hot": the same expert again and again (L2 resident); "cold": 128 distinct experts in turn (~0.5 GB, DRAM streaming).
-#include "strata/hy4flash_gguf/cpu/native_expert.hpp"
-#include "strata/hy4flash_gguf/cpu/own_rows.hpp"
+#include "quasar/hy4flash_gguf/cpu/native_expert.hpp"
+#include "quasar/hy4flash_gguf/cpu/own_rows.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace c = strata::hy4_flash::cpu;
+namespace c = quasar::hy4_flash::cpu;
 namespace rows = c::own_rows;
 using Clock = std::chrono::steady_clock;
 

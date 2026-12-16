@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_pdl_kernels.cuh - which kernels may start early (PERF-STEP lane)
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // EVERY kernel registered here starts with INK_PDL_WAIT() (the first statement, before any early return). Add a kernel to this list only together with that
 // line; a kernel that is not listed is launched with its ordinary edges and nothing else changes. See ink_pdl.cuh.
@@ -11,7 +11,7 @@
 #include "ink_attn_tc.cuh"
 #include "ink_topk.cuh"
 
-namespace strata::ink::pdl {
+namespace quasar::ink::pdl {
 
 #define ADD(...) add_named(#__VA_ARGS__, __VA_ARGS__)
 
@@ -137,4 +137,4 @@ inline void register_all() {
 
 #undef ADD
 
-}  // namespace strata::ink::pdl
+}  // namespace quasar::ink::pdl

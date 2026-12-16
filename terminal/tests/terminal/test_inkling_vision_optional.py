@@ -15,8 +15,8 @@ TERMINAL = HERE.parents[2]
 sys.path.insert(0, str(TERMINAL))
 
 import setup  # noqa: E402
-from strata_control import inkling_family  # noqa: E402
-from tests.terminal.test_inkling_gguf_import import make_fake_strata, write_fake_o200k_files  # noqa: E402
+from quasar_control import inkling_family  # noqa: E402
+from tests.terminal.test_inkling_gguf_import import make_fake_quasar, write_fake_o200k_files  # noqa: E402
 
 
 class VisionIsOptional(unittest.TestCase):
@@ -39,7 +39,7 @@ class VisionIsOptional(unittest.TestCase):
                     raise SystemExit(1)                       # download() ended with fail()
                 folder.mkdir(parents=True, exist_ok=True)
                 p = folder / name
-                p.write_bytes(make_fake_strata())
+                p.write_bytes(make_fake_quasar())
                 write_fake_o200k_files(folder)
                 return p
 
@@ -51,12 +51,12 @@ class VisionIsOptional(unittest.TestCase):
                  mock.patch.object(setup, "inkling_fetch_dflash2", return_value=None), \
                  mock.patch.object(setup, "inkling_tokenizer_dir", return_value=root / "tok"), \
                  mock.patch.object(setup, "warn", lambda m="", *x: warned.append(str(m))), \
-                 mock.patch.object(setup, "engine_step", return_value=(None, eng_dir, {"component": "strata-inkling"}, [], gpu, "none")), \
-                 mock.patch.object(setup, "engine_exe", return_value="component:strata-inkling"), \
+                 mock.patch.object(setup, "engine_step", return_value=(None, eng_dir, {"component": "quasar-inkling"}, [], gpu, "none")), \
+                 mock.patch.object(setup, "engine_exe", return_value="component:quasar-inkling"), \
                  mock.patch.object(setup, "write_run_script", return_value=install_dir / "run.bat"):
                 rc = setup.install_inkling2(args_ns, "inkling-2-mini", gpu, False, False, None, False, 8080, 64.0, None)
             self.assertEqual(rc, 0)
-            cfg = json.loads(next(install_dir.glob("strata-inkling-2-mini-*.json")).read_text(encoding="utf-8"))
+            cfg = json.loads(next(install_dir.glob("quasar-inkling-2-mini-*.json")).read_text(encoding="utf-8"))
         return cfg, warned
 
     def test_a_vision_shard_that_cannot_be_fetched_is_pictures_off(self):

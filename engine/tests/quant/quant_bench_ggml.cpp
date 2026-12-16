@@ -15,12 +15,12 @@
 
 #include "ggml-cpu.h"
 #include "ggml.h"
-#include "strata/quant/act.hpp"
-#include "strata/quant/dot.hpp"
-#include "strata/quant/isa.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/quant/act.hpp"
+#include "quasar/quant/dot.hpp"
+#include "quasar/quant/isa.hpp"
+#include "quasar/quant/types.hpp"
 
-namespace sq = strata::quant;
+namespace sq = quasar::quant;
 
 namespace {
 

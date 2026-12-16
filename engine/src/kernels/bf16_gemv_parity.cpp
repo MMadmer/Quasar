@@ -10,17 +10,17 @@
 //      f32 instead is a 2^-9 = 1.95e-03 relative change, which is above any 1e-3 tolerance.  An fp16
 //      activation is the rival reading, computed and required to differ, because it is what the engine did
 //      before `docs/activation-contract.md` settled the question and it produces perfectly plausible output.
-#include "strata/kernels/bf16_bits.hpp"
-#ifdef STRATA_Q4_OPT
-#include "strata/core/q4_opt.hpp"
+#include "quasar/kernels/bf16_bits.hpp"
+#ifdef QUASAR_Q4_OPT
+#include "quasar/core/q4_opt.hpp"
 #endif
-#include "strata/core/emulate.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/window_limits.hpp"
-#ifdef STRATA_Q4_OPT
-#include "strata/kernels/native_router.hpp"
-#include "strata/kernels/verify_kernels.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/window_limits.hpp"
+#ifdef QUASAR_Q4_OPT
+#include "quasar/kernels/native_router.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
 #endif
 #include <algorithm>
 #include <map>
@@ -37,8 +37,8 @@
 
 namespace {
 
-using strata::kernels::bf16_from_f32;
-using strata::kernels::f32_from_bf16;
+using quasar::kernels::bf16_from_f32;
+using quasar::kernels::f32_from_bf16;
 
 void check(cudaError_t e, const char* what) {
     if (e != cudaSuccess) {
@@ -117,11 +117,11 @@ int main(int argc, char** argv) {
         check(cudaMemcpy(d_w, w.data(), w.size() * 2, cudaMemcpyHostToDevice), "cw");
 
         std::vector<float> naive((size_t) s.n_out), warp((size_t) s.n_out), split((size_t) s.n_out);
-        strata::kernels::bf16_gemv(d_x, d_w, d_y, s.n_in, s.n_out, nullptr);
+        quasar::kernels::bf16_gemv(d_x, d_w, d_y, s.n_in, s.n_out, nullptr);
         check(cudaMemcpy(naive.data(), d_y, naive.size() * 4, cudaMemcpyDeviceToHost), "cy1");
-        strata::kernels::bf16_gemv_split(d_x, d_w, d_y, s.n_in, s.n_out, 32, nullptr);
+        quasar::kernels::bf16_gemv_split(d_x, d_w, d_y, s.n_in, s.n_out, 32, nullptr);
         check(cudaMemcpy(warp.data(), d_y, warp.size() * 4, cudaMemcpyDeviceToHost), "cy2");
-        strata::kernels::bf16_gemv_split(d_x, d_w, d_y, s.n_in, s.n_out, 256, nullptr);
+        quasar::kernels::bf16_gemv_split(d_x, d_w, d_y, s.n_in, s.n_out, 256, nullptr);
         check(cudaMemcpy(split.data(), d_y, split.size() * 4, cudaMemcpyDeviceToHost), "cy3");
 
         const double rn = rel_l1(want, naive), rw = rel_l1(want, warp), rs = rel_l1(want, split);
@@ -137,15 +137,15 @@ int main(int argc, char** argv) {
             std::vector<float> fp16_as_f32((size_t) s.n_in);
             std::vector<uint16_t> x16((size_t) s.n_in);
             for (size_t i = 0; i < fx.size(); ++i) {
-                x16[i] = strata::kernels::f16_from_f32(fx[i]);
-                fp16_as_f32[i] = strata::kernels::f32_from_f16(x16[i]);
+                x16[i] = quasar::kernels::f16_from_f32(fx[i]);
+                fp16_as_f32[i] = quasar::kernels::f32_from_f16(x16[i]);
             }
             // Round the fp16 value to bf16 - i.e. give the kernel a bf16 activation whose VALUES came through
             // fp16.  That is the whole difference between the two contracts at this call site.
             for (size_t i = 0; i < fp16_as_f32.size(); ++i) x[i] = bf16_from_f32(fp16_as_f32[i]);
             check(cudaMemcpy(d_x, x.data(), x.size() * 2, cudaMemcpyHostToDevice), "cx2");
             std::vector<float> rival((size_t) s.n_out);
-            strata::kernels::bf16_gemv(d_x, d_w, d_y, s.n_in, s.n_out, nullptr);
+            quasar::kernels::bf16_gemv(d_x, d_w, d_y, s.n_in, s.n_out, nullptr);
             check(cudaMemcpy(rival.data(), d_y, rival.size() * 4, cudaMemcpyDeviceToHost), "cy4");
             const double r = rel_l1(want, rival);
             const bool visible = r > 1e-4;
@@ -156,11 +156,11 @@ int main(int argc, char** argv) {
         cudaFree(d_x); cudaFree(d_w); cudaFree(d_y);
     }
 
-#ifdef STRATA_Q4_OPT
+#ifdef QUASAR_Q4_OPT
     // Bitwise check of the q4_lite aux router GEMV (bf16_gemv_fp32_mmvf_multi_aux across n_tok = 1..8)
     {
-        const char* rows_env = std::getenv("STRATA_MMVF_ROWS");
-        if (strata::core::q4_opt_enabled() && !(rows_env && rows_env[0] == '1')) {
+        const char* rows_env = std::getenv("QUASAR_MMVF_ROWS");
+        if (quasar::core::q4_opt_enabled() && !(rows_env && rows_env[0] == '1')) {
             cudaStream_t st = nullptr;
             check(cudaStreamCreate(&st), "aux stream");
             struct AuxCase { int ni, no, max_nt; };
@@ -197,10 +197,10 @@ int main(int argc, char** argv) {
                     check(cudaMemset(daref, 0xff, (size_t) nt * 12), "aux z3");
                     check(cudaMemset(daux, 0xff, (size_t) nt * 12), "aux z4");
                     for (int t = 0; t < nt; ++t) {
-                        strata::kernels::bf16_gemv_fp32_mmvf(dx + (size_t) t * ldx, dw, dref + (size_t) t * ldy, ni, no, st);
-                        strata::kernels::bf16_gemv_fp32_mmvf(dx + (size_t) t * ldx, dw + (size_t) no * ni, daref + t * 3, ni, 1, st);
+                        quasar::kernels::bf16_gemv_fp32_mmvf(dx + (size_t) t * ldx, dw, dref + (size_t) t * ldy, ni, no, st);
+                        quasar::kernels::bf16_gemv_fp32_mmvf(dx + (size_t) t * ldx, dw + (size_t) no * ni, daref + t * 3, ni, 1, st);
                     }
-                    const bool used = strata::kernels::bf16_gemv_fp32_mmvf_multi_aux(
+                    const bool used = quasar::kernels::bf16_gemv_fp32_mmvf_multi_aux(
                         dx, ldx, dw, dgot, ldy, ni, no, nt, dw + (size_t) no * ni, daux, 3, st);
                     check(cudaStreamSynchronize(st), "aux sync");
                     if (!used) {
@@ -226,7 +226,7 @@ int main(int argc, char** argv) {
     }
 #endif
 
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T >= 16)
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T >= 16)
     {
         auto set_env_var = [](const char* k, const char* v) {
 #if defined(_WIN32)
@@ -235,7 +235,7 @@ int main(int argc, char** argv) {
             if (v) setenv(k, v, 1); else unsetenv(k);
 #endif
         };
-        const char* orig_ks_p = std::getenv("STRATA_BF16_TC_KS");
+        const char* orig_ks_p = std::getenv("QUASAR_BF16_TC_KS");
         const std::string orig_ks = orig_ks_p ? std::string(orig_ks_p) : std::string();
         const bool had_ks = orig_ks_p != nullptr;
 
@@ -249,11 +249,11 @@ int main(int argc, char** argv) {
         };
 
         // (A) Wide-64 K8-A DSM-Cluster Split-K parity (KS=4, KS=8) + 2-stream concurrent CUDA-Graph stress + determinism
-        // DSM cluster split-K requires sm_90+ (on <sm_90, STRATA_BF16_TC_KS falls back to legacy atomicAdd or scalar FP32).
+        // DSM cluster split-K requires sm_90+ (on <sm_90, QUASAR_BF16_TC_KS falls back to legacy atomicAdd or scalar FP32).
         int dsm_dev = 0, dsm_cc_maj = 0;
         check(cudaGetDevice(&dsm_dev), "dsm dev");
         check(cudaDeviceGetAttribute(&dsm_cc_maj, cudaDevAttrComputeCapabilityMajor, dsm_dev), "dsm cc");
-        dsm_cc_maj = strata::cc_major_of(dsm_cc_maj);
+        dsm_cc_maj = quasar::cc_major_of(dsm_cc_maj);
         cudaStream_t st1 = nullptr, st2 = nullptr;
         check(cudaStreamCreate(&st1), "dsm st1");
         check(cudaStreamCreate(&st2), "dsm st2");
@@ -267,7 +267,7 @@ int main(int argc, char** argv) {
         int dsm_bad = 0;
 
         for (const char* km : ks_modes) {
-            set_env_var("STRATA_BF16_TC_KS", km);
+            set_env_var("QUASAR_BF16_TC_KS", km);
             for (const auto sh : wshapes) {
                 const int ni = sh.ni, no = sh.no;
                 std::mt19937 rng(12345u + (unsigned) ni + (unsigned) no * 7u);
@@ -295,8 +295,8 @@ int main(int argc, char** argv) {
                     check(cudaMemcpy(dx, hx.data(), hx.size() * 4, cudaMemcpyHostToDevice), "dsm cx");
                     check(cudaMemset(dy1, 0x5a, (size_t) nt * ldy * 4), "dsm z1");
                     check(cudaMemset(dy2, 0xa5, (size_t) nt * ldy * 4), "dsm z2");
-                    strata::kernels::bf16_gemv_fp32_mmvf_multi(dx, ldx, dw, dy1, ldy, ni, no, nt, st1);
-                    strata::kernels::bf16_gemv_fp32_mmvf_multi(dx, ldx, dw, dy2, ldy, ni, no, nt, st1);
+                    quasar::kernels::bf16_gemv_fp32_mmvf_multi(dx, ldx, dw, dy1, ldy, ni, no, nt, st1);
+                    quasar::kernels::bf16_gemv_fp32_mmvf_multi(dx, ldx, dw, dy2, ldy, ni, no, nt, st1);
                     check(cudaStreamSynchronize(st1), "dsm sync");
                     std::vector<float> hy1((size_t) nt * ldy), hy2((size_t) nt * ldy);
                     check(cudaMemcpy(hy1.data(), dy1, hy1.size() * 4, cudaMemcpyDeviceToHost), "dsm ry1");
@@ -335,7 +335,7 @@ int main(int argc, char** argv) {
         }
 
         // Concurrent 2-stream CUDA-Graph stress test (reproduces side_ + cs concurrent BF16 GEMMs that broke static BSS!)
-        set_env_var("STRATA_BF16_TC_KS", "8");
+        set_env_var("QUASAR_BF16_TC_KS", "8");
         {
             constexpr int nt = 64, ni = 2048, no1 = 256, no2 = 512;
             std::mt19937 rng(998877u);
@@ -358,8 +358,8 @@ int main(int argc, char** argv) {
             check(cudaMemcpy(dw2, hw2.data(), hw2.size() * 2, cudaMemcpyHostToDevice), "cg cw2");
 
             // Reference: sequential on st1
-            strata::kernels::bf16_gemv_fp32_mmvf_multi(dx1, ni, dw1, dr1, no1, ni, no1, nt, st1);
-            strata::kernels::bf16_gemv_fp32_mmvf_multi(dx2, ni, dw2, dr2, no2, ni, no2, nt, st1);
+            quasar::kernels::bf16_gemv_fp32_mmvf_multi(dx1, ni, dw1, dr1, no1, ni, no1, nt, st1);
+            quasar::kernels::bf16_gemv_fp32_mmvf_multi(dx2, ni, dw2, dr2, no2, ni, no2, nt, st1);
             check(cudaStreamSynchronize(st1), "cg ref sync");
 
             // Capture concurrent fork-join CUDA Graph on st1 + st2
@@ -370,8 +370,8 @@ int main(int argc, char** argv) {
             check(cudaStreamBeginCapture(st1, cudaStreamCaptureModeThreadLocal), "cg begin");
             check(cudaEventRecord(ev_fork, st1), "cg fork");
             check(cudaStreamWaitEvent(st2, ev_fork, 0), "cg wait");
-            strata::kernels::bf16_gemv_fp32_mmvf_multi(dx1, ni, dw1, dy1, no1, ni, no1, nt, st1);
-            strata::kernels::bf16_gemv_fp32_mmvf_multi(dx2, ni, dw2, dy2, no2, ni, no2, nt, st2);
+            quasar::kernels::bf16_gemv_fp32_mmvf_multi(dx1, ni, dw1, dy1, no1, ni, no1, nt, st1);
+            quasar::kernels::bf16_gemv_fp32_mmvf_multi(dx2, ni, dw2, dy2, no2, ni, no2, nt, st2);
             check(cudaEventRecord(ev_join, st2), "cg join rec");
             check(cudaStreamWaitEvent(st1, ev_join, 0), "cg join wait");
             check(cudaStreamEndCapture(st1, &graph), "cg end");
@@ -402,9 +402,9 @@ int main(int argc, char** argv) {
         if (dsm_bad) ++bad;
         }
 
-#ifdef STRATA_Q4_OPT
+#ifdef QUASAR_Q4_OPT
         // (B) Wide-64 route_and_plan_256x8 LPT exact parity vs native_router_topk_logits + resident_plan
-        if (strata::kernels::route_and_plan_256x8_supported()) {
+        if (quasar::kernels::route_and_plan_256x8_supported()) {
             int rp_bad = 0;
             const int rts[] = {9, 15, 16, 17, 24, 32, 33, 48, 63, 64};
             constexpr int NE = 256, K = 8;
@@ -447,9 +447,9 @@ int main(int argc, char** argv) {
                     check(cudaMemset(dp_got, 0xcd, plan_i32 * 4), "rp zg");
                     check(cudaMemset(dperr, 0, 4), "rp ze");
 
-                    strata::kernels::native_router_topk_logits(dlog, di_ref, dw_ref, nt, st1);
-                    strata::kernels::resident_plan(di_ref, nt * K, K, dres, NE, fake_base, nullptr, fake_blob, dp_ref, capx, nullptr, 0, st1, dperr);
-                    strata::kernels::route_and_plan_256x8(dlog, di_got, dw_got, nt, dres, fake_base, nullptr, fake_blob, dp_got, capx, st1, dperr);
+                    quasar::kernels::native_router_topk_logits(dlog, di_ref, dw_ref, nt, st1);
+                    quasar::kernels::resident_plan(di_ref, nt * K, K, dres, NE, fake_base, nullptr, fake_blob, dp_ref, capx, nullptr, 0, st1, dperr);
+                    quasar::kernels::route_and_plan_256x8(dlog, di_got, dw_got, nt, dres, fake_base, nullptr, fake_blob, dp_got, capx, st1, dperr);
                     check(cudaStreamSynchronize(st1), "rp sync");
 
                     // Also run route_and_plan_256x8(n_tok=1) per token to verify 0-ULP bit-exact ids & weights
@@ -459,7 +459,7 @@ int main(int argc, char** argv) {
                     check(cudaMalloc(&dw_t1, (size_t) nt * K * 4), "rp dwt1");
                     check(cudaMalloc(&dp_t1, plan_i32 * 4), "rp dpt1");
                     for (int t = 0; t < nt; ++t) {
-                        strata::kernels::route_and_plan_256x8(
+                        quasar::kernels::route_and_plan_256x8(
                             dlog + (size_t) t * NE, di_t1 + (size_t) t * K, dw_t1 + (size_t) t * K,
                             1, dres, fake_base, nullptr, fake_blob, dp_t1, capx, st1, dperr);
                     }
@@ -541,7 +541,7 @@ int main(int argc, char** argv) {
                 check(cudaMalloc(&dpg, plan_i32 * 4), "rpe dpg"); check(cudaMalloc(&dperr, 4), "rpe err");
                 check(cudaMemcpy(dlog, hlog.data(), hlog.size() * 4, cudaMemcpyHostToDevice), "rpe clog");
                 check(cudaMemset(dperr, 0, 4), "rpe ze");
-                strata::kernels::route_and_plan_256x8(dlog, dig, dwg, nt, dres, fake_base, nullptr, fake_blob, dpg, capx, st1, dperr);
+                quasar::kernels::route_and_plan_256x8(dlog, dig, dwg, nt, dres, fake_base, nullptr, fake_blob, dpg, capx, st1, dperr);
                 check(cudaStreamSynchronize(st1), "rpe sync");
                 int32_t hdr[3] = {-1, -1, -1}; uint32_t perr = 0;
                 check(cudaMemcpy(hdr, dpg, 12, cudaMemcpyDeviceToHost), "rpe rh");
@@ -571,16 +571,16 @@ int main(int argc, char** argv) {
             for (int nt : {16, 32, 64}) {
                 std::printf("  T=%2d:", nt);
                 for (const char* km : {"0", "4", "8"}) {
-                    set_env_var("STRATA_BF16_TC_KS", km);
+                    set_env_var("QUASAR_BF16_TC_KS", km);
                     for (int w = 0; w < 3; ++w)
                         for (int l = 0; l < L; ++l)
-                            strata::kernels::bf16_gemv_fp32_mmvf_multi(dx, ni, dw + (size_t) l * no * ni, dy, no, ni, no, nt, st1);
+                            quasar::kernels::bf16_gemv_fp32_mmvf_multi(dx, ni, dw + (size_t) l * no * ni, dy, no, ni, no, nt, st1);
                     check(cudaStreamSynchronize(st1), "b warm");
                     constexpr int ITERS = 20;
                     check(cudaEventRecord(e0, st1), "b r0");
                     for (int it = 0; it < ITERS; ++it)
                         for (int l = 0; l < L; ++l)
-                            strata::kernels::bf16_gemv_fp32_mmvf_multi(dx, ni, dw + (size_t) l * no * ni, dy, no, ni, no, nt, st1);
+                            quasar::kernels::bf16_gemv_fp32_mmvf_multi(dx, ni, dw + (size_t) l * no * ni, dy, no, ni, no, nt, st1);
                     check(cudaEventRecord(e1, st1), "b r1");
                     check(cudaEventSynchronize(e1), "b sync");
                     float ms = 0.f;
@@ -595,8 +595,8 @@ int main(int argc, char** argv) {
 
         cudaStreamDestroy(st1);
         cudaStreamDestroy(st2);
-        if (had_ks) set_env_var("STRATA_BF16_TC_KS", orig_ks.c_str());
-        else set_env_var("STRATA_BF16_TC_KS", nullptr);
+        if (had_ks) set_env_var("QUASAR_BF16_TC_KS", orig_ks.c_str());
+        else set_env_var("QUASAR_BF16_TC_KS", nullptr);
     }
 #endif
 

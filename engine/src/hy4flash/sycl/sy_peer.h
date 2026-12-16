@@ -1,5 +1,5 @@
 // sy_peer.h - Multi-GPU Peer Expert Evaluator for Hy4-Flash Intel Arc SYCL runner (--gpus 0,1 / --gpus 2 / --devices / HY4_GPUS).
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 //
 // Architecture:
 //   * Primary GPU (ids[0]) owns trunk, MLA attention, KV cache, Engram, Vision, DFly2, and hot VRAM experts (SyVramExpertCache).
@@ -24,7 +24,7 @@
 #include <vector>
 
 #include "hy4_io.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 #include "sy_common.h"
 #include "sy_gpuexp.h"
 #include "sy_vram_cache.h"
@@ -35,7 +35,7 @@ class SyPeerExperts {
 public:
     static bool xmx_overlap_optin() {
         static const bool on = [] {
-            const char* v = std::getenv("STRATA_HY4_PEER_XMX");
+            const char* v = std::getenv("QUASAR_HY4_PEER_XMX");
             return v != nullptr && std::strcmp(v, "1") == 0;
         }();
         return on;
@@ -83,7 +83,7 @@ public:
         half* d_hmid = nullptr;         // [MAX_PF_PAIRS * 1536]
         float* d_ye = nullptr;          // [MAX_PF_PAIRS * 1536]
 
-        // Opt-in SG16 deduplicated decode scratch (STRATA_HY4_PEER_XMX=1, #6923)
+        // Opt-in SG16 deduplicated decode scratch (QUASAR_HY4_PEER_XMX=1, #6923)
         vcache_detail::VramExpertGroup* d_grps = nullptr;
         vcache_detail::VramExpertGroup* h_grps = nullptr;
         float* d_pair_w = nullptr;
@@ -95,7 +95,7 @@ public:
         int planned_groups = 0;
         int planned_max_ntok = 0;
 
-        // Opt-in async grouped-XMX prefill scratch (STRATA_HY4_PEER_XMX=1, #6923)
+        // Opt-in async grouped-XMX prefill scratch (QUASAR_HY4_PEER_XMX=1, #6923)
         int pf_cap_t = 0;
         int pf_cap_p = 0;
         int pf_cap_items = 0;
@@ -251,7 +251,7 @@ public:
 
     // Initialize peer GPU expert storage for `peer_devs` (indices into enum_gpu_devices()), skipping experts already in `vram0_mask`.
     // `per_peer_budget_bytes`: 0 => auto (90% of peer global_mem minus workspace).
-    bool init(const std::string& strata_path, const std::vector<int>& peer_devs,
+    bool init(const std::string& quasar_path, const std::vector<int>& peer_devs,
               const std::vector<std::vector<bool>>& vram0_mask,
               size_t per_peer_budget_bytes, std::string& err, size_t slab_mb = 1400) {
         release();
@@ -263,8 +263,8 @@ public:
             return true;
         }
 
-        strata::artifact::StrataFileReader rd;
-        if (!rd.open(strata_path, err)) return false;
+        quasar::artifact::QuasarFileReader rd;
+        if (!rd.open(quasar_path, err)) return false;
         const auto& h = rd.header();
         const auto& dir = rd.expert_directory();
         if (dir.empty() || (dir.size() % 512) != 0) {
@@ -357,8 +357,8 @@ public:
         }
 
         hy4::AlignedFile af;
-        if (!af.open(strata_path, false)) {
-            err = "peer-sycl: cannot open " + strata_path;
+        if (!af.open(quasar_path, false)) {
+            err = "peer-sycl: cannot open " + quasar_path;
             return false;
         }
         const double t0 = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -682,7 +682,7 @@ public:
         }
     }
 
-    // Opt-in async grouped-XMX peer prefill (STRATA_HY4_PEER_XMX=1, #6923): launched BEFORE primary GPU 0 runs its
+    // Opt-in async grouped-XMX peer prefill (QUASAR_HY4_PEER_XMX=1, #6923): launched BEFORE primary GPU 0 runs its
     // local routed experts so both GPUs execute XMX grouped GEMMs concurrently across the full chunk T.
     void launch_prefill_async(int L, int T, const float* z_dev_g0, const int32_t* idx_host, const float* w_host) {
         for (auto& pd : peers_) pd.pf_active_launch = false;

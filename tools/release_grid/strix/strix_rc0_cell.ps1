@@ -1,23 +1,23 @@
 # strix_rc0_cell.ps1: ONE Strix Halo (gfx1151, Windows) cell of the release grid on rc0 (4251d80bb), a DIRECT engine + serve run: the grid's own install path is Linux-only,
 # so this starts the rc0 HIP Inkling engine behind rc0's serve/server.py (the pattern of INKOTHER's gate_hip_strix3.ps1) and runs the usage suite against it.
 # Approved by the coordinator 2026-11-23 (script, the scp of it and of usage_suite.py, the rc0 terminal tree).
-# jobq: python jobq.py submit strix --name grid-rc0-strix-q4kxl --timeout 3h --lock gpu -- powershell -NoProfile -File C:\strata-test\grid0221\strix_rc0_cell.ps1
-# Our files only under C:\strata-test\ ; the model and tokenizer are read only; nothing else is listed or touched. Own PIDs only.
+# jobq: python jobq.py submit strix --name grid-rc0-strix-q4kxl --timeout 3h --lock gpu -- powershell -NoProfile -File C:\quasar-test\grid0221\strix_rc0_cell.ps1
+# Our files only under C:\quasar-test\ ; the model and tokenizer are read only; nothing else is listed or touched. Own PIDs only.
 $ErrorActionPreference = "Continue"
-$root   = "C:\strata-test\grid0221"
-$py     = "C:\strata-test\jobq-python\python.exe"
-$exe    = "C:\strata-test\rc0\inkling\strata-inkling.exe"
-$model  = "C:\strata-test\models\inkling\Inkling-2-Mini-UD-Q4_K_XL.gguf"
-$tok    = "C:\strata-test\models\inkling\tok"
+$root   = "C:\quasar-test\grid0221"
+$py     = "C:\quasar-test\jobq-python\python.exe"
+$exe    = "C:\quasar-test\rc0\inkling\quasar-inkling.exe"
+$model  = "C:\quasar-test\models\inkling\Inkling-2-Mini-UD-Q4_K_XL.gguf"
+$tok    = "C:\quasar-test\models\inkling\tok"
 $src    = "$root\term"                                   # rc0's terminal folder (tip 4251d80bb) was copied by scp -r to $src itself (not $src\terminal): its serve is $src\serve\server.py
 $out    = "$root\results\rc0-4251d80bb"
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-"DIRECT engine + serve run on Strix (rc0 HIP strata-inkling.exe behind rc0 serve/server.py); not the grid's strata launch path; UD-Q4_K_XL, drafter off" | Set-Content "$out\LABEL.txt"
+"DIRECT engine + serve run on Strix (rc0 HIP quasar-inkling.exe behind rc0 serve/server.py); not the grid's quasar launch path; UD-Q4_K_XL, drafter off" | Set-Content "$out\LABEL.txt"
 
 $free = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
 "== $(Get-Date -Format T) RAM free $free GB"
 if ($free -lt 14) { "NOT STARTED: only $free GB RAM free (floor 14 GB)"; exit 7 }
-if (Get-Process strata* -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne $exe }) { "NOT STARTED: another strata process is running"; exit 8 }
+if (Get-Process quasar* -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne $exe }) { "NOT STARTED: another quasar process is running"; exit 8 }
 
 # server A: --parallel 1 (the default): chat, coding, parallel with 1 client.  server B: --parallel 32: parallel with 32 clients.
 $runs = @(
@@ -32,7 +32,7 @@ foreach ($r in $runs) {
   ($cfg | ConvertTo-Json -Depth 5) | Set-Content "$o\cfg.json" -Encoding ascii
   $env:PYTHONUNBUFFERED = "1"
   $srv = $null
-  $srv = Start-Process -ErrorAction Stop -FilePath $py -ArgumentList @("$src\serve\server.py", "--engine", "strata", "--config", "$o\cfg.json", "--port", "$($r.port)", "--no-api-key") `
+  $srv = Start-Process -ErrorAction Stop -FilePath $py -ArgumentList @("$src\serve\server.py", "--engine", "quasar", "--config", "$o\cfg.json", "--port", "$($r.port)", "--no-api-key") `
          -WorkingDirectory "$src" -RedirectStandardOutput "$o\server.out" -RedirectStandardError "$o\server.err" -NoNewWindow -PassThru
   if (-not $srv) { "server $($r.name) could not be started: stopping"; break }
   "server $($r.name) pid $($srv.Id), --parallel $($r.par), context $($r.ctx)"
@@ -49,7 +49,7 @@ foreach ($r in $runs) {
   }
   if ($srv -and -not $srv.HasExited) { Stop-Process -Id $srv.Id }
   Start-Sleep -Seconds 8
-  Get-Process strata-inkling -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | ForEach-Object { "engine left, our exe, pid $($_.Id): stopping"; Stop-Process -Id $_.Id }
+  Get-Process quasar-inkling -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | ForEach-Object { "engine left, our exe, pid $($_.Id): stopping"; Stop-Process -Id $_.Id }
   Start-Sleep -Seconds 5
 }
 "== done $(Get-Date -Format T)"

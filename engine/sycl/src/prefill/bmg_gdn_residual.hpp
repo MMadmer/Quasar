@@ -1,9 +1,9 @@
 #pragma once
 #include <sycl/sycl.hpp>
-#include "strata/kprof.hpp"
-#include "strata/core/geometry.hpp"
-namespace strata::prefill::bmg_gdn_residual {
-constexpr int N = strata::core::kCompiledGeometry.n_embd, HC = strata::core::kCompiledGeometry.hc;
+#include "quasar/kprof.hpp"
+#include "quasar/core/geometry.hpp"
+namespace quasar::prefill::bmg_gdn_residual {
+constexpr int N = quasar::core::kCompiledGeometry.n_embd, HC = quasar::core::kCompiledGeometry.hc;
 constexpr int K_STEPS = N / 256;
 inline uint16_t bf(float v) {
     auto u = sycl::bit_cast<uint32_t>(v);
@@ -14,7 +14,7 @@ inline uint16_t bf(float v) {
 inline void write_norm(sycl::queue &q, float *r, const float *bo, const float *inj, int stride, const float *weight,
                        float eps, float *rs, uint16_t *hi, uint16_t *lo, int rows, int image_stride) {
     constexpr int F = 2, SG = 16, threads = 256 / F;
-    strata::kprof::kp(q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+    quasar::kprof::kp(q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
         sycl::local_accessor<float, 1> sums(8, cgh);
         cgh.parallel_for(sycl::nd_range<1>{size_t(rows) * HC * threads, threads},
                          [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(SG)]] {
@@ -76,4 +76,4 @@ inline void write_norm(sycl::queue &q, float *r, const float *bo, const float *i
                          });
     });
 }
-} // namespace strata::prefill::bmg_gdn_residual
+} // namespace quasar::prefill::bmg_gdn_residual

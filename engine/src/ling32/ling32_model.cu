@@ -1,7 +1,7 @@
 // src/ling32/ling32_model.cu - loads a Ling-3.2-Air .strata onto the GPU (see ling32_model.hpp).
 #include "ling32_model.hpp"
 
-#include "strata/ling32/ling32_sk.hpp"
+#include "quasar/ling32/ling32_sk.hpp"
 #include "ling32_trace.hpp"
 
 #include <algorithm>
@@ -21,7 +21,7 @@
 #include <windows.h>
 #endif
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 namespace {
 constexpr size_t kAlign = 256;
@@ -371,8 +371,8 @@ struct LoaderImpl {
         // 1. device chunks, as many as the driver gives
         {
             uint64_t got = 0;
-            uint64_t limit = total + 2 * kGiB;   // STRATA_L32_SEG_DEVMAX_MIB=N: stop at N MiB of device chunks (tests of the pinned part)
-            if (const char* dv = std::getenv("STRATA_L32_SEG_DEVMAX_MIB")) limit = std::strtoull(dv, nullptr, 10) * kMiB;
+            uint64_t limit = total + 2 * kGiB;   // QUASAR_L32_SEG_DEVMAX_MIB=N: stop at N MiB of device chunks (tests of the pinned part)
+            if (const char* dv = std::getenv("QUASAR_L32_SEG_DEVMAX_MIB")) limit = std::strtoull(dv, nullptr, 10) * kMiB;
             l32::trace("segmented: allocating device chunks (1 GiB pieces first)");
             for (const size_t piece : {kGiB, 256 * kMiB, 64 * kMiB, 16 * kMiB}) {
                 while (got + (limit < total + 2 * kGiB ? piece : 0) <= limit && got < limit) {
@@ -384,7 +384,7 @@ struct LoaderImpl {
                 }
                 l32::trace("segmented: %.2f GiB of device chunks after the %.0f MiB pieces", got / 1073741824.0, piece / 1048576.0);
             }
-            if (got < total && !std::getenv("STRATA_L32_SEG_DEVMAX_MIB")) {   // the driver ran out: give back the engine's share (activations, KV, state)
+            if (got < total && !std::getenv("QUASAR_L32_SEG_DEVMAX_MIB")) {   // the driver ran out: give back the engine's share (activations, KV, state)
                 const uint64_t give = std::max<uint64_t>(opt.reserve_bytes, 1280 * kMiB);
                 uint64_t freed = 0;
                 while (freed < give && !ch.empty()) { freed += ch.back().cap; cudaFree(ch.back().dev); ch.pop_back(); }
@@ -502,7 +502,7 @@ struct LoaderImpl {
         if (opt.map_experts) return map_experts();
         const uint64_t total = f.section_bytes(4);
         bool seg = opt.segmented_experts;
-        if (const char* sv = std::getenv("STRATA_L32_SEGMENTED"); sv && sv[0] == '1') seg = true;
+        if (const char* sv = std::getenv("QUASAR_L32_SEGMENTED"); sv && sv[0] == '1') seg = true;
         cudaError_t e = cudaSuccess;
         if (!seg) {
             l32::trace("experts: ONE cudaMalloc of %.2f GiB", total / 1073741824.0);
@@ -543,9 +543,9 @@ struct LoaderImpl {
         };
 #elif defined(_WIN32)
         // unbuffered reads (FILE_FLAG_NO_BUFFERING): 81 GB of slabs must not pass through the Windows file cache on a machine with 32 GB of system RAM.  The pinned staging
-        // buffers are page aligned and the section is 16 KiB aligned; anything else falls back to the buffered reader.  STRATA_L32_BUFFERED=1 turns this off.
+        // buffers are page aligned and the section is 16 KiB aligned; anything else falls back to the buffered reader.  QUASAR_L32_BUFFERED=1 turns this off.
         HANDLE wh = INVALID_HANDLE_VALUE;
-        if (const char* bv = std::getenv("STRATA_L32_BUFFERED"); !(bv && bv[0] == '1'))
+        if (const char* bv = std::getenv("QUASAR_L32_BUFFERED"); !(bv && bv[0] == '1'))
             wh = CreateFileA(f.path().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
         auto rd = [&](uint64_t off, size_t n, uint8_t* dst, bool& good, std::string& er) {
             good = true;
@@ -787,7 +787,7 @@ bool GpuModel::build_packed_s8(uint64_t keep_free, std::string& err) {
 }
 
 bool GpuModel::build_mla_expanded(std::string& err) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     err = "the expanded-form MLA prefill is CUDA only for now";
     return false;
 #else
@@ -827,9 +827,9 @@ bool GpuModel::load_mtp(const std::string& path, std::string& err) {
     if (layers.empty()) { err = "load_mtp: load the trunk first"; return false; }
     const Cfg& c = cfg;
     const int D = c.D;
-    artifact::StrataFileReader rd;
+    artifact::QuasarFileReader rd;
     if (!rd.open(path, err)) return false;
-    if (rd.header().layout != artifact::StrataLayout::Page16K) { err = "not a .strata v1.1 file: " + path; return false; }
+    if (rd.header().layout != artifact::QuasarLayout::Page16K) { err = "not a .strata v1.1 file: " + path; return false; }
     std::string kind;
     if (!rd.manifest_top_string("kind", kind) || kind != "mtp_sidecar") { err = "not an MTP sidecar (manifest kind): " + path; return false; }
     json::JVal man;
@@ -1034,11 +1034,11 @@ std::string GpuModel::report() const {
     return b;
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32
 
-#if defined(STRATA_USE_HIP) && defined(_WIN32)
+#if defined(QUASAR_USE_HIP) && defined(_WIN32)
 // the shim routes cudaMemGetInfo through the main engine's WDDM-budget helper (src/core/device.cu); the standalone Ling build uses the runtime's own numbers
-namespace strata::hip_compat {
+namespace quasar::hip_compat {
 hipError_t mem_get_info(size_t* free_bytes, size_t* total_bytes) { return hipMemGetInfo(free_bytes, total_bytes); }
-}  // namespace strata::hip_compat
+}  // namespace quasar::hip_compat
 #endif

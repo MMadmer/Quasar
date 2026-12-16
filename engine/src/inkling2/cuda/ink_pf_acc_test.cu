@@ -17,7 +17,7 @@
 #include <cstring>
 #include <vector>
 
-using namespace strata::ink;
+using namespace quasar::ink;
 
 __global__ void k_fill_half(__half* p, size_t n, float v) {
     for (size_t i = blockIdx.x * (size_t)blockDim.x + threadIdx.x; i < n; i += (size_t)gridDim.x * blockDim.x) p[i] = __float2half(v);

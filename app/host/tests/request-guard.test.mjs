@@ -16,18 +16,18 @@ const delay = ms => new Promise(r => setTimeout(r, ms));
 async function freePort() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
 
 async function startHost() {
-  const home = await mkdtemp(join(tmpdir(), 'strata-host-guard-'));
+  const home = await mkdtemp(join(tmpdir(), 'quasar-host-guard-'));
   await mkdir(join(home, 'dist'));
-  await writeFile(join(home, 'dist', 'index.html'), '<!doctype html><html><head><title>Strata</title></head><body><div id="root"></div></body></html>');
+  await writeFile(join(home, 'dist', 'index.html'), '<!doctype html><html><head><title>Quasar</title></head><body><div id="root"></div></body></html>');
   const port = await freePort();
   const env = {
-    ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_PORT: String(port), STRATA_DIST: join(home, 'dist'), STRATA_AGENT: 'off',
-    STRATA_SHARE_PORT: String(await freePort()), STRATA_TUNNEL_PORT: String(await freePort()), STRATA_REAL_ENGINE: '1',
-    STRATA_SETTINGS_FILE: join(home, 'app-settings.json'), STRATA_COMPONENTS_DIR: join(home, 'components'),
+    ...process.env, QUASAR_HOME: home, QUASAR_MODELS_DIR: join(home, 'models'), QUASAR_PORT: String(port), QUASAR_DIST: join(home, 'dist'), QUASAR_AGENT: 'off',
+    QUASAR_SHARE_PORT: String(await freePort()), QUASAR_TUNNEL_PORT: String(await freePort()), QUASAR_REAL_ENGINE: '1',
+    QUASAR_SETTINGS_FILE: join(home, 'app-settings.json'), QUASAR_COMPONENTS_DIR: join(home, 'components'),
     LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'), XDG_DATA_HOME: join(home, 'xdg-data'),
     XDG_STATE_HOME: join(home, 'xdg-state'), XDG_CONFIG_HOME: join(home, 'xdg-config'), HOME: home, USERPROFILE: home,
   };
-  delete env.STRATA_PACKAGED; delete env.STRATA_ALLOWED_HOSTS; delete env.STRATA_DEV_ORIGINS;
+  delete env.QUASAR_PACKAGED; delete env.QUASAR_ALLOWED_HOSTS; delete env.QUASAR_DEV_ORIGINS;
   const host = spawn(process.execPath, ['server/index.mjs'], { cwd: root, stdio: 'ignore', env });
   const exit = new Promise(r => host.once('exit', (code, signal) => r({ code, signal })));
   let up = false;
@@ -67,23 +67,23 @@ test('the host refuses other sites, other localhost ports and rebound names; its
     // the page: carries the token for the host's own page and nobody else
     const page = await request(h.port, 'GET', '/');
     assert.equal(page.status, 200);
-    const token = /<meta name="strata-token" content="([0-9a-f]{64})">/.exec(page.body)?.[1];
+    const token = /<meta name="quasar-token" content="([0-9a-f]{64})">/.exec(page.body)?.[1];
     assert.ok(token, 'the served page carries the launch token');
     assert.equal(page.headers['x-frame-options'], 'SAMEORIGIN');
     assert.match(page.headers['content-security-policy'], /frame-ancestors 'self'/);
     assert.equal(page.headers['access-control-allow-origin'], undefined, 'the page answers no other origin');
-    assert.equal((await request(h.port, 'GET', '/', { Origin: 'https://evil.example' })).body.includes('strata-token'), false, 'a page of another site is not given the token');
-    assert.equal((await request(h.port, 'GET', '/', { 'Sec-Fetch-Site': 'cross-site' })).body.includes('strata-token'), false);
-    assert.equal((await request(h.port, 'GET', '/', { Origin: 'http://localhost:9999' })).body.includes('strata-token'), false, 'another localhost port is not given the token');
+    assert.equal((await request(h.port, 'GET', '/', { Origin: 'https://evil.example' })).body.includes('quasar-token'), false, 'a page of another site is not given the token');
+    assert.equal((await request(h.port, 'GET', '/', { 'Sec-Fetch-Site': 'cross-site' })).body.includes('quasar-token'), false);
+    assert.equal((await request(h.port, 'GET', '/', { Origin: 'http://localhost:9999' })).body.includes('quasar-token'), false, 'another localhost port is not given the token');
     const again = await request(h.port, 'GET', '/');
     assert.equal(/content="([0-9a-f]{64})"/.exec(again.body)?.[1], token, 'one token for the whole launch');
 
     // another site, another localhost port, "null" and unreadable origins: 403 on a change and on a read
     for (const origin of ['https://evil.example', 'http://evil.example:' + h.port, 'http://localhost:9999', 'http://127.0.0.1:3000', 'http://[::1]:9999', 'null', '', 'not a url', 'file://']) {
-      const r = await post({ Origin: origin, 'x-strata-token': token });
+      const r = await post({ Origin: origin, 'x-quasar-token': token });
       assert.equal(r.status, 403, `POST Origin ${JSON.stringify(origin)} even with the token`);
       assert.equal(r.headers['access-control-allow-origin'], undefined);
-      assert.equal((await request(h.port, 'GET', '/api/chats', { Origin: origin, 'x-strata-client': 'x' })).status, 403, `GET Origin ${JSON.stringify(origin)}`);
+      assert.equal((await request(h.port, 'GET', '/api/chats', { Origin: origin, 'x-quasar-client': 'x' })).status, 403, `GET Origin ${JSON.stringify(origin)}`);
     }
     // the same pages as a "simple" request (text/plain body) are refused the same way
     assert.equal((await request(h.port, 'POST', '/api/chat/mode', { Origin: 'http://localhost:9999', 'Content-Type': 'text/plain' }, MODE)).status, 403);
@@ -92,16 +92,16 @@ test('the host refuses other sites, other localhost ports and rebound names; its
     const noToken = await post({ Origin: own, 'Sec-Fetch-Site': 'same-origin' });
     assert.equal(noToken.status, 403);
     assert.equal(JSON.parse(noToken.body).code, 'bad-token');
-    assert.equal((await post({ Origin: own, 'x-strata-token': 'f'.repeat(64) })).status, 403, 'a wrong token');
+    assert.equal((await post({ Origin: own, 'x-quasar-token': 'f'.repeat(64) })).status, 403, 'a wrong token');
     assert.equal((await request(h.port, 'GET', '/api/health', { Origin: own })).status, 200);
     // with the token: the app's own UI works, under both loopback names and the Tauri window's origin
     for (const origin of [own, `http://localhost:${h.port}`, `http://[::1]:${h.port}`]) {
-      const r = await post({ Origin: origin, 'Sec-Fetch-Site': 'same-origin', 'x-strata-token': token });
+      const r = await post({ Origin: origin, 'Sec-Fetch-Site': 'same-origin', 'x-quasar-token': token });
       assert.notEqual(r.status, 403, `own origin ${origin} with the token`);
     }
     // fetch metadata: same-site (another port of this PC) and cross-site are refused whatever else is sent
     for (const site of ['same-site', 'cross-site']) {
-      assert.equal((await post({ Origin: own, 'Sec-Fetch-Site': site, 'x-strata-token': token })).status, 403, site);
+      assert.equal((await post({ Origin: own, 'Sec-Fetch-Site': site, 'x-quasar-token': token })).status, 403, site);
       assert.equal((await request(h.port, 'GET', '/api/health', { 'Sec-Fetch-Site': site })).status, 403, `GET ${site}`);
     }
     // a script (curl, a CLI, the shell): no Origin and no Sec-Fetch-Site, so no token is asked for
@@ -112,17 +112,17 @@ test('the host refuses other sites, other localhost ports and rebound names; its
     // DNS rebinding: a name that is not this PC's, on every path
     for (const hostHeader of [`evil.example:${h.port}`, `rebind.test`, `127.0.0.1.evil.example:${h.port}`, `localhost.evil.example:${h.port}`]) {
       for (const path of ['/api/health', '/api/chats', '/', '/v1/models']) {
-        const r = await request(h.port, 'GET', path, { Host: hostHeader, 'x-strata-client': 'x' });
+        const r = await request(h.port, 'GET', path, { Host: hostHeader, 'x-quasar-client': 'x' });
         assert.equal(r.status, 403, `Host ${hostHeader} ${path}`);
-        assert.equal(r.body.includes('strata-token'), false);
+        assert.equal(r.body.includes('quasar-token'), false);
       }
-      assert.equal((await request(h.port, 'POST', '/api/chat/mode', { Host: hostHeader, Origin: `http://${hostHeader}`, 'x-strata-token': token }, MODE)).status, 403);
+      assert.equal((await request(h.port, 'POST', '/api/chat/mode', { Host: hostHeader, Origin: `http://${hostHeader}`, 'x-quasar-token': token }, MODE)).status, 403);
     }
     for (const hostHeader of [`localhost:${h.port}`, `127.0.0.1:${h.port}`, `[::1]:${h.port}`]) assert.equal((await request(h.port, 'GET', '/api/health', { Host: hostHeader })).status, 200, hostHeader);
 
     // CORS: /api and the page answer no other origin; the preflight of a page that may not send the request is refused; /v1 stays open to local web UIs
     for (const origin of ['https://evil.example', 'http://localhost:9999']) {
-      const pre = await request(h.port, 'OPTIONS', '/api/chat/mode', { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type,x-strata-token' });
+      const pre = await request(h.port, 'OPTIONS', '/api/chat/mode', { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type,x-quasar-token' });
       assert.equal(pre.status, 403, `preflight ${origin}`);
       assert.equal(pre.headers['access-control-allow-origin'], undefined);
     }
@@ -137,8 +137,8 @@ test('the host refuses other sites, other localhost ports and rebound names; its
 
 test('guard rules in isolation: packaged accepts only its own origin, a development run also accepts Vite, a host open to the network skips the Host rule', () => {
   const req = (headers, method = 'POST') => ({ method, headers });
-  const packaged = createRequestGuard({ port: 47831, bind: '127.0.0.1', env: { STRATA_PACKAGED: '1' }, token: 't'.repeat(64) });
-  const tok = { 'x-strata-token': 't'.repeat(64) };
+  const packaged = createRequestGuard({ port: 47831, bind: '127.0.0.1', env: { QUASAR_PACKAGED: '1' }, token: 't'.repeat(64) });
+  const tok = { 'x-quasar-token': 't'.repeat(64) };
   assert.equal(packaged.refusal(req({ host: '127.0.0.1:47831', origin: 'http://127.0.0.1:47831', ...tok }), '/api/chat/mode', 'POST'), null);
   assert.equal(packaged.refusal(req({ host: '127.0.0.1:47831', origin: 'http://localhost:5199', ...tok }), '/api/chat/mode', 'POST')?.code, 'bad-origin', 'packaged: no Vite origin');
   assert.equal(packaged.refusal(req({ host: '127.0.0.1:47831', origin: 'http://localhost:47832', ...tok }), '/api/chat/mode', 'POST')?.code, 'bad-origin');
@@ -148,25 +148,25 @@ test('guard rules in isolation: packaged accepts only its own origin, a developm
   const dev = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: {}, token: 't'.repeat(64) });
   assert.equal(dev.refusal(req({ host: '127.0.0.1:8791', origin: 'http://localhost:5199' }), '/api/chat/mode', 'POST'), null, 'Vite through its proxy (no token in the dev page)');
   assert.equal(dev.refusal(req({ host: '127.0.0.1:8791', origin: 'http://localhost:9999' }), '/api/chat/mode', 'POST')?.code, 'bad-origin');
-  const devExtra = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: { STRATA_DEV_ORIGINS: 'http://localhost:6000' } });
+  const devExtra = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: { QUASAR_DEV_ORIGINS: 'http://localhost:6000' } });
   assert.equal(devExtra.refusal(req({ host: '127.0.0.1:8791', origin: 'http://localhost:6000' }), '/api/x', 'POST'), null);
 
-  const lan = createRequestGuard({ port: 8791, bind: '0.0.0.0', env: { STRATA_PACKAGED: '1' }, token: 't'.repeat(64) });
+  const lan = createRequestGuard({ port: 8791, bind: '0.0.0.0', env: { QUASAR_PACKAGED: '1' }, token: 't'.repeat(64) });
   assert.equal(lan.refusal(req({ host: '192.168.1.5:8791', origin: 'http://192.168.1.5:8791', ...tok }), '/api/chat/mode', 'POST'), null, 'same origin as the Host, on a host that is open to the network');
   assert.equal(lan.refusal(req({ host: '192.168.1.5:8791', origin: 'http://192.168.1.5:3000', ...tok }), '/api/chat/mode', 'POST')?.code, 'bad-origin');
-  const named = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: { STRATA_ALLOWED_HOSTS: 'strata.lan' } });
-  assert.equal(named.refusal(req({ host: 'strata.lan:8791' }, 'GET'), '/api/health', 'GET'), null);
+  const named = createRequestGuard({ port: 8791, bind: '127.0.0.1', env: { QUASAR_ALLOWED_HOSTS: 'quasar.lan' } });
+  assert.equal(named.refusal(req({ host: 'quasar.lan:8791' }, 'GET'), '/api/health', 'GET'), null);
 });
 
 test('the page adds the token to its own /api changes and to nothing else', async () => {
   const { code } = await transform(await readFile(new URL('../src/lib/host-token.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'esm' });
   const calls = [];
-  globalThis.document = { querySelector: selector => selector === 'meta[name="strata-token"]' ? { getAttribute: () => 'tok123' } : null };
+  globalThis.document = { querySelector: selector => selector === 'meta[name="quasar-token"]' ? { getAttribute: () => 'tok123' } : null };
   globalThis.window = { location: { href: 'http://127.0.0.1:47831/#/chat' }, fetch: (input, init) => { calls.push({ input: String(input?.url ?? input), headers: init?.headers }); return Promise.resolve(new Response('{}')); } };
   const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
   mod.installHostToken();
   mod.installHostToken();   // twice is once
-  const sent = i => calls[i].headers?.get?.('x-strata-token') ?? null;
+  const sent = i => calls[i].headers?.get?.('x-quasar-token') ?? null;
   await window.fetch('/api/chat/mode', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
   assert.equal(sent(0), 'tok123');
   assert.equal(calls[0].headers.get('content-type'), 'application/json', 'its own headers stay');
@@ -192,22 +192,22 @@ test('the served page markup keeps the token slot and the server routes ask for 
   assert.doesNotMatch(server, /access-control-allow-origin', '\*'/, 'no blanket CORS in the host');
 });
 
-test('#7425/#7426: /v1/* accepts host.docker.internal with Serving API key or STRATA_ALLOW_DOCKER_HOST=1 while /api/* stays loopback-only', () => {
+test('#7425/#7426: /v1/* accepts host.docker.internal with Serving API key or QUASAR_ALLOW_DOCKER_HOST=1 while /api/* stays loopback-only', () => {
   const req = (headers, method = 'POST') => ({ method, headers });
   const keyGuard = createRequestGuard({
     port: 47831,
     bind: '127.0.0.1',
-    env: { STRATA_PACKAGED: '1' },
-    allowV1Auth: r => r.headers?.authorization === 'Bearer sk-strata-test',
+    env: { QUASAR_PACKAGED: '1' },
+    allowV1Auth: r => r.headers?.authorization === 'Bearer sk-quasar-test',
   });
-  assert.equal(keyGuard.refusal(req({ host: 'host.docker.internal:47831', authorization: 'Bearer sk-strata-test' }), '/v1/chat/completions', 'POST'), null);
+  assert.equal(keyGuard.refusal(req({ host: 'host.docker.internal:47831', authorization: 'Bearer sk-quasar-test' }), '/v1/chat/completions', 'POST'), null);
   assert.equal(keyGuard.refusal(req({ host: 'host.docker.internal:47831' }), '/v1/chat/completions', 'POST')?.code, 'bad-host');
-  assert.equal(keyGuard.refusal(req({ host: 'host.docker.internal:47831', authorization: 'Bearer sk-strata-test' }), '/api/state', 'GET')?.code, 'bad-host');
+  assert.equal(keyGuard.refusal(req({ host: 'host.docker.internal:47831', authorization: 'Bearer sk-quasar-test' }), '/api/state', 'GET')?.code, 'bad-host');
 
   const dockerOptIn = createRequestGuard({
     port: 47831,
     bind: '127.0.0.1',
-    env: { STRATA_PACKAGED: '1', STRATA_ALLOW_DOCKER_HOST: '1' },
+    env: { QUASAR_PACKAGED: '1', QUASAR_ALLOW_DOCKER_HOST: '1' },
   });
   assert.equal(dockerOptIn.refusal(req({ host: 'host.docker.internal:47831' }, 'GET'), '/v1/models', 'GET'), null);
   assert.equal(dockerOptIn.refusal(req({ host: 'host.docker.internal:47831' }, 'GET'), '/api/models', 'GET')?.code, 'bad-host');

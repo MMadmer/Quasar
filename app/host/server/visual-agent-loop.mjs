@@ -1,8 +1,8 @@
 /**
- * Multi-step streaming OpenAI-compatible tool-calling loop for Strata's Live Sidebar Visual Browser
+ * Multi-step streaming OpenAI-compatible tool-calling loop for Quasar's Live Sidebar Visual Browser
  * when running standalone (without the external Agent Harness).
  *
- * Works seamlessly with local Strata engines (`Inkling-2-Mini`, `Qwen3.8-Flash-Next`, `Qwen3.6-35B-A3B`,
+ * Works seamlessly with local Quasar engines (`Inkling-2-Mini`, `Qwen3.8-Flash-Next`, `Qwen3.6-35B-A3B`,
  * `Hy4-Flash`) and OpenAI-compatible remote model connections, emitting the exact NDJSON frames
  * (`start`, `status`, `reasoning`, `agent-tool`, `artifacts`, `deliverable`, `delta`, `stats`, `done`)
  * that `Chat.tsx` renders into the unified thought/work-log trace and right-hand preview panel.
@@ -20,7 +20,7 @@ import {
 const MAX_STEPS = 10;
 
 const VISUAL_SYSTEM_GUIDANCE = [
-  'You have access to Strata’s Live Visual Browser in the right sidebar (`browser_*` tools).',
+  'You have access to Quasar’s Live Visual Browser in the right sidebar (`browser_*` tools).',
   'Everything you open, click, hover, scroll, or update is shown live to the user with a moving cursor and highlight overlay:',
   '- For web search / verification: call `browser_search`, then `browser_click` on a relevant `@eN` result link to read and verify the live page before answering.',
   '- For visually inspecting or improving HTML / website designs: if this chat already has an HTML page, call `browser_open` with `{"url": "current_html"}` (or pass a URL/file), run `browser_inspect_design` (and optionally `browser_set_viewport` to `"mobile"` and `"desktop"`), then call `browser_update_html` with the complete improved `<!doctype html>...</html>` document so the user sees it hot-reload live in the sidebar and in the Preview tab.',
@@ -259,7 +259,7 @@ export async function runVisualBrowserTurn({
       const runningLabel = visualToolLabel(tc.name, parsedArgs, 'running');
       const cardBase = {
         id: tc.id,
-        name: `mcp__strata-visual-browser__${tc.name}`,
+        name: `mcp__quasar-visual-browser__${tc.name}`,
         args: parsedArgs,
         preview: runningLabel.target,
         effect: 'Uses the live sidebar browser.',

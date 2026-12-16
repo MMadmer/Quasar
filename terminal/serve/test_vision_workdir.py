@@ -24,8 +24,8 @@ class WorkDir(unittest.TestCase):
                                wait=lambda timeout=None: 0, poll=lambda: None)
         with tempfile.TemporaryDirectory() as tmp:
             v = server.Vision.__new__(server.Vision)
-            v.spawn = (["strata-vision"], None, None)
-            v.dir = Path(tmp) / "strata-vision-gone"
+            v.spawn = (["quasar-vision"], None, None)
+            v.dir = Path(tmp) / "quasar-vision-gone"
             v.cache = {"k": (v.dir / "k.sve", 4)}
             seen = []
 
@@ -94,7 +94,7 @@ class RunningReader(unittest.TestCase):
         v = server.Vision.__new__(server.Vision)
         v.spawn = ([sys.executable, "-c", self.READER], None, None)
         v.fallback = None
-        v.dir = self.tmp / "strata-vision-running"
+        v.dir = self.tmp / "quasar-vision-running"
         v.dir.mkdir()
         v.cache = {}
         v.lock = threading.Lock()

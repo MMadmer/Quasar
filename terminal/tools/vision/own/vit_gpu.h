@@ -4,7 +4,7 @@
 // them; F32 matrices become BF16, Q8_0 becomes F16), the activations are float32, each matrix product is a cuBLAS / hipBLAS GemmEx with a
 // 16-bit input cast from the float32 activations and float32 accumulation (what ggml's CUDA backend does for the same weights), and the
 // attention is a tiled online-softmax kernel in float32 (head size 72 does not fit the vendor flash kernels, and a materialised score
-// matrix would cost 1 GB at 4,096 tokens).  Built only with STRATA_VIT_CUDA or STRATA_VIT_HIP; without either the functions say so.
+// matrix would cost 1 GB at 4,096 tokens).  Built only with QUASAR_VIT_CUDA or QUASAR_VIT_HIP; without either the functions say so.
 #pragma once
 
 #include "gguf_lite.h"
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace strata_vit {
+namespace quasar_vit {
 
 struct VitGpuImpl;
 
@@ -25,8 +25,8 @@ struct VitGpuImpl;
 // AMD gfx1151 (Strix Halo, Radeon 8060S; owner 11-11: "For Strix - use our reader, even if its a bit slower ... Our priority is to
 // get off ggml and llama.cpp").  The ROCm package's rocBLAS has tuned gfx1151 kernels for 16-bit results only (BF16 / F16 -> F32 is fallback-only), so on
 // gfx1151 the tower asks for F16 results with float32 accumulation (vit_gpu.cu, VitGpu::load): 0.54-0.91 of mtmd-HIP's time on Strix, rule 1 and 2 pass on
-// 18 pictures with both models (RESULTS-OWN-3V.md PART F2/F3; with float32 results it was 1.7 to 3.1).  The fused attention (STRATA_VIT_FA, k_attn_fa_gfx11) is on by
-// default there as well (PART F8); STRATA_VIT_FA=0 turns it off.
+// 18 pictures with both models (RESULTS-OWN-3V.md PART F2/F3; with float32 results it was 1.7 to 3.1).  The fused attention (QUASAR_VIT_FA, k_attn_fa_gfx11) is on by
+// default there as well (PART F8); QUASAR_VIT_FA=0 turns it off.
 // `gfx` is the device's arch name (hipDeviceProp_t::gcnArchName, possibly with feature suffixes such as ":xnack-").
 inline bool vit_gpu_is_gfx1151(const std::string& gfx) { return gfx.rfind("gfx1151", 0) == 0 && (gfx.size() == 7 || gfx[7] == ':'); }
 // The largest attention head size the GPU attention kernels handle (the Qwen3.8 and Qwen3.6 towers have 72).  A reader file with a larger one is a start error
@@ -56,7 +56,7 @@ public:
     static bool available(std::string& why);
 
     // The first device's architecture name: HIP its gcnArchName ("gfx1201:sramecc-:xnack-"), CUDA "sm_<major><minor>", "" on SYCL and Metal or when it cannot
-    // be read.  strata-vision-hip checks it against the architectures it was built for before any kernel runs.
+    // be read.  quasar-vision-hip checks it against the architectures it was built for before any kernel runs.
     static std::string arch_name();
 
     // Uploads the weights to `device` and sizes the work buffers for pictures of up to `max_patches` patches (grown by encode when a picture
@@ -73,4 +73,4 @@ private:
     std::unique_ptr<VitGpuImpl> impl_;
 };
 
-}  // namespace strata_vit
+}  // namespace quasar_vit

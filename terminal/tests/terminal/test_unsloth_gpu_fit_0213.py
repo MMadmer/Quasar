@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import unittest
 
-from strata_cli.launch.catalog import FITS, NO, SLOWER, verdict
-from strata_control import fit_label
+from quasar_cli.launch.catalog import FITS, NO, SLOWER, verdict
+from quasar_control import fit_label
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 V100 = {"index": 0, "name": "Tesla V100-PCIE-32GB", "vram_gb": 32.0, "usable": True, "vendor": "nvidia", "arch": 70}
@@ -50,7 +50,7 @@ class TheTerminalMenu(unittest.TestCase):
         rows = self.rows(HW_V100_31)
         for (family, model), r in rows.items():
             if family == "hy4-flash":
-                # Hy4-Flash uses its own rank-cut placement rule (strata_control/hy4_fit.py, pinned by test_hy4_fit.py), which reserves OS/Engram/KV room.
+                # Hy4-Flash uses its own rank-cut placement rule (quasar_control/hy4_fit.py, pinned by test_hy4_fit.py), which reserves OS/Engram/KV room.
                 self.assertIn((r.verdict, r.words), ((FITS, "fits"), (SLOWER, "may run slower")), (family, model))
                 continue
             want = FITS if r.fit_gb <= 63.0 else SLOWER
@@ -83,7 +83,7 @@ class TheTerminalMenu(unittest.TestCase):
 
     def test_the_catalog_words(self):
         with Home():
-            row = next(x for x in catalog(HW_V100_31).strata.model_table(HW_V100_31) if x["family"] == "unsloth")
+            row = next(x for x in catalog(HW_V100_31).quasar.model_table(HW_V100_31) if x["family"] == "unsloth")
         by = {x["model"]: x["on_this_pc"] for x in row["sizes"]}
         self.assertEqual({v for k, v in by.items()}, {"fits", "may run slower"})
         self.assertEqual(by["UD-IQ3_XXS"], "fits")

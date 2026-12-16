@@ -1,4 +1,4 @@
-// 0217 lane FIX-APP, #3749: on a German Debian the models folder was Dokumente/Strata/Models and the workspace Documents/Strata/Workspace. The models folder follows
+// 0217 lane FIX-APP, #3749: on a German Debian the models folder was Dokumente/Quasar/Models and the workspace Documents/Quasar/Workspace. The models folder follows
 // the system's Documents folder; the default workspace now does on Linux too, and nowhere else changes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ const read = () => 'XDG_DOCUMENTS_DIR="$HOME/Dokumente"\nXDG_DOWNLOAD_DIR="$HOME
 test('on a German Linux desktop the workspace and the models folder share one Documents folder', () => {
   const models = defaultModelDirectory({ platform: 'linux', home: '/home/florian', env: german, read });
   const [first] = workspaceBases('/home/florian', { platform: 'linux', env: german, read, exists: () => false });
-  assert.equal(models, '/home/florian/Dokumente/Strata/Models');
+  assert.equal(models, '/home/florian/Dokumente/Quasar/Models');
   assert.equal(first, '/home/florian/Dokumente');
 });
 
@@ -19,9 +19,9 @@ test('the old places stay as fallbacks behind it', () => {
 });
 
 test('a workspace already made in <home>/Documents is kept while the system folder has none', () => {
-  const had = p => p === '/home/florian/Documents/Strata/Workspace';
+  const had = p => p === '/home/florian/Documents/Quasar/Workspace';
   assert.deepEqual(workspaceBases('/home/florian', { platform: 'linux', env: german, read, exists: had }), ['/home/florian/Documents', '/home/florian']);
-  const both = p => p === '/home/florian/Documents/Strata/Workspace' || p === '/home/florian/Dokumente/Strata/Workspace';
+  const both = p => p === '/home/florian/Documents/Quasar/Workspace' || p === '/home/florian/Dokumente/Quasar/Workspace';
   assert.equal(workspaceBases('/home/florian', { platform: 'linux', env: german, read, exists: both })[0], '/home/florian/Dokumente');
 });
 
@@ -36,6 +36,6 @@ test('Windows and macOS keep <home>/Documents (a Documents folder moved to OneDr
 });
 
 test('the models folder is what it was', () => {
-  assert.equal(defaultModelDirectory({ platform: 'linux', home: '/home/ana', env: { STRATA_MODELS_DIR: '/data/m' }, read }), '/data/m');
-  assert.equal(defaultModelDirectory({ platform: 'win32', home: 'C:\\Users\\ana', env: {}, windowsDocuments: () => 'D:\\Docs' }), 'D:\\Docs\\Strata\\Models');
+  assert.equal(defaultModelDirectory({ platform: 'linux', home: '/home/ana', env: { QUASAR_MODELS_DIR: '/data/m' }, read }), '/data/m');
+  assert.equal(defaultModelDirectory({ platform: 'win32', home: 'C:\\Users\\ana', env: {}, windowsDocuments: () => 'D:\\Docs' }), 'D:\\Docs\\Quasar\\Models');
 });

@@ -9,13 +9,13 @@ from __future__ import annotations
 import inspect
 import unittest
 
-from strata_control import updater
+from quasar_control import updater
 
 
 def reporter_config() -> dict:
-    return {"exe": "component:strata-engine", "model_name": "qwen3.8-flash-next-iq3_s", "ui_vision_enabled": False, "backend": "cuda",
+    return {"exe": "component:quasar-engine", "model_name": "qwen3.8-flash-next-iq3_s", "ui_vision_enabled": False, "backend": "cuda",
             "args": ["--native", "C:/m/m-00001-of-00003.gguf", "--vision", "--vision-device", "cpu", "--mtp", "C:/m/mtp", "--spec", "4", "--max-context", "32768"],
-            "vision": {"exe": "C:/Strata/components/engine/0.1.55-cuda13/strata-vision.exe", "mmproj": "C:/m/mmproj-BF16.gguf", "model": "C:/m/m.gguf", "gpu": True},
+            "vision": {"exe": "C:/Quasar/components/engine/0.1.55-cuda13/quasar-vision.exe", "mmproj": "C:/m/mmproj-BF16.gguf", "model": "C:/m/m.gguf", "gpu": True},
             "qwen4_mtp": "C:/m/mtp-rt", "qwen4_mtp_mode": "auto", "qwen4_mtp_spec": 3}
 
 
@@ -37,7 +37,7 @@ class TextOnlyTestStart(unittest.TestCase):
         updater.text_only_test_config(cfg)
         self.assertIn("vision", cfg)
         self.assertNotIn("mtp", cfg)
-        plain = {"exe": "component:strata-engine", "args": ["--native", "m"]}
+        plain = {"exe": "component:quasar-engine", "args": ["--native", "m"]}
         out = updater.text_only_test_config(plain)
         self.assertEqual(out["args"], ["--native", "m"])
         self.assertNotIn("vision", plain)

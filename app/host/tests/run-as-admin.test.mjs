@@ -14,16 +14,16 @@ import { createInterface } from 'node:readline';
 import { CANCELLED, NOT_STARTED, REFUSED, TOOL, innerScript, launcherScript, resultText, runAsAdministrator } from '../server/agent/admin-tool-mcp.mjs';
 import { createAgentTools } from '../server/agent/tools-settings.mjs';
 import { buildProfile, ADMIN_TOOL_SCRIPT } from '../server/agent/profile.mjs';
-import { manualDecision, planDecision } from '../server/agent/plugins/strata-gate.mjs';
+import { manualDecision, planDecision } from '../server/agent/plugins/quasar-gate.mjs';
 import { TurnProjector } from '../server/agent/events.mjs';
 
-const NAME = `mcp__strata-admin__${TOOL}`;
+const NAME = `mcp__quasar-admin__${TOOL}`;
 const entriesOf = profile => JSON.parse(profile.patch.split('\n').slice(1).join('\n'));
 const base = { servers: {}, hasInstructionTools: false, hasCommandTools: false, toolFile: null, browserEnabled: false, search: { provider: 'builtin', key: '' }, off: new Set() };
-const adminRow = profile => JSON.stringify(entriesOf(profile)).includes('mcp-strata-admin');
+const adminRow = profile => JSON.stringify(entriesOf(profile)).includes('mcp-quasar-admin');
 
 test('the setting is off by default, offered on Windows only, and reaches the agent only when on there', () => {
-  const make = (platform, state = {}) => { let saved = state; return createAgentTools({ read: () => saved, write: v => { saved = v; }, dataDir: mkdtempSync(join(tmpdir(), 'strata-admin-set-')), platform }); };
+  const make = (platform, state = {}) => { let saved = state; return createAgentTools({ read: () => saved, write: v => { saved = v; }, dataDir: mkdtempSync(join(tmpdir(), 'quasar-admin-set-')), platform }); };
   assert.deepEqual(make('win32').view().runAsAdmin, { enabled: false, available: true });
   assert.equal(make('win32').profileView().runAsAdminEnabled, false, 'off unless the person turned it on');
   const win = make('win32');
@@ -39,7 +39,7 @@ test('the profile adds the tool server only when the setting is on', () => {
   assert.equal(adminRow(buildProfile({ local: [], connections: [] })), false, 'no settings: no tool');
   const on = entriesOf(buildProfile({ local: [], connections: [], tools: { ...base, runAsAdminEnabled: true } }));
   const row = JSON.stringify(on);
-  assert.ok(row.includes('mcp-strata-admin') && row.includes('"serverName":"strata-admin"'), 'the server is there');
+  assert.ok(row.includes('mcp-quasar-admin') && row.includes('"serverName":"quasar-admin"'), 'the server is there');
   assert.ok(ADMIN_TOOL_SCRIPT.endsWith('admin-tool-mcp.mjs') && row.includes('admin-tool-mcp.mjs'), 'it runs the app\'s own admin tool script');
 });
 
@@ -56,10 +56,10 @@ test('the command reaches the elevated PowerShell in a file, never on a command 
   assert.match(inner, /\$failed = \(\$Error\.Count -gt 0\) -or \(\$exit -ne 0\)/, 'an error PowerShell only wrote out still makes it fail');
   assert.ok(inner.includes("Set-ItemProperty -Path 'HKLM:\\X' -Name Y -Value 1"));
   assert.ok(inner.includes("Set-Content -LiteralPath 'C:\\t\\output.txt'"));
-  const launcher = launcherScript("C:\\Users\\o'neil\\AppData\\Local\\Temp\\strata-admin-1\\command.ps1");
+  const launcher = launcherScript("C:\\Users\\o'neil\\AppData\\Local\\Temp\\quasar-admin-1\\command.ps1");
   assert.match(launcher, /-Verb RunAs/);
   assert.match(launcher, new RegExp(`NativeErrorCode -eq ${CANCELLED}\\) \\{ exit ${CANCELLED} \\}`));
-  assert.ok(launcher.includes("'\"C:\\Users\\o''neil\\AppData\\Local\\Temp\\strata-admin-1\\command.ps1\"'"), 'the path is quoted for PowerShell');
+  assert.ok(launcher.includes("'\"C:\\Users\\o''neil\\AppData\\Local\\Temp\\quasar-admin-1\\command.ps1\"'"), 'the path is quoted for PowerShell');
   assert.ok(!launcher.includes('Set-ItemProperty'));
 });
 
@@ -118,7 +118,7 @@ test('the tool server speaks MCP: one tool, and a call outside Windows says so',
   lines.on('line', l => replies.push(JSON.parse(l)));
   const ask = async (id, method, params) => { child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); for (let i = 0; i < 100 && !replies.find(r => r.id === id); i++) await new Promise(r => setTimeout(r, 20)); return replies.find(r => r.id === id); };
   try {
-    assert.equal((await ask(1, 'initialize', {})).result.serverInfo.name, 'strata-admin');
+    assert.equal((await ask(1, 'initialize', {})).result.serverInfo.name, 'quasar-admin');
     const tools = (await ask(2, 'tools/list', {})).result.tools;
     assert.deepEqual(tools.map(t => t.name), [TOOL]);
     assert.deepEqual(tools[0].inputSchema.required, ['command', 'reason']);

@@ -1,6 +1,6 @@
-"""pytest for q4_bridge_train.py (Strata Cache Bridge calibration + `.strata-bridge` exporter).
+"""pytest for q4_bridge_train.py (Quasar Cache Bridge calibration + `.strata-bridge` exporter).
 
-The C++ cross-checks (C++ writes the golden file, C++ loads a Python-exported bridge) run when STRATA_Q4_BRIDGE_TEST_EXE
+The C++ cross-checks (C++ writes the golden file, C++ loads a Python-exported bridge) run when QUASAR_Q4_BRIDGE_TEST_EXE
 names a built test_q4_cache_bridge; the pinned golden size/CRC test runs everywhere.  The torch gradient check is skipped
 without torch.  Measured numbers are printed (pytest -s shows them)."""
 import dataclasses
@@ -17,8 +17,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import q4_bridge_train as q  # noqa: E402
 
-EXE = os.environ.get("STRATA_Q4_BRIDGE_TEST_EXE", "")
-needs_exe = pytest.mark.skipif(not EXE or not Path(EXE).is_file(), reason="STRATA_Q4_BRIDGE_TEST_EXE not set to a built test_q4_cache_bridge")
+EXE = os.environ.get("QUASAR_Q4_BRIDGE_TEST_EXE", "")
+needs_exe = pytest.mark.skipif(not EXE or not Path(EXE).is_file(), reason="QUASAR_Q4_BRIDGE_TEST_EXE not set to a built test_q4_cache_bridge")
 
 
 # ---- container ------------------------------------------------------------------------------------------------------------
@@ -26,8 +26,8 @@ def test_golden_layout_pinned():
     b = q.serialize(q.golden_bridge())
     assert len(b) == q.GOLDEN_BYTES
     assert zlib.crc32(b) == q.GOLDEN_CRC32
-    # field positions shared with strata_bridge_file.hpp
-    assert b[0:8] == b"STRATABR"
+    # field positions shared with quasar_bridge_file.hpp
+    assert b[0:8] == b"QUASARBR"
     assert struct.unpack_from("<IIII", b, 8) == (1, 512, 160, 38)
     index_offset, data_offset, file_bytes = struct.unpack_from("<QQQ", b, 24)
     assert (index_offset, data_offset % 64, file_bytes) == (512, 0, len(b))

@@ -1,6 +1,6 @@
 """#7035: Inkling-2-Mini takes its thinking level in the same order as every other model: the request's own level, then the level set in
 the Chat settings shared with other apps, then the config's "reasoning_effort"; only when none of them is set does the Inkling default
-(low, STRATA_INKLING_EFFORT) apply.  Before, effort_default() returned None for Inkling, so the config and the shared level were skipped.
+(low, QUASAR_INKLING_EFFORT) apply.  Before, effort_default() returned None for Inkling, so the config and the shared level were skipped.
 The start-up line names only a level that is used.
 
     python -m pytest serve/test_inkling_config_effort.py

@@ -1,4 +1,4 @@
-"""The model screen of `strata launch` with models from the signed feed: a model this Strata does not know is named under the list with the plain reason, and a feed
+"""The model screen of `quasar launch` with models from the signed feed: a model this Quasar does not know is named under the list with the plain reason, and a feed
 without models changes nothing on the screen. No engine is needed: the list comes from the cached feed in the test's own components folder (a throwaway key)."""
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ import os
 import unittest
 from unittest import mock
 
-from strata_control import feed as feedmod
-from strata_control import feed_models, signing
+from quasar_control import feed as feedmod
+from quasar_control import feed_models, signing
 from tests.terminal.launch_support import text_of
 from tests.terminal.test_launch_tui import Base, make_ctx, press
 
@@ -31,19 +31,19 @@ class FeedModelsOnTheModelScreen(Base):
         keys = os.path.join(self.home.tmp.name, "keys.json")
         with open(keys, "w", encoding="utf-8") as f:
             json.dump({"keys": [signing.public_part(self.key)]}, f)
-        p = mock.patch.dict(os.environ, {"STRATA_UPDATE_TRUSTED_KEYS": keys})
+        p = mock.patch.dict(os.environ, {"QUASAR_UPDATE_TRUSTED_KEYS": keys})
         p.start()
         self.addCleanup(p.stop)
 
     def keep_feed(self, models):
-        doc = {"schema_version": 1, "feed": "strata-updates", "channel": "stable", "sequence": 3, "generated_at": "2026-11-06T00:00:00Z", "expires_at": None}
+        doc = {"schema_version": 1, "feed": "quasar-updates", "channel": "stable", "sequence": 3, "generated_at": "2026-11-06T00:00:00Z", "expires_at": None}
         if models is not None:
             doc["models"] = {"packages": models}
         raw = (json.dumps(doc, sort_keys=True) + "\n").encode()
         sig = json.dumps(signing.sign_bytes(self.key, raw)).encode()
         feed_models.remember(_with_signature(raw, sig, self.key))
 
-    def test_a_model_this_strata_does_not_know_is_named_with_the_reason(self):
+    def test_a_model_this_quasar_does_not_know_is_named_with_the_reason(self):
         self.keep_feed([entry()])
 
         async def case(app, pilot, ctx):
@@ -60,7 +60,7 @@ class FeedModelsOnTheModelScreen(Base):
         async def case(app, pilot, ctx):
             await press(pilot, "enter")
             t = text_of(app)
-            self.assertNotIn("update Strata to use it", t)
+            self.assertNotIn("update Quasar to use it", t)
             self.assertIn("Which model?", t)
         self.run_app(case, ctx=make_ctx())
 

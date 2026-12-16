@@ -3,7 +3,7 @@
 
 #include "q4_engine.hpp"
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 class Mixers {
 public:
@@ -20,4 +20,4 @@ public:
 
 std::unique_ptr<Mixers> make_mixers();
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

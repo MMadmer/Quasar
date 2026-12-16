@@ -9,7 +9,7 @@ const SHAPE_BY_FAMILY: Record<string, string> = {
   'qwen4-35b-a3b': 'q4_lite',
 };
 
-/** True when `family` runs on its own shape engine (e.g. `strata-inkling` or `strata-hy4`) and that shape engine or a ready model of that family is already installed. */
+/** True when `family` runs on its own shape engine (e.g. `quasar-inkling` or `quasar-hy4`) and that shape engine or a ready model of that family is already installed. */
 export const shapeEngineUsable = (native: NativeState | null | undefined, family?: string | null): boolean => {
   if (!family) return false;
   const shape = SHAPE_BY_FAMILY[family];
@@ -25,9 +25,9 @@ export const shapeEngineUsable = (native: NativeState | null | undefined, family
 export const engineMissing = (native: NativeState | null | undefined, family?: string | null) =>
   !!native?.engine && native.engine.usable === false && !shapeEngineUsable(native, family);
 
-/** `onSetup` (the Models page passes it): a way to the guided setup, whose first card downloads the engine (#5529: someone who chose "Only connect to Strata on another computer" adds the engine later from here). */
+/** `onSetup` (the Models page passes it): a way to the guided setup, whose first card downloads the engine (#5529: someone who chose "Only connect to Quasar on another computer" adds the engine later from here). */
 export function EngineWarning({ native, family, onSetup }: { native: NativeState | null | undefined; family?: string | null; onSetup?: () => void }) {
   if (!engineMissing(native, family)) return null;
   if (native?.engine?.wrongMake && native.engine.notice) return <div className="engine-warning" role="status"><Icon name="info" size={18}/><div><p>{native.engine.notice}</p></div></div>;
-  return <div className="engine-warning" role="status"><Icon name="info" size={18}/><div><p>{tr("Strata didn’t recognise an engine for this computer. The model will download, but it may not run until the right engine is installed (Settings → About).")}</p>{native?.engine?.notice ? <small className="muted">{native.engine.notice}</small> : null}{onSetup ? <p><Btn size="sm" onClick={onSetup}>{tr("Run guided setup")}</Btn></p> : null}</div></div>;
+  return <div className="engine-warning" role="status"><Icon name="info" size={18}/><div><p>{tr("Quasar didn’t recognise an engine for this computer. The model will download, but it may not run until the right engine is installed (Settings → About).")}</p>{native?.engine?.notice ? <small className="muted">{native.engine.notice}</small> : null}{onSetup ? <p><Btn size="sm" onClick={onSetup}>{tr("Run guided setup")}</Btn></p> : null}</div></div>;
 }

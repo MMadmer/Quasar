@@ -1,4 +1,4 @@
-// sycl/src/core/window_jobs_test.cpp - the CPU jobs of a verify window (strata/core/window_jobs.hpp), no GPU, no model.
+// sycl/src/core/window_jobs_test.cpp - the CPU jobs of a verify window (quasar/core/window_jobs.hpp), no GPU, no model.
 //
 // The bug (a segfault in the CPU expert pool at --max-context 262144 with --layer-split): `job_of` is read at the start of
 // every window and must be all -1. The old code cleared it by walking `ids` AFTER the pool ran, so a call that left early,
@@ -10,15 +10,15 @@
 //
 //   window_jobs_test --legacy   runs the same cases through the loop of 756242554 (live ids, no MAXT bound, job_of cleared by
 //                               walking ids after the pool, nothing cleared on an early return): it must FAIL (CTest WILL_FAIL).
-#include "strata/core/window_jobs.hpp"
+#include "quasar/core/window_jobs.hpp"
 
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
 
-using namespace strata::core;
-using strata::kernels::cpu::ExpertJobMulti;
-using strata::kernels::cpu::MAXT;
+using namespace quasar::core;
+using quasar::kernels::cpu::ExpertJobMulti;
+using quasar::kernels::cpu::MAXT;
 
 static int g_fail = 0;
 static bool g_legacy = false;
@@ -116,7 +116,7 @@ int main(int argc, char** argv) {
     {
         std::vector<int16_t> job_of(kExperts, -1);
         std::vector<ExpertJobMulti> jobs(128);
-        for (auto& j : jobs) { j.nt = 5; j.fmt = (const strata::kernels::cpu::NativeFmt*) 0x1; }   // a vector the last window left dirty
+        for (auto& j : jobs) { j.nt = 5; j.fmt = (const quasar::kernels::cpu::NativeFmt*) 0x1; }   // a vector the last window left dirty
         int32_t ids[20];
         for (int i = 0; i < 20; ++i) ids[i] = (i < 10) ? 246 : 100 + i;
         Window a(job_of, jobs);

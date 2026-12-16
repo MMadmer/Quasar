@@ -1,7 +1,7 @@
-// ling32_metal_serve.hpp - `ling32-metal --serve`: Strata's engine line protocol over the Metal engine (the same protocol as ling32_serve.hpp / hy4_serve; the tokenizer, the chat template,
+// ling32_metal_serve.hpp - `ling32-metal --serve`: Quasar's engine line protocol over the Metal engine (the same protocol as ling32_serve.hpp / hy4_serve; the tokenizer, the chat template,
 // tool calls and the HTTP APIs stay in Python: ids in, ids out).
 //
-//   stdout, at start:      INFO engine=strata-ling32-serve-0 arch=ling32 backend=metal model=... layers=42 vocab=157184 chunk=N session_reuse=1 tier=A ... spec=off|mtp images=0   then   READY <max_context> stop
+//   stdout, at start:      INFO engine=quasar-ling32-serve-0 arch=ling32 backend=metal model=... layers=42 vocab=157184 chunk=N session_reuse=1 tier=A ... spec=off|mtp images=0   then   READY <max_context> stop
 //   stdin, per request:    GEN <max_new> [temperature=F top_p=F top_k=N seed=N] id,id,...
 //   stdout, per request:   [RESUME n]  PP <done> <total> <ms> <tok/s> (per prefill chunk)  T <id> (per token)  STAT ...  DONE <made> <prompt_tokens> <prompt_ms> <decode_ms> <stop|length|cancel|nonfinite> ...
 //   stdin, any time:       STOP (ends the running request at the next token / chunk boundary: DONE ... cancel)     QUIT (or EOF)
@@ -50,7 +50,7 @@ struct ServeCfg {
     SpecRun spec_run;
     // pictures (null: refused with ERR image): the CPU encoder object and its options (picture budget, newline token).  INFO says images=1 when it is set.
     l32m_vis::VisionRun* vision = nullptr;
-    strata::ling32::VisionRunOpts vopts;
+    quasar::ling32::VisionRunOpts vopts;
 };
 
 #ifndef _MSC_VER
@@ -234,7 +234,7 @@ inline int pick(const float* lg, int V, const GenReq& q, std::mt19937_64& rng) {
 template <class EngineT>
 int serve(EngineT& E, const ServeCfg& cfg) {
     const int V = cfg.vocab, max_ctx = cfg.max_ctx;
-    proto("INFO engine=strata-ling32-serve-0 arch=ling32 backend=metal model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=A vram_ranks=0 ram_ranks=0 ssd_ranks=0 dyn_slots=0 lookahead_k=0 "
+    proto("INFO engine=quasar-ling32-serve-0 arch=ling32 backend=metal model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=A vram_ranks=0 ram_ranks=0 ssd_ranks=0 dyn_slots=0 lookahead_k=0 "
           "prefetch=0 turbo_ssd=0 spec=%s images=%d%s",
           cfg.model_base.c_str(), cfg.layers, V, cfg.chunk, cfg.spec_run ? "mtp" : "off", cfg.vision ? 1 : 0, cfg.vision ? (" vision=" + cfg.vision->backend()).c_str() : "");
     proto("READY %d stop", max_ctx);
@@ -272,7 +272,7 @@ int serve(EngineT& E, const ServeCfg& cfg) {
                         if (q.ids[i] == img_tok && (i == 0 || q.ids[i - 1] != img_tok)) ++runs;
                     if (runs != static_cast<int>(q.images.size())) { proto("ERR image: %zu files for %d image placeholders", q.images.size(), runs); continue; }
                 }
-                strata::ling32::VisionRunOpts vo = cfg.vopts;
+                quasar::ling32::VisionRunOpts vo = cfg.vopts;
                 vo.images = q.images;
                 std::string ierr;
                 const double tp = now_s();

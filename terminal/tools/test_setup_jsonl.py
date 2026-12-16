@@ -37,12 +37,12 @@ DRIVER = textwrap.dedent('''
 
 class Jsonl(unittest.TestCase):
     def run_driver(self, mode, end="ok"):
-        tmp = Path(tempfile.mkdtemp(prefix="strata-jsonl-"))
+        tmp = Path(tempfile.mkdtemp(prefix="quasar-jsonl-"))
         self.addCleanup(shutil.rmtree, tmp, True)
         driver = tmp / "driver.py"
         driver.write_text(DRIVER, encoding="utf-8")
         env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-        return subprocess.run([sys.executable, "-B", str(driver), str(ROOT), mode, str(tmp / "strata-x.json"), end],
+        return subprocess.run([sys.executable, "-B", str(driver), str(ROOT), mode, str(tmp / "quasar-x.json"), end],
                               capture_output=True, text=True, encoding="utf-8", env=env, timeout=120)
 
     def test_stdout_holds_only_json_lines_and_the_text_goes_to_stderr(self):
@@ -85,8 +85,8 @@ class Jsonl(unittest.TestCase):
         self.assertIn('kind="no_space"', src)
         setup._RUN_CONFIGS.clear()
         with tempfile.TemporaryDirectory() as tmp:
-            setup.write_config(Path(tmp) / "strata-q.json", {"a": 1})
-            self.assertEqual(setup._RUN_CONFIGS, [Path(tmp) / "strata-q.json"])
+            setup.write_config(Path(tmp) / "quasar-q.json", {"a": 1})
+            self.assertEqual(setup._RUN_CONFIGS, [Path(tmp) / "quasar-q.json"])
         setup._RUN_CONFIGS.clear()
 
 

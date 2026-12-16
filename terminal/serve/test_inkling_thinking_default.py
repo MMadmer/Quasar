@@ -1,7 +1,7 @@
 """A default thinking budget for Inkling-2-Mini, and never an empty reply (#6612, #6620, #6734, #6794).
 
 The model writes hidden thinking whatever the request says.  Without a budget a runaway thought used the whole max_tokens and the client got
-nothing.  Now: a default budget (STRATA_INKLING_THINKING_BUDGET, 2048 tokens; 0 = none) when neither the request nor the config names one; the
+nothing.  Now: a default budget (QUASAR_INKLING_THINKING_BUDGET, 2048 tokens; 0 = none) when neither the request nor the config names one; the
 answer keeps its share of max_tokens even when max_tokens is small; a reply that ends with no text and no call is retried once with the answer opened;
 and when nothing visible can be produced the reply says so instead of being empty.  Runs through Service.run with the real chat template.
 
@@ -63,11 +63,11 @@ class DefaultBudget(BudgetCase):
         self.start()
         self.assertIsNone(self.svc.inkling_thinking_budget)                          # no single number set: each level has its own
         for level, want in (("none", 1024), ("minimal", 1024), ("low", 2048), ("medium", 4096), ("high", 8192), ("max", 16384)):
-            self.assertEqual(self.svc.reasoning_budget({"strata_effort": level}), want, level)
-        self.assertEqual(self.svc.reasoning_budget({"strata_effort": 0.5}), 4096)         # a number between the words: the next word up (medium)
+            self.assertEqual(self.svc.reasoning_budget({"quasar_effort": level}), want, level)
+        self.assertEqual(self.svc.reasoning_budget({"quasar_effort": 0.5}), 4096)         # a number between the words: the next word up (medium)
         self.assertEqual(self.svc.reasoning_budget({}), 2048)                        # no level known: the default level (low)
-        self.svc.inkling_thinking_budget = 777                                       # STRATA_INKLING_THINKING_BUDGET: one number for all
-        self.assertEqual(self.svc.reasoning_budget({"strata_effort": "high"}), 777)
+        self.svc.inkling_thinking_budget = 777                                       # QUASAR_INKLING_THINKING_BUDGET: one number for all
+        self.assertEqual(self.svc.reasoning_budget({"quasar_effort": "high"}), 777)
         self.assertEqual(self.svc.reasoning_budget({"reasoning_budget_tokens": 300}), 300)     # the request wins
         self.assertIsNone(self.svc.reasoning_budget({"reasoning_budget_tokens": 0}))           # 0 in the request: no budget
 
@@ -153,7 +153,7 @@ class DefaultBudget(BudgetCase):
 
 
 class ToolErrorBlock(unittest.TestCase):
-    """The model can open a `<|content_tool_error|>` text block (token 200022).  From robertkarl/UnbiasedStrata (MIT) by @robertkarl: its parser reads
+    """The model can open a `<|content_tool_error|>` text block (token 200022).  From robertkarl/UnbiasedQuasar (MIT) by @robertkarl: its parser reads
     it as an answer text kind.  Here it was not a known tag, so its text showed up in the reply with the tag spelled out."""
 
     def test_the_block_reads_as_text_and_the_tag_is_not_shown(self):

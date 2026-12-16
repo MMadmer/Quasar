@@ -2,7 +2,7 @@
 // synthetic edge blocks, every variant of the matvec family against its single-column / grouped reference bit for bit,
 // the SwiGLU quantisers, the combine, the dequantiser, the BF16 matvec and a graph-capture check.
 // usage: decode_test [format-vectors dir]      (exit 77: no GPU)
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace own = strata::hy4_flash::own;
+namespace own = quasar::hy4_flash::own;
 
 namespace {
 

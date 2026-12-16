@@ -12,21 +12,21 @@
 #include "q4_r9700_pf.hpp"
 #include "q4_qsa_two_pass.cuh"
 
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/kv_fp8.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_qsa_indexer.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/qsa_prompt_attn.hpp"
-#include "strata/kernels/qsa_select.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/rope_scaling.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/kv_fp8.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/mrope.hpp"
+#include "quasar/kernels/native_qsa.hpp"
+#include "quasar/kernels/native_qsa_indexer.hpp"
+#include "quasar/kernels/native_rope.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/qsa_prompt_attn.hpp"
+#include "quasar/kernels/qsa_select.hpp"
+#include "quasar/kernels/rope.hpp"
+#include "quasar/kernels/rope_scaling.hpp"
 
 #include <cuda_fp16.h>
 
@@ -36,8 +36,8 @@
 #include <stdexcept>
 #include <vector>
 
-namespace strata::q4lite {
-namespace K = strata::kernels;
+namespace quasar::q4lite {
+namespace K = quasar::kernels;
 namespace {
 
 constexpr float kEps = 1e-6f;
@@ -49,7 +49,7 @@ float* g_cos = nullptr;
 float* g_sin = nullptr;
 
 bool shape_ok(const AttnShape& s, std::string& err) {
-    const auto& g = strata::core::kCompiledGeometry;
+    const auto& g = quasar::core::kCompiledGeometry;
     if (s.nh != g.n_head || s.nkv != g.n_head_kv || s.hd != g.head_dim || s.n_rot != g.n_rot || s.ixh != g.idx_q_heads || s.ixd != g.idx_key_dim ||
         s.ixb != g.idx_block || s.ix_budget != g.idx_top_k) {
         err = "attn: the shape differs from the compiled geometry (core/geometry.hpp)";
@@ -72,25 +72,25 @@ K::QsaShapes qshapes(const AttnShape& s) {
 }
 
 // The prompt path's decode-kernel attention runs in batches of this many queries (the scratch holds that many queries'
-// partials).  32 as before; STRATA_HALO_Q4 (exact and fast form, Strix Halo only): up to 256 per launch pair - the grid is
+// partials).  32 as before; QUASAR_HALO_Q4 (exact and fast form, Strix Halo only): up to 256 per launch pair - the grid is
 // (chunks, kv heads, queries) and a query's partials and merge do not depend on the batch, so the output bits are the same
-// with fewer launches (STRATA_HALO_Q4_ATTN_BATCH overrides, 32..1024).
+// with fewer launches (QUASAR_HALO_Q4_ATTN_BATCH overrides, 32..1024).
 int attn_batch_of(int max_n) {
     if (r9700_pf_on()) {
-        const int want = std::max(32, std::min(1024, r9700_pf_env_sub_int("STRATA_R9700_Q4_PF_ATTN_BATCH", 256)));
+        const int want = std::max(32, std::min(1024, r9700_pf_env_sub_int("QUASAR_R9700_Q4_PF_ATTN_BATCH", 256)));
         return std::max(32, std::min(want, max_n));
     }
     if (!halo_q4_on()) return 32;
-    const int want = std::max(32, std::min(1024, halo_q4_env_sub_int("STRATA_HALO_Q4_ATTN_BATCH", 256)));
+    const int want = std::max(32, std::min(1024, halo_q4_env_sub_int("QUASAR_HALO_Q4_ATTN_BATCH", 256)));
     return std::max(32, std::min(want, max_n));
 }
 
 bool halo_two_pass_on() {
-    static const bool sub = halo_q4_env_sub("STRATA_HALO_Q4_TWO_PASS", true);
+    static const bool sub = halo_q4_env_sub("QUASAR_HALO_Q4_TWO_PASS", true);
     return sub && halo_q4_fast();
 }
 int halo_two_pass_sb() {
-    static const int sb = halo_q4_env_sub_int("STRATA_HALO_Q4_TWO_PASS_SB", halo_qsa::kCandSbDefault);
+    static const int sb = halo_q4_env_sub_int("QUASAR_HALO_Q4_TWO_PASS_SB", halo_qsa::kCandSbDefault);
     return sb;
 }
 size_t halo_ix_extra_bytes(size_t pages) {
@@ -134,7 +134,7 @@ __global__ void kv_append_batch_kernel(uint16_t* __restrict__ kp, uint16_t* __re
     vp[row * hd + d] = K::f16_from_f32(v[i]);
 }
 
-// STRATA_HALO_Q4: paged fp16 KV append reading physical page index from page_table[cell / 4]
+// QUASAR_HALO_Q4: paged fp16 KV append reading physical page index from page_table[cell / 4]
 __global__ void kv_append_batch_paged_kernel(uint16_t* __restrict__ kp, uint16_t* __restrict__ vp,
                                              const int32_t* __restrict__ page_table, const float* __restrict__ k,
                                              const float* __restrict__ v, int N, int pos0, int nkv, int hd) {
@@ -278,7 +278,7 @@ void indexer_append(const AttnShape& s, const AttnWeights& w, const AttnState& s
     }
 }
 
-// PR 3.1 (STRATA_QSA_VERIFY_SHARE): mean/anchor indexer query across M=2..9 verify rows + tail block union
+// PR 3.1 (QUASAR_QSA_VERIFY_SHARE): mean/anchor indexer query across M=2..9 verify rows + tail block union
 __global__ void k_qsa_verify_mean_qi(const float* __restrict__ qi, float* __restrict__ out, int n, int qw, bool anchor_only) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= qw) return;
@@ -327,25 +327,25 @@ inline bool env_truthy_local(const char* name) {
 }
 
 bool qsa_verify_share_anchor_only() {
-    return env_truthy_local("STRATA_QSA_VERIFY_SHARE_ANCHOR");
+    return env_truthy_local("QUASAR_QSA_VERIFY_SHARE_ANCHOR");
 }
 
 }  // namespace
 
 bool q4_elastic_ix_enabled() {
-    const char* v = std::getenv("STRATA_Q4_ELASTIC_IX");
-    if (v && v[0]) return env_truthy_local("STRATA_Q4_ELASTIC_IX");
-    return env_truthy_local("STRATA_Q4_ARCH") || env_truthy_local("STRATA_Q4_ARCH_EXACT");
+    const char* v = std::getenv("QUASAR_Q4_ELASTIC_IX");
+    if (v && v[0]) return env_truthy_local("QUASAR_Q4_ELASTIC_IX");
+    return env_truthy_local("QUASAR_Q4_ARCH") || env_truthy_local("QUASAR_Q4_ARCH_EXACT");
 }
 
 bool qsa_verify_share_enabled() {
-    if (env_truthy_local("STRATA_EXACT") || env_truthy_local("STRATA_Q4_ARCH_EXACT") ||
-        env_truthy_local("STRATA_QSA_VERIFY_SHARE_EXACT")) {
+    if (env_truthy_local("QUASAR_EXACT") || env_truthy_local("QUASAR_Q4_ARCH_EXACT") ||
+        env_truthy_local("QUASAR_QSA_VERIFY_SHARE_EXACT")) {
         return false;
     }
-    const char* v = std::getenv("STRATA_QSA_VERIFY_SHARE");
-    if (v && v[0]) return env_truthy_local("STRATA_QSA_VERIFY_SHARE");
-    return env_truthy_local("STRATA_Q4_ARCH");
+    const char* v = std::getenv("QUASAR_QSA_VERIFY_SHARE");
+    if (v && v[0]) return env_truthy_local("QUASAR_QSA_VERIFY_SHARE");
+    return env_truthy_local("QUASAR_Q4_ARCH");
 }
 
 bool attn_set_kv_format(int fmt) {
@@ -662,17 +662,17 @@ void attn_gamma_1pw(const float* w, float* out, int n, cudaStream_t st) { gamma_
 bool attn_global_init(const AttnShape& s, int max_pos, std::string& err) {
     if (!shape_ok(s, err)) return false;
 #if defined(_WIN32)
-    _putenv_s("STRATA_ROPE_TABLE", "1");
+    _putenv_s("QUASAR_ROPE_TABLE", "1");
 #else
-    setenv("STRATA_ROPE_TABLE", "1", 1);
+    setenv("QUASAR_ROPE_TABLE", "1", 1);
 #endif
     // the decode attention variant with the lower latency at this geometry (attn_chunk_kernel_pre75 + merge v2, qsa_decode_attn.cu): 83 -> 55 us per layer at 4K on an A6000,
-    // same results (tests); a user setting of STRATA_ATTN_DAILY (0 / 1) wins.  Read once at the first attention call.
-    if (std::getenv("STRATA_ATTN_DAILY") == nullptr) {
+    // same results (tests); a user setting of QUASAR_ATTN_DAILY (0 / 1) wins.  Read once at the first attention call.
+    if (std::getenv("QUASAR_ATTN_DAILY") == nullptr) {
 #if defined(_WIN32)
-        _putenv_s("STRATA_ATTN_DAILY", "1");
+        _putenv_s("QUASAR_ATTN_DAILY", "1");
 #else
-        setenv("STRATA_ATTN_DAILY", "1", 1);
+        setenv("QUASAR_ATTN_DAILY", "1", 1);
 #endif
     }
     if (g_cos) attn_global_release();
@@ -766,7 +766,7 @@ bool attn_run(const AttnShape& s, const AttnWeights& w, const AttnState& st, Att
             upload_steps(s, sc, N, pos0, stream);
             steps_uploaded = true;
         }
-        const bool verify_share_ctx_ok = std::getenv("STRATA_QSA_VERIFY_SHARE") != nullptr || pos0 >= 32768;
+        const bool verify_share_ctx_ok = std::getenv("QUASAR_QSA_VERIFY_SHARE") != nullptr || pos0 >= 32768;
         const bool use_verify_share = (vb != nullptr) && (N >= 2 && N <= 9) && !kv_is_seal(st.kv_fmt) &&
                                       qsa_verify_share_enabled() && verify_share_ctx_ok &&
                                       ((uint64_t) N * K::qsa_decode_attn_scratch_floats(sc.cap + 16, q) <=
@@ -801,7 +801,7 @@ bool attn_run(const AttnShape& s, const AttnWeights& w, const AttnState& st, Att
             if (use_bw_two_pass && active >= 4096) {
                 scored = gpu::bw_qsa_two_pass_scores(st.ix_pooled, st.ix_dead, qi0, steps0, nb, sc.max_blocks, active, sc.sel_scores, stream);
             }
-            if (!scored && st.ix_i8 && st.ix_env && sc.tp_buf && N >= 16) {   // STRATA_HALO_Q4 fast form: the two-pass int8 scorer selects by itself
+            if (!scored && st.ix_i8 && st.ix_env && sc.tp_buf && N >= 16) {   // QUASAR_HALO_Q4 fast form: the two-pass int8 scorer selects by itself
                 halo_qsa::TwoPassScratch tp;
                 halo_qsa::two_pass_scratch_assign(sc.sel_batch, st.max_ctx, sc.tp_buf, tp);
                 tp_done = halo_qsa::halo_qsa_two_pass_select(
@@ -1055,7 +1055,7 @@ bool attn_window_dev(const AttnShape& s, const AttnWeights& w, const AttnState& 
         cudaMemcpyAsync(vb.raw, sc.raw, (size_t) n * s.ixd * 4, cudaMemcpyDeviceToDevice, stream);
         const K::QsaIndexerBuffers ib{st.ix_tail, st.ix_dead, st.ix_pooled, st.ix_block_pos};
         K::native_qsa_indexer_append_steps(sc.raw, d.steps + K::kStepPos, K::kStepCount, n, 0, w.ixk_g, kEps, ib, q, st.max_ctx, K::rope_scaling(), stream);
-        const bool verify_share_ctx_ok = std::getenv("STRATA_QSA_VERIFY_SHARE") != nullptr || st.max_ctx >= 32768;
+        const bool verify_share_ctx_ok = std::getenv("QUASAR_QSA_VERIFY_SHARE") != nullptr || st.max_ctx >= 32768;
         const bool use_verify_share = (n >= 2 && n <= 9) && !kv_is_seal(st.kv_fmt) && qsa_verify_share_enabled() &&
                                       verify_share_ctx_ok &&
                                       ((uint64_t) n * K::qsa_decode_attn_scratch_floats(sc.cap + 16, q) <=
@@ -1461,7 +1461,7 @@ bool attn_rollback(const AttnShape& s, const AttnWeights& w, const AttnState& st
     return launch_ok(err, "attn_rollback");
 }
 
-// ---- STRATA_HALO_Q4: Single-Stream Batched QSA Decode across B independent slots ----
+// ---- QUASAR_HALO_Q4: Single-Stream Batched QSA Decode across B independent slots ----
 namespace {
 
 constexpr int kHaloBatchChunk = 16;
@@ -1527,7 +1527,7 @@ struct HaloKvI8Slots {
     int32_t pos[kHaloBatchChunk];
 };
 
-// Exact same arithmetic as strata::kernels::kv_append_q8_kernel (non-FP8 int8) for up to 16 slots in 1 launch.
+// Exact same arithmetic as quasar::kernels::kv_append_q8_kernel (non-FP8 int8) for up to 16 slots in 1 launch.
 __global__ void __launch_bounds__(64) k_halo_kv_append_i8_slots(HaloKvI8Slots a, const float* __restrict__ kcur,
                                                                 const float* __restrict__ vcur, int nkv, int hd) {
     const int r = blockIdx.z >> 1;
@@ -1811,4 +1811,4 @@ bool attn_decode_batch_slots(const AttnShape& s, const AttnWeights& w, const Att
     return launch_ok(err, "attn_decode_batch_slots");
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

@@ -1,11 +1,11 @@
 // tests/mgpu/probe_test.cpp - the topology probe on the real devices: sane figures, a consistent pair matrix, a JSON round trip, and no peer
 // access left behind.  Needs one GPU (two for the pair checks); exit 77 = a stated skip.  Prints the report, so a log shows what was measured.
-#include "strata/mgpu/probe.hpp"
+#include "quasar/mgpu/probe.hpp"
 
 #include <cstdio>
 #include <string>
 
-using namespace strata::mgpu;
+using namespace quasar::mgpu;
 
 namespace {
 int g_fail = 0;

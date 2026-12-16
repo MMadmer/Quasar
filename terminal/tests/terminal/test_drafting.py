@@ -1,5 +1,5 @@
 """Which drafter a model uses (MTP, DFlash2 or none): the suggestion table, the Terminal flag, the engine arguments, the download and the
-fallback words. strata_control/drafting.py is the one place; the Terminal and the app read it."""
+fallback words. quasar_control/drafting.py is the one place; the Terminal and the app read it."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import derive_config
-from strata_control import acquisition, drafting, drafting_fetch
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import derive_config
+from quasar_control import acquisition, drafting, drafting_fetch
 from tests.terminal.launch_support import run_cli
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -240,7 +240,7 @@ class EngineArguments(unittest.TestCase):
             c = self.cfg(drafting="dflash2")
             d = self.apply(c)
         self.assertEqual((d.drafter, d.note), ("dflash2", ""))
-        self.assertEqual(c["args"][c["args"].index("--mtp-draft-vocab") + 1], str(self.vocab), "Strata's own default subset")
+        self.assertEqual(c["args"][c["args"].index("--mtp-draft-vocab") + 1], str(self.vocab), "Quasar's own default subset")
         self.assertNotIn("--mtp", c["args"])
 
     def test_mtp_has_no_dflash2_option(self):
@@ -424,22 +424,22 @@ class EngineArguments(unittest.TestCase):
             self.assertEqual(drafting.take_note(), drafting.NOT_SERVED)
 
     def test_the_intel_launcher_script_reaches_the_check_as_its_binary(self):
-        """#5138 Bug 1: on an Intel install `exe` is sycl/serve/strata-sycl.sh. Reading that shell script for the
+        """#5138 Bug 1: on an Intel install `exe` is sycl/serve/quasar-sycl.sh. Reading that shell script for the
         engine's option strings finds nothing (FORM_NONE) and Auto lost DFlash2 on every such start. The drafting
         check must follow the launcher to the binary it runs (serve.server.engine_binary), as effort_position does."""
         from serve.server import engine_args
         self.pack()
         self.layer()
-        script = self.data / "sycl" / "serve" / "strata-sycl.sh"
+        script = self.data / "sycl" / "serve" / "quasar-sycl.sh"
         script.parent.mkdir(parents=True)
-        script.write_text("#!/bin/sh\nexec \"$STRATA_SYCL_BIN\" \"$@\"\n", encoding="utf-8")
-        binary = self.data / "build-sycl" / "strata"
+        script.write_text("#!/bin/sh\nexec \"$QUASAR_SYCL_BIN\" \"$@\"\n", encoding="utf-8")
+        binary = self.data / "build-sycl" / "quasar"
         binary.parent.mkdir(parents=True)
-        binary.write_bytes(b"MZ\x00\x00 strata generate: --draft dflash2 drafts without the MTP layer and needs "
+        binary.write_bytes(b"MZ\x00\x00 quasar generate: --draft dflash2 drafts without the MTP layer and needs "
                            b"--draft-model PACK, --spec 2 or more and --mtp-draft-vocab FILE (or --mtp DIR) "
                            b"\x00--draft-fallback\x00")
         self.assertEqual(drafting.engine_form(script), drafting.FORM_NONE, "the script itself carries no option strings")
-        c = self.cfg(env={"STRATA_SYCL_BIN": "build-sycl/strata"})
+        c = self.cfg(env={"QUASAR_SYCL_BIN": "build-sycl/quasar"})
         with mock.patch("serve.server.drafting_vram_mib", return_value=None), mock.patch.object(drafting, "data_dir_of", return_value=self.data):
             args = engine_args(c, exe=str(script))
         self.assertIn("--draft", args, "Auto on an Intel launcher still gets a drafter decision")
@@ -484,7 +484,7 @@ class UnslothAndTheOtherFlashNextFiles(unittest.TestCase):
 
     def test_the_names_are_the_ones_setup_writes(self):
         """Read from the code, not from memory: the family names and the way setup.py and metal/setup_mac.py make the run config's model_name."""
-        setup = (ROOT / "setup.py").read_text(encoding="utf-8") + (ROOT / "strata_control" / "setup_config.py").read_text(encoding="utf-8")    # (the run config's construction moved to the setup seam)
+        setup = (ROOT / "setup.py").read_text(encoding="utf-8") + (ROOT / "quasar_control" / "setup_config.py").read_text(encoding="utf-8")    # (the run config's construction moved to the setup seam)
         mac = (ROOT.parent / "engine" / "metal" / "setup_mac.py").read_text(encoding="utf-8")
         self.assertIn('"name": "qwen3.8-flash-next-unsloth"', setup)
         self.assertIn('"name": "qwen3.8-flash-next-coder"', setup)
@@ -549,7 +549,7 @@ class UnslothAndTheOtherFlashNextFiles(unittest.TestCase):
         # the app's own copies of the rule (the host and the page) name the same families and the same names
         host = (ROOT.parent / "app" / "host" / "server" / "native-settings.mjs").read_text(encoding="utf-8")
         page = (ROOT.parent / "app" / "host" / "src" / "lib" / "drafting.ts").read_text(encoding="utf-8")
-        generated = (ROOT.parent / "app" / "host" / "server" / "policy-generated.mjs").read_text(encoding="utf-8")        # the host's copy is generated from drafting.py (strata_control/app_policy.py)
+        generated = (ROOT.parent / "app" / "host" / "server" / "policy-generated.mjs").read_text(encoding="utf-8")        # the host's copy is generated from drafting.py (quasar_control/app_policy.py)
         self.assertIn("DRAFTING_FAMILIES=GENERATED_DRAFTING_FAMILIES", host)
         self.assertIn('DRAFTING_FAMILIES = ["qwen", "gyro", "unsloth"]', generated)
         self.assertIn("DRAFTING_FAMILIES = ['qwen', 'gyro', 'unsloth']", page)
@@ -560,8 +560,8 @@ class TheInstalledEngineDecidesTheFlags(unittest.TestCase):
     """GUI-FB3 item 2. Gyro-S with Auto sent `--mtp-draft-vocab FILE` and no `--mtp` to the engine 0.1.55.2 (f-0291-r5070-df2), which only takes `--mtp DIR` for the
     vocabulary and ended with exit code 2. The app reads what the engine program takes (it is never started for this) and sends only that."""
 
-    OLD = b"MZ\x00\x00 strata generate: --draft dflash2 drafts without the MTP layer (--draft-fallback mtp loads it too) and needs --draft-model PACK, --spec 2 or more and --mtp DIR (for DIR/draft_vocab.bin) \x00--draft-fallback\x00"
-    NEW = b"MZ\x00\x00 strata generate: --draft dflash2 drafts without the MTP layer and needs --draft-model PACK, --spec 2 or more and --mtp-draft-vocab FILE (or --mtp DIR, for DIR/draft_vocab.bin) \x00--draft-fallback\x00"
+    OLD = b"MZ\x00\x00 quasar generate: --draft dflash2 drafts without the MTP layer (--draft-fallback mtp loads it too) and needs --draft-model PACK, --spec 2 or more and --mtp DIR (for DIR/draft_vocab.bin) \x00--draft-fallback\x00"
+    NEW = b"MZ\x00\x00 quasar generate: --draft dflash2 drafts without the MTP layer and needs --draft-model PACK, --spec 2 or more and --mtp-draft-vocab FILE (or --mtp DIR, for DIR/draft_vocab.bin) \x00--draft-fallback\x00"
     UNKNOWN = b"MZ\x00\x00 a program that has the flag and a message nobody knows \x00--draft-fallback\x00"
     NONE = b"MZ\x00\x00 an engine from before DFlash2 ran alone: --draft dflash2 --draft-model \x00"
 
@@ -738,17 +738,17 @@ class WhatTheEngineSaid(unittest.TestCase):
     ARGS = ["--mtp", "/m", "--draft", "dflash2", "--draft-model", "/p"]
 
     def test_no_room_in_graphics_memory(self):
-        log = ("strata generate: --draft dflash2: could not allocate the drafter's buffers. DFlash2 needs about 1.2 GiB of VRAM (the pack 0.76 GiB, "
+        log = ("quasar generate: --draft dflash2: could not allocate the drafter's buffers. DFlash2 needs about 1.2 GiB of VRAM (the pack 0.76 GiB, "
                "its buffers and K/V ring 0.25 GiB, a draft head 0.2 GiB); start with --vram-reserve-mib 1900 to keep it. The MTP drafts instead.\n")
         info = drafting.engine_info(self.ARGS, log)
         self.assertEqual(info, {"drafting": "mtp", "drafting_note": "Drafting: MTP (DFlash2 didn't fit)"})
 
     def test_a_mode_this_build_does_not_run(self):
-        log = "strata generate: --draft dflash2 is off: it is for one card and the CLI run (not --serve, --batch or a layer split) in this build; the MTP drafts instead\n"
+        log = "quasar generate: --draft dflash2 is off: it is for one card and the CLI run (not --serve, --batch or a layer split) in this build; the MTP drafts instead\n"
         self.assertEqual(drafting.engine_info(self.ARGS, log)["drafting_note"], "Drafting: MTP (DFlash2 isn't available in this mode)")
 
     def test_it_ran(self):
-        log = "strata generate: DFlash2 drafter on (/p, graphs captured in 3 ms), the MTP layer stays as the fallback\n"
+        log = "quasar generate: DFlash2 drafter on (/p, graphs captured in 3 ms), the MTP layer stays as the fallback\n"
         self.assertEqual(drafting.engine_info(self.ARGS, log), {"drafting": "dflash2", "drafting_note": ""})
         self.assertEqual(drafting.fallback_note(log), "")
 
@@ -787,7 +787,7 @@ class WordsMatchTheApp(unittest.TestCase):
 
 
 class TerminalFlag(unittest.TestCase):
-    BASE = {"exe": "component:strata-engine", "args": ["--pack", "/d/packs/x", "--mtp", "/d/mtp/rt"], "port": 8080, "model_name": GYRO}
+    BASE = {"exe": "component:quasar-engine", "args": ["--pack", "/d/packs/x", "--mtp", "/d/mtp/rt"], "port": 8080, "model_name": GYRO}
 
     def test_the_flag_is_listed_planned_copyable_and_saved_in_the_launch_config(self):
         code, out, _ = run_cli(["launch", "--help"])
@@ -862,7 +862,7 @@ class FetchAndPack(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def fetch(self, **kw):
-        with mock.patch.dict("os.environ", {"STRATA_UPDATE_ALLOW_HTTP": "1"}):
+        with mock.patch.dict("os.environ", {"QUASAR_UPDATE_ALLOW_HTTP": "1"}):
             return drafting_fetch.ensure(self.data, progress=lambda *a: self.steps.append(a), base_url=self.base, files=self.files, **kw)
 
     def test_the_pinned_files_are_the_repositorys_own(self):
@@ -901,9 +901,9 @@ class FetchAndPack(unittest.TestCase):
         vocab = drafting.vocab_target(self.data)
         self.assertEqual(vocab, self.data / drafting.FOLDER / "draft_vocab.bin")
         self.assertTrue(vocab.is_file() and vocab.stat().st_size > 0)
-        self.assertEqual(vocab.read_bytes(), drafting.shipped_vocab().read_bytes(), "the subset Strata ships")
+        self.assertEqual(vocab.read_bytes(), drafting.shipped_vocab().read_bytes(), "the subset Quasar ships")
         args = ["--pack", str(self.data / "packs" / "gyro"), "--native", "/m.gguf", "--mtp", str(self.data / "mtp" / "rt"), "--spec", "4", "--spec-min-p", "0.5"]
-        # the Strata folder's own copy is not needed any more: the install keeps its own
+        # the Quasar folder's own copy is not needed any more: the install keeps its own
         with mock.patch.object(drafting, "shipped_vocab", return_value=self.dir / "gone.bin"):
             cfg = {"model_name": GYRO, "args": list(args)}
             d = drafting.apply(cfg, data_dir=self.data, backend="cuda", archs=["sm_120"])
@@ -942,7 +942,7 @@ class FetchAndPack(unittest.TestCase):
 
     def test_a_file_that_does_not_match_its_hash_is_deleted_and_the_words_are_plain(self):
         bad = tuple((n, size, "0" * 64) for n, size, _h in self.files)
-        with mock.patch.dict("os.environ", {"STRATA_UPDATE_ALLOW_HTTP": "1"}):
+        with mock.patch.dict("os.environ", {"QUASAR_UPDATE_ALLOW_HTTP": "1"}):
             with self.assertRaises(drafting_fetch.DraftingError) as ctx:
                 drafting_fetch.ensure(self.data, base_url=self.base, files=bad)
         self.assertIn("did not pass the safety check", str(ctx.exception))
@@ -986,13 +986,13 @@ class FetchAndPack(unittest.TestCase):
 
 
 class TheAppAsksControl(unittest.TestCase):
-    """The app calls `strata drafting plan|fetch --config <run config> --mode <choice>` before a load; Control decides, the app never reads the table."""
+    """The app calls `quasar drafting plan|fetch --config <run config> --mode <choice>` before a load; Control decides, the app never reads the table."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.data = Path(self.tmp.name) / "data"
-        self.cfg = Path(self.tmp.name) / "strata-gyro.json"
+        self.cfg = Path(self.tmp.name) / "quasar-gyro.json"
         self.cfg.write_text(json.dumps({"model_name": GYRO, "args": ["--pack", str(self.data / "packs" / "gyro"), "--mtp", str(self.data / "mtp" / "rt")]}))
 
     def plan(self, *extra):
@@ -1050,7 +1050,7 @@ class TheAppAsksControl(unittest.TestCase):
 
 
 class TheDownloadPlanListsIt(unittest.TestCase):
-    """`strata launch --plan --drafting dflash2` adds the drafter to the download when it would be used."""
+    """`quasar launch --plan --drafting dflash2` adds the drafter to the download when it would be used."""
 
     def setUp(self):
         from tests.terminal.launch_support import not_intel
@@ -1058,7 +1058,7 @@ class TheDownloadPlanListsIt(unittest.TestCase):
 
     def test_the_plan_line_and_the_part(self):
         from tests.terminal.launch_support import HW_12, Home, catalog
-        from strata_cli.launch.runner import Runner
+        from quasar_cli.launch.runner import Runner
         with Home() as home:
             runner = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768, vision="off", drafting="dflash2"), catalog=catalog(HW_12))
             with mock.patch.object(drafting, "ENGINE_SERVES_DFLASH2", False):

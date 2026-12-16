@@ -18,7 +18,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import gpu_fit, gpu_roles, hy4_fit, inkling_family, inkling_fit, models, own_path_fit
+from quasar_control import gpu_fit, gpu_roles, hy4_fit, inkling_family, inkling_fit, models, own_path_fit
 
 
 EXPECTED_UNSLOTH_QUANTS = (
@@ -55,19 +55,19 @@ class TestInklingUnslothDirectCatalog(unittest.TestCase):
         # Primary .strata builds remain first in ORDER
         self.assertEqual(inkling_fit.ORDER[:3], ("SQ-20", "SQ-15", "SQ-10"))
 
-    def test_sources_for_routes_gguf_to_unsloth_and_strata_to_strata_engine(self):
+    def test_sources_for_routes_gguf_to_unsloth_and_quasar_to_quasar_engine(self):
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("STRATA_INKLING_SOURCE", None)
-            os.environ.pop("STRATA_INKLING_GGUF_SOURCE", None)
-            s_strata = inkling_family.sources_for("Inkling-2-Mini-SQ-10.strata")
+            os.environ.pop("QUASAR_INKLING_SOURCE", None)
+            os.environ.pop("QUASAR_INKLING_GGUF_SOURCE", None)
+            s_quasar = inkling_family.sources_for("Inkling-2-Mini-SQ-10.strata")
             s_gguf = inkling_family.sources_for("Inkling-2-Mini-UD-Q2_K_XL.gguf")
             s_dspark = inkling_family.sources_for(inkling_family.DSPARK_GGUF_FILE)
-            self.assertIn("strata-engine/Inkling-2-Mini-Strata", s_strata[0]["base"])
+            self.assertIn("strata-engine/Inkling-2-Mini-Strata", s_quasar[0]["base"])
             self.assertIn("unsloth/Inkling-2-Mini-GGUF", s_gguf[0]["base"])
             self.assertIn("unsloth/Inkling-2-Mini-GGUF", s_dspark[0]["base"])
 
-        # STRATA_INKLING_SOURCE overrides both for local mirrors / offline testing
-        with mock.patch.dict(os.environ, {"STRATA_INKLING_SOURCE": "http://127.0.0.1:19999/mirror"}, clear=False):
+        # QUASAR_INKLING_SOURCE overrides both for local mirrors / offline testing
+        with mock.patch.dict(os.environ, {"QUASAR_INKLING_SOURCE": "http://127.0.0.1:19999/mirror"}, clear=False):
             self.assertEqual(inkling_family.sources_for("Inkling-2-Mini-UD-IQ1_S.gguf")[0]["base"], "http://127.0.0.1:19999/mirror")
             self.assertEqual(inkling_family.sources_for("Inkling-2-Mini-SQ-10.strata")[0]["base"], "http://127.0.0.1:19999/mirror")
 
@@ -79,15 +79,15 @@ class TestInklingUnslothDirectCatalog(unittest.TestCase):
         # the .strata builds get the same sidecar
         self.assertEqual(inkling_family.files_of("SQ-15", vision=True), ["Inkling-2-Mini-SQ-15.strata", inkling_family.VISION_FILE])
 
-    def test_mcp_catalog_and_tui_rows_expose_strata_and_unsloth_gguf(self):
+    def test_mcp_catalog_and_tui_rows_expose_quasar_and_unsloth_gguf(self):
         sys.path.insert(0, str(TERMINAL / "tools"))
-        import strata_mcp
-        from strata_cli.launch.catalog import Catalog
+        import quasar_mcp
+        from quasar_cli.launch.catalog import Catalog
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             hw = {"ram_gb": 16.0, "gpus": [{"index": 0, "name": "NVIDIA GeForce RTX 3050 4GB", "vram_gb": 3.9, "usable": True, "vendor": "nvidia"}]}
-            s = strata_mcp.Strata(root, TERMINAL)
+            s = quasar_mcp.Quasar(root, TERMINAL)
             with mock.patch.object(s, "inkling_visible", return_value=True):
                 table = s.model_table(hw)
             ink = next((f for f in table if f["family"] == "inkling-2-mini"), None)
@@ -105,7 +105,7 @@ class TestInklingUnslothDirectCatalog(unittest.TestCase):
 
             # TUI Catalog.rows() surfaces them too
             cat = Catalog(src=TERMINAL, root=root, hardware=hw)
-            with mock.patch.object(cat.strata, "inkling_visible", return_value=True):
+            with mock.patch.object(cat.quasar, "inkling_visible", return_value=True):
                 rows = cat.rows(hw)
             ink_rows = [r for r in rows if r.family == "inkling-2-mini"]
             self.assertEqual([r.model for r in ink_rows], ["SQ-20", "SQ-15", "SQ-10", "GSQ-RCO-IQ3_S", "UD-Q4_K_XL"])
@@ -164,8 +164,8 @@ class TestInklingUnslothDirectCatalog(unittest.TestCase):
                  mock.patch.object(setup, "pip_install"), \
                  mock.patch.object(setup, "free_gb", return_value=500.0), \
                  mock.patch.object(setup, "inkling_fetch", side_effect=fake_fetch), \
-                 mock.patch.object(setup, "engine_step", return_value=(None, eng_dir, {"component": "strata-inkling"}, [], gpu_4gb, "none")), \
-                 mock.patch.object(setup, "engine_exe", return_value="component:strata-inkling"), \
+                 mock.patch.object(setup, "engine_step", return_value=(None, eng_dir, {"component": "quasar-inkling"}, [], gpu_4gb, "none")), \
+                 mock.patch.object(setup, "engine_exe", return_value="component:quasar-inkling"), \
                  mock.patch.object(setup, "write_run_script", return_value=install_dir / "run.bat"):
                 rc = setup.install_inkling2(args_ns, "inkling-2-mini", gpu_4gb, False, False, None, False, 8080, 16.0, None)
 
@@ -176,7 +176,7 @@ class TestInklingUnslothDirectCatalog(unittest.TestCase):
                 inkling_family.VISION_FILE,
                 inkling_family.DFLASH2_FILE,
             ])
-            cfg_path = install_dir / "strata-inkling-2-mini-gsq-rco-iq3_s.json"
+            cfg_path = install_dir / "quasar-inkling-2-mini-gsq-rco-iq3_s.json"
             self.assertTrue(cfg_path.is_file())
             cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
             # the drafter file is fetched and the run config says "auto": a probe on this card decides at the first start (0221-DSPARK)
@@ -249,11 +249,11 @@ class TestUnlock4GbAndIssue6587(unittest.TestCase):
 
 
 class TestSetupRamExpertsFlag(unittest.TestCase):
-    """strata-inkling reads --ram-experts-gb 0 as GPU + SSD only, so setup writes it only for a plan with a RAM or SSD tier."""
+    """quasar-inkling reads --ram-experts-gb 0 as GPU + SSD only, so setup writes it only for a plan with a RAM or SSD tier."""
 
     def _install_args(self, model: str, gpu: dict, ram_gb: float) -> list[str]:
         import setup
-        from tests.terminal.test_inkling_gguf_import import make_fake_strata, write_fake_o200k_files
+        from tests.terminal.test_inkling_gguf_import import make_fake_quasar, write_fake_o200k_files
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -270,7 +270,7 @@ class TestSetupRamExpertsFlag(unittest.TestCase):
             def fake_fetch(_a, name, folder, _own):
                 folder.mkdir(parents=True, exist_ok=True)
                 p = folder / name
-                p.write_bytes(make_fake_strata())
+                p.write_bytes(make_fake_quasar())
                 write_fake_o200k_files(folder)
                 return p
 
@@ -280,12 +280,12 @@ class TestSetupRamExpertsFlag(unittest.TestCase):
                  mock.patch.object(setup, "free_gb", return_value=500.0), \
                  mock.patch.object(setup, "inkling_fetch", side_effect=fake_fetch), \
                  mock.patch.object(setup, "inkling_tokenizer_dir", return_value=root / "tok"), \
-                 mock.patch.object(setup, "engine_step", return_value=(None, eng_dir, {"component": "strata-inkling"}, [], gpu, "none")), \
-                 mock.patch.object(setup, "engine_exe", return_value="component:strata-inkling"), \
+                 mock.patch.object(setup, "engine_step", return_value=(None, eng_dir, {"component": "quasar-inkling"}, [], gpu, "none")), \
+                 mock.patch.object(setup, "engine_exe", return_value="component:quasar-inkling"), \
                  mock.patch.object(setup, "write_run_script", return_value=install_dir / "run.bat"):
                 rc = setup.install_inkling2(args_ns, "inkling-2-mini", gpu, False, False, None, False, 8080, ram_gb, None)
             self.assertEqual(rc, 0)
-            cfg_path = next(install_dir.glob("strata-inkling-2-mini-*.json"))
+            cfg_path = next(install_dir.glob("quasar-inkling-2-mini-*.json"))
             return json.loads(cfg_path.read_text(encoding="utf-8"))["args"]
 
     def test_full_vram_plan_leaves_ram_experts_out(self):

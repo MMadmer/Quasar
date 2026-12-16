@@ -2,7 +2,7 @@
 import io, re, sys
 
 HEAD = re.compile(r"^_{3,} (\S.*?) _{3,}$")
-FRAME = re.compile(r"^((?:tests|tools|serve|strata_\w+|setup\.py|engine|terminal|\.\.)\S*?\.py):(\d+): ")
+FRAME = re.compile(r"^((?:tests|tools|serve|quasar_\w+|setup\.py|engine|terminal|\.\.)\S*?\.py):(\d+): ")
 for path in sys.argv[1:]:
     text = io.open(path, encoding="utf-8", errors="replace").read().splitlines()
     cur, frames, err = None, [], None

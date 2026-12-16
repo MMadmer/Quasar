@@ -8,12 +8,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.cli import main
+from quasar_cli.cli import main
 
 
 class ConnectWriteJsonTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-connect-write-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-connect-write-")
         self.addCleanup(self.temp.cleanup)
         self.dir = Path(self.temp.name)
 
@@ -22,7 +22,7 @@ class ConnectWriteJsonTests(unittest.TestCase):
                 "env": {}, "limits": []}
 
     def _cli(self, *flags):
-        with mock.patch("strata_cli.launch.harness.render", return_value=self._rendered()):
+        with mock.patch("quasar_cli.launch.harness.render", return_value=self._rendered()):
             out = io.StringIO()
             with redirect_stdout(out), mock.patch("sys.stdin", io.StringIO("")):
                 code = main(["connect", "opencode", "--url", "http://127.0.0.1:1", "--output", "json", *flags])
@@ -48,7 +48,7 @@ class ConnectWriteJsonTests(unittest.TestCase):
         self.assertEqual((code, payload["ok"], payload["error"]["code"]), (2, False, 2))
 
     def test_plain_words_output_does_not_write(self):
-        with mock.patch("strata_cli.launch.harness.render", return_value=self._rendered()):
+        with mock.patch("quasar_cli.launch.harness.render", return_value=self._rendered()):
             out = io.StringIO()
             with redirect_stdout(out), mock.patch("sys.stdin", io.StringIO("")):
                 code = main(["connect", "opencode", "--url", "http://127.0.0.1:1"])

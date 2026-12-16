@@ -1,7 +1,7 @@
-// engine/src/inkling2/cuda/ink_hybrid.cuh - Strata Hyper-Inference Hybrid Engine for 8/12/16 GB GPUs
+// engine/src/inkling2/cuda/ink_hybrid.cuh - Quasar Hyper-Inference Hybrid Engine for 8/12/16 GB GPUs
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Zero quality loss, zero per-layer host sync during decode, and 5,000-10,000+ ppts prefill even when experts spill:
 //   1. CUDA-Graph Mapped-Memory Doorbell + Multi-Thread AVX2/FMA CPU Expert Pool (for M=1 decode on cold host experts):
@@ -21,15 +21,15 @@
 #include "../ink_elastic_sec4.hpp"
 #include "../ink_host_avx2.h"
 #include "../ink_host_avx512.h"
-#include "strata/platform/commit.hpp"
-#include "strata/core/moe_wave_plan.hpp"
-#include "strata/core/ink_expert_policy.hpp"
-#include "strata/core/ink_pin_rule.hpp"
-#include "strata/quant/act.hpp"
-#include "strata/quant/dequant.hpp"
-#include "strata/quant/dot.hpp"
-#include "strata/quant/isa.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/platform/commit.hpp"
+#include "quasar/core/moe_wave_plan.hpp"
+#include "quasar/core/ink_expert_policy.hpp"
+#include "quasar/core/ink_pin_rule.hpp"
+#include "quasar/quant/act.hpp"
+#include "quasar/quant/dequant.hpp"
+#include "quasar/quant/dot.hpp"
+#include "quasar/quant/isa.hpp"
+#include "quasar/quant/types.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -60,7 +60,7 @@
 #define INK_HOST_NEON 1
 #endif
 
-namespace strata::ink {
+namespace quasar::ink {
 
 inline uint64_t ink_ram_available_bytes() noexcept {
 #ifdef _WIN32
@@ -68,8 +68,8 @@ inline uint64_t ink_ram_available_bytes() noexcept {
     ms.dwLength = sizeof(ms);
     if (!GlobalMemoryStatusEx(&ms)) return 0ull;
     // #6748: free RAM is not the limit when the commit left is smaller (pinned/private memory is charged to the commit limit)
-    const uint64_t commit = strata::platform::commit_available((uint64_t)ms.ullAvailPageFile, strata::platform::commit_growth((uint64_t)ms.ullTotalPhys));
-    return strata::platform::host_ram_budget((uint64_t)ms.ullAvailPhys, commit);
+    const uint64_t commit = quasar::platform::commit_available((uint64_t)ms.ullAvailPageFile, quasar::platform::commit_growth((uint64_t)ms.ullTotalPhys));
+    return quasar::platform::host_ram_budget((uint64_t)ms.ullAvailPhys, commit);
 #else
     uint64_t avail = 0, mfree = 0, mbuf = 0, mcache = 0;
     if (FILE* f = std::fopen("/proc/meminfo", "r")) {
@@ -479,7 +479,7 @@ inline float dot_sk_sub64_h(const uint8_t* pl, int fmt, int g, const InkQ8_1_G64
 }
 
 // Lossless SIMD host evaluator for native FMT_GGUF_RAW experts (Q4_K, Q5_K, Q6_K, Q8_0, IQ4_XS, IQ3_XXS, IQ2_XXS, IQ1_M/S, etc.)
-// Uses strata::quant runtime CPUID SIMD kernels (AVX-512 VNNI 4-row / AVX2 / AVX1 / NEON / Scalar) with zero SF4 quality loss!
+// Uses quasar::quant runtime CPUID SIMD kernels (AVX-512 VNNI 4-row / AVX2 / AVX1 / NEON / Scalar) with zero SF4 quality loss!
 inline void eval_gguf_raw_batch_h(
     const InkHostExpertMeta& em,
     const uint8_t* body,
@@ -519,21 +519,21 @@ inline void eval_gguf_raw_batch_h(
                 std::memcpy(&dst[c], &u, 4);
             }
         } else {
-            strata::quant::dequant_row(static_cast<strata::quant::Type>(gtype), src, dst, K);
+            quasar::quant::dequant_row(static_cast<quasar::quant::Type>(gtype), src, dst, K);
         }
     };
 
-    const auto arith = strata::quant::default_arith();
+    const auto arith = quasar::quant::default_arith();
 
     // 1. Gate + Up + SITU(4.0, 25.0)
     {
-        const auto qt = static_cast<strata::quant::Type>(hdr.gu_type);
-        const auto* ti = strata::quant::type_info(qt);
-        const size_t rb = strata::quant::row_bytes((int)hdr.gu_type, D);
-        const auto* dk = (ti && ti->has_dot) ? strata::quant::dot_kernel(qt, arith) : nullptr;
-        const auto* dk4 = (ti && ti->has_dot) ? strata::quant::dot_x4_kernel(qt, arith) : nullptr;
-        const auto* ak = (dk && ti && (ti->act != qt || ti->act == strata::quant::Type::Q8_0)) ? strata::quant::act_kernel(ti->act, arith) : nullptr;
-        const size_t act_rb = ak ? strata::quant::row_bytes((int)ti->act, D) : 0;
+        const auto qt = static_cast<quasar::quant::Type>(hdr.gu_type);
+        const auto* ti = quasar::quant::type_info(qt);
+        const size_t rb = quasar::quant::row_bytes((int)hdr.gu_type, D);
+        const auto* dk = (ti && ti->has_dot) ? quasar::quant::dot_kernel(qt, arith) : nullptr;
+        const auto* dk4 = (ti && ti->has_dot) ? quasar::quant::dot_x4_kernel(qt, arith) : nullptr;
+        const auto* ak = (dk && ti && (ti->act != qt || ti->act == quasar::quant::Type::Q8_0)) ? quasar::quant::act_kernel(ti->act, arith) : nullptr;
+        const size_t act_rb = ak ? quasar::quant::row_bytes((int)ti->act, D) : 0;
         const uint8_t* w_base = body + sizeof(InkGgufExpertHeader);
         if (dk && ak && act_rb > 0 && rb > 0) {
             alignas(32) uint8_t qa[MAX_T][3072];  // max Q8_K(2304) = 9 * 292 = 2628 B < 3072 B
@@ -590,13 +590,13 @@ inline void eval_gguf_raw_batch_h(
     // 2. Down projection [D, I]
     if (wait_down) wait_down(wait_ctx);
     {
-        const auto qt = static_cast<strata::quant::Type>(hdr.dn_type);
-        const auto* ti = strata::quant::type_info(qt);
-        const size_t rb = strata::quant::row_bytes((int)hdr.dn_type, I);
-        const auto* dk = (ti && ti->has_dot) ? strata::quant::dot_kernel(qt, arith) : nullptr;
-        const auto* dk4 = (ti && ti->has_dot) ? strata::quant::dot_x4_kernel(qt, arith) : nullptr;
-        const auto* ak = (dk && ti && (ti->act != qt || ti->act == strata::quant::Type::Q8_0)) ? strata::quant::act_kernel(ti->act, arith) : nullptr;
-        const size_t act_rb = ak ? strata::quant::row_bytes((int)ti->act, I) : 0;
+        const auto qt = static_cast<quasar::quant::Type>(hdr.dn_type);
+        const auto* ti = quasar::quant::type_info(qt);
+        const size_t rb = quasar::quant::row_bytes((int)hdr.dn_type, I);
+        const auto* dk = (ti && ti->has_dot) ? quasar::quant::dot_kernel(qt, arith) : nullptr;
+        const auto* dk4 = (ti && ti->has_dot) ? quasar::quant::dot_x4_kernel(qt, arith) : nullptr;
+        const auto* ak = (dk && ti && (ti->act != qt || ti->act == quasar::quant::Type::Q8_0)) ? quasar::quant::act_kernel(ti->act, arith) : nullptr;
+        const size_t act_rb = ak ? quasar::quant::row_bytes((int)ti->act, I) : 0;
         const uint8_t* w_base = body + em.dn_off;
         if (dk && ak && act_rb > 0 && rb > 0) {
             alignas(32) uint8_t qa[MAX_T][2048];  // max Q8_0(1152) = 36 * 34 = 1224 B < 2048 B
@@ -933,7 +933,7 @@ inline void eval_expert_batch_f32_h(
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // One token through one expert, split by rows (intra-expert parallelism of the doorbell path; the Qwen engine's pool and
-// robertkarl/UnbiasedStrata's CPU lane (MIT) share an expert's rows between threads the same way): phase 1 computes the
+// robertkarl/UnbiasedQuasar's CPU lane (MIT) share an expert's rows between threads the same way): phase 1 computes the
 // activations act[j] of the gate/up rows [j0, j1), phase 2 the output rows [r0, r1) of the down projection from the complete act[].
 // Rows are independent, so the result equals eval_expert_f32_h's bit for bit whatever the chunking (chunk edges: multiples of 8).
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -942,16 +942,16 @@ inline bool expert_splittable(const InkHostExpertMeta& em, const uint8_t* body) 
     if (em.gu_code == FMT_GGUF_RAW || em.dn_code == FMT_GGUF_RAW) {
         InkGgufExpertHeader hdr{};
         std::memcpy(&hdr, body, sizeof(hdr));
-        const auto arith = strata::quant::default_arith();
+        const auto arith = quasar::quant::default_arith();
         const int dims[2] = {kInkHidden, kInkInter};
         const uint32_t types[2] = {hdr.gu_type, hdr.dn_type};
         for (int k = 0; k < 2; ++k) {
-            const auto qt = static_cast<strata::quant::Type>(types[k]);
-            const auto* ti = strata::quant::type_info(qt);
-            const size_t rb = strata::quant::row_bytes((int)types[k], dims[k]);
-            const auto* dk = (ti && ti->has_dot) ? strata::quant::dot_kernel(qt, arith) : nullptr;
-            const auto* ak = (dk && ti && (ti->act != qt || ti->act == strata::quant::Type::Q8_0)) ? strata::quant::act_kernel(ti->act, arith) : nullptr;
-            const size_t act_rb = ak ? strata::quant::row_bytes((int)ti->act, dims[k]) : 0;
+            const auto qt = static_cast<quasar::quant::Type>(types[k]);
+            const auto* ti = quasar::quant::type_info(qt);
+            const size_t rb = quasar::quant::row_bytes((int)types[k], dims[k]);
+            const auto* dk = (ti && ti->has_dot) ? quasar::quant::dot_kernel(qt, arith) : nullptr;
+            const auto* ak = (dk && ti && (ti->act != qt || ti->act == quasar::quant::Type::Q8_0)) ? quasar::quant::act_kernel(ti->act, arith) : nullptr;
+            const size_t act_rb = ak ? quasar::quant::row_bytes((int)ti->act, dims[k]) : 0;
             if (!(dk && ak && act_rb > 0 && rb > 0)) return false;
             if (act_rb > (k == 0 ? 3072u : 2048u)) return false;
         }
@@ -965,13 +965,13 @@ inline void expert_phase1(const InkHostExpertMeta& em, const uint8_t* body, cons
     if (em.gu_code == FMT_GGUF_RAW || em.dn_code == FMT_GGUF_RAW) {
         InkGgufExpertHeader hdr{};
         std::memcpy(&hdr, body, sizeof(hdr));
-        const auto arith = strata::quant::default_arith();
-        const auto qt = static_cast<strata::quant::Type>(hdr.gu_type);
-        const auto* ti = strata::quant::type_info(qt);
-        const size_t rb = strata::quant::row_bytes((int)hdr.gu_type, D);
-        const auto* dk = strata::quant::dot_kernel(qt, arith);
-        const auto* dk4 = strata::quant::dot_x4_kernel(qt, arith);
-        const auto* ak = strata::quant::act_kernel(ti->act, arith);
+        const auto arith = quasar::quant::default_arith();
+        const auto qt = static_cast<quasar::quant::Type>(hdr.gu_type);
+        const auto* ti = quasar::quant::type_info(qt);
+        const size_t rb = quasar::quant::row_bytes((int)hdr.gu_type, D);
+        const auto* dk = quasar::quant::dot_kernel(qt, arith);
+        const auto* dk4 = quasar::quant::dot_x4_kernel(qt, arith);
+        const auto* ak = quasar::quant::act_kernel(ti->act, arith);
         const uint8_t* w_base = body + sizeof(InkGgufExpertHeader);
         alignas(32) uint8_t qa[3072];
         ak->fn(x, qa, D);
@@ -1068,13 +1068,13 @@ inline void expert_phase2(const InkHostExpertMeta& em, const uint8_t* body, cons
     if (em.gu_code == FMT_GGUF_RAW || em.dn_code == FMT_GGUF_RAW) {
         InkGgufExpertHeader hdr{};
         std::memcpy(&hdr, body, sizeof(hdr));
-        const auto arith = strata::quant::default_arith();
-        const auto qt = static_cast<strata::quant::Type>(hdr.dn_type);
-        const auto* ti = strata::quant::type_info(qt);
-        const size_t rb = strata::quant::row_bytes((int)hdr.dn_type, I);
-        const auto* dk = strata::quant::dot_kernel(qt, arith);
-        const auto* dk4 = strata::quant::dot_x4_kernel(qt, arith);
-        const auto* ak = strata::quant::act_kernel(ti->act, arith);
+        const auto arith = quasar::quant::default_arith();
+        const auto qt = static_cast<quasar::quant::Type>(hdr.dn_type);
+        const auto* ti = quasar::quant::type_info(qt);
+        const size_t rb = quasar::quant::row_bytes((int)hdr.dn_type, I);
+        const auto* dk = quasar::quant::dot_kernel(qt, arith);
+        const auto* dk4 = quasar::quant::dot_x4_kernel(qt, arith);
+        const auto* ak = quasar::quant::act_kernel(ti->act, arith);
         const uint8_t* w_base = body + em.dn_off;
         alignas(32) uint8_t qa[2048];
         ak->fn(act, qa, I);
@@ -1140,7 +1140,7 @@ inline void expert_phase2(const InkHostExpertMeta& em, const uint8_t* body, cons
     }
 }
 
-// Opt-in multi-token row-sharded SF4/MX8 evaluators (STRATA_INK_RTX5060TI=1):
+// Opt-in multi-token row-sharded SF4/MX8 evaluators (QUASAR_INK_RTX5060TI=1):
 // Computes Gate+Up+SITU rows [j0, j1) or Down rows [r0, r1) across all T tokens at once using
 // dot_sf4_row_multi / dot_mx8_row_multi (unpacks each weight block ONCE, pure AVX2 E4M3FN SIMD decode).
 inline void eval_verify_phase1_multi(
@@ -1266,7 +1266,7 @@ struct alignas(64) InkMappedDoorbell {
     float y[kInkTopK][kInkHidden];
 };
 
-// One routing record of the expert trace (STRATA_INK_TRACE): 16 bytes, written by the doorbell kernel (kind 0: one decode token,
+// One routing record of the expert trace (QUASAR_INK_TRACE): 16 bytes, written by the doorbell kernel (kind 0: one decode token,
 // M = 1) or by the host in the batched path (kind 1: one row of a verify / short-prefill step, `seq` = how many kind-0 records existed).
 struct InkTraceRec {
     uint8_t layer;
@@ -1508,12 +1508,12 @@ struct InkHybridEngine {
     int32_t* h_v_idx = nullptr;  // pinned [16 * kInkTopK] topk_idx D2H staging (<= 512 B)
     float* d_v_y    = nullptr;   // device mirror for fast scatter
     int32_t* d_v_p  = nullptr;   // device pair indices
-    double dec_pcie_share = -1.0; // -1 = auto, 0 = 100% CPU, 1 = 100% PCIe DMA (STRATA_INK_DEC_PCIE_SHARE)
+    double dec_pcie_share = -1.0; // -1 = auto, 0 = 100% CPU, 1 = 100% PCIe DMA (QUASAR_INK_DEC_PCIE_SHARE)
     // Share of the batched (verify) cold experts that go over PCIe, taken from the launch probe of THIS box: the CPU lane and the card's copy lane work in parallel, so
     // the share that finishes both together is t_cpu / (t_cpu + t_copy) (a lane's rate is 1 / its time per token). Set only when the card's row asks for it
     // (COMPACT_HYBRID: 8 / 12 GB cards); -1 everywhere else, and then the fixed 0.55 / 0.65 of the shipped path applies. Never read when no cold expert exists.
     double auto_pcie_share = -1.0;
-    // Cold-expert lane at decode. STRATA_INK_EXACT unset = auto: a short launch probe times both lanes on this machine and keeps the faster one
+    // Cold-expert lane at decode. QUASAR_INK_EXACT unset = auto: a short launch probe times both lanes on this machine and keeps the faster one
     // (fast, the CPU lane, unless the card's copy is clearly faster); =0 forces the CPU lane (fast, not bit-identical to the card), =1 forces
     // exact (the card copies every cold expert in and computes it itself: the same bits wherever an expert lives, PCIe bound).
     int lane_pref = 0;           // 0 auto, 1 exact, 2 fast
@@ -1536,7 +1536,7 @@ struct InkHybridEngine {
     // After the loaders: prepare the in-graph staging of exact mode (the arena must be pinned: the card reads it).
     void exact_prepare() {
         if (lane_pref == 2 || !active || ssd_only || !sec4_is_pinned || !h_sec4_pinned || host_meta.empty() || stage_ready) return;
-        if (const char* e = std::getenv("STRATA_INK_EXACT_GRAPH")) if (e[0] == '0') return;   // keep the eager copy path (for A/B)
+        if (const char* e = std::getenv("QUASAR_INK_EXACT_GRAPH")) if (e[0] == '0') return;   // keep the eager copy path (for A/B)
         size_t mx = 0;
         std::vector<uint32_t> kb(host_meta.size(), 0u);
         for (size_t k = 0; k < host_meta.size(); ++k) {
@@ -1560,7 +1560,7 @@ struct InkHybridEngine {
     bool exact_prepare_elastic(size_t max_body, size_t n_keys) {
         if (stage_ready) return true;
         if (lane_pref == 2 || !active || ssd_only || !sec4_is_pinned || !h_sec4_pinned || max_body == 0) return false;
-        if (const char* e = std::getenv("STRATA_INK_EXACT_GRAPH")) if (e[0] == '0') return false;
+        if (const char* e = std::getenv("QUASAR_INK_EXACT_GRAPH")) if (e[0] == '0') return false;
         stage_slot_bytes = (max_body + 255ull) & ~255ull;
         if (!d_stage && cudaMalloc(&d_stage, stage_slot_bytes * kInkTopK) != cudaSuccess) { (void)cudaGetLastError(); d_stage = nullptr; return false; }
         key_bytes_host.assign(n_keys, 0u);
@@ -1590,12 +1590,12 @@ struct InkHybridEngine {
     uint64_t stat_misses = 0;
     // The same two counters for the M = 1 (doorbell) path live on the device (written inside the CUDA graph); stats_total() adds them.
     unsigned long long* d_stat = nullptr;   // [2]
-    // CPU-pool profile of the M = 1 doorbell path (printed by STATS when STRATA_INK_CPU_PROF is set)
+    // CPU-pool profile of the M = 1 doorbell path (printed by STATS when QUASAR_INK_CPU_PROF is set)
     std::atomic<uint64_t> prof_ns{0}, prof_visits{0}, prof_jobs{0}, prof_bytes{0};
     std::atomic<uint64_t> prof_plan_ns{0}, prof_own_ns{0}, prof_wait_ns{0}, prof_wbusy_ns{0}, prof_wtask_n{0};   // where a visit's wall time goes (row-shared path)
     bool prof_on = false;
 
-    // Routing trace (STRATA_INK_TRACE=<file>): device ring of kind-0 records (decode, M = 1), host records of kind 1 (batched rows).
+    // Routing trace (QUASAR_INK_TRACE=<file>): device ring of kind-0 records (decode, M = 1), host records of kind 1 (batched rows).
     InkTraceRec* d_trace = nullptr;
     uint32_t* d_trace_n = nullptr;
     uint32_t trace_cap = 0;
@@ -1605,10 +1605,10 @@ struct InkHybridEngine {
     std::FILE* trace_fp = nullptr;
 
     void trace_open() {
-        const char* p = std::getenv("STRATA_INK_TRACE");
+        const char* p = std::getenv("QUASAR_INK_TRACE");
         if (!p || !*p || trace_fp) return;
         trace_fp = std::fopen(p, "wb");
-        if (!trace_fp) { std::fprintf(stderr, "[InkHybrid] STRATA_INK_TRACE: cannot open %s\n", p); return; }
+        if (!trace_fp) { std::fprintf(stderr, "[InkHybrid] QUASAR_INK_TRACE: cannot open %s\n", p); return; }
         trace_cap = 1u << 20;
         INK_CK(cudaMalloc(&d_trace, (size_t)trace_cap * sizeof(InkTraceRec)));
         d_trace_n = dalloc<uint32_t>(1);
@@ -1649,7 +1649,7 @@ struct InkHybridEngine {
         }
         *sel = stat_selections + s[0];
         *miss = stat_misses + s[1];
-        if (std::getenv("STRATA_INK_CPU_PROF") && prof_visits.load() > 0) {
+        if (std::getenv("QUASAR_INK_CPU_PROF") && prof_visits.load() > 0) {
             const double ns = (double)prof_ns.load(), by = (double)prof_bytes.load(), vis = (double)prof_visits.load(), jobs = (double)prof_jobs.load();
             std::fprintf(stderr, "[InkCpuProf] threads=%d visits=%.0f jobs=%.0f (%.2f experts/visit) cpu wall %.3f s = %.1f us/visit; %.2f GB read = %.2f GB/s aggregate, %.2f GB/s per thread; %.2f MB/expert\n",
                          n_threads, vis, jobs, jobs / vis, ns * 1e-9, ns * 1e-3 / vis, by * 1e-9, by / ns, by / ns / std::max(1, n_threads), by / std::max(1.0, jobs) * 1e-6);
@@ -1666,9 +1666,9 @@ struct InkHybridEngine {
             const_cast<InkHybridEngine*>(this)->trace_flush(true);   // the file is complete up to this request even if the engine is killed
         }
     }
-    bool rtx5060ti_opt = false;        // opt-in STRATA_INK_RTX5060TI=1: 24-core pool + single-sync balanced verify + row-sharded P/E balancing
+    bool rtx5060ti_opt = false;        // opt-in QUASAR_INK_RTX5060TI=1: 24-core pool + single-sync balanced verify + row-sharded P/E balancing
     float rtx5060ti_pcie_share = 0.28f;
-    bool l3_pf_enabled = true;    // STRATA_L3_PF: idle-worker next-layer L3 prefetch
+    bool l3_pf_enabled = true;    // QUASAR_L3_PF: idle-worker next-layer L3 prefetch
     std::atomic<uint32_t> pf_gen{0};
     int pf_layer = -1, pf_n = 0;
     int32_t pf_eids[32] = {};
@@ -1719,11 +1719,11 @@ struct InkHybridEngine {
     // Allocate host expert arena safely (pinned if small & within 45% MemAvailable, else pageable + pinned bounce ring!)
     // NUMA: on a machine with several memory nodes, the experts the CPU pool reads would all sit on the node of the thread that loaded them. The
     // pages of the host arena are spread over all nodes (interleaved) so that the pool threads of every socket find about half their data local.
-    // STRATA_INK_NUMA=1 turns it on (off by default). Linux only (set_mempolicy / mbind by system call, no libnuma). Returns the node mask (0 = one node / off).
+    // QUASAR_INK_NUMA=1 turns it on (off by default). Linux only (set_mempolicy / mbind by system call, no libnuma). Returns the node mask (0 = one node / off).
     static unsigned long numa_all_nodes_mask(int* max_node) noexcept {
         *max_node = 0;
 #if defined(__linux__)
-        const char* env = std::getenv("STRATA_INK_NUMA");
+        const char* env = std::getenv("QUASAR_INK_NUMA");
         if (!env || env[0] != '1') return 0;   // opt in: no difference was measured on a 2-socket EPYC (21.7 vs 21.4 tok/s), so it stays off
         unsigned long mask = 0;
         if (FILE* f = std::fopen("/sys/devices/system/node/online", "r")) {
@@ -1767,8 +1767,8 @@ struct InkHybridEngine {
         constexpr bool kWindows = false;
 #endif
         // may the arena be page-locked? (core/ink_pin_rule.hpp: Windows min(16 GiB, 35% of the available RAM) and 8 GiB must stay available, Linux 45%;
-        // STRATA_INK_PIN_GB=<n> sets the cap in GiB, =0 turns pinning off.) Whatever happens, the start continues on the pageable path.
-        const strata::InkPinRule pin_rule = strata::ink_pin_rule(kWindows, (uint64_t)bytes, avail, std::getenv("STRATA_INK_PIN_GB"));
+        // QUASAR_INK_PIN_GB=<n> sets the cap in GiB, =0 turns pinning off.) Whatever happens, the start continues on the pageable path.
+        const quasar::InkPinRule pin_rule = quasar::ink_pin_rule(kWindows, (uint64_t)bytes, avail, std::getenv("QUASAR_INK_PIN_GB"));
         if (pin_rule.pin) {
             if (cudaHostAlloc(&h_sec4_pinned, bytes, cudaHostAllocDefault) == cudaSuccess) {
                 sec4_is_pinned = true;
@@ -1857,10 +1857,10 @@ struct InkHybridEngine {
     std::atomic<int> row_next{0};
     std::atomic<int> p1_left[kInkTopK];
     float act_sh[kInkTopK][kInkInter];
-    bool split_experts = true;   // STRATA_INK_SPLIT=0 goes back to one expert per thread
+    bool split_experts = true;   // QUASAR_INK_SPLIT=0 goes back to one expert per thread
     int cur_layer = 0, cur_nj = 0, cur_ng = 0;
 
-    // Opt-in row-sharded multi-token verify state (work_mode == 3, STRATA_INK_RTX5060TI=1 only)
+    // Opt-in row-sharded multi-token verify state (work_mode == 3, QUASAR_INK_RTX5060TI=1 only)
     std::vector<RowTask> v_tasks;
     int n_v_tasks = 0;
     std::atomic<int> v_task_next{0};
@@ -2166,7 +2166,7 @@ struct InkHybridEngine {
 #endif
         n_threads = (num_threads > 0) ? num_threads : (rtx5060ti_opt ? std::min(24, std::max(2, eff_hw)) : std::min(16, std::max(2, hw / 2)));
         // every card: the pool stays below the container's CPU quota (one CPU is left for the main thread), as the 5060 Ti rule above does; no quota (a PC) changes nothing
-        if (num_threads <= 0 && !rtx5060ti_opt && !std::getenv("STRATA_INK_THREADS")) {
+        if (num_threads <= 0 && !rtx5060ti_opt && !std::getenv("QUASAR_INK_THREADS")) {
             const int quota = ink_cgroup_cpu_quota();
             if (quota > 0 && n_threads > std::max(2, quota - 1)) {
                 const int capped = std::max(2, quota - 1);
@@ -2174,17 +2174,17 @@ struct InkHybridEngine {
                 n_threads = capped;
             }
         }
-        if (const char* e = std::getenv("STRATA_INK_THREADS")) n_threads = std::max(1, std::min(128, std::atoi(e)));   // the pool size, for sweeps
-        if (const char* e = std::getenv("STRATA_INK_SPLIT")) split_experts = (e[0] != '0');
-        if (const char* e = std::getenv("STRATA_L3_PF")) l3_pf_enabled = (e[0] != '0');
-        if (const char* e = std::getenv("STRATA_INK_DEC_PCIE_SHARE")) dec_pcie_share = std::max(0.0, std::min(1.0, std::atof(e)));
+        if (const char* e = std::getenv("QUASAR_INK_THREADS")) n_threads = std::max(1, std::min(128, std::atoi(e)));   // the pool size, for sweeps
+        if (const char* e = std::getenv("QUASAR_INK_SPLIT")) split_experts = (e[0] != '0');
+        if (const char* e = std::getenv("QUASAR_L3_PF")) l3_pf_enabled = (e[0] != '0');
+        if (const char* e = std::getenv("QUASAR_INK_DEC_PCIE_SHARE")) dec_pcie_share = std::max(0.0, std::min(1.0, std::atof(e)));
         dec_share_user = dec_pcie_share;
-        prof_on = std::getenv("STRATA_INK_CPU_PROF") != nullptr;
-        if (const char* e = std::getenv("STRATA_INK_EXACT")) lane_pref = (e[0] != '0') ? 1 : 2;
+        prof_on = std::getenv("QUASAR_INK_CPU_PROF") != nullptr;
+        if (const char* e = std::getenv("QUASAR_INK_EXACT")) lane_pref = (e[0] != '0') ? 1 : 2;
         set_lane(lane_pref == 1);
         if (lane_pref != 0)
-            std::fprintf(stderr, "[InkHybrid] cold experts: %s\n", lane_pref == 1 ? "copied into the card and computed by its kernels (STRATA_INK_EXACT=1: the same bits wherever an expert lives)"
-                                                                                : "computed on the CPU where they are (STRATA_INK_EXACT=0)");
+            std::fprintf(stderr, "[InkHybrid] cold experts: %s\n", lane_pref == 1 ? "copied into the card and computed by its kernels (QUASAR_INK_EXACT=1: the same bits wherever an expert lives)"
+                                                                                : "computed on the CPU where they are (QUASAR_INK_EXACT=0)");
         INK_CK(cudaHostAlloc(&h_bell, sizeof(InkMappedDoorbell), cudaHostAllocMapped));
         std::memset(h_bell, 0, sizeof(InkMappedDoorbell));
         INK_CK(cudaHostGetDevicePointer(&d_bell, h_bell, 0));
@@ -2366,7 +2366,7 @@ struct InkHybridEngine {
                 std::atomic_thread_fence(std::memory_order_seq_cst);
                 h_bell->ack = seq;
                 last_t = std::chrono::steady_clock::now();
-                {   // CPU-pool profile (STRATA_INK_CPU_PROF): wall time of the evaluation of one visit's cold experts, and the bytes it read
+                {   // CPU-pool profile (QUASAR_INK_CPU_PROF): wall time of the evaluation of one visit's cold experts, and the bytes it read
                     prof_ns.fetch_add((uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(last_t - prof_t0).count(), std::memory_order_relaxed);
                     prof_visits.fetch_add(1, std::memory_order_relaxed);
                     prof_jobs.fetch_add((uint64_t)cur_nj, std::memory_order_relaxed);
@@ -2542,13 +2542,13 @@ struct InkHybridEngine {
     }
 
     // =====================================================================================================================
-    // Adaptive hot-expert tier (STRATA_INK_TIER=0 turns it off and gives the older static fill + 256 MiB ring).
+    // Adaptive hot-expert tier (QUASAR_INK_TIER=0 turns it off and gives the older static fill + 256 MiB ring).
     //
     // The card's expert bytes become a pool of slots, one class of slots per expert size (the Unsloth quants use a few body sizes).
     // Every expert has a copy in host RAM, so a slot can change owner at any time; the experts that start in the card are the first of
     // the load order (looped middle layers first, as before). While the model runs, every routed expert adds to its usage (the decode
     // graph counts on the card, the batched path counts on the host); every few tokens InkExpertPolicy (the Qwen engine's rules, see
-    // strata/core/ink_expert_policy.hpp) says which experts take the slots of the coldest ones. A swap is three stream-ordered steps on the
+    // quasar/core/ink_expert_policy.hpp) says which experts take the slots of the coldest ones. A swap is three stream-ordered steps on the
     // decode stream (table entry of the loser -> host, copy of the winner's bytes into the slot, table entry of the winner -> card), run
     // after a token's work and before the next token's: an expert is never changed between the three passes of one token.
     // Measured on routing traces of real chats (SQ-20, 9 requests, 2.4K tokens): 4 GB of experts in the card: static fill 0.39 hit rate,
@@ -2559,7 +2559,7 @@ struct InkHybridEngine {
         size_t pool_off = 0;
         int n_slots = 0;
         std::vector<int> keys;       // local index -> global key
-        strata::core::InkExpertPolicy pol;
+        quasar::core::InkExpertPolicy pol;
     };
     bool tier_on = false;
     std::vector<TierClass> tclass;
@@ -2583,7 +2583,7 @@ struct InkHybridEngine {
 
 
     static bool tier_enabled_env() noexcept {
-        const char* e = std::getenv("STRATA_INK_TIER");
+        const char* e = std::getenv("QUASAR_INK_TIER");
         return !(e && e[0] == '0');
     }
 
@@ -2652,7 +2652,7 @@ struct InkHybridEngine {
             tc.n_slots = (int)owners[c].size();
             tc.pool_off = off;
             off += (size_t)tc.n_slots * tc.slot_bytes;
-            strata::core::InkExpertPolicyCfg cfg;
+            quasar::core::InkExpertPolicyCfg cfg;
             cfg.decay = 0.95f;
             cfg.min_gain = 1.0f;
             cfg.usage_floor = 1.0f;
@@ -2669,7 +2669,7 @@ struct InkHybridEngine {
     // Elastic expert pool: when tier_vmm is set before tier_alloc(), the slot pool lives in that pool's virtual memory instead of one cudaMalloc, and the
     // global K/V can take chunks from its tail (tier_shrink) and give them back (tier_regrow). Every expert of the tier has a host copy, so a slot that
     // goes away only has its table entry turned back to the host copy: nothing is copied off the card.
-    strata::ink::InkElasticSec4Pool* tier_vmm = nullptr;
+    quasar::ink::InkElasticSec4Pool* tier_vmm = nullptr;
     bool tier_alloc() {
         if (tclass.empty() || tier_pool_bytes == 0 || !active || !d_use_cnt) return false;
         if (tier_vmm) {
@@ -2697,9 +2697,9 @@ struct InkHybridEngine {
         // the decode graph keeps no candidate list in this mode
         if (d_want_keys) { cudaFree(d_want_keys); d_want_keys = nullptr; }
         if (d_n_want) { cudaFree(d_n_want); d_n_want = nullptr; }
-        if (const char* e = std::getenv("STRATA_INK_TIER_ROWS")) tier_round_rows = std::max(1, std::atoi(e));
-        if (const char* e = std::getenv("STRATA_INK_TIER_SWAPS")) tier_swaps_per_round = std::max(1, std::atoi(e));
-        tier_log = std::getenv("STRATA_INK_TIER_LOG") != nullptr;
+        if (const char* e = std::getenv("QUASAR_INK_TIER_ROWS")) tier_round_rows = std::max(1, std::atoi(e));
+        if (const char* e = std::getenv("QUASAR_INK_TIER_SWAPS")) tier_swaps_per_round = std::max(1, std::atoi(e));
+        tier_log = std::getenv("QUASAR_INK_TIER_LOG") != nullptr;
         tier_on = true;
         n_promo_slots = 0;
         std::fprintf(stderr, "[InkTier] adaptive expert tier on: %zu classes, pool %.2f GiB, slots", tclass.size(), (double)tier_pool_bytes / 1073741824.0);
@@ -3098,13 +3098,13 @@ inline void launch_ink_moe_hybrid(
                 }
             }
             // Apply pe128 prompt-end recency wave ordering so hottest prompt-end experts stay resident in cold_store!
-            const auto w_pe = strata::core::compute_pe128_scores(h_idx.data(), M, kInkTopK, kInkExperts);
+            const auto w_pe = quasar::core::compute_pe128_scores(h_idx.data(), M, kInkTopK, kInkExperts);
             std::vector<uint8_t> is_res(kInkExperts, 0);
             for (int32_t e : active_all) {
                 if (!is_off_gpu(ip * kInkExperts + e)) is_res[e] = 1;
             }
             const int cap_s = hyb.cold_store ? std::max(16, hyb.cold_store->num_slots()) : 64;
-            const auto wplan = strata::core::plan_moe_waves(active_all, is_res, w_pe, cap_s);
+            const auto wplan = quasar::core::plan_moe_waves(active_all, is_res, w_pe, cap_s);
             for (const auto& wv : wplan.cold_waves) {
                 for (int32_t e : wv) host_list.push_back(e);
             }
@@ -3268,7 +3268,7 @@ inline void launch_ink_moe_hybrid(
             INK_CK(cudaMemcpyAsync(hyb.d_v_y, hyb.h_v_y, (size_t)np * kInkHidden * 4, cudaMemcpyHostToDevice, st));
             INK_CK(cudaMemcpyAsync(hyb.d_v_p, hyb.h_v_p, (size_t)np * 4, cudaMemcpyHostToDevice, st));
             k_ink_scatter_cpu_pairs<<<np, 256, 0, st>>>(hyb.d_v_y, hyb.d_v_p, ws.topk_w, ws.y_pair, np);
-            // Record CPU misses for layer ip and kick L3 prefetch for next layer (STRATA_L3_PF)
+            // Record CPU misses for layer ip and kick L3 prefetch for next layer (QUASAR_L3_PF)
             const int cn = std::min((int)cpu_eids.size(), 32);
             hyb.prev_cpu_n[ip] = cn;
             for (int i = 0; i < cn; ++i) hyb.prev_cpu_eids[ip][i] = cpu_eids[i];
@@ -3289,4 +3289,4 @@ inline void launch_ink_moe_hybrid(
     k_ink_moe_reduce8<<<rgrid, 256, 0, st>>>(ws.y_pair, y_out, M);
 }
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

@@ -1,13 +1,13 @@
-// src/ling32/ling32_file.cpp - see include/strata/ling32/ling32_file.hpp
-#include "strata/ling32/ling32_file.hpp"
+// src/ling32/ling32_file.cpp - see include/quasar/ling32/ling32_file.hpp
+#include "quasar/ling32/ling32_file.hpp"
 
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 namespace {
 float bf16_to_f32(uint16_t b) {
@@ -30,12 +30,12 @@ bool Ling32File::open(const std::string& path, std::string& err, bool keep_text)
     close();
     if (!rd_.open(path, err)) return false;
     path_ = path;
-    if (rd_.header().layout != artifact::StrataLayout::Page16K) {
+    if (rd_.header().layout != artifact::QuasarLayout::Page16K) {
         err = "not a .strata v1.1 file (the 16 KiB layout, section table at 0x20): " + path;
         rd_.close();
         return false;
     }
-    if (strata_file_family(rd_) != ModelFamily::Ling32Air) {
+    if (quasar_file_family(rd_) != ModelFamily::Ling32Air) {
         err = "this .strata file is not a Ling-3.2-Air (bailing_moe_v3) file";
         rd_.close();
         return false;
@@ -95,7 +95,7 @@ bool Ling32File::validate_directory(std::string& err) const {
     const size_t want = static_cast<size_t>(man_.n_moe) * man_.n_experts_per_layer;
     if (dir.size() != want) { err = "Section 3 holds " + std::to_string(dir.size()) + " entries, the manifest says " + std::to_string(want); return false; }
     const uint64_t sec4 = section_bytes(4);
-    struct Item { uint32_t rank, layer; const artifact::StrataExpertEntry* e; };
+    struct Item { uint32_t rank, layer; const artifact::QuasarExpertEntry* e; };
     std::vector<Item> items;
     items.reserve(dir.size());
     const uint64_t sb_gu_n = static_cast<uint64_t>(2 * c.I_moe) * c.D / 256, sb_dn_n = static_cast<uint64_t>(c.D) * c.I_moe / 256;
@@ -143,4 +143,4 @@ bool Ling32File::load_rank_map(std::vector<uint16_t>& r2e, std::vector<uint16_t>
     return read_tensor(*a, 2, r2e.data(), err) && read_tensor(*b, 2, e2r.data(), err);
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

@@ -8,7 +8,7 @@ block_count, no nextn, the per-layer arrays cut to the trunk, no split.*) and th
 canonical pair with the source rows, byte for byte - the parts are slices, never a re-quantization.
 
 The IQ1_S -> IQ1_M transcode (iq1s_to_iq1m): random IQ1_S blocks, and blocks with every one of the 65,536 fp16 scales,
-dequantize (tools/strata_quants.py, bit-identical to gguf-py) to the same float32 bits as IQ1_S and as IQ1_M; in a file,
+dequantize (tools/quasar_quants.py, bit-identical to gguf-py) to the same float32 bits as IQ1_S and as IQ1_M; in a file,
 with `--iq1s-as-iq1m` only routed-expert IQ1_S tensors are written as IQ1_M; without it every tensor is copied unchanged
 and the tool prints a note.
 """
@@ -29,7 +29,7 @@ sys.path.insert(0, str(HERE))
 from _paths import gguf_lib  # noqa: E402
 gguf = gguf_lib()
 import qwen4_split_gguf as SPLIT  # noqa: E402
-import strata_quants as SQ  # noqa: E402
+import quasar_quants as SQ  # noqa: E402
 
 # The synthetic geometry: state 2 x group 2 -> 4 qk values, value 8 -> qkv 16, gate 8; hc 2, low rank 4.
 N, STATE, GROUP, INNER, HC, LR = 16, 2, 2, 8, 2, 4

@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "hy4_json.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 namespace hy4 {
 

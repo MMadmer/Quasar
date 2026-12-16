@@ -1,13 +1,13 @@
-#include "strata/core/bw_dense_defaults.hpp"
-#include "strata/core/q4_opt.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/nv8211.hpp"
-#include "strata/kernels/window_limits.hpp"
-#include "strata/core/r9700_q4.hpp"
+#include "quasar/core/bw_dense_defaults.hpp"
+#include "quasar/core/q4_opt.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/core/sm120_series.hpp"
+#include "quasar/core/nv8211.hpp"
+#include "quasar/kernels/window_limits.hpp"
+#include "quasar/core/r9700_q4.hpp"
 #include "s26_tsum.cuh"
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/pdl.hpp"
+#include "quasar/kernels/bf16_bits.hpp"
+#include "quasar/kernels/pdl.hpp"
 
 #include <cuda_runtime.h>
 #include <atomic>
@@ -17,7 +17,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 // The FP32-activation MMVF implementation below is adapted from llama.cpp
@@ -51,18 +51,18 @@ __device__ __forceinline__ float mmvf_warp_sum(float value) {
     return value;
 }
 
-// `fast`: bit 0 = STRATA_SMALL_UNR bit 0, 2 = that plus STRATA_MMVF_CHECK (mmvf_fast).  The q4_lite 2048-wide reads (STRATA_Q4_OPT) take any
-// non-zero `fast` on CUDA, as before.  A HIP q4_lite build (-DSTRATA_HALO_Q4_BUILD=ON, or the RDNA23 cards' build) compiles them only for the cards that
-// switch them on: there they also need bit 2 (4), which mmvf_fast sets when q4_opt_enabled() (STRATA_HALO_Q4=1 on a Strix Halo), so every other AMD card
+// `fast`: bit 0 = QUASAR_SMALL_UNR bit 0, 2 = that plus QUASAR_MMVF_CHECK (mmvf_fast).  The q4_lite 2048-wide reads (QUASAR_Q4_OPT) take any
+// non-zero `fast` on CUDA, as before.  A HIP q4_lite build (-DQUASAR_HALO_Q4_BUILD=ON, or the RDNA23 cards' build) compiles them only for the cards that
+// switch them on: there they also need bit 2 (4), which mmvf_fast sets when q4_opt_enabled() (QUASAR_HALO_Q4=1 on a Strix Halo), so every other AMD card
 // in that binary reads a 2048-wide row as a build without the macro did.
-#if defined(__HIPCC__) || defined(STRATA_USE_HIP)
-#define STRATA_MMVF_Q4W(fast) (((fast) & 4) != 0)
+#if defined(__HIPCC__) || defined(QUASAR_USE_HIP)
+#define QUASAR_MMVF_Q4W(fast) (((fast) & 4) != 0)
 #else
-#define STRATA_MMVF_Q4W(fast) ((fast) != 0)
+#define QUASAR_MMVF_Q4W(fast) ((fast) != 0)
 #endif
-#define STRATA_MMVF_CHK(fast) (((fast) & 3) == 2)
+#define QUASAR_MMVF_CHK(fast) (((fast) & 3) == 2)
 
-// STRATA_MMVF_CHECK=1 (diagnostic): the constant-trip fast path also runs the plain loop with volatile loads (so the loads happen again, later) and
+// QUASAR_MMVF_CHECK=1 (diagnostic): the constant-trip fast path also runs the plain loop with volatile loads (so the loads happen again, later) and
 // compares each thread's accumulator bit for bit: g_mmvf_chk[0] checks, [1] differing accumulators, [2..4] block / thread / n_in of the first one.
 // A difference means the activations or weights changed between the early and the late loads (no arithmetic differs between the two loops).
 __device__ unsigned long long g_mmvf_chk[8];
@@ -85,8 +85,8 @@ __global__ void bf16_f32_mmvf_kernel(const float* __restrict__ x, const uint16_t
     if (t < 32) partials[t] = 0.0f;
     __syncthreads();
     float acc = 0.0f;
-#ifdef STRATA_Q4_OPT   // qwen4-opt: the q4_lite width (2048 inputs, 256 threads: four passes of one weight pair), the same FMAs in the same order as the loop below
-    if (BLOCK_SIZE == 256 && STRATA_MMVF_Q4W(fast) && n_in == 2048) {
+#ifdef QUASAR_Q4_OPT   // qwen4-opt: the q4_lite width (2048 inputs, 256 threads: four passes of one weight pair), the same FMAs in the same order as the loop below
+    if (BLOCK_SIZE == 256 && QUASAR_MMVF_Q4W(fast) && n_in == 2048) {
         uint32_t wv[4];
         float2 xv[4];
 #pragma unroll
@@ -99,7 +99,7 @@ __global__ void bf16_f32_mmvf_kernel(const float* __restrict__ x, const uint16_t
     } else
 #endif
     if (BLOCK_SIZE == 256 && fast != 0 && n_in == 2560) {
-        // STRATA_SMALL_UNR bit 0: the router-shaped single-column read, five passes of one weight pair each (all in range), constant
+        // QUASAR_SMALL_UNR bit 0: the router-shaped single-column read, five passes of one weight pair each (all in range), constant
         // trip count so the weight and activation loads of the five passes are in flight together.  The same FMAs in the same order.
         uint32_t wv[5];
         float2 xv[5];
@@ -110,7 +110,7 @@ __global__ void bf16_f32_mmvf_kernel(const float* __restrict__ x, const uint16_t
             acc = __fmaf_rn(f32_from_bf16((uint16_t) wv[qq]), xv[qq].x, acc);
             acc = __fmaf_rn(f32_from_bf16((uint16_t) (wv[qq] >> 16)), xv[qq].y, acc);
         }
-        if (STRATA_MMVF_CHK(fast)) {
+        if (QUASAR_MMVF_CHK(fast)) {
             float acc2 = 0.0f;
             for (int pair = t; pair < n_in / 2; pair += BLOCK_SIZE) {
                 const uint32_t weight = *(const volatile uint32_t*) (weights2 + pair);
@@ -146,8 +146,8 @@ template <int BLOCK_SIZE, int NT, bool EXACT_T = true, bool GRID_T = false>
 __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const uint16_t* __restrict__ w,
                                           float* y_, int64_t ldy, int n_in, int n_tok, int fast) {
     const int token0 = GRID_T ? (int) blockIdx.y * NT : 0;
-    const float* STRATA_PDL_RESTRICT x = x_ + (int64_t) token0 * ldx;   // __restrict__ below sm_70 only (pdl.hpp, #1469)
-    float* STRATA_PDL_RESTRICT y = y_ + (int64_t) token0 * ldy;
+    const float* QUASAR_PDL_RESTRICT x = x_ + (int64_t) token0 * ldx;   // __restrict__ below sm_70 only (pdl.hpp, #1469)
+    float* QUASAR_PDL_RESTRICT y = y_ + (int64_t) token0 * ldy;
     if constexpr (GRID_T) n_tok = min(NT, n_tok - token0);
     const int t = threadIdx.x;
     const uint16_t* row = w + (size_t) blockIdx.x * n_in;
@@ -172,8 +172,8 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
     pdl_wait();
     bool ran_fast = false;
     if constexpr (!GRID_T && BLOCK_SIZE == 256 && NT <= 8) {
-#ifdef STRATA_Q4_OPT   // qwen4-opt: the q4_lite width, as in bf16_f32_mmvf_kernel
-    if (STRATA_MMVF_Q4W(fast) && n_in == 2048) {
+#ifdef QUASAR_Q4_OPT   // qwen4-opt: the q4_lite width, as in bf16_f32_mmvf_kernel
+    if (QUASAR_MMVF_Q4W(fast) && n_in == 2048) {
         ran_fast = true;
         float2 xin[NT][4];
 #pragma unroll
@@ -199,7 +199,7 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
 #endif
     if (fast != 0 && n_in == 2560) {
         ran_fast = true;
-        // BW-DENSE (STRATA_SMALL_UNR bit 0): the router-shaped read (2560 inputs, 256 threads: five passes of one weight pair each, all
+        // BW-DENSE (QUASAR_SMALL_UNR bit 0): the router-shaped read (2560 inputs, 256 threads: five passes of one weight pair each, all
         // in range) with constant trip counts, so the activation loads of every pass are in flight together instead of one memory
         // latency a pass.  The same FMAs in the same order (pass ascending, w0 then w1): bitwise the loop below.
         float2 xin[NT][5];
@@ -222,7 +222,7 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
                 }
             }
         }
-        if (STRATA_MMVF_CHK(fast)) {
+        if (QUASAR_MMVF_CHK(fast)) {
 #pragma unroll
             for (int k = 0; k < NT; ++k) {
                 if (EXACT_T || k < n_tok) {
@@ -275,11 +275,11 @@ __global__ void bf16_f32_mmvf_multi_kernel(const float* x_, int64_t ldx, const u
             if (EXACT_T || k < n_tok) y[(size_t) k * ldy + blockIdx.x] = acc[k];
 }
 
-// S25 (STRATA_MMVF_ROWS=1): RPB output rows per block. Each block read its row's weights once but all T activation
+// S25 (QUASAR_MMVF_ROWS=1): RPB output rows per block. Each block read its row's weights once but all T activation
 // rows again (n_out blocks x T x n_in floats through L2 - the part that grew with T); here a block reads the
 // activations once for RPB rows. Per output, thread t still walks pairs t, t + BLOCK_SIZE, ... with the same two
 // ordered FMAs and the same warp and block reductions: bit-identical to bf16_f32_mmvf_multi_kernel.
-// S26 STRATA_LFUSE=1 (AUX): one more block computes row 0 of w_aux into y_aux[k * ldy_aux] - the same per-output
+// S26 QUASAR_LFUSE=1 (AUX): one more block computes row 0 of w_aux into y_aux[k * ldy_aux] - the same per-output
 // code, so each aux output is bitwise what its own bf16_f32_mmvf_multi_kernel launch gave (the shared expert's gate)
 template <int BLOCK_SIZE, int NT, int RPB, bool TS = false, bool AUX = false>
 __global__ void bf16_f32_mmvf_rows_kernel(const float* __restrict__ x, int64_t ldx, const uint16_t* __restrict__ w,
@@ -324,7 +324,7 @@ __global__ void bf16_f32_mmvf_rows_kernel(const float* __restrict__ x, int64_t l
             }
         }
     }
-    if constexpr (TS) {   // S26 STRATA_TSUM=1: the RPB x NT warp sums (both stages) as transposed butterflies, bitwise the same
+    if constexpr (TS) {   // S26 QUASAR_TSUM=1: the RPB x NT warp sums (both stages) as transposed butterflies, bitwise the same
         constexpr int V = RPB * NT, P = s26ts::pow2_ceil(V);
         const int lane = t & 31, j = s26ts::tsum_token<P>(lane);
         const bool own = lane == s26ts::tsum_lane<P>(j) && j < V;
@@ -375,8 +375,8 @@ void launch_rows(const float* x, int64_t ldx, const uint16_t* w, float* y, int64
                  cudaStream_t st, const uint16_t* w_aux = nullptr, float* y_aux = nullptr, int64_t ldy_aux = 0) {
     constexpr int RPB = 4;
     const unsigned nb = (unsigned) ((n_out + RPB - 1) / RPB);
-    static const bool ts = [] { const char* v = std::getenv("STRATA_TSUM"); return v && v[0] == '1'; }();
-    if (w_aux != nullptr) {   // S26 STRATA_LFUSE: + one aux row block
+    static const bool ts = [] { const char* v = std::getenv("QUASAR_TSUM"); return v && v[0] == '1'; }();
+    if (w_aux != nullptr) {   // S26 QUASAR_LFUSE: + one aux row block
 #define S26_AUX(TSV) \
         if (n_tok <= 4) bf16_f32_mmvf_rows_kernel<B, 4, RPB, TSV, true><<<nb + 1, B, 0, st>>>(x, ldx, w, y, ldy, n_in, n_out, n_tok, w_aux, y_aux, ldy_aux); \
         else bf16_f32_mmvf_rows_kernel<B, 8, RPB, TSV, true><<<nb + 1, B, 0, st>>>(x, ldx, w, y, ldy, n_in, n_out, n_tok, w_aux, y_aux, ldy_aux);
@@ -396,12 +396,12 @@ void launch_rows(const float* x, int64_t ldx, const uint16_t* w, float* y, int64
 void mmvf_chk_report() {
     unsigned long long h[8] = {};
     if (cudaMemcpyFromSymbol(h, g_mmvf_chk, sizeof(h)) != cudaSuccess) return;
-    std::fprintf(stderr, "strata mmvf check: %llu accumulators compared, %llu differ; first: block %llu thread %llu n_in %llu fast %08llx plain %08llx\n", h[0], h[1], h[2], h[3], h[4], h[5], h[6]);
+    std::fprintf(stderr, "quasar mmvf check: %llu accumulators compared, %llu differ; first: block %llu thread %llu n_in %llu fast %08llx plain %08llx\n", h[0], h[1], h[2], h[3], h[4], h[5], h[6]);
 }
-// BW-DENSE STRATA_SMALL_UNR bit 0: see bf16_f32_mmvf_multi_kernel (bw_dense_defaults.hpp: on for a 12.0 card, else off; the variable wins)
+// BW-DENSE QUASAR_SMALL_UNR bit 0: see bf16_f32_mmvf_multi_kernel (bw_dense_defaults.hpp: on for a 12.0 card, else off; the variable wins)
 int mmvf_fast_bit() {
     static int per_dev[64];   // 0 unknown, else bit + 1
-    const char* e = std::getenv("STRATA_SMALL_UNR");
+    const char* e = std::getenv("QUASAR_SMALL_UNR");
     if (e != nullptr) return std::atoi(e) & 1;
 #if defined(__HIPCC__)
     return 0;
@@ -413,24 +413,24 @@ int mmvf_fast_bit() {
         const bool ok = cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                         cudaDeviceGetAttribute(&mi, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
         if (!ok) cudaGetLastError();
-        per_dev[dev] = 1 + (ok ? (strata::small_unr_default(ma, mi) & 1) : 0);
+        per_dev[dev] = 1 + (ok ? (quasar::small_unr_default(ma, mi) & 1) : 0);
     }
     return per_dev[dev] - 1;
 #endif
 }
-// AMD-Q STRATA_MMVF_CHECK=1 (with the switch on): the kernel also computes the plain read and counts the accumulators that differ (2 = check mode)
+// AMD-Q QUASAR_MMVF_CHECK=1 (with the switch on): the kernel also computes the plain read and counts the accumulators that differ (2 = check mode)
 int mmvf_fast() {
     const int b = mmvf_fast_bit();
     if (b == 0) return 0;
     static const bool chk = [] {
-        const char* c = std::getenv("STRATA_MMVF_CHECK");
+        const char* c = std::getenv("QUASAR_MMVF_CHECK");
         const bool on = c != nullptr && c[0] == '1';
         if (on) std::atexit(mmvf_chk_report);
         return on;
     }();
-#if defined(__HIPCC__) || defined(STRATA_USE_HIP)
-    // the q4_lite 2048-wide read (STRATA_MMVF_Q4W): only where q4_opt_enabled() (a constant false without STRATA_Q4_OPT)
-    return (chk ? 2 : b) | (strata::core::q4_opt_enabled() ? 4 : 0);
+#if defined(__HIPCC__) || defined(QUASAR_USE_HIP)
+    // the q4_lite 2048-wide read (QUASAR_MMVF_Q4W): only where q4_opt_enabled() (a constant false without QUASAR_Q4_OPT)
+    return (chk ? 2 : b) | (quasar::core::q4_opt_enabled() ? 4 : 0);
 #else
     return chk ? 2 : b;
 #endif
@@ -450,16 +450,16 @@ int mmvf_block_size(int64_t n_in) {
 
 }  // namespace
 
-#ifdef STRATA_Q4_OPT
-// ---- qwen4-opt (alesha-pro/Strata 0d42d69f1a): the shared expert's gate row (w_aux -> y_aux) rides in the router GEMV launch of a 1..8 row window, one extra CTA
-// (STRATA_LFUSE; before, only the rows kernels took it, opt-in STRATA_MMVF_ROWS).  Each CTA is the plain / multi kernel's: bitwise the separate launches.
+#ifdef QUASAR_Q4_OPT
+// ---- qwen4-opt (alesha-pro/Quasar 0d42d69f1a): the shared expert's gate row (w_aux -> y_aux) rides in the router GEMV launch of a 1..8 row window, one extra CTA
+// (QUASAR_LFUSE; before, only the rows kernels took it, opt-in QUASAR_MMVF_ROWS).  Each CTA is the plain / multi kernel's: bitwise the separate launches.
 template <int BLOCK_SIZE>
 __global__ void bf16_f32_mmvf_aux1_kernel(const float* x_, const uint16_t* __restrict__ w,
                                           float* y_, const uint16_t* __restrict__ w_aux,
                                           float* y_aux_, int n_in, int n_out, int fast) {
-    const float* STRATA_PDL_RESTRICT x = x_;
-    float* STRATA_PDL_RESTRICT y = y_;
-    float* STRATA_PDL_RESTRICT y_aux = y_aux_;
+    const float* QUASAR_PDL_RESTRICT x = x_;
+    float* QUASAR_PDL_RESTRICT y = y_;
+    float* QUASAR_PDL_RESTRICT y_aux = y_aux_;
     const int t = threadIdx.x;
     const bool is_aux = (int) blockIdx.x >= n_out;
     const uint16_t* row = is_aux ? w_aux : (w + (size_t) blockIdx.x * n_in);
@@ -469,7 +469,7 @@ __global__ void bf16_f32_mmvf_aux1_kernel(const float* x_, const uint16_t* __res
     constexpr int NWARPS = BLOCK_SIZE / 32;
     __shared__ float partials[NWARPS];
     float acc = 0.0f;
-    if (BLOCK_SIZE == 256 && STRATA_MMVF_Q4W(fast) && n_in == 2048) {
+    if (BLOCK_SIZE == 256 && QUASAR_MMVF_Q4W(fast) && n_in == 2048) {
         uint32_t wv[4];
 #pragma unroll
         for (int qq = 0; qq < 4; ++qq) wv[qq] = __ldg(weights2 + t + qq * BLOCK_SIZE);
@@ -510,9 +510,9 @@ template <int BLOCK_SIZE, int NT>
 __global__ void bf16_f32_mmvf_multi_aux_cta_kernel(const float* x_, int64_t ldx, const uint16_t* __restrict__ w,
                                                    float* y_, int64_t ldy, const uint16_t* __restrict__ w_aux,
                                                    float* y_aux_, int64_t ldy_aux, int n_in, int n_out, int fast) {
-    const float* STRATA_PDL_RESTRICT x = x_;
-    float* STRATA_PDL_RESTRICT y = y_;
-    float* STRATA_PDL_RESTRICT y_aux = y_aux_;
+    const float* QUASAR_PDL_RESTRICT x = x_;
+    float* QUASAR_PDL_RESTRICT y = y_;
+    float* QUASAR_PDL_RESTRICT y_aux = y_aux_;
     const int t = threadIdx.x;
     const bool is_aux = (int) blockIdx.x >= n_out;
     static_assert(BLOCK_SIZE >= 32 && BLOCK_SIZE % 32 == 0 && BLOCK_SIZE <= 1024,
@@ -524,7 +524,7 @@ __global__ void bf16_f32_mmvf_multi_aux_cta_kernel(const float* x_, int64_t ldx,
     float acc[NT];
 #pragma unroll
     for (int k = 0; k < NT; ++k) acc[k] = 0.0f;
-    if (BLOCK_SIZE == 256 && STRATA_MMVF_Q4W(fast) && n_in == 2048) {
+    if (BLOCK_SIZE == 256 && QUASAR_MMVF_Q4W(fast) && n_in == 2048) {
         uint32_t wv[4];
 #pragma unroll
         for (int qq = 0; qq < 4; ++qq) wv[qq] = __ldg(weights2 + t + qq * BLOCK_SIZE);
@@ -593,9 +593,9 @@ __global__ void bf16_f32_mmvf_multi_aux_cta_kernel(const float* x_, int64_t ldx,
         }
     }
 }
-#endif   // STRATA_Q4_OPT
+#endif   // QUASAR_Q4_OPT
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 // R9700 (gfx1201) 1-launch BF16 WMMA router + shared-expert gate (n_in=2048, n_out=256, T=4..16).
 // 17 CTAs (16 router tiles of 16 rows + 1 aux CTA) x 256 threads (8 waves, 8-way K-split = 256 K-elems/wave).
 // Cuts 40-layer router GEMV from 1.13 ms -> ~0.15 ms!
@@ -1019,7 +1019,7 @@ __global__ void __launch_bounds__(256) bf16_gemm_wmma_mt_r97_kernel(
 
 #endif
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 // R9700 (gfx1201) 0-ULP bit-identical multi-row BF16 GEMV (RPB rows/CTA, static 4-token chunks -> 0 m0 stalls,
 // 4x fewer x loads vs 1-row/CTA, bitwise identical to bf16_f32_mmvf_multi_kernel<256, NT, true>).
 template <int K0, int NT, int RPB>
@@ -1359,12 +1359,12 @@ static void launch_bf16_rows_r97(const float* x, int64_t ldx, const uint16_t* w,
 bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy,
                                    int64_t n_in, int64_t n_out, int n_tok, const uint16_t* w_aux, float* y_aux,
                                    int64_t ldy_aux, void* stream) {
-#ifdef STRATA_Q4_OPT
-    if (strata::core::q4_opt_enabled() && n_tok == 1 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && x != nullptr && w != nullptr &&
+#ifdef QUASAR_Q4_OPT
+    if (quasar::core::q4_opt_enabled() && n_tok == 1 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && x != nullptr && w != nullptr &&
         y != nullptr && w_aux != nullptr && y_aux != nullptr && (reinterpret_cast<uintptr_t>(x) & 7u) == 0) {
         const cudaStream_t st = (cudaStream_t) stream;
         const int ni = (int) n_in, no = (int) n_out, f = mmvf_fast();
-        const bool use_pdl = strata::nv8211_sm120_current();
+        const bool use_pdl = quasar::nv8211_sm120_current();
         if (use_pdl) {
             switch (mmvf_block_size(n_in)) {
                 case 32:  launch_pdl(bf16_f32_mmvf_aux1_kernel<32>,  dim3((unsigned)(no + 1)), dim3(32),  0, st, x, w, y, w_aux, y_aux, ni, no, f); break;
@@ -1394,17 +1394,17 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
         return true;
     }
 #endif
-    static const bool rows = [] { const char* v = std::getenv("STRATA_MMVF_ROWS"); return v && v[0] == '1'; }();
-#ifdef STRATA_Q4_OPT
+    static const bool rows = [] { const char* v = std::getenv("QUASAR_MMVF_ROWS"); return v && v[0] == '1'; }();
+#ifdef QUASAR_Q4_OPT
     const int aux_max_t =
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-        strata::core::r9700_q4_active() ? 16 : 8;
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+        quasar::core::r9700_q4_active() ? 16 : 8;
 #else
         8;
 #endif
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::r9700_q4_router_wmma() &&
-        n_in == 2048 && n_out == 256 && n_tok >= strata::core::r9700_q4_dense_wmma_min_t() && n_tok <= 64 && (ldx & 3) == 0 &&
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::r9700_q4_router_wmma() &&
+        n_in == 2048 && n_out == 256 && n_tok >= quasar::core::r9700_q4_dense_wmma_min_t() && n_tok <= 64 && (ldx & 3) == 0 &&
         x != nullptr && w != nullptr && y != nullptr && w_aux != nullptr && y_aux != nullptr &&
         (reinterpret_cast<uintptr_t>(x) & 15u) == 0 && (reinterpret_cast<uintptr_t>(w) & 15u) == 0) {
         if (n_tok <= 16) {
@@ -1426,8 +1426,8 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
         return true;
     }
 #endif
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::r9700_q4_bf16_rows() && n_tok >= 4 && n_tok <= 32 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 &&
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::r9700_q4_bf16_rows() && n_tok >= 4 && n_tok <= 32 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 &&
         (ldx & 1) == 0 && x != nullptr && w != nullptr && y != nullptr && w_aux != nullptr && y_aux != nullptr &&
         (reinterpret_cast<uintptr_t>(x) & 7u) == 0 && mmvf_block_size(n_in) == 256) {
         const cudaStream_t st = (cudaStream_t) stream;
@@ -1436,7 +1436,7 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
             const float* xs = x + (size_t) t0 * ldx;
             float* ys = y + (size_t) t0 * ldy;
             float* yas = y_aux + (size_t) t0 * ldy_aux;
-            if (nt >= 4 && strata::core::r9700_q4_bf16_lds()) {
+            if (nt >= 4 && quasar::core::r9700_q4_bf16_lds()) {
                 if (n_out >= 256)
                     launch_bf16_grp_lds_r97<2, true>(xs, ldx, w, ys, ldy, (int) n_in, (int) n_out, nt, st, w_aux, yas, ldy_aux);
                 else
@@ -1460,13 +1460,13 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
         return true;
     }
 #endif
-    if (strata::core::q4_opt_enabled() && !rows && n_tok >= 2 && n_tok <= aux_max_t && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && (ldx & 1) == 0 &&
+    if (quasar::core::q4_opt_enabled() && !rows && n_tok >= 2 && n_tok <= aux_max_t && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && (ldx & 1) == 0 &&
         x != nullptr && w != nullptr && y != nullptr && w_aux != nullptr && y_aux != nullptr &&
         (reinterpret_cast<uintptr_t>(x) & 7u) == 0 && mmvf_block_size(n_in) == 256) {
         // the multi kernel's layout with n_out + 1 CTAs: block n_out computes w_aux -> y_aux
         const cudaStream_t st = (cudaStream_t) stream;
         const int ni = (int) n_in, no = (int) n_out, f = mmvf_fast();
-        const bool use_pdl = strata::nv8211_sm120_current();
+        const bool use_pdl = quasar::nv8211_sm120_current();
         if (use_pdl) {
             switch (n_tok) {
                 case 2: launch_pdl(bf16_f32_mmvf_multi_aux_cta_kernel<256, 2>, dim3((unsigned)(no + 1)), dim3(256), 0, st, x, ldx, w, y, ldy, w_aux, y_aux, ldy_aux, ni, no, f); break;
@@ -1486,7 +1486,7 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
                 case 6: bf16_f32_mmvf_multi_aux_cta_kernel<256, 6><<<(unsigned)(no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, w_aux, y_aux, ldy_aux, ni, no, f); break;
                 case 7: bf16_f32_mmvf_multi_aux_cta_kernel<256, 7><<<(unsigned)(no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, w_aux, y_aux, ldy_aux, ni, no, f); break;
                 case 8: bf16_f32_mmvf_multi_aux_cta_kernel<256, 8><<<(unsigned)(no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, w_aux, y_aux, ldy_aux, ni, no, f); break;
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
                 case 9: bf16_f32_mmvf_multi_aux_cta_kernel<256, 9> <<<(unsigned)(no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, w_aux, y_aux, ldy_aux, ni, no, f); break;
                 case 10: bf16_f32_mmvf_multi_aux_cta_kernel<256, 10><<<(unsigned)(no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, w_aux, y_aux, ldy_aux, ni, no, f); break;
                 case 11: bf16_f32_mmvf_multi_aux_cta_kernel<256, 11><<<(unsigned)(no + 1), 256, 0, st>>>(x, ldx, w, y, ldy, w_aux, y_aux, ldy_aux, ni, no, f); break;
@@ -1528,13 +1528,13 @@ bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* 
 
 
 #if !defined(__HIPCC__) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
-#define STRATA_BF16_TC_SM80 1
+#define QUASAR_BF16_TC_SM80 1
 #else
-#define STRATA_BF16_TC_SM80 0
+#define QUASAR_BF16_TC_SM80 0
 #endif
 
 __device__ __forceinline__ uint16_t f32_to_bf16_rn_tc(float v) {
-#if STRATA_BF16_TC_SM80
+#if QUASAR_BF16_TC_SM80
     uint16_t out;
     asm("cvt.rn.bf16.f32 %0, %1;" : "=h"(out) : "f"(v));
     return out;
@@ -1550,7 +1550,7 @@ template <int NTILES>
 __global__ void __launch_bounds__(128) bf16_gemm_tc_kernel(
     const float* __restrict__ x, int64_t ldx, const uint16_t* __restrict__ w,
     float* __restrict__ y, int64_t ldy, int n_in, int n_out, int T) {
-#if STRATA_BF16_TC_SM80
+#if QUASAR_BF16_TC_SM80
     constexpr int MAX_T = NTILES * 8;
     const int tid = (int) threadIdx.x;
     const int warp = tid >> 5;   // 0..3 -> k_sub = warp * 16 within 64-elem chunk
@@ -1659,7 +1659,7 @@ template <int NTILES, int KS>
 __global__ void __launch_bounds__(128) bf16_gemm_tc_ksplit_kernel(
     const float* __restrict__ x, int64_t ldx, const uint16_t* __restrict__ w,
     float* __restrict__ y, int64_t ldy, int n_in, int n_out, int T) {
-#if STRATA_BF16_TC_SM80
+#if QUASAR_BF16_TC_SM80
     constexpr int MAX_T = NTILES * 8;
     const int tid = (int) threadIdx.x;
     const int warp = tid >> 5;
@@ -1764,7 +1764,7 @@ __global__ void __launch_bounds__(128) bf16_gemm_tc_ksplit_kernel(
 #endif
 }
 
-#if !defined(__HIPCC__) && defined(CUDART_VERSION) && (CUDART_VERSION >= 12000) && (STRATA_VERIFY_MAX_T >= 16)
+#if !defined(__HIPCC__) && defined(CUDART_VERSION) && (CUDART_VERSION >= 12000) && (QUASAR_VERIFY_MAX_T >= 16)
 // Blackwell sm_120 (sm_90+) K8-A DSM-Cluster Split-K BF16 Tensor Core GEMM (n_tok = 9..64, n_out <= 512):
 // Splits n_in/64 K-chunks evenly across KS in {4, 8} cluster ranks (grid = (n_tiles * KS, ceil(T/32), 1),
 // clusterDim = (KS, 1, 1)). Reduces 16*MAX_T partial outputs across peers in fixed deterministic order
@@ -1913,7 +1913,7 @@ __global__ void __launch_bounds__(128) bf16_gemm_tc_dsm_ks_kernel(
 }
 
 static int bf16_tc_dsm_ks_mode() {
-    if (const char* v = std::getenv("STRATA_BF16_TC_KS"); v != nullptr && v[0] != '\0') {
+    if (const char* v = std::getenv("QUASAR_BF16_TC_KS"); v != nullptr && v[0] != '\0') {
         const int n = std::atoi(v);
         if (n <= 0) return 0;
         if (n == 4) return 4;
@@ -1927,7 +1927,7 @@ static int bf16_tc_dsm_ks_mode() {
         int maj = 0, mnr = 0;
         const bool ok = cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                         cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess &&
-                        strata::sm120_default(maj, mnr) && !strata::qwen_defaults_026() && strata::nv8211_device(dev);   // desktop sm_120, a #8211 part: opt-in (strata/core/nv8211.hpp); Spark sm_121 excluded
+                        quasar::sm120_default(maj, mnr) && !quasar::qwen_defaults_026() && quasar::nv8211_device(dev);   // desktop sm_120, a #8211 part: opt-in (quasar/core/nv8211.hpp); Spark sm_121 excluded
         if (!ok) (void) cudaGetLastError();
         s = ok ? 1 : -1;
         is_5090[dev].store(s, std::memory_order_release);
@@ -1955,7 +1955,7 @@ static bool bf16_tc_dsm_ks_launch(const float* x, int64_t ldx, const uint16_t* w
         probe.numAttrs = 1;
         int ma = 0, max_c = 0;
         const bool ok = cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-                        strata::cc_major_of(ma) >= 9 &&
+                        quasar::cc_major_of(ma) >= 9 &&
                         cudaFuncGetAttributes(&fa, bf16_gemm_tc_dsm_ks_kernel<NTILES, KS>) == cudaSuccess &&
                         fa.binaryVersion >= 90 && fa.ptxVersion >= 90 &&
                         cudaOccupancyMaxActiveClusters(&max_c, bf16_gemm_tc_dsm_ks_kernel<NTILES, KS>, &probe) == cudaSuccess &&
@@ -2006,7 +2006,7 @@ static bool bf16_tc_enabled() {
     return false;
 #else
     static const int env = [] {
-        const char* v = std::getenv("STRATA_BF16_TC");
+        const char* v = std::getenv("QUASAR_BF16_TC");
         return (v != nullptr && v[0] != '\0') ? std::atoi(v) : 1;
     }();
     if (env == 0) return false;
@@ -2018,7 +2018,7 @@ static bool bf16_tc_enabled() {
         int ma = 0;
         cudaFuncAttributes fa{};
         const bool good = cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-                          strata::cc_major_of(ma) >= 8 &&
+                          quasar::cc_major_of(ma) >= 8 &&
                           cudaFuncGetAttributes(&fa, bf16_gemm_tc_kernel<2>) == cudaSuccess &&
                           fa.binaryVersion >= 80;
         if (!good) (void) cudaGetLastError();
@@ -2033,11 +2033,11 @@ bool bf16_gemv_pair_r97(const float* x, int64_t ldx,
                         const uint16_t* w1, float* y1, int64_t ldy1, int64_t n_out1,
                         const uint16_t* w2, float* y2, int64_t ldy2, int64_t n_out2,
                         int64_t n_in, int n_tok, void* stream) {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (!strata::core::r9700_q4_bf16_wmma()) return false;
-    static const bool on = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_BF16_PAIR", true);
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (!quasar::core::r9700_q4_bf16_wmma()) return false;
+    static const bool on = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_BF16_PAIR", true);
     if (!on) return false;
-    if (n_tok < strata::core::r9700_q4_dense_wmma_min_t() || n_tok > 32) return false;
+    if (n_tok < quasar::core::r9700_q4_dense_wmma_min_t() || n_tok > 32) return false;
     if (n_in < 256 || (n_in % 256) != 0 || n_out1 < 16 || (n_out1 % 16) != 0 || n_out2 < 16 || (n_out2 % 16) != 0)
         return false;
     if ((ldx & 3) != 0 || (reinterpret_cast<uintptr_t>(x) & 15u) != 0 ||
@@ -2061,12 +2061,12 @@ bool bf16_gemv_pair_r97(const float* x, int64_t ldx,
 void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy,
                                int64_t n_in, int64_t n_out, int n_tok, void* stream) {
     if (n_tok == 1 && ldy >= n_out) { bf16_gemv_fp32_mmvf(x, w, y, n_in, n_out, stream); return; }
-    if (n_tok < 1 || n_tok > STRATA_VERIFY_MAX_T || n_in <= 0 || (n_in & 1) != 0 || n_out <= 0 || (ldx & 1) != 0 ||
+    if (n_tok < 1 || n_tok > QUASAR_VERIFY_MAX_T || n_in <= 0 || (n_in & 1) != 0 || n_out <= 0 || (ldx & 1) != 0 ||
         x == nullptr || w == nullptr || y == nullptr || (reinterpret_cast<uintptr_t>(x) & 7u) != 0)
         throw std::invalid_argument("bf16_gemv_fp32_mmvf_multi: 1..8 rows (16 in a wide build), even n_in/ldx, aligned pointers");
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::r9700_q4_bf16_wmma() &&
-        n_tok >= strata::core::r9700_q4_dense_wmma_min_t() && n_tok <= 64 &&
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::r9700_q4_bf16_wmma() &&
+        n_tok >= quasar::core::r9700_q4_dense_wmma_min_t() && n_tok <= 64 &&
         n_in >= 256 && (n_in % 256) == 0 && n_out >= 16 && (n_out % 16) == 0 && (ldx & 3) == 0 &&
         (reinterpret_cast<uintptr_t>(x) & 15u) == 0 && (reinterpret_cast<uintptr_t>(w) & 15u) == 0) {
         if (n_tok <= 16) {
@@ -2087,9 +2087,9 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
             throw std::runtime_error(std::string("bf16_gemm_wmma_r97 launch: ") + cudaGetErrorString(result));
         return;
     }
-    if (strata::core::r9700_q4_bf16_rows() && n_tok >= 4 && n_tok <= 16 && n_out >= 16 && mmvf_block_size(n_in) == 256) {
+    if (quasar::core::r9700_q4_bf16_rows() && n_tok >= 4 && n_tok <= 16 && n_out >= 16 && mmvf_block_size(n_in) == 256) {
         const cudaStream_t st = (cudaStream_t) stream;
-        if (strata::core::r9700_q4_bf16_lds() && n_out >= 128 && n_out <= 256) {
+        if (quasar::core::r9700_q4_bf16_lds() && n_out >= 128 && n_out <= 256) {
             if (n_out >= 256)
                 launch_bf16_grp_lds_r97<2, false>(x, ldx, w, y, ldy, (int) n_in, (int) n_out, n_tok, st);
             else
@@ -2105,22 +2105,22 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
         return;
     }
 #endif
-#if STRATA_VERIFY_MAX_T > 16
+#if QUASAR_VERIFY_MAX_T > 16
     if (n_tok > 16 && n_in >= 256 && n_out >= 64) {
         static const bool router_wide = [] {
-            const char* v = std::getenv("STRATA_ROUTER_WIDE");
+            const char* v = std::getenv("QUASAR_ROUTER_WIDE");
             return v != nullptr && v[0] == '1' && v[1] == '\0';
         }();
         if (router_wide) {
             const cudaStream_t st = (cudaStream_t) stream;
             const dim3 grid((unsigned) n_out, (unsigned) ((n_tok + 15) / 16));
-#define STRATA_ROUTER_WIDE_CASE(N) case N: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 16, false, true>, grid, dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, mmvf_fast()); break
+#define QUASAR_ROUTER_WIDE_CASE(N) case N: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 16, false, true>, grid, dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, mmvf_fast()); break
             switch (mmvf_block_size(n_in)) {
-                STRATA_ROUTER_WIDE_CASE(32); STRATA_ROUTER_WIDE_CASE(64); STRATA_ROUTER_WIDE_CASE(96);
-                STRATA_ROUTER_WIDE_CASE(128); STRATA_ROUTER_WIDE_CASE(160); STRATA_ROUTER_WIDE_CASE(192);
-                STRATA_ROUTER_WIDE_CASE(224); STRATA_ROUTER_WIDE_CASE(256);
+                QUASAR_ROUTER_WIDE_CASE(32); QUASAR_ROUTER_WIDE_CASE(64); QUASAR_ROUTER_WIDE_CASE(96);
+                QUASAR_ROUTER_WIDE_CASE(128); QUASAR_ROUTER_WIDE_CASE(160); QUASAR_ROUTER_WIDE_CASE(192);
+                QUASAR_ROUTER_WIDE_CASE(224); QUASAR_ROUTER_WIDE_CASE(256);
             }
-#undef STRATA_ROUTER_WIDE_CASE
+#undef QUASAR_ROUTER_WIDE_CASE
             const cudaError_t result = cudaGetLastError();
             if (result != cudaSuccess)
                 throw std::runtime_error(std::string("bf16_gemv_fp32_mmvf_multi launch: ") + cudaGetErrorString(result));
@@ -2133,14 +2133,14 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
         const cudaStream_t st_tc = (cudaStream_t) stream;
         const unsigned g_tc = (unsigned) ((n_out + 15) / 16);
         bool dsm_ran = false;
-#if !defined(__HIPCC__) && defined(CUDART_VERSION) && (CUDART_VERSION >= 12000) && (STRATA_VERIFY_MAX_T >= 16)
+#if !defined(__HIPCC__) && defined(CUDART_VERSION) && (CUDART_VERSION >= 12000) && (QUASAR_VERIFY_MAX_T >= 16)
         const int dsm_ks = bf16_tc_dsm_ks_mode();
         if (dsm_ks > 0 && n_out <= 512 && n_in >= 1024) {
             dsm_ran = bf16_tc_dsm_ks_dispatch(dsm_ks, x, ldx, w, y, ldy, (int) n_in, (int) n_out, n_tok, st_tc);
         }
 #endif
         const bool tc_ks_legacy = !dsm_ran && [] {
-            const char* v = std::getenv("STRATA_BF16_TC_KS");
+            const char* v = std::getenv("QUASAR_BF16_TC_KS");
             return v != nullptr && v[0] != '\0' && v[0] != '0';
         }();
         if (dsm_ran) {
@@ -2169,7 +2169,7 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
             throw std::runtime_error(std::string("bf16_gemm_tc launch: ") + cudaGetErrorString(e_tc));
         return;
     }
-    if (n_tok > 16 && n_tok <= STRATA_VERIFY_MAX_T) {
+    if (n_tok > 16 && n_tok <= QUASAR_VERIFY_MAX_T) {
         for (int t0 = 0; t0 < n_tok; t0 += 16) {
             const int nt = (n_tok - t0) < 16 ? (n_tok - t0) : 16;
             bf16_gemv_fp32_mmvf_multi(x + (size_t) t0 * ldx, ldx, w, y + (size_t) t0 * ldy, ldy, n_in, n_out, nt, stream);
@@ -2177,7 +2177,7 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
         return;
     }
     const cudaStream_t st = (cudaStream_t) stream;
-    static const bool rows = [] { const char* v = std::getenv("STRATA_MMVF_ROWS"); return v && v[0] == '1'; }();
+    static const bool rows = [] { const char* v = std::getenv("QUASAR_MMVF_ROWS"); return v && v[0] == '1'; }();
     if (rows && n_out >= 64 && n_tok <= 8) {   // (the opt-in rows kernels hold 8 columns: a wider window takes the switch below)
         const int ni = (int) n_in, no = (int) n_out;
         switch (mmvf_block_size(n_in)) {
@@ -2197,22 +2197,22 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
     }
     // 9..16 rows (wide builds only): one exact instantiation per row count, each row's dot independent of the others.  7 and 8
     // rows stay with the default case below, the instantiation they always had.
-#if STRATA_VERIFY_MAX_T > 8
-#define STRATA_MMVF_W(N, T) case T: launch_pdl(bf16_f32_mmvf_multi_kernel<N, T, true>, dim3((unsigned) n_out), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, mmvf_fast()); break;
-#if STRATA_VERIFY_MAX_T > 12
-#define STRATA_MMVF_W13(N) STRATA_MMVF_W(N, 13) STRATA_MMVF_W(N, 14) STRATA_MMVF_W(N, 15) STRATA_MMVF_W(N, 16)
+#if QUASAR_VERIFY_MAX_T > 8
+#define QUASAR_MMVF_W(N, T) case T: launch_pdl(bf16_f32_mmvf_multi_kernel<N, T, true>, dim3((unsigned) n_out), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, mmvf_fast()); break;
+#if QUASAR_VERIFY_MAX_T > 12
+#define QUASAR_MMVF_W13(N) QUASAR_MMVF_W(N, 13) QUASAR_MMVF_W(N, 14) QUASAR_MMVF_W(N, 15) QUASAR_MMVF_W(N, 16)
 #else
-#define STRATA_MMVF_W13(N)
+#define QUASAR_MMVF_W13(N)
 #endif
-#define STRATA_MMVF_WIDE(N) \
-        STRATA_MMVF_W(N, 9) STRATA_MMVF_W(N, 10) STRATA_MMVF_W(N, 11) STRATA_MMVF_W(N, 12) \
-        STRATA_MMVF_W13(N)
+#define QUASAR_MMVF_WIDE(N) \
+        QUASAR_MMVF_W(N, 9) QUASAR_MMVF_W(N, 10) QUASAR_MMVF_W(N, 11) QUASAR_MMVF_W(N, 12) \
+        QUASAR_MMVF_W13(N)
 #else
-#define STRATA_MMVF_WIDE(N)
+#define QUASAR_MMVF_WIDE(N)
 #endif
-#define STRATA_MMVF_M(N) case N: \
+#define QUASAR_MMVF_M(N) case N: \
     switch (n_tok) { \
-        STRATA_MMVF_WIDE(N) \
+        QUASAR_MMVF_WIDE(N) \
         case 1: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 1, true>, dim3((unsigned) n_out), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, mmvf_fast()); break; \
         case 2: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 2, true>, dim3((unsigned) n_out), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, mmvf_fast()); break; \
         case 3: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 3, true>, dim3((unsigned) n_out), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, mmvf_fast()); break; \
@@ -2222,13 +2222,13 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
         default: launch_pdl(bf16_f32_mmvf_multi_kernel<N, 8, false>, dim3((unsigned) n_out), dim3(N), 0, st, x, ldx, w, y, ldy, (int) n_in, n_tok, mmvf_fast()); break; \
     } break
     switch (mmvf_block_size(n_in)) {
-        STRATA_MMVF_M(32); STRATA_MMVF_M(64); STRATA_MMVF_M(96); STRATA_MMVF_M(128);
-        STRATA_MMVF_M(160); STRATA_MMVF_M(192); STRATA_MMVF_M(224); STRATA_MMVF_M(256);
+        QUASAR_MMVF_M(32); QUASAR_MMVF_M(64); QUASAR_MMVF_M(96); QUASAR_MMVF_M(128);
+        QUASAR_MMVF_M(160); QUASAR_MMVF_M(192); QUASAR_MMVF_M(224); QUASAR_MMVF_M(256);
     }
-#undef STRATA_MMVF_M
-#undef STRATA_MMVF_WIDE
-#ifdef STRATA_MMVF_W
-#undef STRATA_MMVF_W
+#undef QUASAR_MMVF_M
+#undef QUASAR_MMVF_WIDE
+#ifdef QUASAR_MMVF_W
+#undef QUASAR_MMVF_W
 #endif
     const cudaError_t result = cudaGetLastError();
     if (result != cudaSuccess)
@@ -2246,19 +2246,19 @@ void bf16_gemv_fp32_mmvf(const float* x, const uint16_t* w, float* y,
         (reinterpret_cast<uintptr_t>(y) & 3u) != 0)
         throw std::invalid_argument("bf16_gemv_fp32_mmvf: null or misaligned pointer");
     const cudaStream_t st = (cudaStream_t) stream;
-#define STRATA_MMVF_CASE(N) case N: \
+#define QUASAR_MMVF_CASE(N) case N: \
     bf16_f32_mmvf_kernel<N><<<(unsigned) n_out, N, 0, st>>>(x, w, y, (int) n_in, mmvf_fast()); break
     switch (mmvf_block_size(n_in)) {
-        STRATA_MMVF_CASE(32);
-        STRATA_MMVF_CASE(64);
-        STRATA_MMVF_CASE(96);
-        STRATA_MMVF_CASE(128);
-        STRATA_MMVF_CASE(160);
-        STRATA_MMVF_CASE(192);
-        STRATA_MMVF_CASE(224);
-        STRATA_MMVF_CASE(256);
+        QUASAR_MMVF_CASE(32);
+        QUASAR_MMVF_CASE(64);
+        QUASAR_MMVF_CASE(96);
+        QUASAR_MMVF_CASE(128);
+        QUASAR_MMVF_CASE(160);
+        QUASAR_MMVF_CASE(192);
+        QUASAR_MMVF_CASE(224);
+        QUASAR_MMVF_CASE(256);
     }
-#undef STRATA_MMVF_CASE
+#undef QUASAR_MMVF_CASE
     const cudaError_t result = cudaGetLastError();
     if (result != cudaSuccess)
         throw std::runtime_error(std::string("bf16_gemv_fp32_mmvf launch: ") + cudaGetErrorString(result));
@@ -2270,7 +2270,7 @@ void bf16_gemv_fp32_mmvf_cols(const float* x, const uint16_t* w, float* y, int64
                               void* stream) {
     // columns contiguous: the existing multi-row kernel (weight read once, each output bitwise its one-row call),
     // up to 8 rows per launch
-    const int step = (STRATA_VERIFY_MAX_T >= 16 && strata::core::r9700_q4_bf16_cols16()) ? 16 : 8;
+    const int step = (QUASAR_VERIFY_MAX_T >= 16 && quasar::core::r9700_q4_bf16_cols16()) ? 16 : 8;
     for (int c0 = 0; c0 < ncols; c0 += step) {
         const int nc = ncols - c0 < step ? ncols - c0 : step;
         if (nc == 1) bf16_gemv_fp32_mmvf(x + (size_t) c0 * n_in, w, y + (size_t) c0 * n_out, n_in, n_out, stream);
@@ -2279,4 +2279,4 @@ void bf16_gemv_fp32_mmvf_cols(const float* x, const uint16_t* w, float* y, int64
     }
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

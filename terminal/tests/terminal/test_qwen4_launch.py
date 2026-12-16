@@ -1,5 +1,5 @@
-"""Qwen4-35B-A3B in Control and `strata launch`: its engine is the shape component strata-q4-lite (a compile of the Strata engine), the Flash-Next drafter and tuner steps leave it alone,
-and --effort / --thinking / --loop / --ple / --mtp / --vision reach the run config the way serve reads them (strata_cli/launch/*, strata_control/qwen4_family.py and qwen4_fit.py).
+"""Qwen4-35B-A3B in Control and `quasar launch`: its engine is the shape component quasar-q4-lite (a compile of the Quasar engine), the Flash-Next drafter and tuner steps leave it alone,
+and --effort / --thinking / --loop / --ple / --mtp / --vision reach the run config the way serve reads them (quasar_cli/launch/*, quasar_control/qwen4_family.py and qwen4_fit.py).
 Ling, Inkling, Hy4 and the Qwen lists are checked unchanged at the end."""
 
 from __future__ import annotations
@@ -12,18 +12,18 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import adopt
-from strata_cli.launch import cmd as C
-from strata_cli.launch import modelstate
-from strata_cli.launch import runner as R
-from strata_cli.launch import settings as S
-from strata_control import qwen4_family as F
+from quasar_cli.launch import adopt
+from quasar_cli.launch import cmd as C
+from quasar_cli.launch import modelstate
+from quasar_cli.launch import runner as R
+from quasar_cli.launch import settings as S
+from quasar_control import qwen4_family as F
 ALL_READY = {k: True for k in F.LOOP_READY}          # the table with every (source, backend) supported: the behaviour of Loop on
-STRATA_READY = {k: True for k in F.STRATA_BUILD_FLAG_READY}          # the strata-q4-lite flag table with every flag ready
-from strata_control import qwen4_fit, tune_knobs
+QUASAR_READY = {k: True for k in F.QUASAR_BUILD_FLAG_READY}          # the quasar-q4-lite flag table with every flag ready
+from quasar_control import qwen4_fit, tune_knobs
 
 FAM = "qwen4-35b-a3b"
-BASE = {"exe": "component:strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "port": 8095, "drafting": "off", "thinking": "off",
+BASE = {"exe": "component:quasar-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "port": 8095, "drafting": "off", "thinking": "off",
         "args": ["--native", "C:/m/Qwen4-35B-A3B-Compact.strata", "--ple-gguf", "C:/m/Qwen4-35B-A3B-PLE-Q4.gguf", "--vision", "C:/m/Qwen4-35B-A3B-Vision.strata", "--ctx", "32768"]}
 
 
@@ -45,25 +45,25 @@ class Which(unittest.TestCase):
     def test_the_shape_is_q4_lite_only_for_qwen4(self):
         self.assertEqual(runner_for(FAM).model_shape(), "q4_lite")
         self.assertTrue(runner_for(FAM).is_qwen4())
-        self.assertTrue(runner_for(FAM).is_native_strata_family())
+        self.assertTrue(runner_for(FAM).is_native_quasar_family())
         for other in ("qwen", "ling-3.2-air", "hy4-flash", "inkling-2-mini"):
             self.assertFalse(runner_for(other).is_qwen4(), other)
         with mock.patch.object(R.Runner, "catalog", create=True) as cat:
-            cat.strata.setup_module.return_value = mock.Mock(FAMILIES={"qwen": {}}, QWEN4_FAMILIES={FAM: {"title": "Qwen Qwen4-35B-A3B"}}, HY4_FAMILIES={}, INKLING_FAMILIES={}, LING32_FAMILIES={})
+            cat.quasar.setup_module.return_value = mock.Mock(FAMILIES={"qwen": {}}, QWEN4_FAMILIES={FAM: {"title": "Qwen Qwen4-35B-A3B"}}, HY4_FAMILIES={}, INKLING_FAMILIES={}, LING32_FAMILIES={})
             self.assertEqual(runner_for(FAM).model_title(), "Qwen Qwen4-35B-A3B")
 
     def test_the_component_is_the_generic_shape_one(self):
-        from strata_control import shape_engine, updater
-        self.assertEqual(shape_engine.component_id("q4_lite"), "strata-q4-lite")
+        from quasar_control import shape_engine, updater
+        self.assertEqual(shape_engine.component_id("q4_lite"), "quasar-q4-lite")
         self.assertEqual(shape_engine.family_of("q4_lite"), "qwen4exp_q4_lite")
-        self.assertEqual(shape_engine.reference("q4_lite"), "component:strata-q4-lite")
-        self.assertNotIn("q4_lite", shape_engine.CUSTOM_SHAPES)                      # a compile of the Strata engine: its program is `strata`, checked by its geometry
-        self.assertEqual(shape_engine.exe_name("q4_lite", target="linux-x86_64"), "strata")
-        self.assertEqual(updater._config_component_id(BASE), "strata-q4-lite")
-        self.assertEqual(updater._config_component_id({"exe": "component:strata-engine", "arch": "qwen4exp_q4_lite", "args": []}), "strata-q4-lite")
-        self.assertEqual(updater._config_component_id({"args": ["--native", "C:/m/Qwen4-35B-A3B-Ultra.strata"]}), "strata-q4-lite")
-        self.assertEqual(updater._config_component_id({"args": ["--native", "C:/m/Hy4-Flash-SQ-64.strata"]}), "strata-hy4")
-        self.assertEqual(updater._config_component_id({"args": ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata"]}), "strata-ling32")
+        self.assertEqual(shape_engine.reference("q4_lite"), "component:quasar-q4-lite")
+        self.assertNotIn("q4_lite", shape_engine.CUSTOM_SHAPES)                      # a compile of the Quasar engine: its program is `quasar`, checked by its geometry
+        self.assertEqual(shape_engine.exe_name("q4_lite", target="linux-x86_64"), "quasar")
+        self.assertEqual(updater._config_component_id(BASE), "quasar-q4-lite")
+        self.assertEqual(updater._config_component_id({"exe": "component:quasar-engine", "arch": "qwen4exp_q4_lite", "args": []}), "quasar-q4-lite")
+        self.assertEqual(updater._config_component_id({"args": ["--native", "C:/m/Qwen4-35B-A3B-Ultra.strata"]}), "quasar-q4-lite")
+        self.assertEqual(updater._config_component_id({"args": ["--native", "C:/m/Hy4-Flash-SQ-64.strata"]}), "quasar-hy4")
+        self.assertEqual(updater._config_component_id({"args": ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata"]}), "quasar-ling32")
 
     def test_the_flash_next_steps_are_skipped(self):
         r = runner_for(FAM)
@@ -115,7 +115,7 @@ class Which(unittest.TestCase):
             r = runner_for(FAM, model="UD-Q4_K_XL", context=32768, vision="off", **kw)
             r._catalog = mock.Mock()
             r._catalog.resolve.side_effect = lambda model, fam: (fam, model)
-            r._catalog.installed_config.return_value = Path("strata-qwen4-35b-a3b-ud-q4_k_xl.json")          # installed: not a first install
+            r._catalog.installed_config.return_value = Path("quasar-qwen4-35b-a3b-ud-q4_k_xl.json")          # installed: not a first install
             r.feed = None
             r.move_data = False
             r.existing_data_dir = lambda: None
@@ -132,11 +132,11 @@ class Which(unittest.TestCase):
 
 class InstalledGguf(unittest.TestCase):
     def setUp(self):
-        from strata_cli.launch.catalog import Catalog
+        from quasar_cli.launch.catalog import Catalog
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        self.data = root / "Strata"
+        self.data = root / "Quasar"
         self.own = root / "my files"
         self.own.mkdir()
         self.build = "GSQ-RCO-IQ3_XXS"
@@ -152,7 +152,7 @@ class InstalledGguf(unittest.TestCase):
         self.cfg = {**BASE, "model_name": tag, "own_gguf_dir": str(self.own), "own_gguf_files": self.files,
                     "args": ["--native", str(trunk), "--ple-gguf", self.files["shard2"], "--pack", str(pack), "--max-context", "131072", "--kv", "int8"],
                     "vision": {"mmproj": self.files["mmproj"], "gpu": False}}
-        self.path = root / f"strata-{tag}.json"
+        self.path = root / f"quasar-{tag}.json"
         self.path.write_text(json.dumps(self.cfg), encoding="utf-8")
         cat = Catalog(src=Path(__file__).resolve().parents[2], root=root, hardware={"gpus": []})
         cat.rows = lambda: []
@@ -197,10 +197,10 @@ class InstalledGguf(unittest.TestCase):
 
 
 class Config(unittest.TestCase):
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_derive_config_keeps_the_engine_and_its_arguments(self):
         cfg = derive()
-        self.assertEqual((cfg["exe"], cfg["arch"], cfg["port"]), ("component:strata-q4-lite", "qwen4exp_q4_lite", 8123))
+        self.assertEqual((cfg["exe"], cfg["arch"], cfg["port"]), ("component:quasar-q4-lite", "qwen4exp_q4_lite", 8123))
         for flag in ("--native", "--ple-gguf", "--vision", "--ctx"):
             self.assertIn(flag, cfg["args"])
         for flag in ("--prompt-cache-spread", "--mtp", "--draft", "--tier"):
@@ -219,7 +219,7 @@ class Config(unittest.TestCase):
         self.assertEqual(derive(thinking="off")[F.EFFORT_CONFIG_KEY], "off")
         self.assertEqual(derive(effort="low", thinking="on")[F.EFFORT_CONFIG_KEY], "low")        # --effort wins
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_the_ple_and_vision_stay_and_off_takes_the_shard_out(self):
         self.assertEqual(value(derive(vision="on")["args"], "--vision"), "C:/m/Qwen4-35B-A3B-Vision.strata")
         off = derive(vision="off")
@@ -234,7 +234,7 @@ class Config(unittest.TestCase):
         self.assertNotIn("--max-context", cfg["args"])
 
     def test_other_families_ignore_the_qwen4_choices(self):
-        base = {"exe": "component:strata-hy4", "arch": "hy4flash", "model_name": "hy4-flash-sq-64", "port": 8095, "drafting": "off", "args": ["--native", "a.strata"]}
+        base = {"exe": "component:quasar-hy4", "arch": "hy4flash", "model_name": "hy4-flash-sq-64", "port": 8095, "drafting": "off", "args": ["--native", "a.strata"]}
         cfg = R.derive_config(base, S.LaunchSettings(family="hy4-flash", effort="high", loop="on", ple="q8"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
         for key in (F.EFFORT_CONFIG_KEY, F.LOOP_CONFIG_KEY, F.MTP_CONFIG_KEY):
             self.assertNotIn(key, cfg)
@@ -260,7 +260,7 @@ class Sidecars(unittest.TestCase):
     def d(self, **kw):
         return R.derive_config(self.base, S.LaunchSettings(family=FAM, **kw), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_mtp_on_and_auto_write_the_path_and_the_mode_and_off_takes_both_out(self):
         on = self.d(mtp="on")
         self.assertEqual((on[F.MTP_CONFIG_KEY], on[F.MTP_MODE_KEY]), (str(self.td / F.MTP_FILE), "on"))
@@ -329,7 +329,7 @@ class Adopt(unittest.TestCase):
         return adopt.plan(family=FAM, model="Balanced", model_dir=self.folder, data_dir=self.td, src=self.td, context=65536, kv=None, model_name="qwen4-35b-a3b-balanced",
                           family_def={}, log=self.td / "x.log", backend="cuda", pack_name="qwen4-35b-a3b-balanced", **kw)
 
-    def test_adopt_writes_the_sidecar_key_for_a_strata_build(self):
+    def test_adopt_writes_the_sidecar_key_for_a_quasar_build(self):
         (self.folder / F.MTP_FILE).write_bytes(b"m")
         cfg, problems = self.plan()
         self.assertEqual(problems, [])
@@ -338,15 +338,15 @@ class Adopt(unittest.TestCase):
         self.assertEqual(value(cfg["args"], "--model"), str(self.folder / "Qwen4-35B-A3B-Balanced.strata"))
         self.assertNotIn("--vision", cfg["args"])
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_the_config_names_the_files_the_engine_and_the_defaults(self):
         cfg, problems = self.plan()
         self.assertEqual(problems, [])
-        self.assertEqual((cfg["exe"], cfg["arch"], cfg["backend"]), ("component:strata-q4-lite/strata-q4-lite", "qwen4exp_q4_lite", "cuda"))      # a .strata build: the standalone host in the component folder
+        self.assertEqual((cfg["exe"], cfg["arch"], cfg["backend"]), ("component:quasar-q4-lite/quasar-q4-lite", "qwen4exp_q4_lite", "cuda"))      # a .strata build: the standalone host in the component folder
         self.assertEqual((cfg[F.EFFORT_CONFIG_KEY], cfg["thinking"]), (F.DEFAULT_EFFORT, "on"))                  # the model's own default: high
-        self.assertEqual(value(cfg["args"], F.STRATA_BUILD_FLAGS["model"]), str(self.folder / "Qwen4-35B-A3B-Balanced.strata"))
-        self.assertEqual(value(cfg["args"], F.STRATA_BUILD_FLAGS["ple"]), str(self.folder / F.PLE_FILES["Q4"]))
-        self.assertEqual(value(cfg["args"], F.STRATA_BUILD_FLAGS["vision"]), str(self.folder / F.VISION_FILE))
+        self.assertEqual(value(cfg["args"], F.QUASAR_BUILD_FLAGS["model"]), str(self.folder / "Qwen4-35B-A3B-Balanced.strata"))
+        self.assertEqual(value(cfg["args"], F.QUASAR_BUILD_FLAGS["ple"]), str(self.folder / F.PLE_FILES["Q4"]))
+        self.assertEqual(value(cfg["args"], F.QUASAR_BUILD_FLAGS["vision"]), str(self.folder / F.VISION_FILE))
         self.assertEqual(value(cfg["args"], "--max-ctx"), "65536")
         self.assertEqual(cfg[F.MTP_CONFIG_KEY], str(self.folder / F.MTP_FILE))
         self.assertNotIn(F.LOOP_CONFIG_KEY, cfg)                                       # Loop is off unless asked
@@ -354,7 +354,7 @@ class Adopt(unittest.TestCase):
     @mock.patch.dict(F.LOOP_READY, ALL_READY)          # the engine supports Loop: the behaviour of the switch on
     def test_ple_q8_and_loop_on_are_taken_from_the_folder(self):
         cfg, _ = self.plan(ple="q8", loop="on")
-        self.assertEqual(value(cfg["args"], F.STRATA_BUILD_FLAGS["ple"]), str(self.folder / F.PLE_FILES["Q8"]))
+        self.assertEqual(value(cfg["args"], F.QUASAR_BUILD_FLAGS["ple"]), str(self.folder / F.PLE_FILES["Q8"]))
         self.assertEqual(cfg[F.LOOP_CONFIG_KEY], str(self.folder / F.LOOP_FILE))
 
     def test_what_is_missing_is_said_in_plain_words(self):
@@ -421,12 +421,12 @@ class Notices(unittest.TestCase):
         again = S.check_ling32(S.LaunchSettings(family=FAM, effort="high", thinking="on"), vram_gb=24, ram_gb=64)      # Ling's check says nothing about Qwen4's own thinking
         self.assertEqual(again, [])
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_a_fitting_pc_says_nothing(self):
         cards = [{"vendor": "nvidia", "arch": 89, "vram_gb": 24}]
         self.assertEqual(S.check_qwen4(S.LaunchSettings(family=FAM, model="Balanced", context=32768), vram_gb=23.9, ram_gb=128, vendor="nvidia", cards=cards), [])
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)
     def test_own_files_on_disk_are_not_a_download_the_disk_must_hold(self):
         """#8261: --model-path with every file there said "The download is 44.8 GB and the disk has 48.1 GB free" next to "Nothing to download"."""
         cards = [{"vendor": "nvidia", "arch": 89, "vram_gb": 24}]
@@ -452,7 +452,7 @@ class Notices(unittest.TestCase):
         self.assertTrue(all(n.level == "warn" for n in out))                                 # never an error; 0.2.26.1: no memory-plan or fit paragraph for a short PC
         self.assertFalse(any("memory" in n.text.lower() and "needs" in n.text.lower() for n in out))
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_the_engine_table_speaks_for_old_and_new_cards(self):
         old = S.check_qwen4(S.LaunchSettings(family=FAM, model="Compact"), vram_gb=16, ram_gb=64, vendor="nvidia", cards=[{"vendor": "nvidia", "arch": 70, "vram_gb": 16}])
         self.assertFalse(any("plain kernels" in n.text for n in old))                       # 0.2.26.1: no slower-kernels paragraph
@@ -463,7 +463,7 @@ class Notices(unittest.TestCase):
         rdna = S.check_qwen4(S.LaunchSettings(family=FAM, model="Compact"), vram_gb=16, ram_gb=64, vendor="amd", cards=[{"vendor": "amd", "arch": "gfx1100", "vram_gb": 16}])
         self.assertEqual(rdna, [])                                                          # an RDNA 3 card has an engine build: nothing to warn about
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)
     def test_intel_sycl_engine_is_offered(self):
         out = S.check_qwen4(S.LaunchSettings(family=FAM, model="Compact"), vram_gb=16, ram_gb=64, vendor="intel", cards=[{"vendor": "intel", "vram_gb": 16}])
         self.assertEqual(out, [])
@@ -508,11 +508,11 @@ class GgufBuild(unittest.TestCase):
             cfg, problems = adopt.plan(family=FAM, model="UD-Q4_K_XL", model_dir=folder, data_dir=td, src=td, context=32768, kv=None, model_name="qwen4-35b-a3b-ud-q4_k_xl",
                                        family_def={}, log=td / "x.log", backend="cuda", pack_name="qwen4-35b-a3b-ud-q4_k_xl")
             self.assertEqual(problems, [])
-            self.assertEqual(cfg["exe"], "component:strata-q4-lite")                 # the GGUF build runs on the component's own program (`strata`): the reference is the plain one, byte for byte as before
+            self.assertEqual(cfg["exe"], "component:quasar-q4-lite")                 # the GGUF build runs on the component's own program (`quasar`): the reference is the plain one, byte for byte as before
             self.assertEqual(value(cfg["args"], "--native"), str(folder / F.GGUF_TRUNK_VIEW))
             self.assertEqual(value(cfg["args"], "--native-dense-gguf"), str(folder / F.GGUF_TRUNK_VIEW))
             self.assertEqual(value(cfg["args"], "--ple-gguf"), str(folder / self.G["shard2"][0]))
-            self.assertNotIn("--vision", cfg["args"])            # pictures need the engine package's strata-vision: only setup writes the "vision" section
+            self.assertNotIn("--vision", cfg["args"])            # pictures need the engine package's quasar-vision: only setup writes the "vision" section
             self.assertEqual(value(cfg["args"], "--expert-profile"), str(folder / F.GGUF_PROFILE_FILE))
             self.assertEqual(value(cfg["args"], "--spec"), "2")
             self.assertEqual(cfg[F.MTP_CONFIG_KEY], str(folder / F.GGUF_MTP_RT))
@@ -545,7 +545,7 @@ class GgufBuild(unittest.TestCase):
             self.assertEqual([p.kind for p in off.parts], ["loop"])
 
     def test_discovery_reads_the_gguf_footprint(self):
-        from strata_control import discovery
+        from quasar_control import discovery
         cfg = {"arch": "qwen4exp_q4_lite", "args": ["--native", "C:/m/trunk40.gguf", "--native-dense-gguf", "C:/m/trunk40.gguf", "--ple-gguf", "C:/m/shard2.gguf",
                                                     "--vision", "C:/m/mmproj-BF16.gguf", "--mtp", "C:/m/mtp-rt", "--spec", "4"]}
         fp = discovery.footprint(cfg)
@@ -553,20 +553,20 @@ class GgufBuild(unittest.TestCase):
         self.assertEqual(fp.mmproj.name, "mmproj-BF16.gguf")
         self.assertIsNone(fp.mtp)                                                      # the rt folder is not a Flash-Next draft layer
 
-    def test_the_three_strata_builds_are_unchanged(self):
+    def test_the_three_quasar_builds_are_unchanged(self):
         self.assertEqual(F.BUILDS, ("Compact", "Balanced", "Ultra"))
         self.assertEqual(qwen4_fit.ORDER, ("Compact", "Balanced", "Ultra"))
         self.assertNotEqual(qwen4_fit.recommend(32, 128)["build"], "UD-Q4_K_XL")        # never recommended
 
 
 class Quants(unittest.TestCase):
-    """The three Unsloth GGUF quants (UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS) in `strata launch`: one flow, and the TUI offers the same Loop (2 steps) and 512K / 1M context as the app's table for the
+    """The three Unsloth GGUF quants (UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS) in `quasar launch`: one flow, and the TUI offers the same Loop (2 steps) and 512K / 1M context as the app's table for the
     .strata builds AND the GGUF builds (the app's side is app/host/tests/qwen4-family.test.mjs)."""
     ALL = ("Compact", "Balanced", "Ultra") + F.GGUF_BUILDS
     CARD = [{"vendor": "nvidia", "arch": 89, "vram_gb": 24}]
 
     def test_the_model_list_and_the_context_menu_reach_512k_and_1m_for_every_build(self):
-        from strata_cli.launch.catalog import Catalog
+        from quasar_cli.launch.catalog import Catalog
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {F.SHOW_ENV: "1"}):
             cat = Catalog(src=Path(__file__).resolve().parents[2], root=Path(d))
             for b in self.ALL:
@@ -616,8 +616,8 @@ class Quants(unittest.TestCase):
                 off = R.derive_config(base, S.LaunchSettings(family=FAM, model=b, port=8123, context=1048576, loop="off"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
                 self.assertNotIn(F.LOOP_CONFIG_KEY, off)                                    # off by default, off when asked
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)
-    def test_launch_writes_the_context_and_loop_for_the_strata_builds_at_1m(self):
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)
+    def test_launch_writes_the_context_and_loop_for_the_quasar_builds_at_1m(self):
         for b in F.BUILDS:
             with self.subTest(build=b), tempfile.TemporaryDirectory() as td:
                 td = Path(td)
@@ -651,7 +651,7 @@ class Quants(unittest.TestCase):
                 self.assertEqual(value(cfg["args"], "--ple-gguf"), str(folder / F.gguf_files(b)["shard2"][0]))
                 self.assertEqual(value(cfg["args"], "--max-context"), "1048576")
                 self.assertEqual(cfg["model_name"], tag)
-                self.assertEqual(cfg["exe"], "component:strata-q4-lite")
+                self.assertEqual(cfg["exe"], "component:quasar-q4-lite")
                 self.assertEqual(F.build_of_model_name(cfg["model_name"]), b)
                 (folder / F.gguf_trunk_view(b)).unlink()
                 cfg2, problems2 = adopt.plan(family=FAM, model=b, model_dir=folder, data_dir=td, src=td, context=32768, kv=None, model_name=tag, family_def={}, log=td / "x.log", backend="cuda",
@@ -692,7 +692,7 @@ class Quants(unittest.TestCase):
 
 class ControlHooks(unittest.TestCase):
     def test_a_qwen4_file_is_named_by_its_manifest_words_or_its_name(self):
-        from strata_control import strata_manifest as M
+        from quasar_control import quasar_manifest as M
         self.assertEqual(M.family_of_manifest({"model_type": "qwen4_moe"}), FAM)
         self.assertEqual(M.family_of_manifest({"config": {"model_type": "qwen4_moe"}}), FAM)
         self.assertEqual(M.family_from_hints("Qwen4-35B-A3B-Ultra.strata", 28_078_309_376), FAM)
@@ -702,26 +702,26 @@ class ControlHooks(unittest.TestCase):
         self.assertEqual(M.family_from_hints("Inkling-2-Mini-SQ-20.strata", 20 * 10 ** 9), "inkling-2-mini")
 
     def test_the_import_planner_knows_the_family(self):
-        from strata_control import custom_models, models
+        from quasar_control import custom_models, models
         self.assertEqual(custom_models.FAMILY_TAGS[FAM], "qwen4-35b-a3b-")
         self.assertEqual(custom_models.DISPLAY_FAMILY[FAM], "Qwen4-35B-A3B")
         self.assertIn(FAM, custom_models.SUPPORTED_FAMILIES)
-        self.assertEqual(models._strata_build_for(FAM, 22_636_199_936, "mystery.strata"), "Balanced")
-        self.assertEqual(models._strata_build_for(FAM, 0, "Qwen4-35B-A3B-Ultra.strata"), "Ultra")
-        self.assertTrue(models._official_strata(FAM, "Qwen4-35B-A3B-Compact.strata", 11_489_329_152))
-        self.assertFalse(models._official_strata(FAM, "Qwen4-35B-A3B-Compact.strata", 11_489_329_153))
+        self.assertEqual(models._quasar_build_for(FAM, 22_636_199_936, "mystery.strata"), "Balanced")
+        self.assertEqual(models._quasar_build_for(FAM, 0, "Qwen4-35B-A3B-Ultra.strata"), "Ultra")
+        self.assertTrue(models._official_quasar(FAM, "Qwen4-35B-A3B-Compact.strata", 11_489_329_152))
+        self.assertFalse(models._official_quasar(FAM, "Qwen4-35B-A3B-Compact.strata", 11_489_329_153))
 
     def test_a_folder_with_a_build_and_the_sidecar_is_one_model(self):
-        from strata_control import models
+        from quasar_control import models
         with tempfile.TemporaryDirectory() as td:
             for name in ("Qwen4-35B-A3B-Compact.strata", F.MTP_FILE, F.VISION_FILE):
                 (Path(td) / name).write_bytes(b"x")
-            shards, visions = models._list_strata(Path(td))
+            shards, visions = models._list_quasar(Path(td))
             self.assertEqual([p.name for p in shards], ["Qwen4-35B-A3B-Compact.strata"])
             self.assertEqual(visions, [F.VISION_FILE])
 
     def test_discovery_counts_the_ple_table_as_a_weight(self):
-        from strata_control import discovery
+        from quasar_control import discovery
         fp = discovery.footprint(BASE)
         self.assertEqual([p.name for p in fp.weights], ["Qwen4-35B-A3B-Compact.strata", "Qwen4-35B-A3B-PLE-Q4.gguf"])
         self.assertEqual(fp.mmproj.name, F.VISION_FILE)
@@ -729,9 +729,9 @@ class ControlHooks(unittest.TestCase):
         self.assertEqual([p.name for p in ling.weights], ["Ling-3.2-Air-SQ-96.strata"])
 
     def test_the_picture_step_finds_the_family(self):
-        from strata_control import pictures
+        from quasar_control import pictures
         self.assertEqual(pictures.family_of(BASE, None), FAM)
-        self.assertEqual(pictures.family_of({"exe": "component:strata-q4-lite"}, None), FAM)
+        self.assertEqual(pictures.family_of({"exe": "component:quasar-q4-lite"}, None), FAM)
         self.assertEqual(pictures.family_of({"model_name": "qwen4-35b-a3b-ultra"}, None), FAM)
         self.assertEqual(pictures.family_of({}, None, FAM), FAM)
         self.assertEqual(pictures.family_of({"arch": "ling32"}, None), "ling-3.2-air")
@@ -761,7 +761,7 @@ class Unchanged(unittest.TestCase):
     """Ling, Inkling, Hy4 and the Qwen families behave as before: nothing they read changed."""
 
     def test_ling_config_has_no_qwen4_keys_and_keeps_its_thinking(self):
-        base = {"exe": "component:strata-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8095, "drafting": "off", "thinking": "off",
+        base = {"exe": "component:quasar-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8095, "drafting": "off", "thinking": "off",
                 "args": ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata", "--ctx", "32768"]}
         cfg = R.derive_config(base, S.LaunchSettings(family="ling-3.2-air", thinking="on"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
         self.assertEqual(cfg["thinking"], "on")
@@ -769,7 +769,7 @@ class Unchanged(unittest.TestCase):
             self.assertNotIn(key, cfg)
 
     def test_flash_next_still_gets_its_prompt_cache_spread(self):
-        base = {"exe": "component:strata-engine", "model_name": "qwen3.8-flash-next", "port": 8095, "args": ["--gguf", "x.gguf"]}
+        base = {"exe": "component:quasar-engine", "model_name": "qwen3.8-flash-next", "port": 8095, "args": ["--gguf", "x.gguf"]}
         cfg = R.derive_config(base, S.LaunchSettings(family="qwen"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
         self.assertIn("--prompt-cache-spread", cfg["args"])
 
@@ -783,20 +783,20 @@ class Unchanged(unittest.TestCase):
 
 
 class LoopComing(unittest.TestCase):
-    """Loop (2 steps) is shown as coming until qwen4_family.LOOP_READY says the engine supports it for the model's source (strata | gguf) and the backend (cuda | hip | metal)."""
+    """Loop (2 steps) is shown as coming until qwen4_family.LOOP_READY says the engine supports it for the model's source (quasar | gguf) and the backend (cuda | hip | metal)."""
 
-    GGUF_CUDA = {(s, b): (s, b) == ("gguf", "cuda") for s in ("strata", "gguf") for b in ("cuda", "hip", "metal")}   # the whole table, only gguf/cuda ready
+    GGUF_CUDA = {(s, b): (s, b) == ("gguf", "cuda") for s in ("quasar", "gguf") for b in ("cuda", "hip", "metal")}   # the whole table, only gguf/cuda ready
 
     def test_every_combination_but_gguf_hip_is_ready_in_this_release(self):
-        self.assertEqual(set(F.LOOP_READY), {(s, b) for s in ("strata", "gguf") for b in ("cuda", "hip", "metal")})
-        self.assertEqual({k for k, v in F.LOOP_READY.items() if v}, {("gguf", "cuda"), ("gguf", "metal"), ("strata", "cuda"), ("strata", "hip"), ("strata", "metal")})
+        self.assertEqual(set(F.LOOP_READY), {(s, b) for s in ("quasar", "gguf") for b in ("cuda", "hip", "metal")})
+        self.assertEqual({k for k, v in F.LOOP_READY.items() if v}, {("gguf", "cuda"), ("gguf", "metal"), ("quasar", "cuda"), ("quasar", "hip"), ("quasar", "metal")})
         for build in F.ALL_BUILDS:
             for be in (None, "cuda", "hip", "metal"):
-                want = (F.loop_source(build) == "gguf" and be in (None, "cuda", "metal")) or (F.loop_source(build) == "strata" and be in (None, "cuda", "hip", "metal"))    # no backend means cuda
+                want = (F.loop_source(build) == "gguf" and be in (None, "cuda", "metal")) or (F.loop_source(build) == "quasar" and be in (None, "cuda", "hip", "metal"))    # no backend means cuda
                 self.assertEqual(F.loop_ready(build, be), want, (build, be))
-        self.assertEqual((F.loop_source("UD-Q4_K_XL"), F.loop_source("Compact"), F.loop_source("Ultra")), ("gguf", "strata", "strata"))
+        self.assertEqual((F.loop_source("UD-Q4_K_XL"), F.loop_source("Compact"), F.loop_source("Ultra")), ("gguf", "quasar", "quasar"))
         self.assertFalse(F.loop_ready("Nope", "cuda"))
-        self.assertFalse(F.loop_ready("Compact", "sycl"))                   # Intel Arc: the tiers run on the main strata now (one engine, owner 2026-12-14), which has no Loop row for sycl (STRATA_SYCL_READY["loop"] is only for a saved config that still names the q4-lite port)
+        self.assertFalse(F.loop_ready("Compact", "sycl"))                   # Intel Arc: the tiers run on the main quasar now (one engine, owner 2026-12-14), which has no Loop row for sycl (QUASAR_SYCL_READY["loop"] is only for a saved config that still names the q4-lite port)
         self.assertFalse(F.loop_ready("UD-Q4_K_XL", "sycl"))
         self.assertIn("coming", F.LOOP_COMING_NOTE)
         self.assertIn("coming soon", F.LOOP_COMING_LABEL.lower())
@@ -806,8 +806,8 @@ class LoopComing(unittest.TestCase):
             self.assertTrue(F.loop_ready("UD-Q4_K_XL"))                      # no backend means cuda
             self.assertTrue(F.loop_ready("UD-Q4_K_XL", "cuda"))
             for build in ("Compact", "Balanced", "Ultra"):
-                self.assertTrue(F.loop_ready(build, "cuda"), build)             # a tier on NVIDIA runs on the main strata (one engine, owner 2026-12-14): it follows the gguf/cuda row
-                self.assertFalse(F.loop_ready(build, "hip"), build)             # AMD keeps the standalone host: the strata/hip row
+                self.assertTrue(F.loop_ready(build, "cuda"), build)             # a tier on NVIDIA runs on the main quasar (one engine, owner 2026-12-14): it follows the gguf/cuda row
+                self.assertFalse(F.loop_ready(build, "hip"), build)             # AMD keeps the standalone host: the quasar/hip row
             for be in ("hip", "metal"):
                 self.assertFalse(F.loop_ready("UD-Q4_K_XL", be), be)
 
@@ -829,8 +829,8 @@ class LoopComing(unittest.TestCase):
         compact_amd = S.check_qwen4(S.LaunchSettings(family=FAM, model="Compact", loop="on"), vram_gb=24, ram_gb=64, vendor="amd", cards=amd_cards)
         self.assertTrue(any(n.text == F.LOOP_HELP for n in compact_amd), "Compact on AMD: the standalone host takes the Loop (INT #55)")
         self.assertFalse(any(n.text == F.LOOP_HELP for n in out))
-        strata = S.check_qwen4(S.LaunchSettings(family=FAM, model="Compact", loop="on"), vram_gb=24, ram_gb=64, vendor="nvidia", cards=cards)
-        self.assertTrue(any(n.text == F.LOOP_HELP for n in strata), "Compact on CUDA: the standalone host takes the Loop (INT #48)")
+        quasar = S.check_qwen4(S.LaunchSettings(family=FAM, model="Compact", loop="on"), vram_gb=24, ram_gb=64, vendor="nvidia", cards=cards)
+        self.assertTrue(any(n.text == F.LOOP_HELP for n in quasar), "Compact on CUDA: the standalone host takes the Loop (INT #48)")
         ready = S.check_qwen4(S.LaunchSettings(family=FAM, model="UD-Q4_K_XL", loop="on"), vram_gb=24, ram_gb=64, vendor="nvidia", cards=cards)
         self.assertTrue(any(n.text == F.LOOP_HELP for n in ready), "UD-Q4_K_XL on CUDA is ready in this release")
         self.assertFalse(any(n.text == F.loop_coming_note("UD-Q4_K_XL", "cuda") for n in ready))
@@ -846,14 +846,14 @@ class LoopComing(unittest.TestCase):
 
     def test_an_old_configs_loop_key_and_flags_are_stripped_and_nothing_is_downloaded(self):
         flags = ["--loop-adapter", "C:/m/Loop.safetensors", "--loop-passes", "2", "--loop-coda", "universal", "--loop-direct-t1"]
-        saved = {"exe": "component:strata-q4-lite/strata-q4-lite", "backend": "hip", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-compact", F.LOOP_CONFIG_KEY: "C:/m/Loop.safetensors", "args": ["--native", "C:/m/Q.strata", *flags]}          # AMD: the only backend whose tiers still run on the standalone host (owner 2026-12-14)
+        saved = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "backend": "hip", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-compact", F.LOOP_CONFIG_KEY: "C:/m/Loop.safetensors", "args": ["--native", "C:/m/Q.strata", *flags]}          # AMD: the only backend whose tiers still run on the standalone host (owner 2026-12-14)
         for word in (None, "on"):
             with mock.patch.dict(F.LOOP_READY, self.GGUF_CUDA):                  # the .strata builds "coming" (the table as before #48): an old config's key and flags go
                 cfg = R.derive_config(saved, S.LaunchSettings(family=FAM, loop=word), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
             self.assertNotIn(F.LOOP_CONFIG_KEY, cfg)
             for flag in F.ENGINE_LOOP_FLAGS:
                 self.assertNotIn(flag, cfg["args"])
-        gguf = {**saved, "exe": "component:strata-q4-lite", "backend": "cuda", "model_name": "qwen4-35b-a3b-ud-q4_k_xl"}
+        gguf = {**saved, "exe": "component:quasar-q4-lite", "backend": "cuda", "model_name": "qwen4-35b-a3b-ud-q4_k_xl"}
         with mock.patch.dict(F.LOOP_READY, self.GGUF_CUDA):
             kept = R.derive_config(gguf, S.LaunchSettings(family=FAM, loop="on"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
             self.assertIn(F.LOOP_CONFIG_KEY, kept)                           # UD-Q4_K_XL on CUDA: ready, kept
@@ -865,22 +865,22 @@ class LoopComing(unittest.TestCase):
                 self.assertNotIn("--loop-adapter", cfg["args"])
 
 
-class StrataFlagsComing(unittest.TestCase):
+class QuasarFlagsComing(unittest.TestCase):
     """A .strata build while the engine takes no --mtp, --vision or --loop: the launcher writes no key and no flag for them, and says so."""
 
     def setUp(self):
-        self.base = {"exe": "component:strata-q4-lite/strata-q4-lite", "backend": "hip", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-compact", "port": 8080, "drafting": "off", "args": ["--model", "C:/m/Qwen4-35B-A3B-Compact.strata", "--max-ctx", "32768"]}
+        self.base = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "backend": "hip", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-compact", "port": 8080, "drafting": "off", "args": ["--model", "C:/m/Qwen4-35B-A3B-Compact.strata", "--max-ctx", "32768"]}
 
     def test_no_sidecar_key_and_no_vision_flag(self):
         with_keys = {**self.base, F.MTP_CONFIG_KEY: "C:/m/M.strata", F.MTP_MODE_KEY: "auto", "args": [*self.base["args"], "--vision", "C:/m/V.strata", "--mtp", "C:/m/M.strata"]}
         cfg = R.derive_config(with_keys, S.LaunchSettings(family=FAM, mtp="on", vision="on"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
         self.assertEqual(cfg[F.MTP_CONFIG_KEY], "C:/m/M.strata")                  # the draft layer is ready on the standalone host: the key stays
         self.assertNotIn("--vision", cfg["args"])                                 # pictures are not
-        with mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"mtp": False}):
+        with mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"mtp": False}):
             old = R.derive_config(with_keys, S.LaunchSettings(family=FAM, mtp="on", vision="on"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
         for key in (F.MTP_CONFIG_KEY, F.MTP_MODE_KEY):
             self.assertNotIn(key, old)                                            # an engine without it: no key
-        with mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY):
+        with mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY):
             kept = R.derive_config({**with_keys, F.MTP_CONFIG_KEY: "C:/m/M.strata"}, S.LaunchSettings(family=FAM, mtp="on", vision="on"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
         self.assertEqual(kept[F.MTP_CONFIG_KEY], "C:/m/M.strata")
         self.assertIn("--vision", kept["args"])
@@ -893,10 +893,10 @@ class StrataFlagsComing(unittest.TestCase):
         self.assertNotIn("draft layer", note)                                               # the draft layer is ready: only pictures are coming
         self.assertFalse(any(n.text == note for n in out))                                   # 0.2.26.1: not said in the launcher (the model starts, pictures off)
         gguf = S.check_qwen4(S.LaunchSettings(family=FAM, model="UD-Q4_K_XL"), vram_gb=24, ram_gb=64, vendor="amd", cards=cards)
-        self.assertFalse(any(n.text in (note, F.STRATA_COMING_NOTE) for n in gguf))        # the GGUF build is unchanged
-        with mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY):
+        self.assertFalse(any(n.text in (note, F.QUASAR_COMING_NOTE) for n in gguf))        # the GGUF build is unchanged
+        with mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY):
             ready = S.check_qwen4(S.LaunchSettings(family=FAM, model="Compact"), vram_gb=24, ram_gb=64, vendor="amd", cards=cards)
-        self.assertFalse(any(n.text in (note, F.STRATA_COMING_NOTE) for n in ready))
+        self.assertFalse(any(n.text in (note, F.QUASAR_COMING_NOTE) for n in ready))
 
 
 if __name__ == "__main__":

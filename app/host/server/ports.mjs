@@ -7,11 +7,11 @@ export const validModelPort = value => Number.isInteger(value) && value >= 1024 
 /** Why a listen failed, in words a person can act on (Windows keeps whole ranges for Hyper-V, WSL and Docker). */
 export function listenProblem(error, port, host = '127.0.0.1', platform = process.platform) {
   const code = error?.code;
-  if (code === 'EADDRINUSE') return `Port ${port} is already in use. Strata may already be running; close it or the other program, or start Strata with another port (STRATA_PORT).`;
-  if (code === 'EACCES' && platform !== 'win32') return `This system does not let Strata use port ${port}. On Linux and macOS, ports below 1024 need administrator rights. Start Strata with another port (STRATA_PORT), for example 8801.`;
-  if (code === 'EACCES') return `Windows or a firewall does not let Strata use port ${port}. Hyper-V, WSL and Docker keep ranges of ports for themselves (see "netsh int ipv4 show excludedportrange protocol=tcp"). Start Strata with another port (STRATA_PORT), for example 8801.`;
-  if (code === 'EADDRNOTAVAIL') return `${host} is not an address of this computer, so Strata cannot listen on it. Check STRATA_BIND.`;
-  return `Strata cannot listen on ${host}:${port} (${error?.message ?? code}).`;
+  if (code === 'EADDRINUSE') return `Port ${port} is already in use. Quasar may already be running; close it or the other program, or start Quasar with another port (QUASAR_PORT).`;
+  if (code === 'EACCES' && platform !== 'win32') return `This system does not let Quasar use port ${port}. On Linux and macOS, ports below 1024 need administrator rights. Start Quasar with another port (QUASAR_PORT), for example 8801.`;
+  if (code === 'EACCES') return `Windows or a firewall does not let Quasar use port ${port}. Hyper-V, WSL and Docker keep ranges of ports for themselves (see "netsh int ipv4 show excludedportrange protocol=tcp"). Start Quasar with another port (QUASAR_PORT), for example 8801.`;
+  if (code === 'EADDRNOTAVAIL') return `${host} is not an address of this computer, so Quasar cannot listen on it. Check QUASAR_BIND.`;
+  return `Quasar cannot listen on ${host}:${port} (${error?.message ?? code}).`;
 }
 
 /**
@@ -25,7 +25,7 @@ export async function appHostAnswers(port, host = '127.0.0.1', { timeoutMs = 200
     const res = await fetchImpl(`http://${address.includes(':') ? `[${address}]` : address}:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return false;
     const body = await res.json();
-    return body?.ok === true && typeof body.uptimeSec === 'number' && body.service !== 'strata';
+    return body?.ok === true && typeof body.uptimeSec === 'number' && body.service !== 'quasar';
   } catch {
     return false;
   }

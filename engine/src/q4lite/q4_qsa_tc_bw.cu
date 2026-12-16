@@ -1,6 +1,6 @@
 // engine/src/q4lite/q4_qsa_tc_bw.cu
 //
-// Strata-native Blackwell sm_120 GQA-16 Tensor-Core QSA Prompt Attention.
+// Quasar-native Blackwell sm_120 GQA-16 Tensor-Core QSA Prompt Attention.
 // Pairs 2 adjacent query tokens (8 GQA heads each = 16 real rows = 1 full m16n8k16 M-tile)
 // with an in-CTA streaming two-pointer merge over their ascending selected KV cell lists,
 // cp.async.cg KV staging, 2 CTAs/SM occupancy, and fused FP32 sigmoid output gating.
@@ -8,8 +8,8 @@
 #include "q4_qsa_tc_bw.hpp"
 #include "q4_attn.hpp"
 
-#include "strata/kernels/kv_fp8.hpp"
-#include "strata/kernels/kv_q8.hpp"
+#include "quasar/kernels/kv_fp8.hpp"
+#include "quasar/kernels/kv_q8.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -18,18 +18,18 @@
 #include <cstdint>
 #include <type_traits>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 
-bool bw_qsa_prompt_tc_gqa16(const float*, const strata::kernels::QsaAttnPools&, int, const int32_t*, const int32_t*,
-                            int64_t, const strata::kernels::QsaShapes&, int, const float*, float*, bool, cudaStream_t) {
+bool bw_qsa_prompt_tc_gqa16(const float*, const quasar::kernels::QsaAttnPools&, int, const int32_t*, const int32_t*,
+                            int64_t, const quasar::kernels::QsaShapes&, int, const float*, float*, bool, cudaStream_t) {
     return false;
 }
 
 #else
 
-namespace K = strata::kernels;
+namespace K = quasar::kernels;
 
 namespace {
 
@@ -655,4 +655,4 @@ bool bw_qsa_prompt_tc_gqa16(const float* q,
 
 #endif
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

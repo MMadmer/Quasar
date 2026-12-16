@@ -1,4 +1,4 @@
-// src/q4lite/q4_moe_cpu_rdna23_kern.hpp - the AVX-512 kernels of the STRATA_RDNA23 CPU expert pool (q4_moe_cpu_rdna23_avx512.cpp), as plain functions.
+// src/q4lite/q4_moe_cpu_rdna23_kern.hpp - the AVX-512 kernels of the QUASAR_RDNA23 CPU expert pool (q4_moe_cpu_rdna23_avx512.cpp), as plain functions.
 //
 // That file is the only one compiled with AVX-512 flags, and it holds nothing but these kernels (#795): no STL, no inline function of a shared header,
 // no static initialiser.  The pool, its threads, the CPU check (rdna23_avx512_supported) and the self-test are q4_moe_cpu_rdna23.cpp's, compiled for
@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 struct Rdna23Tables {   // built by q4_moe_cpu_rdna23.cpp (baseline ISA)
     float div255[256];    // u / 255.0f, bit for bit
@@ -23,4 +23,4 @@ void r23_avx512_dot_rows(int code, const uint8_t* wbase, int r0, int r1, int nsb
 // act[I] = FWHT-128(act) in place (I % 128 == 0), then its transposed layout into act_t (64-byte aligned)
 void r23_avx512_fwht128_transpose(float* act, int I, float* act_t);
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

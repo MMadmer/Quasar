@@ -28,7 +28,7 @@ test('a call that fails or times out is logged as failed with its code and its t
   const lines = []; let clock = 0;
   const ctl = createControl({
     control, log: line => lines.push(line), now: () => clock,
-    run: async () => { clock += 180_000; throw Object.assign(new Error('Strata Control did not answer within 180 s (runtime stop).'), { code: 'control_timeout' }); },
+    run: async () => { clock += 180_000; throw Object.assign(new Error('Quasar Control did not answer within 180 s (runtime stop).'), { code: 'control_timeout' }); },
   });
   await assert.rejects(ctl.stop('web-1'), /did not answer within 180 s/);
   assert.deepEqual(lines, ['control #1 begin runtime stop (profile web-1)', 'control #1 failed runtime stop (profile web-1): control_timeout after 180.0 s']);

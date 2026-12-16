@@ -28,13 +28,13 @@
 #include "ling32_kernels.hpp"
 #include "q4_codec.hpp"
 
-namespace strata::q4lite {
-using ExpertDesc = strata::ling32::ExpertDesc;
+namespace quasar::q4lite {
+using ExpertDesc = quasar::ling32::ExpertDesc;
 }
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-using Q8Blk = strata::ling32::gpu::Q8Blk;   // 64-wide Q8_1 block: int8 qs[64], float d, float s (72 B)
+using Q8Blk = quasar::ling32::gpu::Q8Blk;   // 64-wide Q8_1 block: int8 qs[64], float d, float s (72 B)
 
 bool moe_init(int device = -1);
 // Replace the built-in E8P codebook by the file's sq.e8p_tables (2048 bytes on the host) for the current device; the two are identical in the shipped files.
@@ -81,4 +81,4 @@ void decode_sb(int code, const uint8_t* blocks, int n_sb, float* out, cudaStream
 void dot_rows(int code, const uint8_t* W, int rows, int K, const float* x, const Q8Blk* q8, float* out, cudaStream_t s);
 }  // namespace debug
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

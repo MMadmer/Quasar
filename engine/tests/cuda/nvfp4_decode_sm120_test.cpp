@@ -1,10 +1,10 @@
 // tests/cuda/nvfp4_decode_sm120_test.cpp - Parity & benchmark for Blackwell sm_120a hardware NVFP4 grouped decode.
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/nvfp4_decode_sm120.hpp"
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/nvfp4_decode_sm120.hpp"
 
 #include <cuda_runtime.h>
 
@@ -28,7 +28,7 @@ void ck(cudaError_t e, const char* what) {
 }
 
 void run_case(int n_groups, int entries_per_group, bool bench) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     constexpr int kN = 2560;
     constexpr int kFF = 640;
     constexpr int kTypeNVFP4 = 40;
@@ -213,7 +213,7 @@ void fill_valid_quant_bytes(int ty, uint8_t* dst, size_t n_rows, size_t cols, st
         const uint16_t h = __half_as_ushort(__float2half_rn(v));
         p[0] = (uint8_t) (h & 0xFFu); p[1] = (uint8_t) (h >> 8);
     };
-    const size_t row_b = strata::kernels::iq_row_bytes(ty, (int64_t) cols);
+    const size_t row_b = quasar::kernels::iq_row_bytes(ty, (int64_t) cols);
     for (size_t r = 0; r < n_rows; ++r) {
         uint8_t* row = dst + r * row_b;
         if (ty == 40) {
@@ -299,7 +299,7 @@ void fill_valid_quant_bytes(int ty, uint8_t* dst, size_t n_rows, size_t cols, st
 void run_grouped_pair_case(const char* label, int gu_type, int d_type, int n_embd, int n_ff,
                            int n_groups, int epg, size_t blob_shift, int had_block,
                            float sg, float su, float sd, bool bench) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     if (!native_expert_supported(gu_type, d_type, n_embd, n_ff)) {
         std::printf("  %-24s SKIP (not compiled in)\n", label);
         return;
@@ -436,8 +436,8 @@ int main(int argc, char** argv) {
     bool bench = false;
     for (int i = 1; i < argc; ++i)
         if (std::strcmp(argv[i], "--bench") == 0) bench = true;
-    strata::kernels::nvfp4_decode_sm120_set_override(1);
-    if (!strata::kernels::nvfp4_decode_sm120_available()) {
+    quasar::kernels::nvfp4_decode_sm120_set_override(1);
+    if (!quasar::kernels::nvfp4_decode_sm120_available()) {
         std::printf("nvfp4_decode_sm120_test: skipping (requires Blackwell sm_120a/sm_121a)\n");
         return 77;
     }

@@ -1,19 +1,19 @@
-// src/kernels/cuda/qsa_select.cu - see include/strata/kernels/qsa_select.hpp.
-#include "strata/core/emulate.hpp"
-#include "strata/core/sm75_series.hpp"
+// src/kernels/cuda/qsa_select.cu - see include/quasar/kernels/qsa_select.hpp.
+#include "quasar/core/emulate.hpp"
+#include "quasar/core/sm75_series.hpp"
 #include <cuda_runtime.h>
-#include "strata/core/nv8211.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/core/halo_env.hpp"
+#include "quasar/core/nv8211.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/core/halo_env.hpp"
 #include <cstdlib>
 #include <cstring>
-#include "strata/kernels/qsa_select.hpp"
-#include "strata/kernels/qsa_two_pass.hpp"
-#include "strata/kernels/qsa_two_pass_status.hpp"
-#include "strata/kernels/gfx_arch.hpp"
-#include "strata/core/amd_community.hpp"
-#include "strata/core/r9700_q4.hpp"
-#include "strata/core/r9700_q4_pf.hpp"
+#include "quasar/kernels/qsa_select.hpp"
+#include "quasar/kernels/qsa_two_pass.hpp"
+#include "quasar/kernels/qsa_two_pass_status.hpp"
+#include "quasar/kernels/gfx_arch.hpp"
+#include "quasar/core/amd_community.hpp"
+#include "quasar/core/r9700_q4.hpp"
+#include "quasar/core/r9700_q4_pf.hpp"
 
 #include <cuda_runtime.h>
 
@@ -24,11 +24,11 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int IDX_DIM = 128, IDX_HEADS = 4, R = 4;
-static_assert(IDX_DIM == strata::core::kCompiledGeometry.idx_key_dim && IDX_HEADS == strata::core::kCompiledGeometry.idx_q_heads && R == strata::core::kCompiledGeometry.idx_block,
+static_assert(IDX_DIM == quasar::core::kCompiledGeometry.idx_key_dim && IDX_HEADS == quasar::core::kCompiledGeometry.idx_q_heads && R == quasar::core::kCompiledGeometry.idx_block,
               "qsa_select is compiled for core/geometry.hpp");
 constexpr int SCORE_WARPS = 8;
 constexpr int TOPK_T = 256;
@@ -181,14 +181,14 @@ constexpr int TC_KS = IDX_DIM + 4;               // key row stride
 
 // TF32 conversion and MMA need sm_80: below it they compile to a trap and qsa_block_scores_tc refuses the device
 #if defined(__HIPCC__)          // AMD: no mma.sync / cp.async; the host keeps the warp kernel (below)
-#define STRATA_SEL_SM80 0
+#define QUASAR_SEL_SM80 0
 #elif !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
-#define STRATA_SEL_SM80 1
+#define QUASAR_SEL_SM80 1
 #else
-#define STRATA_SEL_SM80 0
+#define QUASAR_SEL_SM80 0
 #endif
 __device__ __forceinline__ uint32_t tf32_hi(float x) {
-#if STRATA_SEL_SM80
+#if QUASAR_SEL_SM80
     uint32_t r;
     asm("cvt.rna.tf32.f32 %0, %1;" : "=r"(r) : "f"(x));
     return r;
@@ -197,7 +197,7 @@ __device__ __forceinline__ uint32_t tf32_hi(float x) {
 #endif
 }
 __device__ __forceinline__ void mma_tf32(float* c, const uint32_t* a, const uint32_t* b) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     __trap();
 #else
     asm volatile("mma.sync.aligned.m16n8k8.row.col.f32.tf32.tf32.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
@@ -210,7 +210,7 @@ __device__ __forceinline__ void mma_tf32(float* c, const uint32_t* a, const uint
 #if !defined(__HIPCC__)
 template <bool USE_BF16>
 __device__ __forceinline__ uint32_t pack_f16x2(float a, float b) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     (void) a; (void) b;
     return 0u;
 #else
@@ -228,7 +228,7 @@ __device__ __forceinline__ uint32_t pack_f16x2(float a, float b) {
 constexpr float kOzakiF16Scale = 2048.0f;
 constexpr float kOzakiF16InvScale = 1.0f / 2048.0f;
 __device__ __forceinline__ void pack_ozaki_fp16x2(float a, float b, uint32_t& hi, uint32_t& lo) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     (void) a; (void) b;
     hi = 0u; lo = 0u;
 #else
@@ -254,7 +254,7 @@ __device__ __forceinline__ void pack_ozaki_fp16x2(float a, float b, uint32_t& hi
 template <bool USE_BF16>
 __device__ __forceinline__ void mma_f16_k16(float* c, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3,
                                             uint32_t b0, uint32_t b1) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     (void) c; (void) a0; (void) a1; (void) a2; (void) a3; (void) b0; (void) b1;
     __trap();
 #else
@@ -280,7 +280,7 @@ union SmemTcV2 {
     float red[IDX_HEADS][TC_QT][TC_NB + 1];    //  8,448 B (epilogue): per-head ReLU partial scores
 };
 
-// V2 exact 3xTF32 tensor-core block scorer (sm_80+, default ON, opt-out STRATA_SELECT_TC_V2=0):
+// V2 exact 3xTF32 tensor-core block scorer (sm_80+, default ON, opt-out QUASAR_SELECT_TC_V2=0):
 // Bit-for-bit identical scores to block_scores_tc_kernel:
 //   (1) early CTA exit before loading q_idx when b_first >= hi_nbid;
 //   (2) 1 warp = 1 indexer head holding its 16-query slice in registers (0 sQ SMEM, 0 spills, 4x fewer Q cvt.rna.tf32);
@@ -294,7 +294,7 @@ __global__ void __launch_bounds__(128, 2)
 block_scores_tc_v2_kernel(const float* __restrict__ pooled, const float* __restrict__ q_idx,
                           const int32_t* __restrict__ steps, int64_t nq, int64_t max_blocks, int64_t reach,
                           float* __restrict__ out) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     (void) pooled; (void) q_idx; (void) steps; (void) nq; (void) max_blocks; (void) reach; (void) out;
     __trap();
 #else
@@ -436,7 +436,7 @@ union SmemTcV2F16 {
     float red[IDX_HEADS][TCF_QT][TCF_NB + 8];  // 20,480 B (epilogue: stride 40, 0-way STS.64)
 };
 
-// Opt-in FP16/BF16 Tensor Core block scorer (STRATA_SELECT_F16=1 FP16 / =2 BF16, sm_80+):
+// Opt-in FP16/BF16 Tensor Core block scorer (QUASAR_SELECT_F16=1 FP16 / =2 BF16, sm_80+):
 // 2x TC throughput (m16n8k16 vs m16n8k8 TF32) + 2x larger query tile (TCF_QT=32 -> 2x fewer pooled loads),
 // 20.5 KB SMEM -> 4 blocks/SM, STACK:0.
 template <bool USE_BF16>
@@ -444,7 +444,7 @@ __global__ void __launch_bounds__(128, 3)
 block_scores_tc_v2_f16_kernel(const float* __restrict__ pooled, const float* __restrict__ q_idx,
                               const int32_t* __restrict__ steps, int64_t nq, int64_t max_blocks, int64_t reach,
                               float* __restrict__ out) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     (void) pooled; (void) q_idx; (void) steps; (void) nq; (void) max_blocks; (void) reach; (void) out;
     __trap();
 #else
@@ -547,7 +547,7 @@ union SmemTcV2Fp16x3 {
     float red[IDX_HEADS][TC_QT][TC_NB + 8];    // 10,240 B (epilogue: stride 40 -> 0-way STS.64 & LDS)
 };
 
-// Ozaki 3xFP16 Tensor Core block scorer (STRATA_SELECT_F16=3, default on desktop sm_120, sm_80+ capable):
+// Ozaki 3xFP16 Tensor Core block scorer (QUASAR_SELECT_F16=3, default on desktop sm_120, sm_80+ capable):
 // Same 22-bit mantissa precision as 3xTF32 (q*k ~= qh*kh + (qh*kl + ql*kh)/2048 with separate acc_lo -> zero swamping),
 // at 2x peak TC throughput (m16n8k16 vs m16n8k8), single K-stage (all K=128 fits in 16 KiB SMEM -> half the barriers),
 // zero Q reconversion inside the tile loop, and 0-spill <=128-reg footprint (4 CTAs/SM on sm_120).
@@ -559,7 +559,7 @@ __global__ void __launch_bounds__(128, 3)
 block_scores_tc_v2_fp16x3_kernel(const float* __restrict__ pooled, const float* __restrict__ q_idx,
                                  const int32_t* __restrict__ steps, int64_t nq, int64_t max_blocks, int64_t reach,
                                  float* __restrict__ out) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     (void) pooled; (void) q_idx; (void) steps; (void) nq; (void) max_blocks; (void) reach; (void) out;
     __trap();
 #else
@@ -771,17 +771,17 @@ __global__ void __launch_bounds__(128) block_scores_tc_kernel(const float* __res
 // (A) or column (B) - lanes 16..31 repeat lanes 0..15 - and D[2i + l/16][l%16]; SEL_KL is the k per lane, SEL_KOFF(g)
 // the first, SEL_ROW(i, g) the D row of element i.  Same products, same order per element as on gfx12.
 #if defined(__gfx1200__) || defined(__gfx1201__)
-#define STRATA_SEL_GFX12 1
-#define STRATA_SEL_GFX11 0
+#define QUASAR_SEL_GFX12 1
+#define QUASAR_SEL_GFX11 0
 #elif defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1103__) || defined(__gfx1150__) || \
     defined(__gfx1151__)
-#define STRATA_SEL_GFX12 0
-#define STRATA_SEL_GFX11 1
+#define QUASAR_SEL_GFX12 0
+#define QUASAR_SEL_GFX11 1
 #else
-#define STRATA_SEL_GFX12 0
-#define STRATA_SEL_GFX11 0
+#define QUASAR_SEL_GFX12 0
+#define QUASAR_SEL_GFX11 0
 #endif
-#if STRATA_SEL_GFX11
+#if QUASAR_SEL_GFX11
 constexpr int SEL_KL = 16;
 #define SEL_KOFF(g) 0
 #define SEL_ROW(i, g) (2 * (i) + (g))
@@ -798,9 +798,9 @@ constexpr int WITER = 4;                   // key tiles per warp (the CTA covers
 constexpr int WQS = IDX_DIM + 8;           // bf16 elements per LDS row: 272 bytes, conflict-free 16-byte reads
 
 __device__ __forceinline__ sel_f8 wmma_bf16(const sel_s8& a, const sel_s8& b, const sel_f8& c) {
-#if STRATA_SEL_GFX12
+#if QUASAR_SEL_GFX12
     return __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12(a, b, c);
-#elif STRATA_SEL_GFX11
+#elif QUASAR_SEL_GFX11
     return __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32(a, b, c);
 #else
     __trap();
@@ -815,7 +815,7 @@ __device__ __forceinline__ void split3(float x, uint32_t& hi, uint32_t& mid, uin
     lo = __float_as_uint(r1 - __uint_as_float(mid)) & 0xffff0000u;   // exact: at most 8 significant bits left
 }
 __device__ __forceinline__ uint32_t pack_bf16x2(uint32_t a, uint32_t b) {   // low half = a's bf16, high half = b's
-#if STRATA_SEL_GFX12 || STRATA_SEL_GFX11
+#if QUASAR_SEL_GFX12 || QUASAR_SEL_GFX11
     return __builtin_amdgcn_perm(b, a, 0x07060302u);
 #else
     return (a >> 16) | (b & 0xffff0000u);
@@ -916,13 +916,13 @@ __global__ void __launch_bounds__(128) block_scores_wmma_kernel(const float* __r
 }
 
 
-// ---- R9700 (gfx1201, STRATA_R9700_Q4=1): FP16 WMMA block scorers (32,768 B LDS -> 2 CTAs/CU!) ----
+// ---- R9700 (gfx1201, QUASAR_R9700_Q4=1): FP16 WMMA block scorers (32,768 B LDS -> 2 CTAs/CU!) ----
 // 1-slice FP16 WMMA: WQT=32 (8 waves = 2 Q-tiles x 4 B-tiles), 1 WMMA vs 6 BF16 WMMAs (6x less compute!),
 // 0-bank-conflict XOR-swizzled sq[4][32][128] (exact 32,768 B, register-only nb_q/hi_nbid via warp shuffle!).
 // 2-slice FP16 WMMA (exact mode / fallback): WQT=16 (4 waves), hi+lo FP16 (21-bit FP32-exact), 3 WMMAs, exact 32,768 B LDS.
 typedef _Float16 sel_h8 __attribute__((ext_vector_type(8)));
 __device__ __forceinline__ sel_f8 wmma_f16(const sel_h8& a, const sel_h8& b, const sel_f8& c) {
-#if STRATA_SEL_GFX12
+#if QUASAR_SEL_GFX12
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32_gfx12(a, b, c);
 #else
     (void) a; (void) b;
@@ -956,7 +956,7 @@ __global__ void __launch_bounds__(256, 2) block_scores_wmma_f16_r9700_kernel(
     const _Float16* __restrict__ pooled_f16, const float* __restrict__ q_idx,
     const int32_t* __restrict__ steps, int64_t nq, int64_t max_blocks, int64_t reach,
     float* __restrict__ out) {
-#if STRATA_SEL_GFX12
+#if QUASAR_SEL_GFX12
     __shared__ __align__(16) _Float16 sq[IDX_HEADS][WQT_R97][IDX_DIM];   // exact 32,768 B -> 2 CTAs/CU!
     const int t = threadIdx.x, lane = t & 31, warp = t >> 5, l16 = lane & 15, g = lane >> 4;
     const int64_t q0 = (int64_t) blockIdx.x * WQT_R97;
@@ -1070,7 +1070,7 @@ __global__ void __launch_bounds__(128, 2) block_scores_wmma_f16_2s_r9700_kernel(
     const float* __restrict__ pooled, const float* __restrict__ q_idx,
     const int32_t* __restrict__ steps, int64_t nq, int64_t max_blocks, int64_t reach,
     float* __restrict__ out) {
-#if STRATA_SEL_GFX12
+#if QUASAR_SEL_GFX12
     __shared__ __align__(16) _Float16 sq[2][IDX_HEADS][WQT][IDX_DIM];   // exact 32,768 B -> 2 CTAs/CU!
     const int t = threadIdx.x, lane = t & 31, warp = t >> 5, l16 = lane & 15, g = lane >> 4;
     const int64_t q0 = (int64_t) blockIdx.x * WQT;
@@ -1183,7 +1183,7 @@ bool sel_gfx12_device() {
         cudaDeviceProp prop;
         ok[dev] = (cudaGetDeviceProperties(&prop, dev) == cudaSuccess &&
                    (std::strncmp(prop.gcnArchName, "gfx1200", 7) == 0 || std::strncmp(prop.gcnArchName, "gfx1201", 7) == 0 ||
-                    strata::kernels::gfx_arch_is_gfx11_wmma(prop.gcnArchName)))
+                    quasar::kernels::gfx_arch_is_gfx11_wmma(prop.gcnArchName)))
                       ? 1 : 2;
         cudaGetLastError();
     }
@@ -1329,7 +1329,7 @@ static bool block_scores_simt(const float* pooled, const float* dead, const floa
 // block_scores_simt_kernel with larger tiles (QT queries x NB blocks, RI x CJ products per thread) and the next K
 // chunk's loads in registers while the current one is used.  Every (row, block) dot is the same fmaf chain over
 // k = 0..127 from 0, and the relu sum over the heads in the same order: the same bits as block_scores_simt_kernel.
-// STRATA_SELECT_SIMT=2.
+// QUASAR_SELECT_SIMT=2.
 constexpr int S2_KC = 32;
 template <int QT, int NB>
 __global__ void __launch_bounds__(256, 1) block_scores_simt2_kernel(const float* __restrict__ pooled,
@@ -2347,7 +2347,7 @@ __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_multi_kernel(co
     block_scores_multi_body(pooled, dead, q_idx, steps, nq, max_blocks, out, early_exit, srow);
 }
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 // Single-read 0-ULP exact QSA block scorer for nq in [9, 16] on R9700 (gfx1201, 32 KiB LDS): reads 128K pooled ONCE.
 constexpr int MQ16 = 16;
 __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_r97_n16_kernel(
@@ -2571,7 +2571,7 @@ __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_slots_kernel(Sc
                             QsaScoreRows{});
 }
 
-// QSAROWS (docs/QSAROWS.md, STRATA_QSA_ROWS=1): block_scores_multi_kernel's work for NQ <= 4 queries with less issue
+// QSAROWS (docs/QSAROWS.md, QUASAR_QSA_ROWS=1): block_scores_multi_kernel's work for NQ <= 4 queries with less issue
 // pressure per (block, query).  nsys of a 131k decode window (RTX 2080 Ti + RTX 3060): the multi kernel costs ~20 us more a
 // call for every row of the window on both cards - per (block, query) it reads the four query slices from shared memory
 // (4 x LDS.128) and reduces each head's lane products with its own five shuffles (20 a block and query), and those two
@@ -2741,7 +2741,7 @@ __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_slot_groups_row
                                    out + (size_t) first * max_blocks);
 }
 
-// Slot-grouped fallback for groups with 5..MQ rows or STRATA_QSA_ROWS=0: same bitwise block_scores_multi_body.
+// Slot-grouped fallback for groups with 5..MQ rows or QUASAR_QSA_ROWS=0: same bitwise block_scores_multi_body.
 __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_slot_groups_multi_kernel(
     QsaScoreGroups groups, const float* __restrict__ q_idx, const int32_t* __restrict__ steps, int64_t max_blocks,
     float* __restrict__ out, bool early_exit) {
@@ -2834,7 +2834,7 @@ __global__ void __launch_bounds__(256, 1) block_scores_thread_kernel(const float
     }
 }
 
-// The exact scorer runs on gfx1100 (the PR's own card) when STRATA_SCORES_THREAD=1, and on gfx12 (RDNA4) unless STRATA_SCORES_THREAD=0:
+// The exact scorer runs on gfx1100 (the PR's own card) when QUASAR_SCORES_THREAD=1, and on gfx12 (RDNA4) unless QUASAR_SCORES_THREAD=0:
 // there it is bitwise equal to the warp scorer on an R9700 (qsa_scores_gfx1100_parity --full, 35 cases; exact_pp residual dumps at 70K and
 // 131K tokens) and 3.6-4.4x faster in the scorer stage, +8% (131K) to +15% (230K) on a prompt read.  Other wave32 parts have no measurement.
 // Returns 0 (not offered), 1 (gfx1100: only on request), 2 (gfx12: the default).
@@ -2854,16 +2854,16 @@ int scores_thread_arch() {
     return arch;
 }
 
-// STRATA_HALO_Q4=1 (the Strix Halo switch, OFF by default; STRATA_HALO_Q4_EXACT=1 its exact form): 0 off, 1 exact, 2 fast
+// QUASAR_HALO_Q4=1 (the Strix Halo switch, OFF by default; QUASAR_HALO_Q4_EXACT=1 its exact form): 0 off, 1 exact, 2 fast
 // for the current device.  Only a real Strix Halo answers non-zero: gcnArchName gfx1151, 40 compute units and
 // hipDeviceAttributeIntegrated == 1 (a gfx1100 / gfx1201 / 32-CU part keeps every default here).  The same rule as
 // q4lite/q4_halo.hpp, kept local so the shared kernels need no q4lite header.
 int qsa_halo_mode() {
     static const int env = [] {
-        const char* e = std::getenv("STRATA_HALO_Q4");
-        if (!strata::core::halo_env_truthy(e)) return 0;
-        const char* x = std::getenv("STRATA_HALO_Q4_EXACT");
-        return strata::core::halo_env_truthy(x) ? 1 : 2;
+        const char* e = std::getenv("QUASAR_HALO_Q4");
+        if (!quasar::core::halo_env_truthy(e)) return 0;
+        const char* x = std::getenv("QUASAR_HALO_Q4_EXACT");
+        return quasar::core::halo_env_truthy(x) ? 1 : 2;
     }();
     if (env == 0) return 0;
     static int ok[64] = {};   // per device: 0 unknown, 1 Strix Halo, 2 not
@@ -2878,12 +2878,12 @@ int qsa_halo_mode() {
     }
     return ok[dev] == 1 ? env : 0;
 }
-// STRATA_HALO_Q4: the prompt's exact scorer (block_scores_thread_kernel, the warp kernel's bits) from this many live blocks
-// up on the Strix Halo (default 1024 blocks = 4K tokens; STRATA_HALO_Q4_SCORES_MIN overrides).  The gfx12 default above
+// QUASAR_HALO_Q4: the prompt's exact scorer (block_scores_thread_kernel, the warp kernel's bits) from this many live blocks
+// up on the Strix Halo (default 1024 blocks = 4K tokens; QUASAR_HALO_Q4_SCORES_MIN overrides).  The gfx12 default above
 // starts at 16385.
 int64_t qsa_halo_scores_min() {
     static const int64_t v = [] {
-        const char* e = std::getenv("STRATA_HALO_Q4_SCORES_MIN");
+        const char* e = std::getenv("QUASAR_HALO_Q4_SCORES_MIN");
         return e != nullptr && e[0] != '\0' ? (int64_t) std::atoll(e) : (int64_t) 1024;
     }();
     return v;
@@ -2975,7 +2975,7 @@ __global__ void __launch_bounds__(256, 1) block_scores_thread_kernel(const float
 }
 #endif
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 // R9700 (gfx1201) 0-ULP bit-exact decode QSA block scorer for nq in [1, 32] (Tree16/Tree32, 4K..128K):
 // Uses exact QG[8] 4-lanes-per-query register tiling (identical binary-tree summation to block_scores_kernel,
 // 2 warp shuffles instead of 5, 8 KiB LDS ks[16][32] shared across all nq queries, single scan of 128K pooled).
@@ -3077,12 +3077,12 @@ constexpr int CL_N = 8;        // CTAs per query (the portable cluster size)
 constexpr int CL_T = 1024;     // threads per CTA
 constexpr int CL_MAXQ = 16;    // larger calls (prefill sub-batches) fill the GPU with one CTA per query already
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
-#define STRATA_SEL_CLUSTER 1
+#define QUASAR_SEL_CLUSTER 1
 #else
-#define STRATA_SEL_CLUSTER 0   // an older target's code is a trap; qsa_block_topk_cluster never launches it there
+#define QUASAR_SEL_CLUSTER 0   // an older target's code is a trap; qsa_block_topk_cluster never launches it there
 #endif
 
-#if STRATA_SEL_CLUSTER
+#if QUASAR_SEL_CLUSTER
 __device__ __forceinline__ void cl_arrive_relaxed() {
     asm volatile("barrier.cluster.arrive.relaxed.aligned;\n" ::: "memory");
 }
@@ -3131,7 +3131,7 @@ __device__ __forceinline__ unsigned long long cl_excl_scan64(unsigned long long 
 __global__ void __launch_bounds__(CL_T) block_topk_cluster_kernel(const float* __restrict__ scores,
                                                                   const int32_t* __restrict__ steps, int64_t max_blocks,
                                                                   int64_t cap, int32_t* __restrict__ ids) {
-#if STRATA_SEL_CLUSTER
+#if QUASAR_SEL_CLUSTER
     extern __shared__ uint32_t keys[];                  // this CTA's blocks' keys
     __shared__ __align__(16) int hin[2][CL_N][256];     // the cluster's histograms, slot = the pushing rank
     __shared__ __align__(16) int hloc[2][256];          // this CTA's histogram
@@ -3271,19 +3271,19 @@ __global__ void __launch_bounds__(CL_T) block_topk_cluster_kernel(const float* _
 }
 #endif  // !__HIPCC__
 bool scores_multi_on() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_SCORES_MULTI"); return v == nullptr || std::atoi(v) != 0; }();
+    static const bool on = [] { const char* v = std::getenv("QUASAR_SCORES_MULTI"); return v == nullptr || std::atoi(v) != 0; }();
     return on;
 }
-// STRATA_QSA_EARLY_EXIT=0 keeps the old staging (every CTA loads the queries first); the scores are the same bits
+// QUASAR_QSA_EARLY_EXIT=0 keeps the old staging (every CTA loads the queries first); the scores are the same bits
 bool scores_early_exit() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_QSA_EARLY_EXIT"); return v == nullptr || std::atoi(v) != 0; }();
+    static const bool on = [] { const char* v = std::getenv("QUASAR_QSA_EARLY_EXIT"); return v == nullptr || std::atoi(v) != 0; }();
     return on;
 }
 
-#if !defined(__HIPCC__) && defined(STRATA_EXPERIMENTAL_SM60)
-// STRATA_SELECT_LONG (verify.cpp): the long-context decode select, qsa_block_scores_long / qsa_block_topk_long.
-// ---- decode block scores bit for bit block_scores_multi_kernel's, without its shuffles (STRATA_SCORES_DX, default on
-// 6.x, under STRATA_SELECT_LONG).  The multi kernel gives a block to a warp and pays 5 shuffles per head per (block, query) for 4 products per
+#if !defined(__HIPCC__) && defined(QUASAR_EXPERIMENTAL_SM60)
+// QUASAR_SELECT_LONG (verify.cpp): the long-context decode select, qsa_block_scores_long / qsa_block_topk_long.
+// ---- decode block scores bit for bit block_scores_multi_kernel's, without its shuffles (QUASAR_SCORES_DX, default on
+// 6.x, under QUASAR_SELECT_LONG).  The multi kernel gives a block to a warp and pays 5 shuffles per head per (block, query) for 4 products per
 // lane: on GP100 a decode window's call costs ~88 us more per query at 300K cells.  Here lane i of warp h builds, for
 // block i of a 32-block tile and indexer head h, the same 32-leaf tree as block_scores_multi_kernel's xor butterfly (lanes visited in
 // 5-bit-reversed order, depth-first: the xor butterfly's association) for every query of the call at once, the key
@@ -3382,7 +3382,7 @@ __global__ void __launch_bounds__(DX_T) block_scores_dx_kernel(const float* __re
 }
 
 // ---- the decode top-k over several CTAs per query without clusters (any CUDA card; on sm_6x by default under
-// STRATA_SELECT_LONG).  A decode
+// QUASAR_SELECT_LONG).  A decode
 // window's 1-5 queries otherwise run one 1,024-thread CTA each (block_topk_wide_kernel past ~135K cells) on one SM
 // apiece: on GP100 0.39 ms per call at 300K cells and 1.15 ms at 1M, x12 QSA layers per window.  Here each query gets
 // n CTAs (a grid of n x nq), CTA r taking blocks [r * per, (r + 1) * per), and the four radix passes, the count and the
@@ -3657,7 +3657,7 @@ __global__ void __launch_bounds__(MT_T) block_topk_multi_emit_kernel(const float
       }
     }
 }
-#endif  // !__HIPCC__ && STRATA_EXPERIMENTAL_SM60
+#endif  // !__HIPCC__ && QUASAR_EXPERIMENTAL_SM60
 }  // namespace
 
 bool qsa_block_scores_slots(const float* const* pooled, const float* const* dead, const float* q_idx,
@@ -3695,7 +3695,7 @@ bool qsa_block_scores_slot_groups(const QsaScoreGroups& groups, const float* q_i
         if (groups.ntok[g] > max_ntok) max_ntok = groups.ntok[g];
     }
     static const bool rows_env = [] {
-        const char* v = std::getenv("STRATA_QSA_ROWS");
+        const char* v = std::getenv("QUASAR_QSA_ROWS");
         return v != nullptr && v[0] == '1' && v[1] == '\0';
     }();
     const unsigned bx = (unsigned) std::min<int64_t>(256, std::max<int64_t>(1, (max_blocks + SCORE_WARPS - 1) / SCORE_WARPS));
@@ -3727,7 +3727,7 @@ bool qsa_block_scores_slot_groups(const QsaScoreGroups& groups, const float* q_i
 // (lane l, lane l ^ o) the butterfly adds for that value at that offset, so every value's additions are the
 // butterfly's, operand for operand (float addition commutes): the same bits, with V - 1 shuffles plus the plain
 // butterfly's remaining stages instead of 5 V.  Lane l ends with value (l >> (5 - log2 V)); the query's 4 heads are
-// then gathered by its head-0 lane and summed in block_scores_multi_kernel's order.  STRATA_SCORES_HALVE=0: the old kernel.
+// then gathered by its head-0 lane and summed in block_scores_multi_kernel's order.  QUASAR_SCORES_HALVE=0: the old kernel.
 template <int V>
 __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_halve_kernel(const float* __restrict__ pooled,
                                                                               const float* __restrict__ dead,
@@ -3817,19 +3817,19 @@ __global__ void __launch_bounds__(SCORE_WARPS * 32) block_scores_halve_kernel(co
 }
 
 // #1825: the prompt path's thread-per-head scorer (bitwise the warp kernel's scores).  Default: Turing with
-// STRATA_SM75_PERF=1 (the P100 gain measured here is +1..3% at 30-60K tokens, under the 3% bar for a new default);
-// STRATA_SCORES_THREAD=1 turns it on, =0 off, on any CUDA card
+// QUASAR_SM75_PERF=1 (the P100 gain measured here is +1..3% at 30-60K tokens, under the 3% bar for a new default);
+// QUASAR_SCORES_THREAD=1 turns it on, =0 off, on any CUDA card
 static bool sm70_default_on(int major, int minor) {
     static const bool perf_on = [] {
-        const char* e = std::getenv("STRATA_SM70_PERF");
-        const char* d = std::getenv("STRATA_DEFAULTS");
+        const char* e = std::getenv("QUASAR_SM70_PERF");
+        const char* d = std::getenv("QUASAR_DEFAULTS");
         return (e == nullptr || e[0] != '0') && !(d != nullptr && std::strcmp(d, "026") == 0);
     }();
-    return strata::cc_of(major, minor) == 70 && perf_on;
+    return quasar::cc_of(major, minor) == 70 && perf_on;
 }
 
 bool scores_thread_on() {
-    static const int env = [] { const char* v = std::getenv("STRATA_SCORES_THREAD"); return v ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
+    static const int env = [] { const char* v = std::getenv("QUASAR_SCORES_THREAD"); return v ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
     if (env >= 0) return env != 0;
     static int ok[64] = {};   // 0 unknown, 1 yes, 2 no
     int dev = 0;
@@ -3838,13 +3838,13 @@ bool scores_thread_on() {
         int major = 0, minor = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
-        ok[dev] = (strata::sm75_default(major, minor) || sm70_default_on(major, minor)) ? 1 : 2;   // Turing / Volta
+        ok[dev] = (quasar::sm75_default(major, minor) || sm70_default_on(major, minor)) ? 1 : 2;   // Turing / Volta
     }
     return ok[dev] == 1;
 }
 
 bool scores_halve_on() {
-    static const int env = [] { const char* v = std::getenv("STRATA_SCORES_HALVE"); return v ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
+    static const int env = [] { const char* v = std::getenv("QUASAR_SCORES_HALVE"); return v ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
     if (env >= 0) return env != 0;
     static int ok[64] = {};   // 0 unknown, 1 yes, 2 no
     int dev = 0;
@@ -3853,7 +3853,7 @@ bool scores_halve_on() {
         int major = 0, minor = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
-        ok[dev] = (strata::sm75_default(major, minor) || sm70_default_on(major, minor)) ? 1 : 2;   // Turing / Volta
+        ok[dev] = (quasar::sm75_default(major, minor) || sm70_default_on(major, minor)) ? 1 : 2;   // Turing / Volta
     }
     return ok[dev] == 1;
 }
@@ -3865,8 +3865,8 @@ void qsa_block_scores(const float* pooled, const float* dead, const float* q_idx
         std::fprintf(stderr, "qsa_block_scores: unsupported indexer geometry\n");
         std::exit(1);
     }
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::r9700_q4_qsa_scores_thread() && scores_multi_on() && active_blocks <= 0 && nq >= 4 && nq <= 32) {
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::r9700_q4_qsa_scores_thread() && scores_multi_on() && active_blocks <= 0 && nq >= 4 && nq <= 32) {
         cudaStream_t st = (cudaStream_t) stream;
         if (nq <= 16) {
             block_scores_thread_decode_r97_kernel<16><<<256, 64, 0, st>>>(pooled, q_idx, steps, (int) nq, max_blocks, scores);
@@ -3881,8 +3881,8 @@ void qsa_block_scores(const float* pooled, const float* dead, const float* q_idx
 #endif
     // a block past a query's n_bid returns at once: the grid need only reach the batch's largest n_bid (C-1)
     if (scores_multi_on() && nq <= MQ && active_blocks <= 0) {   // no active count: decode (captured or not) and prefill's pooled16
-        // QSAROWS: STRATA_QSA_ROWS=1 (exactly) takes block_scores_rows_kernel (NQ<=4, or NQ<=8 under nv8211 SMEM path) - the same bits
-        static const bool rows_env = [] { const char* v = std::getenv("STRATA_QSA_ROWS"); return v != nullptr && v[0] == '1' && v[1] == '\0'; }();
+        // QSAROWS: QUASAR_QSA_ROWS=1 (exactly) takes block_scores_rows_kernel (NQ<=4, or NQ<=8 under nv8211 SMEM path) - the same bits
+        static const bool rows_env = [] { const char* v = std::getenv("QUASAR_QSA_ROWS"); return v != nullptr && v[0] == '1' && v[1] == '\0'; }();
         if (rows_env && qsa_block_scores_rows(pooled, dead, q_idx, steps, nq, max_blocks, s, scores, stream)) return;
         if (scores_halve_on()) {   // Turing: block_scores_halve_kernel, the same bits
             const cudaStream_t st = (cudaStream_t) stream;
@@ -3909,9 +3909,9 @@ void qsa_block_scores(const float* pooled, const float* dead, const float* q_idx
         if (e != cudaSuccess) { std::fprintf(stderr, "qsa_block_scores multi: %s\n", cudaGetErrorString(e)); std::exit(1); }
         return;
     }
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     if (scores_multi_on() && nq > MQ && nq <= MQ16 && active_blocks <= 0 &&
-        strata::core::r9700_q4_active() && strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_QSA_BATCH", true)) {
+        quasar::core::r9700_q4_active() && quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_QSA_BATCH", true)) {
         block_scores_r97_n16_kernel<<<256, SCORE_WARPS * 32, 0, (cudaStream_t) stream>>>(
             pooled, dead, q_idx, steps, (int) nq, max_blocks, scores, scores_early_exit());
         const cudaError_t e = cudaGetLastError();
@@ -3939,21 +3939,21 @@ void qsa_block_scores(const float* pooled, const float* dead, const float* q_idx
     }
     const int64_t reach = active_blocks > 0 && active_blocks < max_blocks ? active_blocks : max_blocks;
 #if defined(__HIPCC__)
-    // STRATA_SCORES_THREAD: 1 = on (gfx1100, gfx12), 0 = off, unset = on for gfx12 only (gfx1100: off, nothing measured here)
+    // QUASAR_SCORES_THREAD: 1 = on (gfx1100, gfx12), 0 = off, unset = on for gfx12 only (gfx1100: off, nothing measured here)
     static const int thread_env = [] {
-        const char* value = std::getenv("STRATA_SCORES_THREAD");
+        const char* value = std::getenv("QUASAR_SCORES_THREAD");
         return value == nullptr ? -1 : (std::atoi(value) == 1 ? 1 : 0);
     }();
     // The bound is the ACTUAL live extent. A reserved 256K context never enables this by itself.
-    // STRATA_HALO_Q4 (exact and fast form): the same kernel on the Strix Halo (gfx1151) from qsa_halo_scores_min() blocks;
+    // QUASAR_HALO_Q4 (exact and fast form): the same kernel on the Strix Halo (gfx1151) from qsa_halo_scores_min() blocks;
     // with the switch off (or another card) halo is false and the condition is the old one.
     const bool halo = thread_env != 0 && qsa_halo_mode() != 0;
     if (thread_env != 0 && active_blocks >= (halo ? qsa_halo_scores_min() : 16385) && active_blocks <= max_blocks && nq >= 64 &&
         (halo || scores_thread_arch() == 2 || (thread_env == 1 && scores_thread_arch() == 1))) {
         static thread_local bool logged = false;
-        if (!logged && (thread_env == -1 || std::getenv("STRATA_SCORES_THREAD_TRACE"))) {
+        if (!logged && (thread_env == -1 || std::getenv("QUASAR_SCORES_THREAD_TRACE"))) {
             std::fprintf(stderr, "qsa exact thread: the prompt's block scorer runs as the four-lanes-per-query kernel (nq=%lld active_blocks=%lld "
-                                 "capacity=%lld; the same scores bit for bit; STRATA_SCORES_THREAD=0 turns it off)\n",
+                                 "capacity=%lld; the same scores bit for bit; QUASAR_SCORES_THREAD=0 turns it off)\n",
                          (long long)nq, (long long)active_blocks, (long long)max_blocks);
             logged = true;
         }
@@ -3992,7 +3992,7 @@ void qsa_block_scores(const float* pooled, const float* dead, const float* q_idx
 bool qsa_block_scores_rows(const float* pooled, const float* dead, const float* q_idx, const int32_t* steps, int64_t nq,
                            int64_t max_blocks, const QsaShapes& s, float* scores, void* stream) {
     if (nq <= 0) return true;
-    const int max_rows = strata::nv8211_current() ? 8 : 4;
+    const int max_rows = quasar::nv8211_current() ? 8 : 4;
     if (nq > max_rows || s.idx_dim != IDX_DIM || s.idx_n_head != IDX_HEADS || s.idx_block != R) return false;
     cudaStream_t st = (cudaStream_t) stream;
     const int n = (int) nq;
@@ -4016,7 +4016,7 @@ void qsa_block_scores_rows(const QsaScoreRows& rows, const float* q_idx, const i
         std::fprintf(stderr, "qsa_block_scores_rows: unsupported geometry\n");
         std::exit(1);
     }
-    static const bool early = [] { const char* v = std::getenv("STRATA_QSA_EARLY_EXIT"); return v == nullptr || std::atoi(v) != 0; }();
+    static const bool early = [] { const char* v = std::getenv("QUASAR_QSA_EARLY_EXIT"); return v == nullptr || std::atoi(v) != 0; }();
     block_scores_multi_kernel<<<256, SCORE_WARPS * 32, 0, (cudaStream_t) stream>>>(nullptr, nullptr, q_idx, steps, (int) nq,
                                                                                  max_blocks, scores, early, rows);
     const cudaError_t e = cudaGetLastError();
@@ -4028,41 +4028,41 @@ bool qsa_block_scores_tc(const float* pooled, const float* dead, const float* q_
     if (nq <= 0) return true;
     if (s.idx_dim != IDX_DIM || s.idx_n_head != IDX_HEADS || s.idx_block != R || nq > 65535 * TC_QT) return false;
 #if defined(__HIPCC__)
-    // AMD: the gfx12 (RDNA4) WMMA scorer, opt-in (STRATA_SELECT_WMMA=1): it selects slightly differently from the warp
+    // AMD: the gfx12 (RDNA4) WMMA scorer, opt-in (QUASAR_SELECT_WMMA=1): it selects slightly differently from the warp
     // kernel (254/256 queries the same), so the default keeps the warp kernel; every other target keeps it too (false)
     static const bool wmma_env = [] {
-        const char* v = std::getenv("STRATA_SELECT_WMMA");
+        const char* v = std::getenv("QUASAR_SELECT_WMMA");
         return v != nullptr && v[0] != '\0' && v[0] != '0';
     }();
-    // STRATA_HALO_Q4 fast form + STRATA_HALO_Q4_SELECT_WMMA=1 (opt-in; STRATA_SELECT_WMMA unset): the same WMMA scorer on the
+    // QUASAR_HALO_Q4 fast form + QUASAR_HALO_Q4_SELECT_WMMA=1 (opt-in; QUASAR_SELECT_WMMA unset): the same WMMA scorer on the
     // Strix Halo (not bitwise: a few cells flip at the cut-off).  Off by default: the Halo switch keeps the exact scorer.
     static const bool halo_wmma_sub = [] {
-        const char* s = std::getenv("STRATA_HALO_Q4_SELECT_WMMA");
-        return std::getenv("STRATA_SELECT_WMMA") == nullptr && s != nullptr && s[0] == '1';
+        const char* s = std::getenv("QUASAR_HALO_Q4_SELECT_WMMA");
+        return std::getenv("QUASAR_SELECT_WMMA") == nullptr && s != nullptr && s[0] == '1';
     }();
-    const int r9700_sel = (std::getenv("STRATA_SELECT_WMMA") == nullptr && std::getenv("STRATA_SELECT_SIMT") == nullptr && strata::core::r9700_pf_fast())
-                              ? strata::core::r9700_pf_sub_int("STRATA_R9700_Q4_PF_SELECT", 2)
-                              : ((std::getenv("STRATA_SELECT_WMMA") == nullptr && std::getenv("STRATA_SELECT_SIMT") == nullptr && strata::core::r9700_pf_exact())
-                                 ? strata::core::r9700_pf_sub_int("STRATA_R9700_Q4_PF_SELECT", 0) : 0);
+    const int r9700_sel = (std::getenv("QUASAR_SELECT_WMMA") == nullptr && std::getenv("QUASAR_SELECT_SIMT") == nullptr && quasar::core::r9700_pf_fast())
+                              ? quasar::core::r9700_pf_sub_int("QUASAR_R9700_Q4_PF_SELECT", 2)
+                              : ((std::getenv("QUASAR_SELECT_WMMA") == nullptr && std::getenv("QUASAR_SELECT_SIMT") == nullptr && quasar::core::r9700_pf_exact())
+                                 ? quasar::core::r9700_pf_sub_int("QUASAR_R9700_Q4_PF_SELECT", 0) : 0);
     const bool wmma_on = wmma_env || (halo_wmma_sub && qsa_halo_mode() == 2) || (r9700_sel == 2);
-    // any HIP card: the FP32 tiled scorer, opt-in as on CUDA (STRATA_SELECT_SIMT=1; another summation order than the
+    // any HIP card: the FP32 tiled scorer, opt-in as on CUDA (QUASAR_SELECT_SIMT=1; another summation order than the
     // warp kernel, so the default keeps the warp kernel).  RX 6900 XT, 256 queries at 128K: 2.71 -> 0.587 ms
-    // STRATA_SELECT_SIMT=2 (#2071): block_scores_simt2_kernel, 32 x 128 tiles with the next K chunk in registers (the same
+    // QUASAR_SELECT_SIMT=2 (#2071): block_scores_simt2_kernel, 32 x 128 tiles with the next K chunk in registers (the same
     // bits as =1), as on CUDA.  RX 6900 XT, 2x, 32K / 128K prompt: +1% over =1 (E457)
-    // unset: -1.  The community switch (strata/core/amd_community.hpp, STRATA_AMD_COMMUNITY_TUNING, on by default) makes mode 2
+    // unset: -1.  The community switch (quasar/core/amd_community.hpp, QUASAR_AMD_COMMUNITY_TUNING, on by default) makes mode 2
     // the default on gfx103x only (RX 6000, where #3073's contributor measured it: 119K prompt -6.5%); any value of the variable wins.
     static const int simt_env = [] {
-        const char* v = std::getenv("STRATA_SELECT_SIMT");
+        const char* v = std::getenv("QUASAR_SELECT_SIMT");
         return v == nullptr ? -1 : v[0] == '1' ? 1 : v[0] == '2' ? 2 : 0;
     }();
-    static const bool community_on = strata::amd_community::tuning_on();
+    static const bool community_on = quasar::amd_community::tuning_on();
     const int simt_v = simt_env >= 0 ? simt_env : (r9700_sel == 1 ? 2 : (community_on && sel_gfx103_device() ? 2 : 0));
-    // STRATA_SELECT_ALT_MIN_TOKENS=N: the simt / WMMA scorer acts only for a read whose reach is at least N tokens (blocks of R = 4);
+    // QUASAR_SELECT_ALT_MIN_TOKENS=N: the simt / WMMA scorer acts only for a read whose reach is at least N tokens (blocks of R = 4);
     // a shorter one keeps the warp kernel.  On the R9700 (p620) neither scorer gains below ~24K tokens and simt2's values move more
     // there, so the gfx12 default sets it (arch_defaults.cpp); the community simt2 default of gfx103x starts at 28,672 tokens, just under the
     // 31K its contributor measured.  Unset: no limit for a scorer the user asked for.
     static const int64_t alt_min_env = [] {
-        const char* v = std::getenv("STRATA_SELECT_ALT_MIN_TOKENS");
+        const char* v = std::getenv("QUASAR_SELECT_ALT_MIN_TOKENS");
         return v != nullptr && v[0] != 0 ? (int64_t) std::atoll(v) : (int64_t) -1;
     }();
     if (simt_v != 0 || wmma_on) {
@@ -4075,7 +4075,7 @@ bool qsa_block_scores_tc(const float* pooled, const float* dead, const float* q_
         const bool rdna2 = sel_gfx103_device();
         static std::atomic<bool> said{false};
         if (!said.exchange(true))
-            std::fprintf(stderr, "qsa select: FP32 tiled scorer (STRATA_SELECT_SIMT=%d), tiles %s\n", simt_v,
+            std::fprintf(stderr, "qsa select: FP32 tiled scorer (QUASAR_SELECT_SIMT=%d), tiles %s\n", simt_v,
                          simt_v == 2 ? "simt2 32x128 (#2071)" : rdna2 ? "32/128/16/8 (gfx103x)" : "32/64/32/4");
         if (simt_v == 2) {
             const dim3 grid((unsigned) ((reach + 127) / 128), (unsigned) ((nq + 31) / 32));
@@ -4094,12 +4094,12 @@ bool qsa_block_scores_tc(const float* pooled, const float* dead, const float* q_
     {
         const int64_t reach = active_blocks > 0 && active_blocks < max_blocks ? active_blocks : max_blocks;
         int dev = 0;
-        const bool r97_on = (cudaGetDevice(&dev) == cudaSuccess) && strata::core::r9700_pf_active(dev);
+        const bool r97_on = (cudaGetDevice(&dev) == cudaSuccess) && quasar::core::r9700_pf_active(dev);
         static const int sel_f16_env = [] {
-            const char* e = std::getenv("STRATA_R9700_Q4_PF_SEL_F16");
+            const char* e = std::getenv("QUASAR_R9700_Q4_PF_SEL_F16");
             return (e != nullptr && e[0] != '\0') ? std::atoi(e) : -1;
         }();
-        const int sel_f16 = r97_on ? (sel_f16_env >= 0 ? sel_f16_env : (strata::core::r9700_pf_fast(dev) ? 1 : 0)) : 0;
+        const int sel_f16 = r97_on ? (sel_f16_env >= 0 ? sel_f16_env : (quasar::core::r9700_pf_fast(dev) ? 1 : 0)) : 0;
         if (sel_f16 == 1) {
             static _Float16* s_pf16 = nullptr;
             static int64_t s_pf16_cap = 0;
@@ -4149,24 +4149,24 @@ bool qsa_block_scores_tc(const float* pooled, const float* dead, const float* q_
                 cudaGetLastError();
                 return false;
             }
-            // STRATA_QSA_WARP=1|select (an A/B arm): the pre-sm_80 kernels on any card, as RTX 20 runs them
-            const char* w = std::getenv("STRATA_QSA_WARP");
-            dev_cc_val = w && (!std::strcmp(w, "1") || !std::strcmp(w, "select")) ? 75 : strata::cc_of(major, minor);
+            // QUASAR_QSA_WARP=1|select (an A/B arm): the pre-sm_80 kernels on any card, as RTX 20 runs them
+            const char* w = std::getenv("QUASAR_QSA_WARP");
+            dev_cc_val = w && (!std::strcmp(w, "1") || !std::strcmp(w, "select")) ? 75 : quasar::cc_of(major, minor);
             dev_cc[dev].store(dev_cc_val, std::memory_order_release);
         }
         if (dev_cc_val < 80) {
-            // no TF32 tensor cores: the FP32 tiled kernel, opt-in (STRATA_SELECT_SIMT=1): its sum order differs from the
+            // no TF32 tensor cores: the FP32 tiled kernel, opt-in (QUASAR_SELECT_SIMT=1): its sum order differs from the
             // warp kernel's, so the default stays the caller's warp kernel and the output bytes stay the same
-            // STRATA_SELECT_SIMT=2: block_scores_simt2_kernel (the same bits as =1, larger tiles)
+            // QUASAR_SELECT_SIMT=2: block_scores_simt2_kernel (the same bits as =1, larger tiles)
             static const int simt = [] {
-                const char* v = std::getenv("STRATA_SELECT_SIMT");
+                const char* v = std::getenv("QUASAR_SELECT_SIMT");
                 return v == nullptr ? 0 : v[0] == '1' ? 1 : v[0] == '2' ? 2 : 0;
             }();
             if (!simt) return false;
             const int64_t reach = active_blocks > 0 && active_blocks < max_blocks ? active_blocks : max_blocks;
             if (simt == 2) {
-                // STRATA_SIMT2_TILE=2: 64 x 64 tiles (measured slower: 400K 3.00 vs 2.82 ms)
-                static const int tile = [] { const char* v = std::getenv("STRATA_SIMT2_TILE"); return v ? std::atoi(v) : 1; }();
+                // QUASAR_SIMT2_TILE=2: 64 x 64 tiles (measured slower: 400K 3.00 vs 2.82 ms)
+                static const int tile = [] { const char* v = std::getenv("QUASAR_SIMT2_TILE"); return v ? std::atoi(v) : 1; }();
                 if (tile != 2) {
                     const dim3 grid((unsigned) ((reach + 127) / 128), (unsigned) ((nq + 31) / 32));
                     if (grid.y > 65535) return false;
@@ -4189,20 +4189,20 @@ bool qsa_block_scores_tc(const float* pooled, const float* dead, const float* q_
         }
     }
     const int64_t reach = active_blocks > 0 && active_blocks < max_blocks ? active_blocks : max_blocks;
-    // STRATA_SELECT_TC_V2 (#8211's scorer, claimed bitwise the TF32 kernel's): the user's 0 / 1 wins; unset, a card of the #8211 table
-    // (strata/core/nv8211.hpp: STRATA_NV8211=0 or the architecture's STRATA_SM*_PERF=0 give the released block_scores_tc_kernel back)
+    // QUASAR_SELECT_TC_V2 (#8211's scorer, claimed bitwise the TF32 kernel's): the user's 0 / 1 wins; unset, a card of the #8211 table
+    // (quasar/core/nv8211.hpp: QUASAR_NV8211=0 or the architecture's QUASAR_SM*_PERF=0 give the released block_scores_tc_kernel back)
     static const int tc_v2_env = [] {
-        const char* v = std::getenv("STRATA_SELECT_TC_V2");
+        const char* v = std::getenv("QUASAR_SELECT_TC_V2");
         return (v == nullptr || v[0] == '\0') ? -1 : (v[0] != '0' ? 1 : 0);
     }();
-    const bool tc_v2_on = tc_v2_env >= 0 ? (tc_v2_env != 0) : strata::nv8211_device(dev);
+    const bool tc_v2_on = tc_v2_env >= 0 ? (tc_v2_env != 0) : quasar::nv8211_device(dev);
     static const int f16_env = [] {
-        const char* v = std::getenv("STRATA_SELECT_F16");
+        const char* v = std::getenv("QUASAR_SELECT_F16");
         if (v == nullptr || v[0] == '\0') return -1;
         return v[0] == '1' ? 1 : (v[0] == '2' ? 2 : (v[0] == '3' ? 3 : 0));
     }();
     // REVIEW-NV B2b: the Ozaki 3xFP16 scorer (=3) rounds differently from the TF32 scorers (and turns |q| or |k| >= 65520 into NaN in the
-    // ordering), so it is opt-in on every card, as =1 / =2 are: STRATA_SELECT_F16=3.  Unset: 0.
+    // ordering), so it is opt-in on every card, as =1 / =2 are: QUASAR_SELECT_F16=3.  Unset: 0.
     const int f16_sel = (f16_env >= 0) ? f16_env : 0;
     const int adev = dev;
     static std::atomic<int> v2_bin_ok[64];
@@ -4338,7 +4338,7 @@ bool qsa_block_topk_cluster(const float* scores, const int32_t* steps, int64_t n
     if (s.idx_block != R || cap < qsa_selection_width(kTopkMaxCells, s) || nq > 65535 || max_blocks <= 0) return false;
     const size_t smem = (size_t) ((max_blocks + CL_N - 1) / CL_N) * sizeof(uint32_t);
     // Per device (a layer split runs on several): 1 the cluster kernel runs here, 2 it does not. It needs sm_90+ (the
-    // card's, or STRATA_EMULATE_CC's) AND code built for it: a build with only older code JIT-compiles their PTX, whose
+    // card's, or QUASAR_EMULATE_CC's) AND code built for it: a build with only older code JIT-compiles their PTX, whose
     // copy of this kernel is a trap - the function's PTX version says which. `opt`: the dynamic shared memory opted in.
     static int ok[64] = {};
     static size_t opt[64] = {};
@@ -4348,7 +4348,7 @@ bool qsa_block_topk_cluster(const float* scores, const int32_t* steps, int64_t n
         int major = 0;
         cudaFuncAttributes fa{};
         const bool code = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-                          strata::cc_major_of(major) >= 9 &&
+                          quasar::cc_major_of(major) >= 9 &&
                           cudaFuncGetAttributes(&fa, block_topk_cluster_kernel) == cudaSuccess && fa.ptxVersion >= 90 &&
                           fa.binaryVersion >= 90;
         cudaGetLastError();
@@ -4401,7 +4401,7 @@ bool qsa_block_topk_cluster(const float* scores, const int32_t* steps, int64_t n
 // one), a count of each chunk's cells above / at the threshold, and the emit.  Each pass's CTAs take the previous
 // digit from the complete histogram with block_topk_kernel's rule (the largest digit whose cells at or above it reach
 // the width; 0 when none) - pure functions of integer counts, so every CTA finds the same digit, and the threshold,
-// `above` and the emitted cells are block_topk_kernel's: identical ids.  STRATA_TOPK_SPLIT=0 keeps the wide kernel.
+// `above` and the emitted cells are block_topk_kernel's: identical ids.  QUASAR_TOPK_SPLIT=0 keeps the wide kernel.
 constexpr int SP_T = 256, SP_W = SP_T / 32, SP_CH = 2048, SP_MAXQ = 16, SP_MAXCH = 512;
 __device__ int g_sp_hist[SP_MAXQ][4][256];
 __device__ int g_sp_state[5][SP_MAXQ][2];          // after p digits: prefix, above
@@ -4612,7 +4612,7 @@ __global__ void __launch_bounds__(SP_T) topk_split_emit_kernel(const float* __re
 
 bool topk_split_device() {
     static int ok[64] = {};   // 0 unknown, 1 yes, 2 no
-    static const int env = [] { const char* v = std::getenv("STRATA_TOPK_SPLIT"); return v ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
+    static const int env = [] { const char* v = std::getenv("QUASAR_TOPK_SPLIT"); return v ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
     if (env == 0) return false;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) { cudaGetLastError(); return false; }
@@ -4620,7 +4620,7 @@ bool topk_split_device() {
         int major = 0, minor = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
-        ok[dev] = (env == 1 || strata::sm75_default(major, minor)) ? 1 : 2;   // Turing, STRATA_SM75_PERF=1
+        ok[dev] = (env == 1 || quasar::sm75_default(major, minor)) ? 1 : 2;   // Turing, QUASAR_SM75_PERF=1
     }
     return ok[dev] == 1;
 }
@@ -4658,7 +4658,7 @@ bool qsa_block_topk_split(const float* scores, const int32_t* steps, int64_t nq,
 // above the threshold is a candidate: the threshold, `above` and the tie budget computed over the candidates with
 // block_topk_kernel's rule are the reference's, and the candidates sorted by block emit the reference's cells in its
 // order.  Otherwise (too few cells above LB, or more than SM_CAP candidates) the query is flagged and
-// block_topk_wide_kernel<true> runs it.  STRATA_TOPK_SAMPLE=0 keeps the wide kernel alone.
+// block_topk_wide_kernel<true> runs it.  QUASAR_TOPK_SAMPLE=0 keeps the wide kernel alone.
 constexpr int TS_STRIDE = 32, TS_CAP = 4096;
 // Past TS_CAP * TS_STRIDE blocks (524,288 cells) the sampling stride doubles (64 up to 1M cells, 128 up to 2M) instead of
 // failing every query at `ns > TS_CAP`, which handed the whole second half of a 1M prompt to the six-read wide kernel.
@@ -4846,10 +4846,10 @@ __global__ void __launch_bounds__(TK_T) block_topk_sample_kernel(const float* __
     }
 }
 
-// The prompt path's one-read top-k: STRATA_TOPK_SAMPLE=0 / 1 forces it off / on for any card; unset it is a Turing kernel
-// of the series (STRATA_SM75_PERF=1), or enabled on sm_80..sm_120 at >=128K context under STRATA_QSA_LSA_SCAN=1 / STRATA_Q4_ARCH=1.
+// The prompt path's one-read top-k: QUASAR_TOPK_SAMPLE=0 / 1 forces it off / on for any card; unset it is a Turing kernel
+// of the series (QUASAR_SM75_PERF=1), or enabled on sm_80..sm_120 at >=128K context under QUASAR_QSA_LSA_SCAN=1 / QUASAR_Q4_ARCH=1.
 bool topk_sample_on() {
-    static const int env = [] { const char* v = std::getenv("STRATA_TOPK_SAMPLE"); return v ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
+    static const int env = [] { const char* v = std::getenv("QUASAR_TOPK_SAMPLE"); return v ? (std::atoi(v) != 0 ? 1 : 0) : -1; }();
     if (env >= 0) return env != 0;
     static int ok[64] = {};   // 0 unknown, 1 yes (sm70/75), 2 no, 3 sm80+ (active when qsa_lsa_scan_enabled)
     int dev = 0;
@@ -4858,7 +4858,7 @@ bool topk_sample_on() {
         int major = 0, minor = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
-        if (strata::sm75_default(major, minor) || sm70_default_on(major, minor)) ok[dev] = 1;
+        if (quasar::sm75_default(major, minor) || sm70_default_on(major, minor)) ok[dev] = 1;
         else if (major >= 8 && major <= 12) ok[dev] = 3;
         else ok[dev] = 2;
     }
@@ -4871,14 +4871,14 @@ bool topk_sample_on() {
 void qsa_block_topk(const float* scores, const int32_t* steps, int64_t nq, int64_t max_blocks, int64_t cap,
                     const QsaShapes& s, int32_t* ids, void* stream, int64_t active_blocks) {
     // keys in registers when every query's blocks fit (contexts up to ~135K cells), else (CUDA) the same threads
-    // reading them from memory; the same ids. STRATA_TOPK_OLD=1: the original kernel
-    static const bool old = std::getenv("STRATA_TOPK_OLD") != nullptr;
+    // reading them from memory; the same ids. QUASAR_TOPK_OLD=1: the original kernel
+    static const bool old = std::getenv("QUASAR_TOPK_OLD") != nullptr;
     if (nq <= 0) return;
 #if !defined(__HIPCC__)
     // sm_90+: a cluster of CL_N CTAs per query for the calls of a few queries (decode windows); the same ids.
-    // STRATA_QSA_CLUSTER=0: the one-CTA kernels below
+    // QUASAR_QSA_CLUSTER=0: the one-CTA kernels below
     static const bool cluster = [] {
-        const char* v = std::getenv("STRATA_QSA_CLUSTER");
+        const char* v = std::getenv("QUASAR_QSA_CLUSTER");
         return !v || std::atoi(v) != 0;
     }();
     if (cluster && !old && nq <= CL_MAXQ && qsa_block_topk_cluster(scores, steps, nq, max_blocks, cap, s, ids, stream))
@@ -4903,24 +4903,24 @@ void qsa_block_topk(const float* scores, const int32_t* steps, int64_t nq, int64
     // TK_T * TK_PER registers. Use the prefill bound on sm_75, keeping max_blocks as the score-row stride.
     // Other CUDA devices keep 0.1.32's capacity rule: #337 was measured on RDNA4, and RTX 5070 64K prompts were
     // 1-3% slower. Decode/captured graphs omit the bound and never query the device here.
-    static const bool capacity_guard = std::getenv("STRATA_TOPK_CAPACITY_GUARD") != nullptr;
-    // STRATA_TOPK_ACTIVE_ANY=1 (tests): the Turing dispatch on any CUDA card, so qsa_topk_active_parity checks it
+    static const bool capacity_guard = std::getenv("QUASAR_TOPK_CAPACITY_GUARD") != nullptr;
+    // QUASAR_TOPK_ACTIVE_ANY=1 (tests): the Turing dispatch on any CUDA card, so qsa_topk_active_parity checks it
     // on whatever card runs the tests (the kernels are the same on every architecture)
-    static const bool any_card = [] { const char* v = std::getenv("STRATA_TOPK_ACTIVE_ANY"); return v && v[0] == '1'; }();
+    static const bool any_card = [] { const char* v = std::getenv("QUASAR_TOPK_ACTIVE_ANY"); return v && v[0] == '1'; }();
     const bool counted = !capacity_guard && active_blocks > 0 && active_blocks <= max_blocks &&
                          (any_card || topk_active_turing_device());
 #endif
     const int64_t reach = counted && active_blocks < max_blocks ? active_blocks : max_blocks;
     const int64_t fit = (int64_t) TK_T * (counted ? TK_PER_MAX : TK_PER);
 #if defined(__HIPCC__)
-    // gfx1201: below ~28K cells (7,168 blocks) the 1,024-thread kernel's fixed cost loses to the ref.  STRATA_TOPK_REG_MIN_BLOCKS
+    // gfx1201: below ~28K cells (7,168 blocks) the 1,024-thread kernel's fixed cost loses to the ref.  QUASAR_TOPK_REG_MIN_BLOCKS
     // moves the line (0: the register kernel always); gfx1151's table sets 4096, the crossover with the cooperative scan.
-    // STRATA_HALO_Q4 (exact and fast): use 4096 on the Strix Halo when STRATA_TOPK_REG_MIN_BLOCKS is unset (identical IDs).
+    // QUASAR_HALO_Q4 (exact and fast): use 4096 on the Strix Halo when QUASAR_TOPK_REG_MIN_BLOCKS is unset (identical IDs).
     static const int64_t kRegMinEnv = [] {
-        const char* v = std::getenv("STRATA_TOPK_REG_MIN_BLOCKS");
+        const char* v = std::getenv("QUASAR_TOPK_REG_MIN_BLOCKS");
         return v != nullptr ? (int64_t) std::atoll(v) : (int64_t) -1;
     }();
-    const int64_t kRegMinBlocks = kRegMinEnv >= 0 ? kRegMinEnv : ((qsa_halo_mode() != 0 || strata::core::r9700_pf_active()) ? (int64_t) 4096 : (int64_t) 7168);
+    const int64_t kRegMinBlocks = kRegMinEnv >= 0 ? kRegMinEnv : ((qsa_halo_mode() != 0 || quasar::core::r9700_pf_active()) ? (int64_t) 4096 : (int64_t) 7168);
     const bool too_small = counted && reach < kRegMinBlocks;
     // campaign3: `reach > fit` no longer forces the ref radix - the wide kernel below takes it (same ids).
     if (old || too_small) {
@@ -4938,16 +4938,16 @@ void qsa_block_topk(const float* scores, const int32_t* steps, int64_t nq, int64
     }
     // Turing prefill (the `counted` bound) above ~90K cells (22,528 blocks): the wide kernel, which reads the keys
     // coalesced, instead of the register kernel's uncoalesced per-thread runs (PR #743: 131K, 1.03 -> 0.75 ms); the
-    // same ids.  STRATA_TOPK_STREAM=0 restores the register kernel there.
+    // same ids.  QUASAR_TOPK_STREAM=0 restores the register kernel there.
     // campaign3: on HIP too (was CUDA-only; gfx11 has no sm_90 cluster path and fell to the ref radix past the
     // register kernel's reach - the deep-decode top-k cost).  Same ids as the ref kernel.
     static const bool turing_wide = [] {
-        const char* v = std::getenv("STRATA_TOPK_STREAM");
+        const char* v = std::getenv("QUASAR_TOPK_STREAM");
         return v == nullptr || v[0] != '0';
     }();
 #if !defined(__HIPCC__)
     static const int topk_w2_min = [] {
-        const char* v = std::getenv("STRATA_TOPK_WIDE_V2");
+        const char* v = std::getenv("QUASAR_TOPK_WIDE_V2");
         if (v != nullptr && v[0] == '0' && v[1] == '\0') return -1;
         if (v != nullptr && v[0] != '\0') {
             const int n = std::atoi(v);
@@ -4957,13 +4957,13 @@ void qsa_block_topk(const float* scores, const int32_t* steps, int64_t nq, int64
         return 0;      // unset: decided per card below
     }();
     static const int topk_512_env = [] {
-        const char* v = std::getenv("STRATA_TOPK_512");
+        const char* v = std::getenv("QUASAR_TOPK_512");
         return (v == nullptr || v[0] == '\0') ? -1 : (v[0] != '0' ? 1 : 0);
     }();
-    // #8211's top-k kernels (claimed the same ids): the user's switches win; unset, a card of the #8211 table (strata/core/nv8211.hpp)
+    // #8211's top-k kernels (claimed the same ids): the user's switches win; unset, a card of the #8211 table (quasar/core/nv8211.hpp)
     // takes the wide v2 kernel from an active reach of 4096 blocks (16K+ cells, 2-pass coalesced float4 12-bit radix + SMEM resolve)
     // and the 512-thread register kernel up to 4096 blocks.
-    const bool nv8211 = (topk_w2_min == 0 || topk_512_env < 0) && strata::nv8211_current();
+    const bool nv8211 = (topk_w2_min == 0 || topk_512_env < 0) && quasar::nv8211_current();
     const int topk_w2_from = topk_w2_min != 0 ? topk_w2_min : (nv8211 ? 4096 : -1);
     const bool topk_512 = topk_512_env >= 0 ? (topk_512_env != 0) : nv8211;
     const bool has_active = !capacity_guard && active_blocks > 0 && active_blocks <= max_blocks;
@@ -4981,7 +4981,7 @@ void qsa_block_topk(const float* scores, const int32_t* steps, int64_t nq, int64
         return;
     }
 #else
-    if (strata::core::r9700_pf_active() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_TOPK_V2", true) && reach >= 4096) {
+    if (quasar::core::r9700_pf_active() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_TOPK_V2", true) && reach >= 4096) {
         block_topk_wide_v2_kernel<<<(unsigned) nq, W2_T, 0, (cudaStream_t) stream>>>(scores, steps, max_blocks, cap, ids);
         const cudaError_t e = cudaGetLastError();
         if (e != cudaSuccess) { std::fprintf(stderr, "qsa_block_topk (w2 hip): %s\n", cudaGetErrorString(e)); std::exit(1); }
@@ -5006,12 +5006,12 @@ void qsa_block_topk(const float* scores, const int32_t* steps, int64_t nq, int64
     if (e != cudaSuccess) { std::fprintf(stderr, "qsa_block_topk: %s\n", cudaGetErrorString(e)); std::exit(1); }
 }
 
-#if !defined(__HIPCC__) && defined(STRATA_EXPERIMENTAL_SM60)
-// STRATA_SCORES_DX: 0 off, 1 on for any CUDA card; unset: on for compute capability 6.x (block_scores_dx_kernel).
+#if !defined(__HIPCC__) && defined(QUASAR_EXPERIMENTAL_SM60)
+// QUASAR_SCORES_DX: 0 off, 1 on for any CUDA card; unset: on for compute capability 6.x (block_scores_dx_kernel).
 // `sms`: the device's multiprocessors (the grid: as many CTAs as fit on each).
 static bool scores_dx_device(int& sms) {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_SCORES_DX");
+        const char* v = std::getenv("QUASAR_SCORES_DX");
         return v == nullptr || *v == '\0' ? -1 : std::atoi(v);
     }();
     if (env == 0) return false;
@@ -5023,7 +5023,7 @@ static bool scores_dx_device(int& sms) {
         int major = 0, minor = 0;
         pascal = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                  cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess &&
-                 (strata::cc_major_of(major) == 6 || sm70_default_on(major, minor));
+                 (quasar::cc_major_of(major) == 6 || sm70_default_on(major, minor));
         if (cudaDeviceGetAttribute(&cached_sms, cudaDevAttrMultiProcessorCount, dev) != cudaSuccess) cached_sms = 0;
         cudaGetLastError();
         cached_device = dev;
@@ -5072,12 +5072,12 @@ static bool qsa_block_scores_dx(const float* pooled, const float* dead, const fl
 }
 #endif
 
-#if !defined(__HIPCC__) && defined(STRATA_EXPERIMENTAL_SM60)
-// STRATA_TOPK_MULTI: 0 off, 1 on for any CUDA card and capacity; unset: on for compute capability 6.x past the register
+#if !defined(__HIPCC__) && defined(QUASAR_EXPERIMENTAL_SM60)
+// QUASAR_TOPK_MULTI: 0 off, 1 on for any CUDA card and capacity; unset: on for compute capability 6.x past the register
 // kernel's reach (GP100: 0.39 -> 0.04 ms per call at 300K cells; see block_topk_multi_hist_kernel)
 static int topk_multi_mode() {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_TOPK_MULTI");
+        const char* v = std::getenv("QUASAR_TOPK_MULTI");
         return v == nullptr || *v == '\0' ? -1 : std::atoi(v);
     }();
     if (env >= 0) return env != 0 ? 1 : 0;
@@ -5089,7 +5089,7 @@ static int topk_multi_mode() {
         int major = 0, minor = 0;
         mode = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess &&
-               (strata::cc_major_of(major) == 6 || sm70_default_on(major, minor)) ? 2 : 0;
+               (quasar::cc_major_of(major) == 6 || sm70_default_on(major, minor)) ? 2 : 0;
         cudaGetLastError();
         cached_device = dev;
     }
@@ -5099,8 +5099,8 @@ static int topk_multi_mode() {
 static bool qsa_block_topk_multi(const float* scores, const int32_t* steps, int64_t nq, int64_t max_blocks, int64_t cap,
                                  int32_t* ids, void* stream, int32_t* scratch) {
     // CTAs per query from the capacity (the grid is fixed in a captured graph; each CTA's share follows n_bid): one per
-    // 2,048 blocks, at most MT_NMAX. STRATA_TOPK_MULTI_N: a fixed count (tests)
-    static const int n_env = [] { const char* v = std::getenv("STRATA_TOPK_MULTI_N"); return v ? std::atoi(v) : 0; }();
+    // 2,048 blocks, at most MT_NMAX. QUASAR_TOPK_MULTI_N: a fixed count (tests)
+    static const int n_env = [] { const char* v = std::getenv("QUASAR_TOPK_MULTI_N"); return v ? std::atoi(v) : 0; }();
     int64_t n = n_env > 0 ? n_env : (max_blocks + 2047) / 2048;
     n = n < 1 ? 1 : n > MT_NMAX ? MT_NMAX : n;
     const dim3 grid((unsigned) n, (unsigned) nq);
@@ -5117,10 +5117,10 @@ static bool qsa_block_topk_multi(const float* scores, const int32_t* steps, int6
 }
 #endif
 
-// ---- STRATA_SELECT_LONG (verify.cpp, opt-in): the decode select past ~64K cells.  Outside the SM60 build (and on HIP)
+// ---- QUASAR_SELECT_LONG (verify.cpp, opt-in): the decode select past ~64K cells.  Outside the SM60 build (and on HIP)
 // these are the plain calls; the scratch is never asked for.
 int64_t qsa_topk_multi_scratch_ints(int64_t nq) {
-#if !defined(__HIPCC__) && defined(STRATA_EXPERIMENTAL_SM60)
+#if !defined(__HIPCC__) && defined(QUASAR_EXPERIMENTAL_SM60)
     return (nq < MT_MAXQ ? nq : MT_MAXQ) * (int64_t) MT_Q_INTS;
 #else
     (void) nq;
@@ -5130,9 +5130,9 @@ int64_t qsa_topk_multi_scratch_ints(int64_t nq) {
 
 void qsa_block_topk_long(const float* scores, const int32_t* steps, int64_t nq, int64_t max_blocks, int64_t cap,
                          const QsaShapes& s, int32_t* ids, void* stream, int64_t active_blocks, int32_t* multi_scratch) {
-#if !defined(__HIPCC__) && defined(STRATA_EXPERIMENTAL_SM60)
+#if !defined(__HIPCC__) && defined(QUASAR_EXPERIMENTAL_SM60)
     // several CTAs per query through the caller's scratch (decode calls: no active count, a few queries)
-    static const bool old = std::getenv("STRATA_TOPK_OLD") != nullptr;
+    static const bool old = std::getenv("QUASAR_TOPK_OLD") != nullptr;
     if (nq > 0 && multi_scratch != nullptr && !old && active_blocks <= 0 && nq <= MT_MAXQ && s.idx_block == R &&
         cap >= qsa_selection_width(kTopkMaxCells, s)) {
         const int mode = topk_multi_mode();
@@ -5148,7 +5148,7 @@ void qsa_block_topk_long(const float* scores, const int32_t* steps, int64_t nq, 
 
 void qsa_block_scores_long(const float* pooled, const float* dead, const float* q_idx, const int32_t* steps, int64_t nq,
                            int64_t max_blocks, const QsaShapes& s, float* scores, void* stream, int64_t active_blocks) {
-#if !defined(__HIPCC__) && defined(STRATA_EXPERIMENTAL_SM60)
+#if !defined(__HIPCC__) && defined(QUASAR_EXPERIMENTAL_SM60)
     if (nq > 0 && s.idx_dim == IDX_DIM && s.idx_n_head == IDX_HEADS && s.idx_block == R && scores_multi_on() &&
         nq <= MQ && active_blocks <= 0 &&
         qsa_block_scores_dx(pooled, dead, q_idx, steps, nq, max_blocks, scores, stream))
@@ -5157,7 +5157,7 @@ void qsa_block_scores_long(const float* pooled, const float* dead, const float* 
     qsa_block_scores(pooled, dead, q_idx, steps, nq, max_blocks, s, scores, stream, active_blocks);
 }
 
-// ==== STRATA_SELECT_TWO_PASS (the prompt path's block scores in two precisions; qsa_two_pass.hpp has the bound) ====
+// ==== QUASAR_SELECT_TWO_PASS (the prompt path's block scores in two precisions; qsa_two_pass.hpp has the bound) ====
 // qsa_block_scores_tc computes every block score in 3xTF32.  Here every block is scored once in single-pass TF32
 // (S1), a per-block bound eps encloses today's 3xTF32 score S3 in [S1 - eps, S1 + eps], and only the blocks whose
 // interval reaches the query's top-k cut-off are scored again, with block_scores_tc_kernel's arithmetic, bit for bit.
@@ -5168,7 +5168,7 @@ void qsa_block_scores_long(const float* pooled, const float* dead, const float* 
 __device__ unsigned long long g_tp_stats[two_pass::kStatCount];
 
 namespace {
-namespace tp = strata::kernels::two_pass;
+namespace tp = quasar::kernels::two_pass;
 
 constexpr int TP1_ITER = 8;      // 32-block tiles per single-pass CTA (its query fragments are loaded once)
 constexpr int TPB_T = 512;       // the band kernel's threads (one query per CTA)
@@ -5531,7 +5531,7 @@ __global__ void __launch_bounds__(TPB_T) tp_band_kernel(const float* __restrict_
 // tile (qi % 16), each block in its column of the n8 tile (b % 8), the same TF32 splits, the same three MMAs per step
 // in the same order into the same accumulator, the same relu sum.  The other rows and columns hold zeros where
 // today's kernel holds other queries and blocks; an MMA output element depends only on its own row of A, column of B
-// and accumulator, so the element is today's bit for bit (qsa_two_pass_parity and STRATA_SELECT_TWO_PASS_CHECK
+// and accumulator, so the element is today's bit for bit (qsa_two_pass_parity and QUASAR_SELECT_TWO_PASS_CHECK
 // compare every one with today's kernel).  Warp w takes tiles w, w + 4, ...: tile j holds the j-th listed block of
 // every residue.
 __global__ void __launch_bounds__(128) tp_rescore_kernel(const float* __restrict__ pooled,
@@ -5695,7 +5695,7 @@ __global__ void __launch_bounds__(128) tp_full_kernel(const float* __restrict__ 
     }
 }
 
-// STRATA_SELECT_TWO_PASS_CHECK: one query against today's row and ids.  Ids: every entry qsa_block_topk wrote.  Scored-
+// QUASAR_SELECT_TWO_PASS_CHECK: one query against today's row and ids.  Ids: every entry qsa_block_topk wrote.  Scored-
 // again blocks (listed, the tail, or every block of a full query): bitwise today's score.  Kept blocks: |S1 - S3| <= eps.
 __global__ void __launch_bounds__(256) tp_check_kernel(const float* __restrict__ scores, const int32_t* __restrict__ ids,
                                                        const float* __restrict__ ref, const int32_t* __restrict__ ref_ids,
@@ -5772,7 +5772,7 @@ __global__ void __launch_bounds__(256) tp_check_kernel(const float* __restrict__
 }
 
 // The card runs qsa_block_scores_tc's tensor-core kernel (the reference of the two-pass scores), and the full kernel
-// takes its shared memory.  The same dispatch rule as qsa_block_scores_tc: sm_80+, STRATA_QSA_WARP not set.
+// takes its shared memory.  The same dispatch rule as qsa_block_scores_tc: sm_80+, QUASAR_QSA_WARP not set.
 bool tp_device_ok() {
     static int ok[64] = {};   // 0 unknown, 1 yes, 2 no
     int dev = 0;
@@ -5780,8 +5780,8 @@ bool tp_device_ok() {
     if (ok[dev] == 0) {
         int major = 0;
         bool good = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess;
-        const char* w = std::getenv("STRATA_QSA_WARP");
-        const int cc = w && (!std::strcmp(w, "1") || !std::strcmp(w, "select")) ? 7 : strata::cc_major_of(major);
+        const char* w = std::getenv("QUASAR_QSA_WARP");
+        const int cc = w && (!std::strcmp(w, "1") || !std::strcmp(w, "select")) ? 7 : quasar::cc_major_of(major);
         const int bytes = (TC_QT * TC_QS + TC_NB * TC_KS) * (int) sizeof(float);
         good = good && cc >= 8 &&
                cudaFuncSetAttribute(block_scores_tc_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, bytes) ==
@@ -5795,23 +5795,23 @@ bool tp_device_ok() {
 }  // namespace
 
 bool qsa_two_pass_on() {
-    static two_pass::RequestStatus status(std::getenv("STRATA_SELECT_TWO_PASS"));
+    static two_pass::RequestStatus status(std::getenv("QUASAR_SELECT_TWO_PASS"));
     if (!status.requested()) return false;
-    // the card current at this call (a layer split can mix cards): sm_75 or STRATA_QSA_WARP=1|select keep the other
+    // the card current at this call (a layer split can mix cards): sm_75 or QUASAR_QSA_WARP=1|select keep the other
     // scorer there, so the switch says once that it is not used; checked here too, so a short prompt says it as well
-    if (!tp_device_ok()) (void) status.on("this CUDA card or with STRATA_QSA_WARP");
+    if (!tp_device_ok()) (void) status.on("this CUDA card or with QUASAR_QSA_WARP");
     return true;
 }
 bool qsa_two_pass_check_on() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_SELECT_TWO_PASS_CHECK");
+        const char* v = std::getenv("QUASAR_SELECT_TWO_PASS_CHECK");
         return v && v[0] == '1' && v[1] == '\0';
     }();
     return on;
 }
 int64_t qsa_two_pass_min_blocks() {
     static const int64_t v = [] {
-        const char* e = std::getenv("STRATA_SELECT_TWO_PASS_MIN");
+        const char* e = std::getenv("QUASAR_SELECT_TWO_PASS_MIN");
         const long long x = e ? std::atoll(e) : (long long) two_pass::kMinBlocksDefault;
         return (int64_t) (x < 0 ? 0 : x);
     }();
@@ -5852,7 +5852,7 @@ bool qsa_block_scores_two_pass(const float* pooled, const float* dead, const flo
     const int64_t reach = active_blocks > 0 && active_blocks < max_blocks ? active_blocks : max_blocks;
     static std::atomic<bool> said{false};
     if (!said.exchange(true))
-        std::fprintf(stderr, "qsa select: two-pass scores on (STRATA_SELECT_TWO_PASS=1): calls whose last query has %lld+ "
+        std::fprintf(stderr, "qsa select: two-pass scores on (QUASAR_SELECT_TWO_PASS=1): calls whose last query has %lld+ "
                              "blocks score every block in single-pass TF32 and again in 3xTF32 where the bound reaches the "
                              "cut-off (the same cells as the 3xTF32 scorer)\n", (long long) qsa_two_pass_min_blocks());
     const unsigned qtiles = (unsigned) ((nq + TC_QT - 1) / TC_QT);
@@ -5908,7 +5908,7 @@ bool qsa_two_pass_stats(unsigned long long* out, bool reset, void* stream) {
 }
 #else   // HIP: the two-pass scorer is CUDA-only (the gfx12 WMMA scorer has another arithmetic); nothing runs
 bool qsa_two_pass_on() {   // false; a set switch says once that it is not used here
-    static two_pass::RequestStatus status(std::getenv("STRATA_SELECT_TWO_PASS"));
+    static two_pass::RequestStatus status(std::getenv("QUASAR_SELECT_TWO_PASS"));
     return status.on("HIP");
 }
 bool qsa_two_pass_check_on() { return false; }
@@ -5923,7 +5923,7 @@ bool qsa_two_pass_stats(unsigned long long*, bool, void*) { return false; }
 #endif
 
 // =================================================================================================
-// PR 3.2 (STRATA_QSA_LSA_SCAN): LSA (arXiv:2610.42147) Zero-Materialization 3-Pass QSA Indexer
+// PR 3.2 (QUASAR_QSA_LSA_SCAN): LSA (arXiv:2610.42147) Zero-Materialization 3-Pass QSA Indexer
 // =================================================================================================
 namespace {
 
@@ -6173,7 +6173,7 @@ k_qsa_tc_shortlist(const float* __restrict__ pooled, const float* __restrict__ d
                    int64_t nq, int64_t max_blocks, int64_t reach,
                    const float* __restrict__ theta, uint64_t* __restrict__ shortlist,
                    int32_t* __restrict__ shortlist_cnt) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     (void) pooled; (void) dead; (void) q_idx; (void) steps; (void) nq; (void) max_blocks;
     (void) reach; (void) theta; (void) shortlist; (void) shortlist_cnt;
     __trap();
@@ -6353,7 +6353,7 @@ k_qsa_tc_shortlist(const float* __restrict__ pooled, const float* __restrict__ d
 
 
 #if defined(__HIPCC__)
-// STRATA_R9700_Q4 (gfx1201): Fused FP16 WMMA shortlist scan (0 HBM score matrix writes! 25x less VRAM traffic at 128K!).
+// QUASAR_R9700_Q4 (gfx1201): Fused FP16 WMMA shortlist scan (0 HBM score matrix writes! 25x less VRAM traffic at 128K!).
 // Exact 32,768 B LDS -> 2 CTAs/CU, 8 B-waves x 2 Q-tiles, filters score >= theta[qi] in registers via 16-lane ballot.
 __global__ void __launch_bounds__(256, 2)
 k_qsa_wmma_shortlist_r9700(const _Float16* __restrict__ pooled_f16, const float* __restrict__ dead,
@@ -6361,7 +6361,7 @@ k_qsa_wmma_shortlist_r9700(const _Float16* __restrict__ pooled_f16, const float*
                            int64_t nq, int64_t max_blocks, int64_t reach,
                            const float* __restrict__ theta, uint64_t* __restrict__ shortlist,
                            int32_t* __restrict__ shortlist_cnt) {
-#if STRATA_SEL_GFX12
+#if QUASAR_SEL_GFX12
     __shared__ __align__(16) _Float16 sq[IDX_HEADS][WQT_R97][IDX_DIM];   // exact 32,768 B -> 2 CTAs/CU!
     const int t = threadIdx.x, lane = t & 31, warp = t >> 5, l16 = lane & 15, g = lane >> 4;
     const int64_t q0 = (int64_t) blockIdx.x * WQT_R97;
@@ -6546,7 +6546,7 @@ k_qsa_wmma_shortlist_r9700(const _Float16* __restrict__ pooled_f16, const float*
 
 
 #if defined(__HIPCC__)
-// STRATA_R9700_Q4 (gfx1201): 2x-BW FP16-score QSA selection (HALVES 257.7 GB -> 128.8 GB HBM traffic at 128K!).
+// QUASAR_R9700_Q4 (gfx1201): 2x-BW FP16-score QSA selection (HALVES 257.7 GB -> 128.8 GB HBM traffic at 128K!).
 // All QSA scores are >= 0.0f, so IEEE-754 non-negative FP16 bits (0x0000..0x7bff) are strictly monotonic unsigned ints!
 __device__ __forceinline__ void sel_lds_barrier() {
 #if defined(__GFX12__)
@@ -6583,7 +6583,7 @@ __global__ void __launch_bounds__(256, 2)
 block_scores_wmma_h16_r9700_kernel(const _Float16* __restrict__ pooled_f16, const float* __restrict__ q_idx,
                                    const int32_t* __restrict__ steps, int64_t nq, int64_t max_blocks, int64_t reach,
                                    uint16_t* __restrict__ out) {
-#if STRATA_SEL_GFX12
+#if QUASAR_SEL_GFX12
     __shared__ __align__(16) _Float16 sq[IDX_HEADS][WQT_R97][IDX_DIM];   // exact 32,768 B -> 2 CTAs/CU!
     const int t = threadIdx.x, lane = t & 31, warp = t >> 5, l16 = lane & 15, g = lane >> 4;
     const int64_t q0 = (int64_t) blockIdx.x * WQT_R97;
@@ -7401,23 +7401,23 @@ void* lsa_get_scratch(int dev, uint64_t need) {
 }  // namespace
 
 bool qsa_lsa_scan_enabled() {
-    const char* v = std::getenv("STRATA_QSA_LSA_SCAN");
-    if (v && v[0]) return lsa_env_truthy("STRATA_QSA_LSA_SCAN");
+    const char* v = std::getenv("QUASAR_QSA_LSA_SCAN");
+    if (v && v[0]) return lsa_env_truthy("QUASAR_QSA_LSA_SCAN");
 #if defined(__HIPCC__)
-    if (strata::core::r9700_pf_fast() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_LSA", true)) return true;
+    if (quasar::core::r9700_pf_fast() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_LSA", true)) return true;
 #endif
-    return lsa_env_truthy("STRATA_Q4_ARCH") || lsa_env_truthy("STRATA_Q4_ARCH_EXACT");
+    return lsa_env_truthy("QUASAR_Q4_ARCH") || lsa_env_truthy("QUASAR_Q4_ARCH_EXACT");
 }
 
 bool qsa_lsa_exact_mode() {
-    return lsa_env_truthy("STRATA_EXACT") || lsa_env_truthy("STRATA_Q4_ARCH_EXACT") ||
-           lsa_env_truthy("STRATA_QSA_LSA_SCAN_EXACT");
+    return lsa_env_truthy("QUASAR_EXACT") || lsa_env_truthy("QUASAR_Q4_ARCH_EXACT") ||
+           lsa_env_truthy("QUASAR_QSA_LSA_SCAN_EXACT");
 }
 
 int64_t qsa_lsa_min_blocks() {
-    const char* v = std::getenv("STRATA_QSA_LSA_MIN_TOK");
+    const char* v = std::getenv("QUASAR_QSA_LSA_MIN_TOK");
 #if defined(__HIPCC__)
-    const int64_t dflt_tok = (strata::core::r9700_pf_fast() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_LSA", true)) ? 2048 : 65536;
+    const int64_t dflt_tok = (quasar::core::r9700_pf_fast() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_LSA", true)) ? 2048 : 65536;
 #else
     const int64_t dflt_tok = 65536;
 #endif
@@ -7460,10 +7460,10 @@ bool qsa_block_select_lsa(const float* pooled, const float* dead, const float* q
     }
     const int64_t reach = (active_blocks > 0 && active_blocks < max_blocks) ? active_blocks : max_blocks;
 #if defined(__HIPCC__)
-    // STRATA_R9700_Q4 (gfx1201): 2x-BW FP16-score WMMA + 4-CTA/CU FP16 top-k (halves 257 GB -> 128 GB at 128K!).
+    // QUASAR_R9700_Q4 (gfx1201): 2x-BW FP16-score WMMA + 4-CTA/CU FP16 top-k (halves 257 GB -> 128 GB at 128K!).
     // Reuses caller's sel_scores buffer as uint16_t[nq, max_blocks] (half its FP32 size -> 0 extra VRAM!).
-    if (!qsa_lsa_exact_mode() && sel_gfx12_device() && strata::core::r9700_pf_fast() &&
-        strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_SEL_H16", true) &&
+    if (!qsa_lsa_exact_mode() && sel_gfx12_device() && quasar::core::r9700_pf_fast() &&
+        quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_SEL_H16", true) &&
         scratch != nullptr && scratch_bytes >= (uint64_t) nq * (uint64_t) ((reach + 7) & ~7) * sizeof(uint16_t)) {
         const int64_t sc_ld = (reach + 7) & ~7;
         static _Float16* s_h16_pf = nullptr;
@@ -7523,7 +7523,7 @@ bool qsa_block_select_lsa(const float* pooled, const float* dead, const float* q
     // Pass 2: Tiled scan filtering score >= theta_i - 1e-4 in registers -> global shortlist
     bool use_tc = false;
 #if !defined(__HIPCC__)
-    if (!exact && nq >= 8 && std::getenv("STRATA_QSA_WARP") == nullptr) {
+    if (!exact && nq >= 8 && std::getenv("QUASAR_QSA_WARP") == nullptr) {
         static int sm80_ok[64] = {};
         int dev = 0;
         if (cudaGetDevice(&dev) == cudaSuccess && dev >= 0 && dev < 64) {
@@ -7538,7 +7538,7 @@ bool qsa_block_select_lsa(const float* pooled, const float* dead, const float* q
 #endif
     bool hip_wmma_used = false;
 #if defined(__HIPCC__)
-    if (!exact && nq >= 8 && sel_gfx12_device() && strata::core::r9700_pf_fast()) {
+    if (!exact && nq >= 8 && sel_gfx12_device() && quasar::core::r9700_pf_fast()) {
         static _Float16* s_lsa_pf16 = nullptr;
         static int64_t s_lsa_pf16_cap = 0;
         const int64_t need_f16 = reach * IDX_DIM;
@@ -7592,7 +7592,7 @@ bool qsa_block_select_lsa(const float* pooled, const float* dead, const float* q
 }
 
 // =================================================================================================
-// PR 3.3 (--qsa-lsa / STRATA_QSA_WARD_LSA): Opt-in Semantic Mutual-NN Ward Clustering
+// PR 3.3 (--qsa-lsa / QUASAR_QSA_WARD_LSA): Opt-in Semantic Mutual-NN Ward Clustering
 // =================================================================================================
 namespace {
 
@@ -7787,7 +7787,7 @@ k_qsa_ward_cluster_window(const float* __restrict__ ix_pooled, int win0, int n_w
 __global__ void __launch_bounds__(128, 3)
 k_qsa_ward_score_tc(QsaWardState ward, const float* __restrict__ q_idx, const int32_t* __restrict__ steps,
                     int64_t nq, int64_t item_stride, float* __restrict__ item_scores) {
-#if !STRATA_SEL_SM80
+#if !QUASAR_SEL_SM80
     (void) ward; (void) q_idx; (void) steps; (void) nq; (void) item_stride; (void) item_scores;
     __trap();
 #else
@@ -8348,14 +8348,14 @@ void* ward_get_scratch(int dev, uint64_t need) {
 void qsa_ward_lsa_set(bool on) { g_ward_lsa_override.store(on ? 1 : 0, std::memory_order_release); }
 
 bool qsa_ward_lsa_enabled() {
-    // Strictly opt-in ONLY (default OFF even under STRATA_Q4_ARCH=1; disabled in EXACT mode)
-    if (lsa_env_truthy("STRATA_EXACT") || lsa_env_truthy("STRATA_Q4_ARCH_EXACT") ||
-        lsa_env_truthy("STRATA_QSA_WARD_LSA_EXACT")) {
+    // Strictly opt-in ONLY (default OFF even under QUASAR_Q4_ARCH=1; disabled in EXACT mode)
+    if (lsa_env_truthy("QUASAR_EXACT") || lsa_env_truthy("QUASAR_Q4_ARCH_EXACT") ||
+        lsa_env_truthy("QUASAR_QSA_WARD_LSA_EXACT")) {
         return false;
     }
     const int ov = g_ward_lsa_override.load(std::memory_order_acquire);
     if (ov >= 0) return ov != 0;
-    return lsa_env_truthy("STRATA_QSA_WARD_LSA");
+    return lsa_env_truthy("QUASAR_QSA_WARD_LSA");
 }
 
 uint64_t qsa_ward_state_bytes(int max_ctx) {
@@ -8437,7 +8437,7 @@ bool qsa_block_select_ward_lsa(const QsaWardState& ward, const float* ix_pooled,
 
     bool use_tc = false;
 #if !defined(__HIPCC__)
-    if (nq >= 8 && max_cent > 0 && std::getenv("STRATA_QSA_WARP") == nullptr) {
+    if (nq >= 8 && max_cent > 0 && std::getenv("QUASAR_QSA_WARP") == nullptr) {
         static int sm80_ok[64] = {};
         if (dev >= 0 && dev < 64) {
             if (sm80_ok[dev] == 0) {
@@ -8474,4 +8474,4 @@ bool qsa_block_select_ward_lsa(const QsaWardState& ward, const float* ix_pooled,
     return true;
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

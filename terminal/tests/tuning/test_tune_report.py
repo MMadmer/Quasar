@@ -1,4 +1,4 @@
-"""#5232: the account of a tune (strata_control/tune_report.py), the file it is saved in, `strata tune report`, and the run counts in the progress lines.
+"""#5232: the account of a tune (quasar_control/tune_report.py), the file it is saved in, `quasar tune report`, and the run counts in the progress lines.
 Doubles only."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import autotune, tune_report
+from quasar_control import autotune, tune_report
 from tests.tuning.stub_session import FakeClock, StubSession
 from tests.tuning.test_autotune import BASE, make_ctx, run_tuner, speed_with
 
@@ -43,7 +43,7 @@ class Account(unittest.TestCase):
             "  Another setting  could not run: the engine stopped",
             "Left out:",
             "  Faster but different answers: it can change the answers; allowed with --allow-small-differences",
-            "Next: 'IQ3_XXS 128K' is applied at every start. See it with 'strata presets show', or go back with 'strata presets undo'."])
+            "Next: 'IQ3_XXS 128K' is applied at every start. See it with 'quasar presets show', or go back with 'quasar presets undo'."])
 
     def test_one_next_step_for_every_way_a_tune_ends(self):
         said = {o: tune_report.build(result(outcome=o, arms=[], skipped=[]), None).splitlines()[-1] for o in
@@ -64,7 +64,7 @@ class Account(unittest.TestCase):
 
 class SavedAndShown(unittest.TestCase):
     def test_saved_privately_and_read_again(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"STRATA_PRESET_DIR": d}):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"QUASAR_PRESET_DIR": d}):
             self.assertIsNone(tune_report.read())
             path = tune_report.save("an account\n")
             self.assertEqual(path, Path(d) / "last-tune-report.txt")
@@ -74,17 +74,17 @@ class SavedAndShown(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             else:
-                from strata_control import private_files
+                from quasar_control import private_files
                 self.assertTrue(private_files.is_private(path))
 
     def test_the_command_prints_it_or_says_no_tune_has_been_run(self):
         with tempfile.TemporaryDirectory() as d:
-            env = dict(os.environ, STRATA_PRESET_DIR=d, PYTHONPATH=str(ROOT))
-            run = lambda: subprocess.run([sys.executable, str(ROOT / "strata.py"), "tune", "report"], capture_output=True, text=True, env=env,  # noqa: E731
+            env = dict(os.environ, QUASAR_PRESET_DIR=d, PYTHONPATH=str(ROOT))
+            run = lambda: subprocess.run([sys.executable, str(ROOT / "quasar.py"), "tune", "report"], capture_output=True, text=True, env=env,  # noqa: E731
                                          cwd=str(ROOT), timeout=120)
             first = run()
             self.assertEqual((first.returncode, first.stdout.strip()), (0, "No tune has been run yet."))
-            as_json = subprocess.run([sys.executable, str(ROOT / "strata.py"), "tune", "report", "--output", "json"], capture_output=True, text=True,
+            as_json = subprocess.run([sys.executable, str(ROOT / "quasar.py"), "tune", "report", "--output", "json"], capture_output=True, text=True,
                                      env=env, cwd=str(ROOT), timeout=120)
             self.assertIn('"report": null', as_json.stdout)
             (Path(d) / "last-tune-report.txt").write_text("Your settings: x\n", encoding="utf-8")
@@ -94,14 +94,14 @@ class SavedAndShown(unittest.TestCase):
 
 
 class AutoKeepsTheAccount(unittest.TestCase):
-    """`strata tune auto` saves the account after the run and says where to read it; the JSON answer is not given the extra line."""
+    """`quasar tune auto` saves the account after the run and says where to read it; the JSON answer is not given the extra line."""
 
     def run_auto(self, *extra, outcome_stub=None, run_raises=None, seed_report=None):
         import argparse
         import io
         import json
         from contextlib import redirect_stdout
-        from strata_cli import tune_commands as TC
+        from quasar_cli import tune_commands as TC
         _t, _s, res = run_tuner(speed_with({("--kv-resident", "65536"): 1.10}))
 
         class FakeTuner(autotune.Tuner):
@@ -120,16 +120,16 @@ class AutoKeepsTheAccount(unittest.TestCase):
             (t / "engine.exe").write_bytes(b"x")
             (t / "model.gguf").write_bytes(b"gguf" * 100)
             (t / "tok").mkdir()
-            cfg = t / "strata-model.json"
+            cfg = t / "quasar-model.json"
             cfg.write_text(json.dumps({"exe": str(t / "engine.exe"), "tokenizer": str(t / "tok"), "model_name": "iq3_s-test",
                                        "args": ["--native", str(t / "model.gguf"), "--max-context", "65536", "--kv-resident", "32768"]}))
             ap = argparse.ArgumentParser()
             TC.add_tune_auto(ap.add_subparsers(dest="c"))
             a = ap.parse_args(["auto", str(cfg), "--no-save", "--work-dir", str(t / "work"), *extra])
             out = io.StringIO()
-            with mock.patch.dict(os.environ, {"STRATA_PRESET_DIR": str(t / "presets")}), \
-                    mock.patch("strata_control.tuning.engine_flag_inventory", return_value=None), \
-                    mock.patch("strata_control.tune_session.WorkerSession", return_value=mock.Mock(failed_log=None)), \
+            with mock.patch.dict(os.environ, {"QUASAR_PRESET_DIR": str(t / "presets")}), \
+                    mock.patch("quasar_control.tuning.engine_flag_inventory", return_value=None), \
+                    mock.patch("quasar_control.tune_session.WorkerSession", return_value=mock.Mock(failed_log=None)), \
                     mock.patch.object(autotune, "Tuner", FakeTuner), \
                     redirect_stdout(out):
                 code = TC.auto(a)
@@ -141,7 +141,7 @@ class AutoKeepsTheAccount(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Your settings: answers at ", saved)
         self.assertIn("What was tried:", saved)
-        self.assertTrue(said.rstrip().endswith("Why each setting was or was not chosen: strata tune report"))
+        self.assertTrue(said.rstrip().endswith("Why each setting was or was not chosen: quasar tune report"))
 
     def test_the_json_answer_stays_as_it_was(self):
         import json
@@ -149,7 +149,7 @@ class AutoKeepsTheAccount(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(saved)
         self.assertTrue(json.loads(said)["ok"])
-        self.assertNotIn("strata tune report", said)
+        self.assertNotIn("quasar tune report", said)
 
 
     def test_a_tune_that_stops_on_an_error_does_not_leave_the_earlier_report_as_its_own(self):
@@ -171,7 +171,7 @@ class Progress(unittest.TestCase):
         self.assertGreaterEqual(r.noise["threshold_pct"], 3.0)
 
     def test_progress_lines_say_which_run_of_how_many(self):
-        from strata_cli import tune_commands as TC
+        from quasar_cli import tune_commands as TC
         self.assertEqual(TC.run_words({"runs_done": 2, "runs_planned": 9}), "run 3 of 9")
         self.assertEqual(TC.run_words({"runs_done": 9, "runs_planned": 9}), "run 9 of 9")
         self.assertEqual(TC.run_words({"runs_done": 0, "runs_planned": 0}), "")

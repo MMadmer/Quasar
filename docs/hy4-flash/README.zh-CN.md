@@ -2,7 +2,7 @@
 
 [English](README.md) · [Apple Silicon(Metal)](README_MAC-Metal.md)
 
-本文说明如何使用 Strata 在单张 NVIDIA GPU 上部署与运行 `HY4-Flash`。
+本文说明如何使用 Quasar 在单张 NVIDIA GPU 上部署与运行 `HY4-Flash`。
 
 ## 1. 适用模型（GGUF）
 
@@ -32,25 +32,25 @@
 # 1. 编译引擎（RTX 4090D 对应 CMAKE_CUDA_ARCHITECTURES=89，可替换为实际设备架构号或 native）
 cmake -S engine -B build \
   -DCMAKE_BUILD_TYPE=Release \
-  -DSTRATA_ENABLE_CUDA=ON \
+  -DQUASAR_ENABLE_CUDA=ON \
   -DCMAKE_CUDA_ARCHITECTURES=89 \
   -G Ninja
-cmake --build build --target strata --parallel 16
+cmake --build build --target quasar --parallel 16
 
 # 2. 安装 Python 运行依赖
 python3 -m venv .venv
 .venv/bin/python -m pip install -r terminal/requirements.txt -r terminal/requirements-monitor.txt
 ```
 
-- CUDA 构建使用 `engine/third_party` 随仓库提供的 GGML 源码。运行时将 `libstrata_kq.so` 和 `strata` 放在同一目录，供 K 量化预填充使用。离线安装 Python 依赖需要本地 wheel。
+- CUDA 构建使用 `engine/third_party` 随仓库提供的 GGML 源码。运行时将 `libquasar_kq.so` 和 `quasar` 放在同一目录，供 K 量化预填充使用。离线安装 Python 依赖需要本地 wheel。
 - **终端面板**：`requirements-monitor.txt` 安装 Textual。只使用后台 HTTP 服务时可以只装 `requirements.txt`，启动时追加 `--no-tui`。
-- **图片输入编译支持（可选）**：hy4-flash CUDA 构建默认包含读取 mmproj GGUF 的视觉编码器。HTTP 图片输入所需的 Pillow 已列在 `requirements.txt` 中。运行时保留 `build/strata` 旁的 `libstrata_kq.so`，供量化预填充按需加载。
+- **图片输入编译支持（可选）**：hy4-flash CUDA 构建默认包含读取 mmproj GGUF 的视觉编码器。HTTP 图片输入所需的 Pillow 已列在 `requirements.txt` 中。运行时保留 `build/quasar` 旁的 `libquasar_kq.so`，供量化预填充按需加载。
 
 ## 4. 使用说明
 
-启动器根据主模型文件选择引擎。hy4-flash GGUF 使用 `strata`，原生 SQ 的 `.strata` 模型使用 `strata-hy4`。以下以 GGUF 为例。
+启动器根据主模型文件选择引擎。hy4-flash GGUF 使用 `quasar`，原生 SQ 的 `.strata` 模型使用 `quasar-hy4`。以下以 GGUF 为例。
 
-按上节编译后，启动器会自动找到 `build/strata`。在同一个终端设置一次 `MODEL`，指向模型目录或第一个 GGUF 分片，即可预览配置和启动服务。
+按上节编译后，启动器会自动找到 `build/quasar`。在同一个终端设置一次 `MODEL`，指向模型目录或第一个 GGUF 分片，即可预览配置和启动服务。
 
 ```bash
 export MODEL=/path/to/Hy4-flash-Q4_K_M_MTP_Q8_0
@@ -68,7 +68,7 @@ curl -sS http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"hy4-flash","messages":[{"role":"user","content":"What is two plus two?"}],"temperature":0,"reasoning_effort":"none","max_tokens":20}'
 ```
 
-后台运行可在启动命令后追加 `--no-tui`。停止默认服务使用 `.venv/bin/python terminal/strata.py launch --stop --preset hy4-flash`。若设置过 `PRESET` 或 `PORT`，相应替换停止命令中的预设名或请求 URL 中的端口。
+后台运行可在启动命令后追加 `--no-tui`。停止默认服务使用 `.venv/bin/python terminal/quasar.py launch --stop --preset hy4-flash`。若设置过 `PRESET` 或 `PORT`，相应替换停止命令中的预设名或请求 URL 中的端口。
 
 - **参数自适应与覆盖**：启动时脚本会根据当前系统与可用显存规划运行参数（专家池预算、MTP 草稿步数、Prefill 分块及 CPU 专家分流等），也可按需手动覆盖。规划结果是启动估算；各项显存实际占用随请求变化。
 
@@ -89,7 +89,7 @@ curl -sS http://127.0.0.1:8080/v1/chat/completions \
 | 参数 / 变量 | 默认值 | 说明 |
 |---|---|---|
 | `MODEL` | 必填 | 模型目录路径，或第 1 个 `.gguf` 分片路径 |
-| `STRATA_BIN` | 自动查找 | 可选。引擎编译在其他目录或需要指定版本时，填写 GGUF 引擎的可执行文件路径。 |
+| `QUASAR_BIN` | 自动查找 | 可选。引擎编译在其他目录或需要指定版本时，填写 GGUF 引擎的可执行文件路径。 |
 | `PACK` | `<模型目录>/pack` | 预处理目录路径（不存在时首次启动自动生成） |
 | `GPU` / `PORT` / `PRESET` | `0` / `8080` / `hy4-flash` | 单卡 GPU 编号、监听端口、服务预设名 |
 | `CTX` | `196608` | 最大上下文长度 |
@@ -102,21 +102,21 @@ curl -sS http://127.0.0.1:8080/v1/chat/completions \
 | `CPU_MISS_MAX` | `16` | 每层未命中专家交由 CPU 计算的上限（`0` 关闭 CPU 专家分流） |
 | `--resident-experts` | 关闭 | 开启显存与系统内存互斥拆分驻留（内存受限时使用） |
 | `--vision on/off` | `off` | 开启后，`/v1/chat/completions` 可接收 `image_url`。含图请求由主模型直接解码，同一服务的纯文本请求按所选 MTP 或 DFly 策略运行。 |
-| `STRATA_HY4_FLASH_VISION_SHARD` | 开启视觉时自动查找 | 模型目录只有一个 `mmproj*.gguf` 时自动选用。文件在其他目录或有多个候选时，用此变量指定完整文件路径，例如 `STRATA_HY4_FLASH_VISION_SHARD=/path/to/mmproj-Hy4-flash-bf16.gguf`，并传 `--vision on`。 |
+| `QUASAR_HY4_FLASH_VISION_SHARD` | 开启视觉时自动查找 | 模型目录只有一个 `mmproj*.gguf` 时自动选用。文件在其他目录或有多个候选时，用此变量指定完整文件路径，例如 `QUASAR_HY4_FLASH_VISION_SHARD=/path/to/mmproj-Hy4-flash-bf16.gguf`，并传 `--vision on`。 |
 | `--set KEY=VAL` | — | 手动覆盖底层环境变量或高级参数，优先级最高 |
 
 ### 常用底层开关（默认已自动配置，可通过 `--set KEY=VAL` 覆盖）
 
 | 环境变量 | 默认行为 | 说明 |
 |---|---|---|
-| `STRATA_HY4_FLASH_CPU_WORKERS` | `32` | CPU 专家计算线程数 |
-| `STRATA_HY4_FLASH_PREFILL_CHUNK` | 按显存自动适配 | Prefill 计算分块大小（如 `512` / `1024` / `2048` / `4096` 或 `auto`） |
-| `STRATA_HY4_FLASH_PREFILL_BORROW` | 按配置自动选择 | `1` 允许预填充临时借用主干专家池的显存，`0` 关闭。拆分驻留模式（`--resident-experts`）不执行借还。 |
-| `STRATA_HY4_FLASH_PREFILL_LAYER_MAJOR` | `1` | 长提示按层预填充（12 GiB 等极限显存跑长文本时可设为 `0`） |
-| `STRATA_HY4_FLASH_PREFILL_GROUP_ROWS` | `1024` | 单专家预填充行容量上限（超长提示若报 `exceeds row capacity` 可调至 `2048`） |
-| `STRATA_HY4_FLASH_MTP_HOST_EXPERTS` | 自动（小显存置 `1`） | 将 MTP 草稿层专家映射至系统内存，可节省约 3.6 GiB 显存 |
-| `STRATA_HY4_FLASH_ENGRAM_IO` | `mmap` | Engram 表读取方式：`mmap`（页缓存读取）或 `direct`（`O_DIRECT`） |
+| `QUASAR_HY4_FLASH_CPU_WORKERS` | `32` | CPU 专家计算线程数 |
+| `QUASAR_HY4_FLASH_PREFILL_CHUNK` | 按显存自动适配 | Prefill 计算分块大小（如 `512` / `1024` / `2048` / `4096` 或 `auto`） |
+| `QUASAR_HY4_FLASH_PREFILL_BORROW` | 按配置自动选择 | `1` 允许预填充临时借用主干专家池的显存，`0` 关闭。拆分驻留模式（`--resident-experts`）不执行借还。 |
+| `QUASAR_HY4_FLASH_PREFILL_LAYER_MAJOR` | `1` | 长提示按层预填充（12 GiB 等极限显存跑长文本时可设为 `0`） |
+| `QUASAR_HY4_FLASH_PREFILL_GROUP_ROWS` | `1024` | 单专家预填充行容量上限（超长提示若报 `exceeds row capacity` 可调至 `2048`） |
+| `QUASAR_HY4_FLASH_MTP_HOST_EXPERTS` | 自动（小显存置 `1`） | 将 MTP 草稿层专家映射至系统内存，可节省约 3.6 GiB 显存 |
+| `QUASAR_HY4_FLASH_ENGRAM_IO` | `mmap` | Engram 表读取方式：`mmap`（页缓存读取）或 `direct`（`O_DIRECT`） |
 
 在支持借池的单卡普通模式下，启动器会综合可用显存、分块大小和专家池预算决定是否开启。开启时，规划器可把原本为大分块单独留出的预算计入解码专家池。预填充需要工作区时，引擎临时减少 GPU 专家槽位；切回解码时恢复池容量并回填专家。KV cache、稠密权重和草稿模型仍有各自的预算。
 
-在平时的启动命令后加 `--plan --output json`，查看 `plan.hy4_flash_prefill.borrow` 和 `chunk`。要对比关闭后的预算，再加 `--set STRATA_HY4_FLASH_PREFILL_BORROW=0`。实际运行时，引擎日志的 `HY4_FLASH_PREFILL_LOAN phase=prefill` 和 `phase=decode` 分别记录借用和归还；其中 `scratch` 以字节计。
+在平时的启动命令后加 `--plan --output json`，查看 `plan.hy4_flash_prefill.borrow` 和 `chunk`。要对比关闭后的预算，再加 `--set QUASAR_HY4_FLASH_PREFILL_BORROW=0`。实际运行时，引擎日志的 `HY4_FLASH_PREFILL_LOAN phase=prefill` 和 `phase=decode` 分别记录借用和归还；其中 `scratch` 以字节计。

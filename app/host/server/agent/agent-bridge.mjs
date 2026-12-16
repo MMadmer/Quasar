@@ -1,9 +1,9 @@
 /**
- * The agent bridge: Strata chats as Harness sessions.
+ * The agent bridge: Quasar chats as Harness sessions.
  *
  * What it owns
  *   - the pinned Harness process (one, lazily started, restarted only when a route it needs changed);
- *   - the stable Strata-chat -> Harness-session map, persisted next to the host's other state;
+ *   - the stable Quasar-chat -> Harness-session map, persisted next to the host's other state;
  *   - one `session/follow` stream per live turn, projected into the NDJSON frames the chat UI renders;
  *   - approvals: the Harness `approval/request` waterfall in, the user's Approve/Deny back out;
  *   - Stop: `session/cancel` for exactly one session, resolved only once the turn has really ended.
@@ -41,7 +41,7 @@ import { watchForWake } from './wake-watch.mjs';
 /**
  * Which provider a turn talks to. A route the app can forward (a local model, or an OpenAI-style server on this computer or network) goes
  * through the host's forwarding endpoint: always, so the endpoint can read whether a tool call could not run (TOOLCALL-B), and so the person's
- * Response settings can be added. `STRATA_AGENT_FORWARD=0` (a rollback; nobody needs it) goes back to forwarding only while a setting differs.
+ * Response settings can be added. `QUASAR_AGENT_FORWARD=0` (a rollback; nobody needs it) goes back to forwarding only while a setting differs.
  * A cloud route is never forwarded.
  */
 export function agentProvider(route, { budget = 0, sampling = null, forwardAlways = true } = {}) {
@@ -67,7 +67,7 @@ export class AgentUnavailable extends Error {
 /** The plain sentence for a raw agent failure text, whatever produced it. */
 export function plainAgentFailure(raw) {
   const text = String(raw ?? '');
-  if (/did not print its address|exited during start|could not start|ECONNREFUSED.*127\.0\.0\.1|refused the launch token|socket/i.test(text)) return 'The coding assistant could not start. Try again. If it keeps happening, close and reopen Strata.';
+  if (/did not print its address|exited during start|could not start|ECONNREFUSED.*127\.0\.0\.1|refused the launch token|socket/i.test(text)) return 'The coding assistant could not start. Try again. If it keeps happening, close and reopen Quasar.';
   if (/process stopped|lost the session stream|stream did not open|session stream/i.test(text)) return 'The coding assistant stopped unexpectedly, so this answer is incomplete. Send your message again.';
   if (/did not accept the message/i.test(text)) return 'The coding assistant did not take this message. Send it again in a moment.';
   return text;
@@ -83,10 +83,10 @@ export function plainTurnFailure(err) {
   const details = typeof err?.details === 'string' && err.details ? err.details : raw;
   if (err instanceof AgentUnavailable) return { message: err.message, details, code: err.code ?? 'AGENT_ERROR' };
   if (err?.code === 'agent-preset/invalid' || /waiting for (shell|subprocess|ptcRuntime|workflowEngine|sandbox)|failed to import|did not activate/i.test(raw)) {
-    return { message: 'The coding assistant is missing a part it needs, so it cannot work on files yet. Close and reopen Strata. If it keeps happening, reinstall Strata. Chatting without tools still works.', details, code: 'AGENT_INCOMPLETE' };
+    return { message: 'The coding assistant is missing a part it needs, so it cannot work on files yet. Close and reopen Quasar. If it keeps happening, reinstall Quasar. Chatting without tools still works.', details, code: 'AGENT_INCOMPLETE' };
   }
   if (/^[a-z][a-z-]*\/[a-z][a-z-]*: /i.test(raw) || /^(gateway|rpc)/i.test(raw)) {
-    return { message: 'The coding assistant could not start this message. Try again. If it keeps happening, close and reopen Strata.', details, code: err?.code ?? 'AGENT_ERROR' };
+    return { message: 'The coding assistant could not start this message. Try again. If it keeps happening, close and reopen Quasar.', details, code: err?.code ?? 'AGENT_ERROR' };
   }
   return { message: plainAgentFailure(raw), details, code: err?.code ?? 'AGENT_ERROR' };
 }
@@ -171,7 +171,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
   let updatePaused = false;
   let preparation;
   function allowWork() {
-    if (updatePaused) throw new AgentUnavailable('Agent work is paused for a Strata update. If no update is running, choose Resume agents in the chat toolbar, or restart Strata.', 'update-paused');
+    if (updatePaused) throw new AgentUnavailable('Agent work is paused for a Quasar update. If no update is running, choose Resume agents in the chat toolbar, or restart Quasar.', 'update-paused');
   }
   const sessionsFile = join(root, 'sessions.json');
   mkdirSync(root, { recursive: true });
@@ -179,7 +179,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
   const folderClaims = new FolderClaims();
 
   /**
-   * Where the turn's file tracker must never look (deliverables.mjs): the app, the engine and its components, Strata's own data, AppData
+   * Where the turn's file tracker must never look (deliverables.mjs): the app, the engine and its components, Quasar's own data, AppData
    * and temp. `forbid` ones also switch tracking off when the chat's folder is one of them or inside one.
    */
   function trackerFolders() {
@@ -238,8 +238,8 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
   }
   const resolvedIdleMs = idleMs !== undefined
     ? Math.max(0, Number(idleMs) || 0)
-    : env.STRATA_AGENT_IDLE_MS !== undefined && env.STRATA_AGENT_IDLE_MS !== ''
-      ? Math.max(0, Number(env.STRATA_AGENT_IDLE_MS) || 0)
+    : env.QUASAR_AGENT_IDLE_MS !== undefined && env.QUASAR_AGENT_IDLE_MS !== ''
+      ? Math.max(0, Number(env.QUASAR_AGENT_IDLE_MS) || 0)
       : 15 * 60_000;
   let idleReapTimer = null;
   const clearIdleReap = () => { if (idleReapTimer) { clearTimeout(idleReapTimer); idleReapTimer = null; } };
@@ -315,7 +315,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
     const optimizer = contextOptimizer();
     const profile = buildProfile({
       local: localInstances(), connections: connections(), gate, tools: toolSettings, skillsDir: skillsDir(),
-      proxyBase, searchMock, defaultLocalId: defaultLocalId(), workingMemory: env.STRATA_AGENT_WORKING_MEMORY !== '0', contextOptimizer: optimizer,
+      proxyBase, searchMock, defaultLocalId: defaultLocalId(), workingMemory: env.QUASAR_AGENT_WORKING_MEMORY !== '0', contextOptimizer: optimizer,
       visualBrowser: typeof visualBrowser === 'function' ? visualBrowser() : visualBrowser,
       cognitiveMemory: typeof cognitiveMemory === 'function' ? cognitiveMemory() : cognitiveMemory,
     });
@@ -329,8 +329,8 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
   const llmTarget = key => shapeTargets[key] ?? null;
   /** TOOLCALL-B: replies whose tool call could not run, as the forwarding endpoint read them, until a turn takes one (tool-fix.mjs). */
   const toolMarkers = new MarkerStore();
-  const forwardAlways = env.STRATA_AGENT_FORWARD !== '0';
-  const planBrief = env.STRATA_AGENT_PLAN_BRIEF === '1';
+  const forwardAlways = env.QUASAR_AGENT_FORWARD !== '0';
+  const planBrief = env.QUASAR_AGENT_PLAN_BRIEF === '1';
   const noteToolMarker = marker => toolMarkers.add(marker);
 
   function harnessInfo() { return resolveHarness({ env, componentsDir, bundledDir }); }
@@ -368,7 +368,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
     writeFileSync(patchFile, profile.patch);
     const workdir = join(root, 'run');
     const hp = new HarnessProcess({
-      harness: h, home, patchFile, cwd: workdir, env: { ...profile.env, STRATA_UPDATE_PAUSE_FILE: pauseMarker }, nodePath, logFile: join(root, 'harness.log'), pidFile: join(root, 'harness.pid'),
+      harness: h, home, patchFile, cwd: workdir, env: { ...profile.env, QUASAR_UPDATE_PAUSE_FILE: pauseMarker }, nodePath, logFile: join(root, 'harness.log'), pidFile: join(root, 'harness.pid'),
       onExit: exit => {
         log(`agent · the Harness process exited (code ${exit.code})`);
         if (rt?.hp === hp) { lastError = 'The agent process stopped.'; rt = null; }
@@ -429,7 +429,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
           return made;
         } catch (e) {
           lastError = redact(String(e.message ?? e), Object.values(profile.env));
-          throw e instanceof AgentUnavailable ? e : new AgentUnavailable(plainAgentFailure(lastError) === lastError ? 'The coding assistant could not start. Try again. If it keeps happening, close and reopen Strata.' : plainAgentFailure(lastError), 'agent-start-failed', lastError);
+          throw e instanceof AgentUnavailable ? e : new AgentUnavailable(plainAgentFailure(lastError) === lastError ? 'The coding assistant could not start. Try again. If it keeps happening, close and reopen Quasar.' : plainAgentFailure(lastError), 'agent-start-failed', lastError);
         }
       })();
       try { await starting; } finally { starting = null; }
@@ -447,7 +447,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
       const r = value.request ?? {};
       const chatId = chatOfSession(value.agentId) ?? [...chats.values()].find(c => c.turn?.children.has(value.agentId))?.id;
       const turn = chatId ? chats.get(chatId)?.turn : null;
-      const helper = turn?.children.get(r.strataHelperId ?? value.agentId);
+      const helper = turn?.children.get(r.quasarHelperId ?? value.agentId);
       const items = parseQuestions(r.questions);
       // An unattended plan step cannot answer a UI question; interactive chats and /goal runs route questions to the user (#7265).
       if (!turn || turn.finished || turn.stopping || turn.plan || !turn.announceQuestion || !items.length) {
@@ -512,22 +512,22 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
         log(`agent · session ${sessionId}: the agent did not answer while the chat's mode was set (${why}); nothing ran`);
         throw new AgentUnavailable('The assistant could not start. Try again in a moment.', 'agent-unreachable', why);
       }
-      throw new AgentUnavailable(`Strata could not set this chat to ${MODE_PRESETS[mode].name} mode, so nothing ran. Try again.`, 'mode-unavailable', e.message);
+      throw new AgentUnavailable(`Quasar could not set this chat to ${MODE_PRESETS[mode].name} mode, so nothing ran. Try again.`, 'mode-unavailable', e.message);
     }
-    // Manual leaves the sandbox open and relies on the Strata gate to ask first. Without the gate it must not start.
+    // Manual leaves the sandbox open and relies on the Quasar gate to ask first. Without the gate it must not start.
     if (mode === 'manual' && !runtime.gateChecked) {
       try {
-        const probe = await boundedRpc(runtime, 'commands/execute', { agentId: sessionId, line: '/strata-gate', submittedAttachments: [] }, signal);
-        if (probe?.result?.kind !== 'success' || !String(probe.result.text ?? '').includes('strata-gate active')) throw new Error('the approval gate is not loaded');
+        const probe = await boundedRpc(runtime, 'commands/execute', { agentId: sessionId, line: '/quasar-gate', submittedAttachments: [] }, signal);
+        if (probe?.result?.kind !== 'success' || !String(probe.result.text ?? '').includes('quasar-gate active')) throw new Error('the approval gate is not loaded');
         runtime.gateChecked = true;
       } catch (e) {
-        throw new AgentUnavailable('Strata could not make sure the coding assistant asks before changing anything, so nothing ran. Close and reopen Strata, then try again.', 'mode-unavailable', e.message);
+        throw new AgentUnavailable('Quasar could not make sure the coding assistant asks before changing anything, so nothing ran. Close and reopen Quasar, then try again.', 'mode-unavailable', e.message);
       }
     }
   }
 
   /**
-   * Run one agent turn for a Strata chat and stream it as frames.
+   * Run one agent turn for a Quasar chat and stream it as frames.
    * `signal` means the client went away: the turn keeps running (that is not Stop).
    */
   async function runTurn(options) {
@@ -1968,7 +1968,7 @@ ${note.text}
   /** What the chat holds now and the model's window, as the context plugin measures them (null when it cannot be read). */
   async function contextOf(runtime, sessionId) {
     try {
-      const r = await runtime.gw.rpc('commands/execute', { agentId: sessionId, line: '/strata-context', submittedAttachments: [] });
+      const r = await runtime.gw.rpc('commands/execute', { agentId: sessionId, line: '/quasar-context', submittedAttachments: [] });
       if (r?.result?.kind !== 'success') return null;
       const v = JSON.parse(String(r.result.text));
       return Number.isFinite(v.tokens) ? { tokens: Math.round(v.tokens), window: Number(v.window) > 0 ? Math.round(v.window) : 0 } : null;
@@ -1988,7 +1988,7 @@ ${note.text}
     const window = now?.window || route.contextWindow;
     const pressure = now?.tokens ?? 0;
     // Where the Harness starts summarising by itself on this window (profile.mjs: the reply keeps its room, then the headroom;
-    // STRATA_COMPACTION_THRESHOLD_RATIO moves the pressure fraction the same way the generated profile tells the Harness to).
+    // QUASAR_COMPACTION_THRESHOLD_RATIO moves the pressure fraction the same way the generated profile tells the Harness to).
     const reply = localOutputBudget(window);
     const threshold = compactionThreshold(window, reply);
     let verdict = decideFit({ window, pressure, messageTokens: tokens, threshold });
@@ -2186,7 +2186,7 @@ ${note.text}
 
   /**
    * The update did not end in an app install (a Control-only update, a failed or cancelled one): this host keeps running, so agent work must work again (#7099).
-   * Without this the pause held until the next host start and every chat turn failed with "Agent work is paused for the Strata update".
+   * Without this the pause held until the next host start and every chat turn failed with "Agent work is paused for the Quasar update".
    * It undoes what prepareForUpdate set: the in-memory pause, the cached preparation and the marker file the Harness reads to refuse its tools. The saved
    * checkpoint stays on disk. Chats the preparation had stopped stay stopped; the next turn starts a new Harness. Never call it after the app installer
    * took over: that restart is what the pause is for.
@@ -2198,7 +2198,7 @@ ${note.text}
     updatePaused = false;
     preparation = undefined;
     try { rmSync(pauseMarker, { force: true }); } catch (e) { log(`agent · the update pause marker could not be removed: ${e?.message ?? e}`); }
-    log('agent · work resumed: the update did not restart Strata');
+    log('agent · work resumed: the update did not restart Quasar');
     return { resumed: true };
   }
 

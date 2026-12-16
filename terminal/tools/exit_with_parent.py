@@ -1,6 +1,6 @@
 """exit_with_parent(): end this process when the process that started it ends.
 
-setup.py starts its preparation tools with STRATA_EXIT_WITH_PARENT set to its own process id (setup.run; the desktop app sets 1). A tool that calls this at its start does not go on writing
+setup.py starts its preparation tools with QUASAR_EXIT_WITH_PARENT set to its own process id (setup.run; the desktop app sets 1). A tool that calls this at its start does not go on writing
 when setup is cancelled or killed: a kill that reaches setup.py but not its children (the app's Prepare and load, quit while the model packer
 runs) would otherwise leave the packer running on its own. tools/mtp_fetch.py has the same code for its downloads (#3257).
 """
@@ -10,10 +10,10 @@ import time
 
 
 def exit_with_parent(env=None, poll=1.5):
-    """Start the watcher when STRATA_EXIT_WITH_PARENT is 1 (the parent) or a process id. Returns True when one runs. The process ends with exit code 1 (os._exit: a packer
+    """Start the watcher when QUASAR_EXIT_WITH_PARENT is 1 (the parent) or a process id. Returns True when one runs. The process ends with exit code 1 (os._exit: a packer
     in the middle of a write is stopped at once, the files it was writing are the resumable temporary ones)."""
     env = os.environ if env is None else env
-    raw = (env.get("STRATA_EXIT_WITH_PARENT") or "").strip()
+    raw = (env.get("QUASAR_EXIT_WITH_PARENT") or "").strip()
     if raw == "1":                                           # "whoever started me": read the sentinel before the digits
         parent = os.getppid()
     elif raw.isdigit():                                      # setup.py names its own id (#6190): a venv's python.exe on Windows is a launcher

@@ -1,4 +1,4 @@
-// serve/web/app.js - the Strata web app: Chat, Monitor, About. No framework, no network beyond this server.
+// serve/web/app.js - the Quasar web app: Chat, Monitor, About. No framework, no network beyond this server.
 // The Monitor tab rebuilds PR #22's dashboard idea (code-martin) on the server's own /metrics.
 "use strict";
 
@@ -13,8 +13,8 @@ const ctxfmt = (n) => (n && n % 1024 === 0 ? `${fmt(n / 1024)}K` : kfmt(n));
 const gb = (b, d = 1) => (b == null ? "–" : fmt(b / 1073741824, d));   // memory: binary GB, as Windows shows it
 
 const store = {
-  get(k, d) { try { const v = localStorage.getItem("strata." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem("strata." + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  get(k, d) { try { const v = localStorage.getItem("quasar." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("quasar." + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
 };
 
 // ------------------------------------------------------------------ toasts
@@ -57,7 +57,7 @@ async function copyText(text, btn) {
 // the system's theme until the user picks one (only a click is saved)
 function setTheme(t, save) {
   document.documentElement.dataset.theme = t;
-  if (save) try { localStorage.setItem("strata.theme", t); } catch (e) { /* ignore */ }
+  if (save) try { localStorage.setItem("quasar.theme", t); } catch (e) { /* ignore */ }
   $("theme-icon").setAttribute("href", `${SPRITE}#i-${t === "dark" ? "sun" : "moon"}`);
   $("dark-toggle").setAttribute("aria-checked", String(t === "dark"));
   refreshPreviews();                                  // the preview frames carry the page's colours
@@ -68,7 +68,7 @@ $("dark-toggle").onclick = flipTheme;
 setTheme(document.documentElement.dataset.theme || "light", false);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
   let saved = null;
-  try { saved = localStorage.getItem("strata.theme"); } catch (err) { /* ignore */ }
+  try { saved = localStorage.getItem("quasar.theme"); } catch (err) { /* ignore */ }
   if (!saved) setTheme(e.matches ? "dark" : "light", false);
 });
 
@@ -79,7 +79,7 @@ function showTab(name) {
   if (tab === "experts" && $("tab-btn-experts").hidden) tab = "chat";          // only when the model saves its expert profile (#5723)
   for (const b of document.querySelectorAll(".st-tab")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
   for (const v of ["chat", "images", "monitor", "experts", "about"]) $(`view-${v}`).hidden = v !== tab;
-  if (tab === "experts") StrataExperts.start($("view-experts")); else StrataExperts.stop();
+  if (tab === "experts") QuasarExperts.start($("view-experts")); else QuasarExperts.stop();
   if (tab === "images") $("img-prompt").focus();
   if (location.hash.slice(1) !== tab) history.replaceState(null, "", tab === "chat" ? location.pathname : `#${tab}`);
   if (tab === "chat") $("input").focus();
@@ -110,7 +110,7 @@ function saveApiKey(notify = false) {
 $("api-key").oninput = () => saveApiKey();
 $("api-key").onchange = () => saveApiKey(true);
 
-let health = {model: "strata", family: null, images: false, max_context: 0};
+let health = {model: "quasar", family: null, images: false, max_context: 0};
 function thinkingForFamily(v, family = health && health.family) {
   if (family === "hy4") {
     if (v === "none" || v === "no_think" || v === "off") return "none";
@@ -150,8 +150,8 @@ async function loadHealth() {
     syncThinkingUI();
     $("tab-btn-images").hidden = !health.image_generation;
     if (location.hash === "#images" && health.image_generation) showTab("images");
-    StrataExperts.init({headers, timeStr});
-    StrataExperts.probe().then((on) => { $("tab-btn-experts").hidden = !on; if (on && bootHash === "#experts" && tab === "chat") showTab("experts"); fitHeader(); });
+    QuasarExperts.init({headers, timeStr});
+    QuasarExperts.probe().then((on) => { $("tab-btn-experts").hidden = !on; if (on && bootHash === "#experts" && tab === "chat") showTab("experts"); fitHeader(); });
   } catch (e) {
     setTimeout(loadHealth, 2000);
   }
@@ -216,7 +216,7 @@ function metricsAgree(live, state) {
   return s !== "" && s !== "unloaded";
 }
 // #7063: the 401 messages say where the key comes from, in one more sentence
-const keyFrom = () => tr("toast.keyFrom", "That is the key the server was started with: --api-key, STRATA_API_KEY, the run config's api_key, or the sk-strata- key that strata launch made when sharing beyond this computer.");
+const keyFrom = () => tr("toast.keyFrom", "That is the key the server was started with: --api-key, QUASAR_API_KEY, the run config's api_key, or the sk-quasar- key that quasar launch made when sharing beyond this computer.");
 async function poll() {
   const epoch = ++metricsEpoch;
   try {
@@ -811,8 +811,8 @@ function renderAbout(eng, hw, st) {
     ["Context", eng.max_context ? `${fmt(eng.max_context)} tokens` : null],
     ["KV cache", kv ? `${kv}${eng.kv_resident ? `, streamed: ${fmt(eng.kv_resident)} positions per layer in VRAM, the rest in RAM` : ", all in VRAM"}` : null],
     ["Experts in VRAM", eng.expert_slots ? `${fmt(eng.expert_slots)} (${gb((eng.expert_cache_mib || 0) * 1048576)} GB)` : null],
-    // #5080: the MTP line only when the MTP is the drafter (eng.drafting, strata_control/drafting.py engine_info; an engine too old to say had only the MTP)
-    // #8052: strata-q4-lite's INFO says spec=mtp|off (a word, no mtp_max): the row then names the layer without a count, never "NaN tokens"
+    // #5080: the MTP line only when the MTP is the drafter (eng.drafting, quasar_control/drafting.py engine_info; an engine too old to say had only the MTP)
+    // #8052: quasar-q4-lite's INFO says spec=mtp|off (a word, no mtp_max): the row then names the layer without a count, never "NaN tokens"
     ["Speculation", eng.spec && eng.spec !== "off" && (eng.drafting == null || eng.drafting === "mtp") ? `${Number.isFinite(Number(eng.mtp_max || eng.spec)) ? `MTP drafts up to ${Math.max(0, (eng.mtp_max || eng.spec) - 1)} tokens` : "MTP draft layer on"}${eng.lookup ? ", prompt lookup on" : ""}` : null],
     ["Images", eng.images ? "on" : "off"],
     ["Experimental speed projection", projectionText(eng.cvec)],
@@ -838,7 +838,7 @@ $("req-all").addEventListener("click", () => { reqShowAll = !reqShowAll; if (las
 
 // ------------------------------------------------------------------ MCP servers (GET /mcp)
 // Tools from the MCP servers in the run config: the chat offers them to the model (opt-in per request,
-// "strata_mcp": true, which only this page sends); the Monitor lists the servers and what they offer.
+// "quasar_mcp": true, which only this page sends); the Monitor lists the servers and what they offer.
 let mcpInfo = {servers: [], tools: 0}, mcpRetry = null;
 async function loadMcp() {
   try {
@@ -872,7 +872,7 @@ function renderMcp() {
 }
 
 // ------------------------------------------------------------------ Model settings (GET / POST /config, #564)
-// A few documented keys of the run config (strata-<model>.json), for every client, from the next start on.  The
+// A few documented keys of the run config (quasar-<model>.json), for every client, from the next start on.  The
 // server lists them, checks every value and keeps every other key of the file as it is.
 let cfgKeys = [];
 async function loadConfig() {
@@ -946,8 +946,8 @@ function pageTheme() {
 }
 function fillPreview(fr, scripts, blank) {
   const box = fr.closest(".st-code");
-  const doc = blank ? null : StrataPreview.previewDoc(fr.dataset.lang, box.querySelector("pre").textContent, scripts, pageTheme(), window);
-  const nf = StrataPreview.makeFrame(doc, {scripts, title: fr.title, lang: fr.dataset.lang});
+  const doc = blank ? null : QuasarPreview.previewDoc(fr.dataset.lang, box.querySelector("pre").textContent, scripts, pageTheme(), window);
+  const nf = QuasarPreview.makeFrame(doc, {scripts, title: fr.title, lang: fr.dataset.lang});
   fr.replaceWith(nf);
   box.classList.toggle("st-code--run", !!(doc && scripts));
   const rb = box.querySelector("[data-preview-scripts]");
@@ -958,8 +958,8 @@ function fillPreview(fr, scripts, blank) {
 }
 function refreshPreviews() { for (const fr of document.querySelectorAll("iframe[data-opened]")) fillPreview(fr, fr.dataset.scripts === "1"); }
 function codeBlock(lang, code, complete) {
-  const ok = complete && StrataPreview.canPreview(lang || "", code);
-  const kind = ok ? StrataPreview.kindOf(lang) : null;
+  const ok = complete && QuasarPreview.canPreview(lang || "", code);
+  const kind = ok ? QuasarPreview.kindOf(lang) : null;
   const label = kind === "svg" ? tr("preview.showSvg", "Preview the picture") : tr("preview.showPage", "Preview the page");
   const head = `<div class="st-code__head"><span>${esc(lang || tr("code.label", "code"))}</span><span class="st-code__btns">` +
     (kind === "page" ? `<button class="st-btn st-btn--icon" data-preview-scripts aria-label="${esc(tr("preview.runScripts", "Run scripts"))}" aria-pressed="false" title="${esc(tr("preview.runScripts", "Run scripts"))}">${icon("warning")}</button>` : "") +
@@ -1060,7 +1060,7 @@ function msgEl(m, i) {
       const wrap = document.createElement("div");
       wrap.className = "msg-images";
       for (const im of m.images) {
-        const shownSrc = im.url || (StrataHistory.validThumb(im.thumb) ? im.thumb : "");   // a stored preview only when it is one this page makes
+        const shownSrc = im.url || (QuasarHistory.validThumb(im.thumb) ? im.thumb : "");   // a stored preview only when it is one this page makes
         if (shownSrc) { const img = document.createElement("img"); img.src = shownSrc; img.alt = im.name || tr("chat.image", "image"); wrap.appendChild(img); }  // the session keeps the original, a reloaded chat shows the small preview
         else { const c = document.createElement("span"); c.className = "chip"; c.innerHTML = icon("image", "st-icon st-icon--sm"); c.append(im.name || tr("chat.image", "image")); wrap.appendChild(c); }
       }
@@ -1148,7 +1148,7 @@ function hydrateToolImages(root) {
 // the answer's text with the tool blocks where the model called them
 // math (opt-in, serve/web/math.js): formulas become placeholders before the Markdown runs and are drawn after it
 function answerMarkdown(text) {
-  return settings.math ? StrataMath.markdown(text, markdown) : markdown(text);
+  return settings.math ? QuasarMath.markdown(text, markdown) : markdown(text);
 }
 function answerHtml(m) {
   if (!m.tools || !m.tools.length) return answerMarkdown(m.text || "");
@@ -1161,7 +1161,7 @@ function answerHtml(m) {
   });
   return html + answerMarkdown(m.text.slice(pos));
 }
-// a tool event from the stream (the `strata_mcp` field of a chunk)
+// a tool event from the stream (the `quasar_mcp` field of a chunk)
 function onTool(m, x) {
   if (x.event === "limit") { m.limit = x.max_rounds; return; }
   m.tools = m.tools || [];
@@ -1197,7 +1197,7 @@ function updateAssistant(el, m, streaming) {
   } else {
     bubble.innerHTML = answerHtml(m);
     hydrateToolImages(bubble);
-    if (settings.math) StrataMath.hydrate(bubble);
+    if (settings.math) QuasarMath.hydrate(bubble);
     if (streaming) bubble.classList.add("cursor"); else bubble.classList.remove("cursor");
   }
   el.querySelector(".meta-text").textContent = m.meta || (streaming ? "" : m.stopped ? tr("chat.stopped", "Stopped") : "");
@@ -1342,7 +1342,7 @@ function assistantMessages(m) {
     for (const t of calls) {
       const pictures = t.vision ? (t.images || []).filter((im) => safeToolMedia(im.url)) : [];
       const content = pictures.length ? [{type: "text", text: t.result}, ...pictures.map((im) =>
-        ({type: "image_url", image_url: {url: "strata-tool-media:" + im.url.split("/").pop()}}))] : t.result;
+        ({type: "image_url", image_url: {url: "quasar-tool-media:" + im.url.split("/").pop()}}))] : t.result;
       out.push({role: "tool", tool_call_id: t.id, content});
     }
     pos = at;
@@ -1466,8 +1466,8 @@ async function send(payload) {
 }
 // #5508: Stop stays a plain stop. When it left thinking but no answer, the reply offers "Answer from this thinking": one new request,
 // with thinking off, that hands the model what it worked out and asks for the answer only (history.js finishTurn).
-const canFinishFromThinking = (m) => StrataHistory.canFinishFromThinking(messages, m, !!busy);
-const finishMessages = (m) => [...apiMessages(), StrataHistory.finishTurn(m.reasoning)];
+const canFinishFromThinking = (m) => QuasarHistory.canFinishFromThinking(messages, m, !!busy);
+const finishMessages = (m) => [...apiMessages(), QuasarHistory.finishTurn(m.reasoning)];
 function finishFromThinking(m) {
   if (!canFinishFromThinking(m)) return;
   clearUndo();
@@ -1501,7 +1501,7 @@ async function generateReply(opts = {}) {
     delete body.top_p; delete body.top_k;
   }
   if (projectionLoaded()) body.experimental_speed_projection = !!settings.esp;
-  if (settings.mcp !== false && mcpInfo.tools > 0) body.strata_mcp = true;   // this server may run MCP tools for it
+  if (settings.mcp !== false && mcpInfo.tools > 0) body.quasar_mcp = true;   // this server may run MCP tools for it
 
   const cacheKey = qwen4CacheKey(health.family, body.model, body.reasoning_effort);
   let finishReason = null, streamDone = false;
@@ -1548,8 +1548,8 @@ async function generateReply(opts = {}) {
         try { j = JSON.parse(data); } catch (e) { continue; }
         if (j.error) throw new Error(j.error.message || tr("toast.engineError", "the engine reported an error"));
         if (j.usage) usage = j.usage;
-        if (j.strata_mcp) {
-          onTool(m, j.strata_mcp);
+        if (j.quasar_mcp) {
+          onTool(m, j.quasar_mcp);
           // an interjection waited for a running tool: it has its result now, so the answer can stop
           if (busy.cutAfterTool && !busy.cut && !(m.tools || []).some((t) => t.state === "running")) { busy.cut = true; controller.abort(); }
         }
@@ -1609,7 +1609,7 @@ async function generateReply(opts = {}) {
 
 $("composer").onsubmit = (e) => { e.preventDefault(); send(); };
 $("stop-btn").onclick = () => { if (busy) busy.controller.abort(); };
-const composerIme = StrataIme.watch($("input"));    // the Enter that commits an IME conversion does not send (#5071; Safari)
+const composerIme = QuasarIme.watch($("input"));    // the Enter that commits an IME conversion does not send (#5071; Safari)
 $("input").addEventListener("keydown", (e) => {
   if (composerIme(e)) return;
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
@@ -1643,7 +1643,7 @@ $("export-btn").onclick = () => {
     `## ${health.model}\n\n${m.reasoning ? `<details><summary>Thinking</summary>\n\n${m.reasoning}\n\n</details>\n\n` : ""}${tools(m)}${m.text || m.error || ""}\n`).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], {type: "text/markdown"}));
-  a.download = `strata-chat-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.md`;
+  a.download = `quasar-chat-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.md`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
@@ -1656,7 +1656,7 @@ function isTextFile(f) {
          TEXT_EXT.test(f.name) || /(^|[\\/])(makefile|dockerfile|readme|license)$/i.test(f.name);
 }
 // a small preview kept next to the name: the full data URL would fill the browser's store, the thumbnail does not. The rule is in
-// history.js (StrataHistory.makeThumb, #5998 review): it never rejects and nothing waits for it, so a picture the browser cannot draw keeps its original.
+// history.js (QuasarHistory.makeThumb, #5998 review): it never rejects and nothing waits for it, so a picture the browser cannot draw keeps its original.
 const thumbDeps = {makeImage: () => new Image(), makeCanvas: () => document.createElement("canvas")};
 
 function addFiles(files) {
@@ -1671,7 +1671,7 @@ function addFiles(files) {
         const entry = {kind: "image", name: f.name || tr("file.pasted", "pasted image"), url};
         attachments.push(entry);
         renderAttachments();
-        StrataHistory.makeThumb(url, thumbDeps).then((thumb) => { if (thumb) entry.thumb = thumb; });
+        QuasarHistory.makeThumb(url, thumbDeps).then((thumb) => { if (thumb) entry.thumb = thumb; });
       };
       r.readAsDataURL(f);
       continue;
@@ -1837,7 +1837,7 @@ $("s-apply").onclick = async () => {
               chatList: locked ? !!prev.chatList : checked("s-list"), chatEdit: locked ? !!prev.chatEdit : checked("s-edit"),
               whileBusy: segValue("s-busy") || "wait"};
   store.set("sampling", settings);
-  StrataMath.reset();                                  // math on or off: every answer is drawn again
+  QuasarMath.reset();                                  // math on or off: every answer is drawn again
   if (settings.chatList !== !!prev.chatList) await setChatList(settings.chatList, true);
   if (settings.chatEdit !== !!prev.chatEdit) { clearUndo(); syncActions(); }
   if (settings.whileBusy === "wait" && pending) releasePending();    // "wait" parks nothing: a waiting message goes back to the box
@@ -1868,9 +1868,9 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("drawe
 // ------------------------------------------------------------------ language (serve/web/i18n.js)
 // The user's own choice, kept in this browser: English until they pick another. /?lang=de shows one for this visit only.
 const urlLang = new URLSearchParams(location.search).get("lang");
-$("lang").innerHTML = StrataI18n.LANGUAGES.map(([code, name]) => `<option value="${esc(code)}">${esc(name)}</option>`).join("");
+$("lang").innerHTML = QuasarI18n.LANGUAGES.map(([code, name]) => `<option value="${esc(code)}">${esc(name)}</option>`).join("");
 function showLanguage() {
-  $("lang").value = StrataI18n.lang;
+  $("lang").value = QuasarI18n.lang;
   renderEmptyChat();
   setSidebar(sidebarOpen, false);
   outputs();
@@ -1880,14 +1880,14 @@ function showLanguage() {
 }
 $("lang").onchange = async () => {
   store.set("lang", $("lang").value);
-  await StrataI18n.setLanguage($("lang").value);
+  await QuasarI18n.setLanguage($("lang").value);
   showLanguage();
 };
 
 // ------------------------------------------------------------------ start
 async function start() {
-  await StrataI18n.setLanguage(urlLang || store.get("lang", "en"));
-  $("lang").value = StrataI18n.lang;
+  await QuasarI18n.setLanguage(urlLang || store.get("lang", "en"));
+  $("lang").value = QuasarI18n.lang;
   renderEmptyChat();
   initChats();
   if (settings.chatList) await setChatList(true, false);       // the saved-chats list is read before the first draw

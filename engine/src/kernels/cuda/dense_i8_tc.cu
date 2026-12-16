@@ -1,7 +1,7 @@
 // src/kernels/cuda/dense_i8_tc.cu - Clean-room MIT INT8 Tensor Core dense GEMM (sm_75+: Turing..Blackwell).
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Derived strictly from NVIDIA PTX ISA mma.sync.aligned.m16n8k32 / m16n8k16 (sm_80+) and m8n8k16 (sm_75)
 // (.s32.s8.s8.s32) and standard GGUF block layouts (Q8_0=8, Q2_K=10, Q3_K=11, Q4_K=12, Q5_K=13, Q6_K=14,
@@ -11,15 +11,15 @@
 //   - Prompt prefill (`dense_i8_tc_prefill`): quantizes FP16 activations -> block_q8_1 into caller's scratch, then runs
 //     64-row x 64-token INT8 Tensor Core tiles reading quantized GGUF weight blocks directly (no global FP16 weight
 //     dequantization round-trip).
-#include "strata/kernels/dense_i8_tc.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/window_limits.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/core/defaults_026.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/nv8211.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/core/r9700_q4.hpp"
+#include "quasar/kernels/dense_i8_tc.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/window_limits.hpp"
+#include "quasar/kernels/pdl.hpp"
+#include "quasar/core/defaults_026.hpp"
+#include "quasar/core/sm120_series.hpp"
+#include "quasar/core/nv8211.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/core/r9700_q4.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -36,7 +36,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int kTypeQ8_0 = 8;
@@ -57,9 +57,9 @@ struct Q81Block {
 static_assert(sizeof(Q81Block) == 36);
 
 #if !defined(__HIPCC__) && (!defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 750)
-#define STRATA_DENSE_I8_SM80 1
+#define QUASAR_DENSE_I8_SM80 1
 #else
-#define STRATA_DENSE_I8_SM80 0
+#define QUASAR_DENSE_I8_SM80 0
 #endif
 
 // Standard IQ4_NL / IQ4_XS non-linear int8 codebook packed as 4 little-endian uint32 immediates:
@@ -151,7 +151,7 @@ __device__ __forceinline__ void decode_k4_scale_min(const uint8_t* scales, int s
     mn = (float) m;
 }
 
-#if STRATA_DENSE_I8_SM80
+#if QUASAR_DENSE_I8_SM80
 __device__ __forceinline__ void mma_s8_m16n8k32(int32_t (&d)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3,
                                                 uint32_t b0, uint32_t b1) {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
@@ -243,7 +243,7 @@ __device__ __forceinline__ void eval_kchunk_tc(
     bool v0, bool v1, int nb_here, int k_blk0,
     const int8_t* __restrict__ s_xq, const float* __restrict__ s_dx, const float* __restrict__ s_xs,
     int g, int tig, float (&acc)[NTILES][4], const uint32_t* __restrict__ s_grid = nullptr) {
-#if STRATA_DENSE_I8_SM80
+#if QUASAR_DENSE_I8_SM80
     if constexpr (GTYPE == kTypeQ8_0) {
         for (int b = 0; b < nb_here; ++b) {
             const uint8_t* blk0 = w0 + (size_t) (k_blk0 + b) * 34u;
@@ -786,7 +786,7 @@ __device__ __forceinline__ void eval_kchunk_tc_smem(
     bool v0, bool v1, int nb_here,
     const int8_t* __restrict__ s_xq, const float* __restrict__ s_dx, const float* __restrict__ s_xs,
     int g, int tig, float (&acc)[NTILES][4]) {
-#if STRATA_DENSE_I8_SM80
+#if QUASAR_DENSE_I8_SM80
     const uint8_t* blk0 = reinterpret_cast<const uint8_t*>(s_w[g]);
     const uint8_t* blk1 = reinterpret_cast<const uint8_t*>(s_w[8 + g]);
 
@@ -1028,7 +1028,7 @@ template <int GTYPE, int NTILES>
 __global__ void __launch_bounds__(256) dense_i8_tc_decode_ksplit_kernel(
     const uint8_t* __restrict__ weights, const Q81Block* __restrict__ xq, float* __restrict__ y,
     int n_in, int n_out, int T) {
-#if STRATA_DENSE_I8_SM80
+#if QUASAR_DENSE_I8_SM80
     constexpr int MAX_T = NTILES * 8;
     constexpr int MAX_U32 = chunk_u32_of<GTYPE>();
     const int tid = (int) threadIdx.x;
@@ -1496,7 +1496,7 @@ template <int GTYPE, int NTILES, int WARPS = 2>
 __global__ void __launch_bounds__(WARPS * 32) dense_i8_tc_decode_kernel(
     const uint8_t* __restrict__ weights, const Q81Block* __restrict__ xq, float* __restrict__ y,
     int n_in, int n_out, int T) {
-#if STRATA_DENSE_I8_SM80
+#if QUASAR_DENSE_I8_SM80
     constexpr int MAX_T = NTILES * 8;
     constexpr int NTHREADS = WARPS * 32;
     const int tid = (int) threadIdx.x;
@@ -1597,7 +1597,7 @@ template <int GTYPE>
 __global__ void __launch_bounds__(256) dense_i8_tc_prefill_kernel(
     const uint8_t* __restrict__ weights, const Q81Block* __restrict__ xq, float* __restrict__ y,
     int64_t T, int64_t N, int64_t K, int64_t ldy, float beta) {
-#if STRATA_DENSE_I8_SM80
+#if QUASAR_DENSE_I8_SM80
     constexpr int BM = 64;
     constexpr int BN = 64;
     constexpr int NTILES_W = 4;  // 32 tokens per warp
@@ -1856,11 +1856,11 @@ int current_cc() {
         (void) cudaGetLastError();
         return 0;
     }
-    return strata::cc_of(mj, mn);
+    return quasar::cc_of(mj, mn);
 #endif
 }
 
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 32)
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 32)
 // Q8_0 wide decode (T=33..64): each 16-row weight tile is staged once per K=256 step via cp.async.cg.
 // Activation blocks stay in global memory (L2-cached on >=32 MiB L2 GPUs); all 8 warps preserve the
 // exact K-split FMA order. Reduction SMEM is reused one 8-token tile at a time (12,800 B total SMEM).
@@ -1964,7 +1964,7 @@ static int current_l2_bytes_cached(int dev) {
 
 // Read dynamically so tests/A-B harnesses can toggle 0 / 1 / auto in one process.
 static bool dense_i8_tc_l2act_ok(int type, const void* w, const void* xq, int n_in, int T) {
-    const char* e = std::getenv("STRATA_DENSE_I8_TC_L2ACT");
+    const char* e = std::getenv("QUASAR_DENSE_I8_TC_L2ACT");
     if (!e || !e[0]) return false;
     const bool is_force = (e[0] == '1' && !e[1]);
     const bool is_auto = (!is_force && std::strcmp(e, "auto") == 0);
@@ -3333,10 +3333,10 @@ static bool dispatch_type(const uint8_t* w, const Q81Block* xq, float* y,
     const int nchunks = ((n_in >> 5) + 7) >> 3;
     const size_t x_col_blk = (size_t) (n_in >> 5);
 
-    static const bool use_t32 = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_DENSE_T32", true);
-    static const bool use_ks8 = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_DENSE_KS8", true);
-    static const bool use_ks4 = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_DENSE_KS4", true);
-    static const bool use_t64 = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_DENSE_T64", true);
+    static const bool use_t32 = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_DENSE_T32", true);
+    static const bool use_ks8 = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_DENSE_KS8", true);
+    static const bool use_ks4 = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_DENSE_KS4", true);
+    static const bool use_t64 = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_DENSE_T64", true);
     if (T > 32) {
         if (use_t64 && use_ks8 && n_out >= 1024 && n_out <= 2048 && nchunks >= 8 && T <= 64) {
             const unsigned nb = (unsigned) ((n_out + 15) / 16);
@@ -3357,9 +3357,9 @@ static bool dispatch_type(const uint8_t* w, const Q81Block* xq, float* y,
         else         dense_i8_wmma_ks8_r97_kernel<GTYPE, 2><<<nb, 256u, 0, s>>>(w, xq, y, n_in, n_out, T);
         return cudaGetLastError() == cudaSuccess;
     }
-    static const int ks4_max_n = strata::core::r9700_q4_env_int("STRATA_R9700_Q4_DENSE_KS4_MAX_N", 4096);
-    static const int out_sk    = strata::core::r9700_q4_env_int("STRATA_R9700_Q4_DENSE_OUT_SK", 1);
-    static const bool allow_split = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_DENSE_SPLITK", true);
+    static const int ks4_max_n = quasar::core::r9700_q4_env_int("QUASAR_R9700_Q4_DENSE_KS4_MAX_N", 4096);
+    static const int out_sk    = quasar::core::r9700_q4_env_int("QUASAR_R9700_Q4_DENSE_OUT_SK", 1);
+    static const bool allow_split = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_DENSE_SPLITK", true);
 
     if (use_t32 && T > 16 && T <= 32 && n_out <= 8192) {
         int split_k = 1;
@@ -4274,7 +4274,7 @@ static bool launch_exact_r97(int ggml_type, const void* weights, const void* x_q
     const size_t x_col_blk = (size_t) (n_in >> 5);
 
     if (ggml_type == kTypeIQ4_XS && (n_in == 2048 || n_in == 4096)) {
-        static const bool iq4_on = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_IQ4XS_EXACT_WMMA", true);
+        static const bool iq4_on = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_IQ4XS_EXACT_WMMA", true);
         if (!iq4_on) return false;
         if (T > 16 && T <= 32) {
             const unsigned grid = (unsigned) ((n_out + 15) / 16);
@@ -4304,8 +4304,8 @@ static bool launch_exact_r97(int ggml_type, const void* weights, const void* x_q
         return cudaGetLastError() == cudaSuccess;
     }
 
-    static const bool all_on = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_DENSE_EXACT_ALL", true);
-    static const int min_t_q45 = strata::core::r9700_q4_env_int("STRATA_R9700_Q4_DENSE_EXACT_MIN_T", 9);
+    static const bool all_on = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_DENSE_EXACT_ALL", true);
+    static const int min_t_q45 = quasar::core::r9700_q4_env_int("QUASAR_R9700_Q4_DENSE_EXACT_MIN_T", 9);
     if (!all_on || T < min_t_q45 || T > 32) return false;
     const unsigned grid16 = (unsigned) ((n_out + 15) / 16);
 
@@ -4365,7 +4365,7 @@ static bool launch(int ggml_type, const void* weights, const void* x_q8_1, float
 
 bool dense_i8_tc_supported() {
 #if defined(__HIPCC__)
-    if (!strata::core::r9700_q4_dense_wmma()) return false;
+    if (!quasar::core::r9700_q4_dense_wmma()) return false;
     int dev = 0;
     if (cudaGetDevice(&dev) == cudaSuccess) (void) r97_dense::ensure_split_part(dev, nullptr);
     else (void) cudaGetLastError();
@@ -4389,7 +4389,7 @@ bool dense_i8_tc_type_ok(int ggml_type) noexcept {
 
 bool dense_i8_tc_decode_enabled() {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_DENSE_I8_TC");
+        const char* v = std::getenv("QUASAR_DENSE_I8_TC");
         if (v == nullptr || v[0] == '\0') return -1;
         return std::atoi(v) != 0 ? 1 : 0;
     }();
@@ -4402,7 +4402,7 @@ bool dense_i8_tc_prefill_enabled() {
     return false;
 #else
     static const int env = [] {
-        const char* v = std::getenv("STRATA_PREFILL_DENSE_I8_TC");
+        const char* v = std::getenv("QUASAR_PREFILL_DENSE_I8_TC");
         if (v == nullptr || v[0] == '\0') return -1;
         return std::atoi(v) != 0 ? 1 : 0;
     }();
@@ -4421,7 +4421,7 @@ template <int KW, int TW, int NTILES>
 __global__ void __launch_bounds__(256) dense_i8_tc_q8_smem_kernel(
     const uint8_t* __restrict__ weights, const Q81Block* __restrict__ xq, float* __restrict__ y,
     int n_in, int n_out, int T) {
-#if STRATA_DENSE_I8_SM80
+#if QUASAR_DENSE_I8_SM80
     static_assert(KW * TW == 8, "8 warps per CTA");
     static_assert((8 % KW) == 0, "KW divides 8 Q8_0 blocks per 256-col chunk");
     constexpr int B_PER_W = 8 / KW;
@@ -4564,7 +4564,7 @@ __global__ void __launch_bounds__(256) dense_i8_tc_q8_smem_kernel(
 __global__ void __launch_bounds__(256) dense_i8_tc_q8_smem_bm32_kernel(
     const uint8_t* __restrict__ weights, const Q81Block* __restrict__ xq, float* __restrict__ y,
     int n_in, int n_out, int T) {
-#if STRATA_DENSE_I8_SM80
+#if QUASAR_DENSE_I8_SM80
     constexpr int BN_W = 32;
     constexpr int BN = 64;
     constexpr int NTILES = 4;
@@ -4721,8 +4721,8 @@ __global__ void __launch_bounds__(256) dense_i8_tc_q8_cpasync_kernel(
     constexpr int BN = TW * BN_W;
     constexpr int XSEG = 18;   // 288 / 16 = 18 uint4 segments per 8-block Q8_1 activation row
 
-    const Q81Block* STRATA_PDL_RESTRICT xq = xq_;
-    float* STRATA_PDL_RESTRICT y = y_;
+    const Q81Block* QUASAR_PDL_RESTRICT xq = xq_;
+    float* QUASAR_PDL_RESTRICT y = y_;
 
     const int tid = (int) threadIdx.x;
     const int warp = tid >> 5;
@@ -4902,9 +4902,9 @@ __global__ void __launch_bounds__(256, MIN_CTA) dense_i8_tc_q8_swiz_cpasync_kern
     constexpr int BN_W = NTILES * 8;
     constexpr int BN = TW * BN_W;
 
-    const Q81Block* STRATA_PDL_RESTRICT xq = xq_;
+    const Q81Block* QUASAR_PDL_RESTRICT xq = xq_;
     const uint8_t* weights = w0;
-    float* STRATA_PDL_RESTRICT y = y0_;
+    float* QUASAR_PDL_RESTRICT y = y0_;
     int n_out = n0;
     int bx = (int) blockIdx.x;
     if constexpr (MultiOut) {
@@ -5090,7 +5090,7 @@ __global__ void __launch_bounds__(256, MIN_CTA) dense_i8_tc_q8_swiz_cpasync_kern
 static int dense_i8_tc_cpasync_mode(const void* w, const void* xq, int n_in) {
 #if !defined(__HIPCC__)
     static const int env_mode = [] {
-        const char* e = std::getenv("STRATA_DENSE_I8_TC_CPASYNC");
+        const char* e = std::getenv("QUASAR_DENSE_I8_TC_CPASYNC");
         if (e == nullptr || e[0] == '\0') return -1;
         const int m = std::atoi(e);
         return m <= 0 ? 0 : m;
@@ -5110,7 +5110,7 @@ static int dense_i8_tc_cpasync_mode(const void* w, const void* xq, int n_in) {
         cudaFuncAttributes fa{};
         bool ok = cudaFuncGetAttributes(&fa, dense_i8_tc_q8_cpasync_kernel<8, 1, 1, false>) == cudaSuccess &&
                   fa.binaryVersion >= 80 && fa.ptxVersion >= 80;
-#if STRATA_VERIFY_MAX_T > 8
+#if QUASAR_VERIFY_MAX_T > 8
         if (ok) {
             cudaFuncAttributes fa2{};
             ok = cudaFuncGetAttributes(&fa2, dense_i8_tc_q8_swiz_cpasync_kernel<2, 2, 2, 4, 2, 2, false, false>) == cudaSuccess &&
@@ -5125,7 +5125,7 @@ static int dense_i8_tc_cpasync_mode(const void* w, const void* xq, int n_in) {
             const bool cc_ok = cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                                cudaDeviceGetAttribute(&mi, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
             if (!cc_ok) (void) cudaGetLastError();
-            const bool sm120_pdl = cc_ok && strata::sm120_default(ma, mi) && !strata::qwen_defaults_026() && pdl_supported() && strata::nv8211_device(dev);
+            const bool sm120_pdl = cc_ok && quasar::sm120_default(ma, mi) && !quasar::qwen_defaults_026() && pdl_supported() && quasar::nv8211_device(dev);
             v = sm120_pdl ? 2 : 1;
         }
         ready[dev].store(v, std::memory_order_release);
@@ -5352,7 +5352,7 @@ static bool dense_i8_tc_k512_hw_ok(int& out_dev) {
 
 static int dense_i8_tc_k512_mode() {
     static const int env_mode = [] {
-        const char* e = std::getenv("STRATA_DENSE_I8_TC_K512");
+        const char* e = std::getenv("QUASAR_DENSE_I8_TC_K512");
         if (e == nullptr || e[0] == '\0') return -1;
         return e[0] == '0' ? 0 : 1;
     }();
@@ -5361,7 +5361,7 @@ static int dense_i8_tc_k512_mode() {
 
 static int dense_i8_tc_fuse_mode() {
     static const int mode = [] {
-        const char* e = std::getenv("STRATA_DENSE_I8_TC_FUSE");
+        const char* e = std::getenv("QUASAR_DENSE_I8_TC_FUSE");
         if (e == nullptr || e[0] == '\0') return -1;
         return e[0] == '0' ? 0 : 1;
     }();
@@ -5370,7 +5370,7 @@ static int dense_i8_tc_fuse_mode() {
 
 bool dense_i8_tc_q8_small_fuse_enabled() {
     const int mode = dense_i8_tc_fuse_mode();
-    return dense_i8_tc_k512_mode() != 0 && (mode == 1 || (mode < 0 && strata::nv8211_current()));
+    return dense_i8_tc_k512_mode() != 0 && (mode == 1 || (mode < 0 && quasar::nv8211_current()));
 }
 
 // A separate packed copy leaves the original GGUF blocks intact. In-place packing
@@ -5388,7 +5388,7 @@ static bool dense_i8_tc_k512_ok() {
     if (env_mode < 0) {
         cudaStreamCaptureMode prev_mode = cudaStreamCaptureModeRelaxed;
         const bool swapped = (cudaThreadExchangeStreamCaptureMode(&prev_mode) == cudaSuccess);
-        const bool on = strata::nv8211_device(dev);
+        const bool on = quasar::nv8211_device(dev);
         if (swapped) cudaThreadExchangeStreamCaptureMode(&prev_mode);
         if (!on) return false;
     }
@@ -5413,14 +5413,14 @@ bool dense_i8_tc_mmvq(int ggml_type, const void* weights, const void* x_q8_1, fl
     const auto* w = reinterpret_cast<const uint8_t*>(weights);
     const auto* xq = reinterpret_cast<const Q81Block*>(x_q8_1);
 
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 32)
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 32)
     if (T > 32 && dense_i8_tc_l2act_ok(ggml_type, w, xq, n_in, T)) {
         dense_i8_tc_l2act_kernel<8><<<grid, 256, 0, s>>>(w, xq, y, n_in, n_out, T);
         return cudaGetLastError() == cudaSuccess;
     }
 #endif
     static const bool q8_smem = [] {
-        const char* e = std::getenv("STRATA_Q8_SMEM");
+        const char* e = std::getenv("QUASAR_Q8_SMEM");
         return !(e != nullptr && e[0] == '0');
     }();
 #if !defined(__HIPCC__)
@@ -5432,9 +5432,9 @@ bool dense_i8_tc_mmvq(int ggml_type, const void* weights, const void* x_q8_1, fl
 #endif
     if (q8_smem && ggml_type == kTypeQ8_0 && (n_in % 256) == 0 && (((uintptr_t) w & 15u) == 0)) {
         const int cpmode = dense_i8_tc_cpasync_mode(w, xq, n_in);
-        if (cpmode == 2 && (T <= 8 || STRATA_VERIFY_MAX_T > 8)) {
+        if (cpmode == 2 && (T <= 8 || QUASAR_VERIFY_MAX_T > 8)) {
             if (T <= 8)       launch_pdl(dense_i8_tc_q8_cpasync_kernel<8, 1, 1, true>, dim3(grid), dim3(256), 0, s, w, xq, y, n_in, n_out, T);
-#if STRATA_VERIFY_MAX_T > 8
+#if QUASAR_VERIFY_MAX_T > 8
             else if (T <= 16) launch_pdl(dense_i8_tc_q8_cpasync_kernel<8, 1, 2, true>, dim3(grid), dim3(256), 0, s, w, xq, y, n_in, n_out, T);
             else if (T <= 24) launch_pdl(dense_i8_tc_q8_swiz_cpasync_kernel<1, 8, 1, 3, 2, 4, true, false>, dim3(grid), dim3(256), 0, s, w, y, n_out, 0, (const uint8_t*) nullptr, (float*) nullptr, 0, 0, (const uint8_t*) nullptr, (float*) nullptr, 0, xq, n_in, T);
             else if (T <= 32) launch_pdl(dense_i8_tc_q8_swiz_cpasync_kernel<1, 8, 1, 4, 2, 4, true, false>, dim3(grid), dim3(256), 0, s, w, y, n_out, 0, (const uint8_t*) nullptr, (float*) nullptr, 0, 0, (const uint8_t*) nullptr, (float*) nullptr, 0, xq, n_in, T);
@@ -5442,9 +5442,9 @@ bool dense_i8_tc_mmvq(int ggml_type, const void* weights, const void* x_q8_1, fl
             else              launch_pdl(dense_i8_tc_q8_cpasync_kernel<4, 2, 4, true>, dim3(grid), dim3(256), 0, s, w, xq, y, n_in, n_out, T);
 #endif
             return cudaGetLastError() == cudaSuccess;
-        } else if (cpmode == 1 && (T <= 8 || STRATA_VERIFY_MAX_T > 8)) {
+        } else if (cpmode == 1 && (T <= 8 || QUASAR_VERIFY_MAX_T > 8)) {
             if (T <= 8)       dense_i8_tc_q8_cpasync_kernel<8, 1, 1, false><<<grid, 256, 0, s>>>(w, xq, y, n_in, n_out, T);
-#if STRATA_VERIFY_MAX_T > 8
+#if QUASAR_VERIFY_MAX_T > 8
             else if (T <= 16) dense_i8_tc_q8_cpasync_kernel<8, 1, 2, false><<<grid, 256, 0, s>>>(w, xq, y, n_in, n_out, T);
             else if (T <= 24) dense_i8_tc_q8_swiz_cpasync_kernel<1, 8, 1, 3, 2, 4, false, false><<<grid, 256, 0, s>>>(w, y, n_out, 0, nullptr, nullptr, 0, 0, nullptr, nullptr, 0, xq, n_in, T);
             else if (T <= 32) dense_i8_tc_q8_swiz_cpasync_kernel<1, 8, 1, 4, 2, 4, false, false><<<grid, 256, 0, s>>>(w, y, n_out, 0, nullptr, nullptr, 0, 0, nullptr, nullptr, 0, xq, n_in, T);
@@ -5497,30 +5497,30 @@ bool dense_i8_tc_mmvq(int ggml_type, const void* weights, const void* x_q8_1, fl
     }
 
     static const int wide_min_t = [] {
-        const char* e = std::getenv("STRATA_DENSE_WIDE_MIN_T");
+        const char* e = std::getenv("QUASAR_DENSE_WIDE_MIN_T");
         return (e != nullptr && e[0] != '\0') ? std::atoi(e) : 12;
     }();
     static const int wide_min_n = [] {
-        const char* e = std::getenv("STRATA_DENSE_WIDE_MIN_N");
+        const char* e = std::getenv("QUASAR_DENSE_WIDE_MIN_N");
         return (e != nullptr && e[0] != '\0') ? std::atoi(e) : 16384;
     }();
     static const int prefill_min_n = [] {
-        const char* e = std::getenv("STRATA_DENSE_PREFILL_MIN_N");
+        const char* e = std::getenv("QUASAR_DENSE_PREFILL_MIN_N");
         return (e != nullptr && e[0] != '\0') ? std::atoi(e) : 4096;
     }();
     auto launch = [&](auto type_tag) {
         constexpr int GT = decltype(type_tag)::value;
         static const bool head_wide2 = [] {
-            const char* e = std::getenv("STRATA_HEAD_WIDE2");
+            const char* e = std::getenv("QUASAR_HEAD_WIDE2");
             return e != nullptr && e[0] == '1';
         }();
-#if STRATA_VERIFY_MAX_T > 8
+#if QUASAR_VERIFY_MAX_T > 8
         // REVIEW-NV S9: asked per device (a process-wide answer from the first card left y unwritten on an sm_75 card beside an sm_86 one)
         const bool wide_sm80_ok = [] {
-#if defined(__HIPCC__) || defined(STRATA_USE_HIP)
+#if defined(__HIPCC__) || defined(QUASAR_USE_HIP)
             return false;   // the wide kernel's body is compiled out on HIP (and hip_compat maps no cudaFuncGetAttributes)
 #else
-            static strata::core::PerDeviceFlag<> flag;
+            static quasar::core::PerDeviceFlag<> flag;
             int dev = 0;
             if (cudaGetDevice(&dev) != cudaSuccess) { (void) cudaGetLastError(); return false; }
             return flag.get(dev, [](int) {
@@ -5589,8 +5589,8 @@ bool dense_i8_tc_mmvq(int ggml_type, const void* weights, const void* x_q8_1, fl
 
 bool dense_i8_tc_mmvq_exact_r97(int ggml_type, const void* weights, const void* x_q8_1, float* y,
                                 int n_in, int n_out, int T, void* stream) {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (!strata::core::r9700_q4_dense_exact_wmma()) return false;
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (!quasar::core::r9700_q4_dense_exact_wmma()) return false;
     return r97_dense::launch_exact_r97(ggml_type, weights, x_q8_1, y, n_in, n_out, T, static_cast<cudaStream_t>(stream));
 #else
     (void) ggml_type; (void) weights; (void) x_q8_1; (void) y; (void) n_in; (void) n_out; (void) T; (void) stream;
@@ -5600,14 +5600,14 @@ bool dense_i8_tc_mmvq_exact_r97(int ggml_type, const void* weights, const void* 
 
 bool dense_i8_tc_mmvq_multi_r97(const DenseI8SegR97* segs, int n_segs, const void* x_q8_1,
                                 int n_in, int T, void* stream) {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (!strata::core::r9700_q4_dense_wmma()) return false;
-    static const bool on = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_DENSE_HFUSE", true);
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (!quasar::core::r9700_q4_dense_wmma()) return false;
+    static const bool on = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_DENSE_HFUSE", true);
     if (!on) return false;
     if (segs == nullptr || n_segs < 2 || n_segs > 3 || x_q8_1 == nullptr || stream == nullptr) return false;
-    if (T < strata::core::r9700_q4_dense_wmma_min_t() || T > 64) return false;
+    if (T < quasar::core::r9700_q4_dense_wmma_min_t() || T > 64) return false;
     if (n_in < 256 || (n_in & 255) != 0) return false;
-    static const bool use_t64 = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_DENSE_T64", true);
+    static const bool use_t64 = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_DENSE_T64", true);
     if (T > 32 && !use_t64) {
         const auto* xq_all = reinterpret_cast<const Q81Block*>(x_q8_1);
         const size_t x_col_blk = (size_t) (n_in >> 5);
@@ -5686,8 +5686,8 @@ bool dense_i8_tc_mmvq_multi_r97(const DenseI8SegR97* segs, int n_segs, const voi
 
 bool dense_i8_tc_mmvq_pair_exact_r97(int ggml_type, const void* w1, const void* w2, const void* x_q8_1,
                                      float* y1, float* y2, int n_in, int n_out, int T, void* stream) {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (!strata::core::r9700_q4_dense_exact_wmma()) return false;
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (!quasar::core::r9700_q4_dense_exact_wmma()) return false;
     return r97_dense::launch_pair_exact_r97(ggml_type, w1, w2, x_q8_1, y1, y2, n_in, n_out, T, static_cast<cudaStream_t>(stream));
 #else
     (void) ggml_type; (void) w1; (void) w2; (void) x_q8_1; (void) y1; (void) y2; (void) n_in; (void) n_out; (void) T; (void) stream;
@@ -5701,10 +5701,10 @@ bool dense_i8_tc_q8_multi_mmvq(
     const void* w1, float* y1, int n_out1,
     const void* w2, float* y2, int n_out2,
     void* stream) {
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 8)
     if (!dense_i8_tc_supported() || !dense_i8_tc_decode_enabled() || ggml_type != kTypeQ8_0) return false;
     static const int min_t = [] {
-        const char* e = std::getenv("STRATA_DENSE_I8_TC_MIN_T");
+        const char* e = std::getenv("QUASAR_DENSE_I8_TC_MIN_T");
         return (e != nullptr && e[0] != '\0') ? std::max(1, std::atoi(e)) : 9;
     }();
     if (T <= 16 || T > 64 || T < min_t || n_in <= 0 || (n_in % 256) != 0 || x_q8_1 == nullptr) return false;
@@ -5715,12 +5715,12 @@ bool dense_i8_tc_q8_multi_mmvq(
     if (dense_i8_tc_fuse_mode() == 0 || q8_inplace_weights(w0) || q8_inplace_weights(w1) ||
         (has2 && q8_inplace_weights(w2))) return false;
 
-#if STRATA_VERIFY_MAX_T > 32
+#if QUASAR_VERIFY_MAX_T > 32
     if (T > 32 && dense_i8_tc_l2act_ok(ggml_type, w0, x_q8_1, n_in, T)) return false;
 #endif
 
     static const bool q8_smem = [] {
-        const char* e = std::getenv("STRATA_Q8_SMEM");
+        const char* e = std::getenv("QUASAR_Q8_SMEM");
         return !(e != nullptr && e[0] == '0');
     }();
     if (!q8_smem) return false;
@@ -5733,7 +5733,7 @@ bool dense_i8_tc_q8_multi_mmvq(
     //   - T=17..32 (KW=8) and T=33..64 with all n_out>=4096 (KW=2) are 0-ULP bitwise identical to dense_i8_tc_mmvq.
     //   - T=33..64 with any n_out<4096 (e.g. QSA wq+wk+wv) uses KW=2 vs KW=4 (~1 ULP FP32 sum order) -> #8211 opt-in only.
     const bool exact_0ulp = (T <= 32) || (n_out0 >= 4096 && n_out1 >= 4096 && (!has2 || n_out2 >= 4096));
-    if (!exact_0ulp && !strata::nv8211_current()) return false;
+    if (!exact_0ulp && !quasar::nv8211_current()) return false;
 
     const int cpmode = dense_i8_tc_cpasync_mode(w0, x_q8_1, n_in);
     if (cpmode <= 0) return false;
@@ -5906,4 +5906,4 @@ bool dense_i8_tc_q8_multi_mmvq(const void* x_q8_1, int n_in, int T, const DenseI
 #endif
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

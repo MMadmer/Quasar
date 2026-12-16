@@ -3,8 +3,8 @@
 // Grows with the engine: step 2 = FWHT-128, Q8_1, S_K GEMV (Q8 and float activations), float GEMV, RMSNorm, embedding.
 #include "ling32_kernels.hpp"
 
-#include "strata/ling32/ling32_file.hpp"
-#include "strata/ling32/ling32_sk.hpp"
+#include "quasar/ling32/ling32_file.hpp"
+#include "quasar/ling32/ling32_sk.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -14,10 +14,10 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
-using namespace strata::ling32::gpu;
-using strata::quant::sk::BlockQ8_1_G64;
-using strata::quant::sk::SkCode;
+using namespace quasar::ling32;
+using namespace quasar::ling32::gpu;
+using quasar::quant::sk::BlockQ8_1_G64;
+using quasar::quant::sk::SkCode;
 
 #define CK(call) do { cudaError_t e_ = (call); if (e_ != cudaSuccess) { std::printf("CUDA error %s: %s\n", #call, cudaGetErrorString(e_)); return 2; } } while (0)
 
@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
                 std::vector<BlockQ8_1_G64> ref(K / 64);
                 std::vector<float> t(K);
                 if (fw) fwht128_f32(x.data() + m * K, t.data(), K); else std::memcpy(t.data(), x.data() + m * K, K * 4);
-                strata::quant::sk::quantize_q8_1_g64(t.data(), ref.data(), K);
+                quasar::quant::sk::quantize_q8_1_g64(t.data(), ref.data(), K);
                 for (int b = 0; b < K / 64; ++b) {
                     const Q8Blk& g = q[size_t(m) * (K / 64) + b];
                     if (std::memcmp(g.qs, ref[b].qs, 64) || g.d != ref[b].d || std::fabs(g.s - ref[b].s) > 1e-6f * (1 + std::fabs(ref[b].s))) ++bad;
@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
         for (int m : {1, 2, 3, 6}) {
             const int K = 256 * m, rows = nsb_total / m;
             std::vector<float> wdeq(size_t(rows) * K);
-            strata::quant::sk::dequant_sk_row(bin.data(), static_cast<SkCode>(code), wdeq.data(), wdeq.size());
+            quasar::quant::sk::dequant_sk_row(bin.data(), static_cast<SkCode>(code), wdeq.data(), wdeq.size());
             for (int N : {1, 3, 8, 16, 21, 70}) {
                 std::vector<float> x(size_t(N) * K);
                 float grp = 1.0f;
@@ -148,11 +148,11 @@ int main(int argc, char** argv) {
                 double e_q8 = 0, e_f = 0, e_acc = 0, e_tc = 0;
                 for (int t = 0; t < N; ++t) {
                     std::vector<BlockQ8_1_G64> xq(K / 64);
-                    strata::quant::sk::quantize_q8_1_g64(x.data() + size_t(t) * K, xq.data(), K);
+                    quasar::quant::sk::quantize_q8_1_g64(x.data() + size_t(t) * K, xq.data(), K);
                     for (int r = 0; r < rows; ++r) {
                         double ref = 0, mag = 0;
                         for (int i = 0; i < K; ++i) { const double p = double(wdeq[size_t(r) * K + i]) * x[size_t(t) * K + i]; ref += p; mag += std::fabs(p); }
-                        const float cpu_q8 = strata::quant::sk::dot_sk_q8_1_row(bin.data() + size_t(r) * (K / 256) * sbb, static_cast<SkCode>(code), xq.data(), K);
+                        const float cpu_q8 = quasar::quant::sk::dot_sk_q8_1_row(bin.data() + size_t(r) * (K / 256) * sbb, static_cast<SkCode>(code), xq.data(), K);
                         e_q8 = std::fmax(e_q8, std::fabs(o1[size_t(t) * rows + r] - cpu_q8) / (mag + 1e-9));
                         e_f = std::fmax(e_f, std::fabs(o2[size_t(t) * rows + r] / 2 - ref) / (mag + 1e-9));
                         e_tc = std::fmax(e_tc, std::fabs(o3[size_t(t) * rows + r] / 2 - ref) / (mag + 1e-9));

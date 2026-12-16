@@ -13,9 +13,9 @@
 #include <memory>
 #include <vector>
 
-namespace strata::spec { class SuffixDrafter; struct ShadowCodec; }
+namespace quasar::spec { class SuffixDrafter; struct ShadowCodec; }
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct LookupCfg {
     int min_match = 0;          // 0 = suffix lookup off; else the last min_match+ tokens must have occurred before (3 or more)
@@ -46,16 +46,16 @@ public:
     // up to max_k draft tokens that continue the history; *src = DraftSrc of the winner, *match = its match length / confidence
     int propose(int max_k, int* out, int* src, int* match);
     // Optional ShadowSam + feedback wiring (used by offline Wide-64 replay simulator and shadow-enabled hosts).
-    void set_shadow_codec(const strata::spec::ShadowCodec& codec);
+    void set_shadow_codec(const quasar::spec::ShadowCodec& codec);
     void set_prompt_len(size_t prompt_len);
     void observe(int proposed, int accepted);
     int last_source() const;
-    strata::spec::SuffixDrafter* suffix_drafter() { return sfx_.get(); }
+    quasar::spec::SuffixDrafter* suffix_drafter() { return sfx_.get(); }
     const LookupCfg& cfg() const { return cfg_; }
 private:
     LookupCfg cfg_;
     size_t cap_;
-    std::unique_ptr<strata::spec::SuffixDrafter> sfx_;
+    std::unique_ptr<quasar::spec::SuffixDrafter> sfx_;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

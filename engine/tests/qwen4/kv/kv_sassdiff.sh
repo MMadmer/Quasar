@@ -3,7 +3,7 @@
 set -u
 O=$1
 export PATH=/usr/local/cuda-13.1/bin:$PATH
-f=CMakeFiles/strata_kernels.dir/src/kernels/cuda/qsa_decode_attn.cu.o
+f=CMakeFiles/quasar_kernels.dir/src/kernels/cuda/qsa_decode_attn.cu.o
 cuobjdump -sass "$O/base/$f" > "$O/a.sass"
 cuobjdump -sass "$O/kv/$f" > "$O/b.sass"
 # strip the instruction encodings and offsets, keep the mnemonics, and compare per function

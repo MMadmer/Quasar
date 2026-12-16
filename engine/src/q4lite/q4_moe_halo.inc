@@ -1,4 +1,4 @@
-// src/q4lite/q4_moe_halo.inc - HIP (Strix Halo gfx1151, STRATA_HALO_Q4=1):
+// src/q4lite/q4_moe_halo.inc - HIP (Strix Halo gfx1151, QUASAR_HALO_Q4=1):
 //   1. k_i8_dir_wire_halo<C, NQ, NS>: register-direct Wave32 INT8 WMMA dense GEMM reading .strata S4_K/S5_K/S6_K/S8_K
 //      wire superblocks straight into iu8frag_t registers.  0 B ws->dq/ws->de scratch, 0 dir_decode launches, low-VGPR
 //      loop (q outside sl: cg[2] instead of cg[2][NQ] -> 48 fewer VGPRs at NQ=4, 0 spills), hoisted scale shuffles.
@@ -6,7 +6,7 @@
 //   2. k_i8_dirx_halo<C, DN, NS, NQ>: low-VGPR routed-expert Wave32 INT8 WMMA (q outside sl, fast aligned(2) loads for
 //      S4_K / S8_K, hoisted eff[2][8] scale shuffles).  Bit-identical to k_i8_dirx (safe in EXACT=1).
 //
-// Included by q4_moe.cu inside its anonymous namespace under #if defined(STRATA_USE_HIP), right after q4_moe_i8_direct.inc.
+// Included by q4_moe.cu inside its anonymous namespace under #if defined(QUASAR_USE_HIP), right after q4_moe_i8_direct.inc.
 
 typedef uint32_t halo_u32_a2_t __attribute__((aligned(2)));
 
@@ -333,7 +333,7 @@ __global__ void __launch_bounds__(128) k_i8_dirx_halo(const uint8_t* __restrict_
 #endif
 }
 
-// STRATA_HALO_Q4 (fast form): Bucketed Wave32 v_dot4_i32_iu8 (__dp4a) grouped MoE for sparse tiles.
+// QUASAR_HALO_Q4 (fast form): Bucketed Wave32 v_dot4_i32_iu8 (__dp4a) grouped MoE for sparse tiles.
 // ONLY_LT8 = true  : hybrid C64 mode (processes ONLY tiles with cnt in 1..7, leaving cnt >= 8 to k_i8_dirx_halo WMMA; 0 padding waste!).
 // ONLY_LT8 = false : grouped_gu/dn mode (processes ALL cnt in 1..16 in chunks of 8 via v_dot4 instead of FP32 scalar k_grouped).
 template <bool DN, bool ONLY_LT8, int L = 0>
@@ -420,7 +420,7 @@ inline Q8Blk* halo_q8_quant(const float* x, size_t n_rows, int K, cudaStream_t s
         }
         ws->cap = need;
     }
-    strata::q4lite::gpu::quant_q8(x, ws->buf, static_cast<int>(n_rows), K, false, s);
+    quasar::q4lite::gpu::quant_q8(x, ws->buf, static_cast<int>(n_rows), K, false, s);
     return ws->buf;
 }
 inline void halo_q8_release() {
@@ -429,7 +429,7 @@ inline void halo_q8_release() {
     halo_q8_map().clear();
 }
 
-// STRATA_HALO_Q4 (exact & fast): wire-direct S8_K small-row GEMM (rows <= 8, e.g. hc_pre inject [4 x 8192]).
+// QUASAR_HALO_Q4 (exact & fast): wire-direct S8_K small-row GEMM (rows <= 8, e.g. hc_pre inject [4 x 8192]).
 // One warp per token, reads x [N][K] ONCE coalesced across all R rows, reads wire S8_K directly (works when qp == nullptr!),
 // eliminates 16x-padded FP16 WMMA fallback (launch_w2) on hc_pre inject (80x per chunk). Exact FP32 arithmetic.
 template <int R>
@@ -473,7 +473,7 @@ __global__ void __launch_bounds__(128) k_halo_s8_rows_tok(const uint8_t* __restr
     }
 }
 
-// STRATA_HALO_Q4: Fused FWHT-128 + INT8 activation split (FP32 or FP16 input -> q1, [q2], sc) in 1 kernel.
+// QUASAR_HALO_Q4: Fused FWHT-128 + INT8 activation split (FP32 or FP16 input -> q1, [q2], sc) in 1 kernel.
 // Eliminates intermediate rotated float buffer (pj_r_: 128 MB/layer) and GDN y16->f32 widening (96 MB/layer)!
 // FP32 path is bit-identical to fwht128 + k_split_act_i8<NS>.
 template <bool FROM_H16, int NS>

@@ -1,4 +1,4 @@
-"""#6030: tools/logits_dump.py reads STRATA_LOGITS_DUMP records with their 24-byte headers.
+"""#6030: tools/logits_dump.py reads QUASAR_LOGITS_DUMP records with their 24-byte headers.
 
 The engine's record is {int32 "LOGS" magic, int32 T, int32 n_vocab, int32 record, int64 position} and T * n_vocab float32.
 Read as one flat float array, the magic becomes the "logit" 856028872704.0 at index 0 - #6030's report.  Model-free.

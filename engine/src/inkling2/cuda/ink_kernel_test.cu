@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_kernel_test.cu - Exact FP64 Parity & Microbenchmark Test for Inkling-2-Mini CUDA Kernels
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 #include "ink_cuda.cuh"
 #include "ink_kernels.cuh"
 #include "ink_moe_cuda.cuh"
@@ -14,7 +14,7 @@
 #include <random>
 #include <vector>
 
-using namespace strata::ink;
+using namespace quasar::ink;
 
 static double e2m1_host(uint8_t nib) {
     static constexpr double lut[16] = {

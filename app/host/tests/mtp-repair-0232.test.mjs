@@ -1,10 +1,10 @@
 /**
  * 0.2.32, the owner's "Auto-repair on Load": a Qwen4 .strata tier on the main engine whose draft layer (MTP) is missing while Drafting Auto means the MTP on this card is repaired IN the Load.
- * Control's plan says so (strata drafting plan: mtp_needed + mtp_repair, terminal/strata_control/qwen4_mtp_repair.py); the Load runs the installer with Drafting still Auto (no --mtp word, so the
+ * Control's plan says so (quasar drafting plan: mtp_needed + mtp_repair, terminal/quasar_control/qwen4_mtp_repair.py); the Load runs the installer with Drafting still Auto (no --mtp word, so the
  * person's choice stays Auto), only for the missing layer (drafterOnly: no engine step, no other model stopped), then reads the plan again. A failed download never stops the Load: one plain line,
  * the model starts without drafting, the offer stays, and the next Load tries again. Any other drafter choice in this Load (Off, On, DFlash2) is the person's and is left alone.
  */
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

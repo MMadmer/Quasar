@@ -18,8 +18,8 @@
 #include <random>
 #include <vector>
 
-using namespace strata::q4lite;
-namespace L = strata::ling32::gpu;
+using namespace quasar::q4lite;
+namespace L = quasar::ling32::gpu;
 
 namespace {
 

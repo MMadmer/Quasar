@@ -1,4 +1,4 @@
-"""Custom builds (0.2.23): a person's own .gguf / .strata files of a model Strata's engines run, used in place under a name of their own.
+"""Custom builds (0.2.23): a person's own .gguf / .strata files of a model Quasar's engines run, used in place under a name of their own.
 
 Control side: the neutral names, the GGUF layout match with a file that is not a published build, the .strata manifest read (4 KiB and 16 KiB headers),
 the distinct run config, the fit with the real file size, removal that keeps the weights, and the official download that stays strict.
@@ -23,9 +23,9 @@ if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
 import setup                                                    # noqa: E402
-from strata_control import custom_models, hy4_family, hy4_fit, inkling_family, inkling_fit, models, strata_manifest   # noqa: E402
-from strata_control.profiles import ProfileError             # noqa: E402
-from tests.terminal.strata_fixtures import hy4_strata, inkling_strata, synthetic_strata   # noqa: E402
+from quasar_control import custom_models, hy4_family, hy4_fit, inkling_family, inkling_fit, models, quasar_manifest   # noqa: E402
+from quasar_control.profiles import ProfileError             # noqa: E402
+from tests.terminal.quasar_fixtures import hy4_quasar, inkling_quasar, synthetic_quasar   # noqa: E402
 from tests.terminal.test_inkling_gguf_import import make_inkling_gguf, write_fake_o200k_files   # noqa: E402
 from tests.terminal.test_models import gguf_fixture          # noqa: E402
 
@@ -62,7 +62,7 @@ class Names(Base):
             self.assertEqual(custom_models.run_tag(family, "Mine"), tag)
             self.assertTrue(models.MODEL_ID.fullmatch(tag))
         with self.assertRaises(ValueError):
-            custom_models.run_tag("llama", "x")                 # a family Strata's engines do not run
+            custom_models.run_tag("llama", "x")                 # a family Quasar's engines do not run
 
     def test_the_same_files_keep_their_tag_and_other_files_with_the_same_name_get_another(self):
         used = {"inkling-2-mini-custom-mine": str(self.root / "a.strata")}
@@ -82,7 +82,7 @@ class Names(Base):
         self.assertTrue({"Qwen3.8-Flash-Next", "Qwen3.6-35B-A3B", "HY-4 Flash", "Inkling-2-Mini"} <= titles)
 
 
-class StrataManifest(Base):
+class QuasarManifest(Base):
     def write(self, name: str, data: bytes) -> Path:
         p = self.root / name
         p.write_bytes(data)
@@ -90,34 +90,34 @@ class StrataManifest(Base):
 
     def test_both_header_layouts_are_read_and_name_the_family_whatever_the_file_is_called(self):
         for k16 in (False, True):
-            for maker, family in ((inkling_strata, "inkling-2-mini"), (hy4_strata, "hy4-flash")):
+            for maker, family in ((inkling_quasar, "inkling-2-mini"), (hy4_quasar, "hy4-flash")):
                 p = self.write(f"my-own-merge-{family}-{int(k16)}.strata".replace("inkling", "x").replace("hy4", "y"), maker(k16=k16))
-                info = strata_manifest.inspect(p)
+                info = quasar_manifest.inspect(p)
                 self.assertEqual(info["layout"], "16k" if k16 else "4k")
                 self.assertEqual(info["family"], family, p.name)
                 self.assertTrue(info["manifest_read"])
                 self.assertFalse(info["guessed"])
 
     def test_a_manifest_naming_no_supported_family_is_not_taken(self):
-        p = self.write("tiny.strata", synthetic_strata({"arch": "llama", "config": {"model_type": "llama"}}))
-        self.assertIsNone(strata_manifest.inspect(p)["family"])
+        p = self.write("tiny.strata", synthetic_quasar({"arch": "llama", "config": {"model_type": "llama"}}))
+        self.assertIsNone(quasar_manifest.inspect(p)["family"])
 
-    def test_not_a_strata_or_a_cut_short_file_is_refused_in_words(self):
+    def test_not_a_quasar_or_a_cut_short_file_is_refused_in_words(self):
         with self.assertRaises(ValueError):
-            strata_manifest.inspect(self.write("a.strata", b"GGUF" + b"\0" * 5000))
+            quasar_manifest.inspect(self.write("a.strata", b"GGUF" + b"\0" * 5000))
         with self.assertRaises(ValueError):
-            strata_manifest.inspect(self.write("b.strata", inkling_strata(k16=True)[:5000]))       # the manifest lies beyond the end
+            quasar_manifest.inspect(self.write("b.strata", inkling_quasar(k16=True)[:5000]))       # the manifest lies beyond the end
 
     def test_a_manifest_this_python_cannot_unpack_falls_back_to_the_name_then_the_size_and_says_so(self):
-        p = self.write("renamed-hy4-tune.strata", hy4_strata())
-        with mock.patch.object(strata_manifest, "_decompress", side_effect=strata_manifest.NeedsZstd("no zstd")), \
-             mock.patch.object(strata_manifest, "_engine_programs", return_value=[]):                  # no engine installed: only the guess is left
-            by_name = strata_manifest.inspect(p)
+        p = self.write("renamed-hy4-tune.strata", hy4_quasar())
+        with mock.patch.object(quasar_manifest, "_decompress", side_effect=quasar_manifest.NeedsZstd("no zstd")), \
+             mock.patch.object(quasar_manifest, "_engine_programs", return_value=[]):                  # no engine installed: only the guess is left
+            by_name = quasar_manifest.inspect(p)
             self.assertEqual((by_name["family"], by_name["guessed"], by_name["manifest_read"]), ("hy4-flash", True, False))
-            plain = strata_manifest.inspect(self.write("plain.strata", inkling_strata()))
+            plain = quasar_manifest.inspect(self.write("plain.strata", inkling_quasar()))
             self.assertEqual(plain["family"], "inkling-2-mini")                                   # small: Inkling-2-Mini's size class
-            with mock.patch.object(strata_manifest, "INKLING_MAX_BYTES", 10), mock.patch.object(strata_manifest, "HY4_MIN_BYTES", 10 ** 9):
-                self.assertIsNone(strata_manifest.inspect(self.write("mid.strata", inkling_strata()))["family"])
+            with mock.patch.object(quasar_manifest, "INKLING_MAX_BYTES", 10), mock.patch.object(quasar_manifest, "HY4_MIN_BYTES", 10 ** 9):
+                self.assertIsNone(quasar_manifest.inspect(self.write("mid.strata", inkling_quasar()))["family"])
 
 
 class AskTheEngine(Base):
@@ -128,76 +128,76 @@ class AskTheEngine(Base):
     def ask(self, name: str, data: bytes, answers: dict, programs=None):
         p = self.root / name
         p.write_bytes(data)
-        programs = [("inkling-2-mini", Path("/e/strata-inkling")), ("hy4-flash", Path("/e/strata-hy4"))] if programs is None else programs
+        programs = [("inkling-2-mini", Path("/e/quasar-inkling")), ("hy4-flash", Path("/e/quasar-hy4"))] if programs is None else programs
         asked = []
 
         def run_info(exe, path, timeout=15.0):
             asked.append(exe.name)
             return answers.get(exe.name)
-        with mock.patch.object(strata_manifest, "_decompress", side_effect=strata_manifest.NeedsZstd("no zstd")), \
-             mock.patch.object(strata_manifest, "_engine_programs", return_value=programs), mock.patch.object(strata_manifest, "_run_info", run_info):
-            return p, strata_manifest.inspect(p), asked
+        with mock.patch.object(quasar_manifest, "_decompress", side_effect=quasar_manifest.NeedsZstd("no zstd")), \
+             mock.patch.object(quasar_manifest, "_engine_programs", return_value=programs), mock.patch.object(quasar_manifest, "_run_info", run_info):
+            return p, quasar_manifest.inspect(p), asked
 
     def test_the_engine_names_the_family_whatever_the_file_is_called(self):
-        _p, info, asked = self.ask("zzz-merge.strata", hy4_strata(), {"strata-hy4": self.HY4})            # the Inkling engine refuses a HY-4 file (no answer)
+        _p, info, asked = self.ask("zzz-merge.strata", hy4_quasar(), {"quasar-hy4": self.HY4})            # the Inkling engine refuses a HY-4 file (no answer)
         self.assertEqual((info["family"], info["guessed"], info["read_by_engine"], info["arch"]), ("hy4-flash", False, True, "hy4flash"))
         self.assertEqual(info["engine_facts"]["experts"], "512")
-        self.assertEqual(asked, ["strata-inkling", "strata-hy4"])
-        _p, info, _ = self.ask("yyy-tune.strata", inkling_strata(), {"strata-inkling": self.INK})
+        self.assertEqual(asked, ["quasar-inkling", "quasar-hy4"])
+        _p, info, _ = self.ask("yyy-tune.strata", inkling_quasar(), {"quasar-inkling": self.INK})
         self.assertEqual((info["family"], info["guessed"]), ("inkling-2-mini", False))
 
     def test_the_name_only_chooses_which_engine_is_asked_first(self):
-        _p, info, asked = self.ask("my-hy4-tune.strata", hy4_strata(), {"strata-hy4": self.HY4})
-        self.assertEqual((info["family"], asked), ("hy4-flash", ["strata-hy4"]))
+        _p, info, asked = self.ask("my-hy4-tune.strata", hy4_quasar(), {"quasar-hy4": self.HY4})
+        self.assertEqual((info["family"], asked), ("hy4-flash", ["quasar-hy4"]))
 
     def test_an_engine_that_names_nothing_leaves_the_guess_with_its_words(self):
-        _p, info, _ = self.ask("renamed-hy4.strata", hy4_strata(), {"strata-hy4": "no arch line here\n", "strata-inkling": "arch=llama layers=2\n"})
+        _p, info, _ = self.ask("renamed-hy4.strata", hy4_quasar(), {"quasar-hy4": "no arch line here\n", "quasar-inkling": "arch=llama layers=2\n"})
         self.assertEqual((info["family"], info["guessed"], info["read_by_engine"] if "read_by_engine" in info else False), ("hy4-flash", True, False))
-        _p, info, _ = self.ask("plain-name.strata", inkling_strata(), {}, programs=[])                  # no engine installed at all
+        _p, info, _ = self.ask("plain-name.strata", inkling_quasar(), {}, programs=[])                  # no engine installed at all
         self.assertEqual((info["family"], info["guessed"]), ("inkling-2-mini", True))
 
     def test_an_answer_counts_only_for_the_family_of_the_engine_that_gave_it(self):
         # a wrong-family engine that printed an arch line of the other family must not decide: only the guess is left (the name here says Inkling)
-        _p, info, _ = self.ask("an-inkling-named.strata", hy4_strata(), {"strata-hy4": self.INK}, programs=[("hy4-flash", Path("/e/strata-hy4"))])
+        _p, info, _ = self.ask("an-inkling-named.strata", hy4_quasar(), {"quasar-hy4": self.INK}, programs=[("hy4-flash", Path("/e/quasar-hy4"))])
         self.assertEqual((info["family"], info["guessed"], info.get("read_by_engine", False)), ("inkling-2-mini", True, False))
-        _p, info, _ = self.ask("x.strata", inkling_strata(), {"strata-inkling": self.HY4, "strata-hy4": self.HY4})
+        _p, info, _ = self.ask("x.strata", inkling_quasar(), {"quasar-inkling": self.HY4, "quasar-hy4": self.HY4})
         self.assertEqual((info["family"], info["read_by_engine"]), ("hy4-flash", True))
 
     def test_plan_import_uses_the_engines_answer_and_does_not_say_it_guessed(self):
         f = self.folder("eng")
         p = f / "my-custom-pack.strata"
-        p.write_bytes(hy4_strata())
-        with mock.patch.object(strata_manifest, "_decompress", side_effect=strata_manifest.NeedsZstd("no zstd")), \
-             mock.patch.object(strata_manifest, "_engine_programs", return_value=[("hy4-flash", Path("/e/strata-hy4"))]), \
-             mock.patch.object(strata_manifest, "_run_info", return_value=self.HY4):
+        p.write_bytes(hy4_quasar())
+        with mock.patch.object(quasar_manifest, "_decompress", side_effect=quasar_manifest.NeedsZstd("no zstd")), \
+             mock.patch.object(quasar_manifest, "_engine_programs", return_value=[("hy4-flash", Path("/e/quasar-hy4"))]), \
+             mock.patch.object(quasar_manifest, "_run_info", return_value=self.HY4):
             plan = models.plan_import(str(p))
         self.assertEqual((plan["file_set_status"], plan["candidate_selection"]["family"]), ("plausible", "hy4-flash"))
         self.assertFalse(any("took the model type from the file" in m for m in plan["messages"]))
 
     def test_parse_info_and_the_call_to_the_program(self):
-        self.assertEqual(strata_manifest.parse_info("noise\n" + self.INK)["vocab"], "200058")
-        self.assertEqual(strata_manifest.parse_info(None), {})
+        self.assertEqual(quasar_manifest.parse_info("noise\n" + self.INK)["vocab"], "200058")
+        self.assertEqual(quasar_manifest.parse_info(None), {})
         import subprocess
         with mock.patch("subprocess.run", side_effect=subprocess.TimeoutExpired("x", 1)):
-            self.assertIsNone(strata_manifest._run_info(Path("/e/strata-hy4"), Path("/f.strata")))
+            self.assertIsNone(quasar_manifest._run_info(Path("/e/quasar-hy4"), Path("/f.strata")))
         done = mock.Mock(stdout=self.HY4, returncode=0)
         with mock.patch("subprocess.run", return_value=done) as called:
-            self.assertEqual(strata_manifest._run_info(Path("/e/strata-hy4"), Path("/f.strata")), self.HY4)
+            self.assertEqual(quasar_manifest._run_info(Path("/e/quasar-hy4"), Path("/f.strata")), self.HY4)
         self.assertEqual(called.call_args[0][0][1], "--info")
         import subprocess as sp
         self.assertEqual(called.call_args[1]["creationflags"], getattr(sp, "CREATE_NO_WINDOW", 0))     # no console window on Windows
         with mock.patch.object(sp, "CREATE_NO_WINDOW", 0x08000000, create=True), mock.patch("subprocess.run", return_value=done) as called:
-            strata_manifest._run_info(Path("/e/strata-hy4"), Path("/f.strata"))
+            quasar_manifest._run_info(Path("/e/quasar-hy4"), Path("/f.strata"))
         self.assertEqual(called.call_args[1]["creationflags"], 0x08000000)
         self.assertIs(called.call_args[1]["stdin"], sp.DEVNULL)
-        self.assertEqual(called.call_args[1]["timeout"], strata_manifest.INFO_TIMEOUT)
+        self.assertEqual(called.call_args[1]["timeout"], quasar_manifest.INFO_TIMEOUT)
 
 
-class StrataImportPlan(Base):
-    def test_a_qwen4_strata_import_from_a_folder_passes_the_checked_file_to_setup(self):
+class QuasarImportPlan(Base):
+    def test_a_qwen4_quasar_import_from_a_folder_passes_the_checked_file_to_setup(self):
         folder = self.folder("Qwen4 local files")
         compact = folder / "Qwen4-35B-A3B-Compact-v3.strata"
-        data = synthetic_strata({"config": {"model_type": "qwen4_moe"}}, k16=True)
+        data = synthetic_quasar({"config": {"model_type": "qwen4_moe"}}, k16=True)
         compact.write_bytes(data)
         plan = models.plan_import(str(folder))
         self.assertEqual(plan["file_set_status"], "plausible", plan["issues"])
@@ -212,55 +212,55 @@ class StrataImportPlan(Base):
         self.assertNotIn("setup_path", multi)
 
         other = self.folder("Inkling local files")
-        (other / "Inkling tune.strata").write_bytes(inkling_strata())
+        (other / "Inkling tune.strata").write_bytes(inkling_quasar())
         other_plan = models.plan_import(str(other))
         self.assertEqual(other_plan["file_set_status"], "plausible", other_plan["issues"])
         self.assertNotIn("setup_path", other_plan)
         self.assertEqual(models.import_target(str(other), other_plan), str(other))
 
-    def test_a_custom_named_inkling_strata_is_found_by_its_manifest_in_both_layouts(self):
+    def test_a_custom_named_inkling_quasar_is_found_by_its_manifest_in_both_layouts(self):
         for k16 in (False, True):
             f = self.folder(f"ink{int(k16)}")
             p = f / "Thoughtful-Merge-v3.strata"
-            p.write_bytes(inkling_strata(k16=k16, pad=4096 * 3))
+            p.write_bytes(inkling_quasar(k16=k16, pad=4096 * 3))
             plan = models.plan_import(str(p))
             cand = plan["candidate_selection"]
             self.assertEqual(plan["file_set_status"], "plausible", plan["issues"])
-            self.assertEqual((cand["family"], cand["basis"], cand["custom"], cand["file_kind"]), ("inkling-2-mini", "inkling2_strata", True, "strata"))
+            self.assertEqual((cand["family"], cand["basis"], cand["custom"], cand["file_kind"]), ("inkling-2-mini", "inkling2_quasar", True, "quasar"))
             self.assertEqual((cand["base_family"], cand["family_title"]), ("inkling-2-mini", "Inkling-2-Mini"))
             self.assertEqual(cand["suggested_label"], "Thoughtful-Merge-v3")
-            self.assertEqual(plan["metadata"]["strata_layout"], "16k" if k16 else "4k")
+            self.assertEqual(plan["metadata"]["quasar_layout"], "16k" if k16 else "4k")
             self.assertTrue(plan["custom"])
 
-    def test_a_custom_named_hy4_strata_is_found_by_its_manifest_in_both_layouts(self):
+    def test_a_custom_named_hy4_quasar_is_found_by_its_manifest_in_both_layouts(self):
         for k16 in (False, True):
             f = self.folder(f"hy{int(k16)}")
             p = f / "my-tune.strata"
-            p.write_bytes(hy4_strata(k16=k16))
+            p.write_bytes(hy4_quasar(k16=k16))
             plan = models.plan_import(str(p))
             cand = plan["candidate_selection"]
             self.assertEqual(plan["file_set_status"], "plausible", plan["issues"])
-            self.assertEqual((cand["family"], cand["basis"], cand["custom"]), ("hy4-flash", "hy4_strata", True))
+            self.assertEqual((cand["family"], cand["basis"], cand["custom"]), ("hy4-flash", "hy4_quasar", True))
             self.assertIn(cand["model"], hy4_fit.BUILDS)
             self.assertEqual(plan["metadata"]["architecture"], "hy4flash")
 
-    def test_a_manifest_name_is_the_suggested_label_and_a_folder_of_one_strata_is_planned(self):
+    def test_a_manifest_name_is_the_suggested_label_and_a_folder_of_one_quasar_is_planned(self):
         f = self.folder("named")
-        (f / "x.strata").write_bytes(synthetic_strata({"arch": "inkling2_loop", "name": "Ink Special", "config": {}}))
+        (f / "x.strata").write_bytes(synthetic_quasar({"arch": "inkling2_loop", "name": "Ink Special", "config": {}}))
         plan = models.plan_import(str(f))
         self.assertEqual(plan["candidate_selection"]["suggested_label"], "Ink Special")
 
     def test_the_picture_reader_beside_it_is_named_for_the_right_family(self):
         f = self.folder("withvision")
-        (f / "tune.strata").write_bytes(hy4_strata())
-        (f / hy4_family.VISION_FILE).write_bytes(synthetic_strata({"arch": "hy4flash"}, profile=3))
+        (f / "tune.strata").write_bytes(hy4_quasar())
+        (f / hy4_family.VISION_FILE).write_bytes(synthetic_quasar({"arch": "hy4flash"}, profile=3))
         plan = models.plan_import(str(f / "tune.strata"))
         self.assertTrue(plan["reads_pictures"])
         self.assertIn("HY-4 Flash", plan["projectors"][0]["plain"])
 
     def test_an_unsupported_manifest_and_a_damaged_header_are_refused_with_words(self):
         f = self.folder("bad")
-        (f / "llama.strata").write_bytes(synthetic_strata({"arch": "llama"}))
+        (f / "llama.strata").write_bytes(synthetic_quasar({"arch": "llama"}))
         plan = models.plan_import(str(f / "llama.strata"))
         self.assertEqual(plan["file_set_status"], "invalid_or_incomplete")
         self.assertIn("unsupported_or_missing_architecture", plan["issues"])
@@ -273,7 +273,7 @@ class StrataImportPlan(Base):
     def test_the_published_file_name_and_size_is_official_not_custom(self):
         f = self.folder("official")
         p = f / "Inkling-2-Mini-SQ-10.strata"
-        p.write_bytes(inkling_strata())
+        p.write_bytes(inkling_quasar())
         size = p.stat().st_size
         with mock.patch.dict(inkling_family.ALL_FILES, {"Inkling-2-Mini-SQ-10.strata": (size, None)}):
             plan = models.plan_import(str(p))
@@ -304,7 +304,7 @@ class GgufImportPlan(Base):
         self.assertEqual(plan["file_kind"], "gguf")
 
     def test_the_makers_general_name_is_the_suggested_label_when_the_file_has_one(self):
-        from strata_control import gguf_preflight
+        from quasar_control import gguf_preflight
 
         def s(v):
             raw = v.encode()
@@ -438,23 +438,23 @@ class SetupRunConfig(Base):
         with mock.patch.object(setup, "home", return_value=self.install_dir), \
              mock.patch.object(setup, "data_folder_for", return_value=(self.data_dir, "explicit")), \
              mock.patch.object(setup, "pip_install"), \
-             mock.patch.object(setup, "engine_step", return_value=(None, eng, {"component": "strata-inkling"}, [], gpu, "none")), \
-             mock.patch.object(setup, "engine_exe", return_value="component:strata-inkling"), \
+             mock.patch.object(setup, "engine_step", return_value=(None, eng, {"component": "quasar-inkling"}, [], gpu, "none")), \
+             mock.patch.object(setup, "engine_exe", return_value="component:quasar-inkling"), \
              mock.patch.object(setup, "inkling_fetch", side_effect=lambda a, name, folder, own: ((folder / name).write_bytes(b"v"), folder / name)[1]), \
              mock.patch.object(setup, "write_run_script", return_value=self.install_dir / "run.bat"):
             return setup.install_inkling2(a, "inkling-2-mini", gpu, False, False, None, False, 8080, 32.0, None)
 
-    def test_a_custom_inkling_strata_gets_its_own_run_config_and_the_official_one_is_not_touched(self):
+    def test_a_custom_inkling_quasar_gets_its_own_run_config_and_the_official_one_is_not_touched(self):
         folder = self.folder("mine")
         weights = folder / "Merged-Inkling-by-me.strata"
-        weights.write_bytes(inkling_strata(pad=8192))
+        weights.write_bytes(inkling_quasar(pad=8192))
         write_fake_o200k_files(folder)
-        official = self.install_dir / "strata-inkling-2-mini-sq-15.json"
+        official = self.install_dir / "quasar-inkling-2-mini-sq-15.json"
         official.write_text(json.dumps({"exe": "x", "args": [], "tokenizer": "t", "model_name": "inkling-2-mini-sq-15"}))
         before = official.read_bytes()
         a = namespace(gguf_dir=str(weights), custom_label="Merged Inkling (mine)", custom_source=str(weights), models_dir=str(self.data_dir / "models"))
         self.assertEqual(self.install_inkling(a), 0)
-        cfg_path = self.install_dir / "strata-inkling-2-mini-custom-merged-inkling-mine.json"
+        cfg_path = self.install_dir / "quasar-inkling-2-mini-custom-merged-inkling-mine.json"
         self.assertTrue(cfg_path.is_file(), sorted(p.name for p in self.install_dir.iterdir()))
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         self.assertEqual((cfg["custom"], cfg["display_name"], cfg["base_family"], cfg["base_model"]), (True, "Merged Inkling (mine)", "inkling-2-mini", "SQ-15"))
@@ -468,32 +468,32 @@ class SetupRunConfig(Base):
     def test_drafting_stays_auto_for_a_custom_inkling_and_off_without_the_sidecar(self):
         folder = self.folder("mine2")
         weights = folder / "tune.strata"
-        weights.write_bytes(inkling_strata())
+        weights.write_bytes(inkling_quasar())
         write_fake_o200k_files(folder)
         a = namespace(gguf_dir=str(weights), custom_label="Tune", custom_source=str(weights), models_dir=str(self.data_dir / "models"))
         self.install_inkling(a)
-        cfg = json.loads((self.install_dir / "strata-inkling-2-mini-custom-tune.json").read_text(encoding="utf-8"))
+        cfg = json.loads((self.install_dir / "quasar-inkling-2-mini-custom-tune.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["drafting"], "auto")          # no dflash2.safetensors beside it: the choice is kept (0.2.32, 79f5a25bf5); each start says --draft off while the file is missing (serve/inkling_kind)
         self.assertNotIn("--draft", [str(x) for x in cfg.get("args") or []])
         (folder / inkling_family.DFLASH2_FILE).write_bytes(b"x")
         with mock.patch.object(inkling_family, "dflash2_sidecar", return_value=folder / inkling_family.DFLASH2_FILE), \
              mock.patch.object(setup, "inkling_fetch_dflash2", return_value=folder / inkling_family.DFLASH2_FILE):
             self.install_inkling(a)
-        cfg = json.loads((self.install_dir / "strata-inkling-2-mini-custom-tune.json").read_text(encoding="utf-8"))
+        cfg = json.loads((self.install_dir / "quasar-inkling-2-mini-custom-tune.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["drafting"], "auto")
 
     def test_two_custom_builds_and_the_official_one_coexist(self):
         for name, label in (("one.strata", "Same name"), ("two.strata", "Same name")):
             folder = self.folder(name.split(".")[0])
-            (folder / name).write_bytes(inkling_strata())
+            (folder / name).write_bytes(inkling_quasar())
             write_fake_o200k_files(folder)
             self.install_inkling(namespace(gguf_dir=str(folder / name), custom_label=label, custom_source=str(folder / name), models_dir=str(self.data_dir / "models")))
-        files = sorted(p.name for p in self.install_dir.glob("strata-*.json"))
-        self.assertEqual(files, ["strata-inkling-2-mini-custom-same-name-2.json", "strata-inkling-2-mini-custom-same-name.json"])
+        files = sorted(p.name for p in self.install_dir.glob("quasar-*.json"))
+        self.assertEqual(files, ["quasar-inkling-2-mini-custom-same-name-2.json", "quasar-inkling-2-mini-custom-same-name.json"])
         # the same files again refresh their own run config and add none
         self.install_inkling(namespace(gguf_dir=str(self.root / "one" / "one.strata"), custom_label="Same name", custom_source=str(self.root / "one" / "one.strata"),
                                        models_dir=str(self.data_dir / "models")))
-        self.assertEqual(len(list(self.install_dir.glob("strata-*.json"))), 2)
+        self.assertEqual(len(list(self.install_dir.glob("quasar-*.json"))), 2)
 
     def test_run_tag_without_a_label_is_the_official_tag(self):
         fam = setup.INKLING_FAMILIES["inkling-2-mini"]
@@ -506,10 +506,10 @@ class SetupRunConfig(Base):
         self.assertFalse(setup.custom_requested(namespace(custom_label="x")))                 # a download never becomes a custom build
         self.assertEqual(setup.run_tag(namespace(custom_label="x"), "inkling-2-mini", fam, "SQ-20"), "inkling-2-mini-SQ-20")
 
-    def test_hy4_custom_strata_is_used_in_place_with_its_own_config_and_no_pinned_hash_check(self):
+    def test_hy4_custom_quasar_is_used_in_place_with_its_own_config_and_no_pinned_hash_check(self):
         folder = self.folder("hy")
         weights = folder / "My-HY4-fine-tune.strata"
-        weights.write_bytes(hy4_strata(pad=12345))
+        weights.write_bytes(hy4_quasar(pad=12345))
         before = weights.read_bytes()
         engram, vision = folder / "engram-stand-in", folder / "vision-stand-in"
         engram.write_bytes(b"e")
@@ -523,7 +523,7 @@ class SetupRunConfig(Base):
              mock.patch.object(setup, "say", lambda m="": lines.append(str(m))), mock.patch.object(setup, "ok", lambda m: lines.append(str(m))), \
              mock.patch.object(setup, "warn", lambda m: lines.append("WARN " + str(m))), \
              mock.patch.object(setup, "engine_step", return_value=(None, self.root / "engine", {"component": "missing"}, [], gpu, "none")), \
-             mock.patch.object(setup, "engine_exe", return_value="component:strata-hy4"), \
+             mock.patch.object(setup, "engine_exe", return_value="component:quasar-hy4"), \
              mock.patch.object(setup, "data_folder_for", return_value=(self.data_dir, None)), \
              mock.patch.object(setup, "hy4_tokenizer_dir", return_value=self.root / "tok"), \
              mock.patch.object(setup, "hy4_companion", side_effect=lambda a_, n, f, d: engram if n == hy4_family.ENGRAM_FILE else vision), \
@@ -531,19 +531,19 @@ class SetupRunConfig(Base):
              mock.patch.object(setup, "free_gb", return_value=1000.0), \
              mock.patch.object(setup, "hy4_fetch", side_effect=AssertionError("the person's file is never fetched or hash-checked")):
             setup.install_hy4_flash(a, "hy4-flash", gpu, False, False, None, False, 8095, 64.0, None)
-        cfg = json.loads((self.install_dir / "strata-hy4-flash-custom-hy4-tune.json").read_text(encoding="utf-8"))
+        cfg = json.loads((self.install_dir / "quasar-hy4-flash-custom-hy4-tune.json").read_text(encoding="utf-8"))
         self.assertEqual((cfg["custom"], cfg["base_family"], cfg["base_model"], cfg["drafting"]), (True, "hy4-flash", "SQ-64", "auto"))
         self.assertEqual(cfg["args"][cfg["args"].index("--native") + 1], str(weights))
         self.assertEqual(cfg["args"][cfg["args"].index("--vision") + 1], str(vision))
         self.assertEqual(cfg["model_name"], "hy4-flash-custom-hy4-tune")
         self.assertEqual(weights.read_bytes(), before)
-        self.assertTrue(any("not one of the files Strata publishes" in l for l in lines), lines)
+        self.assertTrue(any("not one of the files Quasar publishes" in l for l in lines), lines)
 
-    def test_a_damaged_own_strata_is_refused_and_left_alone(self):
+    def test_a_damaged_own_quasar_is_refused_and_left_alone(self):
         p = self.root / "cut.strata"
         p.write_bytes(b"STRATA\x00\x01" + b"\0" * 5000)
         with self.assertRaises(SystemExit):
-            setup.own_strata_check(p)
+            setup.own_quasar_check(p)
         self.assertTrue(p.is_file())
 
 
@@ -590,15 +590,15 @@ class SetupQwenFamilies(Base):
         with mock.patch.object(setup, "say"), mock.patch.object(setup, "ok"), mock.patch.object(setup, "warn"), mock.patch.object(setup, "step"):
             rc = setup.install_own_path(a, "qwen36", gpu, False, [], 13, [], 8080, 64.0, None)
         self.assertEqual(rc, 0)
-        written = install / "strata-qwen36-custom-community-merge.json"
-        self.assertEqual([p.name for p in install.glob("strata-*.json")], [written.name])
+        written = install / "quasar-qwen36-custom-community-merge.json"
+        self.assertEqual([p.name for p in install.glob("quasar-*.json")], [written.name])
         cfg.update(json.loads(written.read_text(encoding="utf-8")), path=written.name)
         self.assertEqual(cfg["args"][cfg["args"].index("--native") + 1], str(weights))      # the picked file, not the official one beside it
         self.assertIn((weights.name, True), checks)                                          # the person's file: own, no pinned size or hash
         self.assertIn((reader.name, False), checks)                                          # the official picture reader: strict
         self.assertEqual(cfg["args"][cfg["args"].index("--mmproj") + 1] if "--mmproj" in cfg["args"] else str(reader), str(reader))
         self.assertFalse([c for c in calls if c and c[0] == "download"])                      # the reader of an official install is reused, nothing is downloaded
-        self.assertEqual(cfg["path"], "strata-qwen36-custom-community-merge.json")
+        self.assertEqual(cfg["path"], "quasar-qwen36-custom-community-merge.json")
         self.assertEqual((cfg["custom"], cfg["base_family"], cfg["base_model"]), (True, "qwen36", "UD-Q4_K_XL"))
         self.assertEqual(cfg["model_name"], "qwen3.6-35b-a3b-custom-community-merge")
         self.assertEqual(cfg["custom_bytes"], weights.stat().st_size)
@@ -678,26 +678,26 @@ class OfficialStaysStrict(Base):
 
 
 class RemoveKeepsTheWeights(Base):
-    def build(self, family: str, weights_name: str, in_strata_folder: bool, tag: str | None = None):
-        from tools import strata_mcp
-        install = self.folder("strata-" + (tag or family))
-        weights_dir = install / "models" if in_strata_folder else self.folder("userfiles-" + (tag or family))
+    def build(self, family: str, weights_name: str, in_quasar_folder: bool, tag: str | None = None):
+        from tools import quasar_mcp
+        install = self.folder("quasar-" + (tag or family))
+        weights_dir = install / "models" if in_quasar_folder else self.folder("userfiles-" + (tag or family))
         weights_dir.mkdir(exist_ok=True)
         weights = weights_dir / weights_name
         weights.write_bytes(b"W" * 1000)
         shard = weights_dir / "mmproj-x.gguf"
         shard.write_bytes(b"P")
-        cfg = {"exe": "component:strata-engine", "tokenizer": str(install / "tok"), "args": ["--native", str(weights), "--max-context", "32768"],
+        cfg = {"exe": "component:quasar-engine", "tokenizer": str(install / "tok"), "args": ["--native", str(weights), "--max-context", "32768"],
                "model_name": "alias", **custom_models.run_fields("Mine", family, "X", 1000, str(weights))}
-        config = install / f"strata-{custom_models.tag_prefix(family)}custom-mine.json"
+        config = install / f"quasar-{custom_models.tag_prefix(family)}custom-mine.json"
         config.write_text(json.dumps(cfg), encoding="utf-8")
         (install / config.name.replace(".json", ".log")).write_text("log")
-        return strata_mcp, install, config, weights
+        return quasar_mcp, install, config, weights
 
     def plan_for(self, mcp, install, config):
-        return mcp.Strata(install).removal_plan(config)
+        return mcp.Quasar(install).removal_plan(config)
 
-    def test_removal_plan_lists_only_the_run_config_and_strata_own_leftovers_for_every_family(self):
+    def test_removal_plan_lists_only_the_run_config_and_quasar_own_leftovers_for_every_family(self):
         for family, name in (("qwen", "Tune-IQ3_S-00001-of-00002.gguf"), ("qwen36", "Q36-tune.gguf"), ("hy4-flash", "hy4-tune.strata"),
                              ("inkling-2-mini", "ink-tune.strata"), ("inkling-2-mini", "ink-tune.gguf")):
             for inside in (False, True):
@@ -708,7 +708,7 @@ class RemoveKeepsTheWeights(Base):
                 self.assertTrue(any(k["path"] == str(weights) for k in plan["keep"]), plan["keep"])
 
     def test_the_cli_remove_deletes_only_the_run_config(self):
-        from strata_cli.launch import custom
+        from quasar_cli.launch import custom
         mcp, install, config, weights = self.build("hy4-flash", "t.strata", True)
         before = weights.read_bytes()
         custom.remove_reference(config)

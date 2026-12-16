@@ -95,8 +95,8 @@ class Printed(unittest.TestCase):
                     os.symlink(found, bindir / need)
             home = Path(d) / "home"
             home.mkdir()
-            env = {"PATH": str(bindir), "HOME": str(home), "STRATA_FEED": "http://127.0.0.1:9", "STRATA_DATA_DIR": str(home / "data"),
-                   "STRATA_BIN_DIR": str(home / "bin")}
+            env = {"PATH": str(bindir), "HOME": str(home), "QUASAR_FEED": "http://127.0.0.1:9", "QUASAR_DATA_DIR": str(home / "data"),
+                   "QUASAR_BIN_DIR": str(home / "bin")}
             done = subprocess.run([SHELL, str(SH)], capture_output=True, text=True, timeout=120, env=env)
         return next((l for l in done.stdout.splitlines() if "This computer:" in l), done.stdout + done.stderr)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # engine/src/inkling2/metal/embed_shaders.py - Embed Inkling-2-Mini MSL shaders into a C++ header.
-# MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors
+# MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors
 import pathlib
 import sys
 

@@ -25,7 +25,7 @@ def cfg(backend="cuda", extra=(), **kw):
     return {"arch": "inkling2_loop", "backend": backend, "drafting": "off", "args": BASE + list(extra), **kw}
 
 
-def run_args(c, info, exe="strata-inkling", **kw):
+def run_args(c, info, exe="quasar-inkling", **kw):
     with mock.patch.object(K, "probe", return_value=info):
         return K.engine_args(c, exe, announce=False, **kw)
 

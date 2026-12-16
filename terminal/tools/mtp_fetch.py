@@ -38,23 +38,23 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from strata_control import netpolicy, tls  # noqa: E402
+from quasar_control import netpolicy, tls  # noqa: E402
 
 tls.install()       # #3722: the operating system's certificates
 
 # #214: a fixed commit of the checkpoint (its `sha` from https://huggingface.co/api/models/Qwen/Qwen3.8-Flash-Next
-# on 2026-09-30), so every install reads the same tensors; STRATA_MTP_REVISION overrides it (e.g. main).  When the
-# repository no longer has it, reading stops (resolve_repo) unless STRATA_ALLOW_UNPINNED=1.
+# on 2026-09-30), so every install reads the same tensors; QUASAR_MTP_REVISION overrides it (e.g. main).  When the
+# repository no longer has it, reading stops (resolve_repo) unless QUASAR_ALLOW_UNPINNED=1.
 PINNED_REVISION = "de4b8e4d43b917e7706784d8bb445c9af86a3540"
-REVISION = os.environ.get("STRATA_MTP_REVISION") or PINNED_REVISION
+REVISION = os.environ.get("QUASAR_MTP_REVISION") or PINNED_REVISION
 # #495: HF_ENDPOINT (a mirror, e.g. https://hf-mirror.com) serves the same revision; the SHA256 checks below still apply
 HF_ENDPOINT = (os.environ.get("HF_ENDPOINT") or "").strip().rstrip("/") or "https://huggingface.co"
 REPO = HF_ENDPOINT + "/Qwen/Qwen3.8-Flash-Next/resolve/%s/" % REVISION
 PINNED = HF_ENDPOINT + "/Qwen/Qwen3.8-Flash-Next/resolve/%s/" % PINNED_REVISION   # SHA256's revision
-# STRATA_SOURCE=modelscope (setup's --source): the same checkpoint from ModelScope.  It serves the repository's current
+# QUASAR_SOURCE=modelscope (setup's --source): the same checkpoint from ModelScope.  It serves the repository's current
 # files, not a pinned revision, so REPO and PINNED are one URL here: every tensor is still checked against the pinned
 # revision's SHA256 below, so a tensor that differs from it is caught, not used.
-if (os.environ.get("STRATA_SOURCE") or "").strip().lower() in ("ms", "modelscope"):
+if (os.environ.get("QUASAR_SOURCE") or "").strip().lower() in ("ms", "modelscope"):
     MS_ENDPOINT = (os.environ.get("MODELSCOPE_ENDPOINT") or "").strip().rstrip("/") or "https://www.modelscope.cn"
     REPO = PINNED = MS_ENDPOINT + "/models/Qwen/Qwen3.8-Flash-Next/resolve/master/"
 DTYPE_BYTES = {"BF16": 2, "F16": 2, "F32": 4, "F8_E4M3": 1, "I64": 8, "I32": 4}
@@ -223,14 +223,14 @@ def _say_waiting(line):
 
 
 def get(url, start=None, end=None, retries=6):
-    """One range under the network rule (strata_control/netpolicy.py): each try waits at most 12 s, then 30 s, for the server's answer;
+    """One range under the network rule (quasar_control/netpolicy.py): each try waits at most 12 s, then 30 s, for the server's answer;
     a server that never answered in this run, or a computer that is offline, stops the fetch at once (NetFailure, with the plain sentence);
     after that a failed range is tried `retries` times."""
     for attempt in range(retries):
         counted = 0                                     # bytes of this try already shown in the progress line (taken back when the try fails)
         try:
             used = _final(url)
-            req = urllib.request.Request(used, headers={"User-Agent": "strata-mtp-fetch"})
+            req = urllib.request.Request(used, headers={"User-Agent": "quasar-mtp-fetch"})
             if start is not None:
                 req.add_header("Range", "bytes=%d-%d" % (start, end))
             answer = netpolicy.open_url(netpolicy.urlopen, req, say=_say_waiting,
@@ -278,7 +278,7 @@ _PROGRESS = [None]          # the Progress of this fetch: get() counts the bytes
 
 class Progress:
     """One line a couple of seconds, `MTP draft layer: 1.23 / 5.04 GB (24%)`: the form of setup's own download line, so the app's
-    progress parser (tools/strata_mcp.py install_progress) shows it.  `done` counts what an earlier run already has.  Bytes are added as
+    progress parser (tools/quasar_mcp.py install_progress) shows it.  `done` counts what an earlier run already has.  Bytes are added as
     they arrive (get()), so the line moves while a slow range is still coming; `last_byte` and `samples` are what the Watchdog reads."""
     LABEL = "MTP draft layer"
 
@@ -331,12 +331,12 @@ SLOW = 6                    # exit code: the download is too slow or stalled for
 STALL_SAY_S = 30.0          # no byte for this long: the line says so (once a minute)
 GIVE_UP_IDLE_S = 300.0      # no byte for this long: given up
 WINDOW_S = 180.0            # the pace is judged over this long (and not before it has passed)
-MAX_MINUTES = 30.0          # given up when the rest would take longer than this at the pace of the last WINDOW_S seconds (STRATA_MTP_MAX_MIN, 0 = never)
+MAX_MINUTES = 30.0          # given up when the rest would take longer than this at the pace of the last WINDOW_S seconds (QUASAR_MTP_MAX_MIN, 0 = never)
 
 
 def max_minutes() -> float:
     try:
-        return float((os.environ.get("STRATA_MTP_MAX_MIN") or "").strip() or MAX_MINUTES)
+        return float((os.environ.get("QUASAR_MTP_MAX_MIN") or "").strip() or MAX_MINUTES)
     except ValueError:
         return MAX_MINUTES
 
@@ -419,13 +419,13 @@ def lock_folder(out, wait=900.0):
 
 
 def exit_with_parent():
-    """STRATA_EXIT_WITH_PARENT (set by setup.py to its own process id, and by the desktop shell to 1): end when the process that started
+    """QUASAR_EXIT_WITH_PARENT (set by setup.py to its own process id, and by the desktop shell to 1): end when the process that started
     this one ends, so a cancelled or killed setup does not leave a download running on its own (#3257: taskkill /T does not reach a
     grandchild whose parent is gone).  A number is the id to watch.  "1" means "whoever started me", read as our parent id, and is what
     a spawner with nothing between us and the child should keep using: a venv's python.exe on Windows is a launcher that runs the real
     interpreter as its own child, so there getppid() names a stub that lives exactly as long as we do, and a spawner that wants to be
     followed has to say which id it is."""
-    raw = (os.environ.get("STRATA_EXIT_WITH_PARENT") or "").strip()
+    raw = (os.environ.get("QUASAR_EXIT_WITH_PARENT") or "").strip()
     if raw == "1":                                          # "whoever started me": read the sentinel before the digits,
         parent = os.getppid()                               # else "1" parses as pid 1 and the watch never arms at all
     elif raw.isdigit():
@@ -464,9 +464,9 @@ def exit_with_parent():
 
 
 def connections():
-    """Ranges read at once: STRATA_DL_CONNECTIONS (the setting of setup's downloads), else 16; 1 reads them one by one."""
+    """Ranges read at once: QUASAR_DL_CONNECTIONS (the setting of setup's downloads), else 16; 1 reads them one by one."""
     try:
-        n = int((os.environ.get("STRATA_DL_CONNECTIONS") or "").strip() or 16)
+        n = int((os.environ.get("QUASAR_DL_CONNECTIONS") or "").strip() or 16)
     except ValueError:
         n = 16
     return max(1, min(n, 32))
@@ -513,7 +513,7 @@ def check_range(status, content_range, start, end):
 
 
 QWEN4_REPO = "Qwen/Qwen4-35B-A3B"
-QWEN4_REVISION = "e45bb9529f2e6c3f4c2c91984926a3e1619f296d"       # = strata_control/qwen4_family.HF_REVISION (a test keeps the two equal)
+QWEN4_REVISION = "e45bb9529f2e6c3f4c2c91984926a3e1619f296d"       # = quasar_control/qwen4_family.HF_REVISION (a test keeps the two equal)
 
 # #8602: named checkpoint families so manual CLI runs for Qwen4 select the Qwen4-35B-A3B checkpoint
 # explicitly instead of silently falling back to the Qwen3.8-Flash-Next default (5.21 GB, n_expert=512).
@@ -535,7 +535,7 @@ def _family_checkpoint(family):
     key = FAMILY_ALIASES.get((family or "").strip().lower())
     if not key:
         raise ValueError("unknown family %r (expected one of: %s)" % (family, ", ".join(sorted(FAMILY_ALIASES))))
-    source = (os.environ.get("STRATA_SOURCE") or "").strip().lower()
+    source = (os.environ.get("QUASAR_SOURCE") or "").strip().lower()
     if source in ("ms", "modelscope"):
         if key == "qwen4-35b-a3b":
             return _modelscope_repo(QWEN4_REPO), SHA256_QWEN4
@@ -543,7 +543,7 @@ def _family_checkpoint(family):
     hf = (os.environ.get("HF_ENDPOINT") or "").strip().rstrip("/") or "https://huggingface.co"
     if key == "qwen4-35b-a3b":
         return hf + "/%s/resolve/%s/" % (QWEN4_REPO, QWEN4_REVISION), SHA256_QWEN4
-    rev = os.environ.get("STRATA_MTP_REVISION") or PINNED_REVISION
+    rev = os.environ.get("QUASAR_MTP_REVISION") or PINNED_REVISION
     return hf + "/Qwen/Qwen3.8-Flash-Next/resolve/%s/" % rev, SHA256 if rev == PINNED_REVISION else {}
 
 
@@ -603,17 +603,17 @@ def sha256_of(path):
 
 def resolve_repo():
     """REPO.  When the pinned revision is gone from the repository (a 404 on its index) it stops, unless
-    STRATA_ALLOW_UNPINNED=1: then the current files are read (their tensors are still checked against the pinned SHA256)."""
+    QUASAR_ALLOW_UNPINNED=1: then the current files are read (their tensors are still checked against the pinned SHA256)."""
     global REPO
     try:
         req = urllib.request.Request(REPO + "model.safetensors.index.json", method="HEAD",
-                                     headers={"User-Agent": "strata-mtp-fetch"})
+                                     headers={"User-Agent": "quasar-mtp-fetch"})
         netpolicy.open_url(netpolicy.urlopen, req, say=_say_waiting).close()
     except urllib.error.HTTPError as e:
         if e.code == 404 and "/resolve/%s/" % REVISION in REPO:
-            if (os.environ.get("STRATA_ALLOW_UNPINNED") or "").strip() != "1":
-                sys.exit("the pinned version of the checkpoint (%s) is no longer on Hugging Face: update Strata" % REVISION)
-            print("STRATA_ALLOW_UNPINNED=1: the checkpoint's pinned revision %s is gone: reading its current files "
+            if (os.environ.get("QUASAR_ALLOW_UNPINNED") or "").strip() != "1":
+                sys.exit("the pinned version of the checkpoint (%s) is no longer on Hugging Face: update Quasar" % REVISION)
+            print("QUASAR_ALLOW_UNPINNED=1: the checkpoint's pinned revision %s is gone: reading its current files "
                   "(main); every tensor is still checked against the pinned SHA256" % REVISION, file=sys.stderr)
             REPO = REPO.replace("/resolve/%s/" % REVISION, "/resolve/main/")
     except OSError:
@@ -701,7 +701,7 @@ def fetch(out, only, table=None):
         chunk = pick_chunk(r["bytes"], workers)
         want = table.get(r["name"])
         if table and want is None:
-            sys.exit("%s is not one of the tensors this revision's draft layer is pinned to: the checkpoint is not the one Strata expects" % r["name"])
+            sys.exit("%s is not one of the tensors this revision's draft layer is pinned to: the checkpoint is not the one Quasar expects" % r["name"])
         if os.path.exists(path) and not same and (
                 want is None or os.path.getsize(path) != r["bytes"] or sha256_of(path) != want):
             os.remove(path)
@@ -749,7 +749,7 @@ def fetch(out, only, table=None):
 
 def verify(out, table=None):
     """#327: the fetched tensors against SHA256 -> the names that are missing or wrong.  [] when they are right, or
-    when there is nothing to check (no tensors/, or STRATA_MTP_REVISION names another revision).  A tensor's verdict
+    when there is nothing to check (no tensors/, or QUASAR_MTP_REVISION names another revision).  A tensor's verdict
     is kept in tensors/verified.json by size and mtime, so a later run hashes only what changed."""
     tdir = os.path.join(out, "tensors")
     if table is None:

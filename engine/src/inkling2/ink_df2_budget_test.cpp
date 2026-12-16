@@ -43,7 +43,7 @@ int main() {
     // how many rings the planner counts
     chk(df2_drafter_slots(64, false, 0) == 32 && df2_drafter_slots(64, true, 0) == 16, "the drafter serves 32 slots on a 24 GB+ card, 16 on a small one");
     chk(df2_drafter_slots(4, false, 0) == 4 && df2_drafter_slots(0, false, 0) == 1, "never more than the engine's slots, never fewer than 1");
-    chk(df2_drafter_slots(64, false, 12) == 12 && df2_drafter_slots(8, false, 12) == 8, "STRATA_INK_DFLASH2_SLOTS caps it");
+    chk(df2_drafter_slots(64, false, 12) == 12 && df2_drafter_slots(8, false, 12) == 8, "QUASAR_INK_DFLASH2_SLOTS caps it");
     chk(df2_planned_rings(64, false, 0, false) == 8, "switch off: 8 rings, as before");
     chk(df2_planned_rings(64, false, 0, true) == 32, "switch on, 64 slots, 32 GB card: 32");
     chk(df2_planned_rings(64, true, 0, true) == 16, "switch on, small card: 16");
@@ -54,13 +54,13 @@ int main() {
     chk(df2_planned_rings(1, true, 0, true) == 1 && df2_planned_rings(0, true, 0, false) == 1, "one slot: one ring");
 
     // the switch
-    UNSETENV("STRATA_INK_DF2_RING_PLAN");
+    UNSETENV("QUASAR_INK_DF2_RING_PLAN");
     chk(df2_ring_plan_on() == kDf2RingPlanDefault, "no setting: the default");
-    SETENV("STRATA_INK_DF2_RING_PLAN", "1");
+    SETENV("QUASAR_INK_DF2_RING_PLAN", "1");
     chk(df2_ring_plan_on(), "1: on");
-    SETENV("STRATA_INK_DF2_RING_PLAN", "0");
+    SETENV("QUASAR_INK_DF2_RING_PLAN", "0");
     chk(!df2_ring_plan_on(), "0: off");
-    SETENV("STRATA_INK_DF2_RING_PLAN", "yes");
+    SETENV("QUASAR_INK_DF2_RING_PLAN", "yes");
     chk(df2_ring_plan_on() == kDf2RingPlanDefault, "another word: the default");
 
     if (bad) return 1;

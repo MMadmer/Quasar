@@ -30,7 +30,7 @@ test('#6469 prompt_cache_spread is a validated native setting known by run-confi
 });
 
 test('#6469 desktop packaged mode enables --prompt-cache-spread by default for Flash-Next/Gyro, honours off override, and skips Hy4/Inkling', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-pcs-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-pcs-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dataDir = join(root, 'data');
   const installDir = join(root, 'install');
@@ -38,10 +38,10 @@ test('#6469 desktop packaged mode enables --prompt-cache-spread by default for F
   mkdirSync(installDir, { recursive: true });
   writeFileSync(join(dataDir, 'native-host.json'), JSON.stringify({ installDir }));
 
-  const gyroPath = join(installDir, 'strata-gyro_s.json');
-  const hy4Path = join(installDir, 'strata-hy4.json');
-  writeFileSync(gyroPath, JSON.stringify({ exe: 'component:strata-engine', tokenizer: 't', args: ['--kv', 'int8', '--prompt-cache', '6'] }));
-  writeFileSync(hy4Path, JSON.stringify({ exe: 'component:strata-hy4', arch: 'hy4flash', tokenizer: 't', args: ['--kv', 'int8'] }));
+  const gyroPath = join(installDir, 'quasar-gyro_s.json');
+  const hy4Path = join(installDir, 'quasar-hy4.json');
+  writeFileSync(gyroPath, JSON.stringify({ exe: 'component:quasar-engine', tokenizer: 't', args: ['--kv', 'int8', '--prompt-cache', '6'] }));
+  writeFileSync(hy4Path, JSON.stringify({ exe: 'component:quasar-hy4', arch: 'hy4flash', tokenizer: 't', args: ['--kv', 'int8'] }));
 
   const launchedConfigs = [];
   const spawnFakeMcp = () => {
@@ -53,9 +53,9 @@ test('#6469 desktop packaged mode enables --prompt-cache-spread by default for F
         for (const line of String(chunk).split('\n').filter(Boolean)) {
           const msg = JSON.parse(line);
           if (msg.method === 'initialize') queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2024-11-05' } }) + '\n'));
-          else if (msg.method === 'tools/list') queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'strata_status' }, { name: 'strata_models' }] } }) + '\n'));
+          else if (msg.method === 'tools/list') queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'quasar_status' }, { name: 'quasar_models' }] } }) + '\n'));
           else if (msg.method === 'tools/call') {
-            const payload = msg.params.name === 'strata_models'
+            const payload = msg.params.name === 'quasar_models'
               ? { families: [], contexts: [131072], recommendation: { family: null, model: null } }
               : { summary: 'ok', installed: { models: [] }, hardware: { cpu: { cores: 8 }, ram_gb: 32, gpus: [{ index: 0, name: 'RX 9070 XT', vram_gb: 16 }] } };
             queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { structuredContent: payload } }) + '\n'));
@@ -68,7 +68,7 @@ test('#6469 desktop packaged mode enables --prompt-cache-spread by default for F
   };
 
   const controlStub = {
-    control: { dir: join(root, 'ctrl'), python: process.execPath, cli: join(root, 'ctrl', 'strata.py') },
+    control: { dir: join(root, 'ctrl'), python: process.execPath, cli: join(root, 'ctrl', 'quasar.py') },
     version: '0.2.19',
     installedModels: async () => ({
       install_dir: installDir,

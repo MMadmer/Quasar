@@ -1,8 +1,8 @@
-// src/core/adapt_fetch_default_test.cpp - STRATA_ADAPT_FETCH=2 as the default of a compute capability 12.x card with at most 16 GiB of memory
+// src/core/adapt_fetch_default_test.cpp - QUASAR_ADAPT_FETCH=2 as the default of a compute capability 12.x card with at most 16 GiB of memory
 // (0.2.17, owner yes 11-19; BW-9 in phaseA-tests/bw/RESULTS-BW-F.md): which cards, the off switches, the user's own value, the start-up flag.
-// No GPU needed.  Its own program (not nv_defaults_test) because apply_nv_defaults reads strata::qwen_defaults_026(), which caches
-// STRATA_DEFAULTS at its first call; this test never sets it.
-#include "strata/core/nv_defaults.hpp"
+// No GPU needed.  Its own program (not nv_defaults_test) because apply_nv_defaults reads quasar::qwen_defaults_026(), which caches
+// QUASAR_DEFAULTS at its first call; this test never sets it.
+#include "quasar/core/nv_defaults.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -44,10 +44,10 @@ static bool in(const std::vector<std::string>& v, const char* k) {
 }
 
 int main() {
-    using namespace strata::core;
+    using namespace quasar::core;
     const uint64_t GiB = 1ull << 30;
-    unset("STRATA_SM120_PERF"); unset("STRATA_SM121_PERF"); unset("STRATA_SM100_PERF"); unset("STRATA_SM90_PERF"); unset("STRATA_SM89_PERF"); unset("STRATA_SM86_PERF"); unset("STRATA_SM80_PERF"); unset("STRATA_SM70_PERF"); unset("STRATA_SM60_PERF");
-    unset("STRATA_DEFAULTS"); unset("STRATA_EMULATE_CC"); unset("STRATA_ADAPT_FETCH"); unset("STRATA_Q4_OPT"); unset("STRATA_Q4_ARCH");
+    unset("QUASAR_SM120_PERF"); unset("QUASAR_SM121_PERF"); unset("QUASAR_SM100_PERF"); unset("QUASAR_SM90_PERF"); unset("QUASAR_SM89_PERF"); unset("QUASAR_SM86_PERF"); unset("QUASAR_SM80_PERF"); unset("QUASAR_SM70_PERF"); unset("QUASAR_SM60_PERF");
+    unset("QUASAR_DEFAULTS"); unset("QUASAR_EMULATE_CC"); unset("QUASAR_ADAPT_FETCH"); unset("QUASAR_Q4_OPT"); unset("QUASAR_Q4_ARCH");
 
     // the card rule: compute capability 12.x, 0 < memory <= 16 GiB
     CHECK(kAdaptFetchMaxVramBytes == 16 * GiB);
@@ -75,17 +75,17 @@ int main() {
 
     auto unset_sm120 = [] {
         for (const char* k : {
-                 "STRATA_ADAPT_FETCH", "STRATA_VERIFY_DEVICE_HITS", "STRATA_L2_PF", "STRATA_HC_UPMIX",
-                 "STRATA_Q80_ROWS1", "STRATA_EXP_MODE", "STRATA_SIDE_MIXER", "STRATA_DEQUANT_SIDE",
-                 "STRATA_QFUSE", "STRATA_LFUSE", "STRATA_PLE_COMPACT", "STRATA_PLE_COPY_STREAM",
-                 "STRATA_PF_FUSED_KQ", "STRATA_HC_Q8", "STRATA_PREFILL_CPU_SHARE_NT", "STRATA_PREFILL_NVFP4",
-                 "STRATA_GRAPH_PRIO", "STRATA_LFUSE_PAIR", "STRATA_BATCH_SIDE_MIXER", "STRATA_BATCH_QSA_STREAM_OPT",
-                 "STRATA_BATCH_SLOT_RUNS", "STRATA_DF_PLE"}) {
+                 "QUASAR_ADAPT_FETCH", "QUASAR_VERIFY_DEVICE_HITS", "QUASAR_L2_PF", "QUASAR_HC_UPMIX",
+                 "QUASAR_Q80_ROWS1", "QUASAR_EXP_MODE", "QUASAR_SIDE_MIXER", "QUASAR_DEQUANT_SIDE",
+                 "QUASAR_QFUSE", "QUASAR_LFUSE", "QUASAR_PLE_COMPACT", "QUASAR_PLE_COPY_STREAM",
+                 "QUASAR_PF_FUSED_KQ", "QUASAR_HC_Q8", "QUASAR_PREFILL_CPU_SHARE_NT", "QUASAR_PREFILL_NVFP4",
+                 "QUASAR_GRAPH_PRIO", "QUASAR_LFUSE_PAIR", "QUASAR_BATCH_SIDE_MIXER", "QUASAR_BATCH_QSA_STREAM_OPT",
+                 "QUASAR_BATCH_SLOT_RUNS", "QUASAR_DF_PLE"}) {
             unset(k);
         }
     };
 
-#ifdef STRATA_Q4_OPT
+#ifdef QUASAR_Q4_OPT
     constexpr size_t kSm120Base = 17;
 #else
     constexpr size_t kSm120Base = 12;
@@ -93,101 +93,101 @@ int main() {
     // the table: the sm_120 entries (kSm120Base, #6431: L2_PF opt-in), + ADAPT_FETCH for <= 16 GiB or + VERIFY_DEVICE_HITS for > 16 GiB
     {
         const auto t = nv_default_env(12, 0, false, 12 * GiB);
-        CHECK(t.size() == kSm120Base + 1 && has(t, "STRATA_ADAPT_FETCH", "2") && has(t, "STRATA_HC_UPMIX", "1") && has(t, "STRATA_EXP_MODE", "8"));
+        CHECK(t.size() == kSm120Base + 1 && has(t, "QUASAR_ADAPT_FETCH", "2") && has(t, "QUASAR_HC_UPMIX", "1") && has(t, "QUASAR_EXP_MODE", "8"));
         CHECK(nv_default_env(12, 0, false, 16 * GiB).size() == kSm120Base + 1);
         CHECK(nv_default_env(12, 0, false, 32 * GiB).size() == kSm120Base + 1 &&
-              has(nv_default_env(12, 0, false, 32 * GiB), "STRATA_VERIFY_DEVICE_HITS", "1") &&
-              lacks(nv_default_env(12, 0, false, 32 * GiB), "STRATA_ADAPT_FETCH"));
+              has(nv_default_env(12, 0, false, 32 * GiB), "QUASAR_VERIFY_DEVICE_HITS", "1") &&
+              lacks(nv_default_env(12, 0, false, 32 * GiB), "QUASAR_ADAPT_FETCH"));
         CHECK(nv_default_env(12, 0, false, 0).size() == kSm120Base);      // no memory given: the base sm_120 table
         CHECK(nv_default_env(12, 0, false).size() == kSm120Base);
-        CHECK(nv_default_env(12, 0, true, 12 * GiB).empty());           // STRATA_DEFAULTS=026
-        put("STRATA_SM120_PERF", "0");
-        CHECK(nv_default_env(12, 0, false, 12 * GiB).empty());          // STRATA_SM120_PERF=0 leaves the whole table out, the switch with it
-        unset("STRATA_SM120_PERF");
+        CHECK(nv_default_env(12, 0, true, 12 * GiB).empty());           // QUASAR_DEFAULTS=026
+        put("QUASAR_SM120_PERF", "0");
+        CHECK(nv_default_env(12, 0, false, 12 * GiB).empty());          // QUASAR_SM120_PERF=0 leaves the whole table out, the switch with it
+        unset("QUASAR_SM120_PERF");
         CHECK(nv_default_env(12, 1, false, 12 * GiB).size() == 12);     // a 12.1 part: 11 base + ADAPT_FETCH when <= 16 GiB
         CHECK(nv_default_env(12, 1, false, 121 * GiB).size() == 12 &&
-              has(nv_default_env(12, 1, false, 121 * GiB), "STRATA_VERIFY_DEVICE_HITS", "1") &&
-              lacks(nv_default_env(12, 1, false, 121 * GiB), "STRATA_ADAPT_FETCH"));
+              has(nv_default_env(12, 1, false, 121 * GiB), "QUASAR_VERIFY_DEVICE_HITS", "1") &&
+              lacks(nv_default_env(12, 1, false, 121 * GiB), "QUASAR_ADAPT_FETCH"));
     }
     // sm_86 & sm_89 <= 13 GiB get ADAPT_FETCH=2; > 13 GiB and older architectures do not
-    CHECK(has(nv_default_env(8, 6, false, 12 * GiB), "STRATA_ADAPT_FETCH", "2"));
-    CHECK(has(nv_default_env(8, 9, false, 12 * GiB), "STRATA_ADAPT_FETCH", "2"));
-    CHECK(lacks(nv_default_env(8, 6, false, 16 * GiB), "STRATA_ADAPT_FETCH"));
-    CHECK(lacks(nv_default_env(8, 9, false, 16 * GiB), "STRATA_ADAPT_FETCH"));
-    CHECK(lacks(nv_default_env(7, 0, false, 16 * GiB), "STRATA_ADAPT_FETCH"));
-    CHECK(lacks(nv_default_env(6, 0, false, 16 * GiB), "STRATA_ADAPT_FETCH"));
+    CHECK(has(nv_default_env(8, 6, false, 12 * GiB), "QUASAR_ADAPT_FETCH", "2"));
+    CHECK(has(nv_default_env(8, 9, false, 12 * GiB), "QUASAR_ADAPT_FETCH", "2"));
+    CHECK(lacks(nv_default_env(8, 6, false, 16 * GiB), "QUASAR_ADAPT_FETCH"));
+    CHECK(lacks(nv_default_env(8, 9, false, 16 * GiB), "QUASAR_ADAPT_FETCH"));
+    CHECK(lacks(nv_default_env(7, 0, false, 16 * GiB), "QUASAR_ADAPT_FETCH"));
+    CHECK(lacks(nv_default_env(6, 0, false, 16 * GiB), "QUASAR_ADAPT_FETCH"));
     CHECK(nv_default_env(10, 0, false, 16 * GiB).empty());
     {
-        put("STRATA_Q4_ARCH", "1");
-        CHECK(lacks(nv_default_env(8, 0, false, 16 * GiB), "STRATA_ADAPT_FETCH"));
-        CHECK(lacks(nv_default_env(9, 0, false, 16 * GiB), "STRATA_ADAPT_FETCH"));
-        CHECK(lacks(nv_default_env(10, 0, false, 16 * GiB), "STRATA_ADAPT_FETCH"));
-        CHECK(has(nv_default_env(10, 0, false, 32 * GiB), "STRATA_VERIFY_DEVICE_HITS", "1"));
-        unset("STRATA_Q4_ARCH");
+        put("QUASAR_Q4_ARCH", "1");
+        CHECK(lacks(nv_default_env(8, 0, false, 16 * GiB), "QUASAR_ADAPT_FETCH"));
+        CHECK(lacks(nv_default_env(9, 0, false, 16 * GiB), "QUASAR_ADAPT_FETCH"));
+        CHECK(lacks(nv_default_env(10, 0, false, 16 * GiB), "QUASAR_ADAPT_FETCH"));
+        CHECK(has(nv_default_env(10, 0, false, 32 * GiB), "QUASAR_VERIFY_DEVICE_HITS", "1"));
+        unset("QUASAR_Q4_ARCH");
     }
 
     // apply_nv_defaults: sets the environment where the user has not
     {
         unset_sm120();
         const auto set = apply_nv_defaults(12, 0, 12 * GiB);
-        CHECK(in(set, "STRATA_ADAPT_FETCH") && set.size() == kSm120Base + 1);
-        const char* v = val("STRATA_ADAPT_FETCH");
+        CHECK(in(set, "QUASAR_ADAPT_FETCH") && set.size() == kSm120Base + 1);
+        const char* v = val("QUASAR_ADAPT_FETCH");
         CHECK(v != nullptr && std::string(v) == "2");
         CHECK(adapt_fetch_is_default());
     }
     {   // a card over 16 GiB: the 12 base entries + VERIFY_DEVICE_HITS, ADAPT_FETCH stays unset, the flag is false
         unset_sm120();
         const auto set = apply_nv_defaults(12, 0, 32 * GiB);
-        CHECK(!in(set, "STRATA_ADAPT_FETCH") && in(set, "STRATA_VERIFY_DEVICE_HITS") && set.size() == kSm120Base + 1);
-        CHECK(val("STRATA_ADAPT_FETCH") == nullptr);
+        CHECK(!in(set, "QUASAR_ADAPT_FETCH") && in(set, "QUASAR_VERIFY_DEVICE_HITS") && set.size() == kSm120Base + 1);
+        CHECK(val("QUASAR_ADAPT_FETCH") == nullptr);
         CHECK(!adapt_fetch_is_default());
     }
     {   // the user's own value wins, 0 included (the way back), and then the flag is false: the value is not the default's
         for (const char* mine : {"0", "1", "2"}) {
             unset_sm120();
-            put("STRATA_ADAPT_FETCH", mine);
+            put("QUASAR_ADAPT_FETCH", mine);
             const auto set = apply_nv_defaults(12, 0, 12 * GiB);
-            CHECK(!in(set, "STRATA_ADAPT_FETCH") && set.size() == kSm120Base);
-            const char* v = val("STRATA_ADAPT_FETCH");
+            CHECK(!in(set, "QUASAR_ADAPT_FETCH") && set.size() == kSm120Base);
+            const char* v = val("QUASAR_ADAPT_FETCH");
             CHECK(v != nullptr && std::string(v) == mine);
             CHECK(!adapt_fetch_is_default());
         }
         unset_sm120();
     }
-    {   // STRATA_SM120_PERF=0: nothing of the table is set, so no switch either
+    {   // QUASAR_SM120_PERF=0: nothing of the table is set, so no switch either
         unset_sm120();
-        put("STRATA_SM120_PERF", "0");
+        put("QUASAR_SM120_PERF", "0");
         const auto set = apply_nv_defaults(12, 0, 12 * GiB);
-        CHECK(set.empty() && val("STRATA_ADAPT_FETCH") == nullptr && !adapt_fetch_is_default());
-        unset("STRATA_SM120_PERF");
+        CHECK(set.empty() && val("QUASAR_ADAPT_FETCH") == nullptr && !adapt_fetch_is_default());
+        unset("QUASAR_SM120_PERF");
     }
     {   // sm_86 with 12 GiB gets ADAPT_FETCH=2 (Track 6A); 16 GiB sm_86 does not
         unset_sm120();
         const auto set12 = apply_nv_defaults(8, 6, 12 * GiB);
-        CHECK(in(set12, "STRATA_ADAPT_FETCH") && val("STRATA_ADAPT_FETCH") != nullptr &&
-              std::string(val("STRATA_ADAPT_FETCH")) == "2" && adapt_fetch_is_default());
+        CHECK(in(set12, "QUASAR_ADAPT_FETCH") && val("QUASAR_ADAPT_FETCH") != nullptr &&
+              std::string(val("QUASAR_ADAPT_FETCH")) == "2" && adapt_fetch_is_default());
         unset_sm120();
         const auto set16 = apply_nv_defaults(8, 6, 16 * GiB);
-        CHECK(!in(set16, "STRATA_ADAPT_FETCH") && val("STRATA_ADAPT_FETCH") == nullptr && !adapt_fetch_is_default());
+        CHECK(!in(set16, "QUASAR_ADAPT_FETCH") && val("QUASAR_ADAPT_FETCH") == nullptr && !adapt_fetch_is_default());
     }
     {   // no memory given (the two-argument call of the other callers): as before (12 base entries)
         unset_sm120();
         const auto set = apply_nv_defaults(12, 0);
-        CHECK(set.size() == kSm120Base && val("STRATA_ADAPT_FETCH") == nullptr && !adapt_fetch_is_default());
+        CHECK(set.size() == kSm120Base && val("QUASAR_ADAPT_FETCH") == nullptr && !adapt_fetch_is_default());
     }
-    {   // sm_120 CUDA 13.0+ enables STRATA_DF_PLE=1 unless user set it
+    {   // sm_120 CUDA 13.0+ enables QUASAR_DF_PLE=1 unless user set it
         unset_sm120();
         const auto s128 = apply_nv_defaults(12, 0, 32 * GiB, 12080);
-        CHECK(!in(s128, "STRATA_DF_PLE") && s128.size() == kSm120Base + 1 && val("STRATA_DF_PLE") == nullptr);
+        CHECK(!in(s128, "QUASAR_DF_PLE") && s128.size() == kSm120Base + 1 && val("QUASAR_DF_PLE") == nullptr);
         unset_sm120();
         const auto s130 = apply_nv_defaults(12, 0, 32 * GiB, 13000);
-        CHECK(in(s130, "STRATA_DF_PLE") && s130.size() == kSm120Base + 2 && val("STRATA_DF_PLE") != nullptr &&
-              std::string(val("STRATA_DF_PLE")) == "1");
+        CHECK(in(s130, "QUASAR_DF_PLE") && s130.size() == kSm120Base + 2 && val("QUASAR_DF_PLE") != nullptr &&
+              std::string(val("QUASAR_DF_PLE")) == "1");
         unset_sm120();
-        put("STRATA_DF_PLE", "0");
+        put("QUASAR_DF_PLE", "0");
         const auto s_user = apply_nv_defaults(12, 0, 32 * GiB, 13000);
-        CHECK(!in(s_user, "STRATA_DF_PLE") && s_user.size() == kSm120Base + 1 && val("STRATA_DF_PLE") != nullptr &&
-              std::string(val("STRATA_DF_PLE")) == "0");
+        CHECK(!in(s_user, "QUASAR_DF_PLE") && s_user.size() == kSm120Base + 1 && val("QUASAR_DF_PLE") != nullptr &&
+              std::string(val("QUASAR_DF_PLE")) == "0");
     }
     unset_sm120();
     if (fails == 0) std::printf("adapt_fetch_default_test: ok\n");

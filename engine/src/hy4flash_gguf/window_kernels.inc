@@ -7,14 +7,14 @@ __global__ void window_publish_k(WindowMailbox* m,const int32_t* ids,int n) {
     if(i==0){const uint32_t e=m->request+1;if(!e)m->error=1;else m->request=e;}
 }
 __global__ void window_plan_k(WindowMailbox* m,int32_t* indices,int n) {
-    if(threadIdx.x==0)while(m->plan_ready<m->request&&!m->error)STRATA_HY4_NAP(128);
+    if(threadIdx.x==0)while(m->plan_ready<m->request&&!m->error)QUASAR_HY4_NAP(128);
     __syncthreads();__threadfence_system();
     for(int i=threadIdx.x;i<n;i+=blockDim.x)indices[i]=m->error?-1:((volatile int32_t*)m->index)[i];
 }
 __global__ void window_wait_k(WindowMailbox* m,int ph) {
     if(threadIdx.x==0) {
         const long long t0=clock64();
-        while(m->ready[ph]<m->request&&!m->error)STRATA_HY4_NAP(128);
+        while(m->ready[ph]<m->request&&!m->error)QUASAR_HY4_NAP(128);
         m->stall[0]+=(unsigned long long)(clock64()-t0);
     }
     __threadfence_system();
@@ -43,7 +43,7 @@ __global__ void window_cpu_parts_k(WindowMailbox* m,const float* host,float* par
     if(!any)return;
     if(threadIdx.x==0) {
         const long long t0=clock64();
-        while(m->cpu_ready<m->request&&!m->error)STRATA_HY4_NAP(128);
+        while(m->cpu_ready<m->request&&!m->error)QUASAR_HY4_NAP(128);
         if(!entry)m->stall[1]+=(unsigned long long)(clock64()-t0);
     }
     __syncthreads();__threadfence_system();
@@ -65,12 +65,12 @@ __global__ void draft_cpu_publish_k(DraftMailbox* m,const int32_t* ids,const flo
     if(!threadIdx.x){const uint32_t e=m->request+1;if(!e)m->error=1;else m->request=e;}
 }
 __global__ void draft_cpu_parts_k(DraftMailbox* m,const float* host,float* parts,int n) {
-    if(!threadIdx.x)while(m->done<m->request&&!m->error)STRATA_HY4_NAP(128);
+    if(!threadIdx.x)while(m->done<m->request&&!m->error)QUASAR_HY4_NAP(128);
     __syncthreads();__threadfence_system();
     if(m->error)return;
     for(int i=threadIdx.x;i<n;i+=blockDim.x)parts[i]=host[i];
 }
-#if defined(CUDART_VERSION) && CUDART_VERSION >= 13000 && !defined(STRATA_USE_HIP)
+#if defined(CUDART_VERSION) && CUDART_VERSION >= 13000 && !defined(QUASAR_USE_HIP)
 __global__ void window_condition_k(const int* index,int n,cudaGraphConditionalHandle handle) {
     int any=0;for(int i=threadIdx.x;i<n;i+=blockDim.x)any|=index[i]>=0;
     any=__any_sync(0xffffffffu,any);if(!threadIdx.x)cudaGraphSetConditional(handle,any);
@@ -78,12 +78,12 @@ __global__ void window_condition_k(const int* index,int n,cudaGraphConditionalHa
 struct WindowConditional {
     cudaStream_t main=nullptr,body=nullptr;cudaGraphNode_t node=nullptr;
     cudaStream_t begin(cudaStream_t stream,const int* index,int n) {
-        static const bool on=[] {const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_SKIP_EMPTY");const char* l=std::getenv("STRATA_HY4_FLASH_DEVICE_LOOP");return e&&std::atoi(e)!=0&&!(l&&std::atoi(l)!=0);}();
+        static const bool on=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_SKIP_EMPTY");const char* l=std::getenv("QUASAR_HY4_FLASH_DEVICE_LOOP");return e&&std::atoi(e)!=0&&!(l&&std::atoi(l)!=0);}();
         if(!on)return stream;
         auto checked=[](cudaError_t e){if(e!=cudaSuccess)throw std::runtime_error(std::string("window conditional: ")+cudaGetErrorString(e));};
         // Create the side stream during eager warmup, never lazily inside capture.
-        // One side stream per device (strata::hy4_flash::own::device_side_stream: created while that device is current).
-        cudaStream_t side=strata::hy4_flash::own::device_side_stream();
+        // One side stream per device (quasar::hy4_flash::own::device_side_stream: created while that device is current).
+        cudaStream_t side=quasar::hy4_flash::own::device_side_stream();
         if(!side)throw std::runtime_error("window conditional: the side stream could not be created");
         cudaStreamCaptureStatus status;cudaGraph_t graph=nullptr;
         checked(cudaStreamGetCaptureInfo(stream,&status,nullptr,&graph));
@@ -126,11 +126,11 @@ void window_experts(const float* input,float* parts,const LatentMoeWeights& w,
     window_repeat_k<<<grid_for((long long)n*dim),kBlock,0,s>>>(input,x,dim,n);
     own::quantize_act(x,xq,dim,n,stream);
     window_plan_k<<<1,128,0,s>>>(d.mailbox,d.index,(batches+1)*kWindowEntries);
-    static const bool pair=[] {const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_PAIR");return !e||std::atoi(e)!=0;}();
-    static const bool grouped=[] {const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_GROUPED");return e&&std::atoi(e)!=0;}();
-    static const bool compact=[] {const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_COMPACT");return e&&std::atoi(e)!=0;}();
-    static const bool compact_rows=[] {const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_COMPACT_ROWS");return e&&std::atoi(e)!=0;}();
-    static const int stripes=[] {const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_STRIPES");return e?std::max(0,std::min(32,std::atoi(e))):0;}();
+    static const bool pair=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_PAIR");return !e||std::atoi(e)!=0;}();
+    static const bool grouped=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_GROUPED");return e&&std::atoi(e)!=0;}();
+    static const bool compact=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_COMPACT");return e&&std::atoi(e)!=0;}();
+    static const bool compact_rows=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_COMPACT_ROWS");return e&&std::atoi(e)!=0;}();
+    static const int stripes=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_STRIPES");return e?std::max(0,std::min(32,std::atoi(e))):0;}();
     for(int ph=0;ph<=batches;++ph) {
         if(ph)window_wait_k<<<1,32,0,s>>>(d.mailbox,ph-1);
         const int32_t* index=d.index+ph*kWindowEntries;

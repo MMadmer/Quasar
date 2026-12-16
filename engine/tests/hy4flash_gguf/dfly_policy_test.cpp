@@ -1,5 +1,5 @@
 // tests/hy4flash_gguf/dfly_policy_test.cpp - the confidence-gated Dfly window, host only (no device, no model).
-#include "strata/hy4flash_gguf/dfly_policy.hpp"
+#include "quasar/hy4flash_gguf/dfly_policy.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -18,7 +18,7 @@ void check(bool ok, const char* what) {
 }  // namespace
 
 int main() {
-    using namespace strata::hy4_flash;
+    using namespace quasar::hy4_flash;
 
     // --draft-window's names.
     {

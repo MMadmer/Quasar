@@ -13,17 +13,17 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_control import engine_component as ec, folder_use, updater as upd  # noqa: E402
+from quasar_control import engine_component as ec, folder_use, updater as upd  # noqa: E402
 
 
 def make_engine(folder: Path, version: str, backend: str = "cuda") -> None:
     folder.mkdir(parents=True)
     data = f"bin-{version}".encode()
-    (folder / "strata.exe").write_bytes(data)
+    (folder / "quasar.exe").write_bytes(data)
     (folder / ec.MANIFEST).write_text(json.dumps({
         "schema_version": 2, "id": ec.COMPONENT_ID, "version": version, "build_id": version,
-        "platform": "windows-x86_64", "backend": backend, "archs": ["sm_86"], "entrypoint": "strata.exe",
-        "files": [{"path": "strata.exe", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}],
+        "platform": "windows-x86_64", "backend": backend, "archs": ["sm_86"], "entrypoint": "quasar.exe",
+        "files": [{"path": "quasar.exe", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}],
     }), encoding="utf-8")
 
 
@@ -38,9 +38,9 @@ class RetentionScopeTests(unittest.TestCase):
             (eng / "not-an-engine").mkdir()                                  # no manifest: not an engine package, never touched
             (eng / "not-an-engine" / "notes.txt").write_text("mine", encoding="utf-8")
             (eng / "loose-file.txt").write_text("mine", encoding="utf-8")
-            shape = root / "shapes" / "strata-inkling" / "engine" / "0.1.69-windows-x86_64-cuda"
+            shape = root / "shapes" / "quasar-inkling" / "engine" / "0.1.69-windows-x86_64-cuda"
             shape.mkdir(parents=True)
-            (shape / "strata-inkling.exe").write_bytes(b"shape engine")
+            (shape / "quasar-inkling.exe").write_bytes(b"shape engine")
             state = root / ".updates" / "state.json"
             state.parent.mkdir(parents=True)
             state.write_text("{}", encoding="utf-8")
@@ -51,7 +51,7 @@ class RetentionScopeTests(unittest.TestCase):
                 base / "chats" / "index.json": b"[]",
                 base / "settings.json": b"{}",
                 root / "settings.json": b"{}",
-                base / "Strata-data" / "packs" / "p.bin": b"pack",
+                base / "Quasar-data" / "packs" / "p.bin": b"pack",
             }
             for path, data in keep.items():
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -70,7 +70,7 @@ class RetentionScopeTests(unittest.TestCase):
                 self.assertIn(path.parent, {eng / "0.1.50-windows-x86_64-cuda", eng / "0.1.51-windows-x86_64-cuda"}, str(path))
             for path, data in keep.items():
                 self.assertEqual(after[path], data, f"{path} must be untouched")
-            for path in (eng / "not-an-engine" / "notes.txt", eng / "loose-file.txt", shape / "strata-inkling.exe", state):
+            for path in (eng / "not-an-engine" / "notes.txt", eng / "loose-file.txt", shape / "quasar-inkling.exe", state):
                 self.assertTrue(path.is_file(), f"{path} must survive")
             self.assertTrue((eng / "0.1.52-windows-x86_64-cuda").is_dir())
             self.assertTrue((eng / "0.1.53-windows-x86_64-cuda").is_dir())

@@ -41,16 +41,16 @@ from squant.codecs import ID_TO_NAME, SUPERBLOCK_BYTES, decode_sk_torch
 from squant.hy_v4_flash import ENGRAM_EPS, EngramTableReader, Hy4FlashStreamedModel, apply_interleaved_rope, rms_norm
 from squant.pipeline import BUILD_SPECS, encode_trunk_tensor
 from squant.pilot_parity import kl_divergence
-from squant.scale_qat_eval import StrataHy4Runner, decode_trunk_tensor, evaluate_strata
+from squant.scale_qat_eval import QuasarHy4Runner, decode_trunk_tensor, evaluate_quasar
 from squant.scale_qat_train import topk_tail_kl_loss
-from squant.strata_format import (
+from squant.quasar_format import (
     EXPERT_ENTRY_SIZE,
     PAGE_SIZE,
     PROFILE_TIERED,
-    StrataExpertEntry,
-    StrataWriter,
+    QuasarExpertEntry,
+    QuasarWriter,
     parse_header_frame,
-    verify_strata_file,
+    verify_quasar_file,
 )
 
 
@@ -69,8 +69,8 @@ CHAT_TRAIN_SAMPLES = [
      "```sql\nSELECT d.name AS department, ROUND(AVG(e.salary), 2) AS avg_salary\nFROM employees e\nJOIN departments d ON d.id = e.department_id\nWHERE e.status = 'active' AND e.hire_date > '2022-12-31'\nGROUP BY d.id, d.name\nORDER BY avg_salary DESC\nLIMIT 3;\n```"),
     ("Solve for x: 3(2x - 5) = 4x + 7. Show each step.",
      "1. Expand the left side: 6x - 15 = 4x + 7.\n2. Subtract 4x from both sides: 2x - 15 = 7.\n3. Add 15 to both sides: 2x = 22.\n4. Divide by 2: x = 11.\nCheck: 3(22 - 5) = 51 and 4(11) + 7 = 51."),
-    ("Return a JSON tool call to search GitHub issues in repo `strata-engine/strata` labeled `bug` and state `open`.",
-     '```json\n{"tool": "github_search_issues", "arguments": {"repo": "strata-engine/strata", "labels": ["bug"], "state": "open", "limit": 20}}\n```'),
+    ("Return a JSON tool call to search GitHub issues in repo `quasar-engine/quasar` labeled `bug` and state `open`.",
+     '```json\n{"tool": "github_search_issues", "arguments": {"repo": "quasar-engine/quasar", "labels": ["bug"], "state": "open", "limit": 20}}\n```'),
     ("Write a Python decorator `@retry(max_attempts=3, delay=0.5)` with exponential backoff.",
      "```python\nimport functools, time\ndef retry(max_attempts=3, delay=0.5):\n    def deco(fn):\n        @functools.wraps(fn)\n        def wrapper(*args, **kwargs):\n            wait = delay\n            for attempt in range(1, max_attempts + 1):\n                try:\n                    return fn(*args, **kwargs)\n                except Exception:\n                    if attempt == max_attempts:\n                        raise\n                    time.sleep(wait)\n                    wait *= 2\n        return wrapper\n    return deco\n```"),
     ("Why does Mixture-of-Experts quantization benefit from Hessian-weighted calibration and residual compensation?",
@@ -253,11 +253,11 @@ def batched_bf16_capture(
 class DeepScaleQATModule(nn.Module):
     """Full 42-layer differentiable Scale-QAT wrapper around packed Hy4-Flash-SQ-64.strata!"""
 
-    def __init__(self, strata_path: Path, engram_q8_path: Path, model_dir: Path, device: str = "cuda:0"):
+    def __init__(self, quasar_path: Path, engram_q8_path: Path, model_dir: Path, device: str = "cuda:0"):
         super().__init__()
         self.device = device
-        self.strata_path = Path(strata_path)
-        self.fp = open(self.strata_path, "rb")
+        self.quasar_path = Path(quasar_path)
+        self.fp = open(self.quasar_path, "rb")
         self.mm = mmap.mmap(self.fp.fileno(), 0, access=mmap.ACCESS_READ)
         _, self.profile, self.sections, self.engram_sha = parse_header_frame(self.mm[:PAGE_SIZE])
         s0 = self.sections[0]
@@ -270,9 +270,9 @@ class DeepScaleQATModule(nn.Module):
         s3 = self.sections[3]
         s3_bytes = self.mm[s3.file_offset : s3.file_offset + s3.byte_length]
         n_ent = len(s3_bytes) // EXPERT_ENTRY_SIZE
-        self.expert_dir: Dict[Tuple[int, int], StrataExpertEntry] = {}
+        self.expert_dir: Dict[Tuple[int, int], QuasarExpertEntry] = {}
         for i in range(n_ent):
-            ent = StrataExpertEntry.unpack(s3_bytes[i * EXPERT_ENTRY_SIZE : (i + 1) * EXPERT_ENTRY_SIZE])
+            ent = QuasarExpertEntry.unpack(s3_bytes[i * EXPERT_ENTRY_SIZE : (i + 1) * EXPERT_ENTRY_SIZE])
             self.expert_dir[(i // 512, ent.expert_id)] = ent
 
         self.engram = EngramTableReader(model_dir, engram_q8_path=engram_q8_path)
@@ -553,19 +553,19 @@ class DeepScaleQATModule(nn.Module):
         return ovr
 
 
-def repack_section1_fast(orig_strata: Path, out_strata: Path, overrides: Dict[str, torch.Tensor], build: str = "SQ-64") -> Path:
+def repack_section1_fast(orig_quasar: Path, out_quasar: Path, overrides: Dict[str, torch.Tensor], build: str = "SQ-64") -> Path:
     """Fast ~45s repack: re-encodes Section 1 with polished overrides & stream-copies Sections 2..5 verbatim!"""
     t0 = time.time()
     spec = BUILD_SPECS[build]
-    out_strata.parent.mkdir(parents=True, exist_ok=True)
-    with open(orig_strata, "rb") as fin:
+    out_quasar.parent.mkdir(parents=True, exist_ok=True)
+    with open(orig_quasar, "rb") as fin:
         _, profile, sections, engram_sha = parse_header_frame(fin.read(PAGE_SIZE))
         s0 = sections[0]
         fin.seek(s0.file_offset)
         manifest = json.loads(zstd.ZstdDecompressor().decompress(fin.read(s0.byte_length)).decode("utf-8"))
         s1_off = sections[1].file_offset
 
-        writer = StrataWriter(str(out_strata), profile=profile, engram_shard_sha256=engram_sha)
+        writer = QuasarWriter(str(out_quasar), profile=profile, engram_shard_sha256=engram_sha)
         sec1 = writer.begin_streaming_section(section_id=1)
         new_trunk_index = []
         for meta in manifest["trunk_tensors"]:
@@ -605,14 +605,14 @@ def repack_section1_fast(orig_strata: Path, out_strata: Path, overrides: Dict[st
         writer.write_manifest(manifest)
         writer.finalize()
 
-    print(f"[Repack {build}] DONE -> {out_strata} ({out_strata.stat().st_size/1e9:.2f} GB) in {time.time()-t0:.1f}s", flush=True)
-    verify_strata_file(str(out_strata), verify_hashes=False)
-    return out_strata
+    print(f"[Repack {build}] DONE -> {out_quasar} ({out_quasar.stat().st_size/1e9:.2f} GB) in {time.time()-t0:.1f}s", flush=True)
+    verify_quasar_file(str(out_quasar), verify_hashes=False)
+    return out_quasar
 
 
 @torch.no_grad()
 def chat_gen_compare(
-    strata_path: Path,
+    quasar_path: Path,
     engram_q8_path: Path,
     model_dir: Path,
     device: str = "cuda:0",
@@ -626,7 +626,7 @@ def chat_gen_compare(
         ("tool", "Return ONLY a valid JSON tool call to query weather in Tokyo in Celsius using tool name `get_weather`."),
         ("explain", "In 2 clear sentences, explain why KV caching speeds up autoregressive transformer decoding."),
     ]
-    mod = DeepScaleQATModule(strata_path, engram_q8_path, model_dir, device=device)
+    mod = DeepScaleQATModule(quasar_path, engram_q8_path, model_dir, device=device)
     outs = {}
     t0 = time.time()
     for name, u_msg in prompts:
@@ -650,8 +650,8 @@ def chat_gen_compare(
 
 
 def run_polish(
-    orig_strata: Path,
-    out_strata: Path,
+    orig_quasar: Path,
+    out_quasar: Path,
     engram_q8: Path,
     model_dir: Path,
     splits_dir: Path,
@@ -672,7 +672,7 @@ def run_polish(
     dev_data = json.loads((splits_dir / "development.json").read_text(encoding="utf-8"))
     dev_seqs = [np.array(s[:512], dtype=np.int64) for s in dev_data["seqs"][:8]]
 
-    mod = DeepScaleQATModule(orig_strata, engram_q8, model_dir, device=device)
+    mod = DeepScaleQATModule(orig_quasar, engram_q8, model_dir, device=device)
     train_seqs_np = [r["tokens"].numpy().astype(np.int64) for r in teacher_recs]
     train_eng = mod.pre_gather_engram(train_seqs_np)
     dev_eng = mod.pre_gather_engram(dev_seqs)
@@ -747,14 +747,14 @@ def run_polish(
     torch.cuda.empty_cache()
 
     print(f"\n[DeepQAT SQ-64] Best Held-Out Dev KL: {base_dev_kl:.5f} -> {best_dev_kl:.5f} ({100*(base_dev_kl-best_dev_kl)/base_dev_kl:+.1f}%)", flush=True)
-    repack_section1_fast(orig_strata, out_strata, best_overrides, build="SQ-64")
+    repack_section1_fast(orig_quasar, out_quasar, best_overrides, build="SQ-64")
 
     # Full held-out dev + final_test evaluation on the final repacked polished .strata file!
-    dev_res = evaluate_strata(out_strata, engram_q8, model_dir, splits_dir, "development", 8, device, work_dir / "eval_SQ-64_dev.json", ref_cache=dev_ref_p)
-    test_res = evaluate_strata(out_strata, engram_q8, model_dir, splits_dir, "final_test", 8, device, work_dir / "eval_SQ-64_test.json", ref_cache=test_ref_p)
+    dev_res = evaluate_quasar(out_quasar, engram_q8, model_dir, splits_dir, "development", 8, device, work_dir / "eval_SQ-64_dev.json", ref_cache=dev_ref_p)
+    test_res = evaluate_quasar(out_quasar, engram_q8, model_dir, splits_dir, "final_test", 8, device, work_dir / "eval_SQ-64_test.json", ref_cache=test_ref_p)
 
     # Chat-templated live generation check on polished SQ-64!
-    gen_res = chat_gen_compare(out_strata, engram_q8, model_dir, device=device, max_new=40)
+    gen_res = chat_gen_compare(out_quasar, engram_q8, model_dir, device=device, max_new=40)
     (work_dir / "sq64_polish_chat_gen.json").write_text(json.dumps(gen_res, indent=2), encoding="utf-8")
 
     summary = {
@@ -775,8 +775,8 @@ def run_polish(
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--orig-strata", required=True)
-    ap.add_argument("--out-strata", required=True)
+    ap.add_argument("--orig-quasar", required=True)
+    ap.add_argument("--out-quasar", required=True)
     ap.add_argument("--engram-q8", required=True)
     ap.add_argument("--model-dir", required=True)
     ap.add_argument("--splits-dir", required=True)
@@ -786,8 +786,8 @@ if __name__ == "__main__":
     ap.add_argument("--device", default="cuda:0")
     args = ap.parse_args()
     run_polish(
-        Path(args.orig_strata),
-        Path(args.out_strata),
+        Path(args.orig_quasar),
+        Path(args.out_quasar),
         Path(args.engram_q8),
         Path(args.model_dir),
         Path(args.splits_dir),

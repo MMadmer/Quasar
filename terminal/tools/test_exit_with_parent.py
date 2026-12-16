@@ -30,7 +30,7 @@ class ExitWithParent(unittest.TestCase):
         sys.path.insert(0, str(HERE))
         import exit_with_parent as E
         self.assertFalse(E.exit_with_parent(env={}))
-        self.assertFalse(E.exit_with_parent(env={"STRATA_EXIT_WITH_PARENT": "0"}))
+        self.assertFalse(E.exit_with_parent(env={"QUASAR_EXIT_WITH_PARENT": "0"}))
 
     def test_a_number_names_the_process_to_watch(self):
         """#6190: setup.py passes its own id. A venv's python.exe on Windows is a launcher, so the packer's direct parent is a
@@ -39,7 +39,7 @@ class ExitWithParent(unittest.TestCase):
         child_code = ("import sys,time; sys.path.insert(0, %r); import exit_with_parent as E; E.exit_with_parent(poll=0.2); "
                       "print('up', flush=True); time.sleep(60)" % str(HERE))
         child = subprocess.Popen([sys.executable, "-c", child_code], stdout=subprocess.PIPE, text=True,
-                                 env=dict(os.environ, STRATA_EXIT_WITH_PARENT=str(sleeper.pid)))
+                                 env=dict(os.environ, QUASAR_EXIT_WITH_PARENT=str(sleeper.pid)))
         try:
             self.assertEqual(child.stdout.readline().strip(), "up")
             time.sleep(1.0)
@@ -61,7 +61,7 @@ class ExitWithParent(unittest.TestCase):
         """setup.py killed: iq_pack, its child, must not go on writing (a grandchild whose parent is gone)."""
         child_code = ("import sys,time; sys.path.insert(0, %r); import exit_with_parent as E; E.exit_with_parent(poll=0.2); "
                       "print('up', flush=True); time.sleep(60)" % str(HERE))
-        parent_code = ("import subprocess,sys,os; env=dict(os.environ, STRATA_EXIT_WITH_PARENT='1'); "
+        parent_code = ("import subprocess,sys,os; env=dict(os.environ, QUASAR_EXIT_WITH_PARENT='1'); "
                        "p=subprocess.Popen([sys.executable,'-c',%r], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True); "
                        "print(p.pid, flush=True); p.stdout.readline(); print('ready', flush=True); sys.stdout.flush(); os._exit(0)" % child_code)
         r = subprocess.Popen([sys.executable, "-c", parent_code], stdout=subprocess.PIPE, text=True)
@@ -81,11 +81,11 @@ class ExitWithParent(unittest.TestCase):
         self.assertFalse(alive, "the packer kept running after setup ended")
 
     def test_the_control_cli_ends_with_the_host_that_started_it(self):
-        """strata_control/parentwatch.py (strata.py calls it first): a `strata drafting fetch` the host asked for ends when the host is gone."""
+        """quasar_control/parentwatch.py (quasar.py calls it first): a `quasar drafting fetch` the host asked for ends when the host is gone."""
         root = HERE.parent
-        child_code = ("import sys,time; sys.path.insert(0, %r); from strata_control.parentwatch import exit_with_parent as w; w(poll=0.2); "
+        child_code = ("import sys,time; sys.path.insert(0, %r); from quasar_control.parentwatch import exit_with_parent as w; w(poll=0.2); "
                       "print('up', flush=True); time.sleep(60)" % str(root))
-        parent_code = ("import subprocess,sys,os; env=dict(os.environ, STRATA_EXIT_WITH_PARENT='1'); "
+        parent_code = ("import subprocess,sys,os; env=dict(os.environ, QUASAR_EXIT_WITH_PARENT='1'); "
                        "p=subprocess.Popen([sys.executable,'-c',%r], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True); "
                        "print(p.pid, flush=True); p.stdout.readline(); print('ready', flush=True); sys.stdout.flush(); os._exit(0)" % child_code)
         r = subprocess.Popen([sys.executable, "-c", parent_code], stdout=subprocess.PIPE, text=True)
@@ -103,12 +103,12 @@ class ExitWithParent(unittest.TestCase):
             else:
                 os.kill(pid, 9)
         self.assertFalse(alive, "the Control program kept running after its host ended")
-        text = (root / "strata.py").read_text(encoding="utf-8")
+        text = (root / "quasar.py").read_text(encoding="utf-8")
         self.assertLess(text.index("exit_with_parent()"), text.index("refuse_old_updater(sys.argv"))
 
     def test_without_the_variable_nothing_watches(self):
         sys.path.insert(0, str(HERE.parent))
-        from strata_control import parentwatch
+        from quasar_control import parentwatch
         self.assertFalse(parentwatch.exit_with_parent(env={}))
 
     def test_iq_pack_asks_for_it(self):

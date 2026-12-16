@@ -1,5 +1,5 @@
-"""What the app (the host's Control calls) needs of Ling-3.2-Air beyond the launcher: the picture reader fetched by Load (strata_control/pictures.py), the platform codes of the
-Models row (tools/strata_mcp.py ling32_platform: no speed figure, Intel lights up when the engine family names it), and the install arguments (`--mtp on|off`, `--tier`)."""
+"""What the app (the host's Control calls) needs of Ling-3.2-Air beyond the launcher: the picture reader fetched by Load (quasar_control/pictures.py), the platform codes of the
+Models row (tools/quasar_mcp.py ling32_platform: no speed figure, Intel lights up when the engine family names it), and the install arguments (`--mtp on|off`, `--tier`)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import ling32_family, pictures
+from quasar_control import ling32_family, pictures
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,7 +34,7 @@ class Picture(unittest.TestCase):
         g = Path("Ling-3.2-Air-SQ-96.strata")
         self.assertEqual(pictures.family_of({}, g, "ling-3.2-air"), "ling-3.2-air")
         self.assertEqual(pictures.family_of({"arch": "ling32"}, None), "ling-3.2-air")
-        self.assertEqual(pictures.family_of({"exe": "C:/x/strata-ling32.exe"}, None), "ling-3.2-air")
+        self.assertEqual(pictures.family_of({"exe": "C:/x/quasar-ling32.exe"}, None), "ling-3.2-air")
         self.assertEqual(pictures.family_of({"model_name": "ling-3.2-air-sq-96"}, None), "ling-3.2-air")
         self.assertEqual(pictures.family_of({"arch": "inkling2_loop"}, None), "inkling-2-mini")      # the others keep their answers
         self.assertEqual(pictures.family_of({"arch": "hy4flash"}, None), "hy4-flash")
@@ -62,13 +62,13 @@ class Picture(unittest.TestCase):
                 model_dir = root / "data" / "models" / "ling-3.2-air"
                 model_dir.mkdir(parents=True)
                 (model_dir / ling32_family.MODEL_FILE).write_bytes(data[ling32_family.MODEL_FILE])
-                eng = root / "strata-ling32"
+                eng = root / "quasar-ling32"
                 eng.write_bytes(b"exe")
                 vis = model_dir / ling32_family.VISION_FILE
-                cfg_path = root / "strata-ling-3.2-air-sq-96.json"
+                cfg_path = root / "quasar-ling-3.2-air-sq-96.json"
                 cfg_path.write_text(json.dumps({"exe": str(eng), "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "tokenizer": str(root / "tok"),
                                                 "args": ["--model", str(model_dir / ling32_family.MODEL_FILE), "--ctx", "131072"]}), encoding="utf-8")
-                with mock.patch.object(ling32_family, "FILES", table), mock.patch.dict(os.environ, {"STRATA_LING32_SOURCE": f"http://127.0.0.1:{srv.server_address[1]}", "STRATA_NO_ACQUIRE": ""}):
+                with mock.patch.object(ling32_family, "FILES", table), mock.patch.dict(os.environ, {"QUASAR_LING32_SOURCE": f"http://127.0.0.1:{srv.server_address[1]}", "QUASAR_NO_ACQUIRE": ""}):
                     got = pictures.fetch(cfg_path, engine_dir=root, asked="yes", data_dir=root / "data", family="ling-3.2-air")
                     self.assertTrue(got["fetched"])
                     self.assertEqual(Path(got["mmproj"]), vis)
@@ -114,7 +114,7 @@ class PresignedSource(unittest.TestCase):
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
-            with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": ""}):
+            with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": ""}):
                 dst = Path(d) / "x.bin"
                 setup.download(f"http://127.0.0.1:{srv.server_address[1]}/x.bin", dst, "x.bin")
                 self.assertEqual(dst.read_bytes(), body)
@@ -125,12 +125,12 @@ class PresignedSource(unittest.TestCase):
 
 class ControlModeTokenizer(unittest.TestCase):
     def test_the_app_installer_may_run_the_engines_export_tokenizer_when_its_python_has_no_zstd(self):
-        """Found by the real-model run: the bundled Python reads no zstd, the fallback `strata-ling32 --export-tokenizer` was refused by Control mode ("only runs its bundled preparation
+        """Found by the real-model run: the bundled Python reads no zstd, the fallback `quasar-ling32 --export-tokenizer` was refused by Control mode ("only runs its bundled preparation
         tools"), and the tools folder was not on the path for `import ling32_tokenizer` at all."""
         import setup
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            eng = root / ("strata-ling32.exe" if os.name == "nt" else "strata-ling32")
+            eng = root / ("quasar-ling32.exe" if os.name == "nt" else "quasar-ling32")
             eng.write_bytes(b"")
             model = root / "Ling-3.2-Air-SQ-96.strata"
             model.write_bytes(b"STRATA\x00\x01" + b"\x00" * 4088)
@@ -172,7 +172,7 @@ class BackendOfAMixedPc(unittest.TestCase):
 
 
 class OnAMac(unittest.TestCase):
-    """Found by the real run on the Mac (m1002): the Mac model table had no Ling row, and the Mac's setup paths (the app's Control mode, `strata setup`) sent it to the Qwen installer or to the NVIDIA check."""
+    """Found by the real run on the Mac (m1002): the Mac model table had no Ling row, and the Mac's setup paths (the app's Control mode, `quasar setup`) sent it to the Qwen installer or to the NVIDIA check."""
 
     def _mac_hw(self, ram_gib: float) -> dict:
         return {"ram_gb": ram_gib, "cpu": {"name": "Apple M5 Max", "cores": 18, "avx2": None, "avx512": None},
@@ -180,9 +180,9 @@ class OnAMac(unittest.TestCase):
                 "mac": {"chip": "Apple M5 Max", "macos": "27.2", "unified_gb": ram_gib}, "nvidia_smi": False}
 
     def test_the_mac_model_table_lists_ling_with_the_whole_model_in_memory_and_pictures(self):
-        from tools import strata_mcp as M
-        with mock.patch.dict(os.environ, {"STRATA_LING32_SHOW": "1"}):
-            s = M.Strata(ROOT)
+        from tools import quasar_mcp as M
+        with mock.patch.dict(os.environ, {"QUASAR_LING32_SHOW": "1"}):
+            s = M.Quasar(ROOT)
             fam = next(f for f in s.model_table(self._mac_hw(128.0)) if f["family"] == "ling-3.2-air")
             size = fam["sizes"][0]
             self.assertEqual((size["model"], size["id"], size["images"], fam["images"]), ("SQ-96", "ling-3.2-air-sq-96", True, True))
@@ -199,22 +199,22 @@ class OnAMac(unittest.TestCase):
         at = text.index("if sys.platform == \"darwin\":\n        if a.family in HY4_FAMILIES")
         block = text[at:at + 900]
         self.assertLess(block.index("return mac_ling32_setup(a)"), block.index("return mac_control_setup(a)"), "Ling goes before the Qwen-only Control path")
-        self.assertIn("and not _ling_ask:", text, "`strata setup` on a Mac does not send Ling to metal/setup_mac.py")
+        self.assertIn("and not _ling_ask:", text, "`quasar setup` on a Mac does not send Ling to metal/setup_mac.py")
 
 
 class ContextOfTheInstalledModel(unittest.TestCase):
     def test_the_context_comes_from_ling32s_own_flag(self):
-        from strata_control import models
+        from quasar_control import models
         cfg = {"arch": "ling32", "model_name": "ling-3.2-air-sq-96", "args": ["--model", "m.strata", "--ctx", "131072"]}
-        row = models._summary("ling-3.2-air-sq-96", Path("strata-ling-3.2-air-sq-96.json"), b"{}", cfg, {"ok": True, "components": [], "issues": []})
+        row = models._summary("ling-3.2-air-sq-96", Path("quasar-ling-3.2-air-sq-96.json"), b"{}", cfg, {"ok": True, "components": [], "issues": []})
         self.assertEqual(row["context_tokens"], 131072)
 
 
 class PlatformCodes(unittest.TestCase):
     def setUp(self):
-        from tools import strata_mcp
-        self.row = strata_mcp.Strata.ling32_platform if hasattr(strata_mcp, "Strata") else None
-        self.mcp = strata_mcp
+        from tools import quasar_mcp
+        self.row = quasar_mcp.Quasar.ling32_platform if hasattr(quasar_mcp, "Quasar") else None
+        self.mcp = quasar_mcp
 
     def platform(self, cards, vram, ram, unified=False):
         cls = next(c for c in vars(self.mcp).values() if isinstance(c, type) and hasattr(c, "ling32_platform"))
@@ -269,10 +269,10 @@ class PlatformCodes(unittest.TestCase):
         self.assertNotIn("tok/s", text)
 
     def test_the_fit_row_carries_the_platform_fields(self):
-        from strata_cli.launch.catalog import Catalog
-        with mock.patch.dict(os.environ, {"STRATA_LING32_SHOW": "1"}), tempfile.TemporaryDirectory() as d:
+        from quasar_cli.launch.catalog import Catalog
+        with mock.patch.dict(os.environ, {"QUASAR_LING32_SHOW": "1"}), tempfile.TemporaryDirectory() as d:
             cat = Catalog(src=ROOT, root=Path(d))
-            row = cat.strata.ling32_fit_row("SQ-96", 64.0, [{"vendor": "nvidia", "vram_gb": 24.0, "usable": True, "arch": "sm_120", "name": "RTX 5090"}])
+            row = cat.quasar.ling32_fit_row("SQ-96", 64.0, [{"vendor": "nvidia", "vram_gb": 24.0, "usable": True, "arch": "sm_120", "name": "RTX 5090"}])
             for key in ("tier", "placement", "mode", "feasible", "backend", "engine_exists", "notes", "mtp_default", "mac"):
                 self.assertIn(key, row)
             self.assertEqual(row["backend"], "cuda")
@@ -280,12 +280,12 @@ class PlatformCodes(unittest.TestCase):
 
 class InstallArguments(unittest.TestCase):
     def test_the_install_tool_takes_mtp_and_tier_for_ling_only(self):
-        from tools import strata_mcp
-        schema = next(t for t in strata_mcp.TOOLS if t["name"] == "strata_install")["inputSchema"]["properties"] if hasattr(strata_mcp, "TOOLS") else None
+        from tools import quasar_mcp
+        schema = next(t for t in quasar_mcp.TOOLS if t["name"] == "quasar_install")["inputSchema"]["properties"] if hasattr(quasar_mcp, "TOOLS") else None
         if schema is not None:
             self.assertEqual(schema["tier"]["enum"], ["auto", "A", "B", "C"])
             self.assertEqual(schema["mtp"]["enum"], ["on", "off"])
-        text = (ROOT / "tools" / "strata_mcp.py").read_text(encoding="utf-8")
+        text = (ROOT / "tools" / "quasar_mcp.py").read_text(encoding="utf-8")
         self.assertIn('if tier in ("A", "B", "C") and md.get("ling32"):', text)
         self.assertIn('if mtp in ("on", "off") and (not md.get("hy4") or md.get("gguf")) and not md.get("inkling"):', text)
 

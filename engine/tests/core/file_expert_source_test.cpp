@@ -1,12 +1,12 @@
-#include "strata/core/expert_source.hpp"
-#include "strata/core/foresight_swap.hpp"
-#include "strata/kernels/cpu/expert.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
+#include "quasar/core/expert_source.hpp"
+#include "quasar/core/foresight_swap.hpp"
+#include "quasar/kernels/cpu/expert.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
 
-#if defined(STRATA_NATIVE_EXPERTS)
-#include "strata/kernels/cpu/native_expert.hpp"
-#include "strata/quant/types.hpp"   // the type ids (Strata's table, no ggml.h)
-#include "strata/platform/commit.hpp"   // #5742: commit_available
+#if defined(QUASAR_NATIVE_EXPERTS)
+#include "quasar/kernels/cpu/native_expert.hpp"
+#include "quasar/quant/types.hpp"   // the type ids (Quasar's table, no ggml.h)
+#include "quasar/platform/commit.hpp"   // #5742: commit_available
 #endif
 
 #include <cuda_runtime.h>
@@ -55,7 +55,7 @@ struct TempDirectory {
 
     explicit TempDirectory(const fs::path& base = fs::temp_directory_path()) {
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        path = base / ("strata-file-source-test-" + std::to_string(stamp));
+        path = base / ("quasar-file-source-test-" + std::to_string(stamp));
         fs::create_directories(path);
     }
 
@@ -86,7 +86,7 @@ void create_pack(const fs::path& dir, uint64_t bytes, const std::vector<std::pai
     }
 }
 
-void check_file_size_rejection(strata::core::FileExpertSource& source, const fs::path& dir, int64_t layers,
+void check_file_size_rejection(quasar::core::FileExpertSource& source, const fs::path& dir, int64_t layers,
                                int64_t experts, uint64_t expected_bytes) {
     std::string err;
     source.close();
@@ -101,7 +101,7 @@ void check_file_size_rejection(strata::core::FileExpertSource& source, const fs:
 }
 
 #if defined(_WIN32)
-void check_mapped_release(strata::core::FileExpertSource& source, int64_t layer, int64_t expert, uint64_t bytes) {
+void check_mapped_release(quasar::core::FileExpertSource& source, int64_t layer, int64_t expert, uint64_t bytes) {
     const uint8_t* p = source.blob(layer, expert);
     require(p != nullptr, "release fixture has no mapped blob");
     const std::vector<uint8_t> saved(p, p + (size_t) bytes);
@@ -118,7 +118,7 @@ void check_mapped_release(strata::core::FileExpertSource& source, int64_t layer,
                 "QueryWorkingSetEx failed for the release fixture");
         return state.VirtualAttributes.Valid != 0;
     };
-    const char* setting = std::getenv("STRATA_FILE_RELEASE");
+    const char* setting = std::getenv("QUASAR_FILE_RELEASE");
     const bool enabled = setting != nullptr && std::strcmp(setting, "1") == 0;
     for (int round = 0; round < 3; ++round) {
         require(std::memcmp(p, saved.data(), saved.size()) == 0, "release changed the mapped expert bytes");
@@ -143,8 +143,8 @@ void check_mapped_release(strata::core::FileExpertSource& source, int64_t layer,
 #endif
 
 void test_canonical_layout() {
-    using namespace strata::core;
-    using namespace strata::kernels::cpu;
+    using namespace quasar::core;
+    using namespace quasar::kernels::cpu;
     constexpr int64_t layers = 2;
     constexpr int64_t experts = 3;
     const uint64_t layer_bytes = (uint64_t) experts * BLOB;
@@ -189,10 +189,10 @@ void test_canonical_layout() {
     require(source.release(0, 0) == 0, "a closed file source released pages");
 }
 
-#if defined(STRATA_NATIVE_EXPERTS)
+#if defined(QUASAR_NATIVE_EXPERTS)
 void test_native_variable_layout() {
-    using namespace strata::core;
-    using namespace strata::kernels::cpu;
+    using namespace quasar::core;
+    using namespace quasar::kernels::cpu;
     constexpr int64_t layers = 2;
     constexpr int64_t experts = 3;
     constexpr int64_t embedding = 2560;
@@ -201,10 +201,10 @@ void test_native_variable_layout() {
 
     NativeFmt first_fmt, second_fmt;
     std::string err;
-    const bool first_ok = native_fmt((int) strata::quant::Type::IQ3_XXS, (int) strata::quant::Type::IQ4_NL, embedding, feed_forward, first_fmt, err);
+    const bool first_ok = native_fmt((int) quasar::quant::Type::IQ3_XXS, (int) quasar::quant::Type::IQ4_NL, embedding, feed_forward, first_fmt, err);
     require(first_ok, "IQ3_XXS/IQ4_NL synthetic format is unavailable: " + err);
     err.clear();
-    const bool second_ok = native_fmt((int) strata::quant::Type::IQ2_XS, (int) strata::quant::Type::IQ4_NL, embedding, feed_forward, second_fmt, err);
+    const bool second_ok = native_fmt((int) quasar::quant::Type::IQ2_XS, (int) quasar::quant::Type::IQ4_NL, embedding, feed_forward, second_fmt, err);
     require(second_ok, "IQ2_XS/IQ4_NL synthetic format is unavailable: " + err);
     require(first_fmt.bytes != second_fmt.bytes, "chosen native formats do not exercise variable layer sizes");
 
@@ -213,8 +213,8 @@ void test_native_variable_layout() {
     {
         std::ofstream metadata(dir.path / "native_experts.txt");
         require((bool) metadata, "could not create synthetic native_experts.txt");
-        metadata << "0 " << (int) strata::quant::Type::IQ3_XXS << ' ' << (int) strata::quant::Type::IQ4_NL << " 0 " << first_fmt.bytes << '\n';
-        metadata << "1 " << (int) strata::quant::Type::IQ2_XS << ' ' << (int) strata::quant::Type::IQ4_NL << ' ' << layer0_bytes << ' '
+        metadata << "0 " << (int) quasar::quant::Type::IQ3_XXS << ' ' << (int) quasar::quant::Type::IQ4_NL << " 0 " << first_fmt.bytes << '\n';
+        metadata << "1 " << (int) quasar::quant::Type::IQ2_XS << ' ' << (int) quasar::quant::Type::IQ4_NL << ' ' << layer0_bytes << ' '
                  << second_fmt.bytes << '\n';
         require((bool) metadata, "could not write synthetic native_experts.txt");
     }
@@ -258,7 +258,7 @@ void test_native_variable_layout() {
 #endif
 
 void test_complement_plan() {
-    using namespace strata::core::detail;
+    using namespace quasar::core::detail;
     std::vector<uint64_t> offsets;
     uint64_t bytes = 0;
     std::string error;
@@ -280,7 +280,7 @@ void test_complement_plan() {
 }
 
 void test_resident_lend_region() {
-    using namespace strata::core::detail;
+    using namespace quasar::core::detail;
     // four slots (sizes 5, 3, 3, 5); the experts no slot holds take 10 bytes
     const std::vector<uint64_t> slots{5, 3, 3, 5};
     require(choose_resident_keep_from(slots, 10, 9, 1) == -1, "a base larger than the budget was accepted");
@@ -295,7 +295,7 @@ void test_resident_lend_region() {
 }
 
 void test_split_lend_regions() {
-    using namespace strata::core::detail;
+    using namespace quasar::core::detail;
     // two layers, three experts; a layer-0 blob is 5 bytes and a layer-1 blob 3.  The plan under
     // construction already holds the (0,1) expert (an expert no cache holds); stage 0's region lends
     // (0,2) and (0,1) from its highest slots, stage 1's lends (1,2), (1,0), (1,1) in that order.
@@ -340,8 +340,8 @@ void test_split_lend_regions() {
 }
 
 void test_resident_exchange() {
-    using namespace strata::core;
-    using namespace strata::core::detail;
+    using namespace quasar::core;
+    using namespace quasar::core::detail;
     // 2 layers x 3 experts; the GPU holds (0,1) and (1,2): the compact copy holds the other four
     std::vector<uint64_t> offsets;
     uint64_t bytes = 0;
@@ -372,7 +372,7 @@ void test_resident_exchange() {
 
 // #4051: the wait for the RAM an arena needs (an engine still exiting gives it back a few seconds late)
 void test_wait_for_ram() {
-    using namespace strata::core::detail;
+    using namespace quasar::core::detail;
     constexpr uint64_t GiB = 1ull << 30;
     double waited = -1.0;
     uint64_t avail = 0;
@@ -404,7 +404,7 @@ void test_wait_for_ram() {
 
 // #1250: when the page-locked complement is registered in steps, and what a meminfo reading says
 void test_pin_pacing() {
-    using namespace strata::core::detail;
+    using namespace quasar::core::detail;
     constexpr uint64_t GiB = 1ull << 30;
     // the reporter's reading: 54 GiB available but 16 GiB really free for a 26 GiB complement
     require(pin_depends_on_reclaim(16 * GiB, 26 * GiB, 4 * GiB), "a complement bigger than the free pages was not flagged");
@@ -427,14 +427,14 @@ void test_pin_pacing() {
     require(pin_depends_on_reclaim(numa_pin_free(90 * GiB, {88 * GiB, 2 * GiB}), 26 * GiB, 4 * GiB),
             "an unbalanced two-node host was not paced");
     require(page_cache_hint(info).find("drop_caches") != std::string::npos &&
-            page_cache_hint(info).find("STRATA_DROP_CACHE_ON_EXIT") != std::string::npos &&
+            page_cache_hint(info).find("QUASAR_DROP_CACHE_ON_EXIT") != std::string::npos &&
             page_cache_hint(info).find("52.0 GiB") != std::string::npos, "the cache hint is incomplete");
     require(page_cache_hint("MemFree: 100 kB\nCached: 1000 kB\n").empty(), "a small cache was reported");
 }
 
 // NUMA split: per-slice byte ranges of one complement slot (page rule: a page holding a slice-0 byte is slice 0's)
 void test_numa_slice_ranges() {
-    using strata::core::detail::numa_slice_ranges;
+    using quasar::core::detail::numa_slice_ranges;
     constexpr uint64_t P = 4096;
     const uint64_t roles[3] = {870400, 870400, 921600};
     const uint64_t slot_bytes = roles[0] + roles[1] + roles[2];
@@ -478,7 +478,7 @@ void test_numa_slice_ranges() {
 }
 
 void test_resident_memory_budget() {
-    using strata::core::detail::clamp_resident_budget;
+    using quasar::core::detail::clamp_resident_budget;
     constexpr uint64_t GiB = 1ull << 30, margin = 256ull << 20, headroom = 4 * GiB;
     constexpr uint64_t unlimited = std::numeric_limits<uint64_t>::max();
     // #730: RAM can hold the requested cache, but Windows cannot commit it.
@@ -510,14 +510,14 @@ void test_resident_memory_budget() {
         const uint64_t phys = 32250ull * GiB / 1000, left = 21670ull * GiB / 1000;
         require(clamp_resident_budget(24 * GiB, phys, left, headroom) == left - headroom - margin,
                 "the reporter's clamp without the page file's room changed");
-        require(clamp_resident_budget(24 * GiB, phys, strata::platform::commit_available(left, 24 * GiB), headroom) == 24 * GiB,
+        require(clamp_resident_budget(24 * GiB, phys, quasar::platform::commit_available(left, 24 * GiB), headroom) == 24 * GiB,
                 "a budget the page file's room to grow covers was clamped");
     }
     {
         // #3725: a 31 GB PC with two cards (WDDM shared segment ~15.5 GiB, ~12 GiB of it left for this process): the
         // auto complement of 14.81 GiB was pinned whole and the next 26 KB cudaMalloc failed.  With 2 GiB kept for the
         // buffers mapped later the reporter's own patch gave 12.90 -> 10.97 GiB at 12.97 GiB left.
-        using strata::core::detail::clamp_budget_to_shared_segment;
+        using quasar::core::detail::clamp_budget_to_shared_segment;
         const uint64_t seg = 12970ull * GiB / 1000, keep = 2 * GiB;
         require(clamp_budget_to_shared_segment(14810ull * GiB / 1000, seg, keep) == seg - keep,
                 "a complement larger than the shared segment's room was not cut");
@@ -532,7 +532,7 @@ void test_resident_memory_budget() {
 }
 
 void test_cgroup_memory_budget() {
-    using namespace strata::core::detail;
+    using namespace quasar::core::detail;
     constexpr uint64_t GiB = 1ull << 30;
     uint64_t bytes = 0;
 
@@ -603,8 +603,8 @@ void set_env(const char* name, const char* value) {
 // never falls back to the mapping.  The pack lives in the working directory, not the temp directory: a tmpfs /tmp has
 // no O_DIRECT, and there the test says so and skips.
 void test_unbuffered_reads() {
-    using namespace strata::core;
-    using namespace strata::kernels::cpu;
+    using namespace quasar::core;
+    using namespace quasar::kernels::cpu;
     constexpr int64_t layers = 2;
     constexpr int64_t experts = 3;
     const uint64_t layer_bytes = (uint64_t) experts * BLOB;
@@ -625,10 +625,10 @@ void test_unbuffered_reads() {
     }
     FileExpertSource source;
     require(source.open(dir.path.string(), layers, experts, err), "could not map the synthetic pack: " + err);
-    set_env("STRATA_UNBUFFERED_LOAD", "1");
+    set_env("QUASAR_UNBUFFERED_LOAD", "1");
     std::string why;
     const bool unbuffered = source.set_unbuffered(0, why);
-    set_env("STRATA_UNBUFFERED_LOAD", nullptr);
+    set_env("QUASAR_UNBUFFERED_LOAD", nullptr);
 #if defined(_WIN32) || defined(__linux__)
     if (!unbuffered) {
         std::cout << "file_expert_source_test: unbuffered reads skipped (" << why << ")\n";
@@ -662,7 +662,7 @@ void test_unbuffered_reads() {
 // #633: the host RAM probe with fake /proc and cgroup trees: v2 (a limit, "max", a missing or malformed limit), v1
 // (a limit, unlimited), and no cgroup line at all.  Elsewhere than Linux it reads the machine's RAM.
 void test_host_memory() {
-    using namespace strata::core::detail;
+    using namespace quasar::core::detail;
     constexpr uint64_t GiB = 1ull << 30;
     HostMemory m;
 #if defined(__linux__)
@@ -706,9 +706,9 @@ void test_host_memory() {
                               std::to_string(2 * GiB) + "\nfile_dirty 0\nfile_writeback 0\n");
     put("fs/box/memory.current", std::to_string(19 * GiB) + "\n");
     require(probe("0::/box\n") && m.available == 41 * GiB - 48 * GiB / 64, "container: shmem and locked pages are not credited");
-    set_env("STRATA_MEM_CREDIT_INACTIVE", "1");
-    require(probe("0::/box\n") && m.available == 44 * GiB - 48 * GiB / 64, "STRATA_MEM_CREDIT_INACTIVE=1: the earlier file credit");
-    set_env("STRATA_MEM_CREDIT_INACTIVE", nullptr);
+    set_env("QUASAR_MEM_CREDIT_INACTIVE", "1");
+    require(probe("0::/box\n") && m.available == 44 * GiB - 48 * GiB / 64, "QUASAR_MEM_CREDIT_INACTIVE=1: the earlier file credit");
+    set_env("QUASAR_MEM_CREDIT_INACTIVE", nullptr);
     put("meminfo", "MemTotal: 41943040 kB\nMemAvailable: 104857600 kB\n");   // 40 GiB: the 48 GiB limit is not a container's
     require(probe("0::/box\n") && m.available == 44 * GiB - 48 * GiB / 64, "a limit above MemTotal: the earlier file credit");
     put("meminfo", "MemTotal: 134217728 kB\nMemAvailable: 104857600 kB\n");
@@ -784,9 +784,9 @@ void test_host_memory() {
         require(probe(hybrid) && m.cgroup_limit == limit && m.available == 99777073152ull,
                 "cgroup v1: the clean file pages of the group are room (the box read 2.57 GiB: limit - usage)");
         require(m.available > 90 * GiB && m.available < usage, "cgroup v1: the room is the RAM the kernel can reclaim for the group");
-        set_env("STRATA_MEM_CREDIT_INACTIVE", "1");   // the way back to the inactive list alone
-        require(probe(hybrid) && m.available == 84258701312ull, "cgroup v1: STRATA_MEM_CREDIT_INACTIVE=1 credits inactive_file alone");
-        set_env("STRATA_MEM_CREDIT_INACTIVE", nullptr);
+        set_env("QUASAR_MEM_CREDIT_INACTIVE", "1");   // the way back to the inactive list alone
+        require(probe(hybrid) && m.available == 84258701312ull, "cgroup v1: QUASAR_MEM_CREDIT_INACTIVE=1 credits inactive_file alone");
+        set_env("QUASAR_MEM_CREDIT_INACTIVE", nullptr);
         // shmem sits in total_cache but on the anon lists: when all of the cache is shmem nothing is credited (the room stays limit - usage)
         put("fs/memory/docker/abc/memory.stat", "total_cache " + std::to_string(usage / 2) + "\ntotal_shmem " + std::to_string(usage / 2) +
                                                 "\ntotal_inactive_file 0\ntotal_active_file 0\ntotal_dirty 0\ntotal_writeback 0\n");
@@ -826,11 +826,11 @@ void test_host_memory() {
 #endif
 }
 
-// STRATA_IO_PREFETCH: the experts.bin file tier hands out the same bytes with the Linux I/O path on (whole-blob
+// QUASAR_IO_PREFETCH: the experts.bin file tier hands out the same bytes with the Linux I/O path on (whole-blob
 // preads, the read-ahead workers, the mapping for cached blobs), however the reads and the predictions interleave.
 void test_io_prefetch() {
-    using namespace strata::core;
-    using namespace strata::kernels::cpu;
+    using namespace quasar::core;
+    using namespace quasar::kernels::cpu;
     constexpr int64_t layers = 3;
     constexpr int64_t experts = 8;
     const uint64_t layer_bytes = (uint64_t) experts * BLOB;
@@ -888,12 +888,12 @@ void test_io_prefetch() {
 }
 
 void test_rotating_source(bool rotate, bool pin) {
-    using namespace strata::core;
-    using namespace strata::kernels::cpu;
+    using namespace quasar::core;
+    using namespace quasar::kernels::cpu;
 #if defined(_WIN32)
-    _putenv_s("STRATA_EXCHANGE_ROTATE", rotate ? "1" : "0");
+    _putenv_s("QUASAR_EXCHANGE_ROTATE", rotate ? "1" : "0");
 #else
-    setenv("STRATA_EXCHANGE_ROTATE", rotate ? "1" : "0", 1);
+    setenv("QUASAR_EXCHANGE_ROTATE", rotate ? "1" : "0", 1);
 #endif
     TempDirectory dir;
     std::string err;
@@ -978,12 +978,12 @@ void test_rotating_source(bool rotate, bool pin) {
 // experts an exchange moves get no copy between commit_copies and commit_flip; and a dropped slot that a window may
 // still read waits `depth` finished windows before it is refilled.
 void test_foresight_exchange(bool two_phase) {
-    using namespace strata::core;
-    using namespace strata::kernels::cpu;
+    using namespace quasar::core;
+    using namespace quasar::kernels::cpu;
 #if defined(_WIN32)
-    _putenv_s("STRATA_EXCHANGE_ROTATE", "0");
+    _putenv_s("QUASAR_EXCHANGE_ROTATE", "0");
 #else
-    setenv("STRATA_EXCHANGE_ROTATE", "0", 1);
+    setenv("QUASAR_EXCHANGE_ROTATE", "0", 1);
 #endif
     TempDirectory dir;
     std::string err;
@@ -1065,14 +1065,14 @@ void test_foresight_exchange(bool two_phase) {
     src.close();
 }
 
-// STRATA_RAM_ADAPT: an expert read from the file takes the RAM place of another of its layer.
+// QUASAR_RAM_ADAPT: an expert read from the file takes the RAM place of another of its layer.
 void test_replace_resident(bool pin) {
-    using namespace strata::core;
-    using namespace strata::kernels::cpu;
+    using namespace quasar::core;
+    using namespace quasar::kernels::cpu;
 #if defined(_WIN32)
-    _putenv_s("STRATA_EXCHANGE_ROTATE", "0");
+    _putenv_s("QUASAR_EXCHANGE_ROTATE", "0");
 #else
-    setenv("STRATA_EXCHANGE_ROTATE", "0", 1);
+    setenv("QUASAR_EXCHANGE_ROTATE", "0", 1);
 #endif
     TempDirectory dir;
     std::string err;
@@ -1144,9 +1144,9 @@ void test_replace_resident(bool pin) {
     require(!src.replace_resident_staged(0, 4, 3) && src.has_resident(0, 3) && src.ram_adapts() == 2,
             "an unstaged expert moved");
     std::string why;
-    set_env("STRATA_UNBUFFERED_LOAD", "1");
+    set_env("QUASAR_UNBUFFERED_LOAD", "1");
     const bool unbuffered = src.set_unbuffered(0, why);
-    set_env("STRATA_UNBUFFERED_LOAD", nullptr);
+    set_env("QUASAR_UNBUFFERED_LOAD", nullptr);
     if (unbuffered && src.stages_blobs()) {
         require(!src.replace_resident_staged(0, 4, 3) && holds(3), "moved before any demand read");
         require(!src.has_resident(0, 4) && holds(4), "demand read wrong");   // leaves 4 in a stage buffer
@@ -1182,7 +1182,7 @@ int main(int argc, char** argv) {
         test_canonical_layout();
         test_unbuffered_reads();
         test_io_prefetch();
-#if defined(STRATA_NATIVE_EXPERTS)
+#if defined(QUASAR_NATIVE_EXPERTS)
         test_native_variable_layout();
 #endif
         if (argc == 2 && std::string(argv[1]) == "--rotation-gpu") {

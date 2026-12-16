@@ -17,7 +17,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 struct BwVheadBitplane {
     uint8_t* hi_nibbles = nullptr;    // [V][1024] packed 4-bit (h + 8), 2 per byte (~242.5 MiB for V=248320)
@@ -82,4 +82,4 @@ void bw_vhead_argmax(const BwVheadBitplane& bp, BwVheadScratch& sc, const float*
 void bw_vhead_draft_topk16(const BwVheadBitplane& bp, BwVheadScratch& sc, const float* x_rot, int ndraft,
                            float* out_val, int32_t* out_tok, cudaStream_t s);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

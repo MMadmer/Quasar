@@ -1,8 +1,8 @@
-// See df2_bridge.hpp. Compiled with the strata tree's headers (not the fnx ones).
+// See df2_bridge.hpp. Compiled with the quasar tree's headers (not the fnx ones).
 #include "df2_bridge.hpp"
 
-#include "strata/core/dflash2.hpp"
-#include "strata/kernels/dflash2.hpp"
+#include "quasar/core/dflash2.hpp"
+#include "quasar/kernels/dflash2.hpp"
 
 #include <cuda_runtime.h>
 
@@ -12,7 +12,7 @@
 namespace fnx {
 namespace df2 {
 
-using strata::core::Dflash2Drafter;
+using quasar::core::Dflash2Drafter;
 
 struct Bridge::Impl {
     int device = -1;
@@ -48,9 +48,9 @@ bool Bridge::load(const std::string& pack, int device, int lanes, const std::vec
     I.embed = std::move(embed);
     // the ring log (host copies of the activation rows for a rebuild) is the main engine's way of resuming a conversation; the split starts a lane's ring over instead
 #ifdef _WIN32
-    if (!std::getenv("STRATA_DF2_RING_LOG")) _putenv_s("STRATA_DF2_RING_LOG", "0");
+    if (!std::getenv("QUASAR_DF2_RING_LOG")) _putenv_s("QUASAR_DF2_RING_LOG", "0");
 #else
-    ::setenv("STRATA_DF2_RING_LOG", "0", 0);
+    ::setenv("QUASAR_DF2_RING_LOG", "0", 0);
 #endif
     if (cudaSetDevice(device) != cudaSuccess) { err = "dflash2: cannot select the card"; return false; }
     I.d.emplace_back(new Dflash2Drafter);
@@ -102,7 +102,7 @@ uint64_t Bridge::vram_bytes() const {
 }
 
 void Bridge::tap(const float* R, const float* bo, const float* inj, int rows, int slot, float* out, int64_t out_stride, void* stream) {
-    strata::kernels::df2_tap_gr(R, 4 * kNEmbd, bo, kNEmbd, inj, 4, out + (size_t) slot * kNEmbd, out_stride, rows, kNEmbd, 4, stream);
+    quasar::kernels::df2_tap_gr(R, 4 * kNEmbd, bo, kNEmbd, inj, 4, out + (size_t) slot * kNEmbd, out_stride, rows, kNEmbd, 4, stream);
 }
 
 float* Bridge::landing(int lane) const { return p_->d[(size_t) lane]->landing(); }

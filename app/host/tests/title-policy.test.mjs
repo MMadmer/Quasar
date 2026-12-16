@@ -33,10 +33,10 @@ test('other engines and API models are not touched', () => {
   assert.equal(skipAutoTitle(undefined, {}), false);
 });
 
-test('STRATA_TITLE_ONE_SLOT=on asks for the title anyway', () => {
-  assert.equal(skipAutoTitle(inkling(1), { STRATA_TITLE_ONE_SLOT: 'on' }), false);
-  assert.equal(skipAutoTitle(inkling(1), { STRATA_TITLE_ONE_SLOT: 'ON' }), false);
-  assert.equal(skipAutoTitle(inkling(1), { STRATA_TITLE_ONE_SLOT: 'off' }), true);
+test('QUASAR_TITLE_ONE_SLOT=on asks for the title anyway', () => {
+  assert.equal(skipAutoTitle(inkling(1), { QUASAR_TITLE_ONE_SLOT: 'on' }), false);
+  assert.equal(skipAutoTitle(inkling(1), { QUASAR_TITLE_ONE_SLOT: 'ON' }), false);
+  assert.equal(skipAutoTitle(inkling(1), { QUASAR_TITLE_ONE_SLOT: 'off' }), true);
 });
 
 test('the title route answers null before it sends the request, so the page keeps the first words of the message', () => {

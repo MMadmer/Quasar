@@ -1,6 +1,6 @@
 """Tests for setup.py's model menu (0.1.44): the family order, NVFP4 hidden on AMD and Intel, the NVFP4 line's card note
 (RTX 50 native FP4, older RTX slower than UD-IQ4_XS), the Unsloth sizes in order with images on, and the prebuilt
-install removing a stale strata_kq library.
+install removing a stale quasar_kq library.
 
     python -m unittest tools.test_setup_menu
 """
@@ -145,23 +145,23 @@ class UnslothDefaultEnv(unittest.TestCase):
 
     def test_q5_and_q6_turn_the_k_quant_prompt_kernels_on_q4_does_not(self):
         f = setup.unsloth_default_env
-        self.assertEqual(f("unsloth", "UD-Q5_K_XL", False, False)["STRATA_MMQ_KQ"], "1")
-        self.assertEqual(f("unsloth", "UD-Q6_K_XL", True, True)["STRATA_MMQ_KQ"], "1")
+        self.assertEqual(f("unsloth", "UD-Q5_K_XL", False, False)["QUASAR_MMQ_KQ"], "1")
+        self.assertEqual(f("unsloth", "UD-Q6_K_XL", True, True)["QUASAR_MMQ_KQ"], "1")
         for m in ("UD-Q4_K_XL", "UD-IQ4_XS", "Q8_0"):
-            self.assertNotIn("STRATA_MMQ_KQ", f("unsloth", m, False, False), m)
+            self.assertNotIn("QUASAR_MMQ_KQ", f("unsloth", m, False, False), m)
 
     def test_hc_q8_is_the_engines_own_default_not_setups(self):
         f = setup.unsloth_default_env
         for m in ("UD-IQ4_XS", "UD-Q4_K_XL", "UD-Q5_K_XL", "UD-Q6_K_XL", "Q8_0"):
             for hip in (False, True):
-                self.assertNotIn("STRATA_HC_Q8", f("unsloth", m, hip, True), (m, hip))
+                self.assertNotIn("QUASAR_HC_Q8", f("unsloth", m, hip, True), (m, hip))
 
     def test_tail_skip_is_off_for_every_unsloth_config(self):
         # 0.2.17 (owner 11-19): off by default, with every expert in RAM (arena) and in the RAM-budget mode alike
         f = setup.unsloth_default_env
         for m in ("UD-IQ4_XS", "UD-Q4_K_XL", "UD-Q5_K_XL", "UD-Q6_K_XL", "Q8_0"):
             for in_budget in (False, True):
-                self.assertEqual(f("unsloth", m, False, in_budget)["STRATA_ROUTE_TAIL_SKIP"], "0", (m, in_budget))
+                self.assertEqual(f("unsloth", m, False, in_budget)["QUASAR_ROUTE_TAIL_SKIP"], "0", (m, in_budget))
 
     @mock.patch.object(setup, "WIN", False)       # "Linux" gfx12: setup asks the host OS (setup.WIN), so the test names Linux itself
     def test_tail_skip_is_off_on_every_card_and_system_too(self):
@@ -171,12 +171,12 @@ class UnslothDefaultEnv(unittest.TestCase):
             for m in ("UD-IQ4_XS", "UD-Q4_K_XL", "UD-Q5_K_XL", "UD-Q6_K_XL"):
                 for hip in (False, True):
                     for in_budget in (False, True):
-                        self.assertEqual(f("unsloth", m, hip, in_budget, arch)["STRATA_ROUTE_TAIL_SKIP"], "0", (arch, m, hip, in_budget))
-        self.assertEqual(f("unsloth", "UD-Q4_K_XL", True, False)["STRATA_ROUTE_TAIL_SKIP"], "0")                 # the old call
+                        self.assertEqual(f("unsloth", m, hip, in_budget, arch)["QUASAR_ROUTE_TAIL_SKIP"], "0", (arch, m, hip, in_budget))
+        self.assertEqual(f("unsloth", "UD-Q4_K_XL", True, False)["QUASAR_ROUTE_TAIL_SKIP"], "0")                 # the old call
         old = setup.WIN
         try:
             setup.WIN = True
-            self.assertEqual(f("unsloth", "UD-Q4_K_XL", True, False, "gfx1201")["STRATA_ROUTE_TAIL_SKIP"], "0")
+            self.assertEqual(f("unsloth", "UD-Q4_K_XL", True, False, "gfx1201")["QUASAR_ROUTE_TAIL_SKIP"], "0")
         finally:
             setup.WIN = old
 
@@ -194,13 +194,13 @@ class EnginePlaceholders(unittest.TestCase):
         # No minimum may name an engine newer than this tree (a placeholder for a release that does not exist yet would make setup
         # ask for an engine nobody can download). The tree's version is read from CMakeLists.txt, so this does not go stale each release.
         text = (ROOT.parent / "engine" / "CMakeLists.txt").read_text(encoding="utf-8")
-        tree = tuple(int(n) for n in re.search(r"project\(strata VERSION ([0-9.]+)", text).group(1).split("."))
+        tree = tuple(int(n) for n in re.search(r"project\(quasar VERSION ([0-9.]+)", text).group(1).split("."))
         for what, minimum in [("MIN_ENGINE", setup.MIN_ENGINE), ("NVFP4_ENGINE", setup.NVFP4_ENGINE)] + [(m, setup.MODELS[m]["engine"]) for m in setup.MODELS if "engine" in setup.MODELS[m]]:
             self.assertLessEqual(tuple(minimum), tree[:len(minimum)], f"{what} {minimum} is ahead of the tree {tree}")
 
 
 class KqLibrary(unittest.TestCase):
-    def test_a_zip_without_strata_kq_does_not_leave_an_old_one(self):
+    def test_a_zip_without_quasar_kq_does_not_leave_an_old_one(self):
         with tempfile.TemporaryDirectory() as d:
             eng, tmp = Path(d) / "engine", Path(d) / "new"
             eng.mkdir()
@@ -213,7 +213,7 @@ class KqLibrary(unittest.TestCase):
             self.assertFalse((eng / setup.KQ_LIB).exists())
             self.assertEqual((eng / setup.PREVIOUS_ENGINE / setup.KQ_LIB).read_bytes(), b"old kq")   # a rollback gets it back
 
-    def test_a_zip_with_strata_kq_replaces_it(self):
+    def test_a_zip_with_quasar_kq_replaces_it(self):
         with tempfile.TemporaryDirectory() as d:
             eng, tmp = Path(d) / "engine", Path(d) / "new"
             eng.mkdir()

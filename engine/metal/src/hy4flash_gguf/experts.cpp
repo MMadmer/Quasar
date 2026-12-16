@@ -14,15 +14,15 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
-using strata::metal_engine::ArenaMem;
-using strata::metal_engine::ProcMem;
+using quasar::metal_engine::ArenaMem;
+using quasar::metal_engine::ProcMem;
 
 namespace {
 
 constexpr double kGB = 1e9;
-constexpr int kHy4FlashReadAhead = 16;   // the read-ahead's depth when STRATA_METAL_PREFETCH is unset (make_arena)
+constexpr int kHy4FlashReadAhead = 16;   // the read-ahead's depth when QUASAR_METAL_PREFETCH is unset (make_arena)
 constexpr double kGpuMargin = 1.0 * kGB;   // left free of the Metal working set beside the arena and the weights
 
 double env_gb(const char* name, double miss) {
@@ -79,10 +79,10 @@ ArenaPlan plan_arena(const Model& m, const mtl::Context& cx) {
               : p.arena == p.ram_room ? "the RAM macOS would be left without"
               : p.arena == p.expert_total ? "the experts themselves (a bigger arena would hold nothing more)"
                                           : "the largest value observed to pass (experts.h kArenaObservedGB)";
-    if (const double g = env_gb("STRATA_METAL_ARENA_GB", -1); g >= 0) {
+    if (const double g = env_gb("QUASAR_METAL_ARENA_GB", -1); g >= 0) {
         p.arena = g * kGB;
         p.from_env = true;
-        p.bound = "STRATA_METAL_ARENA_GB";
+        p.bound = "QUASAR_METAL_ARENA_GB";
     }
     if (p.arena < 1.0 * kGB) p.arena = 1.0 * kGB;
     p.over_default_cap = p.arena + p.base + metal_engine::arena_ple_reserve(am) > p.default_cap + 1e6;
@@ -139,7 +139,7 @@ std::string make_arena(Model& m, mtl::Context& cx, const ArenaPlan& p, const std
                        int min_slots) {
     // hy4-flash's own read-ahead settings.  Both change WHEN an expert is read, never which one a window uses, so
     // every token is the same.
-    //   depth   kHy4FlashReadAhead per token of the next ordinal's predicted top (STRATA_METAL_PREFETCH overrides);
+    //   depth   kHy4FlashReadAhead per token of the next ordinal's predicted top (QUASAR_METAL_PREFETCH overrides);
     //   order   HY4_FLASH_AHEAD_EARLY=1 issues it before the demand wait instead of after.  Off by default: issued
     //           early, the read-ahead competes with the demand reads for the SSD.
     m.stream.default_read_ahead(kHy4FlashReadAhead);
@@ -149,7 +149,7 @@ std::string make_arena(Model& m, mtl::Context& cx, const ArenaPlan& p, const std
     }
     // The live guards (arena_shrink / arena_grow) are built on an ArenaMem WITHOUT arena_gb set even when the
     // size was chosen here, so a machine that is short of memory at this moment still shrinks the layout and
-    // stops the stepped fill.  An explicit STRATA_METAL_ARENA_GB switches them off, as it does for Qwen: that is
+    // stops the stepped fill.  An explicit QUASAR_METAL_ARENA_GB switches them off, as it does for Qwen: that is
     // the user saying "fill it anyway" (arena_budget.h).
     ArenaMem am;
     am.phys = p.phys;
@@ -180,17 +180,17 @@ std::string make_arena(Model& m, mtl::Context& cx, const ArenaPlan& p, const std
             break;
         if (m.stream.shrink_to() == 0 || tries == 4) return err;
         if ((double) m.stream.shrink_to() + 64.0 * (1 << 20) >= budget) minimal = true;
-        std::fprintf(stderr, "strata_hy4_flash_metal: less memory is free than when the arena was planned: %.2f -> %.2f GB\n",
+        std::fprintf(stderr, "quasar_hy4_flash_metal: less memory is free than when the arena was planned: %.2f -> %.2f GB\n",
                      budget / kGB, m.stream.shrink_to() / kGB);
         budget = (double) m.stream.shrink_to();
     }
     // The cross-layer read-ahead is the only remaining lever on the SSD wait once the arena is as big as it can
     // be, so it is ON unless told otherwise - and the engine prints which, so a run's configuration is never in
     // doubt.
-    std::fprintf(stderr, "strata_hy4_flash_metal: cross-layer read-ahead %s\n",
+    std::fprintf(stderr, "quasar_hy4_flash_metal: cross-layer read-ahead %s\n",
                  prefetch_enabled() ? "on (the next ordinal's router runs on this ordinal's FFN input; it changes "
                                       "WHEN bytes are read, never which - HY4_FLASH_PREFETCH=0 turns it off)"
-                                    : "OFF (HY4_FLASH_PREFETCH=0 or STRATA_METAL_PREFETCH=0)");
+                                    : "OFF (HY4_FLASH_PREFETCH=0 or QUASAR_METAL_PREFETCH=0)");
     // One layer of fence lag: the engine hands the GPU a whole window's command buffer and the host's turn at
     // ordinal o + 1 can begin while the GPU is still inside ordinal o, so a slot stays safe for one handshake
     // longer than the cut alone would guarantee (stream.h set_fence_lag).
@@ -198,10 +198,10 @@ std::string make_arena(Model& m, mtl::Context& cx, const ArenaPlan& p, const std
     return {};
 }
 
-bool prefetch_enabled() { return !env_off("HY4_FLASH_PREFETCH") && !env_off("STRATA_METAL_PREFETCH"); }
+bool prefetch_enabled() { return !env_off("HY4_FLASH_PREFETCH") && !env_off("QUASAR_METAL_PREFETCH"); }
 
 void at_cut(Model& m, int o, int T, int topk, const int32_t* ids, const float* pred, const float* pred2) {
     m.stream.at_layer(o, T, topk, ids, prefetch_enabled() ? pred : nullptr, prefetch_enabled() ? pred2 : nullptr);
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

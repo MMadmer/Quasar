@@ -9,4 +9,4 @@ ninja -C $bld CMakeFiles/ling32_gpu.dir/sycl/ling32_sy_k_mla_exp.cpp.o 2>&1 | gr
 cd $bld
 icpx -fsycl -fsycl-targets=intel_gpu_bmg_g31 -fsycl-link CMakeFiles/ling32_gpu.dir/sycl/ling32_sy_k_mla_exp.cpp.o -o /tmp/l32_mlaexp_devlink.o > /tmp/l32_mlaexp_dl.txt 2>&1
 echo "devlink rc=$?"
-grep -nE 'warning|rror|Segm|Retry' /tmp/l32_mlaexp_dl.txt | sed -e 's/strata::ling32::gpu::(anonymous namespace):://g' | cut -c1-400 | head -20
+grep -nE 'warning|rror|Segm|Retry' /tmp/l32_mlaexp_dl.txt | sed -e 's/quasar::ling32::gpu::(anonymous namespace):://g' | cut -c1-400 | head -20

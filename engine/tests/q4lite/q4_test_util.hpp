@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/ling32/ling32_json.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/ling32/ling32_json.hpp"
 #include "q4_codec.hpp"
 
 namespace q4t {
@@ -35,7 +35,7 @@ inline bool load_golden(const std::string& path, Golden& g) {
         GoldCode c;
         c.code = hd[0];
         c.n_sb = hd[1];
-        c.raw.resize(static_cast<size_t>(c.n_sb) * strata::q4lite::sb_bytes(c.code));
+        c.raw.resize(static_cast<size_t>(c.n_sb) * quasar::q4lite::sb_bytes(c.code));
         c.dec.resize(static_cast<size_t>(c.n_sb) * 256);
         ok = std::fread(c.raw.data(), 1, c.raw.size(), f) == c.raw.size() && std::fread(c.dec.data(), 4, c.dec.size(), f) == c.dec.size();
         if (ok) g.codes.push_back(std::move(c));
@@ -57,12 +57,12 @@ struct Sec5 {
     std::vector<Sec5Rec> recs;
 };
 
-inline bool load_sec5(const strata::artifact::StrataFileReader& rd, Sec5& out, std::string& err) {
+inline bool load_sec5(const quasar::artifact::QuasarFileReader& rd, Sec5& out, std::string& err) {
     std::vector<uint8_t> s5;
     if (!rd.read_section(5, s5, err)) return false;
     uint32_t jl;
     std::memcpy(&jl, s5.data(), 4);
-    const auto hdr = strata::ling32::json::json_parse(std::string(reinterpret_cast<const char*>(s5.data()) + 4, jl));
+    const auto hdr = quasar::ling32::json::json_parse(std::string(reinterpret_cast<const char*>(s5.data()) + 4, jl));
     const uint8_t* blob = s5.data() + 4 + jl;
     const size_t x_off = static_cast<size_t>(hdr.at("x_offset").i());
     const auto& recs = hdr.at("records");

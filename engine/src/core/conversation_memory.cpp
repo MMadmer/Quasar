@@ -1,4 +1,4 @@
-#include "strata/core/conversation_memory.hpp"
+#include "quasar/core/conversation_memory.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -22,13 +22,13 @@
 #endif
 #include <windows.h>
 
-#include "strata/platform/commit.hpp"
+#include "quasar/platform/commit.hpp"
 #elif defined(__APPLE__)
 #include <mach/mach.h>
 #include <sys/sysctl.h>
 #endif
 
-namespace strata::core {
+namespace quasar::core {
 
 namespace fs = std::filesystem;
 
@@ -363,7 +363,7 @@ uint64_t zfs_arc_reclaimable_bytes(const std::string& path) {
     const uint64_t b = zfs_arc_reclaimable_from_text(text.str());
     static std::atomic<bool> said{false};
     if (b >= (uint64_t(1) << 30) && !said.exchange(true))
-        std::fprintf(stderr, "[strata] memory: %.1f GiB of the ZFS ARC is counted as available RAM (ZFS gives it back when "
+        std::fprintf(stderr, "[quasar] memory: %.1f GiB of the ZFS ARC is counted as available RAM (ZFS gives it back when "
                              "programs need it; #5519)\n", (double) b / (double) (uint64_t(1) << 30));
     return b;
 }
@@ -392,7 +392,7 @@ std::optional<HostMemoryReading> sample_host_memory(const MemoryProbePaths& path
         if (explicit_limit != 0) return {};
         static std::atomic<bool> warned{false};
         if (!warned.exchange(true))
-            std::fprintf(stderr, "[strata] memory guard: the cgroup memory files could not be read or parsed, using "
+            std::fprintf(stderr, "[quasar] memory guard: the cgroup memory files could not be read or parsed, using "
                                  "MemAvailable; set --memory-limit-mib to the container's limit\n");
         cg = CgroupScan{};
     }
@@ -405,7 +405,7 @@ std::optional<HostMemoryReading> sample_host_memory(const MemoryProbePaths& path
             own_mapped = own_evictable_mapped_bytes(text.str(), locked_own_file_bytes());
         }
     }
-    return combine(available, total, cg, explicit_limit, mem_credit_inactive_only(std::getenv("STRATA_MEM_CREDIT_INACTIVE")), own_mapped);
+    return combine(available, total, cg, explicit_limit, mem_credit_inactive_only(std::getenv("QUASAR_MEM_CREDIT_INACTIVE")), own_mapped);
 }
 
 std::optional<HostMemoryReading> sample_host_memory() {
@@ -416,8 +416,8 @@ std::optional<HostMemoryReading> sample_host_memory() {
     if (!GlobalMemoryStatusEx(&status)) return {};
     // #5742: the commit with the room the page files may still grow by (a page file set to 8 GB initial and 32 GB
     // maximum read as 8 GB turned the automatic conversation cache off on a 40 GB machine)
-    const uint64_t commit = strata::platform::commit_available((uint64_t) status.ullAvailPageFile,
-                                                               strata::platform::commit_growth((uint64_t) status.ullTotalPhys));
+    const uint64_t commit = quasar::platform::commit_available((uint64_t) status.ullAvailPageFile,
+                                                               quasar::platform::commit_growth((uint64_t) status.ullTotalPhys));
     return combine(std::min<uint64_t>(status.ullAvailPhys, commit), status.ullTotalPhys, CgroupScan{}, memory_limit_bytes(), true, std::nullopt);
 #elif defined(__linux__)
     return sample_host_memory(MemoryProbePaths{}, memory_limit_bytes());
@@ -446,4 +446,4 @@ std::optional<uint64_t> available_host_bytes() {
     return reading->available;
 }
 
-} // namespace strata::core
+} // namespace quasar::core

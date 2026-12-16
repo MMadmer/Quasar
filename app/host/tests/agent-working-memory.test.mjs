@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 import { startScriptedWorker } from './helpers/scripted-worker.mjs';
-import { apply, workingBrief } from '../server/agent/plugins/strata-working-memory.mjs';
+import { apply, workingBrief } from '../server/agent/plugins/quasar-working-memory.mjs';
 import { buildProfile } from '../server/agent/profile.mjs';
 
 const event = (type, seq, data) => ({ type, seq, time: Date.UTC(2026, 10, 19) + seq, data });
 const user = text => ({ role: 'user', source: { kind: 'user', rpcId: 'request' }, content: [{ type: 'text', text }] });
-const recall = text => ({ ...user(text), source: { kind: 'strata-working-memory' } });
+const recall = text => ({ ...user(text), source: { kind: 'quasar-working-memory' } });
 const sample = [
   event('user/message', 1, user('Update the report after approval.')),
   event('tool/call', 2, { callId: 'r1', name: 'read', arguments: '{"file_path":"report.md"}' }),
@@ -93,7 +93,7 @@ test('the plugin only adds a brief to an existing human turn in its own session'
   const allow = messages => async () => ({ kind: 'enter', messages });
   const projected = await hook(input, allow([request]));
   assert.equal(projected.messages.length, 2);
-  assert.equal(projected.messages[0].source.kind, 'strata-working-memory');
+  assert.equal(projected.messages[0].source.kind, 'quasar-working-memory');
   assert.equal(projected.messages[1], request);
   assert.match(projected.messages[0].content[0].text, /Active job in this session .*job-own/);
   assert.doesNotMatch(projected.messages[0].content[0].text, /job-other|job-done/);
@@ -105,17 +105,17 @@ test('the plugin only adds a brief to an existing human turn in its own session'
 test('the unchanged default profile mounts the plugin only when explicitly enabled', () => {
   const baseline = buildProfile({});
   assert.deepEqual(baseline, buildProfile({ workingMemory: false }));
-  assert.doesNotMatch(baseline.patch, /strata-working-memory/);
-  assert.doesNotMatch(baseline.patch, /strata-edit-recovery/);
-  assert.match(buildProfile({ workingMemory: true }).patch, /strata-working-memory/);
-  assert.match(buildProfile({ workingMemory: true }).patch, /strata-edit-recovery/);
+  assert.doesNotMatch(baseline.patch, /quasar-working-memory/);
+  assert.doesNotMatch(baseline.patch, /quasar-edit-recovery/);
+  assert.match(buildProfile({ workingMemory: true }).patch, /quasar-working-memory/);
+  assert.match(buildProfile({ workingMemory: true }).patch, /quasar-edit-recovery/);
 });
 
 
-const hasHarness = process.env.STRATA_HARNESS_DIR && resolveHarness({ env: process.env }).ok;
+const hasHarness = process.env.QUASAR_HARNESS_DIR && resolveHarness({ env: process.env }).ok;
 
 test('the packaged Harness recalls work across restarts and requires a fresh Read after a stale edit', { skip: !hasHarness, timeout: 360_000 }, async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-working-memory-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-working-memory-'));
   const workspace = join(dir, 'workspace');
   const target = join(workspace, 'target.txt');
   mkdirSync(workspace);
@@ -125,7 +125,7 @@ test('the packaged Harness recalls work across restarts and requires a fresh Rea
     dataDir: join(dir, 'data'),
     localInstances: () => [{ id: 'local', baseUrl: worker.url, modelId: 'scripted-model', context: 32768 }],
     connections: () => [],
-    env: { ...process.env, STRATA_AGENT_WORKING_MEMORY: '1' },
+    env: { ...process.env, QUASAR_AGENT_WORKING_MEMORY: '1' },
   });
   let bridge = newBridge();
   t.after(async () => {
@@ -153,7 +153,7 @@ test('the packaged Harness recalls work across restarts and requires a fresh Rea
   const firstEdit = await run(edit);
   assert.equal(bridge.sessionOf('workspace-chat'), sessionId);
   assert.notEqual(bridge.status().runtime.pid, pid);
-  assert(worker.requests.slice(requestMark).some(request => request.raw.includes('Strata working state') && request.raw.includes('Earlier tool outcome')));
+  assert(worker.requests.slice(requestMark).some(request => request.raw.includes('Quasar working state') && request.raw.includes('Earlier tool outcome')));
   assert(firstEdit.some(tool => tool.name === 'edit' && tool.state === 'error'));
   assert.equal(readFileSync(target, 'utf8'), 'owner=externally-changed\nstatus=waiting\n');
 

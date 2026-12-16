@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build strata-hy4 (HIP) from source on Linux.
+# Build quasar-hy4 (HIP) from source on Linux.
 # Env: ROCM_PATH (default /opt/rocm), HY4_ARCH (default gfx1201; semicolon-separated list allowed).
 set -euo pipefail
 R=$(cd "$(dirname "$0")/../.." && pwd)
@@ -23,7 +23,7 @@ for c in "$Z"/common/*.c "$Z"/decompress/*.c; do
   [ "$o" -nt "$c" ] || "$CC" -O3 -DZSTD_DISABLE_ASM=1 -DXXH_NAMESPACE=ZSTD_ $INC -c "$c" -o "$o" &
   objs+=("$o")
 done
-for c in "$E/src/artifact/strata_reader.cpp" "$E/src/quant/sk_codecs.cpp" "$RUN/hy4_engram.cpp" "$RUN/hy4_cpu_experts.cpp" "$RUN/hy4_cpu_k512.cpp"; do   # hy4_cpu_k512.cpp (AVX-512 expert kernels): its own target pragmas, no -m flag
+for c in "$E/src/artifact/quasar_reader.cpp" "$E/src/quant/sk_codecs.cpp" "$RUN/hy4_engram.cpp" "$RUN/hy4_cpu_experts.cpp" "$RUN/hy4_cpu_k512.cpp"; do   # hy4_cpu_k512.cpp (AVX-512 expert kernels): its own target pragmas, no -m flag
   o="$OUT/obj/$(basename "$c" .cpp).o"
   [ "$o" -nt "$c" ] || "$CXX" -std=c++17 -O3 -pthread $INC -c "$c" -o "$o" &
   objs+=("$o")
@@ -35,5 +35,5 @@ for c in "$RUN/mla_attn.hip.cpp" "$RUN/hy4_main.hip.cpp"; do
   objs+=("$o")
 done
 wait
-"$CXX" $OFFLOAD --rocm-path="$ROCM" "${objs[@]}" -L"$ROCM/lib" -Wl,-rpath,"$ROCM/lib" -lamdhip64 -lpthread -lm -o "$OUT/strata-hy4"
-echo "built $OUT/strata-hy4"
+"$CXX" $OFFLOAD --rocm-path="$ROCM" "${objs[@]}" -L"$ROCM/lib" -Wl,-rpath,"$ROCM/lib" -lamdhip64 -lpthread -lm -o "$OUT/quasar-hy4"
+echo "built $OUT/quasar-hy4"

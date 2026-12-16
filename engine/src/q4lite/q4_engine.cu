@@ -30,10 +30,10 @@
 #include "q4_r9700_pf.hpp"
 #include "q4_sublayer_mega.cuh"
 #include "ling32_kernels.hpp"
-#include "strata/core/q4_arch_switch.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/qsa_select.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/mrope.hpp"
+#include "quasar/kernels/qsa_select.hpp"
 
 #include <cuda_fp16.h>
 
@@ -44,9 +44,9 @@
 #include <functional>
 #include <map>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
-namespace L = strata::ling32::gpu;
+namespace L = quasar::ling32::gpu;
 
 namespace {
 bool cu_ok(cudaError_t e, const char* what, std::string& err) {
@@ -59,7 +59,7 @@ bool dalloc(T** p, size_t n, const char* what, std::string& err) {
     return cu_ok(cudaMalloc(reinterpret_cast<void**>(p), n * sizeof(T)), what, err);
 }
 
-#if !defined(STRATA_USE_HIP) && defined(CUDART_VERSION) && CUDART_VERSION >= 12040
+#if !defined(QUASAR_USE_HIP) && defined(CUDART_VERSION) && CUDART_VERSION >= 12040
 // Zero-Doorbell device loop controller for cudaGraphConditionalHandle WHILE loop.
 // state[5]: {0: n_emitted, 1: n_rounds, 2: total_accepted, 3: next_anchor, 4: hit_eos}
 // params[4]: {0: max_new, 1: max_iters, 2: n_stop, 3: max_ctx}
@@ -118,7 +118,7 @@ struct MoeScratch {
     bool tc = false;          // tensor-core grouped kernels for batches of >= tc_min_n tokens
     int tc_min_n = 64, tc_mode = 0;
     unsigned tc_mask = 0;     // the expert codes of the model
-    // STRATA_HALO_Q4 fast form (STRATA_HALO_Q4_ACTQ8, default on there): the per-pair kernels of 1..q8_max tokens run on Q8_1 activations (v_dot4: xr and the expert activations quantised)
+    // QUASAR_HALO_Q4 fast form (QUASAR_HALO_Q4_ACTQ8, default on there): the per-pair kernels of 1..q8_max tokens run on Q8_1 activations (v_dot4: xr and the expert activations quantised)
     gpu::Q8Blk* q8x = nullptr;   // [q8_max][D / 64]
     gpu::Q8Blk* q8a = nullptr;   // [q8_max * top_k][I_moe / 64]
     int q8_max = 0;
@@ -136,11 +136,11 @@ void moe_routed(const GpuModel& m, MoeScratch& ms, int grouped_min_n, int il, in
     const int lb = il * c.n_exp;
     const int P = N * c.top_k;
     const uint8_t* const* slabs = slab_override ? slab_override : m.d_slab_ptrs;
-    static const bool use_fused = std::getenv("STRATA_Q4_FUSED") != nullptr;   // the three-kernel chain is faster at N = 1 (KEXP: 33-43 us vs 52-58 us)
+    static const bool use_fused = std::getenv("QUASAR_Q4_FUSED") != nullptr;   // the three-kernel chain is faster at N = 1 (KEXP: 33-43 us vs 52-58 us)
     if (use_fused && N == 1 && gpu::moe_experts_fused_ok(c.top_k, c.D, c.I_moe)) {
         gpu::moe_experts_fused(m.d_sec4, m.d_experts, lb, d_idx, c.top_k, c.D, c.I_moe, d_xr, 0.0f, false, d_gu, d_ye, ms.ctr, slabs, s);
     } else if (grouped_min_n > 0 && ms.tc && N >= ms.tc_min_n && ms.gw.perm && tc_codes_ok(m, ms)) {
-        static const bool r9700_dx = r9700_pf_env_sub("STRATA_R9700_Q4_PF_DIRX", true);
+        static const bool r9700_dx = r9700_pf_env_sub("QUASAR_R9700_Q4_PF_DIRX", true);
         if (r9700_dx && r9700_pf_on()) gpu::grouped_tc_route_rdna23(ms.gw, d_idx, m.d_experts, lb, slabs, P, s);
         else gpu::grouped_tc_route(ms.gw, d_idx, P, s);
         gpu::grouped_tc_gu(ms.gw, m.d_sec4, m.d_experts, lb, slabs, P, c.top_k, c.D, c.I_moe, d_xr, d_gu, ms.tc_mode, ms.tc_mask, s);
@@ -165,7 +165,7 @@ void moe_routed(const GpuModel& m, MoeScratch& ms, int grouped_min_n, int il, in
         gpu::moe_act(m.d_sec4, m.d_experts, lb, d_idx, d_gu, N, c.top_k, c.I_moe, 0.0f, false, d_act_q8, true, s, slabs);
         gpu::moe_dn(m.d_sec4, m.d_experts, lb, d_idx, N, c.top_k, c.n_exp, c.D, c.I_moe, d_act_q8, true, d_ye, s, slabs);
     } else if (ms.q8_max > 0 && N <= ms.q8_max) {
-        // STRATA_HALO_Q4 fast form (lossy, listed in HANDOFF.md): the rotated input and the expert activations as Q8_1 blocks, the dot products on v_dot4 (q4_moe.cu's Q8 = true kernels)
+        // QUASAR_HALO_Q4 fast form (lossy, listed in HANDOFF.md): the rotated input and the expert activations as Q8_1 blocks, the dot products on v_dot4 (q4_moe.cu's Q8 = true kernels)
         if (!xr_q8_ready) gpu::quant_q8(d_xr, ms.q8x, N, c.D, false, s);   // xr is already in the FWHT-128 domain
         gpu::moe_gu(m.d_sec4, m.d_experts, lb, d_idx, N, c.top_k, c.n_exp, c.D, c.I_moe, ms.q8x, true, d_gu, s, slabs);
         gpu::moe_act(m.d_sec4, m.d_experts, lb, d_idx, d_gu, N, c.top_k, c.I_moe, 0.0f, false, ms.q8a, true, s, slabs);
@@ -177,7 +177,7 @@ void moe_routed(const GpuModel& m, MoeScratch& ms, int grouped_min_n, int il, in
     }
 }
 
-// owner/gpu-rdna23: its moe_routed, unchanged but for the name, for the STRATA_RDNA23 layer path below (rdna23_check_device(dev).active only):
+// owner/gpu-rdna23: its moe_routed, unchanged but for the name, for the QUASAR_RDNA23 layer path below (rdna23_check_device(dev).active only):
 // the RDNA2 prefill grouping, the code-list TC route and the forced grouped pass for its CPU / staged experts.
 void moe_routed_rdna23(const GpuModel& m, MoeScratch& ms, int grouped_min_n, int il, int N, const int* d_idx, const float* d_xr, float* d_gu, float* d_act, float* d_ye, cudaStream_t s,
                        const uint8_t* const* slab_ptrs = nullptr, bool rdna2_pf = false, bool tc_code_lists = false, bool force_grouped = false, const int* host_code_ntiles = nullptr,
@@ -186,7 +186,7 @@ void moe_routed_rdna23(const GpuModel& m, MoeScratch& ms, int grouped_min_n, int
     const int lb = il * c.n_exp;
     const int P = N * c.top_k;
     const uint8_t* const* sp = slab_ptrs ? slab_ptrs : m.d_slab_ptrs;
-    static const bool use_fused = std::getenv("STRATA_Q4_FUSED") != nullptr;   // the three-kernel chain is faster at N = 1 (KEXP: 33-43 us vs 52-58 us)
+    static const bool use_fused = std::getenv("QUASAR_Q4_FUSED") != nullptr;   // the three-kernel chain is faster at N = 1 (KEXP: 33-43 us vs 52-58 us)
     if (!force_grouped && use_fused && N == 1 && gpu::moe_experts_fused_ok(c.top_k, c.D, c.I_moe)) {
         gpu::moe_experts_fused(m.d_sec4, m.d_experts, lb, d_idx, c.top_k, c.D, c.I_moe, d_xr, 0.0f, false, d_gu, d_ye, ms.ctr, sp, s);
     } else if (rdna2_pf && N >= 16 && ms.gw.perm) {
@@ -217,7 +217,7 @@ void moe_routed_rdna23(const GpuModel& m, MoeScratch& ms, int grouped_min_n, int
         gpu::moe_dn(m.d_sec4, m.d_experts, lb, d_idx, N, c.top_k, c.n_exp, c.D, c.I_moe, d_act, false, d_ye, s, sp);
     }
 }
-// STRATA_Q4_TIMING=1: the host time of the PLE gather of single-token forwards (printed when the engine is destroyed)
+// QUASAR_Q4_TIMING=1: the host time of the PLE gather of single-token forwards (printed when the engine is destroyed)
 double g_ple_ms = 0;
 long g_ple_calls = 0;
 
@@ -226,14 +226,14 @@ int env_int(const char* name, int dflt) {
     return e && e[0] ? std::atoi(e) : dflt;
 }
 
-// STRATA_HALO_Q4: the serve loop's finite_row check (every 97th logit) on the device, for the rows whose argmax is returned without the logits.  flag must be 0 before; grid rows, block 256.
+// QUASAR_HALO_Q4: the serve loop's finite_row check (every 97th logit) on the device, for the rows whose argmax is returned without the logits.  flag must be 0 before; grid rows, block 256.
 __global__ void k_halo_finite97(const float* __restrict__ lg, int V, int* __restrict__ flag) {
     const float* r = lg + static_cast<size_t>(blockIdx.x) * V;
     for (int i = threadIdx.x * 97; i < V; i += blockDim.x * 97)
         if (!isfinite(r[i])) flag[0] = 1;
 }
 
-// STRATA_HALO_Q4 fast form: dequant Q8_0 PLE hot-seed rows on GPU directly into ple_emb (one block per head slot; seed_idx[b] < 0 leaves the host-gathered miss slot intact).
+// QUASAR_HALO_Q4 fast form: dequant Q8_0 PLE hot-seed rows on GPU directly into ple_emb (one block per head slot; seed_idx[b] < 0 leaves the host-gathered miss slot intact).
 __global__ void k_halo_ple_seed_dequant(const uint8_t* __restrict__ q8_rows, int row_bytes, int head_dim, const int* __restrict__ seed_idx, float* __restrict__ ple_emb) {
     const int idx = seed_idx[blockIdx.x];
     if (idx < 0) return;
@@ -256,7 +256,7 @@ struct Q4Engine::Impl : MultiRowGraphs<cudaGraphExec_t> {
     std::unique_ptr<LoopAdapter> loop;   // opt.loop_passes >= 2
     bool loop_bypass = false;            // set_loop_bypass: the stock single pass
     float *loop_anchor = nullptr, *loop_mprev = nullptr;   // [max_tokens, hc*D]: the core's input state, the previous pass's exit state
-    strata::kernels::PleTable* ple = nullptr;
+    quasar::kernels::PleTable* ple = nullptr;
     PleHash hash;
     int32_t ple_ctx[2];
     std::vector<int32_t> ids_hist;     // all tokens fed so far (PLE needs only the last two; kept for debugging)
@@ -266,7 +266,7 @@ struct Q4Engine::Impl : MultiRowGraphs<cudaGraphExec_t> {
     float *xr = nullptr, *rlog = nullptr, *rw = nullptr, *sh_a = nullptr, *sh_y = nullptr, *sg = nullptr, *gu = nullptr, *act = nullptr, *ye = nullptr;
     int* ridx = nullptr;
     float *ple_emb = nullptr, *ple_key = nullptr, *ple_kn = nullptr, *ple_qn = nullptr, *ple_val = nullptr, *ple_gv = nullptr, *ple_gvn = nullptr, *ple_hist = nullptr, *ple_tmp = nullptr;
-    // Phase 2 PR 2.4: Lifetime-aliased PLE/MoE scratch union slab (STRATA_Q4_SCRATCH_ALIAS) + BF16 HC residual (STRATA_Q4_HC_BF16)
+    // Phase 2 PR 2.4: Lifetime-aliased PLE/MoE scratch union slab (QUASAR_Q4_SCRATCH_ALIAS) + BF16 HC residual (QUASAR_Q4_HC_BF16)
     uint8_t* scratch_union = nullptr;
     bool scratch_aliased = false;
     uint16_t* h_bf16 = nullptr;
@@ -300,9 +300,9 @@ struct Q4Engine::Impl : MultiRowGraphs<cudaGraphExec_t> {
     bool graphs = true, graph_ready = false, gdn_pos_dirty = false, has_ple = false;
     std::vector<cudaGraphExec_t> gexec;   // decode graphs: one per segment between two eager points (slot 0; the graphs capture the slot's state pointers, so every slot has its own set)
     std::vector<cudaGraphExec_t> gexec_bp;   // Blackwell bit-plane lm_head greedy decode graphs (logits == nullptr)
-    // PR 3.2 (STRATA_QSA_LSA_SCAN): 1.125 * 2^e active-block bucketed decode graphs (zero overhead when off)
+    // PR 3.2 (QUASAR_QSA_LSA_SCAN): 1.125 * 2^e active-block bucketed decode graphs (zero overhead when off)
     std::map<int64_t, std::vector<cudaGraphExec_t>> gexec_buckets, gexec_bp_buckets;
-    // Blackwell sm_120 runtime state (all null/inactive when STRATA_BW_Q4=0)
+    // Blackwell sm_120 runtime state (all null/inactive when QUASAR_BW_Q4=0)
     gpu::Q8Blk *xr_q8 = nullptr, *act_q8 = nullptr;
     gpu::BwVheadScratch vhead_sc;
     gpu::BwMoeLru lru;
@@ -369,7 +369,7 @@ struct Q4Engine::Impl : MultiRowGraphs<cudaGraphExec_t> {
     int32_t pre_ctx[2] = {0, 0};
     bool pre_valid = false;
     int V = 0;
-    // STRATA_RDNA23: eager verify-window state, hybrid Zen 5 CPU MoE pool, and async VRAM prefill staging
+    // QUASAR_RDNA23: eager verify-window state, hybrid Zen 5 CPU MoE pool, and async VRAM prefill staging
     bool spec_verify = false;
     bool cpu_moe_tried = false, cpu_moe_ready = false;
     cpu::Rdna23CpuMoePool cpu_pool;
@@ -387,13 +387,13 @@ struct Q4Engine::Impl : MultiRowGraphs<cudaGraphExec_t> {
     const uint8_t** d_stage_slab_ptrs = nullptr;
     const uint8_t** h_stage_slab_ptrs = nullptr;   // pinned [64 * n_exp]
     int h_stage_slots = 0;
-    // STRATA_HALO_Q4 (q4_halo.hpp): 0 off (every path below is the stock one), 1 exact form, 2 fast form
+    // QUASAR_HALO_Q4 (q4_halo.hpp): 0 off (every path below is the stock one), 1 exact form, 2 fast form
     int halo = 0;
     int* d_fin = nullptr;     // halo: the non-finite flag of the argmax rows (k_halo_finite97)
     int h_fin = 0;
     int* d_ple_seed_idx = nullptr;   // halo fast: device hot-seed lookup indices [M * n_heads] (-1 = miss)
     std::vector<int> h_ple_seed_idx;
-    // Phase 2 PR 2.3: SpecMoEOff++ & MoRE hybrid offload engine (inactive when STRATA_Q4_ARCH & sub-switches are OFF)
+    // Phase 2 PR 2.3: SpecMoEOff++ & MoRE hybrid offload engine (inactive when QUASAR_Q4_ARCH & sub-switches are OFF)
     specmoeoff::SpecMoEOffEngine spec_off;
     bool spec_off_inited = false;
 };
@@ -401,30 +401,30 @@ struct Q4Engine::Impl : MultiRowGraphs<cudaGraphExec_t> {
 Q4Engine::Q4Engine() : p_(new Impl) {}
 Q4Engine::~Q4Engine() { destroy(); }
 
-bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::PleTable* ple, std::string& err) {
+bool Q4Engine::init(GpuModel& model, const EngineOptions& o, quasar::kernels::PleTable* ple, std::string& err) {
     destroy();
     m_ = &model;
     opt = o;
     if (opt.logits_rows <= 0) opt.logits_rows = opt.max_tokens;
     auto env_int = [](const char* name, int dflt) { const char* e = std::getenv(name); return e && e[0] ? std::atoi(e) : dflt; };
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     constexpr int kTcDefault = 0;   // the HIP tensor-core paths are Ling's (gemv_sk g_tc_min_n), not these kernels
 #else
-    constexpr int kTcDefault = 1;   // CUDA sm_70+: tensor-core prefill is the default (STRATA_Q4_TC_MIN_N=0 / STRATA_Q4_MOE_TC=0 turn it off)
+    constexpr int kTcDefault = 1;   // CUDA sm_70+: tensor-core prefill is the default (QUASAR_Q4_TC_MIN_N=0 / QUASAR_Q4_MOE_TC=0 turn it off)
 #endif
-    if (opt.tc_min_n < 0) opt.tc_min_n = kTcDefault ? env_int("STRATA_Q4_TC_MIN_N", 32) : 0;
-    if (opt.tc_mode < 0) opt.tc_mode = env_int("STRATA_Q4_TC_MODE", 0);
-#if defined(STRATA_USE_HIP)
-    if (opt.moe_tc < 0) opt.moe_tc = env_int("STRATA_Q4_MOE_TC", 1);   // HIP: the WMMA grouped experts are on by default (gfx11 / gfx12, golden unchanged); STRATA_Q4_MOE_TC=0 turns them off
+    if (opt.tc_min_n < 0) opt.tc_min_n = kTcDefault ? env_int("QUASAR_Q4_TC_MIN_N", 32) : 0;
+    if (opt.tc_mode < 0) opt.tc_mode = env_int("QUASAR_Q4_TC_MODE", 0);
+#if defined(QUASAR_USE_HIP)
+    if (opt.moe_tc < 0) opt.moe_tc = env_int("QUASAR_Q4_MOE_TC", 1);   // HIP: the WMMA grouped experts are on by default (gfx11 / gfx12, golden unchanged); QUASAR_Q4_MOE_TC=0 turns them off
 #else
-    if (opt.moe_tc < 0) opt.moe_tc = env_int("STRATA_Q4_MOE_TC", kTcDefault);
+    if (opt.moe_tc < 0) opt.moe_tc = env_int("QUASAR_Q4_MOE_TC", kTcDefault);
 #endif
     gpu::g_dense_tc_min_n = opt.tc_min_n;   // process-wide switch of the dense projections (q4_model.hpp gemv_dense): batches with N >= tc_min_n go to the tensor-core GEMM
     gpu::g_dense_tc_mode = opt.tc_mode;
-    {   // STRATA_Q4_PF_I8 (0.2.27): prompt batches on the int8 tensor cores (CUDA sm_80+; the experts and the dense projections have their own overrides).  0 = off, 1 = two int8 activation slices, 2 = one.
+    {   // QUASAR_Q4_PF_I8 (0.2.27): prompt batches on the int8 tensor cores (CUDA sm_80+; the experts and the dense projections have their own overrides).  0 = off, 1 = two int8 activation slices, 2 = one.
         const auto slices = [](int v) { return v == 1 ? 2 : v == 2 ? 1 : 0; };
-        int pf_default = 0;   // default ON for CUDA sm_80+ (0.2.27) and HIP gfx11 / gfx12 WMMA cards (faster on every card measured, golden in band); sm_70 / sm_75 / Pascal and RDNA2 and older stay as they were.  Kill switch: STRATA_Q4_PF_I8=0
-#if !defined(STRATA_USE_HIP)
+        int pf_default = 0;   // default ON for CUDA sm_80+ (0.2.27) and HIP gfx11 / gfx12 WMMA cards (faster on every card measured, golden in band); sm_70 / sm_75 / Pascal and RDNA2 and older stay as they were.  Kill switch: QUASAR_Q4_PF_I8=0
+#if !defined(QUASAR_USE_HIP)
         {
             int maj = 0;
             if (cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, opt.device) == cudaSuccess && maj >= 8) pf_default = 1;
@@ -435,24 +435,24 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
             if (cudaGetDeviceProperties(&dp, opt.device) == cudaSuccess && (std::strncmp(dp.gcnArchName, "gfx11", 5) == 0 || std::strncmp(dp.gcnArchName, "gfx12", 5) == 0)) pf_default = 1;
         }
 #endif
-        const int all = env_int("STRATA_Q4_PF_I8", pf_default);
-        gpu::g_pf_i8_moe = slices(env_int("STRATA_Q4_PF_I8_MOE", all));
-        gpu::g_pf_i8_dense = slices(env_int("STRATA_Q4_PF_I8_DENSE", all));
-#if defined(STRATA_USE_HIP)
+        const int all = env_int("QUASAR_Q4_PF_I8", pf_default);
+        gpu::g_pf_i8_moe = slices(env_int("QUASAR_Q4_PF_I8_MOE", all));
+        gpu::g_pf_i8_dense = slices(env_int("QUASAR_Q4_PF_I8_DENSE", all));
+#if defined(QUASAR_USE_HIP)
         // HIP: with the int8 dense GEMM on, the trunk projections of prompt batches (N >= 16) take the register-direct int8 WMMA kernel (q4_moe_i8_direct.inc) instead of Ling's fp16 GEMM;
-        // STRATA_Q4_PF_I8_TRUNK=0 keeps them on Ling's (the shared expert still uses the int8 GEMM)
-        if (gpu::g_pf_i8_dense > 0 && gpu::g_dense_tc_min_n == 0 && env_int("STRATA_Q4_PF_I8_TRUNK", 1) != 0) gpu::g_dense_tc_min_n = r9700::enabled(opt.device) ? 24 : 16;
+        // QUASAR_Q4_PF_I8_TRUNK=0 keeps them on Ling's (the shared expert still uses the int8 GEMM)
+        if (gpu::g_pf_i8_dense > 0 && gpu::g_dense_tc_min_n == 0 && env_int("QUASAR_Q4_PF_I8_TRUNK", 1) != 0) gpu::g_dense_tc_min_n = r9700::enabled(opt.device) ? 24 : 16;
 #endif
         if (gpu::rdna23_rdna2_pf_on(opt.device) && !gpu::rdna23_exact_enabled() && gpu::g_dense_tc_min_n == 0) gpu::g_dense_tc_min_n = 16;
     }
     const Q4Cfg& c = model.cfg;
     if (!cu_ok(cudaSetDevice(opt.device), "cudaSetDevice", err)) return false;
-#if !defined(STRATA_USE_HIP)
-    {   // STRATA_Q4_D_PDL=1: programmatic dependent launch (sm_90+) for the kernels that use launch_pdl (Ling's single-token GEMVs, the hc up/mix kernel)
-        const char* pd = std::getenv("STRATA_Q4_D_PDL");
+#if !defined(QUASAR_USE_HIP)
+    {   // QUASAR_Q4_D_PDL=1: programmatic dependent launch (sm_90+) for the kernels that use launch_pdl (Ling's single-token GEMVs, the hc up/mix kernel)
+        const char* pd = std::getenv("QUASAR_Q4_D_PDL");
         int ccmaj = 0;
         cudaDeviceGetAttribute(&ccmaj, cudaDevAttrComputeCapabilityMajor, opt.device);
-        if ((pd && pd[0] == '1' && ccmaj >= 9) || (!pd && bw::pdl_on(opt.device) && ccmaj >= 9)) strata::ling32::gpu::g_pdl_on = true;
+        if ((pd && pd[0] == '1' && ccmaj >= 9) || (!pd && bw::pdl_on(opt.device) && ccmaj >= 9)) quasar::ling32::gpu::g_pdl_on = true;
     }
     gpu::bw_prefill_warmup(opt.device);
     if (bw::win_tc_on(opt.device)) {
@@ -461,17 +461,17 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
         }
     }
 #endif
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (r9700::win_tc_on(opt.device)) {
         if (!gpu::r9700_verify_init(opt.device)) {
             std::fprintf(stderr, "r9700 verify: init failed, falling back to stock verify kernels\n");
         }
     }
     {   // AMD wave32 WMMA (gfx11 / gfx12): the trunk projections of prompt batches go through Ling's WMMA GEMM (exact integer weights, group-scaled hi/lo activations, tc mode 2), as the Ling engine's defaults do;
-        // other AMD targets (RDNA2) keep the dp4a / float GEMV.  STRATA_Q4_TC_MIN_N=0 turns it off, n > 0 sets the batch size from which it is used.
+        // other AMD targets (RDNA2) keep the dp4a / float GEMV.  QUASAR_Q4_TC_MIN_N=0 turns it off, n > 0 sets the batch size from which it is used.
         cudaDeviceProp dp{};
         if (cudaGetDeviceProperties(&dp, opt.device) == cudaSuccess && (std::strncmp(dp.gcnArchName, "gfx11", 5) == 0 || std::strncmp(dp.gcnArchName, "gfx12", 5) == 0)) {
-            const char* e = std::getenv("STRATA_Q4_TC_MIN_N");
+            const char* e = std::getenv("QUASAR_Q4_TC_MIN_N");
             ling32::gpu::g_tc_min_n = e ? std::atoi(e) : (r9700::enabled(opt.device) ? 24 : 16);
             ling32::gpu::g_tc_mode = 2;
             if (std::strncmp(dp.gcnArchName, "gfx12", 5) == 0) {
@@ -487,7 +487,7 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
     Impl& I = *p_;
     I.V = c.V;
     I.ple = ple;
-    I.halo = halo_q4_mode(opt.device);   // 0 unless STRATA_HALO_Q4=1 on a real Strix Halo (gfx1151, 40 CUs, integrated)
+    I.halo = halo_q4_mode(opt.device);   // 0 unless QUASAR_HALO_Q4=1 on a real Strix Halo (gfx1151, 40 CUs, integrated)
     if (!cu_ok(cudaStreamCreateWithFlags(&I.s, cudaStreamNonBlocking), "stream", err)) return false;
     if (!cu_ok(cudaStreamCreateWithFlags(&I.s2, cudaStreamNonBlocking), "stream 2", err) || !cu_ok(cudaEventCreateWithFlags(&I.ev_fork, cudaEventDisableTiming), "event", err) ||
         !cu_ok(cudaEventCreateWithFlags(&I.ev_join, cudaEventDisableTiming), "event", err))
@@ -495,7 +495,7 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
     const size_t M = opt.max_tokens, D = c.D, HD = c.hcD();
     bool has_ple_early = false;
     for (const Layer& l : model.layers) has_ple_early = has_ple_early || l.ple.present;
-    const bool use_alias = (arch::scratch_alias_on() || (r9700_pf_on(opt.device) && r9700_pf_env_sub("STRATA_R9700_Q4_PF_ALIAS", true))) && has_ple_early;
+    const bool use_alias = (arch::scratch_alias_on() || (r9700_pf_on(opt.device) && r9700_pf_env_sub("QUASAR_R9700_Q4_PF_ALIAS", true))) && has_ple_early;
     I.scratch_aliased = use_alias;
     bool ok = dalloc(&I.d_ids, M, "ids", err) && dalloc(&I.h, M * HD, "h", err) && dalloc(&I.hn, M * HD, "hn", err) && dalloc(&I.u, M * HD, "u", err) &&
               dalloc(&I.x, M * D, "x", err) && dalloc(&I.y, M * D, "y", err) && dalloc(&I.t, M * c.hc_rank, "t", err) && dalloc(&I.raw, M * c.hc, "raw", err) &&
@@ -548,7 +548,7 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
         ok = cu_ok(cudaMalloc(reinterpret_cast<void**>(&I.d_embrows), M * I.embrow_bytes), "embed rows", err) && cu_ok(cudaMallocHost(reinterpret_cast<void**>(&I.h_embstage), M * I.embrow_bytes), "embed stage", err) &&
              dalloc(&I.d_iota, M, "iota", err) && cu_ok(cudaMemcpy(I.d_iota, iota.data(), M * sizeof(int), cudaMemcpyHostToDevice), "iota H2D", err);
         if (!ok) return false;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         void* mapped_emb = nullptr;
         if (cudaHostGetDevicePointer(&mapped_emb, const_cast<uint8_t*>(model.h_embed), 0) == cudaSuccess) {
             I.d_h_embed = static_cast<const uint8_t*>(mapped_emb);
@@ -574,12 +574,12 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
         I.layer_gu_mask[il] = gm;
         I.layer_dn_mask[il] = dm;
     }
-#if defined(STRATA_USE_HIP)
-    // HIP graphs cost more than they save on RDNA (R9700, Compact: 46 tok/s with, 68 without): off unless STRATA_Q4_GRAPH=1 (or STRATA_HALO_Q4=1 on Strix Halo, where one-stream graphs are on)
-    if (const char* eg = std::getenv("STRATA_Q4_GRAPH")) I.graphs = eg[0] == '1';
-    else I.graphs = (I.halo != 0 && halo_q4_env_sub("STRATA_HALO_Q4_GRAPH", true)) || r9700::graph_on(opt.device);
+#if defined(QUASAR_USE_HIP)
+    // HIP graphs cost more than they save on RDNA (R9700, Compact: 46 tok/s with, 68 without): off unless QUASAR_Q4_GRAPH=1 (or QUASAR_HALO_Q4=1 on Strix Halo, where one-stream graphs are on)
+    if (const char* eg = std::getenv("QUASAR_Q4_GRAPH")) I.graphs = eg[0] == '1';
+    else I.graphs = (I.halo != 0 && halo_q4_env_sub("QUASAR_HALO_Q4_GRAPH", true)) || r9700::graph_on(opt.device);
 #else
-    I.graphs = std::getenv("STRATA_Q4_GRAPH") == nullptr || std::getenv("STRATA_Q4_GRAPH")[0] != '0';
+    I.graphs = std::getenv("QUASAR_Q4_GRAPH") == nullptr || std::getenv("QUASAR_Q4_GRAPH")[0] != '0';
 #endif
     if (has_ple) {
         const size_t pe = static_cast<size_t>(c.ple_dim);
@@ -601,7 +601,7 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
         I.hash.init(c.ngram, c.ngram_heads, c.ngram_vocab_base, c.V, c.ngram_seed, 0, c.eos_id);
     }
     if (!dalloc(&I.d_argmax, static_cast<size_t>(std::max(opt.logits_rows, bw::enabled(opt.device) ? 64 : 16)), "argmax", err) || !dalloc(&I.d_keep, 8, "keep", err) || !dalloc(&I.d_p0, 8, "p0", err)) return false;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     // Volta sm_70 has +8.9% FP16 prompt-attn baseline KL; skip lossy 7-bit Q8Blk MoE activations on sm_70
     // so Balanced.strata FAST stays inside the +10% Golden KL gate while keeping 2.2x cublasLt prefill.
     const auto& act_bwp = bw::device_profile(opt.device);
@@ -617,15 +617,15 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
 #endif
     if (I.halo) {
         if (!dalloc(&I.d_fin, 8, "halo finite flag", err)) return false;
-        // fast form: Q8_1 activations for the per-pair routed experts of 1..16 tokens (decode and verify windows); STRATA_HALO_Q4_ACTQ8=0 keeps them float
-        if (I.halo == 2 && halo_q4_env_sub("STRATA_HALO_Q4_ACTQ8", true)) {
+        // fast form: Q8_1 activations for the per-pair routed experts of 1..16 tokens (decode and verify windows); QUASAR_HALO_Q4_ACTQ8=0 keeps them float
+        if (I.halo == 2 && halo_q4_env_sub("QUASAR_HALO_Q4_ACTQ8", true)) {
             const int qm = static_cast<int>(std::min<size_t>(M, 16));
             if (!dalloc(&I.moe.q8x, static_cast<size_t>(qm) * (D / 64), "halo q8 x", err) || !dalloc(&I.moe.q8a, static_cast<size_t>(qm) * c.top_k * (c.I_moe / 64), "halo q8 act", err)) return false;
             I.moe.q8_max = qm;
         }
         if (I.halo == 2) {
-            const bool dq8 = halo_q4_env_sub("STRATA_HALO_Q4_DENSE_Q8", true);
-            const bool s6q8 = halo_q4_env_sub("STRATA_HALO_Q4_S6_Q8", true);
+            const bool dq8 = halo_q4_env_sub("QUASAR_HALO_Q4_DENSE_Q8", true);
+            const bool s6q8 = halo_q4_env_sub("QUASAR_HALO_Q4_S6_Q8", true);
             if (dq8 || s6q8) gpu::halo_dense_q8_init(16, std::max<int>(c.hcD(), 8192));
             g_halo_dense_q8 = dq8 && gpu::halo_dense_q8_ready();
             g_halo_s6_q8 = s6q8 && gpu::halo_dense_q8_ready();
@@ -643,9 +643,9 @@ bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::Pl
     if (!dalloc(&I.rctr, rctr_n, "router ctr", err)) return false;
     cudaMemset(I.rctr, 0, rctr_n * sizeof(unsigned int));
     if (!gpu::grouped_alloc(I.moe.gw, static_cast<int>(M) * c.top_k, c.n_exp)) { err = "grouped_alloc failed"; return false; }
-    if (const char* gm = std::getenv("STRATA_Q4_D_GRP")) opt.moe_tc_min_n = std::atoi(gm);   // routed experts of windows with at least this many tokens: the grouped kernels (each selected expert read once for all its tokens); default 16
-    if (opt.moe_tc_min_tokens < 0) opt.moe_tc_min_tokens = env_int("STRATA_Q4_MOE_TC_MIN_N", 64);
-    if (opt.moe_tc_mode < 0) opt.moe_tc_mode = env_int("STRATA_Q4_MOE_TC_MODE", 0);
+    if (const char* gm = std::getenv("QUASAR_Q4_D_GRP")) opt.moe_tc_min_n = std::atoi(gm);   // routed experts of windows with at least this many tokens: the grouped kernels (each selected expert read once for all its tokens); default 16
+    if (opt.moe_tc_min_tokens < 0) opt.moe_tc_min_tokens = env_int("QUASAR_Q4_MOE_TC_MIN_N", 64);
+    if (opt.moe_tc_mode < 0) opt.moe_tc_mode = env_int("QUASAR_Q4_MOE_TC_MODE", 0);
     I.moe.tc_min_n = opt.moe_tc_min_tokens;
     I.moe.tc_mode = opt.moe_tc_mode;
     I.moe.tc = opt.moe_tc > 0 && gpu::grouped_tc_available(opt.device);   // the expert codes are read per call (the experts may be loaded after init)
@@ -726,7 +726,7 @@ bool Q4Engine::select_slot(int k) {
 void Q4Engine::destroy() {
     if (!p_) return;
     Impl& I = *p_;
-    if (g_ple_calls > 0 && std::getenv("STRATA_Q4_TIMING")) { std::fprintf(stderr, "q4lite timing: PLE gather (host) %.1f us per single-token forward over %ld calls\n", 1000.0 * g_ple_ms / g_ple_calls, g_ple_calls); g_ple_calls = 0; g_ple_ms = 0; }
+    if (g_ple_calls > 0 && std::getenv("QUASAR_Q4_TIMING")) { std::fprintf(stderr, "q4lite timing: PLE gather (host) %.1f us per single-token forward over %ld calls\n", 1000.0 * g_ple_ms / g_ple_calls, g_ple_calls); g_ple_calls = 0; g_ple_ms = 0; }
     for (cudaGraphExec_t g : I.gexec) if (g) cudaGraphExecDestroy(g);
     I.gexec.clear();
     for (cudaGraphExec_t g : I.gexec_bp) if (g) cudaGraphExecDestroy(g);
@@ -748,7 +748,7 @@ void Q4Engine::destroy() {
     }
     if (I.xr_q8) { cudaFree(I.xr_q8); I.xr_q8 = nullptr; }
     if (I.act_q8) { cudaFree(I.act_q8); I.act_q8 = nullptr; }
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     gpu::r9700_vhead_scratch_free(I.vhead_sc);
 #else
     gpu::bw_vhead_scratch_free(I.vhead_sc);
@@ -821,7 +821,7 @@ void Q4Engine::destroy() {
     for (float** p : fp) if (*p) { cudaFree(*p); *p = nullptr; }
     if (I.d_ids) { cudaFree(I.d_ids); I.d_ids = nullptr; }
     if (I.d_embrows) { cudaFree(I.d_embrows); I.d_embrows = nullptr; }
-    if (I.d_mrope) { strata::kernels::mrope_table_set(nullptr); cudaFree(I.d_mrope); I.d_mrope = nullptr; }
+    if (I.d_mrope) { quasar::kernels::mrope_table_set(nullptr); cudaFree(I.d_mrope); I.d_mrope = nullptr; }
     if (I.d_iota) { cudaFree(I.d_iota); I.d_iota = nullptr; }
     if (I.h_embstage) { cudaFreeHost(I.h_embstage); I.h_embstage = nullptr; }
     if (I.d_argmax) { cudaFree(I.d_argmax); I.d_argmax = nullptr; }
@@ -878,7 +878,7 @@ bool Q4Engine::enable_mm(std::string& err) {
     const size_t n = static_cast<size_t>(opt.max_ctx) * 3;
     if (!cu_ok(cudaMalloc(reinterpret_cast<void**>(&I.d_mrope), n * sizeof(int32_t)), "mrope table", err)) { I.d_mrope = nullptr; return false; }
     if (!set_mm_positions(nullptr, 0, err)) { cudaFree(I.d_mrope); I.d_mrope = nullptr; return false; }
-    strata::kernels::mrope_table_set(I.d_mrope);
+    quasar::kernels::mrope_table_set(I.d_mrope);
     return true;
 }
 
@@ -956,7 +956,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
     }
     // #8955: after scratch growth or release, warm up eagerly before recapturing.
     I.sync_epoch(gpu::scratch_epoch(), cudaGraphExecDestroy);
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     // Only lazily initialize decode LRU during decode (N <= 4) so it NEVER steals VRAM from prefill DMA staging on 16 GB cards!
     if (!I.lru_tried && N <= 4 && m_->experts_host >= 128 && bw::lru_on(opt.device) && !m_->stager) {
         I.lru_tried = true;
@@ -1132,30 +1132,30 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         gpu::hc_repeat(I.xr, N, c.hc, D, I.h, st);
     };
     // hyper-connection read: h -> x (the mixed input of the sub-layer) and raw (the inject weights); optionally xr = fwht128(x)
-    static const bool no_fuse = std::getenv("STRATA_Q4_NOFUSE") != nullptr;
+    static const bool no_fuse = std::getenv("QUASAR_Q4_NOFUSE") != nullptr;
     auto f_hc_read = [&](const HcWeights& hw, bool want_xr, cudaStream_t st) {
         const bool use_win_tc = I.win_mode && N <= 16 && c.hc == 4 && D == 2048 && c.hc_rank == 256 &&
                                 ((N >= bw::win_tc_min_n(opt.device) && bw::win_tc_on(opt.device)) ||
                                  (N >= r9700::win_tc_min_n(opt.device) && r9700::win_tc_on(opt.device)));
-        static const bool halo_hc_pf = halo_q4_env_sub("STRATA_HALO_Q4_HC_PF", true);
-        static const bool halo_hc_q8 = halo_q4_env_sub("STRATA_HALO_Q4_HC_Q8", true);
+        static const bool halo_hc_pf = halo_q4_env_sub("QUASAR_HALO_Q4_HC_PF", true);
+        static const bool halo_hc_q8 = halo_q4_env_sub("QUASAR_HALO_Q4_HC_Q8", true);
         if (!no_fuse && N >= 1 && N <= 16 && gpu::rdna23_hc_on(opt.device) && d_s8f_on() && !hw.down.qp && !hw.up.qp && hw.down.p && hw.up.p && hw.down.code == 8 && hw.up.code == 8 &&
             (!hw.inject.p || (!hw.inject.qp && hw.inject.code == 8)) && gpu::hc_fused_ok(c.hc, D, c.hc_rank, HD, N) &&
             (N == 1 || !gpu::rdna23_exact_enabled())) {   // EXACT: N = 2..16 run the switch-off path's unfused chain (hc_norm, fwht128, gemv_dense, hc_down_act, hc_mix): this fused read's arithmetic differs there (mixed input x, RX 7900 XT, N = 3); N = 1 is the switch-off path's own kernel family
             gpu::hc_read_fused_f_rdna23(I.h, hw.norm, hw.down.p, hw.up.p, hw.inject.p, c.hc, D, c.hc_rank, c.eps, N, I.hn, I.rot, I.t, I.raw, I.x, st);
-        } else if (r9700_pf_fast(opt.device) && r9700_pf_env_sub("STRATA_R9700_Q4_PF_HC", true) && !no_fuse && N >= 128 && hw.down.p && hw.up.p && hw.down.code == 8 && hw.up.code == 8 &&
+        } else if (r9700_pf_fast(opt.device) && r9700_pf_env_sub("QUASAR_R9700_Q4_PF_HC", true) && !no_fuse && N >= 128 && hw.down.p && hw.up.p && hw.down.code == 8 && hw.up.code == 8 &&
             (!hw.inject.p || hw.inject.code == 8) &&
             gpu::hc_read_prefill_r9700(I.h, hw.norm, hw.down.p, hw.up.p, hw.inject.p, c.hc, D, c.hc_rank, c.eps, N, I.rot, I.u, I.t, I.trot, I.raw, I.x,
-                                       r9700_pf_env_sub_int("STRATA_R9700_Q4_PF_HC_SLICES", 1) >= 2 || r9700_pf_exact(opt.device), st)) {
-            // STRATA_R9700_Q4 (gfx1201): 2-slice EXACT (0-ULP) fused prefill HC read with LDS rot reuse & 256B coalesced h/x IO
+                                       r9700_pf_env_sub_int("QUASAR_R9700_Q4_PF_HC_SLICES", 1) >= 2 || r9700_pf_exact(opt.device), st)) {
+            // QUASAR_R9700_Q4 (gfx1201): 2-slice EXACT (0-ULP) fused prefill HC read with LDS rot reuse & 256B coalesced h/x IO
         } else if (I.halo == 2 && halo_hc_pf && !no_fuse && N >= 128 && hw.down.p && hw.up.p && hw.down.code == 8 && hw.up.code == 8 &&
             (!hw.inject.p || hw.inject.code == 8) &&
             gpu::hc_read_prefill_halo(I.h, hw.norm, hw.down.p, hw.up.p, hw.inject.p, c.hc, D, c.hc_rank, c.eps, N, I.rot, I.u, I.t, I.trot, I.raw, I.x, st)) {
-            // STRATA_HALO_Q4 fast form (HIP gfx11/gfx12): fused prefill HC read (~112 GB -> ~31 GB DRAM per 4K chunk)
+            // QUASAR_HALO_Q4 fast form (HIP gfx11/gfx12): fused prefill HC read (~112 GB -> ~31 GB DRAM per 4K chunk)
         } else if (I.halo && !no_fuse && d_s8f_on() && !hw.down.qp && !hw.up.qp && hw.down.p && hw.up.p && hw.down.code == 8 && hw.up.code == 8 &&
             (!hw.inject.p || (!hw.inject.qp && hw.inject.code == 8)) && gpu::hc_fused_ok_halo(c.hc, D, c.hc_rank, HD, N) &&
             (N <= 4 || I.win_mode || (I.batch && !I.seg))) {
-            // STRATA_HALO_Q4 (no packed copies on Strix Halo): 1..64 rows over file-form S8_K using weight-reusing k_hc_up_mix_mfn<4, NT>; fast form uses Q8_1 + v_dot4 down/inject
+            // QUASAR_HALO_Q4 (no packed copies on Strix Halo): 1..64 rows over file-form S8_K using weight-reusing k_hc_up_mix_mfn<4, NT>; fast form uses Q8_1 + v_dot4 down/inject
             if (I.halo == 2 && halo_hc_q8)
                 gpu::hc_read_fused_fn_q8(I.h, hw.norm, hw.down.p, hw.up.p, hw.inject.p, c.hc, D, c.hc_rank, c.eps, N, I.hn, I.rot, I.t, I.raw, I.x, st);
             else
@@ -1171,7 +1171,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
                                I.rot, I.t, I.raw, I.x, st);
         } else {
             bool fast_hc_done = false;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
             if (!no_fuse && N >= 64 && bw::fast_mode(opt.device) && bw::hc_prefill_on(opt.device) &&
                 bw::device_profile(opt.device).has_tc_sm80 &&
                 c.hc == 4 && D == 2048 && c.hc_rank == 256 &&
@@ -1188,7 +1188,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
                 if (!no_fuse && (N >= 16 || use_win_tc) && (bw::hc_prefill_on(opt.device) || use_win_tc) && D == 2048 && c.hc_rank == 256) {
                     gpu::hc_norm_rot_prefill(I.h, hw.norm, c.hc, D, c.eps, N, I.hn, I.rot, st);
                     bool rot_q = false;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
                     if (use_win_tc && gpu::bw_verify_dense_prequant(I.rot, N, HD, opt.device, st)) {
                         rot_q = true;
                         if (!gpu::bw_verify_dense_use_x(hw.down.p, hw.down.code, hw.down.rows, hw.down.cols, hw.down.qp, hw.down.ep, N, I.t, c.hc_rank, opt.device, st)) {
@@ -1260,7 +1260,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         if (!gpu::rdna23_pf_stage_on(opt.device) || m_->experts_host <= 0 || m_->stager || !m_->d_vram_slab_ptrs || m_->rdna23_host_slabs.empty()) return;
         size_t free_b = 0, tot_b = 0;
         if (cudaMemGetInfo(&free_b, &tot_b) != cudaSuccess) return;
-        const size_t headroom_mb = static_cast<size_t>(std::max(64, env_int("STRATA_RDNA23_PF_HEADROOM_MB", 128)));
+        const size_t headroom_mb = static_cast<size_t>(std::max(64, env_int("QUASAR_RDNA23_PF_HEADROOM_MB", 128)));
         const size_t target_mb = static_cast<size_t>(gpu::rdna23_pf_stage_mib());   // (q4_main.cpp added it to the VRAM reserve: q4_rdna23_stage_reserve_mib)
         const size_t headroom = headroom_mb << 20;
         if (free_b <= headroom + (32ull << 20)) return;
@@ -1318,12 +1318,12 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         const bool is_verify = I.win_mode || I.spec_verify;
         L::fwht128(I.x, I.xr, N, D, st);   // x in the FWHT-128 domain: the shared expert's dense weights and the routed experts read it
         // Phase 2 PR 2.2: MonoMoE + Mirage Weight-Major SwapAB MoE (M = 1..8, folded shared expert id=256, W2_TABLE, LAST-32 L2 prefetch).
-        // Off by default (STRATA_Q4_MONOMOE=1); STRATA_Q4_MONOMOE_EXACT=1 / STRATA_Q4_ARCH_EXACT=1 selects FP32 reference tier.
+        // Off by default (QUASAR_Q4_MONOMOE=1); QUASAR_Q4_MONOMOE_EXACT=1 / QUASAR_Q4_ARCH_EXACT=1 selects FP32 reference tier.
         if (arch::monomoe_on(opt.device) && N >= 1 && N <= 8 && !m_->stager && m_->experts_host == 0 && !opt.profile &&
             e.sh_gate.p != nullptr && e.sh_up.p != nullptr && e.sh_down.p != nullptr &&
             c.n_exp <= 256 && c.top_k <= 8 && D <= 2048 && c.I_moe <= 512 && c.I_shared == c.I_moe) {
             gpu::moe_monomoe_prefetch_last32(m_->d_sec4, m_->d_experts, il, c.n_exp, m_->d_slab_ptrs, c.I_moe, opt.device, st);
-            const bool fused_r = !std::getenv("STRATA_Q4_NOFUSE") && gpu::router_fused_ok(c.n_exp, D, c.top_k, N);
+            const bool fused_r = !std::getenv("QUASAR_Q4_NOFUSE") && gpu::router_fused_ok(c.n_exp, D, c.top_k, N);
             if (fused_r) {
                 if (e.gate_bf16) gpu::router_fused_bf16(e.gate_bf16, I.x, e.sh_gate_w, c.n_exp, D, c.top_k, c.norm_topk, N, I.rlog, I.sg, I.ridx, I.rw, I.rctr, st);
                 else gpu::router_fused(e.gate, I.x, e.sh_gate_w, c.n_exp, D, c.top_k, c.norm_topk, N, I.rlog, I.sg, I.ridx, I.rw, I.rctr, st);
@@ -1342,32 +1342,32 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
                 return;
             }
         }
-        // the shared expert on a second stream (fork / join with events: also inside a captured graph on CUDA; on HIP with STRATA_Q4_ARCH=1, single-stream inside hipGraph only so eager prefill keeps dual-stream overlap)
-        const bool halo_one_stream = (I.halo != 0 && halo_q4_env_sub("STRATA_HALO_Q4_GRAPH", true)) || r9700::one_stream_on(opt.device);
-#if defined(STRATA_USE_HIP)
+        // the shared expert on a second stream (fork / join with events: also inside a captured graph on CUDA; on HIP with QUASAR_Q4_ARCH=1, single-stream inside hipGraph only so eager prefill keeps dual-stream overlap)
+        const bool halo_one_stream = (I.halo != 0 && halo_q4_env_sub("QUASAR_HALO_Q4_GRAPH", true)) || r9700::one_stream_on(opt.device);
+#if defined(QUASAR_USE_HIP)
         // On RDNA4 ROCm 7.10 (R9700 gfx1201), dual-stream hipGraph overlaps shared expert (+7.5% faster: 82.6 vs 76.9 tok/s,
-        // 15.6 vs 17.4 ms/round); keep graph-scoped single-stream opt-in via STRATA_HIP_GRAPH_1STREAM=1 for older ROCm stacks.
-        const bool hip_in_graph = strata::core::q4_arch_env_on("STRATA_HIP_GRAPH_1STREAM") &&
+        // 15.6 vs 17.4 ms/round); keep graph-scoped single-stream opt-in via QUASAR_HIP_GRAPH_1STREAM=1 for older ROCm stacks.
+        const bool hip_in_graph = quasar::core::q4_arch_env_on("QUASAR_HIP_GRAPH_1STREAM") &&
             (I.win_mode || (I.graphs && !embd_in && !I.batch && N == 1 && n_logits <= 1 && !opt.capture && !opt.profile && !m_->stager));
 #else
         constexpr bool hip_in_graph = false;
 #endif
-        const bool two = !opt.profile && I.s2 && !hip_in_graph && !std::getenv("STRATA_Q4_ONE_STREAM") && !halo_one_stream;
+        const bool two = !opt.profile && I.s2 && !hip_in_graph && !std::getenv("QUASAR_Q4_ONE_STREAM") && !halo_one_stream;
         cudaStream_t s2 = two ? I.s2 : st;
         if (two) { cudaEventRecord(I.ev_fork, st); cudaStreamWaitEvent(s2, I.ev_fork, 0); }
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
         const bool sh_min = (gpu::g_pf_i8_dense > 0 && N >= 32) || (N >= 16 && !is_verify && !gpu::rdna23_exact_enabled() && gpu::rdna23_rdna2_pf_on(opt.device));
 #else
         const bool sh_min = gpu::g_dense_tc_min_n > 0 && N >= gpu::g_dense_tc_min_n;
 #endif
         bool sh_win_tc = false;
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
         if (I.win_mode && N >= r9700::win_tc_min_n(opt.device) && N <= 16 && r9700::win_tc_on(opt.device)) {
             sh_win_tc = gpu::r9700_verify_dense_prequant(I.xr, N, D, opt.device, s2) &&
                         gpu::r9700_verify_dense_use_x(e.sh_gate.p, e.sh_gate.code, e.sh_gate.rows, e.sh_gate.cols, e.sh_gate.qp, e.sh_gate.ep, N, I.sh_a, c.I_shared, opt.device, s2) &&
                         gpu::r9700_verify_dense_use_x(e.sh_up.p, e.sh_up.code, e.sh_up.rows, e.sh_up.cols, e.sh_up.qp, e.sh_up.ep, N, I.shr, c.I_shared, opt.device, s2);
         }
-#elif !defined(STRATA_USE_HIP)
+#elif !defined(QUASAR_USE_HIP)
         if (I.win_mode && N >= bw::win_tc_min_n(opt.device) && (N <= 16 || bw::exact_mode(opt.device)) && bw::win_tc_on(opt.device)) {
             sh_win_tc = true;
             for (int off = 0; off < N && sh_win_tc; off += 16) {
@@ -1394,10 +1394,10 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         }
         L::fwht128(I.sh_a, I.shr, N, c.I_shared, s2);
         gemv_dense(e.sh_down, I.shr, N, I.sh_y, D, s2);
-        const bool fused_router_wide = I.win_mode && N > 16 && N <= 64 && bw::exact_mode(opt.device) && !std::getenv("STRATA_Q4_NOFUSE") && gpu::router_fused_ok(c.n_exp, D, c.top_k, 16);
-        const bool fused_router = fused_router_wide || (!std::getenv("STRATA_Q4_NOFUSE") &&
+        const bool fused_router_wide = I.win_mode && N > 16 && N <= 64 && bw::exact_mode(opt.device) && !std::getenv("QUASAR_Q4_NOFUSE") && gpu::router_fused_ok(c.n_exp, D, c.top_k, 16);
+        const bool fused_router = fused_router_wide || (!std::getenv("QUASAR_Q4_NOFUSE") &&
                                   ((gpu::router_fused_ok(c.n_exp, D, c.top_k, N) && (N <= 4 || (I.win_mode && N <= 16) || I.spec_verify)) ||
-                                   (I.halo == 2 && I.batch && !I.seg && gpu::router_fused_ok_halo(c.n_exp, D, c.top_k, N))));   // (spec_verify: only STRATA_RDNA23 MTP windows set it)
+                                   (I.halo == 2 && I.batch && !I.seg && gpu::router_fused_ok_halo(c.n_exp, D, c.top_k, N))));   // (spec_verify: only QUASAR_RDNA23 MTP windows set it)
         if (!fused_router) L::gemv_f32(e.sh_gate_w, 1, D, I.x, N, I.sg, s2);   // BF16 tensors are plain (unrotated x)
         if (two) cudaEventRecord(I.ev_join, s2);
         if (fused_router_wide) {
@@ -1428,14 +1428,14 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         if (opt.profile) sec("router_shared");
         if (m_->stager && !m_->stager->stage(il, N * c.top_k, I.ridx, st, stage_err) && stage_err.empty()) stage_err = "expert staging failed";   // the SSD tier: the selected experts become addressable
         if (gpu::rdna23_check_device(opt.device).active) {
-            // owner/gpu-rdna23 (STRATA_RDNA23=1 on an RX 7900 XT / RX 6700 XT that passed its device guard): its layer path as it had it,
+            // owner/gpu-rdna23 (QUASAR_RDNA23=1 on an RX 7900 XT / RX 6700 XT that passed its device guard): its layer path as it had it,
             // the Zen 5 CPU / VRAM hybrid, the staged prefill experts and moe_routed_rdna23. Every other device takes the path below.
             const int lb = il * c.n_exp;
             const int P = N * c.top_k;
             const bool rdna2_pf = (N >= 16) && !is_verify && gpu::rdna23_rdna2_pf_on(opt.device);
             const bool tc_code_lists = (N >= 16) && !is_verify && gpu::rdna23_pf_direct_on(opt.device);
             const int grp_min = I.win_mode ? 0 : (is_verify && gpu::rdna23_mtp_on(opt.device) ? 2 : opt.moe_tc_min_n);
-            // The CPU expert gives the GPU float path's bits (moe_gu / moe_dn), not the tensor-core grouped path's.  Under STRATA_RDNA23_EXACT a host
+            // The CPU expert gives the GPU float path's bits (moe_gu / moe_dn), not the tensor-core grouped path's.  Under QUASAR_RDNA23_EXACT a host
             // expert goes to the CPU only where the switch-off path would run that float path: no tensor-core route, or a chunk below its minimum
             // (on the RX 7900 XT the switch-off path takes WMMA from tc_min_n tokens on; the RX 6700 XT has no tensor-core route).
             const bool cpu_ok_exact = !gpu::rdna23_exact_enabled() || !I.moe.tc || N < I.moe.tc_min_n || !I.moe.gw.perm || !tc_codes_ok(*m_, I.moe);
@@ -1534,7 +1534,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
                     }
 
                     // Precompute w.tn to match grouped_tc_route_rdna23 / rdna2_grouped_route (tn = 32) so we can supply exact host_code_ntiles & active tile count.
-                    static const int force_tc_tn = std::getenv("STRATA_Q4_TC_TN") ? std::atoi(std::getenv("STRATA_Q4_TC_TN")) : 0;
+                    static const int force_tc_tn = std::getenv("QUASAR_Q4_TC_TN") ? std::atoi(std::getenv("QUASAR_Q4_TC_TN")) : 0;
                     const int avg_p = P / std::max(1, c.n_exp);
                     const int pred_tn = rdna2_pf ? 32 : ((force_tc_tn == 16 || force_tc_tn == 32 || force_tc_tn == 64) ? force_tc_tn : avg_p >= 40 ? 64 : avg_p >= 12 ? 32 : 16);
                     auto fill_cnt = [&](const uint8_t* const* sp_arr, int out_c[18]) -> int {
@@ -1603,7 +1603,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
             }
         } else {
             const uint8_t* const* eff_slabs = (I.lru.active() && !m_->stager && N <= 4) ? I.lru.admit_and_fill(il, N * c.top_k, I.ridx, m_->d_slab_ptrs, m_->d_experts, st) : nullptr;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
             int pf_slot = 0;
             if (pf_stage_active && !eff_slabs) {
                 pf_slot = (I.pf_stage_nbuf == 2) ? (il & 1) : 0;
@@ -1624,7 +1624,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
             if (specmoeoff::specmoeoff_on() && specmoeoff::exact_mode()) { q8_in = nullptr; q8_act = nullptr; }
             bool moe_win_tc_done = false;
             bool spec_off_done = false;
-            // Phase 2 PR 2.3 (STRATA_Q4_SPECMOEOFF=1):
+            // Phase 2 PR 2.3 (QUASAR_Q4_SPECMOEOFF=1):
             //   - N == 1 with experts_host > 0: CUDA-Graph-compatible mapped-host doorbell (GPU VRAM || CPU DDR5 cold experts)
             //   - N = 2..16 with experts_host > 0 (eager verify / decode): deduplicated multi-hit dma_stream staging + MoRE + CPU single-hit pool
             if (specmoeoff::specmoeoff_on() && m_->experts_host > 0 && !m_->stager && m_->d_vram_slab_ptrs &&
@@ -1643,7 +1643,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
                         });
                 }
             }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
             if (!spec_off_done && I.win_mode && m_->experts_host == 0 && N >= bw::win_tc_min_n(opt.device) && (N <= 16 || bw::exact_mode(opt.device)) && bw::win_tc_on(opt.device)) {
                 unsigned gu_mask = (il < 64) ? I.layer_gu_mask[il] : 0u;
                 unsigned dn_mask = (il < 64) ? I.layer_dn_mask[il] : 0u;
@@ -1672,12 +1672,12 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
 #endif
             if (!spec_off_done && !moe_win_tc_done) {
                 int eff_grp_min = (I.win_mode && N >= 2 && N <= 16 && bw::win_group_on(opt.device)) ? 2 : ((I.win_mode && (N <= 16 || bw::exact_mode(opt.device))) ? 0 : opt.moe_tc_min_n);
-                static const int halo_win_grp = halo_q4_env_sub_int("STRATA_HALO_Q4_WIN_GRP", 4);   // STRATA_HALO_Q4: verify windows take the grouped kernel from this many rows
+                static const int halo_win_grp = halo_q4_env_sub_int("QUASAR_HALO_Q4_WIN_GRP", 4);   // QUASAR_HALO_Q4: verify windows take the grouped kernel from this many rows
                 if (I.halo && I.win_mode && halo_win_grp > 0) eff_grp_min = halo_win_grp;
                 else if (r9700::enabled(opt.device) && I.win_mode && r9700::win_grp_min_n(opt.device) > 0) eff_grp_min = r9700::win_grp_min_n(opt.device);
                 moe_routed(*m_, I.moe, eff_grp_min, il, N, I.ridx, I.xr, I.gu, I.act, I.ye, st, eff_slabs, q8_in, q8_act, xr_q8_ready);
             }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
             if (pf_stage_active) {
                 cudaEventRecord(I.ev_moe_done[pf_slot], st);
                 if (I.pf_stage_nbuf == 1 && il + 1 < c.n_layers) {
@@ -1728,7 +1728,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
             const float* xl = I.x + static_cast<size_t>(N - n_logits) * D;
             L::fwht128(xl, I.xlast, n_logits, D, st);
             if (use_vhead_bp) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
                 gpu::r9700_vhead_argmax(m_->vhead_bp, I.vhead_sc, I.xlast, n_logits, I.d_argmax, st);
 #else
                 gpu::bw_vhead_argmax(m_->vhead_bp, I.vhead_sc, I.xlast, n_logits, I.d_argmax, st);
@@ -1835,9 +1835,9 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         else gpu::ple_conv_add(I.h, I.ple_gv, I.ple_gvn, Ly.ple.conv, I.ple_hist, I.ple_tmp, N, HD, c.ple_conv_k, c.ngram, st);
     };
 
-    // STRATA_Q4_D_PLE (default on, =0 off) (decode graph, one token): the PLE rows are only ISSUED here (the SSD reads run on the reader's thread) and collected just before the segment that holds the PLE layer, so the
+    // QUASAR_Q4_D_PLE (default on, =0 off) (decode graph, one token): the PLE rows are only ISSUED here (the SSD reads run on the reader's thread) and collected just before the segment that holds the PLE layer, so the
     // GPU runs embed + the layers before it meanwhile (PleTable::issue / collect; the rows and their decode are the ones gather_batch returns)
-    static const bool ple_overlap = [] { const char* e = std::getenv("STRATA_Q4_D_PLE"); return !(e && e[0] == '0'); }();
+    static const bool ple_overlap = [] { const char* e = std::getenv("QUASAR_Q4_D_PLE"); return !(e && e[0] == '0'); }();
     const bool ple_spec_eligible = specmoeoff::ple_spec_batch_on() && I.spec_off.ple_compact_ready() && I.ple && I.has_ple &&
                                    ids != nullptr && N >= 1 && N <= 16 && !embd_in && !I.batch && !I.seg && !opt.capture &&
                                    !opt.profile && !m_->stager && !I.tree_req && !I.loop && !(I.halo == 2 && m_->ple_seed_rows > 0) &&
@@ -1960,7 +1960,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
                 if (ok) ok = cu_ok(cudaGraphLaunch(I.gtree[tkey], s), "tree graph launch", err);
             }
         } else {
-#if !defined(STRATA_USE_HIP) && defined(CUDART_VERSION) && CUDART_VERSION >= 12040
+#if !defined(QUASAR_USE_HIP) && defined(CUDART_VERSION) && CUDART_VERSION >= 12040
             // Zero-Doorbell cudaGraphConditionalHandle WHILE loop (when !has_ple && bw::cond_loop_on)
             const int need_cap = std::max(I.cond_max_new + 32, 256);
             if (I.cond_out_cap < need_cap) {
@@ -2126,7 +2126,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         const bool split_win_ple = use_win_graphs && !I.win_sample && ple_spec_active && !ple_collected && ple_il > 0;
         bool ok = true;
         if (split_win_ple) {
-            // SpecMoEOff++ (STRATA_Q4_PLE_SPEC_BATCH=1): overlap embed + layers 0..ple_il-1 graph with NVMe Direct-IO batch,
+            // SpecMoEOff++ (QUASAR_Q4_PLE_SPEC_BATCH=1): overlap embed + layers 0..ple_il-1 graph with NVMe Direct-IO batch,
             // then upload compact 72-B IQ4_NL rows + GPU dequant on ple_copy_stream right before Layer ple_il!
             auto body_pre = [&](cudaStream_t st) -> bool {
                 f_embed(st);
@@ -2194,7 +2194,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
                 if (!I.spec_off.ple_collect_upload_dequant(I.ple, I.ple_emb, N, c.ple_dim, s, err)) ok = false;
                 ple_collected = true;
             }
-            // STRATA_HALO_Q4: fuse verify + commit into 1 hipGraph per window size N
+            // QUASAR_HALO_Q4: fuse verify + commit into 1 hipGraph per window size N
             if (ok && I.win_state[N] == 1) {
                 ok = capture_graph(I.gwin_fused[N], [&](cudaStream_t st) { return body_verify(st) && body_commit(st); });
                 if (ok) I.win_state[N] = 2;
@@ -2219,11 +2219,11 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         // ---- decode with CUDA graphs: the GDN / MoE / hyper-connection work between two eager points (the PLE gather, an attention mixer) is one captured graph
         if (I.gdn_pos_dirty || !I.graph_ready) { I.mix->sync_gdn_pos(pos_); I.gdn_pos_dirty = false; }
         // attention layers inside the graph (device-side position, constant-grid kernels) when the mixers support it: the only eager point left is the PLE gather.
-        // STRATA_HALO_Q4: on in both exact and fast forms (attn_decode_dev runs the same kernels as attn_run at N=1); STRATA_HALO_Q4_ATTN_GRAPH=0 keeps attention eager
-        const bool attn_in_graph = I.mix->decode_graph_ok() && !std::getenv("STRATA_Q4_ATTN_EAGER") && (!I.halo || halo_q4_env_sub("STRATA_HALO_Q4_ATTN_GRAPH", true));
-        const bool use_lsa_buckets = attn_in_graph && strata::kernels::qsa_lsa_scan_enabled();
+        // QUASAR_HALO_Q4: on in both exact and fast forms (attn_decode_dev runs the same kernels as attn_run at N=1); QUASAR_HALO_Q4_ATTN_GRAPH=0 keeps attention eager
+        const bool attn_in_graph = I.mix->decode_graph_ok() && !std::getenv("QUASAR_Q4_ATTN_EAGER") && (!I.halo || halo_q4_env_sub("QUASAR_HALO_Q4_ATTN_GRAPH", true));
+        const bool use_lsa_buckets = attn_in_graph && quasar::kernels::qsa_lsa_scan_enabled();
         const int64_t lsa_bucket_blocks = use_lsa_buckets
-            ? strata::kernels::qsa_lsa_bucket_blocks(static_cast<int64_t>(pos_) + 1, static_cast<int64_t>(opt.max_ctx) / 4 + 2)
+            ? quasar::kernels::qsa_lsa_bucket_blocks(static_cast<int64_t>(pos_) + 1, static_cast<int64_t>(opt.max_ctx) / 4 + 2)
             : -1;
         I.mix->set_decode_active_blocks(lsa_bucket_blocks);
         if (attn_in_graph && !I.mix->set_decode_pos(pos_, s, err)) return false;
@@ -2314,7 +2314,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
                         f_inject(st);
                     }
                     f_hc_read(Ly.hc_mlp, false, st);
-                    static const bool mi = [] { const char* e = std::getenv("STRATA_Q4_D_MI"); return !(e && e[0] == '0'); }();
+                    static const bool mi = [] { const char* e = std::getenv("QUASAR_Q4_D_MI"); return !(e && e[0] == '0'); }();
                     if (mi && has_data(Ly.hc_mlp.inject)) {   // moe_merge + hc_inject in one launch
                         f_moe(l, st, true);
                     } else {
@@ -2345,7 +2345,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
         if (n_logits > 0 && argmax_out) {
             if (!use_vhead_bp) gpu::argmax_rows_q4(I.lg, n_logits, c.V, I.d_argmax, 0, s);
             if (!cu_ok(cudaMemcpyAsync(argmax_out, I.d_argmax, n_logits * sizeof(int), cudaMemcpyDeviceToHost, s), "argmax D2H", err)) return false;
-            if (I.halo && I.d_fin) {   // STRATA_HALO_Q4: the serve loop's finite check of the rows, without their logits D2H
+            if (I.halo && I.d_fin) {   // QUASAR_HALO_Q4: the serve loop's finite check of the rows, without their logits D2H
                 I.h_fin = 0;
                 cudaMemsetAsync(I.d_fin, 0, sizeof(int), s);
                 k_halo_finite97<<<n_logits, 256, 0, s>>>(I.lg, c.V, I.d_fin);
@@ -2605,7 +2605,7 @@ bool Q4Engine::forward(const int* ids, int N, int n_logits, std::vector<float>* 
     if (n_logits > 0 && argmax_out) {
         if (!use_vhead_bp) gpu::argmax_rows_q4(I.lg, n_logits, c.V, I.d_argmax, 0, s);
         if (!cu_ok(cudaMemcpyAsync(argmax_out, I.d_argmax, n_logits * sizeof(int), cudaMemcpyDeviceToHost, s), "argmax D2H", err)) return false;
-        if (I.halo && I.d_fin) {   // STRATA_HALO_Q4: the serve loop's finite check of the rows, without their logits D2H
+        if (I.halo && I.d_fin) {   // QUASAR_HALO_Q4: the serve loop's finite check of the rows, without their logits D2H
             I.h_fin = 0;
             cudaMemsetAsync(I.d_fin, 0, sizeof(int), s);
             k_halo_finite97<<<n_logits, 256, 0, s>>>(I.lg, c.V, I.d_fin);
@@ -2663,8 +2663,8 @@ bool Q4Engine::forward_batch(const int* slots, const int* ids, int B, std::vecto
     I.pre_valid = false;
     I.hint.clear();
     // the routed experts of a batched step: the tensor-core grouped kernels from 8 rows (the scalar grouped ones are slow for 16..63 rows: 16 slots 141 -> 206 tok/s, 32 slots 226 -> 380);
-    // an explicit STRATA_Q4_MOE_TC_MIN_N keeps the user's value
-    static const bool tc_env = std::getenv("STRATA_Q4_MOE_TC_MIN_N") != nullptr;
+    // an explicit QUASAR_Q4_MOE_TC_MIN_N keeps the user's value
+    static const bool tc_env = std::getenv("QUASAR_Q4_MOE_TC_MIN_N") != nullptr;
     const int tc_saved = I.moe.tc_min_n;
     if (!tc_env && B >= 8) I.moe.tc_min_n = std::min(tc_saved, 8);
     I.batch = true;
@@ -2741,7 +2741,7 @@ bool Q4Engine::spec_launch(const int* ids, int N, std::string& err, bool sample)
     I.spec_ids.assign(ids, ids + N);
     I.win_req = true;
     I.win_sample = sample;
-    static const bool tc_env = std::getenv("STRATA_Q4_MOE_TC_MIN_N") != nullptr;
+    static const bool tc_env = std::getenv("QUASAR_Q4_MOE_TC_MIN_N") != nullptr;
     const int tc_saved = I.moe.tc_min_n;
     if (!tc_env && N > 16 && !bw::exact_mode(opt.device)) I.moe.tc_min_n = std::min(tc_saved, 8);
     const bool ok = forward(ids, N, N, nullptr, err, nullptr);
@@ -2983,4 +2983,4 @@ int env_int(const char* name, int dflt) {
     const char* e = std::getenv(name);
     return e && e[0] ? std::atoi(e) : dflt;
 }
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

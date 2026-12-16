@@ -3,30 +3,30 @@
 #include "q4_qsa_bw.hpp"
 #include "q4_sealkv_bw.hpp"
 
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/gdn_pairing.hpp"
-#include "strata/kernels/kv_fp8.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_select.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/rope_scaling.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/gdn_pairing.hpp"
+#include "quasar/kernels/kv_fp8.hpp"
+#include "quasar/kernels/mrope.hpp"
+#include "quasar/kernels/native_qsa.hpp"
+#include "quasar/kernels/native_rope.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_select.hpp"
+#include "quasar/kernels/rope.hpp"
+#include "quasar/kernels/rope_scaling.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <cuda_fp16.h>
 #else
 #include <hip/hip_fp16.h>
 #endif
 
-namespace strata::q4lite::gpu {
-namespace K = strata::kernels;
+namespace quasar::q4lite::gpu {
+namespace K = quasar::kernels;
 namespace {
 
 constexpr int kS = 128;
@@ -92,7 +92,7 @@ k_bw_gdn_batch_conv_gates(float* const* __restrict__ d_hist_tab, const int32_t* 
 }
 
 // Grid: (HV, B), Block: (128, 4) = 512 threads.
-// Bit-for-bit identical recurrence & RMSNorm+sigmoid(z) to strata::kernels::fused_gdn_step_norm!
+// Bit-for-bit identical recurrence & RMSNorm+sigmoid(z) to quasar::kernels::fused_gdn_step_norm!
 __global__ void __launch_bounds__(kS * kRG)
 k_bw_gdn_batch_step_norm(float* const* __restrict__ d_S_tab, const int32_t* __restrict__ d_slot_idx,
                          const float* __restrict__ h_all, const float* __restrict__ gate_all,
@@ -109,7 +109,7 @@ k_bw_gdn_batch_step_norm(float* const* __restrict__ d_S_tab, const int32_t* __re
     const int col  = threadIdx.x;   // 0..127
     const int rg   = threadIdx.y;   // 0..3
     const int tid  = rg * kS + col;
-    const int qh   = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh   = QUASAR_GDN_QH(head, h_k, h_v);
 
     const int slot = d_slot_idx[row];
     float* state = d_S_tab[slot];
@@ -284,7 +284,7 @@ k_bw_kv_append_q8_batch(const AttnState* __restrict__ d_st_tab,
     const float sf = K::f32_from_f16(sbits);
     int q = 0;
     if constexpr (FP8) {
-#if defined(STRATA_KV_FP8)
+#if defined(QUASAR_KV_FP8)
         if (sf > 0.0f) q = static_cast<int>(static_cast<int8_t>(K::kv_fp8_from_f32(x / sf)));
 #endif
     } else {
@@ -460,7 +460,7 @@ k_bw_attn_batch_decode_256(const AttnState* __restrict__ d_st_tab,
             const float ks = K::f32_from_f16(st.k_scale[row * 4 + grp]);
             float kv[8];
             if constexpr (FMT == 2) {
-#if defined(STRATA_KV_FP8)
+#if defined(QUASAR_KV_FP8)
 #pragma unroll
                 for (int j = 0; j < 8; ++j) kv[j] = K::kv_fp8_to_f32(static_cast<uint8_t>(kp[j])) * ks;
 #else
@@ -493,7 +493,7 @@ k_bw_attn_batch_decode_256(const AttnState* __restrict__ d_st_tab,
             const int8_t* vp = reinterpret_cast<const int8_t*>(&raw_v);
             const float vs = K::f32_from_f16(st.v_scale[row * 4 + grp]);
             if constexpr (FMT == 2) {
-#if defined(STRATA_KV_FP8)
+#if defined(QUASAR_KV_FP8)
 #pragma unroll
                 for (int j = 0; j < 8; ++j) acc[j] = fmaf(p, K::kv_fp8_to_f32(static_cast<uint8_t>(vp[j])) * vs, acc[j] * alpha);
 #else
@@ -628,4 +628,4 @@ bool bw_attn_batch_step(const AttnShape& as, const AttnWeights& w,
     return true;
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

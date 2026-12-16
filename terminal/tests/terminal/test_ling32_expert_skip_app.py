@@ -1,6 +1,6 @@
 """Ling-3.2-Air expert skip, the app's side (0.2.26, owner decision 2026-12-03: Off by default, Medium = --skip-tau 0.05, offered in the app next to the draft layer).
 The app writes the choice in the form the Terminal already uses, so the two are one setting.  What these tests pin (the node side is app/host/tests/ling32-skip.test.mjs, same shapes):
-  * a config the app wrote for Medium (the pair in "args" and in "user_args") starts with exactly one pair, from serve's own merge (strata_control/user_args.py);
+  * a config the app wrote for Medium (the pair in "args" and in "user_args") starts with exactly one pair, from serve's own merge (quasar_control/user_args.py);
   * the Terminal reads it back unchanged (nothing set: kept), `--expert-skip off` takes the pair out of "args" AND "user_args" (or the next start would put it back), `--expert-skip medium` leaves one pair;
   * a config the Terminal wrote for Medium (the pair in "args" only) is what the app calls Medium, and the app's Off removes it;
   * Medium where the Terminal does not offer it (the Mac's engine; derive_config's expert_skip_ok False) leaves the app's choice alone: "changes nothing here" must not turn it off;
@@ -16,13 +16,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-from strata_cli.launch import runner as R  # noqa: E402
-from strata_cli.launch import settings as S  # noqa: E402
-from strata_control import ling32_fit, tune_knobs, user_args  # noqa: E402
+from quasar_cli.launch import runner as R  # noqa: E402
+from quasar_cli.launch import settings as S  # noqa: E402
+from quasar_control import ling32_fit, tune_knobs, user_args  # noqa: E402
 
 ARGS = ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata", "--ctx", "32768", "--chunk", "2048", "--tc", "16", "--tc-moe", "128", "--graph", "--mla-kernel", "simt",
         "--vision", "C:/m/Ling-3.2-Air-Vision.strata"]
-BASE = {"exe": "component:strata-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8095, "drafting": "off", "thinking": "off", "args": list(ARGS)}
+BASE = {"exe": "component:quasar-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8095, "drafting": "off", "thinking": "off", "args": list(ARGS)}
 PAIR = ["--skip-tau", "0.05"]
 # what the app host writes for Medium (app/host/server/ling32.mjs ling32WithSkip): the pair appended to "args", the same pair in "user_args", and the copy of what it wrote
 APP_MEDIUM = {**BASE, "args": [*ARGS, *PAIR], "user_args": list(PAIR), "args_written": [*ARGS, *PAIR]}

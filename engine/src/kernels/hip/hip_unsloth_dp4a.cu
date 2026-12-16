@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Strata contributors
+// Copyright (c) 2026 Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/hip/hip_unsloth_dp4a.cu - Clean-room AMD Wave32 DP4A decode GEMV, fused EXP_MODE=8
@@ -8,17 +8,17 @@
 // Supports all 7 primary Unsloth quant formats with hoisted decode-once HipSplit<TY>:
 //   Q4_K (12), Q5_K (13), Q6_K (14), Q8_0 (8), IQ4_XS (23), IQ3_XXS (18), NVFP4 (40).
 
-#include "strata/kernels/hip_unsloth_dp4a.hpp"
-#include "strata/kernels/hip_unsloth_wmma.hpp"
+#include "quasar/kernels/hip_unsloth_dp4a.hpp"
+#include "quasar/kernels/hip_unsloth_wmma.hpp"
 
 #define GGML_COMMON_DECL_HIP
 #define GGML_COMMON_IMPL_HIP
-#include "strata/quant/strata-quant-common.h"
+#include "quasar/quant/quasar-quant-common.h"
 
 #include <algorithm>
 #include <type_traits>
 
-namespace strata::kernels::hip_unsloth {
+namespace quasar::kernels::hip_unsloth {
 namespace {
 
 constexpr int kLdsNt = 4;     // entries staged simultaneously in LDS
@@ -733,4 +733,4 @@ bool hip_unsloth_down_lds(const HipExpertLayout& L, const unsigned long long* gr
     return hipGetLastError() == hipSuccess;
 }
 
-}  // namespace strata::kernels::hip_unsloth
+}  // namespace quasar::kernels::hip_unsloth

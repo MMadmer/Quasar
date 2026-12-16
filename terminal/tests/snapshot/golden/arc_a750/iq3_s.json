@@ -4,12 +4,12 @@
  "entries": {
   "setup": {
    "entry": "setup",
-   "command": "strata setup --family qwen --model IQ3_S --yes --no-start",
+   "command": "quasar setup --family qwen --model IQ3_S --yes --no-start",
    "not_driven": "Intel Arc: setup.py hands over to sycl/setup_intel.py (sycl_setup), which writes its own config; it is not behind a seam yet"
   },
   "launch": {
    "entry": "launch",
-   "command": "strata launch --model IQ3_S --yes --no-tui --context 131072",
+   "command": "quasar launch --model IQ3_S --yes --no-tui --context 131072",
    "fetches": [],
    "setup_args": [
     "--yes",
@@ -30,7 +30,7 @@
     "<ROOT>/data"
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -70,7 +70,7 @@
     "args_written": "=args"
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -99,10 +99,10 @@
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
      "MALLOC_ARENA_MAX": "2",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   },
@@ -135,7 +135,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -164,7 +164,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/iq3_s/tokenizer",
     "model_name": "qwen3.8-flash-next-iq3_s",
-    "log": "<ROOT>/install/strata-iq3_s.log",
+    "log": "<ROOT>/install/quasar-iq3_s.log",
     "lib_dirs": [],
     "port": 18500,
     "backend": "sycl",
@@ -180,7 +180,7 @@
     "engine_ready_s": 946
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -209,10 +209,10 @@
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
      "MALLOC_ARENA_MAX": "2",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   },
@@ -245,7 +245,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -274,7 +274,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/iq3_s/tokenizer",
     "model_name": "qwen3.8-flash-next-iq3_s",
-    "log": "<ROOT>/install/strata-iq3_s.log",
+    "log": "<ROOT>/install/quasar-iq3_s.log",
     "lib_dirs": [],
     "port": 18500,
     "backend": "sycl",
@@ -291,7 +291,7 @@
     "engine_ready_s": 946
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -320,10 +320,10 @@
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
      "MALLOC_ARENA_MAX": "2",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   }

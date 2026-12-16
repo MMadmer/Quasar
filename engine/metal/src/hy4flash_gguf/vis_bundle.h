@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// One picture, as the bundle gives it.
 struct BundlePicture {
@@ -43,4 +43,4 @@ struct BundlePicture {
 std::string read_bundle(std::vector<BundlePicture>& out, const std::string& path, const int32_t* ids,
                         int64_t n_ids, const VisionGeometry& g);
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

@@ -1,9 +1,9 @@
 name: Config snapshot
 
-# terminal/tests/snapshot: what `strata launch`, the app's plain Load and the app's Models-screen Load hand the engine (arguments, environment, drafter,
+# terminal/tests/snapshot: what `quasar launch`, the app's plain Load and the app's Models-screen Load hand the engine (arguments, environment, drafter,
 # confidence), for every simulated machine class and model set, against the golden files in tests/snapshot/golden.  Nothing is loaded,
 # downloaded or run on a GPU.  Windows and Linux must give byte-identical output, so both run.  A change that moves what users
-# get has to update the golden files in the same commit (STRATA_SNAPSHOT_UPDATE=1 python -m pytest terminal/tests/snapshot, see terminal/tests/snapshot/README.md).
+# get has to update the golden files in the same commit (QUASAR_SNAPSHOT_UPDATE=1 python -m pytest terminal/tests/snapshot, see terminal/tests/snapshot/README.md).
 
 on:
   push:
@@ -12,10 +12,10 @@ on:
       - .github/workflows/snapshot.yml
       - terminal/tests/snapshot/**
       - terminal/serve/**
-      - terminal/strata_cli/**
-      - terminal/strata_control/**
+      - terminal/quasar_cli/**
+      - terminal/quasar_control/**
       - terminal/setup.py
-      - terminal/strata.py
+      - terminal/quasar.py
       - requirements*.txt
       - app/host/server/**
       - app/host/package*.json
@@ -26,10 +26,10 @@ on:
       - .github/workflows/snapshot.yml
       - terminal/tests/snapshot/**
       - terminal/serve/**
-      - terminal/strata_cli/**
-      - terminal/strata_control/**
+      - terminal/quasar_cli/**
+      - terminal/quasar_control/**
       - terminal/setup.py
-      - terminal/strata.py
+      - terminal/quasar.py
       - requirements*.txt
       - app/host/server/**
       - app/host/package*.json

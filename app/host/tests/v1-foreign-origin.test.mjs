@@ -1,4 +1,4 @@
-// The /v1 foreign-Origin rule (owner 11-16), the same contract as strata serve's /v1: while no API key is set, a /v1 request from a web
+// The /v1 foreign-Origin rule (owner 11-16), the same contract as quasar serve's /v1: while no API key is set, a /v1 request from a web
 // page of another site is refused with 403 (any site can make a visitor's browser POST to this computer). A request without an Origin
 // (curl, SDKs, editors, server-side apps), this app's own page and a trusted origin pass; "null", an empty Origin and an unreadable one
 // are another site. With a key set the key is the check: the right key passes from any page, a wrong key is 401. Run on a real host.
@@ -16,12 +16,12 @@ const delay = ms => new Promise(r => setTimeout(r, ms));
 async function freePort() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
 
 async function startHost() {
-  const home = await mkdtemp(join(tmpdir(), 'strata-host-v1origin-'));
+  const home = await mkdtemp(join(tmpdir(), 'quasar-host-v1origin-'));
   const port = await freePort(), sharePort = await freePort();
   const env = {
-    ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_PORT: String(port),
-    STRATA_SHARE_PORT: String(sharePort), STRATA_TUNNEL_PORT: String(await freePort()), STRATA_REAL_ENGINE: '1',
-    STRATA_SETTINGS_FILE: join(home, 'app-settings.json'), STRATA_COMPONENTS_DIR: join(home, 'components'),
+    ...process.env, QUASAR_HOME: home, QUASAR_MODELS_DIR: join(home, 'models'), QUASAR_PORT: String(port),
+    QUASAR_SHARE_PORT: String(sharePort), QUASAR_TUNNEL_PORT: String(await freePort()), QUASAR_REAL_ENGINE: '1',
+    QUASAR_SETTINGS_FILE: join(home, 'app-settings.json'), QUASAR_COMPONENTS_DIR: join(home, 'components'),
     LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'), XDG_DATA_HOME: join(home, 'xdg-data'),
     XDG_STATE_HOME: join(home, 'xdg-state'), XDG_CONFIG_HOME: join(home, 'xdg-config'),
   };
@@ -74,11 +74,11 @@ test('no API key: another site\'s page is refused (403); no Origin, the own page
     assert.equal((await models({ Origin: 'https://app.example' })).status, 200);
     assert.equal((await models({ Origin: 'https://app.example.evil.example' })).status, 403);
     // key set: foreign Origin + right key passes; a wrong key is 401
-    const key = 'sk-strata-origin-test';
+    const key = 'sk-quasar-origin-test';
     assert.equal((await request(h.port, 'PATCH', '/api/serving', {}, JSON.stringify({ apiKey: key }))).status, 200);
     assert.equal((await models({ Origin: 'https://evil.example', Authorization: `Bearer ${key}` })).status, 200);
-    assert.equal((await models({ Origin: 'https://evil.example', Authorization: 'Bearer sk-strata-wrong' })).status, 401);
-    assert.equal((await models({ Authorization: 'Bearer sk-strata-wrong' })).status, 401);
+    assert.equal((await models({ Origin: 'https://evil.example', Authorization: 'Bearer sk-quasar-wrong' })).status, 401);
+    assert.equal((await models({ Authorization: 'Bearer sk-quasar-wrong' })).status, 401);
   } finally { await h.done(); }
 });
 
@@ -95,8 +95,8 @@ test('the LAN sharing listener follows the same rule', { timeout: 60000 }, async
 });
 
 test('the request\'s own Host counts as the own page on the app\'s listener only; LAN sharing and the tunnel take loopback pages only', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'strata-v1origin-unit-'));
-  process.env.STRATA_HOME = home;
+  const home = await mkdtemp(join(tmpdir(), 'quasar-v1origin-unit-'));
+  process.env.QUASAR_HOME = home;
   try {
     const serving = await import('../server/serving.mjs');
     serving.patch({ apiKey: null });

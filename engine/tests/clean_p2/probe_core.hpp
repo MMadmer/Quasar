@@ -2,7 +2,7 @@
 #pragma once
 #include "probe_blocks.hpp"
 
-using namespace strata::quant;
+using namespace quasar::quant;
 
 struct LanePartition {
     int nclasses = 0;

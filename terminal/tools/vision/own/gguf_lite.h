@@ -1,4 +1,4 @@
-// tools/vision/own/gguf_lite.h - a small GGUF reader for Strata's own vision tower (no ggml, no llama.cpp).
+// tools/vision/own/gguf_lite.h - a small GGUF reader for Quasar's own vision tower (no ggml, no llama.cpp).
 //
 // Reads the header (key/value pairs, tensor directory) of a GGUF v2/v3 file and the data of single tensors, converted to float32:
 // F32, F16, BF16 and Q8_0 are handled (what an mmproj file comes in); any other tensor type is an error that names it.
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace strata_vit {
+namespace quasar_vit {
 
 enum GgufValueType : uint32_t {
     GV_UINT8 = 0, GV_INT8 = 1, GV_UINT16 = 2, GV_INT16 = 3, GV_UINT32 = 4, GV_INT32 = 5, GV_FLOAT32 = 6, GV_BOOL = 7,
@@ -94,4 +94,4 @@ inline float gguf_bf16_to_f32(uint16_t b) {
     return f;
 }
 
-}  // namespace strata_vit
+}  // namespace quasar_vit

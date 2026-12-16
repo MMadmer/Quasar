@@ -2,9 +2,9 @@
 // registered host-range boundary splitting + lock-free envelope (host_ranges.hpp), on real POSIX reservations.
 // No GPU required; uses the host OS page size (4 KiB x86_64, 16 KiB macOS ARM64, 64 KiB ARM64 Linux)
 // and also exercises simulated 64 KiB page step arithmetic and non-step-multiple max_context tails.
-#define STRATA_HOST_RANGES_NO_GPU 1
-#include "strata/core/host_ranges.hpp"
-#include "strata/core/kv_lazy.hpp"
+#define QUASAR_HOST_RANGES_NO_GPU 1
+#include "quasar/core/host_ranges.hpp"
+#include "quasar/core/kv_lazy.hpp"
 
 #include <sys/mman.h>
 #include <unistd.h>
@@ -16,7 +16,7 @@
 #include <map>
 #include <vector>
 
-namespace sc = strata::core;
+namespace sc = quasar::core;
 
 namespace {
 int g_fail = 0;

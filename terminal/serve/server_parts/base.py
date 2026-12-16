@@ -32,8 +32,8 @@ def rttime_limit_note() -> str:
         return ""
     return (f"This session has a real-time CPU limit (RLIMIT_RTTIME hard limit {hard}; the desktop's audio system sets "
             "it to 0 when rtkit is not installed). Linux can then end a program with signal 9 for no visible reason. "
-            "Install rtkit, or start Strata outside the desktop session's limits, for example: "
-            "systemd-run --user --collect -p LimitRTTIME=infinity -- strata serve ...")
+            "Install rtkit, or start Quasar outside the desktop session's limits, for example: "
+            "systemd-run --user --collect -p LimitRTTIME=infinity -- quasar serve ...")
 
 
 LEFTOVER_SETTLE_S = 120.0       # #4051: how long an engine ended at a start is waited for to give its memory back
@@ -45,7 +45,7 @@ def listen_problem(host: str, port: int, e: OSError) -> str:
     import errno
     code = getattr(e, "winerror", None) or e.errno
     if code in (errno.EADDRINUSE, 10048):
-        return (f"port {port} is already in use - is Strata (or another server) already running? "
+        return (f"port {port} is already in use - is Quasar (or another server) already running? "
                 f"Close it, or start this one with a different --port")
     what = e.strerror or str(e)
     if code in (10013, errno.EACCES):
@@ -56,7 +56,7 @@ def listen_problem(host: str, port: int, e: OSError) -> str:
             hint = ("This system does not allow it (on Linux and macOS, ports below 1024 need administrator rights): "
                     "start this one with a different --port")
     elif code in (10049, errno.EADDRNOTAVAIL):
-        hint = f"{host} is not an address of this PC: check \"host\" in the model's strata-<model>.json or --host"
+        hint = f"{host} is not an address of this PC: check \"host\" in the model's quasar-<model>.json or --host"
     else:
         hint = "check --host and --port"
     return f"cannot listen on {host}:{port}: {what} [{code}]. {hint}"
@@ -102,7 +102,7 @@ ANSWER_RESERVE_MIN = 512     # #984: the tokens kept for the answer when a think
 
 
 # Inkling-2-Mini's default thinking budget (tokens) at each thinking level, when neither the request nor the config names one.  One number for all
-# levels: STRATA_INKLING_THINKING_BUDGET (config: inkling_thinking_budget), 0 = none.  Chosen from the study in
+# levels: QUASAR_INKLING_THINKING_BUDGET (config: inkling_thinking_budget), 0 = none.  Chosen from the study in
 # phaseA-tests/rel0221/RESULTS-0221-THINKING.md.
 INKLING_BUDGET_BY_EFFORT = {"none": 1024, "minimal": 1024, "low": 2048, "medium": 4096, "high": 8192, "xhigh": 16384, "max": 16384}
 INKLING_ROOM_MIN_CAP = 16    # from this max_tokens on an Inkling reply keeps its share for the answer (the other families: ANSWER_ROOM_MIN_CAP)
@@ -134,8 +134,8 @@ REASONING_WRAP_UP = "\n\nI have thought about this long enough; time to give my 
 # token of </think>): the engine stops there with its session at exactly the tokens it sent, so the next pass (+ the wrap-up)
 # continues from the live session.  Without it the engine ran a window or two past the cut, and the next pass read the
 # whole reasoning again from the checkpoint before it.  The server's own key in `sampling`, never a client's.
-HOLD_KEY = "_strata_hold"
-KEEP_CKPT_KEY = "_strata_keep_ckpt"     # Inkling: a later pass of one request - the engine keeps the slot's prompt-end checkpoint (ckpt=0; the server sets it)
+HOLD_KEY = "_quasar_hold"
+KEEP_CKPT_KEY = "_quasar_keep_ckpt"     # Inkling: a later pass of one request - the engine keeps the slot's prompt-end checkpoint (ckpt=0; the server sets it)
 
 
 # #728: opt-in handling of reasoning that repeats whole passages (which the single-token guard above cannot see).
@@ -218,7 +218,7 @@ KEEPALIVE_S = 10.0          # a held-back tool argument leaves the stream quiet:
 V1_V1_ALIASES = {"/v1/v1/messages": "/v1/messages", "/v1/v1/messages/count_tokens": "/v1/messages/count_tokens"}
 
 
-CTX_SLACK = 8               # `strata --serve` rejects prompt + max_new + 8 > context: keep the same margin here
+CTX_SLACK = 8               # `quasar --serve` rejects prompt + max_new + 8 > context: keep the same margin here
 
 
 class ContextOverflow(ValueError):
@@ -277,30 +277,30 @@ def _timeout_env(name: str, default: float) -> float | None:
     return None if v <= 0 else v
 
 
-PAR_COUNTERS = os.environ.get("STRATA_PAR_COUNTERS") == "1"   # research counters (queue wait for a slot), shown in /v1/status
+PAR_COUNTERS = os.environ.get("QUASAR_PAR_COUNTERS") == "1"   # research counters (queue wait for a slot), shown in /v1/status
 
 
-# STRATA_COALESCE_PREFILL=N (research, PAR-H; needs the engine's BCO / BCOK lines): a request that takes the control lines
+# QUASAR_COALESCE_PREFILL=N (research, PAR-H; needs the engine's BCO / BCOK lines): a request that takes the control lines
 # for its admission also sends the prompts of up to N-1 requests still waiting for them (BCO <slot> <ids>, into free slots
 # it reserves for them); the engine reads all the prompts in ONE layer-major pass, so the experts a layer streams are
 # read once for all of them, and each waiting request then finds its prompt in its slot.  0 / unset: off.
-COALESCE_PREFILL = max(0, int(os.environ.get("STRATA_COALESCE_PREFILL") or 0))
+COALESCE_PREFILL = max(0, int(os.environ.get("QUASAR_COALESCE_PREFILL") or 0))
 
 
-COALESCE_TOKENS = max(256, int(os.environ.get("STRATA_COALESCE_TOKENS") or 16384))   # prompt tokens read together at most
+COALESCE_TOKENS = max(256, int(os.environ.get("QUASAR_COALESCE_TOKENS") or 16384))   # prompt tokens read together at most
 
 
-COALESCE_WAIT_MS = max(0, int(os.environ.get("STRATA_COALESCE_WAIT_MS") or 0))       # a burst's later requests register within this long
+COALESCE_WAIT_MS = max(0, int(os.environ.get("QUASAR_COALESCE_WAIT_MS") or 0))       # a burst's later requests register within this long
 
 
 # Adaptive: a read is shared (and the leader waits for its followers) only when this engine has seen at least
 # COALESCE_MIN_REQS requests arrive within COALESCE_BURST_MS (the leader's own included).  Fewer than that - one or two
 # requests per engine, as 8 requests on 4 replicas - read plainly, with no wait: nothing to share, and the wait and the
 # longer pass only cost (measured 4 x 1 replicas at 8 requests: 168 against 196 tok/s with an unconditional wait).
-COALESCE_MIN_REQS = max(2, int(os.environ.get("STRATA_COALESCE_MIN_REQS") or 3))
+COALESCE_MIN_REQS = max(2, int(os.environ.get("QUASAR_COALESCE_MIN_REQS") or 3))
 
 
-COALESCE_BURST_MS = max(10, int(os.environ.get("STRATA_COALESCE_BURST_MS") or 250))
+COALESCE_BURST_MS = max(10, int(os.environ.get("QUASAR_COALESCE_BURST_MS") or 250))
 
 
 STALL_CPU_EPS_S = 0.5       # CPU seconds the engine may use in the whole stall window and still count as frozen

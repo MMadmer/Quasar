@@ -1,5 +1,5 @@
 // CUDA13 fixed-window loop. Host services data requests, never launches rounds.
-#if CUDART_VERSION >= 13000 && defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if CUDART_VERSION >= 13000 && defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
 namespace {
 struct alignas(64) LoopEngram {
     volatile uint32_t request=0,ready=0,error=0;
@@ -23,7 +23,7 @@ __global__ void loop_target_setup_k(DeviceLoopState* s,const int* tokens,const i
     }
 }
 __global__ void loop_engram_wait_k(LoopEngram* service) {
-    if(!threadIdx.x)while(service->ready<service->request&&!service->error)STRATA_HY4_NAP(128);
+    if(!threadIdx.x)while(service->ready<service->request&&!service->error)QUASAR_HY4_NAP(128);
     __threadfence_system();
 }
 __global__ void loop_hidden_k(const DeviceLoopState* s,const float* source,float* target,int dim,int T){
@@ -63,7 +63,7 @@ struct LoopResources {
 bool forward_device_loop(DenseResidency& dense,KvCache& cache,const Geometry& g,Mtp& mtp,GpuSampler& sampler,
     const std::vector<int32_t>& history,float* hidden,int remaining,int draft_tokens,const std::vector<int32_t>& stops,
     const std::function<bool()>& cancel,const std::function<void(int32_t)>& emit,DeviceLoopState& result,std::string& error) {
-#if CUDART_VERSION >= 13000 && defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if CUDART_VERSION >= 13000 && defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
     const int T=draft_tokens+1,base=cache.len;
     if(!dense.work||T<2||T>8||g.idx_kpool!=4||g.engram_ngram_size!=3||remaining<T||remaining>8192)return false;
     auto& w=*dense.work;auto& gg=dense.file->gg;
@@ -83,13 +83,13 @@ bool forward_device_loop(DenseResidency& dense,KvCache& cache,const Geometry& g,
     try {
         sampler.prepare_loop(g.vocab_size,T,stops);
         for(auto p:{&r.stream,&r.body,&r.copy})ck(cudaStreamCreateWithFlags(p,cudaStreamNonBlocking));
-        ck(cudaHostAlloc((void**)&r.host,sizeof(LoopEngram),strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped)));new(r.host)LoopEngram{};
+        ck(cudaHostAlloc((void**)&r.host,sizeof(LoopEngram),quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped)));new(r.host)LoopEngram{};
         ck(cudaHostGetDevicePointer((void**)&r.dev,r.host,0));
-        ck(cudaHostAlloc((void**)&r.output,sizeof(LoopOutput),strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped)));new(r.output)LoopOutput{};
+        ck(cudaHostAlloc((void**)&r.output,sizeof(LoopOutput),quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped)));new(r.output)LoopOutput{};
         ck(cudaHostGetDevicePointer((void**)&r.dout,r.output,0));
         const int cols=g.engram_heads,dim=g.engram_head_dim,nb=g.trunk_blocks;
         const size_t row_count=(size_t)nb*T*cols*dim,valid_count=(size_t)nb*T*cols;
-        ck(cudaHostAlloc((void**)&r.pinned,(row_count+valid_count)*4,strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)));
+        ck(cudaHostAlloc((void**)&r.pinned,(row_count+valid_count)*4,quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)));
         result={base,remaining,history.back(),0,0,0,0,0,0};
         ck(cudaMemcpy(state.p,&result,sizeof result,cudaMemcpyHostToDevice));
         ck(cudaMemcpy(hist.p,history.data(),history.size()*4,cudaMemcpyHostToDevice));
@@ -123,7 +123,7 @@ bool forward_device_loop(DenseResidency& dense,KvCache& cache,const Geometry& g,
         int device=0;ck(cudaGetDevice(&device));
         // CUPTI-instrumented GraphLaunch can block: a dedicated launch thread
         // leaves this thread available to serve Engram requests from the graph.
-        strata::core::HostGraphLaunch launch(r.exec,r.stream,device,true,[&]{
+        quasar::core::HostGraphLaunch launch(r.exec,r.stream,device,true,[&]{
             own::store_release(&r.host->error,1u);
             own::store_release(&r.output->cancel,1u);
             w.slices.window_fail("device loop aborted");

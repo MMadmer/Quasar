@@ -1,7 +1,7 @@
-// src/q4lite/sycl/port/q4_serve_sy.hpp - `strata-q4-lite --serve` line protocol for the Intel SYCL .strata engine.
+// src/q4lite/sycl/port/q4_serve_sy.hpp - `quasar-q4-lite --serve` line protocol for the Intel SYCL .strata engine.
 //
-// Implements the full StrataEngine text-pipe protocol expected by terminal/serve/server.py:
-//   INFO engine=strata-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=sycl ...
+// Implements the full QuasarEngine text-pipe protocol expected by terminal/serve/server.py:
+//   INFO engine=quasar-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=sycl ...
 //   READY <max_ctx> stop
 //   GEN <max_new> [key=value ...] id,id,...  |  STOP  |  QUIT
 //   [IMG <i> <n_tok>]  [RESUME <n>]  PP <done> <total> <ms> <tok/s>  T <id>  [SPEC ...]  [SPEC2 ...]  STAT ...  DONE ...
@@ -37,7 +37,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct ServeCfg {
     int max_ctx = 8192, chunk = 256;
@@ -283,7 +283,7 @@ inline int q4_serve(Q4Engine& E, const ServeCfg& cfg) {
     using namespace serve_detail;
     const int V = cfg.vocab, max_ctx = cfg.max_ctx, hcD = cfg.hcD;
     const bool vis_on = (cfg.vision && cfg.vision->loaded());
-    proto("INFO engine=strata-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=sycl model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=%s vram_ranks=%d host_ranks=%d spec=%s images=%d loop=%d%s%s",
+    proto("INFO engine=quasar-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=sycl model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=%s vram_ranks=%d host_ranks=%d spec=%s images=%d loop=%d%s%s",
           cfg.model_base.c_str(), cfg.layers, V, cfg.chunk, cfg.tier.c_str(), cfg.vram_ranks, cfg.host_ranks,
           cfg.dflash2 ? "dflash2" : (cfg.mtp ? "mtp" : "off"),
           vis_on ? 1 : 0, cfg.loop_passes >= 2 ? 1 : 0,
@@ -626,4 +626,4 @@ inline int q4_serve(Q4Engine& E, const ServeCfg& cfg) {
     return 0;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

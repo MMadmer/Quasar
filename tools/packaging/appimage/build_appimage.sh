@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Linux x86_64 Strata AppImage on a Linux build host (root, internet), from a release commit, in named, resumable stages.
+# Build the Linux x86_64 Quasar AppImage on a Linux build host (root, internet), from a release commit, in named, resumable stages.
 #
 #   build_appimage.sh --commit <40 hex> --tree-hash <64 hex> [options] [stage ...]
 #
@@ -28,7 +28,7 @@
 #   --state DIR          state + logs + markers (default /root/appimage-build)       --inputs DIR  folder with the uploaded inputs (default <state>/upload)
 #   --src-tgz FILE       `git archive` of the commit (embedded commit id is checked); default: git fetch of the commit from --git-url
 #   --git-url URL        default https://github.com/Niko1221/Strata.git
-#   --terminal-archive FILE   prebuilt strata-terminal-<ver>-linux-x86_64.tar.gz (default: build it in stage terminal)
+#   --terminal-archive FILE   prebuilt quasar-terminal-<ver>-linux-x86_64.tar.gz (default: build it in stage terminal)
 #   --app-version V / --control-version V   expected versions (default: Cargo.toml and the staged Control decide; a given value must agree)
 #   --jobs N             cargo jobs (default: cores)               --manifest FILE   (default: inputs.manifest.json next to this script)
 #   --base-tarball FILE  a .tar.gz of a finished jammy base (stage jammy extracts it instead of debootstrap)
@@ -243,24 +243,24 @@ stage_source() {
 stage_terminal() {
   mkdir -p "$STATE/term"
   if [ -n "$TERM_ARC" ]; then
-    [ -f "$TERM_ARC" ] || die "no $TERM_ARC"; rm -f "$STATE"/term/strata-terminal-*; cp "$TERM_ARC" "$STATE/term/"; echo "Terminal archive: prebuilt $(basename "$TERM_ARC")"
+    [ -f "$TERM_ARC" ] || die "no $TERM_ARC"; rm -f "$STATE"/term/quasar-terminal-*; cp "$TERM_ARC" "$STATE/term/"; echo "Terminal archive: prebuilt $(basename "$TERM_ARC")"
   else
     rm -rf "$STATE/term" "$STATE/ctl-home"; mkdir -p "$STATE/term" "$STATE/ctl-home" "$STATE/cache"
-    ( cd $R && PYTHONDONTWRITEBYTECODE=1 STRATA_COMMIT=$COMMIT HOME="$STATE/ctl-home" nice -n 5 python3 tools/packaging/package_terminal.py --out "$STATE/term" --target linux-x86_64 --commit "$COMMIT" --cache "$STATE/cache" ) > "$STATE/log/package_terminal.log" 2>&1 || { tail -20 "$STATE/log/package_terminal.log"; die "package_terminal"; }
+    ( cd $R && PYTHONDONTWRITEBYTECODE=1 QUASAR_COMMIT=$COMMIT HOME="$STATE/ctl-home" nice -n 5 python3 tools/packaging/package_terminal.py --out "$STATE/term" --target linux-x86_64 --commit "$COMMIT" --cache "$STATE/cache" ) > "$STATE/log/package_terminal.log" 2>&1 || { tail -20 "$STATE/log/package_terminal.log"; die "package_terminal"; }
     tail -4 "$STATE/log/package_terminal.log" | cut -c1-200
     echo "Terminal archive: built here"
   fi
-  local a; a=$(ls "$STATE"/term/strata-terminal-*-linux-x86_64.tar.gz | head -1); [ -f "$a" ] || die "no Terminal archive"
+  local a; a=$(ls "$STATE"/term/quasar-terminal-*-linux-x86_64.tar.gz | head -1); [ -f "$a" ] || die "no Terminal archive"
   echo "GATE-BIN terminal $(sha "$a") $(stat -c %s "$a") $(basename "$a")"
 }
 
 stage_control() {
-  local a; a=$(ls "$STATE"/term/strata-terminal-*-linux-x86_64.tar.gz | head -1)
+  local a; a=$(ls "$STATE"/term/quasar-terminal-*-linux-x86_64.tar.gz | head -1)
   rm -rf "$STATE/termx"; mkdir -p "$STATE/termx"; tar -xzf "$a" -C "$STATE/termx"
   local py; py=$(ls "$STATE"/termx/*/python/bin/python3 2>/dev/null | head -1); [ -x "$py" ] || { echo "no bundled python in the Terminal archive, using the host python3"; py=python3; }
   echo "python for stage-control: $py ($($py --version 2>&1))"
   rm -rf "$STATE/ctl-home"; mkdir -p "$STATE/ctl-home"
-  ( cd $R && PYTHONDONTWRITEBYTECODE=1 STRATA_COMMIT=$COMMIT HOME="$STATE/ctl-home" "$py" app/desktop/scripts/stage-control.py --archive "$a" ) > "$STATE/log/stage-control.log" 2>&1 || { tail -20 "$STATE/log/stage-control.log"; die "stage-control"; }
+  ( cd $R && PYTHONDONTWRITEBYTECODE=1 QUASAR_COMMIT=$COMMIT HOME="$STATE/ctl-home" "$py" app/desktop/scripts/stage-control.py --archive "$a" ) > "$STATE/log/stage-control.log" 2>&1 || { tail -20 "$STATE/log/stage-control.log"; die "stage-control"; }
   local sv sc; sv=$(cat $R/$RS/control/VERSION); sc=$(cat $R/$RS/control/COMMIT)
   echo "staged control: VERSION=$sv COMMIT=$sc"
   [ "$sc" = "$COMMIT" ] || die "staged Control carries commit $sc"
@@ -278,8 +278,8 @@ stage_prep() { inner prep || die "prep"; }
 tauri_run() { # label
   inner tauri 2>&1 | tee "$STATE/log/tauri-$1.out"
   local B=$W/target/release/bundle/appimage
-  if ls $B/Strata_*_amd64.AppImage > /dev/null 2>&1; then echo "TAURI: an AppImage was produced in the chroot ($B)"; fi
-  [ -d $B/Strata.AppDir ] && echo "AppDir present: $B/Strata.AppDir" || echo "no AppDir yet (expected after build1)"
+  if ls $B/Quasar_*_amd64.AppImage > /dev/null 2>&1; then echo "TAURI: an AppImage was produced in the chroot ($B)"; fi
+  [ -d $B/Quasar.AppDir ] && echo "AppDir present: $B/Quasar.AppDir" || echo "no AppDir yet (expected after build1)"
 }
 
 stage_build1() {
@@ -333,37 +333,37 @@ stage_ldwrap() {
 stage_build2() {
   tauri_run 2
   local B=$W/target/release/bundle/appimage
-  [ -d $B/Strata.AppDir ] || { tail -25 "$STATE/log/tauri-2.out"; die "no Strata.AppDir after build 2"; }
-  ls $B/Strata.AppDir/usr/lib/*/control/VERSION > /dev/null 2>&1 || die "the AppDir carries no Control"
+  [ -d $B/Quasar.AppDir ] || { tail -25 "$STATE/log/tauri-2.out"; die "no Quasar.AppDir after build 2"; }
+  ls $B/Quasar.AppDir/usr/lib/*/control/VERSION > /dev/null 2>&1 || die "the AppDir carries no Control"
 }
 
 stage_pack() {
   local B=$W/target/release/bundle/appimage AV; AV=$(vget AV)
   umask 022
   # the AppDir was made from files that may carry mode 0600 (a Terminal archive built under umask 077): another user could not read the AppImage
-  chmod -R a+rX $R $B/Strata.AppDir
+  chmod -R a+rX $R $B/Quasar.AppDir
   mkdir -p $W/out
-  if ls $B/Strata_*_amd64.AppImage > /dev/null 2>&1; then
+  if ls $B/Quasar_*_amd64.AppImage > /dev/null 2>&1; then
     echo "an AppImage already came out of the build (host with /proc): packing step not needed"
   else
     local plug="$STATE/orig/linuxdeploy-plugin-appimage.AppImage"; [ -f "$plug" ] || die "no saved plugin original $plug"
-    ( cd $B && APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 NO_STRIP=1 LDAI_RUNTIME_FILE=$W/in/runtime-x86_64 OUTPUT="Strata_${AV}_amd64.AppImage" LINUXDEPLOY_OUTPUT_VERSION="$AV" timeout 1200 "$plug" --appdir Strata.AppDir ) > "$STATE/log/plugin-host.log" 2>&1
+    ( cd $B && APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 NO_STRIP=1 LDAI_RUNTIME_FILE=$W/in/runtime-x86_64 OUTPUT="Quasar_${AV}_amd64.AppImage" LINUXDEPLOY_OUTPUT_VERSION="$AV" timeout 1200 "$plug" --appdir Quasar.AppDir ) > "$STATE/log/plugin-host.log" 2>&1
     echo "plugin rc=$?"; tail -3 "$STATE/log/plugin-host.log" | cut -c1-200
   fi
-  local A; A=$(ls $B/Strata_*_amd64.AppImage 2>/dev/null | head -1); [ -f "$A" ] || { tail -20 "$STATE/log/plugin-host.log"; die "no AppImage packed"; }
-  cp "$A" $W/out/Strata-base.AppImage
+  local A; A=$(ls $B/Quasar_*_amd64.AppImage 2>/dev/null | head -1); [ -f "$A" ] || { tail -20 "$STATE/log/plugin-host.log"; die "no AppImage packed"; }
+  cp "$A" $W/out/Quasar-base.AppImage
   ls -l $W/out/
 }
 
 stage_finish() {
   local AV; AV=$(vget AV)
-  local F=$W/out/Strata-$AV-linux-x86_64.AppImage
+  local F=$W/out/Quasar-$AV-linux-x86_64.AppImage
   umask 022; chmod -R a+rX $R
   export APPIMAGE_EXTRACT_AND_RUN=1
   cd $R
-  python3 tools/packaging/check_harness_bundle.py --platform linux $W/out/Strata-base.AppImage || die "the packed AppImage does not carry the pinned Harness"
+  python3 tools/packaging/check_harness_bundle.py --platform linux $W/out/Quasar-base.AppImage || die "the packed AppImage does not carry the pinned Harness"
   echo "== repack $(date +%T)"
-  bash app/desktop/scripts/repack-appimage.sh $W/out/Strata-base.AppImage "$F" --resources $R/$RS > "$STATE/log/repack.log" 2>&1 || { tail -20 "$STATE/log/repack.log"; die "repack"; }
+  bash app/desktop/scripts/repack-appimage.sh $W/out/Quasar-base.AppImage "$F" --resources $R/$RS > "$STATE/log/repack.log" 2>&1 || { tail -20 "$STATE/log/repack.log"; die "repack"; }
   tail -3 "$STATE/log/repack.log" | cut -c1-200
   echo "== repack --check"
   bash app/desktop/scripts/repack-appimage.sh "$F" "$F" --resources $R/$RS --check > "$STATE/log/check.log" 2>&1 || { tail -30 "$STATE/log/check.log"; die "repack --check"; }
@@ -377,10 +377,10 @@ stage_finish() {
 }
 
 stage_selftest() {
-  local AV F O="$STATE/selftest"; AV=$(vget AV); F=$W/out/Strata-$AV-linux-x86_64.AppImage
+  local AV F O="$STATE/selftest"; AV=$(vget AV); F=$W/out/Quasar-$AV-linux-x86_64.AppImage
   [ -f "$F" ] || die "no $F"
   rm -rf "$O"; mkdir -p "$O/home"
-  ( export APPIMAGE_EXTRACT_AND_RUN=1 HOME="$O/home" STRATA_NO_DIALOG=1; unset DISPLAY WAYLAND_DISPLAY
+  ( export APPIMAGE_EXTRACT_AND_RUN=1 HOME="$O/home" QUASAR_NO_DIALOG=1; unset DISPLAY WAYLAND_DISPLAY
     timeout 300 "$F" --appimage-extract-and-run --self-test="$O/report.json" > "$O/run.out" 2>&1; echo $? > "$O/rc" )
   echo "self-test exit code: $(cat "$O/rc")"
   tail -12 "$O/run.out" | cut -c1-200
@@ -390,7 +390,7 @@ stage_selftest() {
 }
 
 stage_report() {
-  local AV CV F; AV=$(vget AV); CV=$(vget CV); F=$W/out/Strata-$AV-linux-x86_64.AppImage
+  local AV CV F; AV=$(vget AV); CV=$(vget CV); F=$W/out/Quasar-$AV-linux-x86_64.AppImage
   mkdir -p "$STATE/out"; cp "$F" "$STATE/out/"; cp "$STATE/versions.env" "$STATE/rustc.version" "$STATE/out/" 2>/dev/null || true
   {
     echo "commit $COMMIT   app $AV   control $CV   rustc $(cat "$STATE/rustc.version" 2>/dev/null)"

@@ -14,9 +14,9 @@
 //
 // Random bytes are valid codes for every format here (all grid indices are in range); only the fp16 block scales
 // are set, small enough that the grouped path's SwiGLU output keeps a finite fp16 q8_1 scale.
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
 
 #include <cuda_runtime.h>
 
@@ -30,7 +30,7 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 
@@ -476,7 +476,7 @@ int main(int argc, char** argv) {
         for (int dt : {20, 42}) check_grouped(gu, dt, 2560, 640, s, rng);   // the model's shape
         check_grouped(gu, 23, 1024, 512, s, rng);                           // IQ4_XS down needs n_ff % 256 == 0
     }
-    // UD-Q4_K_XL (run with STRATA_KQ_SPLIT=1 to compare the Split path with the old kernels; STRATA_EXPERT_V2K=0 / 1 picks
+    // UD-Q4_K_XL (run with QUASAR_KQ_SPLIT=1 to compare the Split path with the old kernels; QUASAR_EXPERT_V2K=0 / 1 picks
     // the generic multi kernel or the V2K one on gfx12: both are bitwise the old kernels)
     for (int gu : {12, 13})
         for (int dt : {7, 8}) check_grouped(gu, dt, 2560, 640, s, rng);
@@ -494,7 +494,7 @@ int main(int argc, char** argv) {
         if (k::native_expert_supported(dt, dt, 2048, 1024)) check_grouped_mode8(dt, dt, 2048, 1024, s, rng);
     }
     // Q8_0 gate/up (UD-Q6_K_XL's layer 2, the rt-q8 drafter's experts): 320 calls a row at 2560, the full-warp rows - with
-    // STRATA_KQ_SPLIT=1 a 16-row grid left the up rows unwritten (native_expert_grouped's gu_sub16_rows)
+    // QUASAR_KQ_SPLIT=1 a 16-row grid left the up rows unwritten (native_expert_grouped's gu_sub16_rows)
     check_grouped(8, 8, 2560, 640, s, rng);
     check_q8_1_finite(s, rng);
     // ISTA-DASLab's GSQ-RCO Qwen4-35B-A3B GGUFs (n_embd 2048, expert FF 512): every gate/up type with every IQ down type

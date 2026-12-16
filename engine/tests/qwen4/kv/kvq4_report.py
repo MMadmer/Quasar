@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""kvq4_report.py - the KV-format table of the .strata path (strata-q4-lite) of lane Q4-KV.
+"""kvq4_report.py - the KV-format table of the .strata path (quasar-q4-lite) of lane Q4-KV.
 usage: kvq4_report.py --ref fp16 --root DIR --tier Compact --formats fp16 int8 fp8 k8v4 q4_0 --golden GOLDEN.npz --hf HFDIR --out table.json
 DIR holds <tier>-<fmt>/golden/*.tf.bin, <tier>-<fmt>/long/L4k.tf.bin, L32k.tf.bin and the logs <tier>-<fmt>.log written by kvq4_run.sh."""
 import argparse, json, os, re, sys

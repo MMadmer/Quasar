@@ -1,6 +1,6 @@
 """0.2.32: a Qwen4 .strata tier whose pinned draft layer file (Qwen4-35B-A3B-MTP.strata) is already on the disk but whose run config has no draft-layer key (Auto resolved
 to off at the install, or the key was lost) counts as needing the repair while Drafting Auto means the MTP on this card; the repair then only writes the keys (setup's
-deferral path finds the file and uses it), nothing is downloaded: the plan says mtp_gb 0 and the Load / start say so.  And the strata-q4-lite config shape setup writes
+deferral path finds the file and uses it), nothing is downloaded: the plan says mtp_gb 0 and the Load / start say so.  And the quasar-q4-lite config shape setup writes
 (drafting "off" = DFlash2's word, qwen4_mtp + qwen4_mtp_mode auto, no --mtp in the saved arguments) starts the engine WITH --mtp and --spec.
 
     python -m pytest tools/test_qwen4_mtp_key_repair.py
@@ -21,8 +21,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from serve import qwen4_kind as K  # noqa: E402
-from strata_cli import drafting_cmd  # noqa: E402
-from strata_control import qwen4_family as F, qwen4_mtp_repair as Q  # noqa: E402
+from quasar_cli import drafting_cmd  # noqa: E402
+from quasar_control import qwen4_family as F, qwen4_mtp_repair as Q  # noqa: E402
 
 BIG = 24.0
 
@@ -36,7 +36,7 @@ def q4lite(root: Path, **extra) -> dict:
     tier = root / "models" / F.FAMILY / "Qwen4-35B-A3B-Compact.strata"
     tier.parent.mkdir(parents=True, exist_ok=True)
     tier.write_bytes(b"t")
-    cfg = {"exe": "component:strata-q4-lite/strata-q4-lite", "backend": "hip", "model_name": F.model_key("Compact"), "drafting": "off",
+    cfg = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "backend": "hip", "model_name": F.model_key("Compact"), "drafting": "off",
            "args": ["--model", str(tier), "--max-ctx", "131072", "--kv", "int8"]}
     cfg.update(extra)
     return cfg
@@ -68,7 +68,7 @@ class KeyOnly(unittest.TestCase):
             dd = root / "models" / F.FAMILY / F.MAIN_SUBDIR / "compact"
             (dd / "pack").mkdir(parents=True)
             (dd / "Compact.gguf").write_bytes(b"x")
-            cfg = {"exe": str(root / "engine" / "strata"), "model_name": F.model_key("Compact"), "arch": F.ARCH, "drafting": "off",
+            cfg = {"exe": str(root / "engine" / "quasar"), "model_name": F.model_key("Compact"), "arch": F.ARCH, "drafting": "off",
                    "args": ["--pack", str(dd / "pack"), "--native", str(dd / "Compact.gguf"), "--spec", "2"]}
             (root / "models" / F.FAMILY / F.MTP_FILE).write_bytes(b"mtp")
             self.assertEqual(Q.file_on_disk(cfg), root / "models" / F.FAMILY / F.MTP_FILE)
@@ -91,7 +91,7 @@ class KeyOnly(unittest.TestCase):
         body = body[:body.index("\ndef ", 10)]
         self.assertIn("mtp_path = qwen4_family.find_file(qwen4_family.MTP_FILE, model_path, [folder, *extra])                     # an existing sidecar is used, none is fetched", body)
         self.assertIn("qwen4_family.find_file(qwen4_family.MTP_FILE, None, [folder]) is None and qwen4_main_repairs_drafter(", body)
-        self.assertIn("auto (on: the engine drafts with it on this card)", body)                 # what happens: --mtp and --spec reach strata-q4-lite (it never decides by itself)
+        self.assertIn("auto (on: the engine drafts with it on this card)", body)                 # what happens: --mtp and --spec reach quasar-q4-lite (it never decides by itself)
         self.assertNotIn("the engine decides at start whether it pays here", body)
 
 
@@ -106,9 +106,9 @@ class Q4LiteArgv(unittest.TestCase):
             self.assertNotIn("--mtp", cfg["args"])
             with contextlib.redirect_stdout(io.StringIO()):
                 out = K.extra_args(cfg, list(cfg["args"]), None, announce=True)
-            self.assertTrue(F.STRATA_BUILD_FLAG_READY["mtp"])
-            self.assertIn(F.STRATA_BUILD_FLAGS["mtp"], out)
-            self.assertEqual(out[out.index(F.STRATA_BUILD_FLAGS["mtp"]) + 1], str(side))
+            self.assertTrue(F.QUASAR_BUILD_FLAG_READY["mtp"])
+            self.assertIn(F.QUASAR_BUILD_FLAGS["mtp"], out)
+            self.assertEqual(out[out.index(F.QUASAR_BUILD_FLAGS["mtp"]) + 1], str(side))
             self.assertIn("--spec", out)
             off = K.extra_args({**cfg, "mtp": False}, list(cfg["args"]), None, announce=False)
             self.assertNotIn("--mtp", off)

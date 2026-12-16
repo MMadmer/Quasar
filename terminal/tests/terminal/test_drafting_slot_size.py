@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import drafting
+from quasar_control import drafting
 
 UD_Q4_K_XL_HEAD = ("# strata native experts v4: layer gu_type d_type offset blob_bytes gate_off up_off down_off [shard | gate,up,down] "
                    "(n_expert 512, total 77017907200; absolute offsets in Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf, "

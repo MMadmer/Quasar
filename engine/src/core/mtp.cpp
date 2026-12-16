@@ -1,57 +1,57 @@
-// src/core/mtp.cpp - see include/strata/core/mtp.hpp.
-#include "strata/core/mtp.hpp"
-#include "strata/core/mtp_head_rule.hpp"
-#include "strata/core/pin_budget.hpp"
-#include "strata/core/per_device_flag.hpp"
-#include "strata/kernels/qsa_prompt_attn.hpp"
-#include "strata/core/coupled_draft.hpp"
-#include "strata/core/spec_prob.hpp"
-#include "strata/spec/window_rule.hpp"
-#include "strata/core/on_device.hpp"
-#include "strata/core/progress.hpp"
+// src/core/mtp.cpp - see include/quasar/core/mtp.hpp.
+#include "quasar/core/mtp.hpp"
+#include "quasar/core/mtp_head_rule.hpp"
+#include "quasar/core/pin_budget.hpp"
+#include "quasar/core/per_device_flag.hpp"
+#include "quasar/kernels/qsa_prompt_attn.hpp"
+#include "quasar/core/coupled_draft.hpp"
+#include "quasar/core/spec_prob.hpp"
+#include "quasar/spec/window_rule.hpp"
+#include "quasar/core/on_device.hpp"
+#include "quasar/core/progress.hpp"
 
-#include "strata/core/native_head.hpp"
-#include "strata/core/peer_experts.hpp"
-#if defined(STRATA_HAVE_Q4S)
-#include "strata/core/q4s_header.hpp"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/platform/memory.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/cpu/expert.hpp"
-#include "strata/kernels/q4s_expert.hpp"
+#include "quasar/core/native_head.hpp"
+#include "quasar/core/peer_experts.hpp"
+#if defined(QUASAR_HAVE_Q4S)
+#include "quasar/core/q4s_header.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/platform/memory.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/kernels/cpu/expert.hpp"
+#include "quasar/kernels/q4s_expert.hpp"
 #else
-#include "strata/platform/memory.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/cpu/expert.hpp"
+#include "quasar/platform/memory.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/kernels/cpu/expert.hpp"
 #endif
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/gr.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/native_moe.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/native_router.hpp"
-#include "strata/core/halo_q4.hpp"
-#include "strata/core/r9700_q4.hpp"
-#include "strata/core/r9700_q4_draft.hpp"
-#include "strata/kernels/dflash2.hpp"
-#include "strata/kernels/tree_verify_kernels.hpp"
-#include "strata/core/q4_opt.hpp"
-#include "strata/core/rdna23_opt.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/router_top10.hpp"
-#include "strata/kernels/s2_expert_grouped.hpp"
-#include "strata/kernels/sampler.hpp"
-#include "strata/kernels/shared_expert.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/gfx_arch.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/kernels/fused_gr.hpp"
+#include "quasar/kernels/gr.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/native_moe.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/native_qsa.hpp"
+#include "quasar/kernels/native_rope.hpp"
+#include "quasar/kernels/native_router.hpp"
+#include "quasar/core/halo_q4.hpp"
+#include "quasar/core/r9700_q4.hpp"
+#include "quasar/core/r9700_q4_draft.hpp"
+#include "quasar/kernels/dflash2.hpp"
+#include "quasar/kernels/tree_verify_kernels.hpp"
+#include "quasar/core/q4_opt.hpp"
+#include "quasar/core/rdna23_opt.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/quantize_act.hpp"
+#include "quasar/kernels/rope.hpp"
+#include "quasar/kernels/router_top10.hpp"
+#include "quasar/kernels/s2_expert_grouped.hpp"
+#include "quasar/kernels/sampler.hpp"
+#include "quasar/kernels/shared_expert.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/gfx_arch.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -63,26 +63,26 @@
 #include <fstream>
 #include <sstream>
 #include <vector>
-#include "strata/platform/cpu_relax.hpp"
+#include "quasar/platform/cpu_relax.hpp"
 
-// --mtp-q4: the head rows' and projections' formats, dequantized and requantized at load: with the Strata quant layer (STRATA_OWN_CPU_QUANT) or, as
+// --mtp-q4: the head rows' and projections' formats, dequantized and requantized at load: with the Quasar quant layer (QUASAR_OWN_CPU_QUANT) or, as
 // before, with ggml-base
-#if defined(STRATA_OWN_CPU_QUANT)
-#include "strata/quant/act.hpp"
-#include "strata/quant/dequant.hpp"
-#define STRATA_MTP_Q4 1
-#elif defined(STRATA_NATIVE_EXPERTS)
+#if defined(QUASAR_OWN_CPU_QUANT)
+#include "quasar/quant/act.hpp"
+#include "quasar/quant/dequant.hpp"
+#define QUASAR_MTP_Q4 1
+#elif defined(QUASAR_NATIVE_EXPERTS)
 #include "ggml.h"
-#define STRATA_MTP_Q4 1
+#define QUASAR_MTP_Q4 1
 #endif
 
-#ifdef STRATA_MTP_Q4
+#ifdef QUASAR_MTP_Q4
 namespace {
-#if defined(STRATA_OWN_CPU_QUANT)
+#if defined(QUASAR_OWN_CPU_QUANT)
 bool mtp_to_float(int type, const void* src, float* dst, int64_t n) {
-    return strata::quant::dequant_row((strata::quant::Type) type, src, dst, n);
+    return quasar::quant::dequant_row((quasar::quant::Type) type, src, dst, n);
 }
-void mtp_quant_q4_0(const float* x, void* dst, int64_t n) { strata::quant::quantize_q4_0_ref(x, dst, n); }
+void mtp_quant_q4_0(const float* x, void* dst, int64_t n) { quasar::quant::quantize_q4_0_ref(x, dst, n); }
 #else
 bool mtp_to_float(int type, const void* src, float* dst, int64_t n) {
     const auto* t = ggml_get_type_traits((ggml_type) type);
@@ -95,59 +95,59 @@ void mtp_quant_q4_0(const float* x, void* dst, int64_t n) { ggml_quantize_chunk(
 }  // namespace
 #endif
 
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
 // The Metal backend's MTP drafter (metal/src/engine/window.cpp, beside the decode window it reads): load, prefill and
 // draft hand over to it; bind has nothing to bind there.
-namespace strata::metal_engine {
+namespace quasar::metal_engine {
 bool mtp_load(const std::string& rt_dir, int max_t, std::string& err);
-void mtp_bind_state(strata::core::QsaState& st);
+void mtp_bind_state(quasar::core::QsaState& st);
 bool mtp_prefill(const int32_t* next_tokens, int64_t n, int64_t cell0, std::string& err);
 bool mtp_draft(int T, const int32_t* tokens, int64_t p, int a, int max_steps, int32_t* drafts, float* probs, float min_p,
                int* n_drafts, std::string& err);
-}  // namespace strata::metal_engine
+}  // namespace quasar::metal_engine
 #endif
 
-namespace strata::core {
+namespace quasar::core {
 namespace {
 
 constexpr float EPS = 1e-6f;
 
-// #783 PR-i: STRATA_MTP_CATCHUP_ALL=1 catches the drafter's K/V up for the whole verified window, rejected rows included
+// #783 PR-i: QUASAR_MTP_CATCHUP_ALL=1 catches the drafter's K/V up for the whole verified window, rejected rows included
 bool mtp_catchup_all() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_MTP_CATCHUP_ALL");
+        const char* v = std::getenv("QUASAR_MTP_CATCHUP_ALL");
         return v != nullptr && v[0] != '\0' && v[0] != '0';
     }();
     return on;
 }
-// STRATA_MTP_Q8_SM60=1 (opt-in, with STRATA_Q8_SM60=1): the drafter's own Q8_0 matrices (the draft head's subset,
+// QUASAR_MTP_Q8_SM60=1 (opt-in, with QUASAR_Q8_SM60=1): the drafter's own Q8_0 matrices (the draft head's subset,
 // the projections) run on the Pascal GEMV too (the drafts differ in rounding only: the Pascal kernel sums in another
 // order; the replies do not depend on the drafts)
 bool mtp_q8_sm60() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_MTP_Q8_SM60");
+        const char* v = std::getenv("QUASAR_MTP_Q8_SM60");
         return v != nullptr && v[0] == '1';
     }();
     return on;
 }
 bool mtp_2tier_vocab_env() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_MTP_2TIER_VOCAB");
+        const char* v = std::getenv("QUASAR_MTP_2TIER_VOCAB");
         return v != nullptr && v[0] != '\0' && std::strcmp(v, "0") != 0;
     }();
     return on;
 }
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL) && defined(CUDART_VERSION)
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_GPU_METAL) && defined(CUDART_VERSION)
 bool mtp_dual_stream_env() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_MTP_DUAL_STREAM");
+        const char* v = std::getenv("QUASAR_MTP_DUAL_STREAM");
         return v != nullptr && v[0] != '\0' && std::strcmp(v, "0") != 0;
     }();
     return on;
 }
 bool mtp_fast_prob_sample_env() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_MTP_FAST_PROB_SAMPLE");
+        const char* v = std::getenv("QUASAR_MTP_FAST_PROB_SAMPLE");
         return v != nullptr && v[0] != '\0' && std::strcmp(v, "0") != 0;
     }();
     return on;
@@ -155,7 +155,7 @@ bool mtp_fast_prob_sample_env() {
 #if CUDART_VERSION >= 12040
 bool mtp_cond_graph_env() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_MTP_COND_GRAPH");
+        const char* v = std::getenv("QUASAR_MTP_COND_GRAPH");
         return v != nullptr && v[0] != '\0' && std::strcmp(v, "0") != 0;
     }();
     return on;
@@ -186,20 +186,20 @@ struct Bump {
 };
 
 bool mapped(size_t bytes, void** h, void** d) {
-    if (strata::core::host_alloc_guarded(h, bytes, cudaHostAllocMapped | (peer_portable() ? cudaHostAllocPortable : 0)) != cudaSuccess) return false;
+    if (quasar::core::host_alloc_guarded(h, bytes, cudaHostAllocMapped | (peer_portable() ? cudaHostAllocPortable : 0)) != cudaSuccess) return false;
     std::memset(*h, 0, bytes);
     return cudaHostGetDevicePointer(d, *h, 0) == cudaSuccess;
 }
 
-strata::kernels::QsaShapes shapes_of(const ModelGeometry& g) { return qsa_shapes(g); }
+quasar::kernels::QsaShapes shapes_of(const ModelGeometry& g) { return qsa_shapes(g); }
 
 // 64-bit seek/tell on a `FILE*`: `fseek`/`ftell` take a 32-bit `long` on Windows and would wrap past 2 GiB.
 #if defined(_WIN32)
-#define STRATA_FILE_SEEK64(f, o, w) _fseeki64((f), (long long) (o), (w))
-#define STRATA_FILE_TELL64(f) _ftelli64(f)
+#define QUASAR_FILE_SEEK64(f, o, w) _fseeki64((f), (long long) (o), (w))
+#define QUASAR_FILE_TELL64(f) _ftelli64(f)
 #else
-#define STRATA_FILE_SEEK64(f, o, w) fseeko((f), (off_t) (o), (w))
-#define STRATA_FILE_TELL64(f) ftello(f)
+#define QUASAR_FILE_SEEK64(f, o, w) fseeko((f), (off_t) (o), (w))
+#define QUASAR_FILE_TELL64(f) ftello(f)
 #endif
 
 bool read_file(const std::string& path, std::vector<uint8_t>& out, uint64_t max_bytes = 0) {
@@ -213,12 +213,12 @@ bool read_file(const std::string& path, std::vector<uint8_t>& out, uint64_t max_
         FILE* f;
         ~Closer() { if (f != nullptr) std::fclose(f); }
     } closer{f};
-    if (STRATA_FILE_SEEK64(f, 0, SEEK_END) != 0) return false;
-    long long n = (long long) STRATA_FILE_TELL64(f);
-    if (n < 0 || STRATA_FILE_SEEK64(f, 0, SEEK_SET) != 0) return false;
+    if (QUASAR_FILE_SEEK64(f, 0, SEEK_END) != 0) return false;
+    long long n = (long long) QUASAR_FILE_TELL64(f);
+    if (n < 0 || QUASAR_FILE_SEEK64(f, 0, SEEK_SET) != 0) return false;
     if (max_bytes > 0 && (uint64_t) n > max_bytes) n = (long long) max_bytes;
 #if !defined(_WIN32)
-    strata::platform::advise_willneed(fileno(f), 0, (uint64_t) n);
+    quasar::platform::advise_willneed(fileno(f), 0, (uint64_t) n);
 #endif
     out.resize((size_t) n);
     return n == 0 || std::fread(out.data(), 1, (size_t) n, f) == (size_t) n;
@@ -255,8 +255,8 @@ bool file_size_bytes(const std::string& path, uint64_t& out_bytes) {
         FILE* f;
         ~Closer() { if (f != nullptr) std::fclose(f); }
     } closer{f};
-    if (STRATA_FILE_SEEK64(f, 0, SEEK_END) != 0) return false;
-    const long long n = (long long) STRATA_FILE_TELL64(f);
+    if (QUASAR_FILE_SEEK64(f, 0, SEEK_END) != 0) return false;
+    const long long n = (long long) QUASAR_FILE_TELL64(f);
     if (n < 0) return false;
     out_bytes = (uint64_t) n;
     return true;
@@ -270,7 +270,7 @@ constexpr uint64_t kFlashNextS2Bytes = 512ull * 3ull * (2560ull * 640ull * 18ull
 int64_t MtpDrafter::reserve_mib(const std::string& rt_dir, int64_t base_mib) {
     if (rt_dir.empty()) return base_mib;
     uint64_t exp_bytes = 0;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
     if (!file_size_bytes(rt_dir + "/experts.bin", exp_bytes)) {
         // format q4s (MTP.strata): no experts.bin on disk; check referenced strata_file if larger than S2 baseline
         if (std::ifstream em(rt_dir + "/experts.txt"); em) {
@@ -336,19 +336,19 @@ MtpDrafter::~MtpDrafter() {
     if (sh_fork_) cudaEventDestroy(sh_fork_);
     if (sh_join_) cudaEventDestroy(sh_join_);
     if (owns_weights_ && dense_) {
-        for (const auto& t : tensors_)   // the STRATA_MTP_Q8_SM60 registrations first (a no-op for the rest)
-            if (t.kind == "q8_0") strata::kernels::native_q8_0_sm60_release(dense_ + t.off);
+        for (const auto& t : tensors_)   // the QUASAR_MTP_Q8_SM60 registrations first (a no-op for the rest)
+            if (t.kind == "q8_0") quasar::kernels::native_q8_0_sm60_release(dense_ + t.off);
         cudaFree(dense_);
     }
     if (owns_weights_ && experts_) cudaFree(experts_);
     if (experts_host_) cudaFreeHost(experts_host_);   // the prompt room's host snapshot (the device copy never left)
-    strata::core::qsa_kv_host_release(st_);
+    quasar::core::qsa_kv_host_release(st_);
     if (state_arena_) cudaFree(state_arena_);
     if (arena_) cudaFree(arena_);
     if (head_logits_) cudaFree(head_logits_);
     if (owns_draft_head_ && dhead_) {
-        strata::kernels::native_q6_k_unpack(dhead_);
-        strata::kernels::native_q8_0_sm60_release(dhead_);
+        quasar::kernels::native_q6_k_unpack(dhead_);
+        quasar::kernels::native_q8_0_sm60_release(dhead_);
         cudaFree(dhead_);
     }
     if (owns_draft_head_ && dvocab_) cudaFree(dvocab_);
@@ -383,7 +383,7 @@ const void* MtpDrafter::wq(const char* name, int& type) const {
 
 // --mtp-q4: every Q8_0 tensor of dense.bin as Q4_0 (ggml's reference quantizer), in one device buffer
 bool MtpDrafter::make_q4_dense(const std::vector<uint8_t>& blob, std::string& err) {
-#ifdef STRATA_MTP_Q4
+#ifdef QUASAR_MTP_Q4
     uint64_t total = 0;
     std::vector<std::pair<const Tensor*, uint64_t>> plan;
     for (const auto& t : tensors_) {
@@ -405,7 +405,7 @@ bool MtpDrafter::make_q4_dense(const std::vector<uint8_t>& blob, std::string& er
     if (cudaMalloc((void**) &dense4_, (size_t) total) != cudaSuccess) { err = "mtp: the Q4_0 projections do not fit"; return false; }
     cudaMemcpy(dense4_, host.data(), (size_t) total, cudaMemcpyHostToDevice);
     vram_ += total;
-    std::fprintf(stderr, "strata mtp: --mtp-q4: %zu projections as Q4_0 (%.1f MiB)\n", plan.size(), (double) total / 1048576.0);
+    std::fprintf(stderr, "quasar mtp: --mtp-q4: %zu projections as Q4_0 (%.1f MiB)\n", plan.size(), (double) total / 1048576.0);
     return true;
 #else
     (void) blob;
@@ -416,7 +416,7 @@ bool MtpDrafter::make_q4_dense(const std::vector<uint8_t>& blob, std::string& er
 
 // --mtp-q4: the draft head's subset rows as Q4_0 (dequantized from the main head's format)
 bool MtpDrafter::make_q4_head(std::string& err) {
-#ifdef STRATA_MTP_Q4
+#ifdef QUASAR_MTP_Q4
     const int64_t N = g_->n_embd;
     if (N % 32 != 0) { err = "mtp: --mtp-q4 cannot read the head's format"; return false; }
     const size_t in_row = head_->row_bytes(), out_row = (size_t) (N / 32) * 18;
@@ -430,7 +430,7 @@ bool MtpDrafter::make_q4_head(std::string& err) {
     // the Q4_0 rows replace the subset in place (the buffer holds the wider of the two rows: bind, mtp_draft_head_row_cap)
     if (cudaMemcpy(dhead_, dst.data(), dst.size(), cudaMemcpyHostToDevice) != cudaSuccess) { err = "mtp: writing the draft head"; return false; }
     dhead_type_ = GGML_Q4_0;
-    std::fprintf(stderr, "strata mtp: --mtp-q4: draft head over %lld tokens as Q4_0 (%.1f MiB read per step, was %.1f)\n",
+    std::fprintf(stderr, "quasar mtp: --mtp-q4: draft head over %lld tokens as Q4_0 (%.1f MiB read per step, was %.1f)\n",
                  (long long) n_dvocab_, (double) dst.size() / 1048576.0, (double) src.size() / 1048576.0);
     return true;
 #else
@@ -441,13 +441,13 @@ bool MtpDrafter::make_q4_head(std::string& err) {
 
 bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, SessionState& ss, int max_t, std::string& err,
                       int64_t window, const MtpDrafter* shared) {
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
     (void) window; (void) shared;
     g_ = &g;
     ss_ = &ss;
     max_t_ = max_t;
-    if (!strata::metal_engine::mtp_load(rt_dir, max_t, err)) return false;
-    strata::metal_engine::mtp_bind_state(st_);   // the parked conversation's draft K/V is the window's own buffers
+    if (!quasar::metal_engine::mtp_load(rt_dir, max_t, err)) return false;
+    quasar::metal_engine::mtp_bind_state(st_);   // the parked conversation's draft K/V is the window's own buffers
     return true;
 #endif
     cudaGetDevice(&device_);   // a layer split's last stage on another GPU: the drafter lives there
@@ -457,7 +457,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
     max_t_ = max_t;
     rt_dir_ = rt_dir;
     // (the draft layer's kernels - the resident grouping, the grouped experts, the fused reads - are built for the narrow window)
-    if (max_t < 1 || max_t > strata::kernels::kVerifyNarrowT) { err = "mtp: max_t out of range"; return false; }
+    if (max_t < 1 || max_t > quasar::kernels::kVerifyNarrowT) { err = "mtp: max_t out of range"; return false; }
     if (shared != nullptr) {
         if (shared->device_ != device_ || shared->g_ != &g || shared->dense_ == nullptr ||
             shared->experts_ == nullptr || shared->rt_dir_ != rt_dir) {
@@ -467,7 +467,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         dense_ = shared->dense_;
         experts_ = shared->experts_;
         native_experts_ = shared->native_experts_;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         q4s_experts_ = shared->q4s_experts_;
 #endif
         expert_layout_ = shared->expert_layout_;
@@ -493,7 +493,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
             tensors_.push_back(t);
         }
         uint64_t dense_trim = 0;
-        if (strata::core::halo_q4_active()) {
+        if (quasar::core::halo_q4_active()) {
             // MtpDrafter reads token_embd.weight and output.weight from the main model's WeightTable/NativeHead,
             // never from dense.bin: skip any unused tail copies to save ~1,037 MiB of VRAM/MALL and load time.
             uint64_t used_end = 0;
@@ -533,20 +533,20 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         vram_ += blob.size();
         if (q4_ && !make_q4_dense(blob, err)) return false;
     }
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
     // ---- the routed experts, one blob each (legacy S2 Q2_0 unless rt_dir/experts.txt declares native GGUF or q4s .strata)
     if (shared == nullptr) {
         native_experts_ = false;
         q4s_experts_ = false;
-        expert_layout_ = strata::kernels::NativeExpertLayout{};
-        expert_blob_bytes_ = strata::kernels::cpu::BLOB;
+        expert_layout_ = quasar::kernels::NativeExpertLayout{};
+        expert_blob_bytes_ = quasar::kernels::cpu::BLOB;
         std::string strata_file;
 #else
     // ---- the 512 routed experts, one blob each (legacy S2 Q2_0 unless rt_dir/experts.txt declares native GGUF)
     if (shared == nullptr) {
         native_experts_ = false;
-        expert_layout_ = strata::kernels::NativeExpertLayout{};
-        expert_blob_bytes_ = strata::kernels::cpu::BLOB;
+        expert_layout_ = quasar::kernels::NativeExpertLayout{};
+        expert_blob_bytes_ = quasar::kernels::cpu::BLOB;
 #endif
         if (std::ifstream em(rt_dir + "/experts.txt"); em) {
             std::string fmt;
@@ -566,7 +566,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
                 else if (k == "n_embd") is >> f_embd;
                 else if (k == "n_ff") is >> f_ff;
                 else if (k == "blob_bytes") is >> f_blob;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
                 else if (k == "strata_file") {
                     std::getline(is >> std::ws, strata_file);
                     while (!strata_file.empty() &&
@@ -597,12 +597,12 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
                     err = "mtp: experts.txt geometry does not match the model";
                     return false;
                 }
-                if (!strata::kernels::native_expert_supported(gu_type, d_type, g.n_embd, g.n_ff)) {
+                if (!quasar::kernels::native_expert_supported(gu_type, d_type, g.n_embd, g.n_ff)) {
                     err = "mtp: unsupported native expert format (gu_type=" + std::to_string(gu_type) +
                           ", d_type=" + std::to_string(d_type) + ")";
                     return false;
                 }
-                expert_layout_ = strata::kernels::native_expert_layout(gu_type, d_type, g.n_embd, g.n_ff);
+                expert_layout_ = quasar::kernels::native_expert_layout(gu_type, d_type, g.n_embd, g.n_ff);
                 if (f_blob > 0 && f_blob != expert_layout_.bytes) {
                     err = "mtp: experts.txt blob_bytes (" + std::to_string(f_blob) + ") does not match layout (" +
                           std::to_string(expert_layout_.bytes) + ")";
@@ -615,9 +615,9 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
                 return false;
             }
         }
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         if (q4s_experts_) {
-            strata::artifact::StrataFileReader sr;
+            quasar::artifact::QuasarFileReader sr;
             std::string serr;
             if (!sr.open(strata_file, serr)) {
                 // Allow relative strata_file paths resolved against rt_dir
@@ -626,7 +626,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
                     return false;
                 }
             }
-            if (sr.header().layout != strata::artifact::StrataLayout::Page16K) {
+            if (sr.header().layout != quasar::artifact::QuasarLayout::Page16K) {
                 err = "mtp: Q4S MTP.strata must use 16 KiB layout";
                 return false;
             }
@@ -706,7 +706,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
             } closer{f};
             if (cudaMalloc((void**) &experts_, bytes) != cudaSuccess) { err = "mtp: the 512 experts do not fit in VRAM"; return false; }
 #if !defined(_WIN32)
-            strata::platform::advise_willneed(fileno(f), 0, bytes);
+            quasar::platform::advise_willneed(fileno(f), 0, bytes);
 #endif
             std::vector<uint8_t> chunk(64u << 20);
             for (uint64_t off = 0; off < bytes;) {
@@ -719,7 +719,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         }
     }
     // Pre-capture warmup: upload Q4S E8P / S1.5 device tables before any MTP CUDA/HIP graph capture begins.
-    if (q4s_experts_ && !strata::kernels::q4s_init(device_)) {
+    if (q4s_experts_ && !quasar::kernels::q4s_init(device_)) {
         err = "mtp: Q4S device table initialization failed";
         return false;
 #else
@@ -741,7 +741,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         } closer{f};
         if (cudaMalloc((void**) &experts_, bytes) != cudaSuccess) { err = "mtp: the 512 experts do not fit in VRAM"; return false; }
 #if !defined(_WIN32)
-        strata::platform::advise_willneed(fileno(f), 0, bytes);
+        quasar::platform::advise_willneed(fileno(f), 0, bytes);
 #endif
         std::vector<uint8_t> chunk(64u << 20);
         for (uint64_t off = 0; off < bytes;) {
@@ -757,7 +757,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
                               "self_attn.v_proj.weight", "self_attn.o_proj.weight", "mlp.shared_expert.gate_proj.weight",
                               "mlp.shared_expert.up_proj.weight", "mlp.shared_expert.down_proj.weight"};
     for (const char* n : required) if (!q8(n)) { err = std::string("mtp: ") + n + " is missing (q8_0)"; return false; }
-    // STRATA_MTP_Q8_SM60=1: the projections on the Pascal GEMV (--batch's shared drafters read the same pointers), as
+    // QUASAR_MTP_Q8_SM60=1: the projections on the Pascal GEMV (--batch's shared drafters read the same pointers), as
     // packed copies like the main model's: the prompt path's draft_kv reads four of them in the GGUF layout (MMQ);
     // --mtp-q4 reads its Q4_0 copies instead
     if (shared == nullptr && dense4_ == nullptr && mtp_q8_sm60()) {
@@ -766,25 +766,25 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         for (const char* n : required)
             for (const auto& t : tensors_)
                 if (t.name == n && t.kind == "q8_0" &&
-                    strata::kernels::native_q8_0_sm60_pack_quiet(dense_ + t.off, (int) t.cols, (int) t.rows,
+                    quasar::kernels::native_q8_0_sm60_pack_quiet(dense_ + t.off, (int) t.cols, (int) t.rows,
                                                                  ("MTP " + t.name).c_str())) {
                     ++packed;
                     packed_bytes += t.bytes;   // a copy is the same 34 bytes per 32 values
                 }
         vram_ += packed_bytes;
         if (packed > 0)
-            std::fprintf(stderr, "strata mtp: %d of %zu projections on the Pascal Q8_0 GEMV (STRATA_MTP_Q8_SM60=1, %.1f "
+            std::fprintf(stderr, "quasar mtp: %d of %zu projections on the Pascal Q8_0 GEMV (QUASAR_MTP_Q8_SM60=1, %.1f "
                                  "MiB more VRAM)\n", packed, sizeof(required) / sizeof(required[0]),
                          (double) packed_bytes / 1048576.0);
     }
 
     // ---- the layer's own K/V (dense attention: no indexer state is read)
-    const strata::kernels::QsaShapes s = shapes_of(g);
+    const quasar::kernels::QsaShapes s = shapes_of(g);
     const int64_t max_cells = ss.qsa_states[ss.qsa_primary()].max_cells;
     // KV streaming: the drafter only reads its last `window` cells, so with streaming on its K/V is a ring of the
     // window (plus the cells a round writes ahead of its queries) over a host copy, refilled on a resume. The host copy
     // is pinned after the expert arena has pinned what it could: if it does not fit, the K/V stays whole in VRAM.
-    if (strata::core::halo_q4_fast() && window <= 0 && max_cells > 4096) window = 4096;
+    if (quasar::core::halo_q4_fast() && window <= 0 && max_cells > 4096) window = 4096;
     int64_t ring = (window > 0 && window < max_cells) ? window + 4 * (int64_t) max_t + 64 : 0;
     // K8V4 never applies to the drafter: its own attention paths (below, and verify.cpp) handle whole formats
     // only, whatever ring shape it takes (0, a window, or the -1 fully-resident fallback).
@@ -796,7 +796,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
     if (cudaMalloc(&state_arena_, sb) != cudaSuccess) { err = "mtp: the K/V state does not fit"; return false; }
     if (qsa_state_init(g, max_cells, state_arena_, st_, &ss.qsa_states[ss.qsa_primary()], ring) == 0) {
         if (st_.kv_mode == 0) { err = "mtp: state init failed"; return false; }
-        std::fprintf(stderr, "strata mtp: no pinned RAM left for the draft layer's K/V copy; keeping it in VRAM\n");
+        std::fprintf(stderr, "quasar mtp: no pinned RAM left for the draft layer's K/V copy; keeping it in VRAM\n");
         cudaGetLastError();
         cudaFree(state_arena_);
         st_ = QsaState{};
@@ -815,7 +815,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
     window_ = (window > 0 && window < max_cells) ? window : 0;
     if (floor_on_ && !mapped(64, (void**) &h_floor_, (void**) &m_floor_)) { err = "mtp: the window floor does not fit"; return false; }
     cap_ = (((window_ > 0 ? window_ : max_cells) + 63) / 64) * 64;
-    attn_scratch_floats_ = (int64_t) strata::kernels::qsa_decode_attn_scratch_floats(cap_, s);
+    attn_scratch_floats_ = (int64_t) quasar::kernels::qsa_decode_attn_scratch_floats(cap_, s);
     const uint64_t T = (uint64_t) max_t, N = (uint64_t) g.n_embd, HC = (uint64_t) g.hc, K = (uint64_t) ss.k;
     const uint64_t NH = (uint64_t) g.n_head, HD = (uint64_t) g.head_dim, NKV = (uint64_t) g.n_head_kv;
     const uint64_t R2 = 2 * T;   // step/pos rows: T catch-up rows + up to T-2 chain steps
@@ -828,7 +828,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
               mapped(kTop4MaxSteps * 4 * 4 + 64, (void**) &h_top4_tok_, (void**) &m_top4_tok_) &&
               mapped(kTop4MaxSteps * 4 * 4 + 64, (void**) &h_top4_prob_, (void**) &m_top4_prob_) &&
               (!force_on_ || mapped(64, (void**) &h_force_, (void**) &m_force_)) &&
-              (cudaMalloc(&top4_scratch_, strata::kernels::kMtpTop4ScratchBytes) == cudaSuccess);
+              (cudaMalloc(&top4_scratch_, quasar::kernels::kMtpTop4ScratchBytes) == cudaSuccess);
     if (!ok) { err = "mtp: mapped staging failed"; return false; }
     if (h_force_ != nullptr) for (int j = 0; j < 16; ++j) h_force_[j] = -1;
     auto carve = [&](Bump& b) {
@@ -840,10 +840,10 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         mixed_ = b.take<float>(T * N); inj_ = b.take<float>(T * HC); inj2_ = b.take<float>(T * HC);
         lo_ = b.take<float>(T * (uint64_t) g.hc_lr); rs_ = b.take<float>(T * HC); bo_ = b.take<float>(T * N);
         xn_ = b.take<float>(T * HC * N);
-        xq_ = b.take<uint8_t>(strata::kernels::native_q8_1_bytes((int) (NH * HD), 8));
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL) && defined(CUDART_VERSION)
+        xq_ = b.take<uint8_t>(quasar::kernels::native_q8_1_bytes((int) (NH * HD), 8));
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_GPU_METAL) && defined(CUDART_VERSION)
         if (mtp_dual_stream_env())
-            xq2_ = b.take<uint8_t>(strata::kernels::native_q8_1_bytes((int) std::max<int64_t>(NH * HD, N), 8));
+            xq2_ = b.take<uint8_t>(quasar::kernels::native_q8_1_bytes((int) std::max<int64_t>(NH * HD, N), 8));
 #endif
         qfull_ = b.take<float>(T * NH * 2 * HD); qcur_ = b.take<float>(T * NH * HD);
         kcur_ = b.take<float>(T * NKV * HD); vcur_ = b.take<float>(T * NKV * HD);
@@ -853,38 +853,38 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         shared_ = b.take<float>(T * N); parts_ = b.take<float>(T * K * N); y_ = b.take<float>(T * N);
         sample_ = b.take<float>(T * N);
         {
-            const strata::kernels::GrShapes gsh{g.n_embd, g.hc, g.hc_lr};
-            uint8_t* gr_mem = b.take<uint8_t>(strata::kernels::gr_workspace_bytes(gsh));
-            if (gr_mem != nullptr) strata::kernels::gr_workspace_init(gsh, gr_mem, own_gr_);
+            const quasar::kernels::GrShapes gsh{g.n_embd, g.hc, g.hc_lr};
+            uint8_t* gr_mem = b.take<uint8_t>(quasar::kernels::gr_workspace_bytes(gsh));
+            if (gr_mem != nullptr) quasar::kernels::gr_workspace_init(gsh, gr_mem, own_gr_);
         }
         hit_slot_ = b.take<int32_t>(T * K); hit_dst_ = b.take<int32_t>(T * K); hit_count_ = b.take<int32_t>(4);
         grp_ptr_ = b.take<unsigned long long>(T * K); grp_start_ = b.take<int32_t>(T * K + 1);
         grp_counts_ = b.take<int32_t>(4);
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         hit_xq_ = q4s_experts_
                       ? nullptr
-                      : b.take<uint8_t>(native_experts_ ? (uint64_t) strata::kernels::native_q8_1_bytes((int) N, (int) T)
+                      : b.take<uint8_t>(native_experts_ ? (uint64_t) quasar::kernels::native_q8_1_bytes((int) N, (int) T)
                                                         : T * (N / 32) * 34);
         hit_xs_ = (native_experts_ || q4s_experts_) ? nullptr : b.take<float>(T * (N / 32));
         q4s_xr_ = q4s_experts_ ? b.take<float>(T * N) : nullptr;
         hit_scratch_ = b.take<uint8_t>(
-            q4s_experts_ ? (uint64_t) strata::kernels::q4s_expert_scratch_bytes((int64_t) (T * K), g.n_ff)
-                         : (native_experts_ ? (uint64_t) strata::kernels::native_expert_scratch_bytes((int64_t) (T * K), g.n_ff)
-                                            : strata::kernels::moe_hit_grouped_scratch_bytes((int64_t) (T * K), g.n_embd, g.n_ff)));
+            q4s_experts_ ? (uint64_t) quasar::kernels::q4s_expert_scratch_bytes((int64_t) (T * K), g.n_ff)
+                         : (native_experts_ ? (uint64_t) quasar::kernels::native_expert_scratch_bytes((int64_t) (T * K), g.n_ff)
+                                            : quasar::kernels::moe_hit_grouped_scratch_bytes((int64_t) (T * K), g.n_embd, g.n_ff)));
 #else
-        hit_xq_ = b.take<uint8_t>(native_experts_ ? (uint64_t) strata::kernels::native_q8_1_bytes((int) N, (int) T)
+        hit_xq_ = b.take<uint8_t>(native_experts_ ? (uint64_t) quasar::kernels::native_q8_1_bytes((int) N, (int) T)
                                                   : T * (N / 32) * 34);
         hit_xs_ = native_experts_ ? nullptr : b.take<float>(T * (N / 32));
         hit_scratch_ = b.take<uint8_t>(
-            native_experts_ ? (uint64_t) strata::kernels::native_expert_scratch_bytes((int64_t) (T * K), g.n_ff)
-                            : strata::kernels::moe_hit_grouped_scratch_bytes((int64_t) (T * K), g.n_embd, g.n_ff));
+            native_experts_ ? (uint64_t) quasar::kernels::native_expert_scratch_bytes((int64_t) (T * K), g.n_ff)
+                            : quasar::kernels::moe_hit_grouped_scratch_bytes((int64_t) (T * K), g.n_embd, g.n_ff));
 #endif
-        sh_scratch_ = (float*) b.take<uint8_t>(strata::kernels::shared_expert_scratch_bytes(g.n_ff));
+        sh_scratch_ = (float*) b.take<uint8_t>(quasar::kernels::shared_expert_scratch_bytes(g.n_ff));
         x_bf16_ = b.take<uint16_t>(N);
         out_ids_ = b.take<int32_t>(T + 4);
         probs_ = b.take<float>(T + 4);
-        arg_scratch_ = b.take<uint8_t>(strata::kernels::argmax_rows_scratch_bytes((int) T));
-        top_scratch_ = b.take<uint8_t>(strata::kernels::row_top_prob_scratch_bytes((int) T));
+        arg_scratch_ = b.take<uint8_t>(quasar::kernels::argmax_rows_scratch_bytes((int) T));
+        top_scratch_ = b.take<uint8_t>(quasar::kernels::row_top_prob_scratch_bytes((int) T));
         dummy_inj_ = b.take<float>(HC);
     };
     Bump count;
@@ -902,16 +902,16 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         cudaMemcpy(ident_, id.data(), id.size() * 4, cudaMemcpyHostToDevice);
     }
     // --pipeline-windows 2 (the forcing graphs): the chain shares its card with stage 1's windows and the next launch
-    // on stage 0 waits for it, so its stream gets the highest priority there (STRATA_MTP_PRIORITY=0: the default)
+    // on stage 0 waits for it, so its stream gets the highest priority there (QUASAR_MTP_PRIORITY=0: the default)
     bool prio = false;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     int prio_hi = 0;
 #endif
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)   // (HIP, Metal: the default priority)
-    static const bool hi_prio = [] { const char* v = std::getenv("STRATA_MTP_PRIORITY"); return v == nullptr || std::atoi(v) != 0; }();
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL)   // (HIP, Metal: the default priority)
+    static const bool hi_prio = [] { const char* v = std::getenv("QUASAR_MTP_PRIORITY"); return v == nullptr || std::atoi(v) != 0; }();
     int prio_lo = 0;
-#ifdef STRATA_Q4_OPT
-    const bool want_hi_prio = (force_on_ || strata::core::q4_opt_enabled()) && hi_prio;
+#ifdef QUASAR_Q4_OPT
+    const bool want_hi_prio = (force_on_ || quasar::core::q4_opt_enabled()) && hi_prio;
 #else
     const bool want_hi_prio = force_on_ && hi_prio;
 #endif
@@ -919,22 +919,22 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         prio = cudaStreamCreateWithPriority(&cs_, cudaStreamNonBlocking, prio_hi) == cudaSuccess;
     cudaGetLastError();
 #endif
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
-    // engine-latency, STRATA_MTP_HIP_PRIO (default on gfx1200/gfx1201, =1 elsewhere opt-in, =0 off): the draft stream at the
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
+    // engine-latency, QUASAR_MTP_HIP_PRIO (default on gfx1200/gfx1201, =1 elsewhere opt-in, =0 off): the draft stream at the
     // highest priority.  ROCm hands out hardware queues per priority (GPU_MAX_HW_QUEUES per level), so the drafter gets a
     // queue of its own: its round no longer waits behind the commit graph that the verifier's stream launched just before
     // it (the commit is only needed by the next window, and now runs beside the draft).  R9700, UD-Q4_K_XL: draft wall
     // 5.8 -> 3.5 ms a window (notes-latency.md).
     {
-        static strata::core::PerDeviceFlag<> gfx12_dev;   // per card (#4431): the drafter of each stage asks for its own card
-        const char* prio_env = std::getenv("STRATA_MTP_HIP_PRIO");
+        static quasar::core::PerDeviceFlag<> gfx12_dev;   // per card (#4431): the drafter of each stage asks for its own card
+        const char* prio_env = std::getenv("QUASAR_MTP_HIP_PRIO");
         int prio_dev = 0;
         if (cudaGetDevice(&prio_dev) != cudaSuccess) (void) cudaGetLastError();
         const bool hip_prio = (prio_env != nullptr && *prio_env != 0)
             ? std::atoi(prio_env) != 0
-            : (strata::core::halo_q4_active() || gfx12_dev.get(prio_dev, [](int d) {
+            : (quasar::core::halo_q4_active() || gfx12_dev.get(prio_dev, [](int d) {
                   cudaDeviceProp prop{};
-                  return cudaGetDeviceProperties(&prop, d) == cudaSuccess && strata::kernels::gfx_arch_is_gfx12(prop.gcnArchName);
+                  return cudaGetDeviceProperties(&prop, d) == cudaSuccess && quasar::kernels::gfx_arch_is_gfx12(prop.gcnArchName);
               }));
         int lo = 0, hi = 0;
         if (hip_prio && hipDeviceGetStreamPriorityRange(&lo, &hi) == hipSuccess)
@@ -943,7 +943,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
     }
 #endif
     if (!prio && cudaStreamCreateWithFlags(&cs_, cudaStreamNonBlocking) != cudaSuccess) { err = "mtp: stream"; return false; }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     bool side_ok = prio && cudaStreamCreateWithPriority(&side_, cudaStreamNonBlocking, prio_hi) == cudaSuccess;
     if (!side_ok) {
         (void) cudaGetLastError();
@@ -956,29 +956,29 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
         return false;
     }
     if (dual_stream_active()) {
-        std::fprintf(stderr, "strata mtp: STRATA_MTP_DUAL_STREAM=1 active (CUDA%d side-stream overlap; single-card opt-in)\n",
+        std::fprintf(stderr, "quasar mtp: QUASAR_MTP_DUAL_STREAM=1 active (CUDA%d side-stream overlap; single-card opt-in)\n",
                      device_);
     }
 #else
     // HIP keeps the shared expert on cs_, so nothing uses this branch stream, and #1240 stopped creating it and its two
     // events (an R9700 lost prompt speed with them after the first request).  On gfx103x the stream's existence alone
-    // makes prompts read faster: RX 6800, Windows, STRATA_HIP_PROMPT_F16=1, a 7.9K-token prompt at 798-808 tok/s
+    // makes prompts read faster: RX 6800, Windows, QUASAR_HIP_PROMPT_F16=1, a 7.9K-token prompt at 798-808 tok/s
     // with it and 584-596 without, all of it in the prompt path's "wait copy" phase (3,081 -> 75 ms); the two events
-    // change nothing.  So gfx103x creates the stream and no other HIP card does.  STRATA_MTP_SIDE_STREAM=1 / =0 forces
+    // change nothing.  So gfx103x creates the stream and no other HIP card does.  QUASAR_MTP_SIDE_STREAM=1 / =0 forces
     // either.
     {
         int dev = 0;
         cudaDeviceProp prop{};
         bool on = cudaGetDevice(&dev) == cudaSuccess && cudaGetDeviceProperties(&prop, dev) == cudaSuccess &&
                   std::strncmp(prop.gcnArchName, "gfx103", 6) == 0;
-        if (const char* v = std::getenv("STRATA_MTP_SIDE_STREAM"); v != nullptr && *v != 0) on = std::atoi(v) != 0;
+        if (const char* v = std::getenv("QUASAR_MTP_SIDE_STREAM"); v != nullptr && *v != 0) on = std::atoi(v) != 0;
         if (on && cudaStreamCreateWithFlags(&side_, cudaStreamNonBlocking) != cudaSuccess) {
             err = "mtp: streams";
             return false;
         }
     }
 #endif
-    if (strata::core::r9700_q4_draft_part("STRATA_R9700_Q4_MTP_SPARSE_KV", true)) {
+    if (quasar::core::r9700_q4_draft_part("QUASAR_R9700_Q4_MTP_SPARSE_KV", true)) {
         void *hqf = nullptr, *mqf = nullptr;
         if (cudaMalloc((void**) &d_qsa_sel_, 2064 * sizeof(int32_t)) == cudaSuccess && mapped(sizeof(int32_t), &hqf, &mqf)) {
             h_qsa_floor_ = (int32_t*) hqf;
@@ -986,18 +986,18 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
             *h_qsa_floor_ = 0;
             cudaMemset(d_qsa_sel_, 0, 2064 * sizeof(int32_t));
             mtp_sparse_kv_on_ = true;
-            if (const char* e = std::getenv("STRATA_R9700_Q4_MTP_SPARSE_K"); e && e[0]) mtp_sparse_k_ = std::clamp(std::atoi(e), 32, 1024);
-            if (const char* e = std::getenv("STRATA_R9700_Q4_MTP_LOCAL_WIN"); e && e[0]) mtp_local_win_ = std::clamp(std::atoi(e), 64, 2048);
-            std::fprintf(stderr, "strata mtp: R9700 QSA-sparse attention active (sparse<=%d + local=%d cells)\n", mtp_sparse_k_, mtp_local_win_);
+            if (const char* e = std::getenv("QUASAR_R9700_Q4_MTP_SPARSE_K"); e && e[0]) mtp_sparse_k_ = std::clamp(std::atoi(e), 32, 1024);
+            if (const char* e = std::getenv("QUASAR_R9700_Q4_MTP_LOCAL_WIN"); e && e[0]) mtp_local_win_ = std::clamp(std::atoi(e), 64, 2048);
+            std::fprintf(stderr, "quasar mtp: R9700 QSA-sparse attention active (sparse<=%d + local=%d cells)\n", mtp_sparse_k_, mtp_local_win_);
         }
     }
     const double files_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_files).count();
     if (shared != nullptr) {
-        std::fprintf(stderr, "strata mtp: shared draft weights, %.0f MiB of private state and buffers\n",
+        std::fprintf(stderr, "quasar mtp: shared draft weights, %.0f MiB of private state and buffers\n",
                      (double) vram_ / 1048576.0);
     } else {
         const double exp_bytes_d = (double) g.n_expert * (double) expert_blob_bytes_;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         const std::string fmt_desc = q4s_experts_
             ? std::string("Q4S .strata")
             : (native_experts_
@@ -1008,7 +1008,7 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
             ? std::string("native ") + mtp_ggml_type_name(expert_layout_.gu_type) + "/" + mtp_ggml_type_name(expert_layout_.d_type)
             : std::string("Q2_0 S2");
 #endif
-        std::fprintf(stderr, "strata mtp: draft layer loaded (%s), %.0f MiB of VRAM (experts %.0f, dense %.0f), files read in %.2f s (%.0f MiB/s)\n",
+        std::fprintf(stderr, "quasar mtp: draft layer loaded (%s), %.0f MiB of VRAM (experts %.0f, dense %.0f), files read in %.2f s (%.0f MiB/s)\n",
                      fmt_desc.c_str(), (double) vram_ / 1048576.0, exp_bytes_d / 1048576.0,
                      (double) tensors_.back().off / 1048576.0, files_s,
                      files_s > 0 ? (exp_bytes_d + (double) tensors_.back().off) / 1048576.0 / files_s : 0.0);
@@ -1017,20 +1017,20 @@ bool MtpDrafter::load(const std::string& rt_dir, const ModelGeometry& g, Session
 }
 
 namespace {
-// STRATA_MTP_FULL_HEAD=1 (a diagnostic): draft over the whole vocabulary (the main head itself) instead of
+// QUASAR_MTP_FULL_HEAD=1 (a diagnostic): draft over the whole vocabulary (the main head itself) instead of
 // rt/draft_vocab.bin's subset - the reference head, to measure what the subset costs in acceptance
 bool full_head_env() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_MTP_FULL_HEAD"); return v && v[0] == '1'; }();
+    static const bool on = [] { const char* v = std::getenv("QUASAR_MTP_FULL_HEAD"); return v && v[0] == '1'; }();
     return on;
 }
 }  // namespace
 
 bool MtpDrafter::top2_env() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_MTP_TOP2"); return v && v[0] == '1'; }();
+    static const bool on = [] { const char* v = std::getenv("QUASAR_MTP_TOP2"); return v && v[0] == '1'; }();
     return on;
 }
 
-// STRATA_MTP_TOP2=1 (a diagnostic for tree drafts): draft j's runner-up under the draft layer, from the head logits
+// QUASAR_MTP_TOP2=1 (a diagnostic for tree drafts): draft j's runner-up under the draft layer, from the head logits
 // the step just wrote (row 0), on the host.  Slow; only for measuring what a second branch would have caught.
 void MtpDrafter::record_top2(int j) {
     const int64_t nv = dhead_ != nullptr ? n_dvocab_ : n_vocab_;
@@ -1108,7 +1108,7 @@ uint64_t MtpDrafter::bind_bytes(uint64_t head_row_bytes, int64_t n_vocab) const 
             if (size >= 4 && size % 4 == 0) bytes += (uint64_t) (size / 4) * head_row_bytes + (uint64_t) size;
         }
     }
-    // coupled draft sampling (STRATA_SPEC_COUPLED=1 only): an upper bound - the id -> subset map, the penalty ring,
+    // coupled draft sampling (QUASAR_SPEC_COUPLED=1 only): an upper bound - the id -> subset map, the penalty ring,
     // the split scratch (64 lists of 64 entries at most) and the parameters
     if (coupled_draft_env() && cparams_ == nullptr)
         bytes += (uint64_t) n_vocab * 4 + (uint64_t) (kCoupledHistCap + max_t_) * 4 + 64ull * 64ull * 8ull + 4096;
@@ -1130,16 +1130,16 @@ bool MtpDrafter::draft_head_view(const NativeHead* head, const std::string& voca
 
 bool MtpDrafter::setup_coupled(std::string& err) {
     const int64_t nv = dhead_ != nullptr ? n_dvocab_ : n_vocab_;
-    const size_t scratch = strata::kernels::coupled_draft_scratch_bytes((int) nv);
+    const size_t scratch = quasar::kernels::coupled_draft_scratch_bytes((int) nv);
     if (scratch == 0) {
-        std::fprintf(stderr, "strata mtp: STRATA_SPEC_COUPLED: %lld draft logits are too wide for the coupled sampler; "
+        std::fprintf(stderr, "quasar mtp: QUASAR_SPEC_COUPLED: %lld draft logits are too wide for the coupled sampler; "
                              "argmax drafts\n", (long long) nv);
         return true;
     }
     const size_t ring = (size_t) (kCoupledHistCap + max_t_) * sizeof(int32_t);
-    if (cudaMalloc((void**) &cparams_, sizeof(strata::kernels::SamplerParams)) != cudaSuccess ||
+    if (cudaMalloc((void**) &cparams_, sizeof(quasar::kernels::SamplerParams)) != cudaSuccess ||
         cudaMalloc((void**) &cring_, ring) != cudaSuccess || cudaMalloc(&cscratch_, scratch) != cudaSuccess ||
-        !mapped(sizeof(strata::kernels::SamplerParams), (void**) &h_cparams_, (void**) &m_cparams_) ||
+        !mapped(sizeof(quasar::kernels::SamplerParams), (void**) &h_cparams_, (void**) &m_cparams_) ||
         !mapped((size_t) kCoupledHistCap * sizeof(int32_t), (void**) &h_chist_, (void**) &m_chist_)) {
         err = "mtp: the coupled draft sampler's buffers do not fit";
         return false;
@@ -1151,7 +1151,7 @@ bool MtpDrafter::setup_coupled(std::string& err) {
     }
     cudaMemset(cring_, 0xff, ring);   // -1: no token
     std::fill(h_chist_, h_chist_ + kCoupledHistCap, -1);
-    vram_ += sizeof(strata::kernels::SamplerParams) + ring + scratch;
+    vram_ += sizeof(quasar::kernels::SamplerParams) + ring + scratch;
     if (dhead_ != nullptr) {   // token id -> subset index (-1: not in the draft head), for the penalties
         std::vector<int32_t> sub((size_t) n_dvocab_), inv((size_t) n_vocab_, -1);
         cudaMemcpy(sub.data(), dvocab_, sub.size() * sizeof(int32_t), cudaMemcpyDeviceToHost);
@@ -1170,18 +1170,18 @@ bool MtpDrafter::setup_coupled(std::string& err) {
     }
     coupled_ok_ = true;
     if (spec_prob_env())
-        std::fprintf(stderr, "strata mtp: probabilistic draft acceptance on (STRATA_SPEC_PROB): sampled requests draft by "
+        std::fprintf(stderr, "quasar mtp: probabilistic draft acceptance on (QUASAR_SPEC_PROB): sampled requests draft by "
                              "sampling the draft head's distribution over %lld tokens; %s\n", (long long) nv,
                      spec_gate_pick()
                          ? "pick gate: masked mu offers, min(1, p/mu) acceptance and (p-mu)+ rejection/NULL residuals"
                          : "top gate (compatibility): q offers, min(1, p/q) acceptance and (p-q)+ rejection residuals");
     else
-        std::fprintf(stderr, "strata mtp: coupled draft sampling on (STRATA_SPEC_COUPLED): sampled requests draft with the "
+        std::fprintf(stderr, "quasar mtp: coupled draft sampling on (QUASAR_SPEC_COUPLED): sampled requests draft with the "
                              "target's chain and Philox draw over %lld tokens\n", (long long) nv);
     return true;
 }
 
-void MtpDrafter::set_draft_sampling(const strata::kernels::SamplerParams& sp) {
+void MtpDrafter::set_draft_sampling(const quasar::kernels::SamplerParams& sp) {
     drain_pending_const();
     coupled_active_ = coupled_ok_ && !sp.greedy && sp.temperature > 0.0f && sp.temperature >= spec_min_temp();
     if (!coupled_active_) return;
@@ -1208,7 +1208,7 @@ bool MtpDrafter::drain_pending(std::string& err) {
 
 void MtpDrafter::drain_pending_const() const {
     if (!cs_busy_ || cs_ == nullptr) return;
-#if !defined(STRATA_GPU_METAL)
+#if !defined(QUASAR_GPU_METAL)
     const OnDevice on_device(device_);
     (void) cudaStreamSynchronize(cs_);
 #endif
@@ -1216,7 +1216,7 @@ void MtpDrafter::drain_pending_const() const {
 }
 
 bool MtpDrafter::dual_stream_active() const {
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL) && defined(CUDART_VERSION)
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_GPU_METAL) && defined(CUDART_VERSION)
     return mtp_dual_stream_env() && side_ != nullptr && sh_fork_ != nullptr && sh_join_ != nullptr && xq2_ != nullptr;
 #else
     return false;
@@ -1237,7 +1237,7 @@ void draft_head_hint(int64_t n_tokens, int64_t row_bytes) {
         std::snprintf(b, sizeof(b), " and %.0f MiB is free", (double) free_b / 1048576.0);
         free_s = b;
     }
-    std::fprintf(stderr, "strata mtp: the draft head over %lld tokens needs %.0f MiB of VRAM%s.\n",
+    std::fprintf(stderr, "quasar mtp: the draft head over %lld tokens needs %.0f MiB of VRAM%s.\n",
                  (long long) n_tokens, mib(n_tokens), free_s.c_str());
     struct Subset { const char* name; int64_t tokens; const char* what; };
     static const Subset smaller[] = {{"cyrillic", 58963, "English, code and the Cyrillic script"},
@@ -1252,20 +1252,20 @@ void draft_head_hint(int64_t n_tokens, int64_t row_bytes) {
             opts += b;
         }
     if (!opts.empty())
-        std::fprintf(stderr, "strata mtp: hint: a smaller draft vocabulary needs less VRAM: %s. Start once with it - "
+        std::fprintf(stderr, "quasar mtp: hint: a smaller draft vocabulary needs less VRAM: %s. Start once with it - "
                              "START-HERE.bat --draft-vocab en (Windows) or ./setup.sh --draft-vocab en - and the model "
-                             "keeps it (\"draft_vocab\" in its strata-*.json config); or a smaller --context in "
+                             "keeps it (\"draft_vocab\" in its quasar-*.json config); or a smaller --context in "
                              "setup.\n",
                      opts.c_str());
     else
-        std::fprintf(stderr, "strata mtp: hint: this is already the smallest shipped draft vocabulary: a smaller "
+        std::fprintf(stderr, "quasar mtp: hint: this is already the smallest shipped draft vocabulary: a smaller "
                              "--context (or closing what else uses the GPU) leaves it room.\n");
 }
 }  // namespace
 
 bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float* window_R, std::string& err,
                       const MtpDrafter* shared) {
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
     (void) wt; (void) head; (void) window_R; (void) err; (void) shared;
     return true;
 #endif
@@ -1300,20 +1300,20 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
     if (dhead_ == nullptr && shared == nullptr && !full_head_env()) {
         std::vector<uint8_t> raw;
         bool have_vocab = read_file(vocab_file(), raw) && raw.size() >= 4 && raw.size() % 4 == 0;
-        const bool force_mtp_sub = std::getenv("STRATA_RDNA23_MTP_SUB") != nullptr &&
-                                   std::getenv("STRATA_RDNA23_MTP_SUB")[0] == '1';
+        const bool force_mtp_sub = std::getenv("QUASAR_RDNA23_MTP_SUB") != nullptr &&
+                                   std::getenv("QUASAR_RDNA23_MTP_SUB")[0] == '1';
         if (!have_vocab && n_vocab_ >= 200000 &&
-            strata::core::rdna23_active_for(device_) && (!strata::core::rdna23_exact() || force_mtp_sub) &&
-            std::getenv("STRATA_RDNA23_NO_MTP_SUB") == nullptr) {
+            quasar::core::rdna23_active_for(device_) && (!quasar::core::rdna23_exact() || force_mtp_sub) &&
+            std::getenv("QUASAR_RDNA23_NO_MTP_SUB") == nullptr) {
             size_t free_b = 0, total_b = 0;
             if (cudaMemGetInfo(&free_b, &total_b) == cudaSuccess && free_b >= (1600ull << 20)) {
-                const int64_t prefix_n = strata::core::rdna23_device_card(device_) == strata::core::Rdna23Card::Rx7900Xt
+                const int64_t prefix_n = quasar::core::rdna23_device_card(device_) == quasar::core::Rdna23Card::Rx7900Xt
                     ? int64_t(49152) : int64_t(32768);
                 const int64_t tail_start = std::min<int64_t>(248000, n_vocab_);
                 const int64_t p_end = std::min<int64_t>(prefix_n, tail_start);
                 const int64_t n_tok = p_end + (n_vocab_ - tail_start);
                 const int64_t row_bytes = (int64_t) head->row_bytes();
-                const int64_t head_cap = strata::core::mtp_draft_head_row_cap(row_bytes, g_->n_embd, q4_head_);
+                const int64_t head_cap = quasar::core::mtp_draft_head_row_cap(row_bytes, g_->n_embd, q4_head_);
                 const uint64_t need_bytes = (uint64_t) n_tok * ((uint64_t) head_cap + 4ull);
                 if (n_tok > 0 && free_b > need_bytes + (1536ull << 20)) {
                     std::vector<int32_t> v_ids;
@@ -1323,7 +1323,7 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
                     raw.resize(v_ids.size() * sizeof(int32_t));
                     std::memcpy(raw.data(), v_ids.data(), raw.size());
                     have_vocab = true;
-                    std::fprintf(stderr, "strata mtp: STRATA_RDNA23=1 BPE prefix draft head (%lld tokens, %.1f MiB)\n",
+                    std::fprintf(stderr, "quasar mtp: QUASAR_RDNA23=1 BPE prefix draft head (%lld tokens, %.1f MiB)\n",
                                  (long long) n_tok, (double) need_bytes / 1048576.0);
                 }
             } else {
@@ -1332,8 +1332,8 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
         }
         if (have_vocab) {
             // R9700 L3-resident draft vocab cap (49152 Q4_0 = 54.0 MiB, fits in 64 MiB Infinity Cache!)
-            if (strata::core::r9700_q4_draft_active()) {
-                const char* ve = std::getenv("STRATA_R9700_Q4_MTP_VOCAB");
+            if (quasar::core::r9700_q4_draft_active()) {
+                const char* ve = std::getenv("QUASAR_R9700_Q4_MTP_VOCAB");
                 const int64_t vcap = (ve && ve[0]) ? std::atoll(ve) : 49152LL;
                 const size_t n_all = raw.size() / 4;
                 if (vcap > 0 && (int64_t) n_all > vcap) {
@@ -1350,7 +1350,7 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
             n_dvocab_ = (int64_t) (raw.size() / 4);
             const int64_t row_bytes = (int64_t) head->row_bytes();   // a vocabulary row of the native head
             // #5841: --mtp-q4 head/all rewrites the subset as Q4_0 rows in place; a head in IQ4_XS has the narrower row, so the buffer takes the wider one
-            const int64_t head_cap = strata::core::mtp_draft_head_row_cap(row_bytes, g_->n_embd, q4_head_);
+            const int64_t head_cap = quasar::core::mtp_draft_head_row_cap(row_bytes, g_->n_embd, q4_head_);
             if (cudaMalloc((void**) &dvocab_, raw.size()) != cudaSuccess ||
                 cudaMalloc((void**) &dhead_, (size_t) (n_dvocab_ * head_cap)) != cudaSuccess) {
                 err = "mtp: the draft head does not fit";
@@ -1373,7 +1373,7 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
                            cudaMalloc((void**) &dv, raw.size()) == cudaSuccess &&
                            cudaMemcpy(dv, raw.data(), raw.size(), cudaMemcpyHostToDevice) == cudaSuccess;
                     if (ok_x) {
-                        strata::kernels::gather_rows((const uint8_t*) head->weights(), row_bytes, dv, n_dvocab_,
+                        quasar::kernels::gather_rows((const uint8_t*) head->weights(), row_bytes, dv, n_dvocab_,
                                                      (uint8_t*) tmp, nullptr);
                         ok_x = cudaDeviceSynchronize() == cudaSuccess;
                     }
@@ -1386,33 +1386,33 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
                 }
                 if (!ok_x) { err = "mtp: the draft head's rows could not be copied from the head's card"; return false; }
             } else {
-                strata::kernels::gather_rows((const uint8_t*) head->weights(), row_bytes, dvocab_, n_dvocab_, dhead_, nullptr);
+                quasar::kernels::gather_rows((const uint8_t*) head->weights(), row_bytes, dvocab_, n_dvocab_, dhead_, nullptr);
             }
             cudaDeviceSynchronize();
             vram_ += (uint64_t) (n_dvocab_ * head_cap) + raw.size();
-            std::fprintf(stderr, "strata mtp: draft head over %lld tokens (%.1f MiB)\n", (long long) n_dvocab_,
+            std::fprintf(stderr, "quasar mtp: draft head over %lld tokens (%.1f MiB)\n", (long long) n_dvocab_,
                          (double) (n_dvocab_ * row_bytes) / 1048576.0);
             dhead_type_ = head->type();
             dhead_plain_ = !q4_head_;
             if (q4_head_ && !make_q4_head(err)) return false;
-            if (dhead_type_ == 14 && strata::kernels::native_q6_k_packed_enabled()) {   // STRATA_Q6_PACKED=1
+            if (dhead_type_ == 14 && quasar::kernels::native_q6_k_packed_enabled()) {   // QUASAR_Q6_PACKED=1
                 dhead_plain_ = false;
-                strata::kernels::native_q6_k_pack(dhead_, (int) (row_bytes / 210) * 256, (int) n_dvocab_,
+                quasar::kernels::native_q6_k_pack(dhead_, (int) (row_bytes / 210) * 256, (int) n_dvocab_,
                                                   "MTP draft head");
             }
-            // STRATA_MTP_Q8_SM60=1: the subset on the Pascal GEMV like the main head, but packed in place - nothing but
+            // QUASAR_MTP_Q8_SM60=1: the subset on the Pascal GEMV like the main head, but packed in place - nothing but
             // record_rest's native_mmvq reads it (the prompt path never does), and a copy would cost its size again
             if (dhead_type_ == GGML_Q8_0 && owns_draft_head_ && mtp_q8_sm60() && row_bytes == g_->n_embd / 32 * 34 &&
-                strata::kernels::native_q8_0_sm60_pack_in_place(dhead_, (int) g_->n_embd, (int) n_dvocab_,
+                quasar::kernels::native_q8_0_sm60_pack_in_place(dhead_, (int) g_->n_embd, (int) n_dvocab_,
                                                                 "MTP draft head")) {
                 dhead_plain_ = false;
                 dhead_packed_in_place_ = true;
-                std::fprintf(stderr, "strata mtp: the draft head on the Pascal Q8_0 GEMV (STRATA_MTP_Q8_SM60=1)\n");
+                std::fprintf(stderr, "quasar mtp: the draft head on the Pascal Q8_0 GEMV (QUASAR_MTP_Q8_SM60=1)\n");
             }
             if (mtp_2tier_vocab_env() && !dhead_packed_in_place_) {
                 vocab_tier_.init(dvocab_host_.data(), n_dvocab_, n_vocab_);
                 if (vocab_tier_.enabled())
-                    std::fprintf(stderr, "strata mtp: STRATA_MTP_2TIER_VOCAB=1: 2-tier draft head "
+                    std::fprintf(stderr, "quasar mtp: QUASAR_MTP_2TIER_VOCAB=1: 2-tier draft head "
                                          "(tier 0: %lld tokens, tier 1: %lld tokens, 0 MiB extra VRAM)\n",
                                  (long long) vocab_tier_.n_tier1, (long long) vocab_tier_.n_total);
             }
@@ -1421,15 +1421,15 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
     if (q4_head_ && dhead_ == nullptr) {
         // (#4333: a warning, not a refusal - the setup config of some machines passes --mtp-q4 all, and a pack without a subset
         // used to start; drafting then runs over the full head, as it always did)
-        std::fprintf(stderr, "strata mtp: --mtp-q4 head/all has no effect: it requantizes the draft head's subset, and none is installed "
-                             "(rt/draft_vocab.bin or --mtp-draft-vocab FILE is absent or empty, or STRATA_MTP_FULL_HEAD=1 excludes it); "
+        std::fprintf(stderr, "quasar mtp: --mtp-q4 head/all has no effect: it requantizes the draft head's subset, and none is installed "
+                             "(rt/draft_vocab.bin or --mtp-draft-vocab FILE is absent or empty, or QUASAR_MTP_FULL_HEAD=1 excludes it); "
                              "drafting runs over the full head. Install a subset (tools/draft_vocab.py) to use it\n");
     }
     if (mtp_2tier_vocab_env() && !vocab_tier_.enabled()) {
-        std::fprintf(stderr, "strata mtp: STRATA_MTP_2TIER_VOCAB=1 has no effect: %s; "
+        std::fprintf(stderr, "quasar mtp: QUASAR_MTP_2TIER_VOCAB=1 has no effect: %s; "
                              "drafting runs over the %s head. Install a multi-script subset (tools/draft_vocab.py) to use it\n",
-                     dhead_ == nullptr ? "no draft_vocab.bin subset is installed (or STRATA_MTP_FULL_HEAD=1 excludes it)"
-                                       : (dhead_packed_in_place_ ? "incompatible with STRATA_MTP_Q8_SM60=1 packed draft head"
+                     dhead_ == nullptr ? "no draft_vocab.bin subset is installed (or QUASAR_MTP_FULL_HEAD=1 excludes it)"
+                                       : (dhead_packed_in_place_ ? "incompatible with QUASAR_MTP_Q8_SM60=1 packed draft head"
                                                                  : "installed draft_vocab.bin is single-tier or too small to split"),
                      dhead_ == nullptr ? "full" : "subset");
     }
@@ -1437,9 +1437,9 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
     return true;
 }
 
-// STRATA_MTP_PROFILE=1 (measurement only): GPU stamps between the draft layer's stages in the round graph and in every
+// QUASAR_MTP_PROFILE=1 (measurement only): GPU stamps between the draft layer's stages in the round graph and in every
 // step graph (each stamp is one more node, so the totals run a little high); the per-stage averages are printed every
-// 300 rounds with STRATA_DRAFT_TIMING's line.  Off: no stamp is recorded and nothing changes.
+// 300 rounds with QUASAR_DRAFT_TIMING's line.  Off: no stamp is recorded and nothing changes.
 namespace {
 constexpr int kMpSlots = 24;
 constexpr int kMpGraphs = 17;   // the round graph (0) and the steps 1..16
@@ -1455,7 +1455,7 @@ struct MtpProf {
     double sum[2][kMpSlots] = {};
     int64_t n[2] = {0, 0};
     MtpProf() {
-        const char* e = std::getenv("STRATA_MTP_PROFILE");
+        const char* e = std::getenv("QUASAR_MTP_PROFILE");
         on = e != nullptr && e[0] == '1';
     }
     void init() {
@@ -1465,7 +1465,7 @@ struct MtpProf {
         h.assign((size_t) kMpSlots * kMpGraphs, 0);
     }
     void stamp(int i, cudaStream_t cs) const {
-        if (on && d != nullptr && base >= 0) strata::kernels::gpu_stamp(d, base * kMpSlots + i, cs);
+        if (on && d != nullptr && base >= 0) quasar::kernels::gpu_stamp(d, base * kMpSlots + i, cs);
     }
     void collect(int n_steps_run) {   // after the round's sync: the round graph and steps 1..n_steps_run-1
         if (!on || d == nullptr) return;
@@ -1495,7 +1495,7 @@ struct MtpProf {
                 std::snprintf(b, sizeof b, " %s %.3f", kMpNames[i], sum[k][i] / 1e6 / (double) n[k]);
                 out += b;
             }
-            std::fprintf(stderr, "strata mtp profile (%s, ms per graph over %lld):%s | total %.3f\n", k == 0 ? "round" : "step",
+            std::fprintf(stderr, "quasar mtp profile (%s, ms per graph over %lld):%s | total %.3f\n", k == 0 ? "round" : "step",
                          (long long) n[k], out.c_str(), tot / 1e6 / (double) n[k]);
             for (double& x : sum[k]) x = 0;
             n[k] = 0;
@@ -1504,13 +1504,13 @@ struct MtpProf {
 };
 MtpProf g_mp;
 
-// STRATA_VERIFY_NODES=1 also lists the draft graphs' nodes (kernel names on HIP; counts on CUDA)
+// QUASAR_VERIFY_NODES=1 also lists the draft graphs' nodes (kernel names on HIP; counts on CUDA)
 void mtp_list_nodes(cudaGraph_t graph, const char* what) {
-    if (std::getenv("STRATA_VERIFY_NODES") == nullptr || graph == nullptr) return;
-#if defined(STRATA_GPU_METAL)
+    if (std::getenv("QUASAR_VERIFY_NODES") == nullptr || graph == nullptr) return;
+#if defined(QUASAR_GPU_METAL)
     (void) what;    // Metal has no graph nodes to list
 #else
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     using NodeT = hipGraphNode_t;
     using NodeTypeT = hipGraphNodeType;
 #define MTP_GET_NODES hipGraphGetNodes
@@ -1530,7 +1530,7 @@ void mtp_list_nodes(cudaGraph_t graph, const char* what) {
         NodeTypeT ty;
         MTP_NODE_TYPE(nd, &ty);
         std::string name = "type" + std::to_string((int) ty);
-#if defined(STRATA_USE_HIP) && !defined(_WIN32)
+#if defined(QUASAR_USE_HIP) && !defined(_WIN32)
         if (ty == hipGraphNodeTypeKernel) {
             hipKernelNodeParams kp{};
             if (hipGraphKernelNodeGetParams(nd, &kp) == hipSuccess && kp.func != nullptr) {
@@ -1538,7 +1538,7 @@ void mtp_list_nodes(cudaGraph_t graph, const char* what) {
                 if (fn != nullptr) name = fn;
             }
         }
-#elif defined(STRATA_USE_HIP)
+#elif defined(QUASAR_USE_HIP)
         if (ty == hipGraphNodeTypeKernel) name = "kernel";
 #else
         if (ty == cudaGraphNodeTypeKernel) name = "kernel";
@@ -1550,7 +1550,7 @@ void mtp_list_nodes(cudaGraph_t graph, const char* what) {
     }
 #undef MTP_GET_NODES
 #undef MTP_NODE_TYPE
-    std::fprintf(stderr, "strata mtp: the %s graph has %zu nodes:", what, nn);
+    std::fprintf(stderr, "quasar mtp: the %s graph has %zu nodes:", what, nn);
     for (auto& k : kinds) std::fprintf(stderr, "\n %4d x %.110s", k.second, k.first.c_str());
     std::fprintf(stderr, "\n");
 #endif
@@ -1558,20 +1558,20 @@ void mtp_list_nodes(cudaGraph_t graph, const char* what) {
 
 bool mtp_qfuse_hc_on() {
     static const int env = [] {
-        // only STRATA_QFUSE_HC (not STRATA_QFUSE, which the gfx1151 table sets): the draft layer's q8_1 images from the hyper-connection
+        // only QUASAR_QFUSE_HC (not QUASAR_QFUSE, which the gfx1151 table sets): the draft layer's q8_1 images from the hyper-connection
         // read were run on gfx1201 only (#3264), so every other target keeps the separate quantize unless asked
-        if (const char* v = std::getenv("STRATA_QFUSE_HC")) return std::atoi(v) != 0 ? 1 : 0;
+        if (const char* v = std::getenv("QUASAR_QFUSE_HC")) return std::atoi(v) != 0 ? 1 : 0;
         return -1;
     }();
     if (env >= 0) return env != 0;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     static int per_dev[64];
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
     if (!per_dev[dev]) {
         cudaDeviceProp p;
         per_dev[dev] = cudaGetDeviceProperties(&p, dev) == cudaSuccess &&
-                       strata::kernels::gfx_arch_is_gfx12(p.gcnArchName) ? 2 : 1;
+                       quasar::kernels::gfx_arch_is_gfx12(p.gcnArchName) ? 2 : 1;
     }
     return per_dev[dev] == 2;
 #else
@@ -1581,13 +1581,13 @@ bool mtp_qfuse_hc_on() {
 
 bool mtp_fuse_head_gr_on() {
     static const bool on = [] {
-        if (const char* v = std::getenv("STRATA_MTP_FUSE_HEAD_GR")) return std::atoi(v) != 0;
-        if (const char* v = std::getenv("STRATA_FUSE_HEAD_GR")) return std::atoi(v) != 0;
-#if defined(STRATA_USE_HIP)
-        if (strata::core::halo_q4_active() || strata::core::r9700_q4_draft_active()) return true;
+        if (const char* v = std::getenv("QUASAR_MTP_FUSE_HEAD_GR")) return std::atoi(v) != 0;
+        if (const char* v = std::getenv("QUASAR_FUSE_HEAD_GR")) return std::atoi(v) != 0;
+#if defined(QUASAR_USE_HIP)
+        if (quasar::core::halo_q4_active() || quasar::core::r9700_q4_draft_active()) return true;
 #endif
-#ifdef STRATA_Q4_OPT
-        return strata::core::q4_opt_enabled();
+#ifdef QUASAR_Q4_OPT
+        return quasar::core::q4_opt_enabled();
 #else
         return false;
 #endif
@@ -1596,16 +1596,16 @@ bool mtp_fuse_head_gr_on() {
 }
 
 bool mtp_head_mix_multi_on() {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HEAD_MIX_MULTI");   // HIP: opt-in (=1); the gfx12 table sets it
+        const char* v = std::getenv("QUASAR_HEAD_MIX_MULTI");   // HIP: opt-in (=1); the gfx12 table sets it
         if (v != nullptr && *v != '\0') return std::atoi(v) != 0;
-        return strata::core::halo_q4_active() || strata::core::r9700_q4_draft_active();
+        return quasar::core::halo_q4_active() || quasar::core::r9700_q4_draft_active();
     }();
     return on;
 #else
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HEAD_MIX_MULTI");
+        const char* v = std::getenv("QUASAR_HEAD_MIX_MULTI");
         return v == nullptr || std::atoi(v) != 0;
     }();
     return on;
@@ -1623,7 +1623,7 @@ bool MtpDrafter::record_forward(int T, int step_row0, cudaStream_t cs, std::stri
 }
 
 bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const ModelGeometry& g = *g_;
     const int64_t N = g.n_embd, HC = g.hc, NH = g.n_head, HD = g.head_dim, NKV = g.n_head_kv;
     const QsaShapes s = shapes_of(g);
@@ -1666,7 +1666,7 @@ bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err
             }
         };
         if (dual_stream_active() && !have_pre_rec_) {
-            // STRATA_MTP_DUAL_STREAM=1: overlap embed+fc_embedding on side_ (using xq2_) with hnorm+fc_hidden on cs (using xq_)
+            // QUASAR_MTP_DUAL_STREAM=1: overlap embed+fc_embedding on side_ (using xq2_) with hnorm+fc_hidden on cs (using xq_)
             if (cudaEventRecord(sh_fork_, cs) != cudaSuccess || cudaStreamWaitEvent(side_, sh_fork_, 0) != cudaSuccess) {
                 err = "mtp: dual-stream input fork failed";
                 return false;
@@ -1713,7 +1713,7 @@ bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err
         if (!q8_attn) native_quantize_q8_1(mixed_, xq_, (int) N, T, cs);
         cudaStream_t kv_cs = cs;
         if (kv_defer_rec_ && dual_stream_active()) {
-            // STRATA_MTP_DUAL_STREAM=1: overlap K/V proj + k_norm_rope + kv_append on side_ behind q_proj + q_norm_rope on cs
+            // QUASAR_MTP_DUAL_STREAM=1: overlap K/V proj + k_norm_rope + kv_append on side_ behind q_proj + q_norm_rope on cs
             if (cudaEventRecord(sh_fork_, cs) != cudaSuccess || cudaStreamWaitEvent(side_, sh_fork_, 0) != cudaSuccess) {
                 err = "mtp: dual-stream kv fork failed";
                 return false;
@@ -1726,13 +1726,13 @@ bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err
             native_mmvq(wt_v_proj, wp_v_proj, xq_, vcur_, (int) N, (int) (NKV * HD), T, kv_cs);
         }
         // #783 PR-d (stuchapin909): the T tokens' K norm, K/V rotation and K/V append each run once over all T rows
-        // (every row is independent; the rope keeps its per-token positions). STRATA_NO_BATCH_KV_STEP=1 appends per token.
+        // (every row is independent; the rope keeps its per-token positions). QUASAR_NO_BATCH_KV_STEP=1 appends per token.
         static const bool no_batch_kv = [] {
-            const char* v = std::getenv("STRATA_NO_BATCH_KV_STEP");
+            const char* v = std::getenv("QUASAR_NO_BATCH_KV_STEP");
             return v != nullptr && v[0] != '\0' && v[0] != '0';
         }();
         // #783 PR-f (stuchapin909): the per-head RMSNorm and the rope fused (bit-identical to the pair, rope_parity
-        // check 6; STRATA_NO_NORM_ROPE=1 keeps the two; off on HIP until its parity check passes). K rows of one token
+        // check 6; QUASAR_NO_NORM_ROPE=1 keeps the two; off on HIP until its parity check passes). K rows of one token
         // are consecutive in `pos`, tokens are NH apart, so a one-token window is the fusable case.
         const bool fuse_nr = native_rope_enabled() && native_norm_rope_usable((int) HD, (int) s.n_rot);
         if (T == 1 && fuse_nr) {
@@ -1746,7 +1746,7 @@ bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err
                 else rope_neox_apply(kc, kc, (int) NKV, (int) HD, (int) s.n_rot, st_.cos_tab, st_.sin_tab, pos + t * NH, kv_cs);
             }
         }
-        if (st_.kv_rot) {   // rotated K and V (kv_q4.hpp): Q4_0, and INT8 with STRATA_KV_ROT=1
+        if (st_.kv_rot) {   // rotated K and V (kv_q4.hpp): Q4_0, and INT8 with QUASAR_KV_ROT=1
             fwht256_inplace_cuda(kcur_, (int64_t) T * NKV, kv_cs);
             fwht256_inplace_cuda(vcur_, (int64_t) T * NKV, kv_cs);
         }
@@ -1787,7 +1787,7 @@ bool MtpDrafter::record_front(int T, int row0, cudaStream_t cs, std::string& err
 }
 
 void MtpDrafter::norm_rope(float* data, const float* gamma, int rows, int cols, const int32_t* p, cudaStream_t cs) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const QsaShapes s = shapes_of(*g_);
     native_qsa_rms_norm_weighted(data, gamma, data, cols, rows, EPS, cs);
     if (native_rope_enabled()) native_rope_apply(data, data, rows, cols, (int) s.n_rot, rope_scaling(), p, cs);
@@ -1795,7 +1795,7 @@ void MtpDrafter::norm_rope(float* data, const float* gamma, int rows, int cols, 
 }
 
 bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     if (!decode_ready(err)) return false;   // this is the 512 experts' only reader
     const ModelGeometry& g = *g_;
     SessionState& ss = *ss_;
@@ -1842,11 +1842,11 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
         else if (floor_on_ && m_floor_ != nullptr)   // KVA: the window (or every cell) from the first real draft cell on
             window_ids_floor(const_cast<int32_t*>(step), T, window_ > 0 ? (int) window_ : 0x7fffffff, ident_, cap_, m_floor_, cs);
         else if (window_ > 0) window_ids(const_cast<int32_t*>(step), T, (int) window_, ident_, cap_, cs);
-        // STRATA_QSA_SPLIT_ATTN=1: the draft layer's attention over its window, split the same way
+        // QUASAR_QSA_SPLIT_ATTN=1: the draft layer's attention over its window, split the same way
         static const bool split_attn = [] {
-            const char* v = std::getenv("STRATA_QSA_SPLIT_ATTN");
+            const char* v = std::getenv("QUASAR_QSA_SPLIT_ATTN");
             if (v != nullptr && v[0] != '\0') return std::atoi(v) != 0;
-            return strata::core::r9700_q4_draft_active();
+            return quasar::core::r9700_q4_draft_active();
         }();
         if (!(split_attn && qsa_decode_attn_split(qcur_, pools, ident_, step, cap_, s, attn_scratch_, (uint64_t) attn_scratch_floats_, attn_, T, cs)))
         qsa_decode_attn_batch(qcur_, pools, ident_, step, cap_, s, attn_scratch_, attn_, T, cs);
@@ -1885,15 +1885,15 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
         if (q8_mlp && T == 1) nsw.x_q8_1 = xq_;
         const SForm none{};
         const bool need_bf16_x = !shared_expert_native_bf16_enabled();
-        const bool fuse_head_gr = mtp_fuse_head_gr_on() && strata::kernels::fused_gr_supported(g_->n_embd, g_->hc, g_->hc_lr);
+        const bool fuse_head_gr = mtp_fuse_head_gr_on() && quasar::kernels::fused_gr_supported(g_->n_embd, g_->hc, g_->hc_lr);
         const bool head_mix_multi_on = mtp_head_mix_multi_on();
         // the shared expert only reads mixed_ / xq_ and writes shared_: a branch beside the router and the routed
-        // experts, joined before the combine (CUDA; HIP keeps one stream: STRATA_MTP_SHARED_BRANCH=0 does too)
+        // experts, joined before the combine (CUDA; HIP keeps one stream: QUASAR_MTP_SHARED_BRANCH=0 does too)
         static const bool branch_on = [] {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
             return false;
 #else
-            const char* v = std::getenv("STRATA_MTP_SHARED_BRANCH");
+            const char* v = std::getenv("QUASAR_MTP_SHARED_BRANCH");
             return v == nullptr || std::atoi(v) != 0;
 #endif
         }();
@@ -1923,8 +1923,8 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
             bf16_gemv_fp32_mmvf_multi(mixed_, N, bf16("mlp.gate.weight"), logits_, g.n_expert, (int) N, (int) g.n_expert, T, cs);
             native_router_top10_multi(logits_, ids_, w_, T, cs);
         }
-#ifdef STRATA_Q4_OPT   // qwen4-opt: the q4_lite 256 x 8 router, one launch for the window (T >= 1)
-        else if (native_router_enabled() && strata::core::q4_router_fast(g.n_expert, K)) {
+#ifdef QUASAR_Q4_OPT   // qwen4-opt: the q4_lite 256 x 8 router, one launch for the window (T >= 1)
+        else if (native_router_enabled() && quasar::core::q4_router_fast(g.n_expert, K)) {
             bf16_gemv_fp32_mmvf_multi(mixed_, N, bf16("mlp.gate.weight"), logits_, g.n_expert, (int) N, (int) g.n_expert, T, cs);
             native_router_topk_logits(logits_, ids_, w_, T, cs);
         }
@@ -1942,12 +1942,12 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
             } catch (const std::exception& e) { err = std::string("mtp route-resident: ") + e.what(); return false; }
         }
         g_mp.stamp(9, cs);
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         if (q4s_experts_) {
             moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) expert_blob_bytes_, grp_ptr_,
                                grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
-            strata::kernels::q4s_fwht128(mixed_, q4s_xr_, T, (int) N, cs);
-            strata::kernels::q4s_expert_grouped(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_,
+            quasar::kernels::q4s_fwht128(mixed_, q4s_xr_, T, (int) N, cs);
+            quasar::kernels::q4s_expert_grouped(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_,
                                                 (int64_t) T * K, (int64_t) T * K, q4s_xr_, hit_scratch_, parts_,
                                                 (int) N, (int) g.n_ff, cs);
         } else if (native_experts_) {
@@ -1960,7 +1960,7 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
             native_expert_grouped(expert_layout_, grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_,
                                   (int64_t) T * K, (int64_t) T * K, hit_xq_, hit_scratch_, parts_, cs);
         } else {
-            moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) strata::kernels::cpu::BLOB, grp_ptr_,
+            moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) quasar::kernels::cpu::BLOB, grp_ptr_,
                                grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
             quantize_q8_0_scaled(mixed_, hit_xq_, hit_xs_, (int64_t) T * N, cs);
             moe_grouped_s2(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_, (int64_t) T * K, (int64_t) T * K, hit_xq_,
@@ -1973,8 +1973,8 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
             shared_rows();
         }
         g_mp.stamp(11, cs);
-        static const bool no_multi_gr = [] {   // #783 PR-g: STRATA_NO_MULTI_GR=1 keeps the per-token GR calls
-            const char* v = std::getenv("STRATA_NO_MULTI_GR");
+        static const bool no_multi_gr = [] {   // #783 PR-g: QUASAR_NO_MULTI_GR=1 keeps the per-token GR calls
+            const char* v = std::getenv("QUASAR_NO_MULTI_GR");
             return v != nullptr && v[0] != '\0' && v[0] != '0';
         }();
         for (int t = 0; t < T; ++t) {
@@ -2011,7 +2011,7 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
             }
             q8_head = fused_gr_read_multi(fa, T, xn_, cs);
         } else if (head_mix_multi_on) {
-            // the window's rows in one read (STRATA_HEAD_MIX_MULTI=0 keeps gr_read per row): bitwise the same sums
+            // the window's rows in one read (QUASAR_HEAD_MIX_MULTI=0 keeps gr_read per row): bitwise the same sums
             FusedGrArgs fa[kFusedGrMaxT];
             for (int t = 0; t < T; ++t) {
                 fa[t].R = R_ + (size_t) t * HC * N; fa[t].R_out = R_ + (size_t) t * HC * N; fa[t].apply = false;
@@ -2032,7 +2032,7 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
         g_mp.stamp(13, cs);
         bool pre_next_forked = false;
         if (pre_next_rec_ && T == 1 && dual_stream_active()) {
-            // STRATA_MTP_DUAL_STREAM=1: overlap next step's hnorm + 4-stream fc_hidden on side_ (reading R_, writing h2_)
+            // QUASAR_MTP_DUAL_STREAM=1: overlap next step's hnorm + 4-stream fc_hidden on side_ (reading R_, writing h2_)
             // behind this step's LM head GEMV on cs, avoiding both critical-path latency and the 32 KiB R_ -> Rin_ copy.
             if (cudaEventRecord(sh_fork_, cs) != cudaSuccess || cudaStreamWaitEvent(side_, sh_fork_, 0) != cudaSuccess) {
                 err = "mtp: dual-stream pre_next fork failed";
@@ -2071,8 +2071,8 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
         if (coupled_rec_) {
             // coupled draft sampling: the target's chain and Philox draw for the row that will verify this draft
             // (counter = this cell + 1, from its step record), penalties over the ring; T == 1 (full layer)
-            if (m_q_ != nullptr) {   // STRATA_SPEC_PROB: a draw from q with its own stream, and q's list for the verifier
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL) && defined(CUDART_VERSION)
+            if (m_q_ != nullptr) {   // QUASAR_SPEC_PROB: a draw from q with its own stream, and q's list for the verifier
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_GPU_METAL) && defined(CUDART_VERSION)
                 const MtpCondTail* cond_ptr = (cond_tail_.handle != 0ull) ? &cond_tail_ : nullptr;
                 if (mtp_fast_prob_sample_env() && T == 1 &&
                     spec_draft_sample_select(head_logits_, (int) nv, sub ? dvocab_ : nullptr, sub ? dinv_ : nullptr,
@@ -2093,9 +2093,9 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
             }
             return true;
         }
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL) && !defined(STRATA_HIP_GFX906)
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_HIP_GFX906)
         [[maybe_unused]] static const bool fuse_pick_env = [] {
-            const char* v = std::getenv("STRATA_MTP_FUSE_PICK");
+            const char* v = std::getenv("QUASAR_MTP_FUSE_PICK");
             return v == nullptr || std::atoi(v) != 0;
         }();
 #if defined(CUDART_VERSION)
@@ -2108,8 +2108,8 @@ bool MtpDrafter::record_rest(int step_row, cudaStream_t cs, std::string& err) {
             g_mp.stamp(15, cs);
         } else
 #endif
-#if defined(STRATA_Q4_OPT)
-        if (T == 1 && select_j_ >= 0 && strata::core::q4_opt_enabled() && fuse_pick_env && arg_scratch_ != nullptr) {
+#if defined(QUASAR_Q4_OPT)
+        if (T == 1 && select_j_ >= 0 && quasar::core::q4_opt_enabled() && fuse_pick_env && arg_scratch_ != nullptr) {
             mtp_greedy_select_prob(head_logits_, (int) nv, sub ? dvocab_ : nullptr,
                                    R_, HC * N, row_ + 1, r_dst, out_ids_, probs_,
                                    tok_, m_out_, select_j_, m_prob_, arg_scratch_, cs);
@@ -2166,7 +2166,7 @@ bool finish_capture(cudaStream_t cs, bool ok, cudaGraphExec_t& exec, const char*
 
 bool MtpDrafter::capture_prefill(int T, std::string& err) {
     if (prefill_exec_[T]) return true;
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     if (cudaStreamBeginCapture(cs_, cudaStreamCaptureModeThreadLocal) != cudaSuccess) { err = "mtp: begin capture"; return false; }
     copy_i32_from_mapped(tok_, m_tok_, T, cs_);
     copy_i32_from_mapped(step_, m_step_, (int64_t) T * 4, cs_);
@@ -2183,7 +2183,7 @@ bool MtpDrafter::capture_prefill_dev(int T, std::string& err) {
 }
 
 bool MtpDrafter::record_round_body(int T, bool coupled, cudaStream_t cs, std::string& err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     struct Guard {
         MtpDrafter& d;
         ~Guard() {
@@ -2207,14 +2207,14 @@ bool MtpDrafter::record_round_body(int T, bool coupled, cudaStream_t cs, std::st
     const int ra = 2 * max_t_ - 1;
     const int64_t N = g_->n_embd, NH = g_->n_head;
     if (cond_all_rows_ && d_cum_ != nullptr && m_gate_ != nullptr) {
-        // STRATA_MTP_COND_GRAPH=1: hoist all 2*max_t step/pos rows + gate thresholds into one coalesced mapped read
+        // QUASAR_MTP_COND_GRAPH=1: hoist all 2*max_t step/pos rows + gate thresholds into one coalesced mapped read
         // so conditional chain steps 1..max_steps-1 never pay per-step mapped PCIe copies.
         const MappedCopy in[6] = {{tok_, m_tok_, T}, {step_, m_step_, (int64_t) 2 * max_t_ * 4},
                                   {pos_, m_pos_, (int64_t) 2 * max_t_ * NH}, {row_, m_row_, 2},
                                   {Rin_, window_R_, T * HCN}, {d_cum_ + 1, m_gate_, 2}};
         copy_from_mapped_multi(in, 6, cs);
     } else {
-        // the draft round's seven inputs in one launch (STRATA_MTP_MULTI_COPY=0 keeps the separate copies)
+        // the draft round's seven inputs in one launch (QUASAR_MTP_MULTI_COPY=0 keeps the separate copies)
         const MappedCopy in[7] = {{tok_, m_tok_, T}, {step_, m_step_, (int64_t) 2 * T * 4}, {pos_, m_pos_, 2 * T * NH},
                                   {row_, m_row_, 2}, {Rin_, window_R_, T * HCN}, {step_ + ra * 4, m_step_ + ra * 4, 4},
                                   {pos_ + ra * NH, m_pos_ + ra * NH, NH}};
@@ -2240,7 +2240,7 @@ bool MtpDrafter::record_round_body(int T, bool coupled, cudaStream_t cs, std::st
         coupled_rec_ = false;
         select_j_ = -1;
     }
-    if (ok && m_top4_tok_ != nullptr && !coupled && strata::core::r9700_q4_draft_active()) {
+    if (ok && m_top4_tok_ != nullptr && !coupled && quasar::core::r9700_q4_draft_active()) {
         const bool sub_t4 = dhead_ != nullptr;
         mtp_top4_prob(head_logits_, (int) (sub_t4 ? n_dvocab_ : n_vocab_), sub_t4 ? dvocab_ : nullptr,
                       m_top4_tok_, m_top4_prob_, cs, top4_scratch_);
@@ -2254,7 +2254,7 @@ bool MtpDrafter::record_round_body(int T, bool coupled, cudaStream_t cs, std::st
 }
 
 bool MtpDrafter::record_step_body(int j, bool coupled, cudaStream_t cs, std::string& err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     struct Guard {
         MtpDrafter& d;
         ~Guard() {
@@ -2286,7 +2286,7 @@ bool MtpDrafter::record_step_body(int j, bool coupled, cudaStream_t cs, std::str
     kv_defer_rec_ = false;
     coupled_rec_ = false;
     select_j_ = -1;
-    if (ok && m_top4_tok_ != nullptr && !coupled && j >= 0 && j < kTop4MaxSteps && strata::core::r9700_q4_draft_active()) {
+    if (ok && m_top4_tok_ != nullptr && !coupled && j >= 0 && j < kTop4MaxSteps && quasar::core::r9700_q4_draft_active()) {
         const bool sub_t4 = dhead_ != nullptr;
         mtp_top4_prob(head_logits_, (int) (sub_t4 ? n_dvocab_ : n_vocab_), sub_t4 ? dvocab_ : nullptr,
                       m_top4_tok_ + j * 4, m_top4_prob_ + j * 4, cs, top4_scratch_);
@@ -2341,7 +2341,7 @@ bool MtpDrafter::capture_step(int j, bool coupled, int tier, std::string& err) {
 
 bool MtpDrafter::capture_cond_chain(int T, int max_steps, bool coupled, int tier, cudaGraphExec_t& out_exec, std::string& err) {
     out_exec = nullptr;
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL) && defined(CUDART_VERSION)
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_GPU_METAL) && defined(CUDART_VERSION)
 #if CUDART_VERSION >= 12040
     static_assert(sizeof(cudaGraphConditionalHandle) == sizeof(unsigned long long),
                   "cudaGraphConditionalHandle must fit in unsigned long long");
@@ -2377,7 +2377,7 @@ bool MtpDrafter::capture_cond_chain(int T, int max_steps, bool coupled, int tier
     };
     auto fail_fallback = [&](const char* stage, cudaError_t e) -> bool {
         cleanup();
-        std::fprintf(stderr, "strata mtp: STRATA_MTP_COND_GRAPH fallback at %s (%s); keeping per-step graphs\n",
+        std::fprintf(stderr, "quasar mtp: QUASAR_MTP_COND_GRAPH fallback at %s (%s); keeping per-step graphs\n",
                      stage, e != cudaSuccess ? cudaGetErrorString(e) : err.c_str());
         (void) cudaGetLastError();
         cond_disabled_ = true;
@@ -2405,7 +2405,7 @@ bool MtpDrafter::capture_cond_chain(int T, int max_steps, bool coupled, int tier
     cond_gate_fused_ = false;
     bool bok = record_round_body(T, coupled, cs_, err);
     if (bok && !cond_gate_fused_) {
-        strata::kernels::mtp_cond_launch_gate(probs_, d_cum_, nullptr, m_out_, 1, 1,
+        quasar::kernels::mtp_cond_launch_gate(probs_, d_cum_, nullptr, m_out_, 1, 1,
                                               (unsigned long long) handles[1], cs_);
     }
     cudaStreamCaptureStatus cst = cudaStreamCaptureStatusNone;
@@ -2446,7 +2446,7 @@ bool MtpDrafter::capture_cond_chain(int T, int max_steps, bool coupled, int tier
         cond_gate_fused_ = false;
         bok = record_step_body(j, coupled, cs_, err);
         if (bok && j + 1 < max_steps && !cond_gate_fused_) {
-            strata::kernels::mtp_cond_launch_gate(probs_, d_cum_, nullptr, m_out_, j + 1, 0,
+            quasar::kernels::mtp_cond_launch_gate(probs_, d_cum_, nullptr, m_out_, j + 1, 0,
                                                   (unsigned long long) handles[j + 1], cs_);
         }
         cudaGraph_t step_out = nullptr;
@@ -2463,7 +2463,7 @@ bool MtpDrafter::capture_cond_chain(int T, int max_steps, bool coupled, int tier
     if (cudaGraphUpload(got, cs_) != cudaSuccess || cudaStreamSynchronize(cs_) != cudaSuccess) (void) cudaGetLastError();
     cond_exec_[key] = got;
     if (cond_exec_.size() == 1) {
-        std::fprintf(stderr, "strata mtp: STRATA_MTP_COND_GRAPH=1 active (CUDA%d conditional graph chain, max_steps=%d; single-card opt-in)\n",
+        std::fprintf(stderr, "quasar mtp: QUASAR_MTP_COND_GRAPH=1 active (CUDA%d conditional graph chain, max_steps=%d; single-card opt-in)\n",
                      device_, max_steps);
     }
     out_exec = got;
@@ -2479,9 +2479,9 @@ void MtpDrafter::kv_restore(int64_t upto) {
     drain_pending_const();
     if (st_.kv_mode != 2 || upto <= 0) return;
     // the ring's blocks below `upto`, from the host copy: a checkpoint resume may have left later cells in them
-    const strata::kernels::QsaShapes s = shapes_of(*g_);
+    const quasar::kernels::QsaShapes s = shapes_of(*g_);
     const int64_t b1 = (upto + s.page_size - 1) / s.page_size, b0 = std::max<int64_t>(0, b1 - st_.n_slots);
-    strata::kernels::kv_ring_restore(qsa_attn_pools(st_), st_.host, qsa_kv_format(st_), b0, b1, st_.n_slots, s, cs_);
+    quasar::kernels::kv_ring_restore(qsa_attn_pools(st_), st_.host, qsa_kv_format(st_), b0, b1, st_.n_slots, s, cs_);
     cudaStreamSynchronize(cs_);
 }
 
@@ -2500,15 +2500,15 @@ bool MtpDrafter::prepare_prefill(std::string& err) {
         pf_cap_ = max_t_ * per_row;
     }
     for (int T = 1; T <= max_t_; ++T)
-        if (!capture_prefill_dev(T, err)) return false;   // (STRATA_MTP_PREFILL_SYNC's loop syncs anyway)
+        if (!capture_prefill_dev(T, err)) return false;   // (QUASAR_MTP_PREFILL_SYNC's loop syncs anyway)
     return true;
 }
 
-// STRATA_MTP_PREFILL_SYNC: the prompt pass's per-group loop (see MtpDrafter::prefill); HIP's default
+// QUASAR_MTP_PREFILL_SYNC: the prompt pass's per-group loop (see MtpDrafter::prefill); HIP's default
 static bool prefill_per_group_sync() {
     static const bool v = [] {
-        if (const char* e = std::getenv("STRATA_MTP_PREFILL_SYNC")) return std::atoi(e) != 0;
-#if defined(STRATA_USE_HIP)
+        if (const char* e = std::getenv("QUASAR_MTP_PREFILL_SYNC")) return std::atoi(e) != 0;
+#if defined(QUASAR_USE_HIP)
         return true;
 #else
         return false;
@@ -2531,7 +2531,7 @@ bool MtpDrafter::reserve_prefill(int64_t n, std::string& err) {
     // the records' pinned upload slots too (#1996's ring grows a slot at its first larger upload: a pinned free and
     // allocation, which take the driver's lock)
     if (!pf_ring_.reserve((size_t) (n * per_row) * sizeof(int32_t)))
-        std::fprintf(stderr, "strata mtp: the prompt records' pinned upload slots could not be reserved (they grow at "
+        std::fprintf(stderr, "quasar mtp: the prompt records' pinned upload slots could not be reserved (they grow at "
                              "first use)\n");
     if (pf_cap_ >= n * per_row) return true;
     if (pf_dev_) cudaFree(pf_dev_);
@@ -2547,9 +2547,9 @@ bool MtpDrafter::reserve_prefill(int64_t n, std::string& err) {
 
 bool MtpDrafter::prefill(const float* R_rows, const int32_t* next_tokens, int64_t n, int64_t cell0, std::string& err,
                          bool sync) {
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
     (void) R_rows; (void) sync;   // the rows are the decode window's own (the Metal drafter reads them in place)
-    return strata::metal_engine::mtp_prefill(next_tokens, n, cell0, err);
+    return quasar::metal_engine::mtp_prefill(next_tokens, n, cell0, err);
 #endif
     const OnDevice on_device(device_);
     if (!drain_pending(err)) return false;
@@ -2561,7 +2561,7 @@ bool MtpDrafter::prefill(const float* R_rows, const int32_t* next_tokens, int64_
     // E-4: every group's token / step / position records uploaded at once; each group is then device copies and a
     // graph on the one stream, with a single sync at the end (a group of <= max_t rows used to be staged in mapped
     // memory and synced before the next: ~5,500 host round trips on a 32K prompt).  The same work in the same
-    // order.  STRATA_MTP_PREFILL_SYNC=1 keeps the old loop, =0 forces E-4.
+    // order.  QUASAR_MTP_PREFILL_SYNC=1 keeps the old loop, =0 forces E-4.
     // HIP defaults to the old loop.  This pass runs whenever E-9 (Prefill::draft_kv) declines, which it does for the
     // drafter's ring (KV streaming, --kv-resident), and on gfx1201 / ROCm 7.2.4 the E-4 queue (a graph launch and four
     // device copies per group, ~2,000 groups per 8192-token chunk, no sync) sometimes never completes: the prompt hangs
@@ -2652,7 +2652,7 @@ bool MtpDrafter::prefill(const float* R_rows, const int32_t* next_tokens, int64_
     return true;
 }
 
-// STRATA_DRAFT_TIMING=1: where a draft round's time goes, from cudaEvent pairs around each graph launch (GPU time of the round
+// QUASAR_DRAFT_TIMING=1: where a draft round's time goes, from cudaEvent pairs around each graph launch (GPU time of the round
 // graph and of each step, and the idle gap the host's decision leaves between two steps) and the host's own wall time.
 namespace {
 struct DraftTiming {
@@ -2662,7 +2662,7 @@ struct DraftTiming {
     double pre_ms = 0, launch_ms = 0, ple_ms = 0, wait0_ms = 0, waitj_ms = 0;   // host: staging, graph launch calls, PLE prefetch, spins
     int64_t rounds = 0, steps = 0;
     DraftTiming() {
-        const char* e = std::getenv("STRATA_DRAFT_TIMING");
+        const char* e = std::getenv("QUASAR_DRAFT_TIMING");
         on = e != nullptr && e[0] == '1';
     }
     void init() {
@@ -2673,11 +2673,11 @@ struct DraftTiming {
     void report() const {
         if (rounds == 0) return;
         const double r = (double) rounds;
-        std::fprintf(stderr, "strata mtp draft timing: %lld rounds, %.2f steps/round: wall %.3f ms = round graph %.3f + steps %.3f GPU "
+        std::fprintf(stderr, "quasar mtp draft timing: %lld rounds, %.2f steps/round: wall %.3f ms = round graph %.3f + steps %.3f GPU "
                              "(%.3f per step) + host gaps between graphs %.3f + tail %.3f (per round)\n",
                      (long long) rounds, (double) steps / r, wall_ms / r, round_ms / r, step_ms / r,
                      steps > 0 ? step_ms / (double) steps : 0.0, gap_ms / r, tail_ms / r);
-        std::fprintf(stderr, "strata mtp draft timing (host, per round): staging %.3f, graph launch calls %.3f, PLE prefetch %.3f, "
+        std::fprintf(stderr, "quasar mtp draft timing (host, per round): staging %.3f, graph launch calls %.3f, PLE prefetch %.3f, "
                              "wait for draft 0 %.3f, waits for the steps %.3f\n",
                      pre_ms / r, launch_ms / r, ple_ms / r, wait0_ms / r, waitj_ms / r);
     }
@@ -2694,15 +2694,15 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
                        float* probs, float min_p, int* n_drafts, DraftResult* result) {
     if (result) { *result = {}; if (n_drafts) *n_drafts = 0; }
     if (!decode_ready(err)) return false;   // the steps read the 512 experts (record_rest)
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
     {
-        if (strata::spec::mtp_conf_tau_env() > 0.0f || strata::spec::mtp_stoch_tau_env() > 0.0f)
-            strata::spec::mtp_round_cum_tau() = 0.0f;
+        if (quasar::spec::mtp_conf_tau_env() > 0.0f || quasar::spec::mtp_stoch_tau_env() > 0.0f)
+            quasar::spec::mtp_round_cum_tau() = 0.0f;
         if (T < 1 || T > max_t_ || a < 0 || a >= T) { err = "mtp: draft arguments out of range"; return false; }
         const int max_steps = (int) std::min<int64_t>(std::min(max_t_ - 1, max_drafts_), (int64_t) 1 << 30);
         const Clock::time_point t0 = Clock::now();
         int n = 0;
-        if (!strata::metal_engine::mtp_draft(T, tokens, p, a, max_steps, drafts, probs, min_p, &n, err)) return false;
+        if (!quasar::metal_engine::mtp_draft(T, tokens, p, a, max_steps, drafts, probs, min_p, &n, err)) return false;
         for (int j = n; j < max_t_ - 1; ++j) { drafts[j] = 0; if (probs) probs[j] = 0.0f; }
         if (n_drafts) *n_drafts = n;
         if (result) *result = {n, max_steps};
@@ -2724,14 +2724,14 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
     // near the context's end the round drafts only the cells that exist
     const int max_steps = (int) std::min<int64_t>(std::min(max_t_ - 1, max_drafts_), st_.max_cells - (p + a));
 
-    // Opt-in cumulative confidence early-stop (STRATA_MTP_CONF_TAU / STRATA_MTP_STOCH_TAU; default 0 = off).
+    // Opt-in cumulative confidence early-stop (QUASAR_MTP_CONF_TAU / QUASAR_MTP_STOCH_TAU; default 0 = off).
     float eff_tau = 0.0f;
-    const float env_conf = strata::spec::mtp_conf_tau_env();
-    const float env_stoch = strata::spec::mtp_stoch_tau_env();
+    const float env_conf = quasar::spec::mtp_conf_tau_env();
+    const float env_stoch = quasar::spec::mtp_stoch_tau_env();
     if (env_conf > 0.0f || env_stoch > 0.0f) {
         if (!chain_rule_) {
             if (cp && h_q_ != nullptr) {
-                // STRATA_SPEC_PROB=1: cumulative tau is lossless only under STRATA_SPEC_PROB_GATE=top (where
+                // QUASAR_SPEC_PROB=1: cumulative tau is lossless only under QUASAR_SPEC_PROB_GATE=top (where
                 // probs_[j] = p_top1(j), independent of the sampled token d_j). Under pick gate, gated_proposal
                 // requires per-row theta = spec_min_p.
                 if (!spec_gate_pick()) {
@@ -2740,8 +2740,8 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
                     static bool warned_pick = false;
                     if (!warned_pick) {
                         warned_pick = true;
-                        std::fprintf(stderr, "strata mtp: STRATA_MTP_CONF_TAU/STRATA_MTP_STOCH_TAU ignored under "
-                                             "STRATA_SPEC_PROB=1 with pick gate; set STRATA_SPEC_PROB_GATE=top for "
+                        std::fprintf(stderr, "quasar mtp: QUASAR_MTP_CONF_TAU/QUASAR_MTP_STOCH_TAU ignored under "
+                                             "QUASAR_SPEC_PROB=1 with pick gate; set QUASAR_SPEC_PROB_GATE=top for "
                                              "exact lossless cumulative early-stop\n");
                     }
                 }
@@ -2751,11 +2751,11 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
                 eff_tau = env_conf;
             }
         }
-        strata::spec::mtp_round_cum_tau() = eff_tau;
+        quasar::spec::mtp_round_cum_tau() = eff_tau;
     }
 
     cudaGraphExec_t cond_exec = nullptr;
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL) && defined(CUDART_VERSION)
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_GPU_METAL) && defined(CUDART_VERSION)
 #if CUDART_VERSION >= 12040
     if (mtp_cond_graph_env() && !cond_disabled_ && max_steps >= 2 && !chain_rule_ && !force_on_ &&
         !g_dt.on && !g_mp.on) {
@@ -2816,16 +2816,16 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
         if (!do_ple || tok < 0) return;
         const Clock::time_point tp = Clock::now();
         struct PleT { bool on; double& acc; Clock::time_point t; ~PleT() { if (on) acc += std::chrono::duration<double, std::milli>(Clock::now() - t).count(); } } ple_t{dth, g_dt.ple_ms, tp};
-        uint32_t rows16[strata::kernels::PLE_N_HEADS];
-        strata::kernels::ngram_rows(&tok, ple_prev, 1, pss->ple.consts, rows16);
+        uint32_t rows16[quasar::kernels::PLE_N_HEADS];
+        quasar::kernels::ngram_rows(&tok, ple_prev, 1, pss->ple.consts, rows16);
         ple_prev[0] = ple_prev[1];
         ple_prev[1] = tok;
         pss->ple.table->prefetch_rows(rows16);
     };
 
     int n = 0;
-    const bool r97_true_early = strata::core::r9700_q4_draft_part("STRATA_R9700_Q4_MTP_EARLY_STOP", true);
-    const bool halo_pipe_minp = (strata::core::halo_q4_active() || (strata::core::r9700_q4_draft_active() && !r97_true_early)) &&
+    const bool r97_true_early = quasar::core::r9700_q4_draft_part("QUASAR_R9700_Q4_MTP_EARLY_STOP", true);
+    const bool halo_pipe_minp = (quasar::core::halo_q4_active() || (quasar::core::r9700_q4_draft_active() && !r97_true_early)) &&
                                 min_p > 0.0f && eff_tau <= 0.0f && !cp &&
                                 !chain_rule_ && max_steps > 0 && !g_dt.on && !g_mp.on;
     if (cond_exec != nullptr && max_steps > 0) {
@@ -2841,11 +2841,11 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
             uint32_t spins = 0;
             while (((volatile int32_t*) h_out_)[j] == -1) {
 #if defined(_WIN32) || defined(__x86_64__)
-                strata_cpu_pause();
+                quasar_cpu_pause();
 #endif
                 if ((++spins & 1023u) == 0 && cudaStreamQuery(cs_) != cudaErrorNotReady) break;
             }
-            strata_load_fence();
+            quasar_load_fence();
             const int32_t dj = ((volatile int32_t*) h_out_)[j];
             if (dj == -2) break;   // device conditional gate stopped early after step j - 1
             if (dj < 0) { cond_missing = true; break; }
@@ -2888,11 +2888,11 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
             uint32_t spins = 0;
             while (((volatile int32_t*) h_out_)[j] < 0) {
 #if defined(_WIN32) || defined(__x86_64__)
-                strata_cpu_pause();
+                quasar_cpu_pause();
 #endif
                 if ((++spins & 1023u) == 0 && cudaStreamQuery(cs_) != cudaErrorNotReady) break;
             }
-            strata_load_fence();   // the token was seen: its probability is read after it (a no-op on x86)
+            quasar_load_fence();   // the token was seen: its probability is read after it (a no-op on x86)
             const int32_t dj = ((volatile int32_t*) h_out_)[j];
             const float pj = ((volatile float*) h_prob_)[j];
             drafts[j] = dj;
@@ -2934,11 +2934,11 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
             uint32_t spins = 0;
             while (((volatile int32_t*) h_out_)[j] < 0) {
 #if defined(_WIN32) || defined(__x86_64__)
-                strata_cpu_pause();
+                quasar_cpu_pause();
 #endif
                 if ((++spins & 1023u) == 0 && cudaStreamQuery(cs_) != cudaErrorNotReady) break;
             }
-            strata_load_fence();
+            quasar_load_fence();
         };
         tl = Clock::now();
         wait_step(0);
@@ -2950,7 +2950,7 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
         float cum_p = 1.0f;
         auto keep_going = [&](int prev_j, float p_prev) -> bool {
             if (chain_rule_) return chain_rule_(prev_j, p_prev);
-            return strata::spec::mtp_continue_draft(p_prev, min_p, eff_tau, cum_p);
+            return quasar::spec::mtp_continue_draft(p_prev, min_p, eff_tau, cum_p);
         };
         for (int j = 1; j < max_steps && keep_going(j - 1, pj); ++j) {
             if (dt) cudaEventRecord(g_dt.eb[j], cs_);
@@ -3007,7 +3007,7 @@ bool MtpDrafter::draft(int T, const int32_t* tokens, int64_t p, int a, int32_t* 
 
 bool MtpDrafter::draft_long(int T, const int32_t* tokens, int64_t p, int a, int32_t* drafts, std::string& err,
                             float* probs, float min_p, int* n_drafts, DraftResult* result) {
-    if (T < 1 || T > strata::kernels::kVerifyLongT || a < 0 || a >= T) {
+    if (T < 1 || T > quasar::kernels::kVerifyLongT || a < 0 || a >= T) {
         err = "mtp: draft arguments out of range";
         return false;
     }
@@ -3177,7 +3177,7 @@ bool MtpDrafter::draft_first(int T, const float* R_row, int32_t token, int64_t c
                              float* probs, float min_p, int* n_drafts, DraftResult* result) {
     if (result) { *result = {}; if (n_drafts) *n_drafts = 0; }
     if (!decode_ready(err)) return false;   // the first round's steps read the 512 experts
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
     {   // the decode window's row 0 is the residual (the window that just ran)
         (void) R_row;
         std::vector<int32_t> toks((size_t) T, token);
@@ -3199,15 +3199,15 @@ bool MtpDrafter::draft_first(int T, const float* R_row, int32_t token, int64_t c
     return draft(T, toks.data(), cell, 0, drafts, err, probs, min_p, n_drafts, result);
 }
 
-// ---- STRATA_BATCH_MTP_FUSED=1: multi-slot batched MTP drafting (opt-in, default off)
+// ---- QUASAR_BATCH_MTP_FUSED=1: multi-slot batched MTP drafting (opt-in, default off)
 
 bool MtpDrafter::can_draft_slots(const BatchSlotDraft* items, int n_items) const {
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
     (void) items; (void) n_items;
     return false;
 #else
     if (items == nullptr || n_items < 2 || g_ == nullptr || head_ == nullptr || wt_ == nullptr) return false;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
     if (q4s_experts_ || experts_lent_ || chain_live_ || max_t_ < 2 || cell_floor_enabled() || mtp_catchup_all() || top2_env()) return false;
 #else
     if (experts_lent_ || chain_live_ || max_t_ < 2 || cell_floor_enabled() || mtp_catchup_all() || top2_env()) return false;
@@ -3225,7 +3225,7 @@ bool MtpDrafter::can_draft_slots(const BatchSlotDraft* items, int n_items) const
         if (sl->coupled_active_ || sl->cell_floor_enabled() || sl->chain_live_ || sl->experts_lent_) return false;
         if (sl->rr_res_ != nullptr) return false;
         if (sl->hnorm_stream_ != hnorm_stream_ || (sl->owns_weights_ && sl->q4_ != q4_) || (sl->owns_draft_head_ && sl->q4_head_ != q4_head_)) return false;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         if (sl->native_experts_ != native_experts_ || sl->q4s_experts_) return false;
 #else
         if (sl->native_experts_ != native_experts_) return false;
@@ -3243,18 +3243,18 @@ bool MtpDrafter::can_draft_slots(const BatchSlotDraft* items, int n_items) const
 
 bool MtpDrafter::ensure_batch_mtp_buffers(std::string& err) {
     if (bm_ready_) return true;
-    const int max_m = strata::core::r9700_q4_active() ? 32 : std::min(strata::kernels::kFusedGrMaxT, 8);
-    const int cap_m = std::min(max_t_, std::min(strata::kernels::kQsaAttnMaxSlots, max_m));
+    const int max_m = quasar::core::r9700_q4_active() ? 32 : std::min(quasar::kernels::kFusedGrMaxT, 8);
+    const int cap_m = std::min(max_t_, std::min(quasar::kernels::kQsaAttnMaxSlots, max_m));
     if (cap_m < 2) { err = "mtp batch: max_t < 2"; return false; }
     const ModelGeometry& g = *g_;
     const uint64_t M = (uint64_t) cap_m, N = (uint64_t) g.n_embd, HC = (uint64_t) g.hc;
     const uint64_t NH = (uint64_t) g.n_head, FF = (uint64_t) g.n_ff;
     const uint64_t attn_bytes = M * (uint64_t) attn_scratch_floats_ * sizeof(float);
     static const int attn_slots_env = [] {
-        const char* v = std::getenv("STRATA_BATCH_MTP_ATTN_SLOTS");
+        const char* v = std::getenv("QUASAR_BATCH_MTP_ATTN_SLOTS");
         return v == nullptr || v[0] == '\0' ? -1 : (std::atoi(v) != 0 ? 1 : 0);
     }();
-    const uint64_t attn_lim = strata::core::r9700_q4_active() ? (96ull * 1024ull * 1024ull) : (32ull * 1024ull * 1024ull);
+    const uint64_t attn_lim = quasar::core::r9700_q4_active() ? (96ull * 1024ull * 1024ull) : (32ull * 1024ull * 1024ull);
     const bool want_attn_slots = attn_slots_env > 0 || (attn_slots_env < 0 && attn_bytes <= attn_lim);
 
     auto cleanup = [&]() {
@@ -3298,7 +3298,7 @@ bool MtpDrafter::ensure_batch_mtp_buffers(std::string& err) {
         bm_x_bf16_ = b.take<uint16_t>(M * N);
         bm_dummy_inj_ = b.take<float>(M * HC);
         bm_attn_scratch_ = want_attn_slots ? b.take<float>(M * (uint64_t) attn_scratch_floats_) : nullptr;
-        bm_xq_ = (cap_m > 8) ? b.take<uint8_t>(strata::kernels::native_q8_1_bytes((int) (NH * g.head_dim), cap_m)) : nullptr;
+        bm_xq_ = (cap_m > 8) ? b.take<uint8_t>(quasar::kernels::native_q8_1_bytes((int) (NH * g.head_dim), cap_m)) : nullptr;
     };
     Bump count;
     carve(count);
@@ -3315,14 +3315,14 @@ bool MtpDrafter::ensure_batch_mtp_buffers(std::string& err) {
     vram_ += count.used;
     bm_max_t_ = cap_m;
     bm_ready_ = true;
-    std::fprintf(stderr, "strata mtp: STRATA_BATCH_MTP_FUSED=1 active (chunk_cap=%d, staging %.2f MiB, attn_slots=%s)\n",
+    std::fprintf(stderr, "quasar mtp: QUASAR_BATCH_MTP_FUSED=1 active (chunk_cap=%d, staging %.2f MiB, attn_slots=%s)\n",
                  bm_max_t_, (double) count.used / 1048576.0, bm_attn_scratch_ != nullptr ? "on" : "per-row");
     return true;
 }
 
 bool MtpDrafter::record_front_slots(int T, const int32_t* tok_d, const int32_t* step_d, const int32_t* pos_d,
                                     const float* Rin_d, QsaState* const* states, cudaStream_t cs, std::string& err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const ModelGeometry& g = *g_;
     const int64_t N = g.n_embd, HC = g.hc, NH = g.n_head, HD = g.head_dim, NKV = g.n_head_kv;
     const QsaShapes s = shapes_of(g);
@@ -3396,7 +3396,7 @@ bool MtpDrafter::record_front_slots(int T, const int32_t* tok_d, const int32_t* 
             fwht256_inplace_cuda(kcur_, (int64_t) T * NKV, cs);
             fwht256_inplace_cuda(vcur_, (int64_t) T * NKV, cs);
         }
-        bool all_q8_res = (T >= 2 && strata::core::r9700_q4_active());
+        bool all_q8_res = (T >= 2 && quasar::core::r9700_q4_active());
         for (int t = 0; all_q8_res && t < T; ++t) {
             const QsaState& st = *states[t];
             if (st.kv_q4 || !st.kv_int8) all_q8_res = false;
@@ -3436,7 +3436,7 @@ bool MtpDrafter::record_front_slots(int T, const int32_t* tok_d, const int32_t* 
 
 bool MtpDrafter::record_rest_slots(int T, int32_t* step_d, const int32_t* pos_d, QsaState* const* states,
                                    cudaStream_t cs, std::string& err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     if (!decode_ready(err)) return false;
     const ModelGeometry& g = *g_;
     const SessionState& ss = *ss_;
@@ -3476,7 +3476,7 @@ bool MtpDrafter::record_rest_slots(int T, int32_t* step_d, const int32_t* pos_d,
         QsaAttnSlotPools sp{};
         for (int t = 0; t < T; ++t) sp.p[t] = qsa_attn_pools(*states[t]);
         static const bool split_attn = [] {
-            const char* v = std::getenv("STRATA_QSA_SPLIT_ATTN");
+            const char* v = std::getenv("QUASAR_QSA_SPLIT_ATTN");
             return v != nullptr && std::atoi(v) != 0;
         }();
         const bool fused_attn = !split_attn && bm_attn_scratch_ != nullptr &&
@@ -3520,13 +3520,13 @@ bool MtpDrafter::record_rest_slots(int T, int32_t* step_d, const int32_t* pos_d,
         nsw.down_data = wq("mlp.shared_expert.down_proj.weight", nsw.down_type);
         nsw.q8_1 = xq;
         const bool need_bf16_x = !shared_expert_native_bf16_enabled();
-        const bool fuse_head_gr = mtp_fuse_head_gr_on() && strata::kernels::fused_gr_supported(g_->n_embd, g_->hc, g_->hc_lr);
+        const bool fuse_head_gr = mtp_fuse_head_gr_on() && quasar::kernels::fused_gr_supported(g_->n_embd, g_->hc, g_->hc_lr);
         const bool head_mix_multi_on = mtp_head_mix_multi_on();
         static const bool branch_on = [] {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
             return false;
 #else
-            const char* v = std::getenv("STRATA_MTP_SHARED_BRANCH");
+            const char* v = std::getenv("QUASAR_MTP_SHARED_BRANCH");
             return v == nullptr || std::atoi(v) != 0;
 #endif
         }();
@@ -3556,8 +3556,8 @@ bool MtpDrafter::record_rest_slots(int T, int32_t* step_d, const int32_t* pos_d,
             bf16_gemv_fp32_mmvf_multi(mixed_, N, bf16("mlp.gate.weight"), logits_, g.n_expert, (int) N, (int) g.n_expert, T, cs);
             native_router_top10_multi(logits_, ids_, w_, T, cs);
         }
-#ifdef STRATA_Q4_OPT   // qwen4-opt: as in record_rest
-        else if (native_router_enabled() && strata::core::q4_router_fast(g.n_expert, K)) {
+#ifdef QUASAR_Q4_OPT   // qwen4-opt: as in record_rest
+        else if (native_router_enabled() && quasar::core::q4_router_fast(g.n_expert, K)) {
             bf16_gemv_fp32_mmvf_multi(mixed_, N, bf16("mlp.gate.weight"), logits_, g.n_expert, (int) N, (int) g.n_expert, T, cs);
             native_router_topk_logits(logits_, ids_, w_, T, cs);
         }
@@ -3578,7 +3578,7 @@ bool MtpDrafter::record_rest_slots(int T, int32_t* step_d, const int32_t* pos_d,
             native_expert_grouped(expert_layout_, grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_,
                                   (int64_t) T * K, (int64_t) T * K, hit_xq_, hit_scratch_, parts_, cs);
         } else {
-            moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) strata::kernels::cpu::BLOB, grp_ptr_,
+            moe_group_resident(ids_, (int) (T * K), (int) K, experts_, (int64_t) quasar::kernels::cpu::BLOB, grp_ptr_,
                                grp_start_, grp_counts_, hit_dst_, hit_slot_, cs);
             quantize_q8_0_scaled(mixed_, hit_xq_, hit_xs_, (int64_t) T * N, cs);
             moe_grouped_s2(grp_ptr_, grp_start_, grp_counts_, hit_dst_, hit_slot_, (int64_t) T * K, (int64_t) T * K, hit_xq_,
@@ -3593,7 +3593,7 @@ bool MtpDrafter::record_rest_slots(int T, int32_t* step_d, const int32_t* pos_d,
             shared_rows();
         }
         static const bool no_multi_gr = [] {
-            const char* v = std::getenv("STRATA_NO_MULTI_GR");
+            const char* v = std::getenv("QUASAR_NO_MULTI_GR");
             return v != nullptr && v[0] != '\0' && v[0] != '0';
         }();
         if (T > 1 && native_moe_combine_enabled()) {
@@ -3695,7 +3695,7 @@ bool MtpDrafter::capture_batch_slots(const std::vector<uintptr_t>& key, int n_cu
         }
         bm_used_.erase(victim);
     }
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const int64_t NH = g_->n_head;
     const int M = bm_max_t_;
     if (cudaStreamBeginCapture(cs_, cudaStreamCaptureModeThreadLocal) != cudaSuccess) {
@@ -3736,7 +3736,7 @@ bool MtpDrafter::capture_batch_slots(const std::vector<uintptr_t>& key, int n_cu
 }
 
 bool MtpDrafter::draft_slots(const BatchSlotDraft* items, int n_items, std::string& err) {
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
     (void) items; (void) n_items;
     err = "mtp batch: unsupported on Metal";
     return false;
@@ -3766,7 +3766,7 @@ bool MtpDrafter::draft_slots(const BatchSlotDraft* items, int n_items, std::stri
         for (int64_t h = 0; h < NH; ++h) h_bm_pos_[row * NH + h] = (int32_t) cell;
     };
 
-    static const bool direct_r97 = strata::core::r9700_q4_env_sub("STRATA_BATCH_MTP_NOGRAPH", true);
+    static const bool direct_r97 = quasar::core::r9700_q4_env_sub("QUASAR_BATCH_MTP_NOGRAPH", true);
     for (int base = 0; base < n_items; base += M) {
         const int chunk = std::min(M, n_items - base);
         QsaState* states_cu[32] = {};
@@ -3783,7 +3783,7 @@ bool MtpDrafter::draft_slots(const BatchSlotDraft* items, int n_items, std::stri
                 ++n_cu;
             }
         }
-        const bool use_direct = strata::core::r9700_q4_active() && direct_r97;
+        const bool use_direct = quasar::core::r9700_q4_active() && direct_r97;
         cudaGraphExec_t exec = nullptr;
         if (!use_direct) {
             std::vector<uintptr_t> key;
@@ -3827,7 +3827,7 @@ bool MtpDrafter::draft_slots(const BatchSlotDraft* items, int n_items, std::stri
             }
         }
         if (use_direct) {
-            using namespace strata::kernels;
+            using namespace quasar::kernels;
             if (n_cu > 0) {
                 const MappedCopy in[6] = {
                     {bm_tok_, m_bm_tok_, n_cu},
@@ -3863,8 +3863,8 @@ bool MtpDrafter::draft_slots(const BatchSlotDraft* items, int n_items, std::stri
         auto prefetch_slot_ple = [&](int i, int32_t tok) {
             SessionState* pss = ple_ss_arr[i];
             if (pss == nullptr || tok < 0) return;
-            uint32_t rows16[strata::kernels::PLE_N_HEADS];
-            strata::kernels::ngram_rows(&tok, ple_prev[i], 1, pss->ple.consts, rows16);
+            uint32_t rows16[quasar::kernels::PLE_N_HEADS];
+            quasar::kernels::ngram_rows(&tok, ple_prev[i], 1, pss->ple.consts, rows16);
             ple_prev[i][0] = ple_prev[i][1];
             ple_prev[i][1] = tok;
             pss->ple.table->prefetch_rows(rows16);
@@ -3885,7 +3885,7 @@ bool MtpDrafter::draft_slots(const BatchSlotDraft* items, int n_items, std::stri
             err = std::string("mtp batch: ") + cudaGetErrorString(cudaGetLastError());
             return false;
         }
-        strata_load_fence();
+        quasar_load_fence();
         const double chunk_ms = ms_since(t0);
         for (int i = 0; i < chunk; ++i) {
             const BatchSlotDraft& it = items[order[(size_t) (base + i)]];
@@ -3903,4 +3903,4 @@ bool MtpDrafter::draft_slots(const BatchSlotDraft* items, int n_items, std::stri
 #endif
 }
 
-}  // namespace strata::core
+}  // namespace quasar::core

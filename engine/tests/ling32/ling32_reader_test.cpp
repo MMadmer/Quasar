@@ -4,10 +4,10 @@
 //   1. a .strata v1.0 file (4 KiB layout, table at 0x10, Hy4-Flash manifest) opens exactly as before: layout, sections, manifest, directory;
 //   2. a .strata v1.1 file (16 KiB layout, table at 0x20, tile_layout_id) whose Section 0 is the manifest's zstd frame followed by a
 //      trailing skippable alignment frame (0x184D2A50) opens, and the manifest is the first frame only;
-//   3. the model family of both manifests (arch hy_v4_flash -> Hy4Flash; strata_family bailing_moe_v3 -> Ling32Air);
+//   3. the model family of both manifests (arch hy_v4_flash -> Hy4Flash; quasar_family bailing_moe_v3 -> Ling32Air);
 //   4. the fixture (if given): a real v1.1 Ling-3.2-Air-shaped file: sections, manifest -> Cfg, tensor tables, Section 3 directory
 //      validated against the manifest and the (rank, layer) order of Section 4, Section 2 rank map, an expert slab read.
-#include "strata/ling32/ling32_file.hpp"
+#include "quasar/ling32/ling32_file.hpp"
 
 #include <zstd.h>
 
@@ -19,9 +19,9 @@
 #include <string>
 #include <vector>
 
-using namespace strata;
-using namespace strata::artifact;
-using namespace strata::ling32;
+using namespace quasar;
+using namespace quasar::artifact;
+using namespace quasar::ling32;
 
 namespace {
 int g_fail = 0;
@@ -106,9 +106,9 @@ Built build(const char* name, bool k16, const std::string& manifest) {
 }
 
 const char* kHy4Manifest =
-    "{\"format\":\"strata-v1.0\",\"arch\":\"hy_v4_flash\",\"num_physical_layers\":3,\"num_experts_per_layer\":4,\"config\":{}}";
+    "{\"format\":\"quasar-v1.0\",\"arch\":\"hy_v4_flash\",\"num_physical_layers\":3,\"num_experts_per_layer\":4,\"config\":{}}";
 const char* kLingMini =
-    "{\"format\":\"strata/1.1\",\"strata_family\":\"bailing_moe_v3\",\"n_moe_layers\":3,\"n_experts_per_layer\":4,"
+    "{\"format\":\"quasar/1.1\",\"quasar_family\":\"bailing_moe_v3\",\"n_moe_layers\":3,\"n_experts_per_layer\":4,"
     "\"config\":{\"model_type\":\"bailing_moe_v3_vl\",\"text_config\":{\"num_hidden_layers\":5,\"first_k_dense_replace\":2,"
     "\"layer_group_size\":3,\"hidden_size\":256,\"num_experts\":4,\"expert_swiglu_limit_list\":[0,0,0,4,4]}},"
     "\"trunk_tensors\":[{\"name\":\"model.norm.weight\",\"format\":\"F32\",\"shape\":[256],\"offset\":0,\"bytes\":1024}],"
@@ -117,11 +117,11 @@ const char* kLingMini =
 void test_v10() {
     std::printf("[.strata v1.0, 4 KiB layout]\n");
     Built b = build("ling32_rt_v10.strata", false, kHy4Manifest);
-    StrataFileReader rd;
+    QuasarFileReader rd;
     std::string err;
     { const bool ok = rd.open(b.path.string(), err); check(ok, "opens: " + err); }
     const auto& h = rd.header();
-    check(h.layout == StrataLayout::Page4K && h.page_size == 4096 && h.section_table_offset == 0x10 && h.tile_layout_id == 0, "4 KiB layout, table at 0x10, no tile id");
+    check(h.layout == QuasarLayout::Page4K && h.page_size == 4096 && h.section_table_offset == 0x10 && h.tile_layout_id == 0, "4 KiB layout, table at 0x10, no tile id");
     bool secs = true;
     for (int i = 0; i < 6; ++i) secs = secs && h.sections[i].file_offset == b.off[i] && h.sections[i].byte_length == b.len[i];
     check(secs, "six sections as written");
@@ -129,18 +129,18 @@ void test_v10() {
     check(rd.expert_directory().size() == kLayers * kExperts, "12 directory entries (length / 32, exact)");
     std::vector<uint8_t> body;
     check(rd.read_expert_body(5, body, err) && body.size() == 4096 && body[0] == 0x35, "expert body 5 from Section 4");
-    check(strata_file_family(rd) == ModelFamily::Hy4Flash, "family from arch: Hy4Flash");
+    check(quasar_file_family(rd) == ModelFamily::Hy4Flash, "family from arch: Hy4Flash");
     { std::error_code ec_; std::filesystem::remove(b.path, ec_); }   // Windows cannot delete a file the reader still holds open: do not throw
 }
 
 void test_v11_skippable() {
     std::printf("[.strata v1.1, 16 KiB layout, Section 0 + skippable frame]\n");
     Built b = build("ling32_rt_v11.strata", true, kLingMini);
-    StrataFileReader rd;
+    QuasarFileReader rd;
     std::string err;
     { const bool ok = rd.open(b.path.string(), err); check(ok, "opens: " + err); }
     const auto& h = rd.header();
-    check(h.layout == StrataLayout::Page16K && h.page_size == 16384 && h.section_table_offset == 0x20 && h.tile_layout_id == 1, "16 KiB layout, table at 0x20, tile_layout_id 1");
+    check(h.layout == QuasarLayout::Page16K && h.page_size == 16384 && h.section_table_offset == 0x20 && h.tile_layout_id == 1, "16 KiB layout, table at 0x20, tile_layout_id 1");
     bool aligned = true;
     for (int i = 0; i < 6; ++i) aligned = aligned && h.sections[i].file_offset % 16384 == 0;
     check(aligned, "section offsets 16 KiB aligned");
@@ -154,7 +154,7 @@ void test_v11_skippable() {
     check(rd.expert_directory().size() == kLayers * kExperts, "padded Section 3: 12 entries, not 16384 / 32");
     std::vector<uint8_t> body;
     check(rd.read_expert_body(7, body, err) && body.size() == 16384 && body[0] == 0x37, "expert body 7 from Section 4");
-    check(strata_file_family(rd) == ModelFamily::Ling32Air, "family from strata_family: Ling32Air");
+    check(quasar_file_family(rd) == ModelFamily::Ling32Air, "family from quasar_family: Ling32Air");
     { std::error_code ec_; std::filesystem::remove(b.path, ec_); }   // Windows cannot delete a file the reader still holds open: do not throw
 
     Ling32File lf;

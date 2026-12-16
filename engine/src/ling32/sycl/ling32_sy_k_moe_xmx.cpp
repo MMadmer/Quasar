@@ -55,7 +55,7 @@
 #define L32_SG8_SIZE 8
 #endif
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 constexpr int kTnMax = 32;   // pairs per tile, at most (the tile list of moe_tc_route: 16 or 32, see xmx_plan)
@@ -368,7 +368,7 @@ void launch_xmx(const MoeTcWork& w, const uint8_t* sec4, const ExpertDesc* desc,
     const int ntile_bound = std::min(w.max_tiles, (P + TN - 1) / TN + std::min(w.n_exp, P));
     const int* perm = w.perm;
     const int *exp_start = w.exp_start, *exp_cnt = w.exp_cnt, *tile_e = w.tile_e, *tile_j = w.tile_j, *ntiles = w.ntiles;
-    auto& q = strata::sy::queue_of(s);
+    auto& q = quasar::sy::queue_of(s);
     const size_t smem = Smem::bytes(TN);
     static const int dbg_env = std::getenv("L32MOE_XDBG") ? std::atoi(std::getenv("L32MOE_XDBG")) : 0;   // timing experiments: 1 no weight decode, 2 no activation split, 4 no DPAS
     const int dbg = dbg_env;
@@ -397,7 +397,7 @@ void launch_xmx(const MoeTcWork& w, const uint8_t* sec4, const ExpertDesc* desc,
             }
         };
         if constexpr (JN == 16) {
-            static const bool grf256 = !std::getenv("STRATA_L32_MOE_GRF") || std::atoi(std::getenv("STRATA_L32_MOE_GRF")) != 0;   // per-kernel large register file (256 GRFs): B70 S5 16 pairs 2.34 -> 1.40 ms; =0 off (A/B)
+            static const bool grf256 = !std::getenv("QUASAR_L32_MOE_GRF") || std::atoi(std::getenv("QUASAR_L32_MOE_GRF")) != 0;   // per-kernel large register file (256 GRFs): B70 S5 16 pairs 2.34 -> 1.40 ms; =0 off (A/B)
             if (grf256)
                 h.parallel_for(sycl::nd_range<1>(static_cast<size_t>(gx) * ntile_bound * kWg, kWg), sycl::ext::oneapi::experimental::properties{sycl::ext::intel::experimental::grf_size<256>},
                                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] { body(it); });
@@ -414,7 +414,7 @@ template <int JN, int TN, int CB>
 void launch_trunk(const uint8_t* W, int code, int rows, int K, const float* x, int N, float* out, int out_stride, bool accum, cudaStream_t s) {
     const int gx = (rows + kBmr - 1) / kBmr;
     const int ntt = (N + TN - 1) / TN;
-    auto& q = strata::sy::queue_of(s);
+    auto& q = quasar::sy::queue_of(s);
     const size_t smem = Smem::bytes(TN);
     q.submit([&](sycl::handler& h) {
         sycl::local_accessor<char, 1> lm(sycl::range<1>(smem), h);
@@ -435,7 +435,7 @@ void launch_trunk(const uint8_t* W, int code, int rows, int K, const float* x, i
         };
         const size_t total = static_cast<size_t>(gx) * ntt * kWg;
         if constexpr (JN == 16) {
-            static const bool grf256 = !std::getenv("STRATA_L32_MOE_GRF") || std::atoi(std::getenv("STRATA_L32_MOE_GRF")) != 0;
+            static const bool grf256 = !std::getenv("QUASAR_L32_MOE_GRF") || std::atoi(std::getenv("QUASAR_L32_MOE_GRF")) != 0;
             if (grf256)
                 h.parallel_for(sycl::nd_range<1>(total, kWg), sycl::ext::oneapi::experimental::properties{sycl::ext::intel::experimental::grf_size<256>},
                                [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] { body(it); });
@@ -456,13 +456,13 @@ int xmx_width(cudaStream_t s) {
     dev &= 63;
     if (done[dev]) return cache[dev];
     int w = 0;
-    if (const char* e = std::getenv("STRATA_L32_MOE_XMX")) {   // 0: off, 8 / 16: force a width (tests)
+    if (const char* e = std::getenv("QUASAR_L32_MOE_XMX")) {   // 0: off, 8 / 16: force a width (tests)
         const int v = std::atoi(e);
         w = (v == 8 || v == 16) ? v : 0;
     } else {
 #if L32_HAVE_JM
         namespace exp = sycl::ext::oneapi::experimental;
-        const auto arch = strata::sy::queue_of(s).get_device().get_info<exp::info::device::architecture>();
+        const auto arch = quasar::sy::queue_of(s).get_device().get_info<exp::info::device::architecture>();
         switch (arch) {
         case exp::architecture::intel_gpu_bmg_g21:
         case exp::architecture::intel_gpu_bmg_g31:
@@ -470,7 +470,7 @@ int xmx_width(cudaStream_t s) {
         case exp::architecture::intel_gpu_lnl_m:
             w = 16;
             break;
-        default: w = 0; break;   // Alchemist: only on request (STRATA_L32_MOE_XMX=8) until the build carries its AOT image
+        default: w = 0; break;   // Alchemist: only on request (QUASAR_L32_MOE_XMX=8) until the build carries its AOT image
         }
 #endif
     }
@@ -481,11 +481,11 @@ int xmx_width(cudaStream_t s) {
 
 // pairs per tile for a batch of P pairs over n_exp experts: 0 = the scalar kernel (no XMX on the device, or too few pairs per expert for the decode of the weights to pay: measured on the B70, 4 pairs per
 // expert are no faster than the scalar kernel), else 16 or 32 (32 from 24 pairs per expert: the decode of a weight tile is shared by more pairs).  The tile list of moe_tc_route uses the same answer.
-// STRATA_L32_MOE_XMX_MIN (pairs per expert, default 6; an explicit STRATA_L32_MOE_XMX switches the minimum off) and STRATA_L32_MOE_TN (16 / 32) override.
+// QUASAR_L32_MOE_XMX_MIN (pairs per expert, default 6; an explicit QUASAR_L32_MOE_XMX switches the minimum off) and QUASAR_L32_MOE_TN (16 / 32) override.
 int xmx_plan(int P, int n_exp, cudaStream_t s) {
     if (xmx_width(s) == 0) return 0;
-    static const int force_tn = std::getenv("STRATA_L32_MOE_TN") ? std::atoi(std::getenv("STRATA_L32_MOE_TN")) : 0;
-    static const int min_avg = std::getenv("STRATA_L32_MOE_XMX_MIN") ? std::atoi(std::getenv("STRATA_L32_MOE_XMX_MIN")) : (std::getenv("STRATA_L32_MOE_XMX") ? 0 : 6);
+    static const int force_tn = std::getenv("QUASAR_L32_MOE_TN") ? std::atoi(std::getenv("QUASAR_L32_MOE_TN")) : 0;
+    static const int min_avg = std::getenv("QUASAR_L32_MOE_XMX_MIN") ? std::atoi(std::getenv("QUASAR_L32_MOE_XMX_MIN")) : (std::getenv("QUASAR_L32_MOE_XMX") ? 0 : 6);
     const int avg = P / std::max(1, n_exp);
     if (avg < min_avg) return 0;
     if (force_tn == 16 || force_tn == 32) return force_tn;
@@ -494,7 +494,7 @@ int xmx_plan(int P, int n_exp, cudaStream_t s) {
 
 }  // namespace
 
-// a Battlemage / PVC / Lunar Lake class device (what the decode kernels of ling32_sy_k_moe.cpp tune for); independent of STRATA_L32_MOE_XMX
+// a Battlemage / PVC / Lunar Lake class device (what the decode kernels of ling32_sy_k_moe.cpp tune for); independent of QUASAR_L32_MOE_XMX
 int moe_is_xe2(cudaStream_t s) {
 #if L32_HAVE_JM
     static int cache[64];
@@ -504,7 +504,7 @@ int moe_is_xe2(cudaStream_t s) {
     dev &= 63;
     if (!done[dev]) {
         namespace exp = sycl::ext::oneapi::experimental;
-        const auto arch = strata::sy::queue_of(s).get_device().get_info<exp::info::device::architecture>();
+        const auto arch = quasar::sy::queue_of(s).get_device().get_info<exp::info::device::architecture>();
         cache[dev] = (arch == exp::architecture::intel_gpu_bmg_g21 || arch == exp::architecture::intel_gpu_bmg_g31 || arch == exp::architecture::intel_gpu_pvc || arch == exp::architecture::intel_gpu_lnl_m) ? 1 : 0;
         done[dev] = true;
     }
@@ -528,9 +528,9 @@ bool moe_xmx_try(bool dn, const MoeTcWork& w, const uint8_t* sec4, const ExpertD
     const int tn = xmx_plan(P, w.n_exp, s);
     if (tn == 0) return false;
     const int width = xmx_width(s);
-    // chunks of 8 weights per thread whose loads are in flight together: 8 (all of a 64-group) or 4; STRATA_L32_MOE_XCH overrides (default: 4 on the 16-wide devices, whose registers are twice as
+    // chunks of 8 weights per thread whose loads are in flight together: 8 (all of a 64-group) or 4; QUASAR_L32_MOE_XCH overrides (default: 4 on the 16-wide devices, whose registers are twice as
     // costly per value, 8 on Alchemist)
-    static const int xch_env = std::getenv("STRATA_L32_MOE_XCH") ? std::atoi(std::getenv("STRATA_L32_MOE_XCH")) : 0;
+    static const int xch_env = std::getenv("QUASAR_L32_MOE_XCH") ? std::atoi(std::getenv("QUASAR_L32_MOE_XCH")) : 0;
     const int cb = xch_env == 4 || xch_env == 8 ? xch_env : (width == 16 ? 4 : 8);
 #define L32_LAUNCH(DNV, JNV, TNV, CBV) launch_xmx<DNV, JNV, TNV, CBV>(w, sec4, desc, layer_base, slab_ptrs, P, top_k, rows, K, x, out, s)
 #define L32_PICK_CB(DNV, JNV, TNV) do { if (cb == 8) L32_LAUNCH(DNV, JNV, TNV, 8); else L32_LAUNCH(DNV, JNV, TNV, 4); } while (0)
@@ -546,19 +546,19 @@ bool moe_xmx_try(bool dn, const MoeTcWork& w, const uint8_t* sec4, const ExpertD
     return true;
 }
 
-// the trunk projections of a prefill chunk on XMX (called by gemm_sk_tc of ling32_sy_k_trunk.cpp): true when the XMX kernel ran.  N >= STRATA_L32_TRUNK_XMX_MIN tokens (default 32), tiles of 32 tokens
-// from 24 tokens on (16 below); STRATA_L32_TRUNK_XMX=0 turns it off.  Same device rule as the experts: Battlemage-class automatically, Alchemist with STRATA_L32_MOE_XMX=8.
+// the trunk projections of a prefill chunk on XMX (called by gemm_sk_tc of ling32_sy_k_trunk.cpp): true when the XMX kernel ran.  N >= QUASAR_L32_TRUNK_XMX_MIN tokens (default 32), tiles of 32 tokens
+// from 24 tokens on (16 below); QUASAR_L32_TRUNK_XMX=0 turns it off.  Same device rule as the experts: Battlemage-class automatically, Alchemist with QUASAR_L32_MOE_XMX=8.
 bool trunk_xmx_try(const uint8_t* W, int code, int rows, int K, const float* x, int N, float* out, int out_stride, bool accumulate, cudaStream_t s) {
-    static const int off = std::getenv("STRATA_L32_TRUNK_XMX") ? std::atoi(std::getenv("STRATA_L32_TRUNK_XMX")) : 1;
-    static const int nmin = std::getenv("STRATA_L32_TRUNK_XMX_MIN") ? std::atoi(std::getenv("STRATA_L32_TRUNK_XMX_MIN")) : 32;
+    static const int off = std::getenv("QUASAR_L32_TRUNK_XMX") ? std::atoi(std::getenv("QUASAR_L32_TRUNK_XMX")) : 1;
+    static const int nmin = std::getenv("QUASAR_L32_TRUNK_XMX_MIN") ? std::atoi(std::getenv("QUASAR_L32_TRUNK_XMX_MIN")) : 32;
     if (!off || (K & 255) != 0 || N < nmin || N < 1) return false;
     const int width = xmx_width(s);
     if (width == 0) return false;
-    static const int xch_env = std::getenv("STRATA_L32_MOE_XCH") ? std::atoi(std::getenv("STRATA_L32_MOE_XCH")) : 0;
+    static const int xch_env = std::getenv("QUASAR_L32_MOE_XCH") ? std::atoi(std::getenv("QUASAR_L32_MOE_XCH")) : 0;
     const int cb = xch_env == 4 || xch_env == 8 ? xch_env : (width == 16 ? 4 : 8);
     const bool big = N >= 24;
-    // work-groups of the launch: with fewer than STRATA_L32_TRUNK_XMX_TILES (default 128) the scalar GEMV wins (A750: [2560 x 4096] at N = 128 has 80 tiles and is 0.86x, [6144 x 2560] has 192 and is 1.6x)
-    static const int tmin = std::getenv("STRATA_L32_TRUNK_XMX_TILES") ? std::atoi(std::getenv("STRATA_L32_TRUNK_XMX_TILES")) : 128;
+    // work-groups of the launch: with fewer than QUASAR_L32_TRUNK_XMX_TILES (default 128) the scalar GEMV wins (A750: [2560 x 4096] at N = 128 has 80 tiles and is 0.86x, [6144 x 2560] has 192 and is 1.6x)
+    static const int tmin = std::getenv("QUASAR_L32_TRUNK_XMX_TILES") ? std::atoi(std::getenv("QUASAR_L32_TRUNK_XMX_TILES")) : 128;
     if (static_cast<long>((rows + kBmr - 1) / kBmr) * ((N + (big ? 32 : 16) - 1) / (big ? 32 : 16)) < tmin) return false;
 #define L32_TR(JNV, TNV, CBV) launch_trunk<JNV, TNV, CBV>(W, code, rows, K, x, N, out, out_stride, accumulate, s)
     if (width == 16) {
@@ -572,4 +572,4 @@ bool trunk_xmx_try(const uint8_t* W, int code, int rows, int K, const float* x, 
     return true;
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

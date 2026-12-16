@@ -1,19 +1,19 @@
-// src/prefill/kernels.cu - see include/strata/prefill/kernels.hpp.
-#include "strata/prefill/kernels.hpp"
-#include "strata/prefill/qsa_query_rows.hpp"
-#include "strata/prefill/gdn_chunk.hpp"
-#include "strata/prefill/gdn_probe.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/kv_fp8.hpp"
-#include "strata/kernels/gfx_arch.hpp"
-#include "strata/core/r9700_q4_pf.hpp"
-#include "strata/kernels/router_top10.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/core/per_device_flag.hpp"
-#include "strata/core/nv8211.hpp"
-#include "strata/core/q4_opt.hpp"
-#include "strata/core/device_error_exit.hpp"
-#include "strata/core/halo_q4.hpp"
+// src/prefill/kernels.cu - see include/quasar/prefill/kernels.hpp.
+#include "quasar/prefill/kernels.hpp"
+#include "quasar/prefill/qsa_query_rows.hpp"
+#include "quasar/prefill/gdn_chunk.hpp"
+#include "quasar/prefill/gdn_probe.hpp"
+#include "quasar/kernels/mrope.hpp"
+#include "quasar/kernels/kv_fp8.hpp"
+#include "quasar/kernels/gfx_arch.hpp"
+#include "quasar/core/r9700_q4_pf.hpp"
+#include "quasar/kernels/router_top10.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/core/per_device_flag.hpp"
+#include "quasar/core/nv8211.hpp"
+#include "quasar/core/q4_opt.hpp"
+#include "quasar/core/device_error_exit.hpp"
+#include "quasar/core/halo_q4.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -25,15 +25,15 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "strata/core/geometry.hpp"
+#include "quasar/core/geometry.hpp"
 
-namespace strata::prefill {
+namespace quasar::prefill {
 namespace {
 
-constexpr int N = strata::core::kCompiledGeometry.n_embd, HC = strata::core::kCompiledGeometry.hc, D = N * HC, LR = strata::core::kCompiledGeometry.hc_lr;
-constexpr int KU = strata::core::kCompiledGeometry.n_expert_used;   // routed experts per token (10 for Flash-Next)
-constexpr int64_t FFC = strata::core::kCompiledGeometry.n_ff;   // the routed (and shared) expert width: 640 for Flash-Next
-constexpr int S = strata::core::kCompiledGeometry.ssm_state_size, HK = strata::core::kCompiledGeometry.ssm_k_heads, HV = strata::core::kCompiledGeometry.ssm_v_heads, C = strata::core::kCompiledGeometry.ssm_conv_channels;
+constexpr int N = quasar::core::kCompiledGeometry.n_embd, HC = quasar::core::kCompiledGeometry.hc, D = N * HC, LR = quasar::core::kCompiledGeometry.hc_lr;
+constexpr int KU = quasar::core::kCompiledGeometry.n_expert_used;   // routed experts per token (10 for Flash-Next)
+constexpr int64_t FFC = quasar::core::kCompiledGeometry.n_ff;   // the routed (and shared) expert width: 640 for Flash-Next
+constexpr int S = quasar::core::kCompiledGeometry.ssm_state_size, HK = quasar::core::kCompiledGeometry.ssm_k_heads, HV = quasar::core::kCompiledGeometry.ssm_v_heads, C = quasar::core::kCompiledGeometry.ssm_conv_channels;
 
 __device__ __forceinline__ float warp_sum(float v) {
 #pragma unroll
@@ -52,7 +52,7 @@ __device__ __forceinline__ uint16_t bf(float f) {
     u += 0x7fffu + ((u >> 16) & 1u);
     return (uint16_t) (u >> 16);
 }
-// The BF16 GEMMs' second operand (STRATA_PREFILL_BF16X2): what the BF16 image `hi` left out of f, itself in BF16.
+// The BF16 GEMMs' second operand (QUASAR_PREFILL_BF16X2): what the BF16 image `hi` left out of f, itself in BF16.
 // W.hi + W.lo carries ~16 mantissa bits of the activation - the decode path's FP32 x to within ~1e-5.
 __device__ __forceinline__ uint16_t bf_lo(float f, uint16_t hi) { return bf(f - __uint_as_float((uint32_t) hi << 16)); }
 __device__ __forceinline__ float sigm(float x) { return 1.0f / (1.0f + __expf(-x)); }
@@ -60,7 +60,7 @@ __device__ __forceinline__ uint16_t hf(float f) { return __half_as_ushort(__floa
 // A SwiGLU product for an FP16 GEMM: saturated, so a token with a massive activation cannot turn into inf and then
 // NaN in the down projection (decode's q8_1 has room to ~8e6; FP16 ends at 65504).  A NaN stays NaN (fminf/fmaxf
 // would make it -65504 and hide where it came from); finite values below 65504 round exactly as before.
-// STRATA_F16_RANGE=1 (set_f16_range): what reaches FP16's range on this device - the largest |value| the activation
+// QUASAR_F16_RANGE=1 (set_f16_range): what reaches FP16's range on this device - the largest |value| the activation
 // images converted (hf_sat is their one funnel) and how many were beyond 65504 or NaN; W and Y are counted in gemm.cu.
 // Off, the cost is one flag read per value.  The max is kept as float bits (positive floats order as unsigned ints),
 // and a thread takes the atomic only when it beats the value it read, so the atomics stop once the max has settled.
@@ -127,20 +127,20 @@ void check(const char* what) {
     if (e != cudaSuccess) {   // #6054: under --serve an ERR line and an immediate end, not a teardown that can hang
         char name[160];
         std::snprintf(name, sizeof name, "prefill %s", what);
-        strata::core::exit_device_error(name, cudaGetErrorString(e));
+        quasar::core::exit_device_error(name, cudaGetErrorString(e));
     }
 }
 unsigned blocks_for(int64_t n, int t = 256) { return (unsigned) ((n + t - 1) / t); }
 #if !defined(__HIPCC__)
 bool is_desktop_sm120() {
-    static strata::core::PerDeviceFlag<> sm120_dev;
+    static quasar::core::PerDeviceFlag<> sm120_dev;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { cudaGetLastError(); return false; }
     const bool ok = sm120_dev.get(dev, [](int d) {
         int mj = 0, mn = 0;
         const bool good = cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, d) == cudaSuccess &&
                           cudaDeviceGetAttribute(&mn, cudaDevAttrComputeCapabilityMinor, d) == cudaSuccess &&
-                          strata::cc_of(mj, mn) == 120 && strata::nv8211_device(d);   // a #8211 part: opt-in, strata/core/nv8211.hpp
+                          quasar::cc_of(mj, mn) == 120 && quasar::nv8211_device(d);   // a #8211 part: opt-in, quasar/core/nv8211.hpp
         cudaGetLastError();
         return good;
     });
@@ -461,13 +461,13 @@ __global__ void __launch_bounds__(256) gr_write_norm_rs_kernel(float* __restrict
         if (xn16_lo) xn16_lo[xo + d] = bf_lo(x, h);
     }
 }
-// K9-C2 (STRATA_PF_FUSE_COMBINE_WRITE / STRATA_PF_FUSE_INJECT / STRATA_PF_DM16): 1-block-per-token deterministic HC write + next norm.
+// K9-C2 (QUASAR_PF_FUSE_COMBINE_WRITE / QUASAR_PF_FUSE_INJECT / QUASAR_PF_DM16): 1-block-per-token deterministic HC write + next norm.
 // - Reads bo ONCE (instead of HC=4x) when FUSE_COMBINE=false.
 // - Fuses moe_combine directly into bo_v[GRW_PER4] registers when FUSE_COMBINE=true (0 bo DRAM traffic; bit-exact
 //   with moe_combine4_kernel + gr_write_norm_rs_kernel when DM16=false; halves Dm reads when DM16=true).
 // - Fuses next-half HC inject dot product (xn16 @ w_inj^T) when FUSE_INJ=true (0 atomics, 0 memsets, 0 xn16 re-read).
 // Reloads xv from xs[N] (already in SMEM for exact scalar ss order) after block_sum to keep regs <= 48 and STACK:0.
-// Built on CUDA and on HIP; the HIP launches are R9700-only (STRATA_R9700_Q4=1 on gfx1201), with DM16 and BF16 R16 support.
+// Built on CUDA and on HIP; the HIP launches are R9700-only (QUASAR_R9700_Q4=1 on gfx1201), with DM16 and BF16 R16 support.
 template <bool FUSE_INJ, bool FUSE_COMBINE, bool DM16 = false, bool R16 = false>
 #if defined(__HIPCC__) || (defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 700))
 __global__ void __launch_bounds__(256) gr_write_norm_rs_tok_kernel(
@@ -792,7 +792,7 @@ __global__ void __launch_bounds__(256, 4) gr_write_norm_rs_tok_kernel(
 }
 #if !defined(__HIPCC__)
 
-// ---- Scaled-FP16 Hyper-Connection Residual (STRATA_PF_R16=1, clean-room MIT)
+// ---- Scaled-FP16 Hyper-Connection Residual (QUASAR_PF_R16=1, clean-room MIT)
 // Stores R16 = fp16(R * 0.25f) (10-bit mantissa, range +-262,016), halving all 78 HC read + write DRAM hops.
 // Schedule tuned on RTX 5090 sm_120 (1,200 NVRTC trials): L2 prefetch next stream, L2::256B loads, .wt R stores,
 // zero SMEM xs staging (register-only ss), STACK:0.
@@ -1156,7 +1156,7 @@ __global__ void __launch_bounds__(256, GRW_PER4 <= 2 ? 3 : 2) gr_write_norm_rs_r
     }
 }
 #endif
-// S23 (opt-in STRATA_CVEC_FUSE=1): a steered layer's FFN write, its control vector and the next half's norm in one
+// S23 (opt-in QUASAR_CVEC_FUSE=1): a steered layer's FFN write, its control vector and the next half's norm in one
 // pass over R (was gr_write + cvec_apply + gr_norm_rs: three).  The write is gr_write_kernel's, the vector
 // cvec_kernel's (the same per-thread dot order over d = tid + 256 k, the same two-level xor reduction), the norm
 // gr_norm_rs_kernel's (the same ss order and block_sum): the same bits.
@@ -1407,7 +1407,7 @@ __global__ void gdn_conv_tiled_kernel(const float* __restrict__ hist, const floa
     }
 }
 #if defined(__HIPCC__)
-// Aurora (S23, opt-in STRATA_GDN_CONVL2=1): gdn_conv_tiled_kernel with gdn_l2_kernel folded in.  A block's 128 threads
+// Aurora (S23, opt-in QUASAR_GDN_CONVL2=1): gdn_conv_tiled_kernel with gdn_l2_kernel folded in.  A block's 128 threads
 // are the 128 channels of one head, so for the q / k heads (block < 2 HK) the norm's sum of squares is the block's:
 // the same warp_sum, the same four partials added in the same order, the same v * rsqrtf(ss + eps) on the same
 // stored value - the same bits, without writing h and reading it back (16 tokens per round).
@@ -1448,7 +1448,7 @@ __global__ void gdn_conv_l2_kernel(const float* __restrict__ hist, const float* 
     }
 }
 #else
-// CUDA (STRATA_GDN_CONVL2=1, desktop sm_120 default on / =0 opt-out): single-pass 4-tap causal conv + SiLU + bit-exact
+// CUDA (QUASAR_GDN_CONVL2=1, desktop sm_120 default on / =0 opt-out): single-pass 4-tap causal conv + SiLU + bit-exact
 // q/k L2 norm in registers (never writes unnormalized h or runs gdn_l2_kernel). Walks token tiles in reverse so the
 // tail of qkv just written by attn_qkv hits L2 first; processes 4 tokens/iter (4x MLP, 1 barrier per 4 tokens on Q/K
 // heads via double-buffered 128-B SMEM, 0 barriers on V heads). Uses the exact __fmaf_rn / __fadd_rn warp reduction of
@@ -1550,7 +1550,7 @@ __global__ void __launch_bounds__(128, 8) gdn_conv_l2_reg_kernel(const float* __
     }
 }
 #endif
-// STRATA_GDN_CONVL2=2: the conv, SiLU and q / k L2 norm in ONE pass, a warp per (head, run of CONVW_TOK tokens): a lane owns
+// QUASAR_GDN_CONVL2=2: the conv, SiLU and q / k L2 norm in ONE pass, a warp per (head, run of CONVW_TOK tokens): a lane owns
 // four consecutive channels of the head's 128 (a float4 each way), walks the tokens keeping the three previous inputs in
 // registers, and the head's sum of squares is one 5-step warp reduction a token - no shared memory, no barrier, h written
 // once, normalised.  The conv + SiLU value is the expression of gdn_conv_tiled_kernel (same bits); the sum of squares is
@@ -1631,7 +1631,7 @@ constexpr int RG = 4, RPG = S / RG;
 constexpr int CB = 32, NCB = S / CB;  // value columns per block kernel / blocks per head
 // v100/gdn-chunk: Volta-only (sm_70), inside the experimental build.  Main's recurrence kernels above are
 // untouched for every other architecture; the chain-split is dispatched only when the device is cc 7.0.
-#if defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(QUASAR_EXPERIMENTAL_SM60)
 // v100/gdn-chunk: the same recurrence with WARP-LOCAL reductions - no __syncthreads at all.  gdn_rec_cols_*'
 // per-token shape is two cross-warp reductions (k^T W and q^T W) behind two barriers each (six barriers per
 // token in the pipelined kernel); here a warp owns 8 columns and the 4 row-groups are lanes within the warp,
@@ -1787,7 +1787,7 @@ __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_kernel(float* __restrict
 }
 // gdn_rec_cols_kernel with the next token's inputs (q/k rows, v, gate, beta) loaded into registers while this token
 // computes (software pipelining).  The same arithmetic in the same order: the same bits, and the same CB-column split.
-// STRATA_GDN_PIPELINE=0: gdn_rec_cols_kernel.
+// QUASAR_GDN_PIPELINE=0: gdn_rec_cols_kernel.
 __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_pipe_kernel(float* __restrict__ state, const float* __restrict__ h,
                                                                       const float* __restrict__ gate,
                                                                       const float* __restrict__ beta,
@@ -1848,8 +1848,8 @@ __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_pipe_kernel(float* __res
 // accumulators each.  The chain is the recurrence's per-token floor (a 32-step dependent FFMA chain is ~128
 // cycles before the barriers); the split keeps the load pattern, the barriers and the (S, h_v, S) state
 // layout untouched.  FP32-level, NOT bit-exact - the four partial sums group the 32 products differently -
-// so it is opt-in by measured benefit (STRATA_GDN_REC_WARP=2; gdn_chunk_parity bounds the error).
-#if defined(STRATA_EXPERIMENTAL_SM60)
+// so it is opt-in by measured benefit (QUASAR_GDN_REC_WARP=2; gdn_chunk_parity bounds the error).
+#if defined(QUASAR_EXPERIMENTAL_SM60)
 __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_pipe_fast_kernel(float* __restrict__ state,
                                                                         const float* __restrict__ h,
                                                                         const float* __restrict__ gate,
@@ -1920,33 +1920,33 @@ __global__ void __launch_bounds__(CB * RG) gdn_rec_cols_pipe_fast_kernel(float* 
 // one of a token orders every read of rkv before the next token's writes, the next token's first one every read of ro
 // before the writes after it.  64 blocks instead of 192.  Per value head and column the same arithmetic in the same
 // order: the same bits (src/prefill/gdn_rec_parity.cu checks them and times the variants: 1.41x on a 4080 Super).
-// sm_80+ cards that hold its 64 blocks at once (gdn_keyhead_ok); STRATA_GDN_KEYHEAD=0: gdn_rec_cols_pipe_kernel.
+// sm_80+ cards that hold its 64 blocks at once (gdn_keyhead_ok); QUASAR_GDN_KEYHEAD=0: gdn_rec_cols_pipe_kernel.
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
-#define STRATA_GDN_CP_ASYNC 0   // Turing builds: plain copies (never launched there, see gdn_keyhead_ok)
+#define QUASAR_GDN_CP_ASYNC 0   // Turing builds: plain copies (never launched there, see gdn_keyhead_ok)
 #else
-#define STRATA_GDN_CP_ASYNC 1
+#define QUASAR_GDN_CP_ASYNC 1
 #endif
 __device__ __forceinline__ void gdn_cp4(float* smem, const float* gmem) {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.ca.shared.global [%0], [%1], 4;\n" ::"r"((unsigned) __cvta_generic_to_shared(smem)), "l"(gmem));
 #else
     *smem = *gmem;
 #endif
 }
 __device__ __forceinline__ void gdn_cp16(float* smem, const float* gmem) {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.cg.shared.global [%0], [%1], 16;\n" ::"r"((unsigned) __cvta_generic_to_shared(smem)), "l"(gmem));
 #else
     *reinterpret_cast<float4*>(smem) = *reinterpret_cast<const float4*>(gmem);
 #endif
 }
 __device__ __forceinline__ void gdn_cp_commit() {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.commit_group;\n" ::);
 #endif
 }
 __device__ __forceinline__ void gdn_cp_wait_prev() {   // every group but the newest has landed
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.wait_group 1;\n" ::);
 #endif
 }
@@ -2052,7 +2052,7 @@ __global__ void __launch_bounds__(CB * RG) gdn_rec_kh_kernel(float* __restrict__
 // 1.28-1.31x / 1.28-1.30x at 39 to 47, 1.53-1.57x / 1.54-1.55x at 32 to 38.  Per call, from the current device (a
 // layer split can mix cards).
 bool gdn_keyhead_ok() {
-    static const bool off = [] { const char* v = std::getenv("STRATA_GDN_KEYHEAD"); return v != nullptr && std::atoi(v) == 0; }();
+    static const bool off = [] { const char* v = std::getenv("QUASAR_GDN_KEYHEAD"); return v != nullptr && std::atoi(v) == 0; }();
     if (off) return false;
     static int known[64] = {};   // per device: 0 not asked yet, 1 yes, 2 no
     int dev = 0;
@@ -2069,7 +2069,7 @@ bool gdn_keyhead_ok() {
     }
     return known[dev] == 1;
 }
-// STRATA_GDN_CHUNKED=1 (opt-in): the recurrence in chunks of GCH tokens (the WY form of the gated delta rule, as
+// QUASAR_GDN_CHUNKED=1 (opt-in): the recurrence in chunks of GCH tokens (the WY form of the gated delta rule, as
 // flash-linear-attention computes it), all in FP32.  Per value head, with g_t = exp(gate_t), gamma_t the gate's sum
 // from the chunk's start to t (inclusive) and S0 the state before the chunk:
 //   A[t][i] = beta_t exp(gamma_t - gamma_i) k_t.k_i (i < t),   T = (I + A)^-1 (unit lower triangular),
@@ -2081,11 +2081,11 @@ bool gdn_keyhead_ok() {
 // super-block at once (a block per chunk and key head: its three value heads share k and q); gdn_chunk_scan_kernel then
 // walks the super-block's chunks per (value head, 16 columns): the state slice in registers, the products as small
 // register-tiled matmuls from shared memory.  Every exponent is <= 0 (gates are negative), so nothing overflows.
-// STRATA_GDN_CHUNKED=1 takes prompt chunks of this many tokens and more: on an RTX 5090 the two launches cost more
+// QUASAR_GDN_CHUNKED=1 takes prompt chunks of this many tokens and more: on an RTX 5090 the two launches cost more
 // than they save below ~100 tokens (gdn_rec_parity --bench: 32 tokens 0.58x gdn_rec_kh_kernel, 96 1.03x, 128 1.20x,
 // 512 1.67x, 2048+ 1.81x)
 constexpr int64_t kGdnChunkedMin = 128;
-constexpr int64_t kGdnTcMin = 128;        // STRATA_GDN_TC: the two launches cost ~20 us; below this the kh kernel wins
+constexpr int64_t kGdnTcMin = 128;        // QUASAR_GDN_TC: the two launches cost ~20 us; below this the kh kernel wins
 constexpr int GCH = 32;            // tokens per chunk (the prep's solve is a lane per token)
 constexpr int GSB = 2048;          // tokens per super-block: the prep's scratch is GSB / GCH chunks of T, P and gamma
 constexpr int GDV = 16;            // value columns per scan block
@@ -2186,7 +2186,7 @@ __global__ void __launch_bounds__(256) gdn_chunk_prep_kernel(const float* __rest
 
 __device__ __forceinline__ void gdn_pf_l2(const float* p) { asm volatile("prefetch.global.L2 [%0];" ::"l"(p)); }
 __device__ __forceinline__ void gdn_cp_wait_all() {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.wait_all;\n" ::);
 #endif
 }
@@ -2354,7 +2354,7 @@ __global__ void __launch_bounds__(128 * VPK) gdn_chunk_scan_kernel(float* __rest
 #pragma unroll
         for (int y = 0; y < 4; ++y) state[(size_t) (4 * rq + xx) * rs + (size_t) vh * S + c0 + vv + y] = s[xx][y];
 }
-// the same scan on the tensor cores (STRATA_GDN_TC=1, gdn_rec_tc below); src/prefill/gdn_rec_parity.cu includes the
+// the same scan on the tensor cores (QUASAR_GDN_TC=1, gdn_rec_tc below); src/prefill/gdn_rec_parity.cu includes the
 // same text
 #include "gdn_tc.cuh"
 
@@ -2394,13 +2394,13 @@ cudaError_t gdn_rec_chunked(float* state, const float* h, const float* gate, con
             cudaGetLastError();
             return cudaErrorNotSupported;
         }
-        // STRATA_GDN_CHUNKED=2 skips the SM-count test (measurement on a card under 128 SMs: the scan then runs in
+        // QUASAR_GDN_CHUNKED=2 skips the SM-count test (measurement on a card under 128 SMs: the scan then runs in
         // several waves and is expected to be slower than the default kernel; the architecture and shared-memory
         // tests stay)
-        static const bool any_sms_env = [] { const char* v = std::getenv("STRATA_GDN_CHUNKED"); return v != nullptr && std::atoi(v) >= 2; }();
+        static const bool any_sms_env = [] { const char* v = std::getenv("QUASAR_GDN_CHUNKED"); return v != nullptr && std::atoi(v) >= 2; }();
         const GdnProbe* pr = gdn_probe_get();   // tests only: the same as =2, per call
         const bool any_sms = any_sms_env || (pr != nullptr && pr->any_sms);
-        if (strata::cc_major_of(major) < 8 || (!any_sms && sms < HK * (S / GDV)) || (size_t) strata::smem_optin_of(smem) < kChunkScanSmem)
+        if (quasar::cc_major_of(major) < 8 || (!any_sms && sms < HK * (S / GDV)) || (size_t) quasar::smem_optin_of(smem) < kChunkScanSmem)
             return cudaErrorNotSupported;
     }
     float* scratch = gdn_chunk_scratch();
@@ -2429,14 +2429,14 @@ cudaError_t gdn_rec_chunked(float* state, const float* h, const float* gate, con
     }
     return cudaSuccess;   // launch errors surface at the caller's check; an error above means nothing ran
 }
-// STRATA_GDN_TC=1: gdn_rec_chunked with the scan on the tensor cores (gdn_tc_scan_kernel, gdn_tc.cuh) and the prep
+// QUASAR_GDN_TC=1: gdn_rec_chunked with the scan on the tensor cores (gdn_tc_scan_kernel, gdn_tc.cuh) and the prep
 // that also writes its f16 images (gdn_tc_prep_kernel, scratch gdn_tc_scratch), 48 blocks of 256 threads in one wave.  An error return means nothing was launched: the card is below
 // sm_80, has fewer than 48 SMs, or less than 122 KB of shared memory a block.
-// value tiles a head for the split tensor-core scan: STRATA_GDN_TC_TILES=1|2|4|8 (or the probe's tc_tiles) asks; automatic otherwise
+// value tiles a head for the split tensor-core scan: QUASAR_GDN_TC_TILES=1|2|4|8 (or the probe's tc_tiles) asks; automatic otherwise
 int gdn_tc_tiles() {
     const GdnProbe* pr = gdn_probe_get();
     if (pr != nullptr && pr->tc_tiles > 0) return pr->tc_tiles >= 4 ? 4 : pr->tc_tiles >= 2 ? 2 : 1;
-    static const int e = [] { const char* v = std::getenv("STRATA_GDN_TC_TILES"); return v ? std::atoi(v) : 0; }();
+    static const int e = [] { const char* v = std::getenv("QUASAR_GDN_TC_TILES"); return v ? std::atoi(v) : 0; }();
     if (e > 0) return e >= 8 ? 8 : e >= 4 ? 4 : e >= 2 ? 2 : 1;
     // automatic: two tiles when all 2 x HV blocks fit the card in one wave (measured: PRO 5000 / 110 SMs rec 1.47x; A6000 / 84 SMs
     // is 1.25x SLOWER with two tiles, its 96 blocks need a second wave)
@@ -2452,18 +2452,18 @@ int gdn_tc_tiles() {
             cudaGetLastError();
             cc_of_dev[dev] = -1;
         } else {
-            cc_of_dev[dev] = strata::cc_of(mj, mn);
+            cc_of_dev[dev] = quasar::cc_of(mj, mn);
         }
         sms_of[dev] = n;
     }
     // four tiles (gdn_tc_scan_8c_kernel<4>: 4 x HV blocks of 4 warps = 128 threads, 8 columns a warp, 512 active TC pipes vs 256)
     // when all 4 x HV blocks fit the card in one wave: default on for desktop sm_120 (cc == 120, excluding sm_121 Spark),
-    // opt-in elsewhere; STRATA_GDN_TC_TILES4=0 keeps two tiles.
+    // opt-in elsewhere; QUASAR_GDN_TC_TILES4=0 keeps two tiles.
     static const int tiles4_env = [] {
-        const char* v = std::getenv("STRATA_GDN_TC_TILES4");
+        const char* v = std::getenv("QUASAR_GDN_TC_TILES4");
         return (v == nullptr || v[0] == '\0') ? -1 : (v[0] != '0' ? 1 : 0);
     }();
-    const bool tiles4 = tiles4_env >= 0 ? (tiles4_env != 0) : (cc_of_dev[dev] == 120 && strata::nv8211_device(dev));
+    const bool tiles4 = tiles4_env >= 0 ? (tiles4_env != 0) : (cc_of_dev[dev] == 120 && quasar::nv8211_device(dev));
     return tiles4 && sms_of[dev] >= 4 * HV ? 4 : sms_of[dev] >= 2 * HV ? 2 : 1;
 }
 // the output norm's operands, when the split scan fuses it (see gdn_tc_scan_kernel NORM)
@@ -2477,12 +2477,12 @@ struct GdnTcNorm {
 cudaError_t gdn_rec_tc(float* state, const float* h, const float* gate, const float* beta, float* y, int64_t T,
                        cudaStream_t s, bool split = false, int np = 3, const GdnTcNorm* nm = nullptr, int tiles = 1) {
     if (T <= 0) return cudaSuccess;
-    // STRATA_GDN_TC_ANY_SMS=1 (opt-in, off by default): lifts the sms >= HV (48) guard for the split GDN TC scan
+    // QUASAR_GDN_TC_ANY_SMS=1 (opt-in, off by default): lifts the sms >= HV (48) guard for the split GDN TC scan
     // on <48-SM CUDA cards (e.g. RTX 3060/4060/5060), running the 48 blocks across waves while keeping the
-    // architecture (>= sm_80), shared-memory, and single-block SM guards intact. On Windows CUDA, STRATA_GDN_TC=1
-    // must also be set since the TC scan is off by default there. Adapted from dzubakin/strata-scoria (MIT, 8aef5b147c).
+    // architecture (>= sm_80), shared-memory, and single-block SM guards intact. On Windows CUDA, QUASAR_GDN_TC=1
+    // must also be set since the TC scan is off by default there. Adapted from dzubakin/quasar-scoria (MIT, 8aef5b147c).
     static const bool any_sms_env = [] {
-        const char* v = std::getenv("STRATA_GDN_TC_ANY_SMS");
+        const char* v = std::getenv("QUASAR_GDN_TC_ANY_SMS");
         return v != nullptr && std::atoi(v) != 0;
     }();
     int any_sms_dev = 0, sms_count = 0;
@@ -2497,8 +2497,8 @@ cudaError_t gdn_rec_tc(float* state, const float* h, const float* gate, const fl
         }
         const GdnProbe* pr = gdn_probe_get();   // tests only: fewer SMs than value heads run the 48 blocks in several waves
         const bool any_sms = (split && any_sms_env) || (pr != nullptr && pr->any_sms);
-        if (strata::cc_major_of(major) < 8 || (!any_sms && sms_count < HV) ||
-            (size_t) strata::smem_optin_of(smem) < (split ? (nm ? kTcScanSmemSplitNorm : kTcScanSmemSplit) : kTcScanSmem<false>))
+        if (quasar::cc_major_of(major) < 8 || (!any_sms && sms_count < HV) ||
+            (size_t) quasar::smem_optin_of(smem) < (split ? (nm ? kTcScanSmemSplitNorm : kTcScanSmemSplit) : kTcScanSmem<false>))
             return cudaErrorNotSupported;
     }
     const GtcScratch sc = gdn_tc_scratch();
@@ -2568,11 +2568,11 @@ cudaError_t gdn_rec_tc(float* state, const float* h, const float* gate, const fl
         } else if (tiles == 2 && split && !nm && np == 3) {
             gdn_tc_scan_kernel<false, true, 3, 2><<<HV * 2, GTC_CW * 16, kTcScanSmemSplit, s>>>(state, h, sc.ti, sc.te, sc.sc, sc.kq, sc.pi, y, t0, nch, T);
         } else if (nm && split) {
-#define STRATA_TCN(NPV) gdn_tc_scan_kernel<true, true, NPV><<<HV, GTC_CW * 32, kTcScanSmemSplitNorm, s>>>(state, h, sc.ti, sc.te, sc.sc, sc.kq, sc.pi, y, t0, nch, T, nm->z, nm->gamma, nm->eps, nm->y16, nm->ld16)
-            if (np == 2) STRATA_TCN(2);
-            else if (np == 1) STRATA_TCN(1);
-            else STRATA_TCN(3);
-#undef STRATA_TCN
+#define QUASAR_TCN(NPV) gdn_tc_scan_kernel<true, true, NPV><<<HV, GTC_CW * 32, kTcScanSmemSplitNorm, s>>>(state, h, sc.ti, sc.te, sc.sc, sc.kq, sc.pi, y, t0, nch, T, nm->z, nm->gamma, nm->eps, nm->y16, nm->ld16)
+            if (np == 2) QUASAR_TCN(2);
+            else if (np == 1) QUASAR_TCN(1);
+            else QUASAR_TCN(3);
+#undef QUASAR_TCN
         } else if (split && np == 2)
             gdn_tc_scan_kernel<false, true, 2><<<HV, GTC_CW * 32, kTcScanSmemSplit, s>>>(state, h, sc.ti, sc.te, sc.sc, sc.kq, sc.pi, y, t0, nch, T);
         else if (split && np == 1)
@@ -2585,7 +2585,7 @@ cudaError_t gdn_rec_tc(float* state, const float* h, const float* gate, const fl
     static std::atomic<bool> announced[64] = {};
     if (split && any_sms_env && sms_count < HV && any_sms_dev >= 0 && any_sms_dev < 64 &&
         !announced[any_sms_dev].exchange(true, std::memory_order_relaxed)) {
-        std::fprintf(stderr, "strata ab: STRATA_GDN_TC_ANY_SMS active=1 (CUDA%d, split scan, %d SMs < %d value heads)\n",
+        std::fprintf(stderr, "quasar ab: QUASAR_GDN_TC_ANY_SMS active=1 (CUDA%d, split scan, %d SMs < %d value heads)\n",
                      any_sms_dev, sms_count, HV);
     }
     return cudaSuccess;
@@ -2603,15 +2603,15 @@ const char* gdn_chunk_why(bool tc, cudaError_t e, bool any_sms, bool split = fal
         cudaGetLastError();
         return "device attributes unavailable";
     }
-    const int cc = strata::cc_major_of(major);
+    const int cc = quasar::cc_major_of(major);
     const size_t need = tc ? (split ? kTcScanSmemSplit : (size_t) kTcScanSmem<false>) : kChunkScanSmem;
     const int sm_need = tc ? HV : HK * (S / GDV);
     if (cc < 8) std::snprintf(buf, sizeof buf, "compute capability %d < 8 (cp.async)", cc);
     else if (!tc && !any_sms && sms < sm_need)
-        std::snprintf(buf, sizeof buf, "%d SMs < %d: the scan would run in several waves (STRATA_GDN_CHUNKED=2 bypasses)", sms, sm_need);
+        std::snprintf(buf, sizeof buf, "%d SMs < %d: the scan would run in several waves (QUASAR_GDN_CHUNKED=2 bypasses)", sms, sm_need);
     else if (tc && !any_sms && sms < sm_need) std::snprintf(buf, sizeof buf, "%d SMs < %d (one block per value head)", sms, sm_need);
-    else if ((size_t) strata::smem_optin_of(smem) < need)
-        std::snprintf(buf, sizeof buf, "shared memory per block %d B < %zu B needed", strata::smem_optin_of(smem), need);
+    else if ((size_t) quasar::smem_optin_of(smem) < need)
+        std::snprintf(buf, sizeof buf, "shared memory per block %d B < %zu B needed", quasar::smem_optin_of(smem), need);
     else std::snprintf(buf, sizeof buf, "not supported (%s)", cudaGetErrorString(e));
     return buf;
 }
@@ -2625,7 +2625,7 @@ const char* gdn_chunk_why(bool tc, cudaError_t e, bool any_sms, bool split = fal
 // loaded into registers while this one computes, and a token's k and q rows are read into registers before its
 // products (one LDS latency per token, not one per load).  The old kernels took ~4 barriers per token and ~3.5 us
 // per token and layer on the Radeon 8060S; the output norm runs after it in gdn_out_norm_warp_kernel.
-// STRATA_GDN_HEAD=0: the old kernels.
+// QUASAR_GDN_HEAD=0: the old kernels.
 constexpr int HT = 4;                           // tokens per staged chunk (LDS ~10 KB: all 192 blocks resident)
 constexpr int QCB = 32;                         // columns per block
 constexpr int QTH = QCB * 4;                    // threads per block: 4 lanes per column
@@ -2734,7 +2734,7 @@ __global__ void __launch_bounds__(QTH) gdn_rec_quad_kernel(float* __restrict__ s
         for (int r = 0; r < 32; ++r) base[(size_t) r * HV * S] = s[r];
     }
 }
-// Aurora (S23, opt-in STRATA_GDN_PP=1): gdn_rec_quad_kernel with the same arithmetic in the same order, two changes in
+// Aurora (S23, opt-in QUASAR_GDN_PP=1): gdn_rec_quad_kernel with the same arithmetic in the same order, two changes in
 // how it is compiled.  (1) The VGPR count: the 32 state-row addresses of the first loads were kept live across the
 // whole walk to be reused by the final stores (64 VGPRs, 196 in all = 7 waves a SIMD for the 192 blocks of 4 waves
 // that need 9.6): the stores' lane offset goes through an asm so the addresses are made again, 133 VGPRs, all blocks
@@ -2860,7 +2860,7 @@ __global__ void __launch_bounds__(QTH) gdn_rec_quad_pp_kernel(float* __restrict_
     }
 }
 
-// Aurora (S23, opt-in STRATA_GDN_PP=2): gdn_rec_quad_kernel with two columns per lane (a wave: 4 row groups x 8 lanes x
+// Aurora (S23, opt-in QUASAR_GDN_PP=2): gdn_rec_quad_kernel with two columns per lane (a wave: 4 row groups x 8 lanes x
 // 2 columns = 16 columns; a block of 4 waves 64 columns, 96 blocks).  A lane's two columns share the k / q rows it
 // reads from shared memory (half the LDS reads and shuffles per column, the kernel's limit) and give each wave two
 // independent dependency chains; the 384 waves fit in one round at 230 VGPRs.  Per column the same arithmetic in
@@ -3015,7 +3015,7 @@ __global__ void __launch_bounds__(S) gdn_out_norm_loop_kernel(const float* __res
             y[at] = v;
             y16[o16] = hf(v);
         } else {
-            // STRATA_GDN_NOY=1: nothing reads the FP32 result (403 MB per 16K chunk).  The FP16 value is what the
+            // QUASAR_GDN_NOY=1: nothing reads the FP32 result (403 MB per 16K chunk).  The FP16 value is what the
             // compiler makes of hf(v) next to the store: v_fma_mixlo_f16, the product rounded to FP16 once
 #if defined(__gfx900__)
             // gfx900 has no v_fma_mix (gfx906+): the FP32 product rounded to FP16, which may differ in the last bit
@@ -3028,7 +3028,7 @@ __global__ void __launch_bounds__(S) gdn_out_norm_loop_kernel(const float* __res
         }
     }
 }
-// STRATA_GDN_CHUNKED=1 on the gfx11 matrix cores: the recurrence in chunks of 16 tokens (the WY form of the CUDA
+// QUASAR_GDN_CHUNKED=1 on the gfx11 matrix cores: the recurrence in chunks of 16 tokens (the WY form of the CUDA
 // chunked path above), FP16 operands and FP32 accumulation, the output norm fused.  Per value head, gamma_t the
 // gate's sum from the chunk's start to t (inclusive; the code's sg) and S0 the state before the chunk:
 //   A[t][i] = beta_t exp(gamma_t - gamma_i) k_t.k_i (i < t),  T = (I + A)^-1,  P[t][i] = exp(gamma_t - gamma_i) q_t.k_i (i <= t),
@@ -3040,32 +3040,32 @@ __global__ void __launch_bounds__(S) gdn_out_norm_loop_kernel(const float* __res
 // 2^-11), so the output differs from the FP32 kernels by more than their rounding (tests/hip/gdn_chunked.cpp holds it
 // to the bounds of its Error::ok).  The norm and the z gate run in the scan.
 #if defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1103__) || defined(__gfx1150__) || defined(__gfx1151__)
-#define STRATA_GDN_WMMA 1   // device pass with the gfx11 WMMA intrinsic (the list of gfx_arch_is_gfx11_wmma)
+#define QUASAR_GDN_WMMA 1   // device pass with the gfx11 WMMA intrinsic (the list of gfx_arch_is_gfx11_wmma)
 #endif
 constexpr int GW_CK = 16;          // tokens per chunk (a WMMA tile)
 constexpr int GW_NW = S / 16;      // the scan's waves per block: one per 16 value columns
 constexpr int GW_VPK = HV / HK;    // value heads per key head: the prep's waves per block
 constexpr int GW_KP = S + 8;       // the scan's padded FP16 k / q rows
 constexpr int GW_AHEAD = 3;        // the scan warms the cache this many chunks ahead
-constexpr int64_t kGdnWmmaMin = 64;   // STRATA_GDN_CHUNKED=1 takes prompt chunks of this many tokens and more
+constexpr int64_t kGdnWmmaMin = 64;   // QUASAR_GDN_CHUNKED=1 takes prompt chunks of this many tokens and more
 // gfx12: the chunked kernels are faster than the sequential ones at every call length from 64 tokens up (1.7x to 2.5x on the
 // layer), but the prompt-speed gain depends on the prompt: IQ3_S on an R9700, +3.9% at 4K, +5.0% at 8K (median of 7 pairs: borderline), +6.9% at 16K, +10.1% at
 // 32K.  It first started at 12000 tokens for the old +5% bar; the owner then chose every gain (2026-10-30), and the final gate
 // with the start at 64 measured +1.7% to +3.2% at 1-3K, +3.5% at 4K, +4.7% at 16K, +6.1% at 32K (20 pairs), KL 0.0025 mean /
 // 0.0381 max, 55 of 61 tasks, a 30-minute soak clean.  So gfx12 takes it from the same 64 tokens as gfx11.
 constexpr int64_t kGdnW12MinT = kGdnWmmaMin;
-// gfx12 (RDNA4) only, STRATA_GDN_CHUNKED unset (owner 11-06, "ok" to a length-gated default): the chunked scan takes prompt chunks of 30,000 tokens or more -
+// gfx12 (RDNA4) only, QUASAR_GDN_CHUNKED unset (owner 11-06, "ok" to a length-gated default): the chunked scan takes prompt chunks of 30,000 tokens or more -
 // a long prompt (--prefill auto takes chunks up to 32,768 on gfx12, so a 32K prompt is one chunk of about 31,996-32,087 rows, which is why the line is 30,000 and not 32,000; +6.5% prompt speed at 32K, 3 of 3 rounds).  Shorter chunks keep the kernels they ran.
-// STRATA_GDN_CHUNKED=0 turns it off, =1 takes every chunk of 64 tokens or more (the old opt-in), STRATA_GDN_CHUNKED_MIN=N moves the line.
+// QUASAR_GDN_CHUNKED=0 turns it off, =1 takes every chunk of 64 tokens or more (the old opt-in), QUASAR_GDN_CHUNKED_MIN=N moves the line.
 inline int gdn_chunked_env() {   // -1 unset, else the number
-    static const int v = [] { const char* e = std::getenv("STRATA_GDN_CHUNKED"); return e == nullptr || e[0] == '\0' ? -1 : std::atoi(e); }();
+    static const int v = [] { const char* e = std::getenv("QUASAR_GDN_CHUNKED"); return e == nullptr || e[0] == '\0' ? -1 : std::atoi(e); }();
     return v;
 }
 inline bool gdn_chunked_auto(int64_t T) {   // unset: only on gfx12, only for long chunks (the caller has checked the device)
-    static const int64_t lo_env = [] { const char* e = std::getenv("STRATA_GDN_CHUNKED_MIN"); return e != nullptr && e[0] != '\0' ? (int64_t) std::atoll(e) : (int64_t) -1; }();
-    static const bool gfx12_defaults = [] { const char* e = std::getenv("STRATA_GFX12_DEFAULTS"); return !(e != nullptr && e[0] == '0'); }();   // (the gfx12 defaults' one off switch)
+    static const int64_t lo_env = [] { const char* e = std::getenv("QUASAR_GDN_CHUNKED_MIN"); return e != nullptr && e[0] != '\0' ? (int64_t) std::atoll(e) : (int64_t) -1; }();
+    static const bool gfx12_defaults = [] { const char* e = std::getenv("QUASAR_GFX12_DEFAULTS"); return !(e != nullptr && e[0] == '0'); }();   // (the gfx12 defaults' one off switch)
     if (gdn_chunked_env() >= 0 || !gfx12_defaults) return false;
-    const int64_t lo = lo_env >= 0 ? lo_env : (((strata::core::r9700_pf_fast() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_GDN", true)) || (strata::core::r9700_pf_exact() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_EXACT_GDN", false))) ? (int64_t) kGdnW12MinT : (int64_t) 30000);
+    const int64_t lo = lo_env >= 0 ? lo_env : (((quasar::core::r9700_pf_fast() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_GDN", true)) || (quasar::core::r9700_pf_exact() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_EXACT_GDN", false))) ? (int64_t) kGdnW12MinT : (int64_t) 30000);
     return T >= lo;
 }
 typedef _Float16 gw_h16 __attribute__((ext_vector_type(16)));
@@ -3075,7 +3075,7 @@ typedef float gw_f8 __attribute__((ext_vector_type(8)));
 typedef float gw_f4 __attribute__((ext_vector_type(4)));   // (HIP's float4 copies through memcpy, which kept a staged
                                                            // copy in scratch: a store that waits for the load)
 __device__ __forceinline__ gw_f8 gw_mma(gw_h16 a, gw_h16 b, gw_f8 c) {
-#if defined(STRATA_GDN_WMMA)
+#if defined(QUASAR_GDN_WMMA)
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a, b, c);
 #else
     (void) a; (void) b; (void) c;
@@ -3093,7 +3093,7 @@ __device__ __forceinline__ gw_h16 gw_acc_to_b(gw_f8 x, GwSel ps) {
     for (int m = 0; m < 4; ++m) {
         const gw_h2 p = {(_Float16) x[2 * m], (_Float16) x[2 * m + 1]};
         const unsigned own = __builtin_bit_cast(unsigned, p);
-#if defined(STRATA_GDN_WMMA)
+#if defined(QUASAR_GDN_WMMA)
         const unsigned other = __builtin_amdgcn_permlanex16(own, own, 0x76543210u, 0xfedcba98u, false, false);
 #else
         const unsigned other = own;
@@ -3110,14 +3110,14 @@ __device__ __forceinline__ gw_h16 gw_ld(const _Float16* p) {   // 32 bytes of LD
 }
 // The wave's own LDS writes complete (read back across its lanes).  A gfx11 instruction: gfx12 device passes never run these kernels.
 __device__ __forceinline__ void gw_lds_wait() {
-#if defined(STRATA_GDN_WMMA)
+#if defined(QUASAR_GDN_WMMA)
     __asm__ volatile("s_waitcnt lgkmcnt(0)" ::: "memory");
 #endif
 }
 // A barrier over LDS only.  __syncthreads() is a workgroup fence over all memory, which on gfx11 also waits for every
 // global load in flight: the scan's loads of the next chunk would have to land before each barrier.
 __device__ __forceinline__ void gw_lds_barrier() {
-#if defined(STRATA_GDN_WMMA)
+#if defined(QUASAR_GDN_WMMA)
     __asm__ volatile("s_waitcnt lgkmcnt(0)\n\ts_barrier" ::: "memory");
 #else
     __syncthreads();   // the gfx11-only instruction must not reach a gfx12 device pass
@@ -3358,7 +3358,7 @@ __global__ void __launch_bounds__(GW_NW * 32) gdn_wmma_scan_kernel(float* __rest
         for (int v = 0; v < 8; ++v) state[(size_t) (16 * j + 2 * v + hi) * rs + (size_t) vh * S + col] = s[j][v];
 }
 #include "gdn_wmma12.inc"
-// The opt-in chunked recurrence on gfx11 and gfx12 (STRATA_GDN_CHUNKED=1): false (nothing launched) on another part.  y, the
+// The opt-in chunked recurrence on gfx11 and gfx12 (QUASAR_GDN_CHUNKED=1): false (nothing launched) on another part.  y, the
 // FP32 scratch of the other kernels (T x 6144 floats), holds T and P (1 KB per chunk and value head: T x 3 KB).
 bool gdn_rec_wmma(float* state, const float* h, const float* gate, const float* beta, const float* z, const float* gamma,
                   float eps, float* y, uint16_t* y16, int64_t T, cudaStream_t s, int64_t ld16) {
@@ -3372,19 +3372,19 @@ bool gdn_rec_wmma(float* state, const float* h, const float* gate, const float* 
     if (dev != last_device) {
         cudaDeviceProp p{};
         if (cudaGetDeviceProperties(&p, dev) != cudaSuccess) return false;
-        gfx11 = strata::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
-        gfx12 = strata::kernels::gfx_arch_is_gfx12_wmma(p.gcnArchName);
+        gfx11 = quasar::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
+        gfx12 = quasar::kernels::gfx_arch_is_gfx12_wmma(p.gcnArchName);
         last_device = dev;
     }
     if (!gfx11 && !gfx12) return false;
     if (gfx12 && T < kGdnW12MinT) return false;
-    const bool halo_chunked = gfx11 && strata::core::halo_q4_fast();
-    if (gdn_chunked_env() < 0 && !(gfx12 && gdn_chunked_auto(T)) && !halo_chunked) return false;   // unset: gfx12 long chunks, or Strix Halo STRATA_HALO_Q4=1 fast mode
+    const bool halo_chunked = gfx11 && quasar::core::halo_q4_fast();
+    if (gdn_chunked_env() < 0 && !(gfx12 && gdn_chunked_auto(T)) && !halo_chunked) return false;   // unset: gfx12 long chunks, or Strix Halo QUASAR_HALO_Q4=1 fast mode
     const int64_t nch = (T + GW_CK - 1) / GW_CK;
     _Float16* tp = reinterpret_cast<_Float16*>(y);
     if (gfx12) {
         gdn_w12_prep_kernel<false><<<dim3(HK, (unsigned) nch), 32 * GW_VPK, 0, s>>>(h, nullptr, gate, beta, tp, T);
-        static const bool lb = [] { const char* v = std::getenv("STRATA_GDN_W12_LB"); return v == nullptr || std::atoi(v) != 0; }();
+        static const bool lb = [] { const char* v = std::getenv("QUASAR_GDN_W12_LB"); return v == nullptr || std::atoi(v) != 0; }();
         if (lb)
             gdn_w12_scan_kernel<true, false><<<HV, GW_NW * 32, 0, s>>>(state, h, nullptr, gate, beta, z, gamma,
                                                                        reinterpret_cast<const unsigned*>(tp), eps, y16, T, ld16);
@@ -3398,14 +3398,14 @@ bool gdn_rec_wmma(float* state, const float* h, const float* gate, const float* 
                                                    eps, y16, T, ld16);
     return true;
 }
-// STRATA_GDN_CHUNKED=1 on gfx12 with the conv folded in (gdn_wmma12f.inc; STRATA_GDN_FUSE=0 keeps conv and recurrence apart):
+// QUASAR_GDN_CHUNKED=1 on gfx12 with the conv folded in (gdn_wmma12f.inc; QUASAR_GDN_FUSE=0 keeps conv and recurrence apart):
 // the work of gdn_conv + gdn_recurrence in three launches, no h buffer.  False (nothing launched) when the chunked path or
 // the fusion is off, the device is not gfx12, or the call is short / unaligned: the caller then runs the two entry points.
 bool gdn_fused_impl(float* history, const float* qkv, const float* conv_w, float* hbuf, float* state, const float* gate,
                     const float* beta, const float* z, const float* gamma, float eps, float l2eps, float* y, uint16_t* y16,
                     int64_t T, void* stream, int64_t ld16, bool* out_bf16, int64_t qkv_ld = 0, int64_t z_ld = 0, bool qkv_bf16 = false, bool z_bf16 = false) {
     static const bool on = [] {
-        const char* f = std::getenv("STRATA_GDN_FUSE");
+        const char* f = std::getenv("QUASAR_GDN_FUSE");
         return gdn_chunked_env() != 0 && (f == nullptr || std::atoi(f) != 0);   // (unset: the length gate below, gfx12 only)
     }();
     if (!on || T < kGdnWmmaMin) return false;
@@ -3418,7 +3418,7 @@ bool gdn_fused_impl(float* history, const float* qkv, const float* conv_w, float
     if (dev != last_device) {
         cudaDeviceProp p{};
         if (cudaGetDeviceProperties(&p, dev) != cudaSuccess) return false;
-        gfx12 = strata::kernels::gfx_arch_is_gfx12_wmma(p.gcnArchName);
+        gfx12 = quasar::kernels::gfx_arch_is_gfx12_wmma(p.gcnArchName);
         last_device = dev;
     }
     if (!gfx12 || T < kGdnW12MinT) return false;
@@ -3427,33 +3427,33 @@ bool gdn_fused_impl(float* history, const float* qkv, const float* conv_w, float
     const int64_t nch = (T + GW_CK - 1) / GW_CK;
     _Float16* tp = reinterpret_cast<_Float16*>(y);
     _Float16* h16 = reinterpret_cast<_Float16*>(hbuf);   // the FP32 h buffer holds the FP16 one
-    static const bool r97_gdn_conv = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_GDN_CONV", false);
-    static const bool r97_gdn_prep = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_GDN_PREP", false);
+    static const bool r97_gdn_conv = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_GDN_CONV", false);
+    static const bool r97_gdn_prep = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_GDN_PREP", false);
     const int64_t eff_qkv_ld = qkv_ld > 0 ? qkv_ld : (int64_t) C;
     const int64_t eff_z_ld = z_ld > 0 ? z_ld : (int64_t) (HV * S);
     if (qkv_bf16) {
         gdn_conv_l2_h16_r9700_kernel<true><<<dim3(C / 512, (unsigned) ((T + CONV_TILE - 1) / CONV_TILE)), 128, 0, s>>>(history, qkv, conv_w, h16, T, l2eps, eff_qkv_ld);
         gdn_conv_hist_bf16_kernel<<<C / 128, 128, 0, s>>>(history, reinterpret_cast<const uint16_t*>(qkv), T, eff_qkv_ld);
     } else {
-        if (strata::core::r9700_pf_fast(dev) && r97_gdn_conv && (C % 512) == 0) {
+        if (quasar::core::r9700_pf_fast(dev) && r97_gdn_conv && (C % 512) == 0) {
             gdn_conv_l2_h16_r9700_kernel<false><<<dim3(C / 512, (unsigned) ((T + CONV_TILE - 1) / CONV_TILE)), 128, 0, s>>>(history, qkv, conv_w, h16, T, l2eps, eff_qkv_ld);
         } else {
             gdn_conv_l2_h16_kernel<<<dim3(C / 128, (unsigned) ((T + CONV_TILE - 1) / CONV_TILE)), 128, 0, s>>>(history, qkv, conv_w, h16, T, l2eps, eff_qkv_ld);
         }
         gdn_conv_hist_kernel<<<C / 128, 128, 0, s>>>(history, qkv, T, eff_qkv_ld);
     }
-    if (strata::core::r9700_pf_active(dev) && r97_gdn_prep) {
+    if (quasar::core::r9700_pf_active(dev) && r97_gdn_prep) {
         gdn_w12_prep_r9700_kernel<true><<<dim3(HK, (unsigned) ((nch + 3) / 4)), 128, 0, s>>>(nullptr, h16, gate, beta, tp, T);
     } else {
         gdn_w12_prep_kernel<true><<<dim3(HK, (unsigned) nch), 32 * GW_VPK, 0, s>>>(nullptr, h16, gate, beta, tp, T);
     }
-    static const bool lb = [] { const char* v = std::getenv("STRATA_GDN_W12_LB"); return v == nullptr || std::atoi(v) != 0; }();
+    static const bool lb = [] { const char* v = std::getenv("QUASAR_GDN_W12_LB"); return v == nullptr || std::atoi(v) != 0; }();
     static const int r97_split = [] {
-        const char* v = std::getenv("STRATA_R9700_Q4_PF_GDN_SPLIT");
+        const char* v = std::getenv("QUASAR_R9700_Q4_PF_GDN_SPLIT");
         if (v != nullptr && v[0] != '\0') return std::atoi(v);
         return 2;
     }();
-    if (strata::core::r9700_pf_fast(dev) && (r97_split == 2 || r97_split == 4)) {
+    if (quasar::core::r9700_pf_fast(dev) && (r97_split == 2 || r97_split == 4)) {
         if (r97_split == 4) {
             if (lb) gdn_w12_scan_split_r9700_kernel<4, true><<<dim3(HV, 4), (GW_NW / 4) * 32, 0, s>>>(state, h16, gate, beta, reinterpret_cast<const unsigned*>(tp), y16, T, ld16);
             else    gdn_w12_scan_split_r9700_kernel<4, false><<<dim3(HV, 4), (GW_NW / 4) * 32, 0, s>>>(state, h16, gate, beta, reinterpret_cast<const unsigned*>(tp), y16, T, ld16);
@@ -3461,7 +3461,7 @@ bool gdn_fused_impl(float* history, const float* qkv, const float* conv_w, float
             if (lb) gdn_w12_scan_split_r9700_kernel<2, true><<<dim3(HV, 2), (GW_NW / 2) * 32, 0, s>>>(state, h16, gate, beta, reinterpret_cast<const unsigned*>(tp), y16, T, ld16);
             else    gdn_w12_scan_split_r9700_kernel<2, false><<<dim3(HV, 2), (GW_NW / 2) * 32, 0, s>>>(state, h16, gate, beta, reinterpret_cast<const unsigned*>(tp), y16, T, ld16);
         }
-        static const bool r97_y_bf16 = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_W16_BF16", true);
+        static const bool r97_y_bf16 = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_W16_BF16", true);
         const bool do_bf16 = (out_bf16 != nullptr) && (ld16 == (int64_t) HV * S) && r97_y_bf16;
         if (do_bf16) {
             if (z_bf16) gdn_out_norm_warp4_h16_inplace_r9700_kernel<true, true><<<dim3(HV / 8, (unsigned) T), 256, 0, s>>>(z, gamma, eps, y16, ld16, eff_z_ld);
@@ -3529,7 +3529,7 @@ __global__ void __launch_bounds__(S) gdn_out_norm_warp4_kernel(const float* __re
 }
 static bool gdn_norm_warp_ok() {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_GDN_NORM_WARP");
+        const char* v = std::getenv("QUASAR_GDN_NORM_WARP");
         return (v == nullptr || v[0] == '\0') ? -1 : (v[0] != '0' ? 1 : 0);
     }();
     if (env >= 0) return env != 0;
@@ -3543,10 +3543,10 @@ static bool gdn_norm_warp_ok() {
             cudaGetLastError();
             cc_of_dev[dev] = -1;
         } else {
-            cc_of_dev[dev] = strata::cc_of(mj, mn);
+            cc_of_dev[dev] = quasar::cc_of(mj, mn);
         }
     }
-    return cc_of_dev[dev] == 120 && strata::nv8211_device(dev);
+    return cc_of_dev[dev] == 120 && quasar::nv8211_device(dev);
 }
 #endif
 
@@ -3600,10 +3600,10 @@ __global__ void route_kernel(const float* __restrict__ logits, int32_t* __restri
         wout[t * KU + lane] = selected / selected_sum;
     }
 }
-// Strata blob: gate/up codes [2 F][E / 4 B], down codes [E][F / 4 B], gate/up scales [2 F][E / 64] f16, down scales [E][F / 64] f16
+// Quasar blob: gate/up codes [2 F][E / 4 B], down codes [E][F / 4 B], gate/up scales [2 F][E / 64] f16, down scales [E][F / 64] f16
 // (E = N, F = FFC: the compiled geometry's; Flash-Next 2560 and 640: [1280][640 B], [2560][160 B], [1280][40], [2560][10])
 constexpr int BLOB_GU_ROWS = 2 * (int) FFC, BLOB_ROW_GU = N / 4, BLOB_ROW_D = (int) FFC / 4, BLOB_SC_GU = N / 64, BLOB_SC_D = (int) FFC / 64;
-static_assert(N % 64 == 0 && FFC % 64 == 0, "the Strata Q2 blob holds whole 64-weight blocks");
+static_assert(N % 64 == 0 && FFC % 64 == 0, "the Quasar Q2 blob holds whole 64-weight blocks");
 template <bool HALF>
 __global__ void blob_dequant_kernel(const uint8_t* __restrict__ blob, uint16_t* __restrict__ gu16,
                                     uint16_t* __restrict__ d16) {
@@ -3815,31 +3815,31 @@ __global__ void rms_rows_kernel(float* __restrict__ x, const float* __restrict__
     __syncthreads();
     for (int64_t c = threadIdx.x; c < cols; c += blockDim.x) r[c] = s * r[c] * w[c];
 }
-// TAB (#280, STRATA_ROPE_TABLE=1): the angles from the session's float64 table.  The host launches <false> whenever
+// TAB (#280, QUASAR_ROPE_TABLE=1): the angles from the session's float64 table.  The host launches <false> whenever
 // no table applies - the default - so the default kernel is 0.1.31's code exactly (the table read is not in it;
 // with it merely skipped at run time, the compiled default path changed its results).
 template <bool TAB>
 __global__ void rope_kernel(float* __restrict__ x, int64_t heads, int64_t dim, int64_t ld, int64_t pos0,
                             float theta_scale, float freq_scale, float corr_low, float corr_high,
                             float ext_factor, float mscale, const int32_t* __restrict__ mtab,
-                            strata::kernels::RopeTab rt) {
+                            quasar::kernels::RopeTab rt) {
     const int64_t row = blockIdx.x;             // t * heads + h
     const int pair = threadIdx.x;               // 0..31
     const int64_t t = row / heads, h = row % heads;
     float* p = x + t * ld + h * dim;
     float c, s;
-    if (!(TAB && strata::kernels::rope_tab_cs(rt, strata::kernels::mrope_pos(mtab, (int) (pos0 + t), pair), pair, c,
+    if (!(TAB && quasar::kernels::rope_tab_cs(rt, quasar::kernels::mrope_pos(mtab, (int) (pos0 + t), pair), pair, c,
                                               s))) {
         const float theta_extrap =
-            (float) strata::kernels::mrope_pos(mtab, (int) (pos0 + t), pair) * powf(theta_scale, (float) pair);
-        strata::kernels::rope_scaled_angle(theta_extrap, freq_scale, corr_low, corr_high, ext_factor, mscale,
+            (float) quasar::kernels::mrope_pos(mtab, (int) (pos0 + t), pair) * powf(theta_scale, (float) pair);
+        quasar::kernels::rope_scaled_angle(theta_extrap, freq_scale, corr_low, corr_high, ext_factor, mscale,
                                            pair, c, s);
     }
     const float a = p[pair], b = p[pair + 32];
     p[pair] = a * c - b * s;
     p[pair + 32] = a * s + b * c;
 }
-// STRATA_QSA_FUSE_NR (default on, =0 runs the chain below as before): rms_rows_kernel + rope_kernel (+ split_q_kernel for
+// QUASAR_QSA_FUSE_NR (default on, =0 runs the chain below as before): rms_rows_kernel + rope_kernel (+ split_q_kernel for
 // the query) in ONE pass over a head's row.  The same arithmetic in the same order as the pair: the sum of squares goes
 // through the same block_sum, the scaled value is (s * x) * w as a float (the pair stored it and reloaded it), and a
 // rotated pair is rotated with rope_kernel's own expressions.  What changes is the traffic: the q chain read and wrote
@@ -3854,7 +3854,7 @@ __global__ void __launch_bounds__(256) rms_rope_rows_kernel(const float* in, int
                                                             int64_t dim, float eps, int64_t pos0, float theta_scale,
                                                             float freq_scale, float corr_low, float corr_high,
                                                             float ext_factor, float mscale, const int32_t* __restrict__ mtab,
-                                                            strata::kernels::RopeTab rt) {
+                                                            quasar::kernels::RopeTab rt) {
     __shared__ float sh[32];
     __shared__ float sv[256];
     const int64_t row = blockIdx.x;             // t * heads + h
@@ -3876,11 +3876,11 @@ __global__ void __launch_bounds__(256) rms_rope_rows_kernel(const float* in, int
     if (tid < 32) {                             // rope_kernel: one thread a (pair, pair + 32)
         const int pair = tid;
         float c, s;
-        if (!(TAB && strata::kernels::rope_tab_cs(rt, strata::kernels::mrope_pos(mtab, (int) (pos0 + t), pair), pair, c,
+        if (!(TAB && quasar::kernels::rope_tab_cs(rt, quasar::kernels::mrope_pos(mtab, (int) (pos0 + t), pair), pair, c,
                                                   s))) {
             const float theta_extrap =
-                (float) strata::kernels::mrope_pos(mtab, (int) (pos0 + t), pair) * powf(theta_scale, (float) pair);
-            strata::kernels::rope_scaled_angle(theta_extrap, freq_scale, corr_low, corr_high, ext_factor, mscale,
+                (float) quasar::kernels::mrope_pos(mtab, (int) (pos0 + t), pair) * powf(theta_scale, (float) pair);
+            quasar::kernels::rope_scaled_angle(theta_extrap, freq_scale, corr_low, corr_high, ext_factor, mscale,
                                                pair, c, s);
         }
         const float a = sv[pair], b = sv[pair + 32];
@@ -3908,8 +3908,8 @@ __global__ void gate_attn_kernel(const float* __restrict__ a, const float* __res
 __global__ void kv_append_kernel(const float* __restrict__ K, const float* __restrict__ V, int64_t pos0,
                                  const int32_t* __restrict__ table, int64_t page_size, uint16_t* k_pool,
                                  uint16_t* v_pool, int8_t* k_q, int8_t* v_q, uint16_t* k_scale, uint16_t* v_scale,
-                                 strata::kernels::KvHostPools host, strata::kernels::KvHostPools stage,
-                                 int64_t ld_kv STRATA_KVF8_PARAM(fp8)) {
+                                 quasar::kernels::KvHostPools host, quasar::kernels::KvHostPools stage,
+                                 int64_t ld_kv QUASAR_KVF8_PARAM(fp8)) {
     const int64_t t = blockIdx.x;
     const int kvh = blockIdx.y, g = blockIdx.z >> 1;
     const bool is_v = (blockIdx.z & 1) != 0;
@@ -3932,11 +3932,11 @@ __global__ void kv_append_kernel(const float* __restrict__ K, const float* __res
     if ((threadIdx.x & 31) == 0) wm[threadIdx.x >> 5] = a;
     pf_lds_barrier();
     const float amax = fmaxf(wm[0], wm[1]);
-    const uint16_t sb = hf(amax / (STRATA_KVF8_IS(fp8) ? strata::kernels::kKvFp8Max : 127.0f));
+    const uint16_t sb = hf(amax / (QUASAR_KVF8_IS(fp8) ? quasar::kernels::kKvFp8Max : 127.0f));
     const float sf = __half2float(__ushort_as_half(sb));
     int q = 0;
-    if (STRATA_KVF8_IS(fp8)) {   // --kv fp8: E4M3 bytes in the int8 layout (kv_fp8.hpp)
-        if (sf > 0.0f) q = (int) (int8_t) strata::kernels::kv_fp8_from_f32(x / sf);
+    if (QUASAR_KVF8_IS(fp8)) {   // --kv fp8: E4M3 bytes in the int8 layout (kv_fp8.hpp)
+        if (sf > 0.0f) q = (int) (int8_t) quasar::kernels::kv_fp8_from_f32(x / sf);
     } else
     if (sf > 0.0f) { q = __float2int_rn(x / sf); q = q < -127 ? -127 : (q > 127 ? 127 : q); }
     if (page >= 0) {
@@ -3973,7 +3973,7 @@ __global__ void to_bf16_kernel(const float* __restrict__ x, uint16_t* __restrict
     }
 }
 
-// S23 (opt-in STRATA_HC_UPMIX=1, gfx11): the hyper-connection read's up projection with gr_mix_r as its epilogue.  The
+// S23 (opt-in QUASAR_HC_UPMIX=1, gfx11): the hyper-connection read's up projection with gr_mix_r as its epilogue.  The
 // up GEMM's FP32 output `gated` (T x 10240: 671 MB per 16K chunk) is never written or read back: a block computes a
 // tile of 64 tokens x 64 columns for all 4 streams on the matrix cores (BF16 in, FP32 accumulate over K = 320; the
 // lo16 and w_up tiles staged in LDS), and each lane already holds the 4 streams' values of its (token, column) - the
@@ -3995,7 +3995,7 @@ __device__ __forceinline__ um_b16 um_frag(const uint16_t* p) {   // 16 BF16 (32 
     const uint32_t w[8] = {a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w};
     return __builtin_bit_cast(um_b16, w);
 }
-// The FP16 prompt path (g_act_f16, STRATA_HIP_PROMPT_F16=1): lo16 holds FP16 bits, so the same product runs on the FP16 matrix-core
+// The FP16 prompt path (g_act_f16, QUASAR_HIP_PROMPT_F16=1): lo16 holds FP16 bits, so the same product runs on the FP16 matrix-core
 // builtin; the BF16 w_up rows are converted to FP16 while they are staged (bf_to_hf_conv, the conversion the FP16 GEMM route applies;
 // a BF16 value is exact in FP16 above 6e-5).  FP32 accumulate, same K order as the BF16 kernel.
 typedef _Float16 um_h16 __attribute__((ext_vector_type(16)));
@@ -4077,7 +4077,7 @@ __global__ void __launch_bounds__(512) gr_upmix_kernel(const uint16_t* __restric
     }
 }
 
-// STRATA_R9700_Q4 (gfx1201): RDNA 4 wave32 WMMA fused HC up + gr_mix_r (eliminates 134 MB/sublayer `gated` write+read!).
+// QUASAR_R9700_Q4 (gfx1201): RDNA 4 wave32 WMMA fused HC up + gr_mix_r (eliminates 134 MB/sublayer `gated` write+read!).
 typedef __bf16   um_b8 __attribute__((ext_vector_type(8)));
 typedef _Float16 um_h8 __attribute__((ext_vector_type(8)));
 __device__ __forceinline__ um_f8 um_wmma_b12(um_b8 a, um_b8 b, um_f8 c) {
@@ -4175,7 +4175,7 @@ __global__ void __launch_bounds__(512) gr_upmix_gfx12_kernel(const uint16_t* __r
     }
 }
 
-// STRATA_R9700_Q4 (gfx1201): 64-col coalesced fused HC up + gr_mix_r (3 CTAs/CU, 20 KiB LDS, 0 bank conflicts).
+// QUASAR_R9700_Q4 (gfx1201): 64-col coalesced fused HC up + gr_mix_r (3 CTAs/CU, 20 KiB LDS, 0 bank conflicts).
 // Cuts lo16 global traffic 4x (32 vs 128 N-blocks) and turns scalar 32B R16/mixed_h/mixed16 accesses into
 // 100% 128-byte cacheline-coalesced uint4 vector loads & stores with bit-exact FP32 epilogue!
 __device__ __forceinline__ void um_lds_barrier() {
@@ -4368,7 +4368,7 @@ __global__ void __launch_bounds__(256, 3) gr_upmix_d64_r9700_kernel(
 #endif
 }
 
-// STRATA_R9700_Q4 (gfx1201): Fused HC down projection + SiLU -> lo16 (BF16/FP16).
+// QUASAR_R9700_Q4 (gfx1201): Fused HC down projection + SiLU -> lo16 (BF16/FP16).
 // Eliminates FP32 m.lo global write+read and separate gr_silu kernel!
 // 128 tokens x 64 output cols per CTA, 256 threads (8 waves = 4 M-waves x 2 N-waves), BK=64:
 // sA[128][64] (16 KiB) + sB[64][64] (8 KiB) = 24 KiB LDS -> 2 CTAs/CU, 0 bank conflicts!
@@ -4599,7 +4599,7 @@ bool gr_norm_down_silu_r16_gfx12_launch(const uint16_t* R16, const float* rs, co
 }
 #endif
 #if !defined(__HIPCC__)
-// S23 on CUDA (sm_80+; opt-in STRATA_HC_UPMIX=1, see hc_upmix in prefill.cpp): the hyper-connection read's up
+// S23 on CUDA (sm_80+; opt-in QUASAR_HC_UPMIX=1, see hc_upmix in prefill.cpp): the hyper-connection read's up
 // projection (lo16 x w_up^T, BF16 in, FP32 accumulate over K = 320) with gr_mix_r as its epilogue, so `gated`
 // (T x 10240 FP32, 336 MB for an 8,192-token chunk) is neither written by the GEMM nor read back by the mix - gr_mix_r
 // reads R and `gated` at ~96% of the bandwidth already, so only fewer bytes make the read faster.  A block: 128 tokens
@@ -4628,7 +4628,7 @@ __device__ __forceinline__ void uc_mma(float (&d)[4], const unsigned (&a)[4], un
                  : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
 }
 #endif
-// SWZ 0: the kernel of every card.  SWZ 8 (STRATA_UC_SWZ=1, its code is built for sm_86 only): the column tiles in groups of 8, all
+// SWZ 0: the kernel of every card.  SWZ 8 (QUASAR_UC_SWZ=1, its code is built for sm_86 only): the column tiles in groups of 8, all
 // token tiles of a group before the next one, so the blocks in flight share 8 column tiles of w_up as well; only which tile a block computes changes
 template <int SWZ, bool R16 = false>
 __global__ void __launch_bounds__(256, 2) gr_upmix_cuda_kernel(const uint16_t* __restrict__ lo16,
@@ -4910,13 +4910,13 @@ __global__ void __launch_bounds__(256) bf16_dot_rows_kernel(const uint16_t* __re
 
 void kv_append(const float* K, const float* V, int64_t T, int64_t pos0, const int32_t* page_table, int64_t page_size,
                uint16_t* k_pool, uint16_t* v_pool, int8_t* k_q, int8_t* v_q, uint16_t* k_scale, uint16_t* v_scale,
-               void* stream, const strata::kernels::KvHostPools* host, const strata::kernels::KvHostPools* stage,
+               void* stream, const quasar::kernels::KvHostPools* host, const quasar::kernels::KvHostPools* stage,
                int64_t ld_kv) {
     if (T <= 0) return;
     kv_append_kernel<<<dim3((unsigned) T, 2, 8), 64, 0, (cudaStream_t) stream>>>(
         K, V, pos0, page_table, page_size, k_pool, v_pool, k_q, v_q, k_scale, v_scale,
-        host ? *host : strata::kernels::KvHostPools{}, stage ? *stage : strata::kernels::KvHostPools{},
-        ld_kv > 0 ? ld_kv : 512 STRATA_KVF8_ARG);
+        host ? *host : quasar::kernels::KvHostPools{}, stage ? *stage : quasar::kernels::KvHostPools{},
+        ld_kv > 0 ? ld_kv : 512 QUASAR_KVF8_ARG);
     check("kv_append");
 }
 void set_act_f16(bool on) {
@@ -4993,7 +4993,7 @@ void gr_mix_r(const float* R, const float* rs, const float* w_norm, const float*
               int64_t T, void* stream, uint16_t* mixed_h, uint16_t* mixed16_lo) {
 #if defined(__HIPCC__)
     if constexpr ((N & 3) == 0) {
-        if (T > 0 && strata::core::r9700_pf_exact() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_EXACT_MIX4", false) &&
+        if (T > 0 && quasar::core::r9700_pf_exact() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_EXACT_MIX4", false) &&
             (((uintptr_t) R | (uintptr_t) w_norm | (uintptr_t) gated) & 15u) == 0 &&
             (mixed == nullptr || (((uintptr_t) mixed) & 15u) == 0) &&
             (mixed16 == nullptr || (((uintptr_t) mixed16) & 7u) == 0) &&
@@ -5011,12 +5011,12 @@ void gr_mix_r(const float* R, const float* rs, const float* w_norm, const float*
     check("gr_mix_r");
 }
 static int g_uc_swz = -1;   // gr_upmix_swz (tests)
-// STRATA_UC_SWZ=1 (opt-in): the grouped block order, on an sm_86 card in the q4_lite build with STRATA_Q4_OPT on
+// QUASAR_UC_SWZ=1 (opt-in): the grouped block order, on an sm_86 card in the q4_lite build with QUASAR_Q4_OPT on
 static bool uc_swz_on(int dev) {
-#if defined(STRATA_Q4_OPT) && !defined(__HIPCC__)
-    static const bool env = [] { const char* v = std::getenv("STRATA_UC_SWZ"); return v != nullptr && v[0] == '1'; }();
-    static strata::core::PerDeviceFlag<> flag;
-    return (g_uc_swz >= 0 ? g_uc_swz != 0 : env) && strata::core::q4_opt_enabled() && flag.get(dev, [](int d) {
+#if defined(QUASAR_Q4_OPT) && !defined(__HIPCC__)
+    static const bool env = [] { const char* v = std::getenv("QUASAR_UC_SWZ"); return v != nullptr && v[0] == '1'; }();
+    static quasar::core::PerDeviceFlag<> flag;
+    return (g_uc_swz >= 0 ? g_uc_swz != 0 : env) && quasar::core::q4_opt_enabled() && flag.get(dev, [](int d) {
         int mj = 0, mn = 0;
         cudaFuncAttributes fa{};
         const bool yes = cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, d) == cudaSuccess &&
@@ -5042,7 +5042,7 @@ bool gr_norm_down_silu_r16(const uint16_t* R16, const float* rs, const float* w_
 #if defined(__HIPCC__)
     if (!R16 || !rs || !w_norm || !wd || !lo16 || T <= 0 || LR != 256) return false;
     if ((((uintptr_t) R16 | (uintptr_t) wd | (uintptr_t) w_norm) & 15u) != 0) return false;
-    if (!strata::core::r9700_pf_fast()) return false;
+    if (!quasar::core::r9700_pf_fast()) return false;
     return gr_norm_down_silu_r16_gfx12_launch(R16, rs, w_norm, wd, lo16, T, stream);
 #else
     (void) R16; (void) rs; (void) w_norm; (void) wd; (void) lo16; (void) T; (void) stream;
@@ -5051,7 +5051,7 @@ bool gr_norm_down_silu_r16(const uint16_t* R16, const float* rs, const float* w_
 }
 bool gr_down_silu(const uint16_t* xn16, int64_t ldx, const uint16_t* wd, uint16_t* lo16, int64_t T, void* stream) {
 #if defined(__HIPCC__)
-    if (strata::core::r9700_pf_fast() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_HC_DOWN", false)) {
+    if (quasar::core::r9700_pf_fast() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_HC_DOWN", false)) {
         return gr_down_silu_gfx12_launch(xn16, ldx, wd, lo16, T, stream);
     }
 #else
@@ -5063,12 +5063,12 @@ bool gr_upmix(const uint16_t* lo16, const uint16_t* w_up, const float* R, const 
               float* mixed, uint16_t* mixed16, uint16_t* mixed_h, int64_t T, void* stream, bool r16) {
 #if defined(__HIPCC__)
     // per card (#4431): a gfx11 + gfx12 layer split asks this from both; a process-wide answer made by the first card launched the gfx11 kernel on the other
-    static strata::core::PerDeviceFlag<> gfx11_dev;
+    static quasar::core::PerDeviceFlag<> gfx11_dev;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { cudaGetLastError(); return false; }
     const bool gfx11 = gfx11_dev.get(dev, [](int d) {
         cudaDeviceProp p;
-        return cudaGetDeviceProperties(&p, d) == cudaSuccess && strata::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
+        return cudaGetDeviceProperties(&p, d) == cudaSuccess && quasar::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
     });
     if (T <= 0) return false;
     if (gfx11) {
@@ -5077,8 +5077,8 @@ bool gr_upmix(const uint16_t* lo16, const uint16_t* w_up, const float* R, const 
         check("gr_upmix");
         return true;
     }
-    if ((strata::core::r9700_pf_fast(dev) && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_UPMIX", true)) || (strata::core::r9700_pf_exact(dev) && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_EXACT_UPMIX", false))) {
-        static const bool upmix_d64 = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_UPMIX_D64", false);
+    if ((quasar::core::r9700_pf_fast(dev) && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_UPMIX", true)) || (quasar::core::r9700_pf_exact(dev) && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_EXACT_UPMIX", false))) {
+        static const bool upmix_d64 = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_UPMIX_D64", false);
         if (upmix_d64) {
             const dim3 gd64(N / 64, (unsigned) ((T + 63) / 64));
             if (r16)
@@ -5102,14 +5102,14 @@ bool gr_upmix(const uint16_t* lo16, const uint16_t* w_up, const float* R, const 
     return false;
 #else
     if (T <= 0 || (((uintptr_t) lo16 | (uintptr_t) w_up | (uintptr_t) R | (uintptr_t) rs | (uintptr_t) w_norm | (uintptr_t) mixed | (uintptr_t) mixed16 | (uintptr_t) mixed_h) & 15u) != 0) return false;
-    static strata::core::PerDeviceFlag<> ok_dev;
+    static quasar::core::PerDeviceFlag<> ok_dev;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { cudaGetLastError(); return false; }
     const bool ok = ok_dev.get(dev, [](int d) {
         int major = 0;
         cudaFuncAttributes fa{};
         const bool good = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, d) == cudaSuccess &&
-                          strata::cc_major_of(major) >= 8 &&
+                          quasar::cc_major_of(major) >= 8 &&
                           cudaFuncGetAttributes(&fa, gr_upmix_cuda_kernel<0>) == cudaSuccess &&
                           fa.binaryVersion >= 80;
         if (good) {
@@ -5122,7 +5122,7 @@ bool gr_upmix(const uint16_t* lo16, const uint16_t* w_up, const float* R, const 
     });
     if (!ok) return false;
     const dim3 grid(N / UC_BD, (unsigned) ((T + UC_BM - 1) / UC_BM));
-#if defined(STRATA_Q4_OPT)
+#if defined(QUASAR_Q4_OPT)
     if (uc_swz_on(dev)) gr_upmix_cuda_kernel<8><<<grid, 256, 0, (cudaStream_t) stream>>>(lo16, w_up, R, rs, w_norm, mixed, mixed16, mixed_h, T);
     else
 #endif
@@ -5139,14 +5139,14 @@ bool gr_upmix_r16(const uint16_t* lo16, const uint16_t* w_up, const uint16_t* R1
     return false;
 #else
     if (T <= 0 || (((uintptr_t) lo16 | (uintptr_t) w_up | (uintptr_t) R16 | (uintptr_t) rs | (uintptr_t) w_norm | (uintptr_t) mixed | (uintptr_t) mixed16 | (uintptr_t) mixed_h) & 15u) != 0) return false;
-    static strata::core::PerDeviceFlag<> ok_dev;
+    static quasar::core::PerDeviceFlag<> ok_dev;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { cudaGetLastError(); return false; }
     const bool ok = ok_dev.get(dev, [](int d) {
         int major = 0;
         cudaFuncAttributes fa{};
         const bool good = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, d) == cudaSuccess &&
-                          strata::cc_major_of(major) >= 8 &&
+                          quasar::cc_major_of(major) >= 8 &&
                           cudaFuncGetAttributes(&fa, gr_upmix_cuda_kernel<0, true>) == cudaSuccess &&
                           fa.binaryVersion >= 80 && fa.ptxVersion >= 80;
         if (good) {
@@ -5166,12 +5166,12 @@ bool gr_upmix_r16(const uint16_t* lo16, const uint16_t* w_up, const uint16_t* R1
 }
 bool pf_fuse_combine_write_on() {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_PF_FUSE_COMBINE_WRITE");
+        const char* v = std::getenv("QUASAR_PF_FUSE_COMBINE_WRITE");
         return v && v[0] ? (v[0] != '0' ? 1 : 0) : -1;
     }();
 #if defined(__HIPCC__)
     if (env >= 0) return env != 0;
-    return (strata::core::r9700_pf_fast() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_COMB_WR", true)) || (strata::core::r9700_pf_exact() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_EXACT_HC4", true));
+    return (quasar::core::r9700_pf_fast() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_COMB_WR", true)) || (quasar::core::r9700_pf_exact() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_EXACT_HC4", true));
 #else
     return env >= 0 ? (env != 0) : is_desktop_sm120();
 #endif
@@ -5203,7 +5203,7 @@ void gr_write_norm_rs(float* R, const float* bo, const float* inj, int64_t inj_l
 #endif
 #if defined(__HIPCC__)
     if constexpr ((N & 3) == 0) {
-        if (strata::core::r9700_pf_exact() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_EXACT_HC4", true) &&
+        if (quasar::core::r9700_pf_exact() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_EXACT_HC4", true) &&
             (eff_ldx & 3) == 0 && (((uintptr_t) R | (uintptr_t) bo | (uintptr_t) w_norm_next) & 15u) == 0 &&
             (xn16 == nullptr || (((uintptr_t) xn16) & 7u) == 0) &&
             (xn16_lo == nullptr || (((uintptr_t) xn16_lo) & 7u) == 0)) {
@@ -5271,7 +5271,7 @@ bool gr_combine_f32_write_norm_rs(float* R, const float* Dm, const int32_t* slot
             eps, rs, xn16, xn16_lo, nullptr, eff_ldx, f16img ? 1 : 0);
     } else {
 #if defined(__HIPCC__)
-        if (strata::core::r9700_pf_exact()) {
+        if (quasar::core::r9700_pf_exact()) {
             gr_write_norm_rs_exact_tok_kernel<true><<<(unsigned) T, 256, 0, (cudaStream_t) stream>>>(
                 R, nullptr, Dm, slot, w, shared, sg, inj, inj_ld, w_norm_next,
                 eps, rs, xn16, xn16_lo, eff_ldx, f16img ? 1 : 0);
@@ -5536,7 +5536,7 @@ bool gr_combine_f16_write_norm_rs_r16_inject(uint16_t* R16, const uint16_t* Dm16
 }
 #if !defined(__HIPCC__)
 static bool gr_xnfp8_dev_ok() {
-    static strata::core::PerDeviceFlag<> ok_dev;
+    static quasar::core::PerDeviceFlag<> ok_dev;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { cudaGetLastError(); return false; }
     return ok_dev.get(dev, [](int d) {
@@ -5544,7 +5544,7 @@ static bool gr_xnfp8_dev_ok() {
         cudaFuncAttributes fa{};
         const bool good = cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, d) == cudaSuccess &&
                           cudaDeviceGetAttribute(&mi, cudaDevAttrComputeCapabilityMinor, d) == cudaSuccess &&
-                          strata::cc_of(ma, mi) >= 89 &&
+                          quasar::cc_of(ma, mi) >= 89 &&
                           cudaFuncGetAttributes(&fa, gr_write_norm_rs_r16_tok_kernel<true, false, false, true>) == cudaSuccess &&
                           fa.binaryVersion >= 89 && fa.ptxVersion >= 89;
         cudaGetLastError();
@@ -5700,12 +5700,12 @@ void gdn_gates(const float* ab, const float* dt, const float* ssm_a, float* gate
     check("gdn_gates");
 }
 void gdn_conv(float* history, const float* qkv, const float* conv_w, float* h, int64_t T, float eps, void* stream) {
-    static const bool serial = std::getenv("STRATA_GDN_CONV_SERIAL") != nullptr;   // the old walk (A/B)
+    static const bool serial = std::getenv("QUASAR_GDN_CONV_SERIAL") != nullptr;   // the old walk (A/B)
     if (serial || T <= CONV_TILE) {
         gdn_conv_kernel<<<C / 128, 128, 0, (cudaStream_t) stream>>>(history, qkv, conv_w, h, T);
     } else {
         static const int env_mode = [] {
-            const char* v = std::getenv("STRATA_GDN_CONVL2");
+            const char* v = std::getenv("QUASAR_GDN_CONVL2");
             return v && v[0] ? std::atoi(v) : -1;
         }();
         int fused_mode = env_mode;
@@ -5718,7 +5718,7 @@ void gdn_conv(float* history, const float* qkv, const float* conv_w, float* h, i
 #endif
         }
 #if defined(__HIPCC__)
-        if (env_mode != 0 && strata::core::r9700_pf_active() && strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_CONVW", true)) {
+        if (env_mode != 0 && quasar::core::r9700_pf_active() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_CONVW", true)) {
             fused_mode = 2;
         }
 #endif
@@ -5755,10 +5755,10 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
                                 const float* z, const float* gamma, float eps, float* y, uint16_t* y16, int64_t T,
                                 void* stream, int64_t ld16, bool with_out) {
     if (ld16 <= 0) ld16 = (int64_t) HV * S;
-    static const bool serial = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;   // the one-block-per-head kernel (A/B)
+    static const bool serial = std::getenv("QUASAR_GDN_REC_HEADS") != nullptr;   // the one-block-per-head kernel (A/B)
 #if defined(__HIPCC__)
     if (variant == 0 || variant == 1) {
-        // STRATA_GDN_CHUNKED=1 (opt-in): the chunked recurrence on the gfx11 matrix cores, FP16 operands (other bits;
+        // QUASAR_GDN_CHUNKED=1 (opt-in): the chunked recurrence on the gfx11 matrix cores, FP16 operands (other bits;
         // a shorter chunk or another part takes the kernels below)
         static const bool chunked = gdn_chunked_env() != 0;   // (unset: gdn_rec_wmma applies the gfx12 length gate)
         // only with the output: the scan fuses the output normalization (it reads z / gamma and writes y16), which the
@@ -5792,14 +5792,14 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
     }
     if (variant == 1) {
         if (T > 0) {
-            static const int pp = [] { const char* v = std::getenv("STRATA_GDN_PP"); return v ? std::atoi(v) : 0; }();
+            static const int pp = [] { const char* v = std::getenv("QUASAR_GDN_PP"); return v ? std::atoi(v) : 0; }();
             if (pp == 2)
                 gdn_rec_quad2c_kernel<<<HV * (S / C2CB), QTH, 0, (cudaStream_t) stream>>>(state, h, gate, beta, y, T);
             else if (pp)
                 gdn_rec_quad_pp_kernel<<<HV * (S / QCB), QTH, 0, (cudaStream_t) stream>>>(state, h, gate, beta, y, T);
             else
                 gdn_rec_quad_kernel<<<HV * (S / QCB), QTH, 0, (cudaStream_t) stream>>>(state, h, gate, beta, y, T);
-            static const bool noy = [] { const char* v = std::getenv("STRATA_GDN_NOY"); return v && std::atoi(v) != 0; }();
+            static const bool noy = [] { const char* v = std::getenv("QUASAR_GDN_NOY"); return v && std::atoi(v) != 0; }();
             if (with_out && noy)
                 gdn_out_norm_loop_kernel<false><<<(unsigned) std::min<int64_t>(T * HV, 4096), S, 0, (cudaStream_t) stream>>>(
                     z, gamma, eps, y, y16, T * HV, ld16);
@@ -5813,23 +5813,23 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
 #else
     (void) variant;   // the quad recurrence kernels are AMD-only
 #endif
-#if defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(QUASAR_EXPERIMENTAL_SM60)
     // v100/gdn-chunk: the chunked recurrence (src/prefill/gdn_chunk.cu) on Volta, where the token chain is the
-    // cost.  STRATA_GDN_CHUNK=0 forces the recurrence, =1 forces the chunked path (the parity test's A/B switch);
+    // cost.  QUASAR_GDN_CHUNK=0 forces the recurrence, =1 forces the chunked path (the parity test's A/B switch);
     // unset: cc == 7.0 only, every other architecture keeps the recurrence bit-for-bit as before.  Read per call
     // on purpose - cheap next to the work, and the tests flip it between two launches.
-    const char* chunk_v = std::getenv("STRATA_GDN_CHUNK");
+    const char* chunk_v = std::getenv("QUASAR_GDN_CHUNK");
     const int chunk_env = chunk_v && *chunk_v ? std::atoi(chunk_v) : -1;
     static const bool volta = gdn_chunk_available();   // runtime cc == 7.0 (the kernels are compiled for sm_70 only)
     const bool chunked = !serial && T > 0 && (chunk_env >= 0 ? chunk_env != 0 : false);
     // v100/gdn-chunk: the sync-free warp-reduction recurrence (bit-exact vs gdn_rec_cols_pipe) is the
-    // measured-fast path on Volta; the chunked recurrence is opt-in (STRATA_GDN_CHUNK=1/2) - correct and
-    // measured, but slower than this on the V100 (bench/gdn_chunk_bench).  STRATA_GDN_REC_WARP=0 restores
+    // measured-fast path on Volta; the chunked recurrence is opt-in (QUASAR_GDN_CHUNK=1/2) - correct and
+    // measured, but slower than this on the V100 (bench/gdn_chunk_bench).  QUASAR_GDN_REC_WARP=0 restores
     // the old pipelined kernel bit-for-bit.
-    // STRATA_GDN_REC_WARP (Volta only, opt-in): unset or 0 -> the pipelined kernel (the default; the chain split changes the
+    // QUASAR_GDN_REC_WARP (Volta only, opt-in): unset or 0 -> the pipelined kernel (the default; the chain split changes the
     // summation order, so it is not the default without a V100 check here), 2 -> the chain-split kernel (measured +6..9%, FP32-level), the
     // old pipelined kernel bit-for-bit is 0, 1 -> the sync-free bit-exact control.
-    const char* warp_v = std::getenv("STRATA_GDN_REC_WARP");
+    const char* warp_v = std::getenv("QUASAR_GDN_REC_WARP");
     const int warp_env = warp_v && *warp_v ? std::atoi(warp_v) : 0;
     const bool warp_rec = !serial && !chunked && T > 0 && volta && warp_env != 0;
     if (chunked && T >= 64) {
@@ -5856,16 +5856,16 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
     if ((serial && with_out) || T <= 0 || variant == 2) {   // the fused kernel needs z/gamma: only with the output
         gdn_rec_kernel<<<HV, dim3(S, RG), 0, (cudaStream_t) stream>>>(state, h, gate, beta, z, gamma, eps, y, y16, T, ld16);
     } else {
-        static const bool pipe = [] { const char* v = std::getenv("STRATA_GDN_PIPELINE"); return v == nullptr || std::atoi(v) != 0; }();
+        static const bool pipe = [] { const char* v = std::getenv("QUASAR_GDN_PIPELINE"); return v == nullptr || std::atoi(v) != 0; }();
         bool normed_any = false;   // the tensor-core scan wrote y16 (the norm kernel below is skipped)
 #if !defined(__HIPCC__)
-        // STRATA_GDN_CHUNKED=1 (opt-in): the recurrence in chunks for prompt chunks of kGdnChunkedMin+ tokens (other
+        // QUASAR_GDN_CHUNKED=1 (opt-in): the recurrence in chunks for prompt chunks of kGdnChunkedMin+ tokens (other
         // bits; a shorter chunk, a card it does not fit or a failed scratch allocation takes the kernels below)
-        static const bool chunked = [] { const char* v = std::getenv("STRATA_GDN_CHUNKED"); return v != nullptr && std::atoi(v) != 0; }();
-        // STRATA_GDN_TC=1 (opt-in): the chunked recurrence with the scan on the tensor cores (gdn_tc.cuh) for prompt
+        static const bool chunked = [] { const char* v = std::getenv("QUASAR_GDN_CHUNKED"); return v != nullptr && std::atoi(v) != 0; }();
+        // QUASAR_GDN_TC=1 (opt-in): the chunked recurrence with the scan on the tensor cores (gdn_tc.cuh) for prompt
         // chunks of kGdnTcMin+ tokens: within 1e-4 of the kernels below (gdn_rec_parity), 3.75x gdn_rec_kh_kernel on a
         // CMP 170HX; a shorter chunk, a card it does not fit or a failed scratch allocation takes the kernels below
-        static const bool tc = [] { const char* v = std::getenv("STRATA_GDN_TC"); return v != nullptr && std::atoi(v) != 0; }();
+        static const bool tc = [] { const char* v = std::getenv("QUASAR_GDN_TC"); return v != nullptr && std::atoi(v) != 0; }();
         // A test's probe (gdn_probe.hpp) reads back the path that ran and may force one; without a probe this is the
         // dispatch it was.  A forced path that cannot run launches nothing (selected = none, reason says why).
         GdnProbe* pr = gdn_probe_get();
@@ -5874,8 +5874,8 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
         bool normed = false;   // the scan wrote y16 itself
         const char* why = "";
         const cudaStream_t cs = (cudaStream_t) stream;
-        // the split tensor-core scan can write y16 itself (STRATA_GDN_TC_FUSE=0 off): then the norm kernel below is skipped
-        static const bool tc_fuse = [] { const char* v = std::getenv("STRATA_GDN_TC_FUSE"); return v == nullptr || std::atoi(v) != 0; }();
+        // the split tensor-core scan can write y16 itself (QUASAR_GDN_TC_FUSE=0 off): then the norm kernel below is skipped
+        static const bool tc_fuse = [] { const char* v = std::getenv("QUASAR_GDN_TC_FUSE"); return v == nullptr || std::atoi(v) != 0; }();
         const GdnTcNorm tcn = {z, gamma, eps, y16, ld16};
         const int tcl = gdn_tc_tiles();
         const GdnTcNorm* tcnp = with_out && tc_fuse && tcl == 1 ? &tcn : nullptr;   // 2 tiles a head: the norm kernel (a head's norm spans both)
@@ -5894,7 +5894,7 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
                 if (gdn_keyhead_ok()) {
                     gdn_rec_kh_kernel<<<HK * NCB, dim3(CB, RG), 0, cs>>>(state, h, gate, beta, y, T);
                     sel = kGdnKeyHead;
-                } else why = "keyhead kernel not eligible here (needs sm_80+ with all 64 blocks resident, or STRATA_GDN_KEYHEAD=0 is set)";
+                } else why = "keyhead kernel not eligible here (needs sm_80+ with all 64 blocks resident, or QUASAR_GDN_KEYHEAD=0 is set)";
             } else if (force == kGdnPipe) {
                 gdn_rec_cols_pipe_kernel<<<HV * NCB, dim3(CB, RG), 0, cs>>>(state, h, gate, beta, y, T);
                 sel = kGdnPipe;
@@ -5909,8 +5909,8 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
                 if (e == cudaSuccess) sel = kGdnTc;
                 else {   // the 99-KB cards (sm_86 / 89 / 120): the single-buffered v / T / P plan
                     if (pr) why = gdn_chunk_why(true, e, false);
-                    // STRATA_GDN_TC_NP=1|2 (experiment, not a default): fewer split passes a product on this plan, other bits
-                    static const int tc_np = [] { const char* v = std::getenv("STRATA_GDN_TC_NP"); const int x = v ? std::atoi(v) : 3; return x == 1 || x == 2 ? x : 3; }();
+                    // QUASAR_GDN_TC_NP=1|2 (experiment, not a default): fewer split passes a product on this plan, other bits
+                    static const int tc_np = [] { const char* v = std::getenv("QUASAR_GDN_TC_NP"); const int x = v ? std::atoi(v) : 3; return x == 1 || x == 2 ? x : 3; }();
                     e = gdn_rec_tc(state, h, gate, beta, y, T, cs, true, tc_np, tcnp, tcl);
                     if (e == cudaSuccess) { sel = kGdnTcSplit; why = ""; normed = tcnp != nullptr; }
                 }
@@ -5963,10 +5963,10 @@ void gdn_recurrence_variant(int variant, float* state, const float* h, const flo
 void gdn_recurrence(float* state, const float* h, const float* gate, const float* beta, const float* z,
                     const float* gamma, float eps, float* y, uint16_t* y16, int64_t T, void* stream, int64_t ld16) {
     // Aurora (S23): four lanes per column + the grid-stride norm, the same bits (tests/hip/gdn_rec_head.cpp);
-    // STRATA_GDN_HEAD=1 (on by default on gfx1151; off with STRATA_GDN_HEAD=0 or STRATA_GDN_REC_HEADS) takes them
-    // (AMD builds only; the arch defaults set STRATA_GDN_HEAD=1 on gfx1151 and leave other cards on the earlier kernels)
-    static const bool head = [] { const char* v = std::getenv("STRATA_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
-    static const bool serial = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;
+    // QUASAR_GDN_HEAD=1 (on by default on gfx1151; off with QUASAR_GDN_HEAD=0 or QUASAR_GDN_REC_HEADS) takes them
+    // (AMD builds only; the arch defaults set QUASAR_GDN_HEAD=1 on gfx1151 and leave other cards on the earlier kernels)
+    static const bool head = [] { const char* v = std::getenv("QUASAR_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool serial = std::getenv("QUASAR_GDN_REC_HEADS") != nullptr;
     gdn_recurrence_impl(head && !serial ? 1 : 0, state, h, gate, beta, z, gamma, eps, y, y16, T, stream, ld16, true);
 }
 /// KVA: the same recurrence, bit for bit, without the output normalisation (its readers - the output projection
@@ -5986,8 +5986,8 @@ bool gdn_conv_recurrence_fused(float* history, const float* qkv, const float* co
 }
 void gdn_recurrence_state_only(float* state, const float* h, const float* gate, const float* beta, float* y,
                                int64_t T, void* stream) {
-    static const bool head = [] { const char* v = std::getenv("STRATA_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
-    static const bool serial = std::getenv("STRATA_GDN_REC_HEADS") != nullptr;
+    static const bool head = [] { const char* v = std::getenv("QUASAR_GDN_HEAD"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool serial = std::getenv("QUASAR_GDN_REC_HEADS") != nullptr;
     gdn_recurrence_impl(head && !serial ? 1 : 0, state, h, gate, beta, nullptr, nullptr, 0.0f, y, nullptr, T,
                         stream, 0, /*with_out=*/false);
 }
@@ -5998,7 +5998,7 @@ void route(const float* logits, int32_t* ids, float* weights, int64_t T, int64_t
     else if (n_expert == 256)
         route_kernel<8><<<(unsigned) ((T + 7) / 8), 256, 0, (cudaStream_t) stream>>>(logits, ids, weights, T, stride);
     else
-        strata::kernels::router_top10(logits, (int) T, (int) n_expert, KU, ids, weights, stream);
+        quasar::kernels::router_top10(logits, (int) T, (int) n_expert, KU, ids, weights, stream);
     check("route");
 }
 void blob_dequant(const uint8_t* blob, uint16_t* gu16, uint16_t* down16, void* stream) {
@@ -6041,8 +6041,8 @@ void swiglu_pair(const float* g, const float* u, uint16_t* h16, int64_t n, void*
         if ((((uintptr_t) g | (uintptr_t) u) & 15u) == 0 && (((uintptr_t) h16) & 7u) == 0) {
             const int64_t n4 = n * (FFC / 4);
 #if defined(__HIPCC__)
-            static const bool r97_sw_bf16 = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_W16_BF16", true);
-            if (out_bf16 != nullptr && r97_sw_bf16 && strata::core::r9700_pf_fast()) {
+            static const bool r97_sw_bf16 = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_W16_BF16", true);
+            if (out_bf16 != nullptr && r97_sw_bf16 && quasar::core::r9700_pf_fast()) {
                 swiglu_pair4_kernel<true><<<blocks_for(n4), 256, 0, (cudaStream_t) stream>>>(
                     reinterpret_cast<const float4*>(g), reinterpret_cast<const float4*>(u),
                     reinterpret_cast<uint2*>(h16), n4);
@@ -6070,8 +6070,8 @@ void swiglu_pair_interleaved(const float* gu, uint16_t* h16, int64_t n, void* st
     const int64_t ld4 = (ld > 0 ? ld : 2 * FFC) / 4;
     const int64_t off4 = off / 4;
 #if defined(__HIPCC__)
-    static const bool r97_sw_bf16 = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_W16_BF16", true);
-    if (out_bf16 != nullptr && r97_sw_bf16 && strata::core::r9700_pf_fast()) {
+    static const bool r97_sw_bf16 = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_W16_BF16", true);
+    if (out_bf16 != nullptr && r97_sw_bf16 && quasar::core::r9700_pf_fast()) {
         swiglu_pair4_interleaved_kernel<true><<<blocks_for(n4), 256, 0, (cudaStream_t) stream>>>(
             reinterpret_cast<const float4*>(gu), reinterpret_cast<uint2*>(h16), n, ld4, off4, sg_out, sg_col);
         *out_bf16 = true;
@@ -6232,7 +6232,7 @@ void peer_scatter_add(float* sum, const float* rows, const float* wk, const int3
 }
 void moe_combine(const float* Dm, const int32_t* slot, const float* w, const float* shared, const float* sg, float* bo,
                  int64_t T, void* stream, const float* row_sd) {
-#ifndef STRATA_W_NO_COMB
+#ifndef QUASAR_W_NO_COMB
     if (((reinterpret_cast<uintptr_t>(Dm) | reinterpret_cast<uintptr_t>(shared) | reinterpret_cast<uintptr_t>(bo)) & 15) == 0) {
         moe_combine4_kernel<<<blocks_for(T * (N / 4)), 256, 0, (cudaStream_t) stream>>>(
             Dm, slot, w, reinterpret_cast<const float4*>(shared), sg, reinterpret_cast<float4*>(bo), T, row_sd);
@@ -6268,49 +6268,49 @@ void rms_rows(float* x, const float* w, int64_t rows, int64_t cols, int64_t ld, 
     check("rms_rows");
 }
 void rope(float* x, int64_t T, int64_t heads, int64_t dim, int64_t ld, int64_t pos0,
-          const strata::kernels::RopeScaling& scaling, void* stream) {
+          const quasar::kernels::RopeScaling& scaling, void* stream) {
     // The engine validates the resolved config at startup with the same rule (generate.cpp), so this only
     // fires for a caller that bypassed it; the prompt path has no error return here, so it stops the process.
-    if (const char* why = strata::kernels::rope_scaling_invalid(scaling)) {
+    if (const char* why = quasar::kernels::rope_scaling_invalid(scaling)) {
         std::fprintf(stderr, "prefill rope: invalid rope scaling: %s\n", why);
         std::exit(1);
     }
     const float theta_scale = powf((float) scaling.freq_base, -2.0f / 64.0f);
-    const strata::kernels::RopeKernelArgs k = scaling.kernel_args(64);   // none: the identity constants
-    const strata::kernels::RopeTab rt = strata::kernels::rope_table_for(scaling);
+    const quasar::kernels::RopeKernelArgs k = scaling.kernel_args(64);   // none: the identity constants
+    const quasar::kernels::RopeTab rt = quasar::kernels::rope_table_for(scaling);
     if (rt.cos != nullptr)
         rope_kernel<true><<<(unsigned) (T * heads), 32, 0, (cudaStream_t) stream>>>(
             x, heads, dim, ld, pos0, theta_scale, k.freq_scale, k.corr_low, k.corr_high, k.ext_factor, k.attn_factor,
-            strata::kernels::mrope_table(), rt);
+            quasar::kernels::mrope_table(), rt);
     else
         rope_kernel<false><<<(unsigned) (T * heads), 32, 0, (cudaStream_t) stream>>>(
             x, heads, dim, ld, pos0, theta_scale, k.freq_scale, k.corr_low, k.corr_high, k.ext_factor, k.attn_factor,
-            strata::kernels::mrope_table(), rt);
+            quasar::kernels::mrope_table(), rt);
     check("rope");
 }
 void rms_rope_rows(const float* in, int64_t in_ts, int64_t in_hs, float* out, int64_t out_ts, const float* w, int64_t T,
-                   int64_t heads, int64_t dim, float eps, int64_t pos0, const strata::kernels::RopeScaling& scaling,
+                   int64_t heads, int64_t dim, float eps, int64_t pos0, const quasar::kernels::RopeScaling& scaling,
                    void* stream) {
     if (T <= 0) return;
     if (dim < 64 || dim > 256) {
         std::fprintf(stderr, "prefill rms_rope_rows: dim %lld is outside 64..256\n", (long long) dim);
         std::exit(1);
     }
-    if (const char* why = strata::kernels::rope_scaling_invalid(scaling)) {
+    if (const char* why = quasar::kernels::rope_scaling_invalid(scaling)) {
         std::fprintf(stderr, "prefill rope: invalid rope scaling: %s\n", why);
         std::exit(1);
     }
     const float theta_scale = powf((float) scaling.freq_base, -2.0f / 64.0f);
-    const strata::kernels::RopeKernelArgs k = scaling.kernel_args(64);
-    const strata::kernels::RopeTab rt = strata::kernels::rope_table_for(scaling);
+    const quasar::kernels::RopeKernelArgs k = scaling.kernel_args(64);
+    const quasar::kernels::RopeTab rt = quasar::kernels::rope_table_for(scaling);
     if (rt.cos != nullptr)
         rms_rope_rows_kernel<true><<<(unsigned) (T * heads), 256, 0, (cudaStream_t) stream>>>(
             in, in_ts, in_hs, out, out_ts, w, heads, dim, eps, pos0, theta_scale, k.freq_scale, k.corr_low, k.corr_high,
-            k.ext_factor, k.attn_factor, strata::kernels::mrope_table(), rt);
+            k.ext_factor, k.attn_factor, quasar::kernels::mrope_table(), rt);
     else
         rms_rope_rows_kernel<false><<<(unsigned) (T * heads), 256, 0, (cudaStream_t) stream>>>(
             in, in_ts, in_hs, out, out_ts, w, heads, dim, eps, pos0, theta_scale, k.freq_scale, k.corr_low, k.corr_high,
-            k.ext_factor, k.attn_factor, strata::kernels::mrope_table(), rt);
+            k.ext_factor, k.attn_factor, quasar::kernels::mrope_table(), rt);
     check("rms_rope_rows");
 }
 void split_q(const float* q_full, float* q, int64_t T, void* stream) {
@@ -6359,4 +6359,4 @@ void df2_tap_rows_strided_bf16(const uint16_t* src_bf16, float* dst, int64_t dst
 
 #include "qsa_attn_r9700.inc"
 
-}  // namespace strata::prefill
+}  // namespace quasar::prefill

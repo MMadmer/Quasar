@@ -1,7 +1,7 @@
 // qdot.dp.hpp - the SYCL split engine's quantized decode dots: one weight block against Q8_1 activation blocks.
 //
-// Strata's own code.  It is written from the block formats of phaseA-tests/hy4gguf/FORMAT-SPEC.md (Parts I and II: the byte layout of each
-// format, the value of every element, the codebooks) and nothing else; the layouts and codebooks come from include/strata/quant/strata-quant-common.h
+// Quasar's own code.  It is written from the block formats of phaseA-tests/hy4gguf/FORMAT-SPEC.md (Parts I and II: the byte layout of each
+// format, the value of every element, the codebooks) and nothing else; the layouts and codebooks come from include/quasar/quant/quasar-quant-common.h
 // (GGML_COMMON_DECL_SYCL / _IMPL_SYCL).  No ggml / llama.cpp header is included and no ggml function is called.
 //
 // The contract of every dot (`vdot<T>`):  the weight row starts at v, block kbx of it is the one dotted; y points at the first Q8_1 activation
@@ -12,7 +12,7 @@
 //
 // Arithmetic: the integer sums are exact (dp4a over the codes, the minimum terms from an exact dp4a sum of the activation codes, never from the
 // stored s of the Q8_1 block), the scales are applied in float32 once per sub-block.  A sum of whole sub-blocks equals the spec's value dot
-// product up to float32 rounding; tools/sycl_qdot_test.cpp checks it against strata::quant::dot_ref.
+// product up to float32 rounding; tools/sycl_qdot_test.cpp checks it against quasar::quant::dot_ref.
 #pragma once
 
 #include <sycl/sycl.hpp>
@@ -24,7 +24,7 @@
 #include <stdexcept>
 
 #define GGML_COMMON_DECL_SYCL
-#include "strata/quant/strata-quant-common.h"
+#include "quasar/quant/quasar-quant-common.h"
 
 #include "gguf.hpp"   // GgmlType (T_Q4_K, ...: the GGUF type numbers)
 #include "sycl_port.hpp"
@@ -34,7 +34,7 @@ namespace fnx {
 // ---------------------------------------------------------------- the codebooks (FORMAT-SPEC section 18), host copies
 namespace qtab {
 #define GGML_COMMON_IMPL_SYCL
-#include "strata/quant/strata-quant-common.h"
+#include "quasar/quant/quasar-quant-common.h"
 #undef GGML_COMMON_IMPL_SYCL
 }  // namespace qtab
 

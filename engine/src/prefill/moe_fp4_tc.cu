@@ -1,11 +1,11 @@
 // src/prefill/moe_fp4_tc.cu - clean-room MIT Blackwell (sm_120a / sm_121a) mxf4nvf4 Tensor Core prompt experts.
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Derived from NVIDIA's public PTX ISA 8.7+ specification for block-scaled FP4 matrix multiply-accumulate:
 //   mma.sync.aligned.kind::mxf4nvf4.block_scale.scale_vec::4X.m16n8k64.row.col.f32.e2m1.e2m1.f32.ue4m3
-// and Strata's own persistent tile scheduler / interleaved gate-up epilogue layout (src/prefill/moe_fused_iq.cu).
+// and Quasar's own persistent tile scheduler / interleaved gate-up epilogue layout (src/prefill/moe_fused_iq.cu).
 //
 // v3 High-Bandwidth Coalesced Pipeline (NT=256, TR=64 single-pass, WR=128):
 //   - 100% coalesced 32B/row weight loads: 8 consecutive lanes load 8 contiguous uint32 words of each 36B NVFP4 block,
@@ -13,7 +13,7 @@
 //   - Single-pass TR=64 (8 warps = 2 weight-row halves x 4 routed-row quarters) eliminates double weight reads at T=2048;
 //   - True software-pipelined register prefetch overlaps global weight loads + cp.async activations with mxf4nvf4 MMA
 //     using only a single __syncthreads() per K=64 step (~21.2 KB smem, 0 spills).
-#include "strata/prefill/moe_fp4_tc.hpp"
+#include "quasar/prefill/moe_fp4_tc.hpp"
 
 #include <cuda_fp4.h>
 #include <cuda_fp8.h>
@@ -26,20 +26,20 @@
 #include <cstdlib>
 #include <mutex>
 
-#include "strata/core/emulate.hpp"
-#include "strata/prefill/nvfp4_prefill_mode.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/prefill/nvfp4_prefill_mode.hpp"
+#include "quasar/quant/types.hpp"
 
-namespace strata::prefill::fp4_tc {
+namespace quasar::prefill::fp4_tc {
 namespace {
 
-using strata::prefill::fused::Batch;
-using strata::prefill::fused::NativeGeom;
-using strata::prefill::fused::kMoeEmbd;
-using strata::prefill::fused::kMoeFF;
-using strata::prefill::fused::kTileRows;
+using quasar::prefill::fused::Batch;
+using quasar::prefill::fused::NativeGeom;
+using quasar::prefill::fused::kMoeEmbd;
+using quasar::prefill::fused::kMoeFF;
+using quasar::prefill::fused::kTileRows;
 
-constexpr int T_NVFP4 = (int) strata::quant::Type::NVFP4;
+constexpr int T_NVFP4 = (int) quasar::quant::Type::NVFP4;
 constexpr int AB = 80;
 constexpr int K_STEP = 64;
 constexpr int BS_NVFP4 = 36;
@@ -81,7 +81,7 @@ void ck(cudaError_t e, const char* what) {
 }
 
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200) && (__CUDA_ARCH__ < 1300)
-#define STRATA_FP4_TC_DEV 1
+#define QUASAR_FP4_TC_DEV 1
 #endif
 
 __device__ __forceinline__ uint32_t ld32_unaligned(const uint8_t* p) {
@@ -98,7 +98,7 @@ __device__ __forceinline__ uint32_t ld32_fast(const uint8_t* p, bool aligned4) {
     return aligned4 ? __ldg((const uint32_t*) p) : ld32_unaligned(p);
 }
 
-#if defined(STRATA_FP4_TC_DEV)
+#if defined(QUASAR_FP4_TC_DEV)
 __device__ __forceinline__ uint32_t smem_u32(const void* p) {
     return (uint32_t) __cvta_generic_to_shared(p);
 }
@@ -147,7 +147,7 @@ __device__ __forceinline__ uint8_t pack_e2m1x2(float v_lo, float v_hi) {
 #endif
 
 __global__ void quant_act_fp4_kernel(const float* __restrict__ x, int64_t nblk, uint8_t* __restrict__ xa) {
-#if defined(STRATA_FP4_TC_DEV)
+#if defined(QUASAR_FP4_TC_DEV)
     const int lane = threadIdx.x & 31;
     const int sub = lane >> 3;
     const int j = lane & 7;
@@ -193,7 +193,7 @@ template <bool GU>
 __global__ void __launch_bounds__(NT, 1) fp4_tc_kernel(Batch b, NativeGeom geo, Tables tb, const uint8_t* __restrict__ act,
                                                        const int32_t* __restrict__ src, uint8_t* __restrict__ out,
                                                        float* __restrict__ dm) {
-#if defined(STRATA_FP4_TC_DEV)
+#if defined(QUASAR_FP4_TC_DEV)
     if constexpr (!kShapeOk) return;
     constexpr int ROWS_N = GU ? GU_ROWS_N : D_ROWS_N;
     constexpr int ROWS_K = GU ? GU_ROWS_K : D_ROWS_K;
@@ -510,8 +510,8 @@ const DevState& dev_state() {
         if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
             cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess &&
             cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev) == cudaSuccess) {
-            const int mj = strata::cc_major_of(major);
-            const int mn = strata::cc_minor_of(minor);
+            const int mj = quasar::cc_major_of(major);
+            const int mn = quasar::cc_minor_of(minor);
             if (kShapeOk && mj == 12 && (mn == 0 || mn == 1) && sms > 0) {
                 cudaFuncAttributes attr_gu{}, attr_d{};
                 int o_gu = 0, o_d = 0;
@@ -555,13 +555,13 @@ bool wanted() {
     if (!available()) return false;
     bool degraded = false;
     const Nvfp4PrefillPath p =
-        resolve_nvfp4_prefill_path(std::getenv("STRATA_PREFILL_NVFP4"), true, false, &degraded, g_model_has_input_scale);
+        resolve_nvfp4_prefill_path(std::getenv("QUASAR_PREFILL_NVFP4"), true, false, &degraded, g_model_has_input_scale);
     if (degraded && !g_model_has_input_scale) {
         static bool warned = false;
         if (!warned) {
             warned = true;
             std::fprintf(stderr,
-                         "strata: STRATA_PREFILL_NVFP4=w4a4 requested, but model lacks <stem>.input_scale; "
+                         "quasar: QUASAR_PREFILL_NVFP4=w4a4 requested, but model lacks <stem>.input_scale; "
                          "degrading to lossless W4A8 prefill.\n");
         }
     }
@@ -608,4 +608,4 @@ void experts(const Batch& b, const NativeGeom& g, int n_expert, int64_t n, const
     ck(cudaGetLastError(), "fp4_tc::experts");
 }
 
-}  // namespace strata::prefill::fp4_tc
+}  // namespace quasar::prefill::fp4_tc

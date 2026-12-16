@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ling32_mtp_tier_test.py - the MTP sidecar next to every memory tier (regression test of the tier store's table).
 
-    python ling32_mtp_tier_test.py STRATA_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
+    python ling32_mtp_tier_test.py QUASAR_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
 
 The sidecar's experts are appended to the tier store's expert table with their offsets shifted to sit right behind the model's warm prefix, so the offset ranges of the sidecar's slabs and of the
 model's slabs on the SSD overlap.  Every "is this slab in the RAM tier" test once used one range for both: a model slab on the SSD (tier C) with an offset in the sidecar's range was taken for a

@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 class Dump {
 public:
@@ -63,4 +63,4 @@ private:
     std::vector<Kept> kept_;
 };
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

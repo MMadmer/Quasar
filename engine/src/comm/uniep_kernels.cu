@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::comm::uniep::gpu {
+namespace quasar::comm::uniep::gpu {
 namespace {
 
 void check(cudaError_t e, const char* what) {
@@ -231,4 +231,4 @@ void comm_comp_run(const DevTask* tasks, int n_tasks, int* cursor, int* flags, c
     check(cudaGetLastError(), "comm_comp_run");
 }
 
-}  // namespace strata::comm::uniep::gpu
+}  // namespace quasar::comm::uniep::gpu

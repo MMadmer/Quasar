@@ -1,7 +1,7 @@
 // Shared by the CPU-row tests: the float64 oracle written from FORMAT-SPEC.md (block decoders, the product of a weight row
 // and a rule-E activation row) and the synthetic data generators (random and edge weight blocks, activation families).
 #pragma once
-#include "strata/hy4flash_gguf/cpu/own_rows.hpp"
+#include "quasar/hy4flash_gguf/cpu/own_rows.hpp"
 #include "own/act_format.hpp"
 
 #include <cmath>
@@ -9,8 +9,8 @@
 #include <cstring>
 #include <vector>
 
-namespace rows = strata::hy4_flash::cpu::own_rows;
-namespace own = strata::hy4_flash::own;
+namespace rows = quasar::hy4_flash::cpu::own_rows;
+namespace own = quasar::hy4_flash::own;
 using own::ActBlock;
 
 // ---- the float64 oracle (FORMAT-SPEC sections 1-4) --------------------------------------------------------------------

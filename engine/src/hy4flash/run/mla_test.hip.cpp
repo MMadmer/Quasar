@@ -16,8 +16,8 @@
 
 #include "hy4_json.h"
 #include "mla_attn.hip.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 using namespace hy4;
 
@@ -75,8 +75,8 @@ static void make_random_weights(Weights& W, int NH, std::mt19937_64& rng, double
 
 // ---- real layer weights from the .strata ----
 static bool load_real_layer(Weights& W, const std::string& path, int layer, std::string& err) {
-    using namespace strata;
-    artifact::StrataFileReader rd;
+    using namespace quasar;
+    artifact::QuasarFileReader rd;
     if (!rd.open(path, err)) return false;
     hy4::JVal man = hy4::json_parse(rd.manifest_json());
     const auto& tc = man.at("config").at("text_config");
@@ -104,19 +104,19 @@ static bool load_real_layer(Weights& W, const std::string& path, int layer, std:
     if (!find(pre + "kv_b_proj.weight", fmt, shape, off, bytes)) { err = "no kv_b_proj"; return false; }
     const std::string kvfmt = fmt;
     if (fmt != "S5_K" && fmt != "S4_K" && fmt != "S6_K" && fmt != "S8_K") { err = "unexpected kv_b format " + fmt; return false; }
-    strata::quant::sk::SkCode code = fmt == "S5_K" ? strata::quant::sk::SkCode::S5_K : fmt == "S4_K" ? strata::quant::sk::SkCode::S4_K : fmt == "S6_K" ? strata::quant::sk::SkCode::S6_K : strata::quant::sk::SkCode::S8_K;
+    quasar::quant::sk::SkCode code = fmt == "S5_K" ? quasar::quant::sk::SkCode::S5_K : fmt == "S4_K" ? quasar::quant::sk::SkCode::S4_K : fmt == "S6_K" ? quasar::quant::sk::SkCode::S6_K : quasar::quant::sk::SkCode::S8_K;
     std::vector<uint8_t> raw(bytes);
     if (!rd.read_at(sec1 + off, raw.data(), bytes, err)) return false;
     W.kvb_raw = raw;
     W.kvb_fmt = fmt == "S5_K" ? 5 : fmt == "S4_K" ? 4 : fmt == "S6_K" ? 6 : 8;
     int rows = (int)shape[0], cols = (int)shape[1];
     if (rows != NH * 448 || cols != 512) { err = "kv_b shape mismatch"; return false; }
-    size_t rb = (size_t)(cols / 256) * strata::quant::sk::superblock_bytes(code);
+    size_t rb = (size_t)(cols / 256) * quasar::quant::sk::superblock_bytes(code);
     W.wk.assign((size_t)NH * 192 * 512, 0.f);
     W.wv.assign((size_t)NH * 256 * 512, 0.f);
     std::vector<float> row(cols);
     for (int r = 0; r < rows; ++r) {
-        strata::quant::sk::dequant_sk_row(raw.data() + (size_t)r * rb, code, row.data(), cols);
+        quasar::quant::sk::dequant_sk_row(raw.data() + (size_t)r * rb, code, row.data(), cols);
         int h = r / 448, i = r % 448;
         float* dst = i < 192 ? &W.wk[((size_t)h * 192 + i) * 512] : &W.wv[((size_t)h * 256 + (i - 192)) * 512];
         memcpy(dst, row.data(), cols * 4);

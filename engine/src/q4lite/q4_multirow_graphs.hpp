@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <map>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 // Multi-row graphs can capture scratch addresses. Single-token decode graphs
 // do not use that scratch and stay in the engine's separate decode cache.
@@ -56,4 +56,4 @@ struct MultiRowGraphs {
     }
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

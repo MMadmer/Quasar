@@ -9,7 +9,7 @@ const WEBP = 'data:image/webp;base64,UklGRg==';
 const text = value => ({ type: 'text', text: value });
 const image = url => ({ type: 'image_url', image_url: { url } });
 function setup(t, { protocol = 'openai-chat', vision = true } = {}) {
-  const directory = mkdtempSync(join(tmpdir(), 'strata-provider-history-'));
+  const directory = mkdtempSync(join(tmpdir(), 'quasar-provider-history-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const requests = [];
   const fetchImpl = async (url, options) => {

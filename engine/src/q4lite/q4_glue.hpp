@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 // hn[t] = groupRMS(h[t]; groups of D over hcD = hc * D values; weight 1 + w, eps) (Qwen4MoeTextRMSNorm with group_size D)
 void hc_norm(const float* h, const float* w, int N, int hc, int D, float eps, float* hn, cudaStream_t s);
@@ -30,11 +30,11 @@ void moe_merge(const float* ye, const float* w, const float* sh, const float* sg
 
 // greedy token of every row of logits [N, V] -> out[N]: a multi-block scan with a ticket merge (Ling's single-block argmax_rows needs ~230 us over 248K logits).  Same result:
 // the lowest index among the equal maxima.  slot: first scratch slot (row r uses slot + r, < 4096): calls that can be in flight together use different slots.
-// STRATA_Q4_D_ARGMAX (default on, =0 off) turns it on (argmax_rows_q4 falls back to Ling's kernel otherwise).
+// QUASAR_Q4_D_ARGMAX (default on, =0 off) turns it on (argmax_rows_q4 falls back to Ling's kernel otherwise).
 void argmax_rows_par(const float* logits, int N, int V, int* out, int slot, cudaStream_t s);
 void argmax_rows_q4(const float* logits, int N, int V, int* out, int slot, cudaStream_t s);
 
-// one token: moe_merge and hc_inject in one launch (h[c][d] += y[d] * 2 * sigmoid(raw[c] / hc), y as moe_merge builds it); STRATA_Q4_D_MI (default on, =0 off) in the decode graph
+// one token: moe_merge and hc_inject in one launch (h[c][d] += y[d] * 2 * sigmoid(raw[c] / hc), y as moe_merge builds it); QUASAR_Q4_D_MI (default on, =0 off) in the decode graph
 void moe_merge_inject(const float* ye, const float* w, const float* sh, const float* sg, const float* raw, int top_k, int D, int hc, float* h, cudaStream_t s);
 // multi-token N >= 1 form of moe_merge + hc_inject (used by verify windows and batched steps)
 void moe_merge_inject_n(const float* ye, const float* w, const float* sh, const float* sg, const float* raw, int N, int top_k, int D, int hc, float* h, cudaStream_t s);
@@ -46,4 +46,4 @@ void ple_gate(const float* key_n, const float* q_n, const float* value, int N, i
 // (oldest first; zeros at the start of a sequence); hist is advanced to the last (K-1)*dil inputs.  scratch: hc*D*(K-1)*dil floats.
 void ple_conv_add(float* h, const float* gv, const float* gvn, const float* w, float* hist, float* scratch, int N, int ch, int K, int dil, cudaStream_t s);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

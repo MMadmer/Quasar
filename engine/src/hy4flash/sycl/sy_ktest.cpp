@@ -5,7 +5,7 @@
 #include <random>
 #include <vector>
 
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 #include "sy_gemm_xmx.h"
 #include "sy_indexer.h"
 #include "sy_kernels.h"
@@ -13,7 +13,7 @@
 #include "sy_rp.h"
 
 using namespace hy4s;
-using strata::quant::sk::SkCode;
+using quasar::quant::sk::SkCode;
 
 static std::mt19937 rng(12345);
 static float rnd(float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); }
@@ -65,7 +65,7 @@ int main() {
                 std::vector<float> row(K);
                 const size_t rb = (size_t)(K / 256) * sk_sb_bytes(fmt);
                 for (int n = 0; n < N; ++n) {
-                    strata::quant::sk::dequant_sk_row(w.data() + n * rb, (SkCode)fmt, row.data(), K);
+                    quasar::quant::sk::dequant_sk_row(w.data() + n * rb, (SkCode)fmt, row.data(), K);
                     for (int m = 0; m < M; ++m) {
                         double s = 0;
                         for (int k = 0; k < K; ++k) s += (double)row[k] * xf[(size_t)m * K + k];

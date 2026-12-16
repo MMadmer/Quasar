@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "terminal" / "tools"))
 
-from strata_tokenizer import Tokenizer            # noqa: E402
+from quasar_tokenizer import Tokenizer            # noqa: E402
 
 AWKWARD = [
     "你好",
@@ -45,7 +45,7 @@ def main() -> int:
     a = ap.parse_args()
 
     tok = Tokenizer.from_gguf(a.model)
-    print(f"strata_tokenizer: pre {tok.pre!r}, {len(tok.tokens)} tokens")
+    print(f"quasar_tokenizer: pre {tok.pre!r}, {len(tok.tokens)} tokens")
 
     cases: list[tuple[str, str]] = [(f"awkward[{i}]", s) for i, s in enumerate(AWKWARD)]
     for f in a.files:
@@ -59,15 +59,15 @@ def main() -> int:
             print(f"  ok   {name}  ({len(want)} ids)")
             continue
         bad += 1
-        print(f"  FAIL {name}  llama {len(want)} ids, strata {len(got)}")
+        print(f"  FAIL {name}  llama {len(want)} ids, quasar {len(got)}")
         for i, (x, y) in enumerate(zip(want, got)):
             if x != y:
                 print(f"       first difference at {i}: llama {x} {tok.tokens[x]!r}, "
-                      f"strata {y} {tok.tokens[y]!r}")
+                      f"quasar {y} {tok.tokens[y]!r}")
                 break
         # the round trip is the other half: a tokenizer can agree and still not be lossless
         if tok.decode(got) != text:
-            print("       and strata's own round trip does not hold here")
+            print("       and quasar's own round trip does not hold here")
 
     print(f"\n{len(cases) - bad} agree, {bad} differ")
     return 1 if bad else 0

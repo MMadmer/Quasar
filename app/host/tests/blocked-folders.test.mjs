@@ -8,7 +8,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { blockedForms, checkFolder } from '../server/agent/blocked-folders.mjs';
-import { BLOCKED_REASON, apply, blockedFolderIn, pathForm } from '../server/agent/plugins/strata-gate.mjs';
+import { BLOCKED_REASON, apply, blockedFolderIn, pathForm } from '../server/agent/plugins/quasar-gate.mjs';
 import { createAgentTools } from '../server/agent/tools-settings.mjs';
 import { buildProfile } from '../server/agent/profile.mjs';
 import { TurnProjector } from '../server/agent/events.mjs';
@@ -63,7 +63,7 @@ test('a call that names a blocked folder in any argument is found; near misses a
 
 test('the gate refuses it in every mode, helpers and run_code included, before the mode decides', async () => {
   const blocked = win(['D:\\Private Files']);
-  for (const preset of ['strata-manual', 'strata-plan', 'strata-bypass']) {
+  for (const preset of ['quasar-manual', 'quasar-plan', 'quasar-bypass']) {
     let handler = null;
     apply({ on: (name, fn) => { if (name === 'tools/pre-execute') handler = fn; }, inject: () => {}, sessions: { get: () => null },
             permissionPresets: { current: () => preset }, approval: { overrideOf: () => null } }, { blocked });
@@ -83,7 +83,7 @@ test('the gate refuses it in every mode, helpers and run_code included, before t
 
 test('Settings: add, refuse a non-path, keep no doubles, remove; the gate gets the spellings', () => {
   let saved = {};
-  const tools = createAgentTools({ read: () => saved, write: v => { saved = v; }, dataDir: mkdtempSync(join(tmpdir(), 'strata-blocked-')), platform: 'win32' });
+  const tools = createAgentTools({ read: () => saved, write: v => { saved = v; }, dataDir: mkdtempSync(join(tmpdir(), 'quasar-blocked-')), platform: 'win32' });
   assert.deepEqual(tools.view().blockedFolders, [], 'none by default');
   assert.deepEqual(tools.update({ blockedFolders: { add: 'd:/Private Files' } }).blockedFolders, ['D:\\Private Files']);
   assert.deepEqual(tools.update({ blockedFolders: { add: 'D:\\private files\\' } }).blockedFolders, ['D:\\Private Files'], 'the same folder once');

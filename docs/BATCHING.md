@@ -1,6 +1,6 @@
 # Several requests at once (batch slots)
 
-By default Strata serves **one request at a time**: the others wait in the server's queue. With `"parallel": N`
+By default Quasar serves **one request at a time**: the others wait in the server's queue. With `"parallel": N`
 (the engine's `--batch N`, also spelled `--slots N`) the engine keeps up to N conversations open and decodes them
 **together**: every verify window then carries one token of each conversation, so the dense weights, the shared
 expert, the head and every routed expert two conversations share are read once per window for all of them.
@@ -20,11 +20,11 @@ request read its whole prompt again while slot 1 stayed empty. Now a request tha
 slot, whatever its size, while slot 0 holds a chat of 2,048 tokens or more that was used in the last 10 minutes; both chats keep their slots. This
 also holds with the DSpark drafter, which used to prefer slot 0 for every such request. The price: the chat in slot 1 decodes without drafts (the
 drafter works in slot 0 only). With two slots a third conversation (a title request) still takes the least recently used one; `--parallel 3` keeps three.
-`STRATA_INKLING_KEEP_CHATS=0` brings back the earlier routing; `STRATA_INKLING_KEEP_IDLE_S` changes the 10 minutes.
+`QUASAR_INKLING_KEEP_CHATS=0` brings back the earlier routing; `QUASAR_INKLING_KEEP_IDLE_S` changes the 10 minutes.
 
-> **Measured on:** RTX A4000 16 GB, Inkling-2-Mini SQ-15, strata-inkling 0.1.67 (CUDA 13), `--parallel 2`, context 16,384, one GPU, 62 GB RAM. Workload:
+> **Measured on:** RTX A4000 16 GB, Inkling-2-Mini SQ-15, quasar-inkling 0.1.67 (CUDA 13), `--parallel 2`, context 16,384, one GPU, 62 GB RAM. Workload:
 > two chats of about 2,500 tokens and a new one of about 8,700 tokens alternating, two short title requests, thinking off, temperature 0, 128 new tokens,
-> through the Strata server. Five runs per case, old and new routing alternating, drafter on and off (individual runs in the 0221 triage notes). New routing:
+> through the Quasar server. Five runs per case, old and new routing alternating, drafter on and off (individual runs in the 0221 triage notes). New routing:
 > the 5 requests that could continue a chat read 2,611 to 8,861 cached tokens (old: 0 of every request); first token 2.2 to 2.4 s became 0.17 to 0.22 s at
 > 2,500 tokens and 7.4 to 7.8 s became 0.41 to 0.70 s at 8,700; the workload read 19.4K prompt tokens instead of 45.5K and its first tokens summed to 18 s
 > instead of 38 to 40 s. Decode of the chat in slot 1 against the same request in slot 0 with the old routing: 0.95 to 0.97 with the drafter off;
@@ -37,7 +37,7 @@ engine protocol and the same server): its numbers, what a slot costs and where s
 
 ## Turning it on
 
-One GPU: add `"parallel": 2` to the model's config (`strata-<model>.json`) and restart, or run setup with
+One GPU: add `"parallel": 2` to the model's config (`quasar-<model>.json`) and restart, or run setup with
 `--parallel 2`. Setup recommends it only where it does not cost speed (below); any number you ask for is kept as
 asked, with a note when it is more than setup would recommend.
 
@@ -45,7 +45,7 @@ asked, with a note when it is more than setup would recommend.
 "parallel": 2
 ```
 
-With MTP (`--mtp` and `--spec`), `--batch-mtp` (in the config's `args`, or `STRATA_BATCH_MTP=1` in the server's
+With MTP (`--mtp` and `--spec`), `--batch-mtp` (in the config's `args`, or `QUASAR_BATCH_MTP=1` in the server's
 environment) lets each batch slot verify one MTP proposal per window. It is opt-in; without it the batch behaviour
 described below is exactly the one without MTP. It needs VRAM per slot for the draft state and buffers, so check the
 engine's free-memory log before using it on a smaller card. If it cannot run (one slot, no `--mtp`, a layer split with
@@ -61,7 +61,7 @@ drafter's does). A window carries two rows per active slot (its token and its pr
 four slots are in one window; more slots (`--batch` up to what fits) rotate through. The windows run through the stages
 one after the other (`--batch-groups 1`): on 0.1.41 a layer split with `--batch` 2 or more pipelines the slots in groups
 by default, and the pipelined path does not run the slots' MTP drafts, so with `--batch-mtp` and no `--batch-groups` the
-engine (0.1.43.1) pipelines and leaves `--batch-mtp` off, and says so (0.1.42/0.1.43 ran one serial group with it: 4 streams on 2x A4000 aggregated 63.9 tok/s against 91.8 pipelined, 85.8 pipelined without `--batch-mtp`; #2038). `--batch-groups 1` or `STRATA_BATCH_MTP_SERIAL=1` keeps `--batch-mtp` with serial windows, which is the better choice for about two streams as measured below; `--batch-groups G` (G above 1) or `--batch-groups auto` given on the command line
+engine (0.1.43.1) pipelines and leaves `--batch-mtp` off, and says so (0.1.42/0.1.43 ran one serial group with it: 4 streams on 2x A4000 aggregated 63.9 tok/s against 91.8 pipelined, 85.8 pipelined without `--batch-mtp`; #2038). `--batch-groups 1` or `QUASAR_BATCH_MTP_SERIAL=1` keeps `--batch-mtp` with serial windows, which is the better choice for about two streams as measured below; `--batch-groups G` (G above 1) or `--batch-groups auto` given on the command line
 keeps the pipeline and turns `--batch-mtp` off. Only a layer split of two stages on two GPUs has been run.
 
 Measured on a layer split of 2x RTX 3080 20 GB (220 W cap) with a Xeon E5-2696 v4, UD-Q4_K_XL, `"layer_split": "23"`,
@@ -114,8 +114,8 @@ With a layer split, the engine options go into the config's `args`:
 | --- | --- |
 | `"parallel": N` / `--batch N` / `--slots N` (2..8 normally; with a layer split up to 8 per group, 16 in a HIP build, see below) | up to N conversations have batch slots; more requests wait for a free slot. Each slot gets its own state (a session carved like the stage's own: GDN recurrence, QSA K/V and indexer, PLE history) on every GPU of the split. With grouped MTP, more than 8 slots can rotate through eight-row windows if memory permits. |
 | `--batch-groups G` | with a layer split (default: auto, below): the N slots in G groups that flow through the GPUs as a pipeline (GPU k runs one group while GPU k+1 runs another). G must divide N. 1 = all slots in one window, GPU after GPU. |
-| `--batch-groups auto` | the default on a layer split since 0.1.41 (give no `--batch-groups`): the engine pipelines one group per GPU stage (the most that divide the slots; 8 slots on 4 GPUs = 4 groups of 2) and says so (`INFO batch_groups=G`). `--batch-groups 1` turns it off (all slots in one window, GPU after GPU). Measured, 8 clients, total tok/s against one group: 4 x R9700 166 against 86, 2 GPUs 109 against 78, 3 GPUs 110 against 78. With `--adapt-async 1` and no `--batch-groups` the default is one group (the adaptive tier between batch windows does not run in pipelined groups) and the log says so; with `--batch-mtp` and no `--batch-groups` the pipeline wins and `--batch-mtp` is left off (`--batch-groups 1` or `STRATA_BATCH_MTP_SERIAL=1` keeps it); `--batch-groups G` or `--batch-groups auto` given with `--batch-mtp` pipelines the groups and turns `--batch-mtp` off, and given with `--adapt-async 1` pipelines the groups and turns `--adapt-async` off (the pipelined path does not adapt). | PROPOSED for 0.2.1 (owner decides; branch f-021-split): on NVIDIA builds with exactly two stages the default is one group instead (2x RTX A4000, IQ3_XXS, aggregate tok/s against the pipelined default: +16% at 2 slots, +12% at 4, +15% at 8, 5 of 5 pairs each; `--batch-groups auto` or a number asks for the pipeline, `STRATA_BATCH_GROUPS_NV_SERIAL=0` restores the old default).
-| `--trim-stage-weights` | a layer split, explicit or `auto`: every GPU loads only the dense weights of its own layers instead of the whole model's. This is the default and the flag stays for old configs; `--no-trim-stage-weights` (or `STRATA_STAGE_TRIM=0`) turns it off. The VRAM this frees goes to the expert cache. Useful without `--batch` too. |
+| `--batch-groups auto` | the default on a layer split since 0.1.41 (give no `--batch-groups`): the engine pipelines one group per GPU stage (the most that divide the slots; 8 slots on 4 GPUs = 4 groups of 2) and says so (`INFO batch_groups=G`). `--batch-groups 1` turns it off (all slots in one window, GPU after GPU). Measured, 8 clients, total tok/s against one group: 4 x R9700 166 against 86, 2 GPUs 109 against 78, 3 GPUs 110 against 78. With `--adapt-async 1` and no `--batch-groups` the default is one group (the adaptive tier between batch windows does not run in pipelined groups) and the log says so; with `--batch-mtp` and no `--batch-groups` the pipeline wins and `--batch-mtp` is left off (`--batch-groups 1` or `QUASAR_BATCH_MTP_SERIAL=1` keeps it); `--batch-groups G` or `--batch-groups auto` given with `--batch-mtp` pipelines the groups and turns `--batch-mtp` off, and given with `--adapt-async 1` pipelines the groups and turns `--adapt-async` off (the pipelined path does not adapt). | PROPOSED for 0.2.1 (owner decides; branch f-021-split): on NVIDIA builds with exactly two stages the default is one group instead (2x RTX A4000, IQ3_XXS, aggregate tok/s against the pipelined default: +16% at 2 slots, +12% at 4, +15% at 8, 5 of 5 pairs each; `--batch-groups auto` or a number asks for the pipeline, `QUASAR_BATCH_GROUPS_NV_SERIAL=0` restores the old default).
+| `--trim-stage-weights` | a layer split, explicit or `auto`: every GPU loads only the dense weights of its own layers instead of the whole model's. This is the default and the flag stays for old configs; `--no-trim-stage-weights` (or `QUASAR_STAGE_TRIM=0`) turns it off. The VRAM this frees goes to the expert cache. Useful without `--batch` too. |
 
 The engine never refuses a count it cannot run: it says so in its log and runs what it can - at most 8 slots without a
 layer split (a window holds 8 rows; with a layer split and pipelined groups, 8 per group, 16 in a HIP build: see "Windows of 16 rows" below), as many as fit in VRAM, or none (one request at a time) when not two fit. The server reads
@@ -138,17 +138,17 @@ decodes alone.
 
 | Switch | What it does |
 |---|---|
-| `STRATA_SLOT_COPY_DIRECT=1` | an admission (and a slot's resume) copies the running state and the QSA K/V device to device, instead of through host images |
-| `STRATA_SLOT_COPY_BATCHSYNC=1` | with the above: queue the ~116 copies and synchronize each device once |
-| `STRATA_SLOT_CKPT_MOVE=1` | the admission's turn checkpoint moves into the slot (no 112 MB copy); it also keeps the dropped checkpoints' storage, as `STRATA_CKPT_POOL` does; a session SAVE or parked conversation taken right after an admission lacks the moved checkpoint (the slot holds it) |
-| `STRATA_CKPT_POOL=1`, `STRATA_CKPT_THREADS=1` | a checkpoint is saved into the vectors of a dropped one; a split's stage parts are saved at once |
-| `STRATA_ADMIT_MERGE_FIRST=1` | an admission reads its last prompt tokens and its first token in one window (all experts resident only) |
-| `STRATA_PIPE_BYIELD_NODRAIN=1` | a BYIELD that reaches a pipelined batch is dropped without draining the groups |
-| `STRATA_BATCH_SELF_COMMIT=1` | a one-row-per-slot window advances the GDN state itself, no commit graph |
-| `STRATA_QSA_SLOTS=1` | a window's QSA block scores, top-k and attention run as one launch over its rows |
-| `STRATA_HANDOFF_PIPE=P` | a layer split hands a prompt chunk to the next card in P pieces (2..16), gated by events, on a persistent thread |
-| `STRATA_ADMIT_SHORT_FIRST=N` (server) | a new prompt of at most N tokens takes the control lines before longer ones (a longer one that waited `STRATA_ADMIT_MAX_WAIT_S`, default 30, counts as short) |
-| `STRATA_TRACE=1` | one line per admission with its phases (drain, prompt, first window, slot copy, checkpoint copy) |
+| `QUASAR_SLOT_COPY_DIRECT=1` | an admission (and a slot's resume) copies the running state and the QSA K/V device to device, instead of through host images |
+| `QUASAR_SLOT_COPY_BATCHSYNC=1` | with the above: queue the ~116 copies and synchronize each device once |
+| `QUASAR_SLOT_CKPT_MOVE=1` | the admission's turn checkpoint moves into the slot (no 112 MB copy); it also keeps the dropped checkpoints' storage, as `QUASAR_CKPT_POOL` does; a session SAVE or parked conversation taken right after an admission lacks the moved checkpoint (the slot holds it) |
+| `QUASAR_CKPT_POOL=1`, `QUASAR_CKPT_THREADS=1` | a checkpoint is saved into the vectors of a dropped one; a split's stage parts are saved at once |
+| `QUASAR_ADMIT_MERGE_FIRST=1` | an admission reads its last prompt tokens and its first token in one window (all experts resident only) |
+| `QUASAR_PIPE_BYIELD_NODRAIN=1` | a BYIELD that reaches a pipelined batch is dropped without draining the groups |
+| `QUASAR_BATCH_SELF_COMMIT=1` | a one-row-per-slot window advances the GDN state itself, no commit graph |
+| `QUASAR_QSA_SLOTS=1` | a window's QSA block scores, top-k and attention run as one launch over its rows |
+| `QUASAR_HANDOFF_PIPE=P` | a layer split hands a prompt chunk to the next card in P pieces (2..16), gated by events, on a persistent thread |
+| `QUASAR_ADMIT_SHORT_FIRST=N` (server) | a new prompt of at most N tokens takes the control lines before longer ones (a longer one that waited `QUASAR_ADMIT_MAX_WAIT_S`, default 30, counts as short) |
+| `QUASAR_TRACE=1` | one line per admission with its phases (drain, prompt, first window, slot copy, checkpoint copy) |
 
 Measured (4x R9700 32 GB, HIP, IQ3_S all experts resident, layer split 12,25,37, 3 interleaved rounds per arm, 0.1.44.1
 with 8 slots against the same build with 16 slots and the switches above; aggregate output tok/s, TTFT p50 in seconds):
@@ -175,19 +175,19 @@ on the CPU, a batch also reads about as many distinct experts as the requests on
 route to different experts), so the gain is in **latency** (nobody waits for a whole answer), and a request alone
 runs slower (the smaller expert cache): 11-24 % on a 12 GB card, see the measurements below. With several requests at once
 on a Windows PC with integrated AMD graphics, the engine keeps less of the model's RAM copy so that every slot fits, and
-`STRATA_UMA_PIN_CAP=0` turns that off.
+`QUASAR_UMA_PIN_CAP=0` turns that off.
 
-**A long context on a small card (opt-in).** With `--kv-resident`, `STRATA_SLOT_KV_ELASTIC=1` (the slots) and
-`STRATA_KV_GROW=1` (the main session) take VRAM for the attention's index only as the context grows: 2 MiB chunks come
+**A long context on a small card (opt-in).** With `--kv-resident`, `QUASAR_SLOT_KV_ELASTIC=1` (the slots) and
+`QUASAR_KV_GROW=1` (the main session) take VRAM for the attention's index only as the context grows: 2 MiB chunks come
 from the expert cache and go back to it. The room grows towards the prompt path's loan, so a prompt read beside long contexts
 borrows for a smaller chunk (4096 tokens, then 512 fewer at a time, down to 1024). Beside them:
 
-- `STRATA_SLOT_KV_RESIDENT=N`: the streamed K/V window of a batch slot, in cells (unset: `--kv-resident`). The main
+- `QUASAR_SLOT_KV_RESIDENT=N`: the streamed K/V window of a batch slot, in cells (unset: `--kv-resident`). The main
   session keeps its own window.
-- `STRATA_BATCH_MTP_DRAFTS=N`: with `--batch-mtp`, up to N drafts per slot in one window (unset: 1). The rows left by the
-  active slots are shared, so fewer active slots draft deeper. `STRATA_BATCH_MTP_MIN_P` (0.4) ends a slot's chain at a
+- `QUASAR_BATCH_MTP_DRAFTS=N`: with `--batch-mtp`, up to N drafts per slot in one window (unset: 1). The rows left by the
+  active slots are shared, so fewer active slots draft deeper. `QUASAR_BATCH_MTP_MIN_P` (0.4) ends a slot's chain at a
   draft less probable than that.
-- `STRATA_ADAPT_FETCH_BATCH=1`: the batch windows keep experts fetched over PCIe in the expert cache, as the solo path does.
+- `QUASAR_ADAPT_FETCH_BATCH=1`: the batch windows keep experts fetched over PCIe in the expert cache, as the solo path does.
 - `--lookup-max-t 12`: the default is off with `--batch`; given, the solo path keeps its long prompt-lookup windows while
   the batch windows stay at 8 rows.
 
@@ -219,7 +219,7 @@ ran 3-4x slower, a request alone included. `--parallel N` is honoured as asked e
   With `--batch-mtp`, each slot verifies one MTP proposal alongside its current token.
 - **A request left alone in a slot** (the others finished, nobody waits) goes back to the solo path: the slot is
   stopped, the engine copies its sessions back and decodes with MTP drafts again (at most twice per request; with
-  `--prompt-cache 0` it stays in the slot; `STRATA_PARALLEL_SOLO=0` turns it off). The draft layer's own K/V was
+  `--prompt-cache 0` it stays in the slot; `QUASAR_PARALLEL_SOLO=0` turns it off). The draft layer's own K/V was
   built for another conversation then, but measured it accepted as many drafts (140 of 172) as a draft layer that
   read the conversation (140 of 173).
 - **More requests than slots** wait for a free one (`/metrics` -> `live.slots` shows each slot: idle, reading or
@@ -227,22 +227,22 @@ ran 3-4x slower, a request alone included. `--parallel N` is honoured as asked e
 - **Each admission** reads the request's prompt through the usual prompt path (prompt cache and conversation
   checkpoints included) and produces its first token there; the state is then copied into the slot. Admissions
   are taken one at a time, and **the slots decode between the prompt's chunks**: after each chunk (`--prefill`,
-  2048-8192 tokens) they decode for half as long as the chunk took (`STRATA_BATCH_DECODE_SHARE`, default 0.5), so
+  2048-8192 tokens) they decode for half as long as the chunk took (`QUASAR_BATCH_DECODE_SHARE`, default 0.5), so
   a long prompt slows the others down instead of stopping them. The chunks are the ones one uninterrupted read
   takes, so the prompt's arithmetic is unchanged.
-  - **Busy-aware piece cap (opt-in, one GPU):** `STRATA_BATCH_ITL_TARGET_MS=T` (for example `100`) caps both the
+  - **Busy-aware piece cap (opt-in, one GPU):** `QUASAR_BATCH_ITL_TARGET_MS=T` (for example `100`) caps both the
     borrowed prefill layout (`lend()`) and each prefill piece on a single GPU to roughly `T` ms (`T * measured_tok_s`,
-    floored at `STRATA_BATCH_ITL_MIN_CHUNK` or `max(512, stream_floor)` and aligned to 256 tokens) only while at least
+    floored at `QUASAR_BATCH_ITL_MIN_CHUNK` or `max(512, stream_floor)` and aligned to 256 tokens) only while at least
     one slot is actively decoding; when all slots are idle, prompts borrow and read in full chunks as before. Because a
     capped read cuts its prompt into smaller pieces, the admitted prompt's logits may differ from a full-chunk read
     (same chunk-size reduction order as a smaller `--prefill` chunk; with `--no-prefill-borrow`, decoding slots stay
     100% GPU-resident with unchanged arithmetic). (Latency-budget prefill sizing follows Perence's compute+BW chunk
     sizing, MIT, and vLLM's chunked-prefill token budget, Apache-2.0.)
-  - **Two-way disjoint CUDA Green Contexts (opt-in, one GPU with `--no-prefill-borrow` + `STRATA_BATCH_CONCURRENT_READ=1`):**
-    `STRATA_GREEN_PREFILL_SMS=N` requests prefill SMs. Unset, empty or nonpositive disables the split.
+  - **Two-way disjoint CUDA Green Contexts (opt-in, one GPU with `--no-prefill-borrow` + `QUASAR_BATCH_CONCURRENT_READ=1`):**
+    `QUASAR_GREEN_PREFILL_SMS=N` requests prefill SMs. Unset, empty or nonpositive disables the split.
     Use `--serve` and set `--batch` to at least 2. The planner rounds up to alignment (at least 8 SMs) and caps the request
     to leave room for decode. Check the startup log for the actual split. Decode streams and graphs use the rest.
-    `STRATA_GREEN_PREFILL_MIN_TOKENS` sets the minimum concurrent chunk size for the prefill partition (default
+    `QUASAR_GREEN_PREFILL_MIN_TOKENS` sets the minimum concurrent chunk size for the prefill partition (default
     `512` tokens; zero or negative allows every eligible chunk). This needs CUDA 12.4+ headers and a driver with
     Green Context support including `cuGreenCtxStreamCreate`. Otherwise the engine uses the default streams.
     (Two-way disjoint partitioning follows Perence, MIT.)
@@ -306,11 +306,11 @@ that cold prompts have concurrent prefill.
 
 With a layer split and `--batch-groups` above 1 a prompt is read in one run: every decoding slot stops until it is
 read, however long it is (#1906). One GPU does not have this problem: there the slots decode between the prompt's
-chunks for `STRATA_BATCH_DECODE_SHARE` x the chunk's time.
+chunks for `QUASAR_BATCH_DECODE_SHARE` x the chunk's time.
 
-`STRATA_PIPED_CONCURRENT=1` reads a prompt on a thread of its own while the slot groups keep decoding through the
+`QUASAR_PIPED_CONCURRENT=1` reads a prompt on a thread of its own while the slot groups keep decoding through the
 pipeline, instead of stopping them: the prompt's chunks and the slots' windows run on the same GPUs at once, on their
-own streams (the windows' at the device's highest priority on CUDA; `STRATA_PIPED_CONCURRENT_PRIO=0` keeps the default),
+own streams (the windows' at the device's highest priority on CUDA; `QUASAR_PIPED_CONCURRENT_PRIO=0` keeps the default),
 so the slots never wait for the read and the read is one run with no drain inside it.
 
 - The prompt's K/V goes to the main sessions and the slots' to their own, so they do not touch each other's state. The
@@ -328,13 +328,13 @@ so the slots never wait for the read and the read is one run with no drain insid
   watchdog stays on for the whole read.
 - A waiting shorter request takes over at the read's next chunk (`BYIELD`), also when no slot decodes: the run ends
   there, the pipeline is drained and the part read waits in a slot, as off the pipeline. A read nobody waits for is not cut.
-- Off, said once, where the read's thread would allocate or free (`STRATA_PREFILL_HELP=1`, `STRATA_SPLIT_MTP_BATCH=1`),
-  where serving a doorbell makes a CUDA call (`--pcie-mode dma`, `STRATA_FS_SLOTS`, the helper caches
+- Off, said once, where the read's thread would allocate or free (`QUASAR_PREFILL_HELP=1`, `QUASAR_SPLIT_MTP_BATCH=1`),
+  where serving a doorbell makes a CUDA call (`--pcie-mode dma`, `QUASAR_FS_SLOTS`, the helper caches
   `--expert-cache-device1..3`), and with an expert source that hands out buffers it recycles (the GGUF in place, an
-  unbuffered source, `STRATA_IO_PREFETCH`): the experts come from the RAM arena or the mapped file. A prompt with
+  unbuffered source, `QUASAR_IO_PREFETCH`): the experts come from the RAM arena or the mapped file. A prompt with
   pictures is read the usual way.
 
-One log line per read (`strata batch: read N tokens on a thread of its own in X ms (concurrent, to Q of T); the slots
+One log line per read (`quasar batch: read N tokens on a thread of its own in X ms (concurrent, to Q of T); the slots
 decoded R rows meanwhile (S rows/s; stage k: W windows, H ms host each)`). Built for CUDA and HIP (HIP keeps the default
 stream priority, and is not run on a GPU here); SYCL does not have it.
 
@@ -343,7 +343,7 @@ Measured on 2x RTX 5090 (Swift 1.5 IQ3_S, split 25, `--batch 6 --batch-groups 2`
 the order main, this mode, this mode, main (`terminal/tools/piped_read_join_bench.py`; the fixed-prompt rows send the same four
 stream prompts every run, so the streams' answers and work are the same):
 
-| | main | `STRATA_PIPED_CONCURRENT=1` |
+| | main | `QUASAR_PIPED_CONCURRENT=1` |
 | --- | ---: | ---: |
 | 64K + 32K cold prompts beside four streams: longest stop of a stream | 11.9 s | 0.77-0.84 s |
 | ... the streams' tokens meanwhile | 289-291 | 1,411-1,679 |
@@ -357,7 +357,7 @@ stream prompts every run, so the streams' answers and work are the same):
 The joining prompts pay for the GPU time the streams now get. Over a whole run with the same work, the streams
 finished 5-8% sooner (6.4% on average); with prompts that change from run to run (the bench's), the run's token rate
 varies more than that between runs. Between windows the doorbell thread first slept 50 us, which is a whole timer
-tick on Windows: the same build with `STRATA_TEST_BELL_SLEEP_US=50` gave the streams 64-67 tok/s during the reads
+tick on Windows: the same build with `QUASAR_TEST_BELL_SLEEP_US=50` gave the streams 64-67 tok/s during the reads
 instead of 85-92.
 
 The same randomised load (`soak`: three streams, cold joins of 4-64K, short questions, follow-ups of earlier joins,
@@ -401,24 +401,24 @@ flips on main as well. Greedy only; other GPU pairs, three or more stages and sa
 ## A prompt read beside pipelined groups (opt-in)
 
 With a layer split and `--batch-groups` above 1 a prompt is read in one run: every decoding slot stops until it is read,
-however long it is, `STRATA_BATCH_DECODE_SHARE` does not apply and no `BYIELD` is taken (`batch_read_piece` returns 0
+however long it is, `QUASAR_BATCH_DECODE_SHARE` does not apply and no `BYIELD` is taken (`batch_read_piece` returns 0
 for the pipelined groups; #1906). One GPU does not have this problem: there the slots decode between the prompt's chunks
-for `STRATA_BATCH_DECODE_SHARE` x the chunk's time. These variables give the pipelined groups the same choice:
+for `QUASAR_BATCH_DECODE_SHARE` x the chunk's time. These variables give the pipelined groups the same choice:
 
-- `STRATA_PIPED_READ_PIECE=N`: a prompt read on the pipelined groups goes in pieces of N tokens, rounded down to whole
+- `QUASAR_PIPED_READ_PIECE=N`: a prompt read on the pipelined groups goes in pieces of N tokens, rounded down to whole
   chunks (at least one, at most 32), so a piece reads exactly the chunks a single run would, the two stages stay
   overlapped inside it and only the piece's end drains the pipeline. Between two pieces the slot groups decode through
-  the pipeline for `STRATA_BATCH_DECODE_SHARE` x the piece's time, at most `STRATA_PIPED_DECODE_MAX_MS` and at least
-  `STRATA_PIPED_DECODE_MIN_MS`, and every group in flight finishes before the next piece, as before any prompt read.
+  the pipeline for `QUASAR_BATCH_DECODE_SHARE` x the piece's time, at most `QUASAR_PIPED_DECODE_MAX_MS` and at least
+  `QUASAR_PIPED_DECODE_MIN_MS`, and every group in flight finishes before the next piece, as before any prompt read.
 - At a piece's end the pipeline is drained, so a waiting request with a prompt under half as long can take over there
   (`BYIELD`, as between the chunks of a read off the pipeline): the part read waits in a slot and the read goes on from
   it after the short request is in. The pieces are also taken when no slot decodes, for this reason (off the pipeline
-  the same read goes in `STRATA_BATCH_YIELD_CHUNKS` pieces then).
+  the same read goes in `QUASAR_BATCH_YIELD_CHUNKS` pieces then).
 - A read that starts within a second (plus the decode budget) of the previous such read's end - prompts arriving back to
   back - first gives the slots one decode budget (the same rule, from the previous read's last full piece); otherwise
   the slots would stop for both reads.
 
-With the variables unset the read is one run as before. One log line per piece (`strata batch: piped read N tokens in X
+With the variables unset the read is one run as before. One log line per piece (`quasar batch: piped read N tokens in X
 ms (to Q of T)`, with `, then the slots decoded R rows in Y ms` when slots decode), per give-way (`the prompt read gives
 way at Q of T tokens; slot S holds it`) and per lead-in (`a read right after a read: the slots decoded R rows in Y ms
 first`).
@@ -430,7 +430,7 @@ where a stream that stops for several seconds, or a short question stuck behind 
 that waits a little longer.
 
 Measured on 2x RTX 5090 (Swift 1.5 IQ3_S, `--layer-split 25 --trim-stage-weights --batch 6 --batch-groups 2
---resident-experts`, k8v4 KV, 262K context, `--kv-resident 32768`, `STRATA_ARENA_PIN_GIB=24`, Windows 11; a CUDA 13.0
+--resident-experts`, k8v4 KV, 262K context, `--kv-resident 32768`, `QUASAR_ARENA_PIN_GIB=24`, Windows 11; a CUDA 13.0
 sm_120 build of this change on 0.1.43, "release" = 0.1.43 built the same way; a fresh engine for every run, all from one
 window, `terminal/tools/piped_read_join_bench.py`). Four streams decode greedy coding answers (thinking off, up to 2048 tokens)
 when cold prompts of this repository's own source text join. "Longest stop": the longest time any stream received no
@@ -462,7 +462,7 @@ of 3): a one-line question sent 1 s after a cold 45K prompt, and the same 45K pr
 With the variables unset this change ran as the release in the same window (the 45K read alone 5.66 vs 5.69 s, the two
 joiners' longest stop 12.2 s on both) and gave the same SHA-256 for six greedy answers under `--prompt-cache 0
 --adapt-swaps 0 --pcie-frac 0`. For reference, one RTX 5090 (the same model and flags without the split, 6 slots) with
-one cold 64K prompt joining four streams: `STRATA_BATCH_DECODE_SHARE=2.0` 2.4 s longest stop and 37.2 s TTFT, `=0` 14.0
+one cold 64K prompt joining four streams: `QUASAR_BATCH_DECODE_SHARE=2.0` 2.4 s longest stop and 37.2 s TTFT, `=0` 14.0
 s and 13.8 s. Pieces of one chunk (`PIECE=8192`) cost the long prompt the most. Not measured: other GPU pairs, three or
 more stages, HIP and SYCL (built for CUDA only), sampled decoding, prompts with pictures.
 
@@ -473,23 +473,23 @@ most-routed experts that are not in VRAM into the cache in place of the least-ro
 solo path uses (`--adapt-swaps` and `--adapt-decay` apply too; on a layer split every GPU's cache adapts). It runs when the
 tier is not the whole model and both `--adapt-every` and `--adapt-swaps` are above 0. By default the round runs beside the
 window's commit and drafts and has landed before the next window starts. It stands still while a long prompt is read
-between decoding windows (the prompt may hold a loan of cache slots). The `strata batch:` log line shows the rounds and swaps, each stage's
+between decoding windows (the prompt may hold a loan of cache slots). The `quasar batch:` log line shows the rounds and swaps, each stage's
 GPU-reach wait and pool time, and how many routed entries the VRAM tier, the PCIe share and the CPU served per window.
 Swaps move experts between the GPU and the CPU, which round differently, so greedy outputs can differ from run to run;
 `--adapt-every 1000000` keeps the tier fixed (as in the exactness settings below). The pipelined `--batch-groups` path
 does not adapt by default: its windows count the routing, but no round starts while groups are in flight, so the tier
 moves only when the slots go back to the solo path.
 
-`STRATA_PIPE_ADAPT_EVERY=N` (opt-in; unset or 0 keeps the old behaviour) lets the pipelined path adapt: after N group
+`QUASAR_PIPE_ADAPT_EVERY=N` (opt-in; unset or 0 keeps the old behaviour) lets the pipelined path adapt: after N group
 windows it starts no new group, lets the groups in flight finish, runs one round as the serial batch loop does (nothing
 in flight reads a cache slot, and the swapped-in experts land before the next launch), and goes on. It stands still while
 a prompt is read beside the slots, and does nothing with `--adapt-async 1`. The engine says so at start, and the
-`strata batch (pipelined ...)` line adds the rounds, the experts swapped in and the time spent. Measured on 2x RTX 5090
+`quasar batch (pipelined ...)` line adds the rounds, the experts swapped in and the time spent. Measured on 2x RTX 5090
 (layer split 25, Swift-Qwen3.8-Flash-Next IQ3_S, `--batch 6 --batch-groups 2`, resident experts, a profile-filled cache,
 `--adapt-every 16`), six streams of 1,024 greedy tokens from `terminal/tools/serve_load.py`, the engine's rows/s of eight bursts
 right after start, two fresh engines per setting:
 
-| `STRATA_PIPE_ADAPT_EVERY` | bursts 1-8, rows/s | mean | experts swapped before burst 8 |
+| `QUASAR_PIPE_ADAPT_EVERY` | bursts 1-8, rows/s | mean | experts swapped before burst 8 |
 | --- | --- | ---: | ---: |
 | unset (stock 0.2.4.1) | 246, 257, 291, 292, 335, 338, 356, 355 | 309 | 287 |
 | unset (this branch) | 249, 242, 297, 296, 333, 336, 372, 362 | 311 | 288 |
@@ -533,9 +533,9 @@ was not measured against an upstream binary.
 
 With a layer split over exactly two NVIDIA cards, `--batch` and no `--batch-groups`, 0.2.1 to 0.2.6 ran one serial group
 (measured then on two RTX A4000, IQ3_XXS: +12 to 16% against the pipelined groups). From 0.2.7 the default is the pipelined
-groups, like on three or more cards. `STRATA_BATCH_GROUPS_NV_SERIAL=1` or `STRATA_DEFAULTS=026` gives the serial group back;
+groups, like on three or more cards. `QUASAR_BATCH_GROUPS_NV_SERIAL=1` or `QUASAR_DEFAULTS=026` gives the serial group back;
 `--batch-groups 1` asks for one group, `--batch-groups auto` or a number asks for the pipeline, and an explicit
-`STRATA_BATCH_GROUPS_NV_SERIAL=0` wins over `STRATA_DEFAULTS=026`.
+`QUASAR_BATCH_GROUPS_NV_SERIAL=0` wins over `QUASAR_DEFAULTS=026`.
 
 Why: with the 0.2.7 code the pipelined groups were faster at two and four streams on every box and quant measured
 (`terminal/tools/serve_load.py`, `--batch 4`, 256 tokens per request, interleaved pairs, total tokens per second, pipelined / serial):
@@ -553,10 +553,10 @@ the serial setting was about 4% faster for it (3 of 3 pairs with IQ3_XXS), on th
 (serial faster) did not repeat. Every slot's tokens equal its solo decode with the default (4 and 2 slots, greedy and seeded
 sampled streams, finishing slots, a cancelled slot).
 
-## MTP drafts in the pipelined groups (`STRATA_PIPED_MTP`, opt-in)
+## MTP drafts in the pipelined groups (`QUASAR_PIPED_MTP`, opt-in)
 
 The pipelined groups run no drafts. `--batch-mtp` with serial windows (`--batch-groups 1`) keeps one card busy at a
-time. `STRATA_PIPED_MTP=N` together with `--batch-mtp` gives both: the pipeline stays, and each slot drafts in it.
+time. `QUASAR_PIPED_MTP=N` together with `--batch-mtp` gives both: the pipeline stays, and each slot drafts in it.
 Off by default. Without the variable nothing changes.
 
 How it works. A group's window carries, for each of its slots, the slot's token and up to N MTP proposals (at most
@@ -571,12 +571,12 @@ taking a slot back) first drains the pipeline, which also waits for the queued c
 
 It needs a layer split with two or more groups, any number of slots per group (as long as a group's window,
 slots x (1 + N), is at most 8 rows). When it cannot run, the engine says why and goes on without it: fewer than two
-groups left, `STRATA_BATCH_SELF_COMMIT` on, or a window of more than 8 rows.
+groups left, `QUASAR_BATCH_SELF_COMMIT` on, or a window of more than 8 rows.
 
 Measured on a box with 2x RTX A6000 48 GB (`--layer-split auto`), Qwen3.8-Flash-Next IQ3_S, every expert resident in
 VRAM, `--batch 4 --batch-groups auto` (2 groups of 2 slots), `terminal/tools/serve_load.py`, 256 tokens per request, reasoning
 off. Total output tokens per second: the median of the pairs, each pair the median of 3 bursts on a fresh engine start. The base arm
-(pipelined groups, no drafts) and `STRATA_PIPED_MTP=2` were run in 5 interleaved pairs, the other arms in 3 pairs. "Default" is
+(pipelined groups, no drafts) and `QUASAR_PIPED_MTP=2` were run in 5 interleaved pairs, the other arms in 3 pairs. "Default" is
 `--batch 4` with no `--batch-groups` as it ran in 0.2.1 to 0.2.6 on exactly two NVIDIA cards: one serial group (see the next section):
 
 | streams | pipelined, no drafts | `=1` | `=2` | `=3` | serial `--batch-mtp` (`--batch-groups 1`) | default (no flags) |
@@ -621,17 +621,17 @@ tree has its own copy of the batch code and does not have this).
 A verify or batch window held at most 8 rows. On a layer split every group of the pipeline is its own window, so 32 slots ran as
 4 groups of 8 and nothing larger could run. HIP builds now take windows of 16 rows: `--batch 64` on four cards is 4 groups of
 16, and `--batch 16 --batch-groups 1` is one 16-row window over all stages. The limit is a build option
-(`-DSTRATA_WINDOW_MAX_T=auto|8|16`, default `auto`):
+(`-DQUASAR_WINDOW_MAX_T=auto|8|16`, default `auto`):
 
 | build | window | why |
 |---|---|---|
 | HIP (AMD) | 16 | the code objects load when a kernel is first used: the bigger binary (44.9 to 53.7 MB) costs +7 MiB per card after the first request and about 30 to 45 ms once per server start |
-| CUDA | 8 | CUDA loads every kernel when the engine starts: 16 adds 14 MB of kernels and +16 MiB of VRAM (RTX PRO 5000) and nothing is gained below 9 rows. On a 16 GB card those MiB shrink the auto-sized expert cache (2 x A4000: 5292 slots instead of 5301), and a cached expert rounds differently from a CPU one, so the texts differ from the 8-row build by that alone (main run with a 17 MiB larger `--vram-reserve-mib` gives the 16-row build's texts, 10 of 10). `-DSTRATA_WINDOW_MAX_T=16` builds it |
+| CUDA | 8 | CUDA loads every kernel when the engine starts: 16 adds 14 MB of kernels and +16 MiB of VRAM (RTX PRO 5000) and nothing is gained below 9 rows. On a 16 GB card those MiB shrink the auto-sized expert cache (2 x A4000: 5292 slots instead of 5301), and a cached expert rounds differently from a CPU one, so the texts differ from the 8-row build by that alone (main run with a 17 MiB larger `--vram-reserve-mib` gives the 16-row build's texts, 10 of 10). `-DQUASAR_WINDOW_MAX_T=16` builds it |
 | SYCL, Metal | 8 | not touched (they build the shared sources with the limit left at 8) |
 
 A window of up to 8 rows runs exactly the kernels of 0.2.7; the code for 9 to 16 rows is only reached by a wider window. Checked
 instruction by instruction: HIP gfx1201, window 8 against the previous main, 3096 of 3097 kernels identical (the other is a
-`STRATA_DBG_GDN` debug variant) and 5 renamed; CUDA sm_86 SASS, 3393 of 3397 identical or renamed, the other four differ in the
+`QUASAR_DBG_GDN` debug variant) and 5 renamed; CUDA sm_86 SASS, 3393 of 3397 identical or renamed, the other four differ in the
 order of the same instructions. The CPU expert kernels keep 8 tokens per job (a group of 9 to 16 rows is two jobs over the same
 expert), and the hyper-connection read is made in slices of 8 rows.
 
@@ -659,7 +659,7 @@ The profile, filled in by `setup.py` and by the launcher only for four cards of 
 - `parallel` 32 and `--batch-groups 4`: 32 slots, one group of 8 per card;
 - layer split `13,26,39`: the output head sits on the last card and costs about four layers, so it takes 9 and the others 13;
 - `--prefill 2048` instead of `auto`;
-- `STRATA_QSA_SLOTS=1`, `STRATA_BATCH_SELF_COMMIT=1`, `STRATA_SLOT_COPY_DIRECT=1` (switches from the table above).
+- `QUASAR_QSA_SLOTS=1`, `QUASAR_BATCH_SELF_COMMIT=1`, `QUASAR_SLOT_COPY_DIRECT=1` (switches from the table above).
 
 What each part gives at 32 at once (tok/s, against 398.7 for the profile with the prompt cache off, which is the owner's profile B): without the three switches 354.3,
 split `auto` 374.6, 8 slots instead of 32 277. `--prefill auto` gives the same throughput but a longer first token for a 4.7K prompt
@@ -668,7 +668,7 @@ with new prompts, but a follow-up turn of a conversation then waits 1.5 s for it
 are mostly follow-up turns.
 
 A setting of the person always wins: the profile fills only what is not set (the config, `--parallel`, `--layer-split`,
-`--batch`, `--prefill` other than `auto`, an environment variable). `STRATA_FOUR_CARD_PROFILE=0`, or `"four_card_profile": false`
+`--batch`, `--prefill` other than `auto`, an environment variable). `QUASAR_FOUR_CARD_PROFILE=0`, or `"four_card_profile": false`
 in the run config, turns it off. 25 minutes of 32 clients (1088 requests of 600 tokens) through the launcher's configuration ran
 without an error at a steady 435 tok/s and with no change in VRAM.
 
@@ -685,7 +685,7 @@ slot (from all it holds, and from its turn checkpoint without the reply's thinki
 its slot and continued on the solo path (`terminal/tools/batch_interleave_test.py`). These
 settings make the comparison exact:
 
-- `STRATA_IQ_MT_MIN=1` (the multi-token CPU expert kernels for every group, as for the solo path's own
+- `QUASAR_IQ_MT_MIN=1` (the multi-token CPU expert kernels for every group, as for the solo path's own
   exactness tests: by default an expert's rows round differently alone than in a group, so the output depends on
   how many rows of a window share an expert - which differs between a batch and a request alone),
 - `--pcie-frac 0`: the PCIe share of the missed experts is chosen per window from the window's misses, so the
@@ -708,14 +708,14 @@ counter-based draw (Philox(seed, position)).
 - By default, batch windows carry no MTP drafts: a conversation in a slot decodes one token per window (the solo
   path keeps its drafts, which is why a request alone is not put in a slot, and goes back to it when left alone).
 - `--batch-mtp` uses one proposal per slot. With a layer split it needs each stage on its own GPU, does not combine
-  with `--batch-groups` above 1 (pipelined slot groups run no drafts, #1413) unless `STRATA_PIPED_MTP` is set with
-  one slot per group ([above](#mtp-drafts-in-the-pipelined-groups-strata_piped_mtp-opt-in)), and has not been run
+  with `--batch-groups` above 1 (pipelined slot groups run no drafts, #1413) unless `QUASAR_PIPED_MTP` is set with
+  one slot per group ([above](#mtp-drafts-in-the-pipelined-groups-quasar_piped_mtp-opt-in)), and has not been run
   with helper expert caches.
 - A prompt shorter than one chunk is read in one piece (the slots wait for it); a read gives way only at a chunk
   boundary, and not for pictures.
 - Admissions are one at a time: two new long prompts are read one after the other.
 - `--batch-groups` needs every stage on its own GPU. A pipelined slot is a conversation cache again (0.1.41): a request left alone in its slot goes back to the solo path with its drafts, as on one GPU.
-- The pipelined `--batch-groups` path adapts the VRAM tier only with `STRATA_PIPE_ADAPT_EVERY` (above).
+- The pipelined `--batch-groups` path adapts the VRAM tier only with `QUASAR_PIPE_ADAPT_EVERY` (above).
 - The slot sessions take VRAM (above) and, with KV streaming, pinned RAM.
 
 ## Measured
@@ -739,7 +739,7 @@ On this card the slots buy **waiting time, not speed**: the fourth of four reque
 11.2 s, but together they decode 11-24 % slower than one after the other, and a request alone loses 11 % (2 slots)
 or 24 % (4 slots), because the slots' sessions (0.56 GiB each) come out of the expert cache and most experts run
 on the CPU: a batch window over 4 conversations reads 24 CPU experts per layer against ~8 for one, so it costs about
-what the 4 tokens cost one after the other (`strata batch:` in the engine log: 54 ms per 4-row window, ~20 ms per
+what the 4 tokens cost one after the other (`quasar batch:` in the engine log: 54 ms per 4-row window, ~20 ms per
 1-row window). This is why setup leaves a 12 GB card at one at a time. Cards that hold most experts in VRAM, and a
 layer split, are where the slots also add speed (below).
 
@@ -768,8 +768,8 @@ params, so the graph captured per row layout stays valid):
 
 | Switch | What it does |
 | --- | --- |
-| `STRATA_BATCH_ATTN_ROWS=1` | block scores, top-k and decode attention of all the window's rows (up to 8) in one launch each. Not with KV streaming (a slot with `kv_mode` 1 keeps the per-row launches). |
-| `STRATA_BATCH_GDN_GROUPS=1` | the GDN recurrence in the window, and the commit of 1-row groups, for all slots in one launch. The conv commits stay per slot. |
+| `QUASAR_BATCH_ATTN_ROWS=1` | block scores, top-k and decode attention of all the window's rows (up to 8) in one launch each. Not with KV streaming (a slot with `kv_mode` 1 keeps the per-row launches). |
+| `QUASAR_BATCH_GDN_GROUPS=1` | the GDN recurrence in the window, and the commit of 1-row groups, for all slots in one launch. The conv commits stay per slot. |
 
 Both are off by default; off, the engine runs the same launches as before. On, the arithmetic per row is the same:
 4 concurrent prompts at temperature 0 gave the same bytes as without them, with `--batch 4` and `--batch 8`.
@@ -777,7 +777,7 @@ With either one on, the engine log says which at start-up (once per stage of a l
 streams, in which case attention keeps one launch per row and only the GDN switch acts:
 
 ```
-strata verify: batch rows in one launch: attention on (STRATA_BATCH_ATTN_ROWS), GDN on (STRATA_BATCH_GDN_GROUPS); the KV streams (--kv-resident), so attention keeps one launch per row
+quasar verify: batch rows in one launch: attention on (QUASAR_BATCH_ATTN_ROWS), GDN on (QUASAR_BATCH_GDN_GROUPS); the KV streams (--kv-resident), so attention keeps one launch per row
 ```
 
 One RTX PRO 6000 Blackwell (96 GB), IQ3_S, all 24,576 experts in VRAM, `--kv int8`, 262144 context, `--mtp`,
@@ -793,7 +793,7 @@ One RTX PRO 6000 Blackwell (96 GB), IQ3_S, all 24,576 experts in VRAM, `--kv int
 | 6 | | | 297.7 | 354.8 |
 | 8 | | | 308.4 | 374.8 |
 
-The window (`strata batch:` in the engine log) costs 14.3 ms for 4 rows and 24.6 ms for 8 rows without them, and
+The window (`quasar batch:` in the engine log) costs 14.3 ms for 4 rows and 24.6 ms for 8 rows without them, and
 12.2 ms and 19.9 ms with them: about 1.7-1.9 ms per added row instead of 2.4 ms.
 
 ## Together with conversation parking
@@ -812,27 +812,27 @@ tests the server's side with a scripted engine (no GPU).
 | Script | What it checks |
 | --- | --- |
 | `terminal/tools/batch_test.py` | the same prompts alone (`GEN`) and together in the batch slots (`BGEN`): every slot's greedy tokens equal its solo tokens; prints the aggregate rate. `--batch-groups` in `--extra` tests the pipeline, `--keys "temperature=0.7"` the sampled rows. |
-| `terminal/tools/batch_interleave_test.py` | a long prompt read while two slots decode, a prompt that gives way (`BYIELD`) and goes on, and a next turn continued from its slot: each equal to its solo tokens. On a two-stage layer split with pipelined groups add `--batch 4 --batch-groups 2` to `--extra` (its 3 slots do not divide into two groups) and set `STRATA_PIPED_READ_PIECE`; run it without a conversation cache, or step 4 restores the prompt instead of reading it. |
+| `terminal/tools/batch_interleave_test.py` | a long prompt read while two slots decode, a prompt that gives way (`BYIELD`) and goes on, and a next turn continued from its slot: each equal to its solo tokens. On a two-stage layer split with pipelined groups add `--batch 4 --batch-groups 2` to `--extra` (its 3 slots do not divide into two groups) and set `QUASAR_PIPED_READ_PIECE`; run it without a conversation cache, or step 4 restores the prompt instead of reading it. |
 | `terminal/tools/parking_test.py` | a follow-up to a conversation decodes the same tokens whether its state stayed live or came back from the parking cache (with a layer split: every stage's image). |
 | `terminal/tools/early_close_test.py` | a client that stops reading a streamed answer early (alone, and with a second request running) does not leave its tokens to the next request (server). |
 
-For exact comparisons pass `--pcie-frac 0 --adapt-every 1000000` (and the scripts set `STRATA_IQ_MT_MIN=1`):
+For exact comparisons pass `--pcie-frac 0 --adapt-every 1000000` (and the scripts set `QUASAR_IQ_MT_MIN=1`):
 
 ```
-python3 terminal/tools/batch_test.py --exe engine/strata --config strata-<model>.json --batch 8 --n 8 \
+python3 terminal/tools/batch_test.py --exe engine/quasar --config quasar-<model>.json --batch 8 --n 8 \
     --extra "--layer-split 12,24,36 --trim-stage-weights --batch-groups 4 --pcie-frac 0 --adapt-every 1000000"
-python3 terminal/tools/batch_interleave_test.py --exe engine/strata --config strata-<model>.json \
+python3 terminal/tools/batch_interleave_test.py --exe engine/quasar --config quasar-<model>.json \
     --extra "--pcie-frac 0 --adapt-every 1000000 --no-prefill-borrow"
-python3 terminal/tools/parking_test.py --exe engine/strata --config strata-<model>.json \
+python3 terminal/tools/parking_test.py --exe engine/quasar --config quasar-<model>.json \
     --extra "--layer-split 12,24,36 --conversation-cache-mib 8192 --conversation-cache-slots 4 --pcie-frac 0"
-STRATA_KEY=<key> python3 terminal/tools/early_close_test.py http://127.0.0.1:8080
+QUASAR_KEY=<key> python3 terminal/tools/early_close_test.py http://127.0.0.1:8080
 ```
 
 For single-GPU `--batch-mtp`, use a model with `rt/draft_vocab.bin` to exercise admission with a
 shared draft-vocabulary head. This compares both slots' output against solo decoding:
 
 ```
-python3 terminal/tools/batch_test.py --exe engine/strata --config strata-<model>.json --batch 2 --n 2 --max-new 64 \
+python3 terminal/tools/batch_test.py --exe engine/quasar --config quasar-<model>.json --batch 2 --n 2 --max-new 64 \
     --extra "--batch-mtp --pcie-frac 0 --adapt-every 1000000"
 ```
 

@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_cuda.cuh - Portable NVIDIA CUDA primitives for Inkling-2-Mini (sm_70 .. sm_121a)
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Covers Volta (sm_70), Turing (sm_75), Ampere (sm_80/86), Ada (sm_89), and Blackwell (sm_120/120a/121/121a)
 // on both Linux (x86_64 + aarch64) and Windows (MSVC/NVCC).
@@ -17,9 +17,9 @@
 #include <cublas_v2.h>
 #include "ink_pdl_dev.cuh"
 
-// MERGED from kuraneko1/Strata (MIT, kuraneko1/_ryu15_): two-axis SM x VRAM
-// automatic profile selection. Credit: kuraneko1 (_ryu15_), kuraneko1/Strata (MIT).
-#include "strata/inkling2/profile_rules.hpp"
+// MERGED from kuraneko1/Quasar (MIT, kuraneko1/_ryu15_): two-axis SM x VRAM
+// automatic profile selection. Credit: kuraneko1 (_ryu15_), kuraneko1/Quasar (MIT).
+#include "quasar/inkling2/profile_rules.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -29,17 +29,17 @@
 #include <chrono>
 #include <stdexcept>
 #include <string>
-#include "strata/core/device_error_exit.hpp"
-#include "strata/platform/cgroup_mem.hpp"
+#include "quasar/core/device_error_exit.hpp"
+#include "quasar/platform/cgroup_mem.hpp"
 
 #define INK_CK(call)                                                                                                  \
     do {                                                                                                              \
         cudaError_t _e = (call);                                                                                      \
-        if (_e == cudaErrorMemoryAllocation) strata::ink::ink_alloc_failed(_e, 0, __FILE__, __LINE__);                \
+        if (_e == cudaErrorMemoryAllocation) quasar::ink::ink_alloc_failed(_e, 0, __FILE__, __LINE__);                \
         if (_e != cudaSuccess) {                                                                                      \
             char _what[256];                                                                                          \
-            std::snprintf(_what, sizeof(_what), "strata-inkling CUDA error %d at %s:%d", (int)_e, __FILE__, __LINE__);\
-            strata::core::exit_device_error(_what, cudaGetErrorString(_e));                                           \
+            std::snprintf(_what, sizeof(_what), "quasar-inkling CUDA error %d at %s:%d", (int)_e, __FILE__, __LINE__);\
+            quasar::core::exit_device_error(_what, cudaGetErrorString(_e));                                           \
         }                                                                                                             \
     } while (0)
 
@@ -48,12 +48,12 @@
         cublasStatus_t _s = (call);                                                                                   \
         if (_s != CUBLAS_STATUS_SUCCESS) {                                                                            \
             char _what[256];                                                                                          \
-            std::snprintf(_what, sizeof(_what), "strata-inkling cuBLAS error %d at %s:%d", (int)_s, __FILE__, __LINE__); \
-            strata::core::exit_device_error(_what, "cublas error");                                                   \
+            std::snprintf(_what, sizeof(_what), "quasar-inkling cuBLAS error %d at %s:%d", (int)_s, __FILE__, __LINE__); \
+            quasar::core::exit_device_error(_what, "cublas error");                                                   \
         }                                                                                                             \
     } while (0)
 
-namespace strata::ink {
+namespace quasar::ink {
 
 inline double now_s() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -76,15 +76,15 @@ inline void ink_alloc_failed(cudaError_t e, size_t bytes, const char* file, int 
     cudaMemGetInfo(&vf, &vt);
     char _what[300];
     if (bytes > 0)
-        std::snprintf(_what, sizeof(_what), "strata-inkling CUDA error %d at %s:%d (allocating %.0f MiB; %.0f of %.0f MiB free)",
+        std::snprintf(_what, sizeof(_what), "quasar-inkling CUDA error %d at %s:%d (allocating %.0f MiB; %.0f of %.0f MiB free)",
                       (int)e, file, line, (double)bytes / 1048576.0, (double)vf / 1048576.0, (double)vt / 1048576.0);
     else   // an INK_CK allocation (the size is not known here)
-        std::snprintf(_what, sizeof(_what), "strata-inkling CUDA error %d at %s:%d (%.0f of %.0f MiB free)", (int)e, file, line, (double)vf / 1048576.0, (double)vt / 1048576.0);
+        std::snprintf(_what, sizeof(_what), "quasar-inkling CUDA error %d at %s:%d (%.0f of %.0f MiB free)", (int)e, file, line, (double)vf / 1048576.0, (double)vt / 1048576.0);
     if (ink_alloc_throws()) throw InkAllocFailure(_what);
     if (e == cudaErrorMemoryAllocation)
         std::fprintf(stderr, "[InkCUDA] The card has too little free memory for this model and these settings (%.0f of %.0f MiB free): close other programs that use the GPU, use fewer parallel requests (--parallel), "
                              "a smaller --max-context, or a smaller model.\n", (double)vf / 1048576.0, (double)vt / 1048576.0);
-    strata::core::exit_device_error(_what, cudaGetErrorString(e));
+    quasar::core::exit_device_error(_what, cudaGetErrorString(e));
 }
 
 template <typename T>
@@ -116,15 +116,15 @@ inline int current_sm_arch(int dev = 0) {
     return cached_sm;
 }
 
-// MERGED from kuraneko1/Strata (MIT): select the measured SM x VRAM profile for
+// MERGED from kuraneko1/Quasar (MIT): select the measured SM x VRAM profile for
 // this GPU. Returns a pure-C++ table entry (no CUDA dependency in its own TU);
 // unmeasured cards take the conservative Generic defaults. Explicit CLI flags /
-// env overrides still win at the caller, per Strata's measured-only rule.
-inline strata::inkling2::ArchProfile current_arch_profile(int dev = 0) {
+// env overrides still win at the caller, per Quasar's measured-only rule.
+inline quasar::inkling2::ArchProfile current_arch_profile(int dev = 0) {
     const int sm = current_sm_arch(dev);
-    if (sm <= 0) return strata::inkling2::select_arch_profile(0, 0);
+    if (sm <= 0) return quasar::inkling2::select_arch_profile(0, 0);
     const int major = sm / 10, minor = sm % 10;
-    return strata::inkling2::select_arch_profile(major, minor);
+    return quasar::inkling2::select_arch_profile(major, minor);
 }
 
 // Unified-Memory-safe VRAM query: on Linux integrated GPUs (e.g. DGX Spark GB10 sm_121 128 GB UMA),
@@ -154,8 +154,8 @@ inline cudaError_t ink_cuda_mem_info(size_t* vfree, size_t* vtot, int dev = -1) 
                 unsigned long long kb = 0;
                 if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
                     size_t avail = (size_t)kb * 1024ull;
-                    const auto cg = strata::platform::cgroup_mem::probe_cgroup_room((uint64_t)*vtot);
-                    if (cg.limited && cg.available_bytes != strata::platform::cgroup_mem::kUnlimited) {
+                    const auto cg = quasar::platform::cgroup_mem::probe_cgroup_room((uint64_t)*vtot);
+                    if (cg.limited && cg.available_bytes != quasar::platform::cgroup_mem::kUnlimited) {
                         avail = std::min<size_t>(avail, (size_t)cg.available_bytes);
                     }
                     if (avail > *vfree) *vfree = std::min(avail, *vtot);
@@ -491,4 +491,4 @@ __device__ __forceinline__ void mma_m16n8k16_bf16(float (&c)[4], uint32_t a0, ui
 
 #endif  // __CUDACC__
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

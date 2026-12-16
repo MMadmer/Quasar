@@ -73,7 +73,7 @@ class Hy4FlashPictures:
             last = pos + 1
         out += ids[last:]
         self.dir.mkdir(parents=True, exist_ok=True)
-        fd, path = tempfile.mkstemp(prefix="strata-hy4-pics-", suffix=".dsi", dir=str(self.dir))
+        fd, path = tempfile.mkstemp(prefix="quasar-hy4-pics-", suffix=".dsi", dir=str(self.dir))
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(b"DSI1" + struct.pack("<i", len(entries)))

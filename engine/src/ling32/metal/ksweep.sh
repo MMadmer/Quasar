@@ -3,7 +3,7 @@
 #   chat / code set: golden prompts (code_1, code_4, chat_3, chat_1, prose_1, json_3, tool_1), 256 new tokens each, one prompt after the other in one process; the SET line is tokens / decode time over all of them
 #   documents: the first 4,000 tokens of the project's docs (dec/ids_4000.txt), 128 new tokens
 # Run on m1002 through l32run.sh.
-S=$HOME/strata-mac/ling32
+S=$HOME/quasar-mac/ling32
 B=$S/bin/ling32-metal
 M=$S/models/Ling-3.2-Air-SQ-96.strata
 MT=$S/models/Ling-3.2-Air-MTP.strata

@@ -4,9 +4,9 @@
 
 # files whose own text says where the code came from (adapted / transcribed / ported ... from llama.cpp or ggml, the ggml authors' licence)
 engine/cmake/backends/quant.cmake
-engine/include/strata/kernels/cpu/expert.hpp
-engine/include/strata/prefill/gdn_chunk.hpp
-engine/include/strata/quant/strata-quant-common.h
+engine/include/quasar/kernels/cpu/expert.hpp
+engine/include/quasar/prefill/gdn_chunk.hpp
+engine/include/quasar/quant/quasar-quant-common.h
 engine/metal/kernels/quant.metal
 engine/metal/src/ref_quant.cpp
 engine/metal/src/ref_quant.h
@@ -73,10 +73,10 @@ terminal/ref/tqp/tqp_ref_c.c
 terminal/tools/gen_quant_header.py
 terminal/tools/image/sdcpp_native/qi21-native.cu
 terminal/tools/pack_layer.py
-terminal/tools/strata_tokenizer.py
+terminal/tools/quasar_tokenizer.py
 terminal/tools/test_quant_header_names.py
 terminal/tools/tqp_ref.py
 tools/check_vendored.py
 
 # derived code with no wording of its own (found by tools/ggml_similarity.py; phaseA-tests/clean/CLEAN-INVENTORY.md)
-derived: engine/include/strata/quant/strata-quant-common.h
+derived: engine/include/quasar/quant/quasar-quant-common.h

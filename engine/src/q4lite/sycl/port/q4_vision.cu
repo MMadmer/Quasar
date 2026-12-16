@@ -3,8 +3,8 @@
 
 #include "q4_glue.hpp"
 #include "ling32_kernels.hpp"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/ling32/ling32_json.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/ling32/ling32_json.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -12,9 +12,9 @@
 #include <cstring>
 #include <map>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
-namespace L = strata::ling32::gpu;
+namespace L = quasar::ling32::gpu;
 
 namespace {
 
@@ -56,9 +56,9 @@ void Q4Vision::release() {
 bool Q4Vision::load(const std::string& path, int device, std::string& err) {
     release();
     device_ = device;
-    artifact::StrataFileReader rd;
+    artifact::QuasarFileReader rd;
     if (!rd.open(path, err)) return false;
-    if (rd.header().profile != artifact::StrataProfile::VisionShard) {
+    if (rd.header().profile != artifact::QuasarProfile::VisionShard) {
         err = "not a VisionShard .strata file: " + path;
         return false;
     }
@@ -188,7 +188,7 @@ bool Q4Vision::encode_image(const std::string& image_path, std::vector<float>& o
     if (!ling32::vision_prepare_file(w_.c, image_path, prep, err)) return false;
     grid_hw = {prep.gh, prep.gw};
 
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     if (!force_cpu && p_->gpu_vit.arena) {
         std::string gerr;
         if (gpu::vision_gpu_encode(w_.c, p_->gpu_vit, prep, device_, out_embeds, gerr)) {
@@ -365,4 +365,4 @@ bool Q4Vision::prepare_prompt(const std::vector<int>& raw_ids, const std::vector
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

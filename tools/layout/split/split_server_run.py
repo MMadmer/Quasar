@@ -6,7 +6,7 @@
   2. split_py.py: the closure of what can move unchanged -> serve/server_parts/, server.py re-exports it (exit 1 on any check failure,
      exit 2 when a name is written through globals() with a computed key);
   3. the one test table that counts process-start sites per file (tests/terminal/test_no_debugger_children.py): the counts are read
-     from the test's own spawn_sites() on the split tree and written into STRATA_PROGRAMS (post_split_server.py).
+     from the test's own spawn_sites() on the split tree and written into QUASAR_PROGRAMS (post_split_server.py).
 Then run the gates: py-tests, py-serve, py-tools, docs (Linux), the path scan, names_of.py before / after.
 """
 import importlib.util
@@ -27,7 +27,7 @@ def run(args, **kw):
 
 
 aliases = {"server"}
-for d in ("serve", "tests", "tools", "strata_cli", "strata_control"):
+for d in ("serve", "tests", "tools", "quasar_cli", "quasar_control"):
     for dp, dn, fn in os.walk(os.path.join(root, d)):
         dn[:] = [x for x in dn if x not in ("__pycache__", "node_modules")]
         for f in fn:
@@ -38,7 +38,7 @@ for d in ("serve", "tests", "tools", "strata_cli", "strata_control"):
 names_file = os.path.join(work, "patched_server.txt")
 lines = []
 for a in sorted(aliases):
-    r = run([os.path.join(here, "patched_py.py"), a, "serve", "tests", "tools", "strata_cli", "strata_control"], cwd=root)
+    r = run([os.path.join(here, "patched_py.py"), a, "serve", "tests", "tools", "quasar_cli", "quasar_control"], cwd=root)
     lines += [l for l in r.stdout.splitlines() if l.startswith("P ")]
 open(names_file, "w", encoding="utf-8").write("patched names (aliases: %s)\n" % ", ".join(sorted(aliases)) + "\n".join(sorted(set(lines))) + "\n")
 print("replaced names: %d (module aliases read: %s)" % (len(set(lines)), ", ".join(sorted(aliases))))
@@ -56,7 +56,7 @@ sites = mod.spawn_sites()
 left, moved = sites.get("serve/server.py", 0), sites.get("serve/server_parts/engines.py", 0)
 others = {k: v for k, v in sites.items() if k.startswith("serve/server_parts/") and k != "serve/server_parts/engines.py"}
 if others:
-    print("spawn sites in other new modules, list them by hand in STRATA_PROGRAMS:", others)
+    print("spawn sites in other new modules, list them by hand in QUASAR_PROGRAMS:", others)
     sys.exit(3)
 r = run([os.path.join(here, "post_split_server.py"), root, str(left), str(moved)])
 print(r.stdout.strip() or r.stderr.strip())

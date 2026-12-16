@@ -37,7 +37,7 @@ from serve import server  # noqa: E402
 
 POOL_OOM_ERR = (
     "shared_kv_pool: out of physical pages "
-    "(262014/262144 used, need 1024; increase STRATA_SHARED_KV_CELLS)"
+    "(262014/262144 used, need 1024; increase QUASAR_SHARED_KV_CELLS)"
 )
 
 FAKE_BATCH_ENGINE = r'''import queue, sys, threading, time
@@ -211,7 +211,7 @@ for t in active.values():
 
 
 class SharedKvErrRecoveryTest(unittest.TestCase):
-    def _spawn_engine(self, mode: str) -> server.StrataEngine:
+    def _spawn_engine(self, mode: str) -> server.QuasarEngine:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         script = Path(tmp.name) / "fake_batch_engine.py"
@@ -222,11 +222,11 @@ class SharedKvErrRecoveryTest(unittest.TestCase):
             "Popen",
             lambda cmd, **kw: real_popen([sys.executable, str(script), *cmd[1:]], **kw),
         ):
-            eng = server.StrataEngine("strata", ["--batch", "2", "--mode", mode, "--err", POOL_OOM_ERR])
+            eng = server.QuasarEngine("quasar", ["--batch", "2", "--mode", mode, "--err", POOL_OOM_ERR])
         self.addCleanup(eng.close)
         return eng
 
-    def _run_req(self, eng: server.StrataEngine, prompt: list[int], max_new: int = 8) -> tuple[list[int], str | None]:
+    def _run_req(self, eng: server.QuasarEngine, prompt: list[int], max_new: int = 8) -> tuple[list[int], str | None]:
         cancel = threading.Event()
         out: list[int] = []
         try:

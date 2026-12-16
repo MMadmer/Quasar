@@ -32,7 +32,7 @@ CHILD = ("import subprocess, sys, time; g = subprocess.Popen([sys.executable, '-
          "print(g.pid, flush=True); time.sleep(120)")
 # the echo child: one stdin line back in capitals, its cwd, one variable of its env, a line on stderr
 ECHO = ("import os, sys; line = sys.stdin.readline().strip(); print(line.upper()); print(os.getcwd()); "
-        "print(os.environ.get('STRATA_T_ECHO', '-')); print('to stderr', file=sys.stderr)")
+        "print(os.environ.get('QUASAR_T_ECHO', '-')); print('to stderr', file=sys.stderr)")
 
 _PROCESS_TERMINATE, _SYNCHRONIZE, _QUERY = 0x0001, 0x00100000, 0x1000
 
@@ -71,7 +71,7 @@ class isolated:
     """The per-user state folders in a temp folder and no launch record: nothing of the real install is touched."""
 
     def __enter__(self):
-        from strata_control import procs
+        from quasar_control import procs
         self.tmp = tempfile.TemporaryDirectory()
         self.patches = [mock.patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name, "APPDATA": self.tmp.name,
                                                     "XDG_STATE_HOME": self.tmp.name}),
@@ -156,7 +156,7 @@ class FlagsPipesAndRefusals(unittest.TestCase):
             seen.update(k)
             return real_popen(args, **k)
         with tempfile.TemporaryDirectory() as tmp:
-            env = {**os.environ, "STRATA_T_ECHO": "through"}
+            env = {**os.environ, "QUASAR_T_ECHO": "through"}
             with mock.patch.object(subprocess, "Popen", recording):
                 child = lifeline.popen([sys.executable, "-c", ECHO], role, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, text=True, cwd=tmp, env=env, **kw)
@@ -225,7 +225,7 @@ info = winjob._ExtendedLimits()
 info.BasicLimitInformation.LimitFlags = 0x2000                 # kill on close; no BREAKAWAY_OK, no SILENT_BREAKAWAY_OK
 assert k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
 assert k.AssignProcessToJobObject(job, k.GetCurrentProcess()), ctypes.get_last_error()
-from strata_control import procs
+from quasar_control import procs
 procs.write_record = lambda *a, **kw: None
 from serve import lifeline
 child = lifeline.popen([sys.executable, "-c", ECHO], "mcp", stdin=subprocess.PIPE, stdout=subprocess.PIPE,

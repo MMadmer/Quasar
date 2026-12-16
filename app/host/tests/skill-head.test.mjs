@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { selectSkills, skillInstructions, withSkills, historyWithSkills } from '../server/skill-selection.mjs';
 
-const SYSTEM = 'You are Strata, a helpful assistant.';
+const SYSTEM = 'You are Quasar, a helpful assistant.';
 const skills = [
   { id: 'rev', name: 'Review', enabled: true, triggers: ['review'], body: 'Check correctness first.' },
   { id: 'doc', name: 'Docs', enabled: true, triggers: ['readme'], body: 'Write in plain English.' },

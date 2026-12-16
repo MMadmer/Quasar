@@ -1,4 +1,4 @@
-"""`strata launch` for Inkling-2-Mini: "fit to your card" no longer plans more slots than keep their K/V on the card.
+"""`quasar launch` for Inkling-2-Mini: "fit to your card" no longer plans more slots than keep their K/V on the card.
 
 Olares (RTX 5090 Laptop 24 GB, UD-Q4_K_XL, 32K context, 3 slots from the VRAM table): the engine keeps 21,760 positions of every slot on the card and
 11,008 on the host, and a decode step after 30K tokens reads the host part over PCIe: 86.3 tok/s after a short prompt, 81.7 after 4K, 44.3 after 30K.
@@ -14,9 +14,9 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import fit_parallel_for
-from strata_control import inkling_fit as F
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import fit_parallel_for
+from quasar_control import inkling_fit as F
 from tests.terminal.launch_support import HW_12, HW_24, HW_32GB_RAM, Home, catalog
 
 
@@ -147,7 +147,7 @@ class InTheLaunch(unittest.TestCase):
 
     def test_an_explicit_parallel_is_never_asked_for(self):
         # launch/runner.py: `parallel = self.s.parallel if self.s.parallel else (four_card_parallel or catalog_parallel())`: the fit is only the default
-        text = (TERMINAL / "strata_cli" / "launch" / "runner.py").read_text(encoding="utf-8")
+        text = (TERMINAL / "quasar_cli" / "launch" / "runner.py").read_text(encoding="utf-8")
         self.assertTrue(re.search(r"parallel = self\.s\.parallel if self\.s\.parallel else \(", text))
 
 

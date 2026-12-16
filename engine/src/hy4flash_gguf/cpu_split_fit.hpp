@@ -1,5 +1,5 @@
 #pragma once
-#include "strata/hy4flash_gguf/pcie_model.hpp"
+#include "quasar/hy4flash_gguf/pcie_model.hpp"
 
 
 #include <algorithm>
@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 // A fit calibrated mostly at zero or one CPU expert cannot distinguish fixed
 // overhead from marginal cost. Occasionally measure a wider batch on a layer
@@ -199,4 +199,4 @@ private:
     }
 };
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

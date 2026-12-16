@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-using namespace strata::q4lite;
+using namespace quasar::q4lite;
 
 static int g_bad = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++g_bad; } } while (0)
@@ -75,7 +75,7 @@ int main() {
         const Q4MtpPlan d = q4_mtp_plan(5200, kCompact, 1024, false, 131072, 1, 1000);   // chunk comes down before the drafter
         CHECK(!d.drop_mtp && d.chunk < 1024);
     }
-    {   // STRATA_RDNA23's prefill stage (160 MiB by default) comes on top of the plan's reserve: after the stage the card keeps what the plan sized for the drafter,
+    {   // QUASAR_RDNA23's prefill stage (160 MiB by default) comes on top of the plan's reserve: after the stage the card keeps what the plan sized for the drafter,
         // the 128K KV growth and the prompt workspace (the Control's start: 128K, int8 KV, --mtp --spec 2, one slot, no --vram-reserve)
         CHECK(q4_rdna23_stage_reserve_mib(160) >= 160 + 1);
         CHECK(q4_rdna23_stage_reserve_mib(0) >= 32);        // ensure_pf_stage never takes less than 32 MiB
@@ -87,7 +87,7 @@ int main() {
         const Q4MtpPlan q = q4_mtp_plan(10500, kUltra, 256, false, 131072, 1, 1000);   // RX 6700 XT, 12 GB with a display
         CHECK(q.drop_mtp || q.reserve_mib + q4_rdna23_stage_reserve_mib(160) - 161 >= q4_mtp_reserve_mib(q.chunk, 131072, 1));
     }
-    {   // STRATA_HALO_Q4 fast form (4096-token chunk): the lazily allocated workspaces are part of the plan (REVIEW-STRIX M4); lazy = 0 is the stock plan
+    {   // QUASAR_HALO_Q4 fast form (4096-token chunk): the lazily allocated workspaces are part of the plan (REVIEW-STRIX M4); lazy = 0 is the stock plan
         CHECK(q4_mtp_reserve_mib(4096, 131072, 1, 0.0) == q4_mtp_reserve_mib(4096, 131072, 1));
         CHECK(q4_mtp_reserve_mib(4096, 131072, 1, kHaloLazyPerTokenMib) >= q4_mtp_reserve_mib(4096, 131072, 1) + static_cast<uint64_t>(kHaloLazyPerTokenMib * 3840.0) - 1);
         CHECK(q4_mtp_reserve_mib(256, 131072, 1, kHaloLazyPerTokenMib) == q4_mtp_reserve_mib(256, 131072, 1));   // nothing above chunk 256

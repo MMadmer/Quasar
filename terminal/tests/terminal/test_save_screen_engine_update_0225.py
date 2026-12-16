@@ -5,7 +5,7 @@ The plan now carries the newer engine of the model's shape that the last check f
 import unittest
 from types import SimpleNamespace
 
-from strata_cli.launch import screens
+from quasar_cli.launch import screens
 
 
 def lines(plan, short=False):

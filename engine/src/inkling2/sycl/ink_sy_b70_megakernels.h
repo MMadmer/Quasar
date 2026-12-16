@@ -2,7 +2,7 @@
 // CRITICAL BATTLEMAGE B70 RULE: 100% INK_REQD_SG16 (ZERO reqd_sub_group_size(8) anywhere!).
 // Every kernel in Section 1..7 preserves 100% IEEE-754 FP32 bit-identity vs the unfused baseline
 // (7/7 greedy token sequences bit-identical to tokens-base, Mean KLD = 0.000000).
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #pragma once
 
 #include "ink_sy_codecs.h"
@@ -20,8 +20,8 @@ namespace ink_sycl {
 
 inline bool b70_kernels_enabled() {
     static const bool v = [] {
-        if (env_truthy_arc("STRATA_INK_NO_B70_KERNELS") || bmg_defaults_disabled()) return false;
-        if (env_truthy_arc("STRATA_INK_B70_KERNELS")) return true;
+        if (env_truthy_arc("QUASAR_INK_NO_B70_KERNELS") || bmg_defaults_disabled()) return false;
+        if (env_truthy_arc("QUASAR_INK_B70_KERNELS")) return true;
         return is_bmg_gpu();
     }();
     return v;
@@ -32,9 +32,9 @@ inline bool b70_kernels_enabled() {
 // gave --spec-check windows of 4+ rows that differed from the one-token step by up to 1.27 in a logit. Those projections now use the one-token sub-group order (see the
 // side-projection kernel in k_b70_qkvrg_q8_fused_sg16), so the XMX path is bit-consistent with the one-token path and runs in the default. The fast set (--turbo) keeps the
 // original split-K side projections (faster; its answers are not claimed bit-consistent anyway).
-// STRATA_INK_NO_Q8_XMX=1 goes back to the one-token dp4a kernel for every row count.
+// QUASAR_INK_NO_Q8_XMX=1 goes back to the one-token dp4a kernel for every row count.
 inline bool b70_q8_xmx_ok() {
-    static const bool v = !env_truthy_arc("STRATA_INK_NO_Q8_XMX");
+    static const bool v = !env_truthy_arc("QUASAR_INK_NO_Q8_XMX");
     return v;
 }
 
@@ -2749,8 +2749,8 @@ inline void k_b70_moe_dn_mx8_sg16(
 
 inline int b70_sg32_moe_mode() {
     static const int mode = [] {
-        if (env_truthy_arc("STRATA_INK_NO_SG32_MOE")) return -1;
-        const char* e = std::getenv("STRATA_INK_B70_SG32_ORDER");
+        if (env_truthy_arc("QUASAR_INK_NO_SG32_MOE")) return -1;
+        const char* e = std::getenv("QUASAR_INK_B70_SG32_ORDER");
         if (e && e[0]) return std::atoi(e);
         return 0;  // 0 = xor 1,2,4,8; 1 = xor 8,4,2,1; 2 = sequential
     }();
@@ -4308,7 +4308,7 @@ inline void k_b70_q8row_m8_xmx_sg16(
 
 inline int b70_flash_prefill_min_pos() noexcept {
     static const int v = [] {
-        if (const char* e = std::getenv("STRATA_INK_B70_FLASH_PREFILL"); e && e[0]) {
+        if (const char* e = std::getenv("QUASAR_INK_B70_FLASH_PREFILL"); e && e[0]) {
             if (e[0] == '0') return 1 << 30;
             if (e[0] == '1' && e[1] == '\0') return 0;
             return std::max(0, std::atoi(e));
@@ -4320,7 +4320,7 @@ inline int b70_flash_prefill_min_pos() noexcept {
 
 inline int b70_splitk_min_pos() noexcept {
     static const int v = [] {
-        if (const char* e = std::getenv("STRATA_INK_B70_SPLITK"); e && e[0]) {
+        if (const char* e = std::getenv("QUASAR_INK_B70_SPLITK"); e && e[0]) {
             if (e[0] == '0') return 1 << 30;
             if (e[0] == '1' && e[1] == '\0') return 0;
             return std::max(0, std::atoi(e));
@@ -4852,13 +4852,13 @@ inline void k_b70_xmx_flash_prefill_l2_sg16(
 // ============================================================================
 
 inline bool b70_quest_enabled() noexcept {
-    static const bool v = !env_truthy_arc("STRATA_INK_NO_QUEST");
+    static const bool v = !env_truthy_arc("QUASAR_INK_NO_QUEST");
     return v;
 }
 
 inline int b70_quest_prefill_blks() noexcept {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_QUEST_PREFILL_BLKS");
+        const char* e = std::getenv("QUASAR_INK_QUEST_PREFILL_BLKS");
         if (e && *e) {
             const int k = std::atoi(e);
             if (k >= 64 && k <= 1024) return k;
@@ -4870,7 +4870,7 @@ inline int b70_quest_prefill_blks() noexcept {
 
 inline int b70_quest_decode_blks() noexcept {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_INK_QUEST_DECODE_BLKS");
+        const char* e = std::getenv("QUASAR_INK_QUEST_DECODE_BLKS");
         if (e && *e) {
             const int k = std::atoi(e);
             if (k >= 64 && k <= 512) return k;
@@ -5055,7 +5055,7 @@ inline void k_b70_quest_select_prefill_sg16(
 }
 
 inline bool b70_xmx_attn_enabled() noexcept {
-    static const bool v = !env_truthy_arc("STRATA_INK_NO_XMX_ATTN");
+    static const bool v = !env_truthy_arc("QUASAR_INK_NO_XMX_ATTN");
     return v;
 }
 
@@ -5072,7 +5072,7 @@ inline void k_b70_flash_prefill_gqa48_sg16(
     const int32_t* sel_blks = nullptr, const int32_t* sel_cnt = nullptr, int sel_stride = 0) {
 #if INK_SY_HAS_JOINT_MATRIX
     if (M >= 32 && is_bmg_gpu() && b70_xmx_attn_enabled() &&
-        (!exact_2term || !env_truthy_arc("STRATA_INK_NO_EXACT_XMX_ATTN"))) {
+        (!exact_2term || !env_truthy_arc("QUASAR_INK_NO_EXACT_XMX_ATTN"))) {
         if (exact_2term) {
             k_b70_xmx_flash_prefill_l2_sg16<true>(
                 q_buf, r_buf, rel_proj_pad, sinks_buf, gate_buf,
@@ -6457,7 +6457,7 @@ inline void k_b70_flash_decode_gqa48_splitk_m16_sg16(
     const int32_t* sel_blks = nullptr, const int32_t* sel_cnt = nullptr, int sel_stride = 0) {
 #if INK_SY_HAS_JOINT_MATRIX
     if ((M >= 4 || tmeta != nullptr || sel_blks != nullptr) && is_bmg_gpu() && b70_xmx_attn_enabled() &&
-        !env_truthy_arc("STRATA_INK_NO_XMX_SPLITK")) {
+        !env_truthy_arc("QUASAR_INK_NO_XMX_SPLITK")) {
         k_b70_xmx_flash_decode_gqa48_splitk_m16_sg16(
             q_buf, r_buf, rel_proj_pad, sinks_buf, gate_buf,
             k_cache_f16, v_cache_f16, k_cache_fp8, v_cache_fp8, k_scale_fp8, v_scale_fp8,
@@ -7227,7 +7227,7 @@ inline void k_b70_router_topk8_plan_tail_m1_sg16(
                 }
                 sh_drop[0] = drop_mask;
                 if (tail_cnt) {
-                    uint64_t* cnt = tail_cnt + (size_t)visit * strata::ink::kInkTailStatW;
+                    uint64_t* cnt = tail_cnt + (size_t)visit * quasar::ink::kInkTailStatW;
                     sycl::atomic_ref<uint64_t, sycl::memory_order::relaxed, sycl::memory_scope::device,
                                      sycl::access::address_space::global_space>(cnt[0]).fetch_add(1ull);
                     if (drop_mask) {
@@ -7282,7 +7282,7 @@ inline void k_b70_router_topk8_plan_tail_m1_sg16(
                 const int nu = pu + has;
                 n_uniq_dev[0] = nu;
                 if (tail_cnt) {
-                    uint64_t* cnt = tail_cnt + (size_t)visit * strata::ink::kInkTailStatW;
+                    uint64_t* cnt = tail_cnt + (size_t)visit * quasar::ink::kInkTailStatW;
                     sycl::atomic_ref<uint64_t, sycl::memory_order::relaxed, sycl::memory_scope::device,
                                      sycl::access::address_space::global_space>(cnt[10]).fetch_add((uint64_t)(beu + ex_eu + ehas));
                     sycl::atomic_ref<uint64_t, sycl::memory_order::relaxed, sycl::memory_scope::device,
@@ -7458,7 +7458,7 @@ inline void k_b70_router_topk8_tail_sg16(
                 }
                 sh_drop[0] = drop_mask;
                 if (tail_cnt) {
-                    uint64_t* cnt = tail_cnt + (size_t)visit * strata::ink::kInkTailStatW;
+                    uint64_t* cnt = tail_cnt + (size_t)visit * quasar::ink::kInkTailStatW;
                     sycl::atomic_ref<uint64_t, sycl::memory_order::relaxed, sycl::memory_scope::device,
                                      sycl::access::address_space::global_space>(cnt[0]).fetch_add(1ull);
                     if (drop_mask) {

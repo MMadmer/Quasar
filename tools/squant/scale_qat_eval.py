@@ -2,7 +2,7 @@
 """End-to-End .strata v1.0 Evaluator, Scale-QAT & 5-Layer DFly2 Verifier for Hy4-Flash.
 
 Loads a packed .strata v1.0 file + Hy4-Flash-Engram-Q8.strata directly from disk, runs full 42-layer
-dequantized inference matching C++ Strata engine bit-for-bit, measures exact KL / top-1 agreement vs
+dequantized inference matching C++ Quasar engine bit-for-bit, measures exact KL / top-1 agreement vs
 BF16 teacher on held-out dev & final_test splits, tests live greedy generation (tool calls, code, math,
 zero repetition loops), and evaluates 5-layer DFly2 speculative acceptance!
 """
@@ -26,10 +26,10 @@ from transformers import AutoTokenizer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from squant.codecs import ID_TO_NAME, QK_S, SUPERBLOCK_BYTES, decode_sk, decode_sk_torch
 from squant.hy_v4_flash import ENGRAM_EPS, EngramTableReader, apply_interleaved_rope, rms_norm
-from squant.strata_format import (
+from squant.quasar_format import (
     EXPERT_ENTRY_SIZE,
     PAGE_SIZE,
-    StrataExpertEntry,
+    QuasarExpertEntry,
     parse_header_frame,
 )
 
@@ -48,13 +48,13 @@ def decode_trunk_tensor(raw: bytes, fmt: str, shape: List[int], device: str) -> 
     return decode_sk_torch(raw, fmt, device).view(shape)
 
 
-class StrataHy4Runner:
+class QuasarHy4Runner:
     """Direct runner for packed Hy4-Flash-*.strata v1.0 + Hy4-Flash-Engram-Q8.strata files."""
 
-    def __init__(self, strata_path: Path, engram_q8_path: Path, model_dir: Path, device: str = "cuda"):
-        self.strata_path = Path(strata_path)
+    def __init__(self, quasar_path: Path, engram_q8_path: Path, model_dir: Path, device: str = "cuda"):
+        self.quasar_path = Path(quasar_path)
         self.device = device
-        self.fp = open(self.strata_path, "rb")
+        self.fp = open(self.quasar_path, "rb")
         frame = self.fp.read(PAGE_SIZE)
         _, self.profile, self.sections, self.engram_sha = parse_header_frame(frame)
         # Read ZSTD manifest
@@ -73,9 +73,9 @@ class StrataHy4Runner:
         self.fp.seek(s3.file_offset)
         s3_bytes = self.fp.read(s3.byte_length)
         n_ent = len(s3_bytes) // EXPERT_ENTRY_SIZE
-        self.expert_dir: Dict[Tuple[int, int], StrataExpertEntry] = {}
+        self.expert_dir: Dict[Tuple[int, int], QuasarExpertEntry] = {}
         for i in range(n_ent):
-            ent = StrataExpertEntry.unpack(s3_bytes[i * EXPERT_ENTRY_SIZE : (i + 1) * EXPERT_ENTRY_SIZE])
+            ent = QuasarExpertEntry.unpack(s3_bytes[i * EXPERT_ENTRY_SIZE : (i + 1) * EXPERT_ENTRY_SIZE])
             moe_l = i // 512
             self.expert_dir[(moe_l, ent.expert_id)] = ent
 
@@ -415,8 +415,8 @@ class StrataHy4Runner:
         return out_logits
 
 
-def evaluate_strata(
-    strata_path: Path,
+def evaluate_quasar(
+    quasar_path: Path,
     engram_q8_path: Path,
     model_dir: Path,
     splits_dir: Path,
@@ -437,14 +437,14 @@ def evaluate_strata(
     if ref_cache is not None and ref_cache.is_file():
         ref_logits_list = torch.load(ref_cache, map_location="cpu", weights_only=True)
         ref_logits_list = [r.to(torch.float32) for r in ref_logits_list[: len(seqs)]]
-        print(f"  [{strata_path.name}] Loaded cached BF16 reference logits from {ref_cache.name}", flush=True)
+        print(f"  [{quasar_path.name}] Loaded cached BF16 reference logits from {ref_cache.name}", flush=True)
     else:
         ref_model = Hy4FlashStreamedModel(model_dir, engram_q8_path=engram_q8_path, device=device)
         ref_logits_list = [ref_model.forward(arr)["logits"].cpu() for arr in seqs]
         del ref_model
         torch.cuda.empty_cache()
 
-    cand_model = StrataHy4Runner(strata_path, engram_q8_path, model_dir, device=device)
+    cand_model = QuasarHy4Runner(quasar_path, engram_q8_path, model_dir, device=device)
     cand_logits_list = cand_model.forward_batch_logits(seqs)
 
     per_seq = []
@@ -461,11 +461,11 @@ def evaluate_strata(
         ppl_refs.append(math.exp(min(nll_r, 20.0)))
         ppl_cands.append(math.exp(min(nll_c, 20.0)))
         per_seq.append({"idx": i, "segment": segs[i], "mean_kl": kl_m, "max_kl": kl_x, "top1": t1, "ppl_ref": ppl_refs[-1], "ppl_cand": ppl_cands[-1]})
-        print(f"  [{strata_path.name}] seq {i} ({segs[i]}): KL={kl_m:.5f}, top1={t1*100:.2f}%, PPL={ppl_cands[-1]:.3f} (ref={ppl_refs[-1]:.3f})", flush=True)
+        print(f"  [{quasar_path.name}] seq {i} ({segs[i]}): KL={kl_m:.5f}, top1={t1*100:.2f}%, PPL={ppl_cands[-1]:.3f} (ref={ppl_refs[-1]:.3f})", flush=True)
 
     summary = {
-        "strata_file": strata_path.name,
-        "size_gb": round(strata_path.stat().st_size / 1e9, 3),
+        "strata_file": quasar_path.name,
+        "size_gb": round(quasar_path.stat().st_size / 1e9, 3),
         "split": split_name,
         "n_seqs": len(seqs),
         "mean_kl": float(np.mean(kls)),
@@ -493,7 +493,7 @@ def evaluate_strata(
         summary["sample_generation_err"] = str(e)
 
     print(
-        f"\n[EVAL SUMMARY] {strata_path.name} ({summary['size_gb']:.2f} GB): "
+        f"\n[EVAL SUMMARY] {quasar_path.name} ({summary['size_gb']:.2f} GB): "
         f"mean KL={summary['mean_kl']:.5f} | top1={summary['mean_top1_agree']*100:.2f}% | "
         f"PPL={summary['mean_ppl_cand']:.3f} vs BF16={summary['mean_ppl_ref']:.3f}",
         flush=True,
@@ -506,7 +506,7 @@ def evaluate_strata(
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--strata", required=True)
+    ap.add_argument("--quasar", required=True)
     ap.add_argument("--engram-q8", required=True)
     ap.add_argument("--model-dir", required=True)
     ap.add_argument("--splits-dir", required=True)
@@ -516,8 +516,8 @@ if __name__ == "__main__":
     ap.add_argument("--out-json", default=None)
     ap.add_argument("--ref-cache", default=None)
     args = ap.parse_args()
-    evaluate_strata(
-        Path(args.strata),
+    evaluate_quasar(
+        Path(args.quasar),
         Path(args.engram_q8),
         Path(args.model_dir),
         Path(args.splits_dir),

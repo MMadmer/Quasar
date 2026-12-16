@@ -1,14 +1,14 @@
 // src/comm/uniep_kernels.cuh - the CUDA side of src/comm/uniep.hpp: the quantized rows a card sends (once per destination
 // card), the receiving card's local expansion over the token's slot mask, the fixed-slot and card-order combines, and the
 // single-stream comm -> comp worker that takes its next task from one atomic cursor.  Nothing in the engine calls these
-// unless STRATA_UNIEP_MULTICAST / STRATA_UNIEP_COMM_COMP is set.
+// unless QUASAR_UNIEP_MULTICAST / QUASAR_UNIEP_COMM_COMP is set.
 #pragma once
 
 #include <cstdint>
 
 #include <cuda_runtime.h>
 
-namespace strata::comm::uniep::gpu {
+namespace quasar::comm::uniep::gpu {
 
 /// x [n_rows][n_embd] fp32 -> q [n_rows][n_embd / 32] blocks of 32 int8 + one fp32 scale (36 bytes; amax / 127, round to
 /// nearest even).  n_embd must be a multiple of 32.
@@ -58,4 +58,4 @@ void comm_comp_run(const DevTask* tasks, int n_tasks, int* cursor, int* flags, c
                    uint8_t* const* link, const int32_t* const* lst_tok, const uint16_t* const* lst_mask, const int32_t* ids,
                    int k, int n_embd, const float* a, const float* b, float* slot_rows, int n_blocks, cudaStream_t s);
 
-}  // namespace strata::comm::uniep::gpu
+}  // namespace quasar::comm::uniep::gpu

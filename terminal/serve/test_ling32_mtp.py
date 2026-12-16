@@ -28,7 +28,7 @@ MTP_ENV = {"LING32_MOCK_CAPS": "mtp=1", "LING32_MOCK_MTP": "accept=0.87 tok_per_
 
 
 def ling32_family_cap(args, backend, engine_vision):
-    from strata_control import ling32_family
+    from quasar_control import ling32_family
     return ling32_family.with_pixel_cap(args, backend, engine_vision=engine_vision)
 
 
@@ -70,7 +70,7 @@ class ServeWithMtp(unittest.TestCase):
             post_json(f"{h.base}/v1/chat/completions", {"max_tokens": 32, "messages": [{"role": "user", "content": "x"}]})
             with urllib.request.urlopen(h.base + "/metrics/prometheus", timeout=10) as r:
                 text = r.read().decode("utf-8")
-            self.assertIn("strata:drafts_accepted_total 30", text.replace("{}", ""))
+            self.assertIn("quasar:drafts_accepted_total 30", text.replace("{}", ""))
 
     def test_the_spec_block_ceiling_of_the_config_reaches_the_engine(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td, mtp_harness(td, cfg_extra={"ling32_spec_block": 2}) as h:
@@ -116,7 +116,7 @@ class EngineArgs(unittest.TestCase):
     def exe(self, td: Path):
         import os
         mock = TERMINAL / "tools" / "ling32_mock_engine.py"
-        exe = td / ("strata-ling32.bat" if os.name == "nt" else "strata-ling32")
+        exe = td / ("quasar-ling32.bat" if os.name == "nt" else "quasar-ling32")
         exe.write_text(f'@echo off\r\n"{sys.executable}" "{mock}" %*\r\n' if os.name == "nt" else f'#!/bin/sh\nexec "{sys.executable}" "{mock}" "$@"\n', encoding="utf-8")
         exe.chmod(0o755)
         return str(exe)
@@ -259,7 +259,7 @@ class EngineArgs(unittest.TestCase):
         self.assertEqual((got["mtp"], got["mtp_auto"]), ("1", "1"))
 
     def test_the_status_says_what_was_chosen_and_why_from_measured_keys_only(self):
-        from strata_control import ling32_fit
+        from quasar_control import ling32_fit
         v = ling32_kind.stats_view({"spec": "mtp", "h2d_gbps": "46.0"}, {}, {}, args=["--mtp-auto", "m", "--spec", "mtp"])
         self.assertEqual((v["h2d_gbps"], v["mtp"]["mode"], v["mtp"]["line"]), (46.0, "auto", "MTP: on (auto: link 46 GB/s)"))
         v = ling32_kind.stats_view({"spec": "off", "h2d_gbps": "24.4"}, {}, {}, args=["--mtp-auto", "m"])

@@ -12,7 +12,7 @@ import sys
 def run(exe, wide, jobs, out, extra, env_extra=None):
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ)
-    env.pop("STRATA_L32_SPEC_SPAN", None)
+    env.pop("QUASAR_L32_SPEC_SPAN", None)
     if env_extra:
         env.update(env_extra)
     cmd = [exe, "--model", wide, "--genjobs", jobs, "--out", out, "--ctx", "400", "--no-selfcheck", "--chunk", "64", "--stop", "999999"] + extra
@@ -43,7 +43,7 @@ def main():
         ("plain, tier C", tier_c, None),
         ("spec, tier A", spec, None),
         ("spec, tier B (spans)", spec + tier_b, None),
-        ("spec, tier B, SPEC_SPAN=0", spec + tier_b, {"STRATA_L32_SPEC_SPAN": "0"}),
+        ("spec, tier B, SPEC_SPAN=0", spec + tier_b, {"QUASAR_L32_SPEC_SPAN": "0"}),
         ("spec, tier C (spans)", spec + tier_c, None),
     ]
     ref = None

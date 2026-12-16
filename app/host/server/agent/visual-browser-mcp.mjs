@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Stdio JSON-RPC MCP server exposing Strata's Live Sidebar Visual Browser tools (`strata-visual-browser`)
+ * Stdio JSON-RPC MCP server exposing Quasar's Live Sidebar Visual Browser tools (`quasar-visual-browser`)
  * to the Agent Harness. Proxies calls to the host's `/api/visual-browser/call` loopback endpoint so
  * every browser step streams live viewport frames, cursor glide trajectories, and `@eN` highlights
  * directly into the open chat's right-hand sidebar.
@@ -9,8 +9,8 @@
 import { createInterface } from 'node:readline';
 import { VISUAL_BROWSER_TOOLS } from '../visual-browser-tools.mjs';
 
-const API_BASE = process.env.STRATA_VISUAL_BROWSER_API || '';
-const TOKEN = process.env.STRATA_VISUAL_BROWSER_TOKEN || '';
+const API_BASE = process.env.QUASAR_VISUAL_BROWSER_API || '';
+const TOKEN = process.env.QUASAR_VISUAL_BROWSER_TOKEN || '';
 
 function write(msg) {
   process.stdout.write(`${JSON.stringify(msg)}\n`);
@@ -60,7 +60,7 @@ rl.on('line', async line => {
         result: {
           protocolVersion: '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'strata-visual-browser', version: '1.0.0' },
+          serverInfo: { name: 'quasar-visual-browser', version: '1.0.0' },
         },
       });
       return;

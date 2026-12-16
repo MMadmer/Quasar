@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 import hy4_tokenizer as H  # noqa: E402
-import strata_tokenizer as ST  # noqa: E402
+import quasar_tokenizer as ST  # noqa: E402
 from serve.frontend import ChatTemplate  # noqa: E402
 
 TEMPLATE = ROOT / "tests" / "data" / "hy4" / "chat_template.jinja"
@@ -137,11 +137,11 @@ class Convert(unittest.TestCase):
         self.assertEqual(cfg["special_ids"], {"bos": 120000, "eos": 120025, "pad": 120002})
         self.assertEqual((self.out / "chat_template.jinja").read_text(encoding="utf-8"), "T")
 
-    def test_read_manifest_checks_real_strata_v1_magic(self):
+    def test_read_manifest_checks_real_quasar_v1_magic(self):
         import struct
         d = Path(self.tmp.name)
         bad = d / "bad.strata"
-        bad.write_bytes(b"STRATA1\0" + b"\x00" * 4088)
+        bad.write_bytes(b"QUASAR1\0" + b"\x00" * 4088)
         with self.assertRaises(ValueError):
             H.read_manifest(bad)
         good = d / "good.strata"

@@ -2,32 +2,32 @@
 // Opt-in AMD Radeon AI PRO R9700 (gfx1201, 32 GB) FP8 WMMA Trunk, FP8 WMMA Grouped/Persistent MoE,
 // and Exact-Mode Non-Temporal (MALL-Bypass) MoE Kernels.
 // Strictly compiled with #if guards so gfx1030/gfx1100/gfx1151/gfx1200/gfx1201 multi-arch builds stay clean.
-// ZERO impact on default path when STRATA_INK_R9700 is OFF.
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
+// ZERO impact on default path when QUASAR_INK_R9700 is OFF.
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors.
 #pragma once
 
 #include "ink_hip_codecs.hip.h"
 
 #include <type_traits>
 
-namespace strata::inkling2::hip::r9700 {
+namespace quasar::inkling2::hip::r9700 {
 
-using strata::inkling2::hip::bf16_to_f32;
-using strata::inkling2::hip::e4m3fn_to_f32;
-using strata::inkling2::hip::f32_to_e4m3fn;
-using strata::inkling2::hip::fdot2_f32;
-using strata::inkling2::hip::fv8;
-using strata::inkling2::hip::fv8_zero;
-using strata::inkling2::hip::GpuExpertDesc;
-using strata::inkling2::hip::half_t;
-using strata::inkling2::hip::hv2;
-using strata::inkling2::hip::iv2;
-using strata::inkling2::hip::iv4;
-using strata::inkling2::hip::sf4_e2m1_f16;
-using strata::inkling2::hip::situ_f32;
-using strata::inkling2::hip::sync_lds;
-using strata::inkling2::hip::ue8m0_to_f32;
-using strata::inkling2::hip::wave32_sum;
+using quasar::inkling2::hip::bf16_to_f32;
+using quasar::inkling2::hip::e4m3fn_to_f32;
+using quasar::inkling2::hip::f32_to_e4m3fn;
+using quasar::inkling2::hip::fdot2_f32;
+using quasar::inkling2::hip::fv8;
+using quasar::inkling2::hip::fv8_zero;
+using quasar::inkling2::hip::GpuExpertDesc;
+using quasar::inkling2::hip::half_t;
+using quasar::inkling2::hip::hv2;
+using quasar::inkling2::hip::iv2;
+using quasar::inkling2::hip::iv4;
+using quasar::inkling2::hip::sf4_e2m1_f16;
+using quasar::inkling2::hip::situ_f32;
+using quasar::inkling2::hip::sync_lds;
+using quasar::inkling2::hip::ue8m0_to_f32;
+using quasar::inkling2::hip::wave32_sum;
 
 // =================================================================================================
 // 1. Hardware Primitives: Non-Temporal Loads (MALL Bypass) & gfx12 Native FP8 WMMA (382.8 TFLOP/s)
@@ -349,7 +349,7 @@ __global__ void __launch_bounds__(256) k_r9700_quant_bf16_to_fp8_row(
     for (int k = tid; k < K; k += 256) {
         am = fmaxf(am, fabsf(bf16_to_f32(src[k])));
     }
-    am = strata::inkling2::hip::wave32_max(am);
+    am = quasar::inkling2::hip::wave32_max(am);
     __shared__ float s_m[8];
     if (lane == 0) s_m[wave] = am;
     __syncthreads();
@@ -392,7 +392,7 @@ __global__ void __launch_bounds__(256) k_r9700_quant_f32_to_fp8_row(
         const float4 v = src4[i];
         am = fmaxf(am, fmaxf(fmaxf(fabsf(v.x), fabsf(v.y)), fmaxf(fabsf(v.z), fabsf(v.w))));
     }
-    am = strata::inkling2::hip::wave32_max(am);
+    am = quasar::inkling2::hip::wave32_max(am);
     __shared__ float s_m[8];
     if (lane == 0) s_m[wave] = am;
     __syncthreads();
@@ -495,8 +495,8 @@ __global__ void __launch_bounds__(256) k_r9700_fp8_gemv1_qkvrg(
     uint2* sx2 = reinterpret_cast<uint2*>(sX);
     for (int i = tid; i < k4; i += 256) {
         const float4 v = x4[i];
-        sx2[i] = make_uint2(strata::inkling2::hip::h2_pack(v.x, v.y),
-                            strata::inkling2::hip::h2_pack(v.z, v.w));
+        sx2[i] = make_uint2(quasar::inkling2::hip::h2_pack(v.x, v.y),
+                            quasar::inkling2::hip::h2_pack(v.z, v.w));
     }
     __syncthreads();
 
@@ -577,8 +577,8 @@ __global__ void __launch_bounds__(256) k_r9700_fp8_gemv_mr(
             uint2* sx2 = reinterpret_cast<uint2*>(sX[m]);
             for (int i = tid; i < k4; i += 256) {
                 const float4 v = x4[i];
-                sx2[i] = make_uint2(strata::inkling2::hip::h2_pack(v.x, v.y),
-                                    strata::inkling2::hip::h2_pack(v.z, v.w));
+                sx2[i] = make_uint2(quasar::inkling2::hip::h2_pack(v.x, v.y),
+                                    quasar::inkling2::hip::h2_pack(v.z, v.w));
             }
         }
     }
@@ -642,10 +642,10 @@ __global__ void __launch_bounds__(256) k_r9700_fp8_gemv_mr(
                 if (m < M) {
                     const float4 x0 = *reinterpret_cast<const float4*>(X_f32 + static_cast<size_t>(m) * K + i * 8);
                     const float4 x1 = *reinterpret_cast<const float4*>(X_f32 + static_cast<size_t>(m) * K + i * 8 + 4);
-                    float d = fdot2_f32(w0, strata::inkling2::hip::h2_pack(x0.x, x0.y), acc[m]);
-                    d = fdot2_f32(w1, strata::inkling2::hip::h2_pack(x0.z, x0.w), d);
-                    d = fdot2_f32(w2, strata::inkling2::hip::h2_pack(x1.x, x1.y), d);
-                    acc[m] = fdot2_f32(w3, strata::inkling2::hip::h2_pack(x1.z, x1.w), d);
+                    float d = fdot2_f32(w0, quasar::inkling2::hip::h2_pack(x0.x, x0.y), acc[m]);
+                    d = fdot2_f32(w1, quasar::inkling2::hip::h2_pack(x0.z, x0.w), d);
+                    d = fdot2_f32(w2, quasar::inkling2::hip::h2_pack(x1.x, x1.y), d);
+                    acc[m] = fdot2_f32(w3, quasar::inkling2::hip::h2_pack(x1.z, x1.w), d);
                 }
             }
         }
@@ -3217,4 +3217,4 @@ __global__ void __launch_bounds__(128, 3) k_r9700_moe_w13_situ_fp8_bm16_persist_
 #endif
 }
 
-}  // namespace strata::inkling2::hip::r9700
+}  // namespace quasar::inkling2::hip::r9700

@@ -11,8 +11,8 @@
 #include <random>
 #include <vector>
 
-using namespace strata::ling32;
-using namespace strata::ling32::gpu;
+using namespace quasar::ling32;
+using namespace quasar::ling32::gpu;
 
 namespace {
 inline size_t sk_superblock_bytes_(int c) { return c == 2 ? 70 : c == 3 ? 102 : c == 4 ? 134 : c == 5 ? 166 : c == 6 ? 198 : 262; }
@@ -56,14 +56,14 @@ double gemv_rows(const char* name, uint8_t* W, int rows, int K, const float* xin
     char buf[96];
     const double bytes = static_cast<double>(rows) * (K / 256) * 262;
     std::snprintf(buf, sizeof buf, "gemv_sk S8 %s float act", name);
-    const double a = time_ms(50, [&] { strata::ling32::gpu::gemv_sk(W, 8, rows, K, xin, false, 1, yout, rows, acc, 0); });
+    const double a = time_ms(50, [&] { quasar::ling32::gpu::gemv_sk(W, 8, rows, K, xin, false, 1, yout, rows, acc, 0); });
     std::printf("  %-52s %8.3f ms  %6.1f GB/s\n", buf, a, bytes / (a * 1e6));
     int8_t* q = dalloc<int8_t>(static_cast<size_t>(rows) * K);
     float* ep = dalloc<float>(static_cast<size_t>(rows) * (K / 64));
-    strata::ling32::gpu::repack_s8(W, rows, K, q, ep, 0);
+    quasar::ling32::gpu::repack_s8(W, rows, K, q, ep, 0);
     cudaDeviceSynchronize();
     std::snprintf(buf, sizeof buf, "gemv_s8p1 packed %s", name);
-    const double t = time_ms(50, [&] { strata::ling32::gpu::gemv_s8p1(q, ep, rows, K, xin, yout, acc, 0); });
+    const double t = time_ms(50, [&] { quasar::ling32::gpu::gemv_s8p1(q, ep, rows, K, xin, yout, acc, 0); });
     row(buf, t, static_cast<double>(rows) * K + static_cast<double>(rows) * (K / 64) * 4, 1);
     cudaFree(q);
     cudaFree(ep);

@@ -1,7 +1,7 @@
 // sycl_qdot_test: the split SYCL engine's own quantized decode dots (src/qdot.dp.hpp) against two oracles, on the card.
 //
-//   A: the weights dequantized by strata::quant::dequant_row (one row, float32), dotted with the activation values d_a * q_a in float64;
-//   B: strata::quant::dot_ref, the quant layer's scalar reference of that weight format against its own activation format
+//   A: the weights dequantized by quasar::quant::dequant_row (one row, float32), dotted with the activation values d_a * q_a in float64;
+//   B: quasar::quant::dot_ref, the quant layer's scalar reference of that weight format against its own activation format
 //      (Q8_0, Q8_1 or Q8_K; for the 256-value formats the test gives all eight Q8_1 blocks of a 256 group one scale, so the Q8_K block holds the
 //      same values as the eight Q8_1 blocks and both oracles see what the card sees).
 //
@@ -18,10 +18,10 @@
 #include <vector>
 
 #include "qdot.dp.hpp"
-#include "tensor_convert.hpp"   // repack_q2_0_to_q4_0: Strata's Q2_0 experts reach the card as Q4_0
-#include "strata/quant/dequant.hpp"
-#include "strata/quant/dot.hpp"
-#include "strata/quant/types.hpp"
+#include "tensor_convert.hpp"   // repack_q2_0_to_q4_0: Quasar's Q2_0 experts reach the card as Q4_0
+#include "quasar/quant/dequant.hpp"
+#include "quasar/quant/dot.hpp"
+#include "quasar/quant/types.hpp"
 
 namespace {
 
@@ -53,7 +53,7 @@ float half_val(uint16_t b) {
 
 struct Fmt {
     fnx::GgmlType t;
-    strata::quant::Type q;
+    quasar::quant::Type q;
     const char* name;
     int off_d, off_m;   // byte offsets of the half scale fields to make finite (-1: none)
     bool kact;          // the reference takes Q8_K activations (256-value formats)
@@ -91,7 +91,7 @@ void run_dots(sycl::queue& q, const uint8_t* w, const block_q8_1* y, float* out,
 }  // namespace
 
 int main() {
-    using namespace strata::quant;   // (type_info below is spelled out: std::type_info is also in scope)
+    using namespace quasar::quant;   // (type_info below is spelled out: std::type_info is also in scope)
     const Fmt fmts[] = {
         {fnx::T_Q8_0, Type::Q8_0, "Q8_0", 0, -1, false},     {fnx::T_Q4_0, Type::Q4_0, "Q4_0", 0, -1, false},
         {fnx::T_Q5_1, Type::Q5_1, "Q5_1", 0, 2, false},      {fnx::T_Q4_K, Type::Q4_K, "Q4_K", 0, 2, true},
@@ -105,7 +105,7 @@ int main() {
     std::printf("device: %s\n", q.get_device().get_info<sycl::info::device::name>().c_str());
     int failed = 0;
     for (const Fmt& f : fmts) {
-        const TypeInfo* ti = strata::quant::type_info(f.q);
+        const TypeInfo* ti = quasar::quant::type_info(f.q);
         const size_t row_bytes = (size_t) (K / ti->blck) * ti->bytes;
         Rng rng;
         // weights: random bytes, the half scale fields made finite and of a size real weights have

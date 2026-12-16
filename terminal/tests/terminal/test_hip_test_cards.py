@@ -1,7 +1,7 @@
 """#6015: on a PC whose integrated Radeon is HIP's device 0 (Ryzen 9800X3D + RX 9070), the first-run engine test (`<engine> --version`, no model
 yet) ran with every card visible and failed the same way on every "Continue". The test now lets the engine see only the cards its package has
 code for, a failure names the cards it ran with, and the same failure twice says that a retry will not help. Model-free: a fake engine package
-whose `--version` fails when a card without code is visible, and a fake `strata-device --list-devices` with the mixed-card order."""
+whose `--version` fails when a card without code is visible, and a fake `quasar-device --list-devices` with the mixed-card order."""
 
 import os
 import stat
@@ -12,12 +12,12 @@ from types import SimpleNamespace
 from unittest import mock
 
 from serve.server import parse_hip_devices, pick_hip_devices
-from strata_control import updater
+from quasar_control import updater
 
 MIXED = ("device 0: AMD Radeon(TM) Graphics\n  arch gfx1036, 0.5 GiB, wave32\n  cannot run: this engine is compiled for (gfx1201)\n"
          "device 1: AMD Radeon RX 9070\n  arch gfx1201, 15.9 GiB, wave32\n")
 # the engine fails unless HIP_VISIBLE_DEVICES leaves device 0 (the integrated chip) out; it prints what it saw
-ENGINE_NEEDS_HIDING = ('case "$HIP_VISIBLE_DEVICES" in\n  1) echo "strata 0.1.61 (saw $HIP_VISIBLE_DEVICES)"; exit 0;;\n'
+ENGINE_NEEDS_HIDING = ('case "$HIP_VISIBLE_DEVICES" in\n  1) echo "quasar 0.1.61 (saw $HIP_VISIBLE_DEVICES)"; exit 0;;\n'
                        '  *) echo "hipErrorNoBinaryForGpu: device 0 gfx1036" >&2; exit 1;;\nesac\n')
 ENGINE_ALWAYS_FAILS = 'echo "rocblas: Cannot read TensileLibrary for gfx1201" >&2\nexit 3\n'
 
@@ -31,7 +31,7 @@ def script(path: Path, body: str) -> Path:
 @unittest.skipIf(os.name == "nt", "shell-script stand-ins for the engine; the Windows mixed-AMD case needs a real PC")
 class HipTestCards(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(prefix="strata-hip-cards-")
+        tmp = tempfile.TemporaryDirectory(prefix="quasar-hip-cards-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.engine = self.root / "engine"
@@ -44,9 +44,9 @@ class HipTestCards(unittest.TestCase):
         os.environ.pop("ROCR_VISIBLE_DEVICES", None)
 
     def package(self, engine_body: str, listing: str | None = MIXED):
-        exe = script(self.engine / "strata", engine_body)
+        exe = script(self.engine / "quasar", engine_body)
         if listing is not None:
-            script(self.engine / "strata-device", f"cat <<'EOF'\n{listing}EOF\n")
+            script(self.engine / "quasar-device", f"cat <<'EOF'\n{listing}EOF\n")
         return SimpleNamespace(exe=exe, root=self.engine, version="0.1.61", backend="hip")
 
     def test_the_integrated_chip_without_code_is_hidden_and_the_test_passes(self):
@@ -73,16 +73,16 @@ class HipTestCards(unittest.TestCase):
                       str(second.exception))
 
     def test_without_the_probe_nothing_changes(self):
-        component = self.package('echo "strata 0.1.61 (saw [$HIP_VISIBLE_DEVICES])"; exit 0\n', listing=None)
+        component = self.package('echo "quasar 0.1.61 (saw [$HIP_VISIBLE_DEVICES])"; exit 0\n', listing=None)
         self.assertIn("saw []", updater.binary_smoke(component, ctx=self.ctx)["output"])
 
     def test_cards_the_person_named_are_kept(self):
         os.environ["HIP_VISIBLE_DEVICES"] = "0"
-        component = self.package('echo "strata 0.1.61 (saw [$HIP_VISIBLE_DEVICES])"; exit 0\n')
+        component = self.package('echo "quasar 0.1.61 (saw [$HIP_VISIBLE_DEVICES])"; exit 0\n')
         self.assertIn("saw [0]", updater.binary_smoke(component, ctx=self.ctx)["output"])
 
     def test_an_nvidia_package_is_not_probed(self):
-        component = self.package('echo "strata 0.1.61 (saw [$HIP_VISIBLE_DEVICES])"; exit 0\n')
+        component = self.package('echo "quasar 0.1.61 (saw [$HIP_VISIBLE_DEVICES])"; exit 0\n')
         component.backend = "cuda"
         self.assertIn("saw []", updater.binary_smoke(component, ctx=self.ctx)["output"])
 

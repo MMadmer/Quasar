@@ -17,7 +17,7 @@ function makeSizedFile(filePath, size) {
 }
 
 test('pickModelsDirectory recognizes .strata model files in legacy models dir', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-weights-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-weights-'));
   try {
     const home = join(dir, 'home');
     const sub = join(home, 'models', 'inkling-2-mini');
@@ -32,7 +32,7 @@ test('pickModelsDirectory recognizes .strata model files in legacy models dir', 
 });
 
 test('markLocalFilesOnDisk recognizes Inkling-2-Mini-SQv2-20.strata in Models/inkling-2-mini', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-sqv2-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-sqv2-'));
   try {
     const inkDir = join(dir, 'Models', 'inkling-2-mini');
     mkdirSync(inkDir, { recursive: true });

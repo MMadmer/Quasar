@@ -9,9 +9,9 @@
 //!
 //! If the window process dies for any reason except the person closing the window (a signal such as SIGSEGV, an abort, a failed
 //! start, a missing library), the shell keeps the host running, tells the host to open the page in the default browser and to
-//! show one notification, and prints the same sentence on the terminal. This is "browser mode"; `--browser` or STRATA_UI=browser
-//! starts in it on purpose. In browser mode closing the tab does not stop the engine: the page has "Quit Strata", and `--quit`
-//! ends a running Strata from the command line. The host listens on 127.0.0.1 only (the shell sets STRATA_BIND itself).
+//! show one notification, and prints the same sentence on the terminal. This is "browser mode"; `--browser` or QUASAR_UI=browser
+//! starts in it on purpose. In browser mode closing the tab does not stop the engine: the page has "Quit Quasar", and `--quit`
+//! ends a running Quasar from the command line. The host listens on 127.0.0.1 only (the shell sets QUASAR_BIND itself).
 //!
 //! The session file (`~/.strata/app-session.json`, mode 0600: process id, port, the secret only this user can read, the mode) is how
 //! a second start finds the first one: it focuses the window (window mode) or opens another tab (browser mode) instead of
@@ -24,14 +24,14 @@ use std::time::{Duration, Instant};
 
 use crate::desktoplog::{self, say, Log, Ring};
 
-pub const BROWSER_NOTICE: &str = "Strata opened in your browser because the app window couldn't start on this computer.";
+pub const BROWSER_NOTICE: &str = "Quasar opened in your browser because the app window couldn't start on this computer.";
 
 /// What the command line asked for.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// `--browser` or STRATA_UI=browser: no app window, the page opens in the default browser.
+    /// `--browser` or QUASAR_UI=browser: no app window, the page opens in the default browser.
     pub browser: bool,
-    /// `--quit`: end a running Strata and leave.
+    /// `--quit`: end a running Quasar and leave.
     pub quit: bool,
     /// `--window-child`: the window process (started by the shell, not by a person).
     pub window_child: bool,
@@ -55,26 +55,26 @@ pub fn parse_args(args: &[String], ui_env: Option<&str>) -> Options {
     o
 }
 
-pub const HELP: &str = "Strata\n\
-  (no option)  open the Strata app window\n\
-  --browser    open Strata in your default browser instead of the app window (same as STRATA_UI=browser)\n\
-  --quit       stop a running Strata (its engine too) and leave\n\
+pub const HELP: &str = "Quasar\n\
+  (no option)  open the Quasar app window\n\
+  --browser    open Quasar in your default browser instead of the app window (same as QUASAR_UI=browser)\n\
+  --quit       stop a running Quasar (its engine too) and leave\n\
   --save-logs  put the logs (including the log of an app window crash) into one file in your Downloads folder, to send to us\n\
-Closing the browser tab does not stop Strata in browser mode: use Quit Strata in the menu, or --quit.\n";
+Closing the browser tab does not stop Quasar in browser mode: use Quit Quasar in the menu, or --quit.\n";
 
-/// The command a person types to run this app again, for the messages ("run: Strata.AppImage --quit").
+/// The command a person types to run this app again, for the messages ("run: Quasar.AppImage --quit").
 pub fn command_name() -> String {
     if let Ok(image) = std::env::var("APPIMAGE") {
         if let Some(name) = std::path::Path::new(&image).file_name() {
             return format!("./{}", name.to_string_lossy());
         }
     }
-    std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_else(|| "strata-desktop".into())
+    std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_else(|| "quasar-desktop".into())
 }
 
 pub fn browser_chosen_line(port: u16) -> String {
     format!(
-        "Strata is open in your browser at http://127.0.0.1:{port}/. Closing the tab does not stop Strata: choose Quit Strata in the menu, or run {} --quit.",
+        "Quasar is open in your browser at http://127.0.0.1:{port}/. Closing the tab does not stop Quasar: choose Quit Quasar in the menu, or run {} --quit.",
         command_name()
     )
 }
@@ -94,7 +94,7 @@ pub struct Session {
 }
 
 fn session_path() -> PathBuf {
-    if let Some(p) = std::env::var_os("STRATA_APP_SESSION_FILE") {
+    if let Some(p) = std::env::var_os("QUASAR_APP_SESSION_FILE") {
         return PathBuf::from(p);
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -118,7 +118,7 @@ pub fn write_session(s: &Session) {
         Ok(mut f) => {
             let _ = f.write_all(text.as_bytes());
         }
-        Err(e) => eprintln!("[strata] could not write {}: {e}", path.display()),
+        Err(e) => eprintln!("[quasar] could not write {}: {e}", path.display()),
     }
 }
 
@@ -151,11 +151,11 @@ fn pid_alive(pid: u32) -> bool {
     }
 }
 
-/// A Strata that is really running: its shell process exists and its host answers.
+/// A Quasar that is really running: its shell process exists and its host answers.
 pub fn live_session() -> Option<Session> {
     let s = read_session()?;
     // The answer must be the App Host's: a process that took over the old process id and a Terminal model server on the old port
-    // (default 8080) are not a running Strata (#6278: the window then showed the model server's page and asked for its API key).
+    // (default 8080) are not a running Quasar (#6278: the window then showed the model server's page and asked for its API key).
     if s.pid != std::process::id() && pid_alive(s.pid) && crate::health_answer(s.port) == crate::identity::Answer::AppHost {
         Some(s)
     } else {
@@ -167,7 +167,7 @@ pub fn live_session() -> Option<Session> {
 
 /// POST to the host as the shell (the secret in the header). Returns the response body.
 fn host_post(port: u16, token: &str, path: &str, body: &serde_json::Value) -> Result<String, String> {
-    let (status, text) = crate::http_request_body("POST", &format!("http://127.0.0.1:{port}{path}"), &[("x-strata-shutdown", token), ("content-type", "application/json")], Some(&body.to_string()))?;
+    let (status, text) = crate::http_request_body("POST", &format!("http://127.0.0.1:{port}{path}"), &[("x-quasar-shutdown", token), ("content-type", "application/json")], Some(&body.to_string()))?;
     if status.contains(" 200") || status.contains(" 202") {
         Ok(text)
     } else {
@@ -187,18 +187,18 @@ pub fn switch_host_to_browser(port: u16, token: &str, reason: &str, notice: &str
     match host_post(port, token, "/api/control/ui", &body) {
         Ok(answer) => {
             if !opened(&answer) {
-                eprintln!("[strata] {}", open_by_hand_line(port));
+                eprintln!("[quasar] {}", open_by_hand_line(port));
             }
         }
-        Err(e) => eprintln!("[strata] could not tell the host to open your browser ({e}). Open http://127.0.0.1:{port}/ in your browser."),
+        Err(e) => eprintln!("[quasar] could not tell the host to open your browser ({e}). Open http://127.0.0.1:{port}/ in your browser."),
     }
 }
 
-/// Open the page in the default browser without changing the host's mode (a second start while Strata runs).
+/// Open the page in the default browser without changing the host's mode (a second start while Quasar runs).
 fn open_page_only(port: u16, token: &str) {
     match host_post(port, token, "/api/control/ui", &serde_json::json!({ "open": true })) {
         Ok(answer) if opened(&answer) => {}
-        _ => eprintln!("[strata] {}", open_by_hand_line(port)),
+        _ => eprintln!("[quasar] {}", open_by_hand_line(port)),
     }
 }
 
@@ -230,7 +230,7 @@ pub fn describe_exit(status: &ExitStatus) -> String {
 
 /// The shell's process id, given to the window process it starts. A window process whose parent is not that shell was started by something else: the
 /// app updater's restart (Tauri's `app.restart()` starts `$APPIMAGE --window-child` again from the window process, with the old shell's environment).
-pub const SHELL_PID_ENV: &str = "STRATA_SHELL_PID";
+pub const SHELL_PID_ENV: &str = "QUASAR_SHELL_PID";
 
 /// Was this `--window-child` started by its shell? `shell_env` is SHELL_PID_ENV's value, `parent` this process's parent.
 pub fn started_by_shell(shell_env: Option<&str>, parent: u32) -> bool {
@@ -271,8 +271,8 @@ pub fn b64_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The environment a person started Strata with: the AppImage's launcher records it in STRATA_ORIGINAL_ENV (`env -0 | base64 -w0`, repack-appimage.sh) at
-/// every start. A start from inside a running Strata (the updater's restart) records Strata's own environment, which holds the first record: the innermost
+/// The environment a person started Quasar with: the AppImage's launcher records it in QUASAR_ORIGINAL_ENV (`env -0 | base64 -w0`, repack-appimage.sh) at
+/// every start. A start from inside a running Quasar (the updater's restart) records Quasar's own environment, which holds the first record: the innermost
 /// one is the person's. None when there is no record (an older AppImage, a package install).
 pub fn original_environment(record: Option<&str>) -> Option<Vec<(String, String)>> {
     let mut text = record?.to_string();
@@ -288,17 +288,17 @@ pub fn original_environment(record: Option<&str>) -> Option<Vec<(String, String)
                 Some((k.to_string(), v.to_string()))
             })
             .collect();
-        let inner = vars.iter().find(|(k, _)| k == "STRATA_ORIGINAL_ENV").map(|(_, v)| v.clone());
+        let inner = vars.iter().find(|(k, _)| k == "QUASAR_ORIGINAL_ENV").map(|(_, v)| v.clone());
         found = Some(vars);
         match inner {
             Some(next) if !next.is_empty() => text = next,
             _ => break,
         }
     }
-    found.map(|vars| vars.into_iter().filter(|(k, _)| k != "STRATA_ORIGINAL_ENV").collect())
+    found.map(|vars| vars.into_iter().filter(|(k, _)| k != "QUASAR_ORIGINAL_ENV").collect())
 }
 
-/// The new Strata gets none of this process's files above stderr. This process got them from the window process that restarted it: the AppImage
+/// The new Quasar gets none of this process's files above stderr. This process got them from the window process that restarted it: the AppImage
 /// runtime's keep-alive pipe and its fd to /tmp/.mount_*, WebKit's /proc and cgroup files. A child that inherits them keeps the old AppImage's runtime and
 /// mount alive until the new app quits (seen in the 0.2.14 gate). They are closed in the child only, between fork and exec: closing them in this process
 /// would end this AppImage's own mount under it (the keep-alive pipe), which is what the first try did.
@@ -330,25 +330,25 @@ fn program_to_restart() -> Option<PathBuf> {
 }
 
 /// A `--window-child` that its shell did not start: the app updater's restart after an update (0.2.13 and later restart this way; QAGUI-LIN 0213, scenario 12).
-/// The old shell is stopping its host and engines, because its window process ended. Wait until it is gone, then start Strata again the way a person does
-/// (a new shell, a new host), detached, and leave. If the old shell is still there after the wait, nothing is started: two Strata apps never run at once,
+/// The old shell is stopping its host and engines, because its window process ended. Wait until it is gone, then start Quasar again the way a person does
+/// (a new shell, a new host), detached, and leave. If the old shell is still there after the wait, nothing is started: two Quasar apps never run at once,
 /// and a person's next start joins or replaces the old one as usual. Prints nothing: the old shell owned this process's output and is gone.
 pub fn restart_after_update() -> i32 {
     let log = Log::open();
     let old = std::env::var(SHELL_PID_ENV).ok().and_then(|v| v.trim().parse::<u32>().ok()).filter(|p| *p != 0).or_else(|| read_session().map(|s| s.pid));
-    log.line("shell", &format!("started as the app window by the app updater, not by Strata (old app process {old:?}): restarting Strata"));
+    log.line("shell", &format!("started as the app window by the app updater, not by Quasar (old app process {old:?}): restarting Quasar"));
     if let Some(pid) = old.filter(|p| *p != std::process::id()) {
         let deadline = Instant::now() + old_shell_wait();
         while pid_alive(pid) {
             if Instant::now() >= deadline {
-                log.line("shell", &format!("the old Strata (process {pid}) did not stop within {} s: not starting a second one", old_shell_wait().as_secs()));
+                log.line("shell", &format!("the old Quasar (process {pid}) did not stop within {} s: not starting a second one", old_shell_wait().as_secs()));
                 return 0;
             }
             std::thread::sleep(Duration::from_millis(200));
         }
     }
     if live_session().is_some() {
-        log.line("shell", "another Strata is already running: not starting a second one");
+        log.line("shell", "another Quasar is already running: not starting a second one");
         return 0;
     }
     let Some(program) = program_to_restart() else {
@@ -356,12 +356,12 @@ pub fn restart_after_update() -> i32 {
         return 1;
     };
     let mut cmd = Command::new(&program);
-    match original_environment(std::env::var("STRATA_ORIGINAL_ENV").ok().as_deref()) {
+    match original_environment(std::env::var("QUASAR_ORIGINAL_ENV").ok().as_deref()) {
         Some(vars) => {
             cmd.env_clear().envs(vars);
         }
         None => {
-            for k in ["STRATA_WINDOW_PORT", "STRATA_SHUTDOWN_TOKEN", SHELL_PID_ENV] {
+            for k in ["QUASAR_WINDOW_PORT", "QUASAR_SHUTDOWN_TOKEN", SHELL_PID_ENV] {
                 cmd.env_remove(k);
             }
         }
@@ -391,8 +391,8 @@ fn spawn_window(port: u16, token: &str) -> std::io::Result<Child> {
     let exe = std::env::current_exe()?;
     Command::new(exe)
         .arg("--window-child")
-        .env("STRATA_WINDOW_PORT", port.to_string())
-        .env("STRATA_SHUTDOWN_TOKEN", token)
+        .env("QUASAR_WINDOW_PORT", port.to_string())
+        .env("QUASAR_SHUTDOWN_TOKEN", token)
         .env(SHELL_PID_ENV, std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
@@ -400,36 +400,36 @@ fn spawn_window(port: u16, token: &str) -> std::io::Result<Child> {
         .spawn()
 }
 
-/// `--quit`: end a running Strata (the window, the host, the engines it started) and wait for it.
+/// `--quit`: end a running Quasar (the window, the host, the engines it started) and wait for it.
 pub fn quit_running() -> i32 {
     let Some(s) = live_session() else {
-        println!("Strata is not running.");
+        println!("Quasar is not running.");
         let _ = std::fs::remove_file(session_path());
         return 0;
     };
     match host_post(s.port, &s.token, "/api/control/shutdown", &serde_json::json!({})) {
         Ok(_) => {}
         Err(e) => {
-            eprintln!("[strata] could not ask Strata to stop ({e}).");
+            eprintln!("[quasar] could not ask Quasar to stop ({e}).");
             return 1;
         }
     }
     let deadline = Instant::now() + Duration::from_secs(crate::HOST_STOP_SECONDS + 10);
     while Instant::now() < deadline {
         if !pid_alive(s.pid) {
-            println!("Strata has stopped.");
+            println!("Quasar has stopped.");
             return 0;
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    eprintln!("[strata] Strata is still stopping its engine. Try again in a moment.");
+    eprintln!("[quasar] Quasar is still stopping its engine. Try again in a moment.");
     1
 }
 
-/// A second start while Strata already runs: focus the window, or open another tab. Starts no second host.
+/// A second start while Quasar already runs: focus the window, or open another tab. Starts no second host.
 fn join_running(s: &Session, browser: bool) -> i32 {
     if browser || s.mode == "browser" {
-        println!("Strata is already running. Opening it in your browser.");
+        println!("Quasar is already running. Opening it in your browser.");
         open_page_only(s.port, &s.token);
         return 0;
     }
@@ -437,12 +437,12 @@ fn join_running(s: &Session, browser: bool) -> i32 {
     match spawn_window(s.port, &s.token).and_then(|mut c| c.wait()) {
         Ok(status) if status.success() => 0,
         Ok(status) => {
-            eprintln!("[strata] The app window stopped ({}). Opening Strata in your browser.", describe_exit(&status));
+            eprintln!("[quasar] The app window stopped ({}). Opening Quasar in your browser.", describe_exit(&status));
             open_page_only(s.port, &s.token);
             0
         }
         Err(e) => {
-            eprintln!("[strata] could not start the app window ({e}). Opening Strata in your browser.");
+            eprintln!("[quasar] could not start the app window ({e}). Opening Quasar in your browser.");
             open_page_only(s.port, &s.token);
             0
         }
@@ -488,7 +488,7 @@ pub fn run(opts: &Options) -> i32 {
                 0
             }
             Err(e) => {
-                eprintln!("[strata] could not save the logs: {e}");
+                eprintln!("[quasar] could not save the logs: {e}");
                 1
             }
         };
@@ -520,9 +520,9 @@ pub fn run(opts: &Options) -> i32 {
             return 1;
         }
     };
-    cmd.env("STRATA_UI_MODE", mode).env("STRATA_APP_VERSION", env!("CARGO_PKG_VERSION"));
+    cmd.env("QUASAR_UI_MODE", mode).env("QUASAR_APP_VERSION", env!("CARGO_PKG_VERSION"));
     if opts.browser {
-        cmd.env("STRATA_UI_REASON", "chosen");
+        cmd.env("QUASAR_UI_REASON", "chosen");
     }
     let mut host = match spawn_logged(&mut cmd, "host", &host_ring, &log) {
         Ok(c) => c,
@@ -551,7 +551,7 @@ pub fn run(opts: &Options) -> i32 {
     } else {
         let started = std::env::current_exe().and_then(|exe| {
             let mut c = Command::new(exe);
-            c.arg("--window-child").env("STRATA_WINDOW_PORT", port.to_string()).env("STRATA_SHUTDOWN_TOKEN", &token).env(SHELL_PID_ENV, me.to_string()).stdin(Stdio::null());
+            c.arg("--window-child").env("QUASAR_WINDOW_PORT", port.to_string()).env("QUASAR_SHUTDOWN_TOKEN", &token).env(SHELL_PID_ENV, me.to_string()).stdin(Stdio::null());
             spawn_logged(&mut c, "window", &window_ring, &log)
         });
         match started {
@@ -565,14 +565,14 @@ pub fn run(opts: &Options) -> i32 {
 
     let code = loop {
         std::thread::sleep(Duration::from_millis(200));
-        // The host ended (Quit Strata, a crash, someone killed it): nothing is left to show.
+        // The host ended (Quit Quasar, a crash, someone killed it): nothing is left to show.
         if let Ok(Some(status)) = host.try_wait() {
             if let Some(w) = window.as_mut() {
                 let _ = w.kill();
                 let _ = w.wait();
             }
             if status.success() {
-                log.line("shell", "the host stopped (Quit Strata or the window was closed)");
+                log.line("shell", "the host stopped (Quit Quasar or the window was closed)");
                 break 0;
             }
             say(&log, &format!("The App Host stopped ({}). The last lines it printed are in {}.", describe_exit(&status), log.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
@@ -588,7 +588,7 @@ pub fn run(opts: &Options) -> i32 {
             crate::stop_host_child(&mut host, Some(port), Some(&token));
             break 0;
         }
-        // The window stopped without being closed: keep Strata running and move to the browser.
+        // The window stopped without being closed: keep Quasar running and move to the browser.
         window_failed(&describe_exit(&status), window_pid, &window_ring, &host_ring, &log, port, &token);
         write_session(&Session { pid: me, port, token: token.clone(), mode: "browser".into() });
     };
@@ -601,7 +601,7 @@ mod tests {
     use super::*;
 
     fn args(list: &[&str]) -> Vec<String> {
-        std::iter::once("strata-desktop").chain(list.iter().copied()).map(String::from).collect()
+        std::iter::once("quasar-desktop").chain(list.iter().copied()).map(String::from).collect()
     }
 
     #[test]
@@ -621,17 +621,17 @@ mod tests {
 
     #[test]
     fn the_browser_message_is_the_plain_sentence_and_names_the_way_out() {
-        assert_eq!(BROWSER_NOTICE, "Strata opened in your browser because the app window couldn't start on this computer.");
+        assert_eq!(BROWSER_NOTICE, "Quasar opened in your browser because the app window couldn't start on this computer.");
         let line = browser_chosen_line(47831);
-        assert!(line.contains("http://127.0.0.1:47831/") && line.contains("--quit") && line.contains("Quit Strata"));
+        assert!(line.contains("http://127.0.0.1:47831/") && line.contains("--quit") && line.contains("Quit Quasar"));
         assert!(open_by_hand_line(47831).contains("127.0.0.1:47831"));
     }
 
     #[test]
     fn a_session_round_trips_and_is_private() {
-        let dir = std::env::temp_dir().join(format!("strata-session-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("quasar-session-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::env::set_var("STRATA_APP_SESSION_FILE", dir.join("s.json"));
+        std::env::set_var("QUASAR_APP_SESSION_FILE", dir.join("s.json"));
         assert!(read_session().is_none());
         let s = Session { pid: 4242, port: 47831, token: "ab".repeat(32), mode: "browser".into() };
         write_session(&s);
@@ -646,7 +646,7 @@ mod tests {
         assert!(read_session().is_some());
         remove_session(4242);
         assert!(read_session().is_none());
-        std::env::remove_var("STRATA_APP_SESSION_FILE");
+        std::env::remove_var("QUASAR_APP_SESSION_FILE");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -686,15 +686,15 @@ mod tests {
     }
 
     #[test]
-    fn the_restart_gets_the_environment_the_person_started_strata_with() {
+    fn the_restart_gets_the_environment_the_person_started_quasar_with() {
         // the first start: AppRun records the person's environment
-        let person = b"HOME=/home/u\0PATH=/usr/bin\0STRATA_UPDATE_FEED=http://127.0.0.1:1/f.json\0";
+        let person = b"HOME=/home/u\0PATH=/usr/bin\0QUASAR_UPDATE_FEED=http://127.0.0.1:1/f.json\0";
         let first = b64_encode(person);
-        // inside Strata (the old window process): the old AppRun's own variables plus that record; the updater's restart records THAT
-        let inside = format!("HOME=/home/u\0PATH=/tmp/.mount_old/usr/bin:/usr/bin\0APPDIR=/tmp/.mount_old\0STRATA_WINDOW_PORT=47958\0STRATA_ORIGINAL_ENV={first}\0");
+        // inside Quasar (the old window process): the old AppRun's own variables plus that record; the updater's restart records THAT
+        let inside = format!("HOME=/home/u\0PATH=/tmp/.mount_old/usr/bin:/usr/bin\0APPDIR=/tmp/.mount_old\0QUASAR_WINDOW_PORT=47958\0QUASAR_ORIGINAL_ENV={first}\0");
         let second = b64_encode(inside.as_bytes());
         let env = original_environment(Some(&second)).unwrap();
-        assert_eq!(env, vec![("HOME".into(), "/home/u".into()), ("PATH".into(), "/usr/bin".into()), ("STRATA_UPDATE_FEED".into(), "http://127.0.0.1:1/f.json".into())]);
+        assert_eq!(env, vec![("HOME".into(), "/home/u".into()), ("PATH".into(), "/usr/bin".into()), ("QUASAR_UPDATE_FEED".into(), "http://127.0.0.1:1/f.json".into())]);
         assert_eq!(original_environment(Some(&first)).unwrap().len(), 3);
         assert!(original_environment(None).is_none());
         assert!(original_environment(Some("%%%")).is_none());

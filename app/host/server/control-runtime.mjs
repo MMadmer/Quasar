@@ -1,8 +1,8 @@
 /**
- * The App Host's bridge to Strata Control, the Python part of the product.
+ * The App Host's bridge to Quasar Control, the Python part of the product.
  *
  * In the installed app Control ships as a component next to the host (<install>/control): a pinned CPython with
- * hash-locked wheels, strata_control, strata_cli and the API server. The host never uses the user's Python, never runs
+ * hash-locked wheels, quasar_control, quasar_cli and the API server. The host never uses the user's Python, never runs
  * pip, git or a compiler, and never downloads anything to start a model: it asks Control, and Control starts the engine
  * under its owner runtime (loopback TCP + 256-bit token on Windows, a private socket elsewhere; a Job Object that ends
  * the server with its host; leases that stop a second owner).
@@ -23,15 +23,15 @@ export function bundledPython(dir, platform = process.platform) {
   return platform === 'win32' ? join(dir, 'python', 'python.exe') : join(dir, 'python', 'bin', 'python3');
 }
 
-/** The per-user component folder, the same rule as strata_control/engine_component.py components_dir(). */
+/** The per-user component folder, the same rule as quasar_control/engine_component.py components_dir(). */
 export function componentsDirectory({ env = process.env, platform = process.platform, home = homedir() } = {}) {
-  if (env.STRATA_COMPONENTS_DIR) return env.STRATA_COMPONENTS_DIR;
-  if (platform === 'win32') return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Strata', 'components');
-  return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'strata', 'components');
+  if (env.QUASAR_COMPONENTS_DIR) return env.QUASAR_COMPONENTS_DIR;
+  if (platform === 'win32') return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Quasar', 'components');
+  return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'quasar', 'components');
 }
 
 /**
- * A Control that the component updater installed (`strata update` writes `<components>/control/active.json` after the new
+ * A Control that the component updater installed (`quasar update` writes `<components>/control/active.json` after the new
  * bundle ran once). Null when there is none.
  */
 export function updatedControlDirectory({ env = process.env, platform = process.platform, components = null } = {}) {
@@ -50,7 +50,7 @@ function newer(a, b) {
 }
 
 /**
- * Is there a Control component to use? STRATA_CONTROL_DIR names one (the Tauri shell sets it to the bundled one), the
+ * Is there a Control component to use? QUASAR_CONTROL_DIR names one (the Tauri shell sets it to the bundled one), the
  * `control` folder beside `host` is the installed app's, and `<components>/control/active.json` is one the component
  * updater installed. Each must be whole; the newest version wins, so an app update that ships a newer Control is never
  * held back by an older updated one, and an updated Control is never lost to an older bundled one. A tie goes to the first
@@ -58,15 +58,15 @@ function newer(a, b) {
  */
 export function findControl({ env = process.env, platform = process.platform, exists = existsSync, hostDir = resolve(HERE, '..'), components = null } = {}) {
   const updated = updatedControlDirectory({ env, platform, components });
-  const candidates = [{ dir: env.STRATA_CONTROL_DIR }, { dir: join(hostDir, '..', 'control') }, ...(updated ? [updated] : [])]
+  const candidates = [{ dir: env.QUASAR_CONTROL_DIR }, { dir: join(hostDir, '..', 'control') }, ...(updated ? [updated] : [])]
     .filter(c => c.dir).map(c => ({ ...c, dir: resolve(c.dir) }));
   let best = null;
   for (const candidate of candidates) {
     const python = bundledPython(candidate.dir, platform);
-    if (!(exists(python) && exists(join(candidate.dir, 'strata.py')) && exists(join(candidate.dir, 'strata_control')))) continue;
+    if (!(exists(python) && exists(join(candidate.dir, 'quasar.py')) && exists(join(candidate.dir, 'quasar_control')))) continue;
     let bundle = null;
     try { bundle = JSON.parse(readFileSync(join(candidate.dir, 'BUNDLE.json'), 'utf8').replace(/^﻿/, '')); } catch { /* optional */ }
-    const found = { dir: candidate.dir, python, cli: join(candidate.dir, 'strata.py'), bundle, key: versionKey(bundle?.version ?? candidate.version) };
+    const found = { dir: candidate.dir, python, cli: join(candidate.dir, 'quasar.py'), bundle, key: versionKey(bundle?.version ?? candidate.version) };
     if (!best || newer(found.key, best.key)) best = found;
   }
   if (!best) return null;
@@ -76,57 +76,57 @@ export function findControl({ env = process.env, platform = process.platform, ex
 
 /**
  * The environment of the server the host starts from a source checkout (#3851): the key travels in the run configuration, so a
- * STRATA_API_KEY the host itself was started with is removed. Setting it to an empty string made serve/server.py stop with
+ * QUASAR_API_KEY the host itself was started with is removed. Setting it to an empty string made serve/server.py stop with
  * "an API key was given but it is empty".
  */
 export function sourceServerEnvironment(env = process.env) {
   const next = {
-    STRATA_INKLING_SHARED_PREFIX: '1',
+    QUASAR_INKLING_SHARED_PREFIX: '1',
     ...env,
     PYTHONUNBUFFERED: '1',
     PYTHONUTF8: '1',
     PYTHONIOENCODING: 'utf-8',
   };
-  delete next.STRATA_API_KEY;
+  delete next.QUASAR_API_KEY;
   return next;
 }
 
 /** The environment Control runs in: nothing from the user's Python, and acquiring forbidden. */
 export function controlEnvironment(control, { env = process.env, components = componentsDirectory({ env }), acquire = false } = {}) {
   const next = { ...env };
-  for (const key of ['PYTHONHOME', 'PYTHONPATH', 'PYTHONSTARTUP', 'VIRTUAL_ENV', 'STRATA_PYTHON', 'STRATA_NATIVE_PYTHON', 'STRATA_API_KEY']) delete next[key];
+  for (const key of ['PYTHONHOME', 'PYTHONPATH', 'PYTHONSTARTUP', 'VIRTUAL_ENV', 'QUASAR_PYTHON', 'QUASAR_NATIVE_PYTHON', 'QUASAR_API_KEY']) delete next[key];
   const result = {
-    STRATA_INKLING_SHARED_PREFIX: '1',
+    QUASAR_INKLING_SHARED_PREFIX: '1',
     ...next,
     PYTHONNOUSERSITE: '1', PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8',
-    STRATA_NO_ACQUIRE: '1', STRATA_COMPONENTS_DIR: components,
+    QUASAR_NO_ACQUIRE: '1', QUASAR_COMPONENTS_DIR: components,
     // The app's own settings file, beside its components: Control and the installer never read or write the file an older
-    // command-line Strata keeps in %APPDATA% / ~/.config (its list of Strata folders), so an old install is never adopted.
-    ...(components ? { STRATA_SETTINGS_FILE: env.STRATA_SETTINGS_FILE || join(dirname(components), 'app-settings.json') } : {}),
-    ...(control?.dir ? { STRATA_CONTROL_DIR: control.dir } : {}),
+    // command-line Quasar keeps in %APPDATA% / ~/.config (its list of Quasar folders), so an old install is never adopted.
+    ...(components ? { QUASAR_SETTINGS_FILE: env.QUASAR_SETTINGS_FILE || join(dirname(components), 'app-settings.json') } : {}),
+    ...(control?.dir ? { QUASAR_CONTROL_DIR: control.dir } : {}),
   };
-  // Only the explicit update step (`strata update`) may acquire; every other Control process keeps the switch on. (The packaged host itself always runs with
-  // STRATA_NO_ACQUIRE=1: that means "starting and serving never download", so it cannot also mean "this run may not download at all".) A sandbox or an offline
-  // QA run says that with STRATA_OFFLINE=1: then even the explicit steps (engine, model files, picture reader, drafter) refuse, in Control itself.
-  const offline = ['1', 'true', 'yes', 'on'].includes(String(env.STRATA_OFFLINE ?? '').trim().toLowerCase());
+  // Only the explicit update step (`quasar update`) may acquire; every other Control process keeps the switch on. (The packaged host itself always runs with
+  // QUASAR_NO_ACQUIRE=1: that means "starting and serving never download", so it cannot also mean "this run may not download at all".) A sandbox or an offline
+  // QA run says that with QUASAR_OFFLINE=1: then even the explicit steps (engine, model files, picture reader, drafter) refuse, in Control itself.
+  const offline = ['1', 'true', 'yes', 'on'].includes(String(env.QUASAR_OFFLINE ?? '').trim().toLowerCase());
   if (acquire && !offline) {
-    delete result.STRATA_NO_ACQUIRE;
-    // What downloads and packs for a long time ends when the host that asked for it ends, even when the host is killed and cannot say so (strata.py watches its parent).
-    result.STRATA_EXIT_WITH_PARENT = '1';
+    delete result.QUASAR_NO_ACQUIRE;
+    // What downloads and packs for a long time ends when the host that asked for it ends, even when the host is killed and cannot say so (quasar.py watches its parent).
+    result.QUASAR_EXIT_WITH_PARENT = '1';
   }
   return result;
 }
 
 /**
- * The environment of the installer process (tools/strata_mcp.py): Control's, with acquiring still forbidden for the process
+ * The environment of the installer process (tools/quasar_mcp.py): Control's, with acquiring still forbidden for the process
  * itself. Only the install job it starts when the user asks to download a model lifts that for its own children.
  */
 export function installerEnvironment(control, { env = process.env, installDir, components = componentsDirectory({ env }), modelPort = null, probeDefaultPort = false } = {}) {
   const portEnv = Number.isInteger(modelPort) && modelPort >= 1024 && modelPort <= 65535
-    ? { STRATA_MODEL_PORT: String(modelPort) }
+    ? { QUASAR_MODEL_PORT: String(modelPort) }
     : {};
-  const skipDefault = !probeDefaultPort && modelPort !== 8080 ? { STRATA_NO_DEFAULT_PORT: '1' } : {};
-  return { ...controlEnvironment(control, { env, components }), STRATA_CONTROL_INSTALL: '1', ...(installDir ? { STRATA_INSTALL_DIR: installDir } : {}), ...portEnv, ...skipDefault };
+  const skipDefault = !probeDefaultPort && modelPort !== 8080 ? { QUASAR_NO_DEFAULT_PORT: '1' } : {};
+  return { ...controlEnvironment(control, { env, components }), QUASAR_CONTROL_INSTALL: '1', ...(installDir ? { QUASAR_INSTALL_DIR: installDir } : {}), ...portEnv, ...skipDefault };
 }
 
 export class ControlError extends Error {
@@ -140,11 +140,11 @@ export class ControlError extends Error {
 }
 
 /**
- * Small Control programs that are a module of strata_control and not a `strata` command. They run on Control's interpreter with Control's folder first on the
+ * Small Control programs that are a module of quasar_control and not a `quasar` command. They run on Control's interpreter with Control's folder first on the
  * path (the folder is the working directory), so they work whatever the interpreter does with the script folder.
  */
 const BOOT = {
-  pictures: 'import os,sys;sys.path.insert(0,os.getcwd());from strata_control import pictures;sys.exit(pictures.main(sys.argv[1:]))',
+  pictures: 'import os,sys;sys.path.insert(0,os.getcwd());from quasar_control import pictures;sys.exit(pictures.main(sys.argv[1:]))',
 };
 
 /** Run one CLI command of Control (or, with `boot`, one of its modules). Resolves { code, json, text, stderr }; rejects only if it cannot start or times out. */
@@ -163,7 +163,7 @@ export function runCli(control, args, { env = process.env, timeoutMs = 60_000, s
     const finish = (fn, value) => { if (done) return; done = true; clearTimeout(alarm); fn(value); };
     const alarm = setTimeout(() => {
       try { child.kill(); } catch { /* already gone */ }
-      finish(reject, new ControlError(`Strata Control did not answer within ${Math.round(timeoutMs / 1000)} s (${args.slice(0, 2).join(' ')}).`, { code: 'control_timeout' }));
+      finish(reject, new ControlError(`Quasar Control did not answer within ${Math.round(timeoutMs / 1000)} s (${args.slice(0, 2).join(' ')}).`, { code: 'control_timeout' }));
     }, timeoutMs);
     child.stdout.on('data', c => {
       out += c; if (out.length > 4_000_000) child.kill();
@@ -178,7 +178,7 @@ export function runCli(control, args, { env = process.env, timeoutMs = 60_000, s
       }
     });
     child.stderr.on('data', c => { err += c; if (err.length > 200_000) err = err.slice(-100_000); });
-    child.on('error', e => finish(reject, new ControlError(`Strata Control could not start: ${e.message}`, { code: 'control_missing' })));
+    child.on('error', e => finish(reject, new ControlError(`Quasar Control could not start: ${e.message}`, { code: 'control_missing' })));
     child.on('close', code => {
       let json = null;
       const text = out.trim();
@@ -193,7 +193,7 @@ export function runCli(control, args, { env = process.env, timeoutMs = 60_000, s
 
 /** The most time the one-time move of a model to the main engine may take (the conversion of the biggest tier on a slow disk): its own limit, never the 300 s an engine start waits. */
 export const MOVE_TIMEOUT_MS = 60 * 60_000;
-/** Control's exit 7 means two things: an engine is serving, or another update holds the update lock (strata_control/updater.py update_lock). The lock is told by its text. */
+/** Control's exit 7 means two things: an engine is serving, or another update holds the update lock (quasar_control/updater.py update_lock). The lock is told by its text. */
 export const UPDATE_LOCK_HELD = /another update is already running/i;
 const failure = (result, fallback) => {
   const message = result.json?.error?.message ?? result.json?.error ?? result.json?.notice ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || fallback);
@@ -247,7 +247,7 @@ export function createControl({ control = findControl(), env = process.env, run 
   };
   /* `--want-engine` (rc1 fix #8) exists in this app's Control and in every newer one. The host takes the newest of the bundled, the app's and the updated Control, so an older one
      should not be run; but if one without the flag ever is (a Control from the feed that predates it), argparse says "unrecognized arguments" and exits 2. That older Control also
-     has no "not-used" rule (it installs the Strata engine anyway), so the same call without the flag does what is wanted: retry once without it. */
+     has no "not-used" rule (it installs the Quasar engine anyway), so the same call without the flag does what is wanted: retry once without it. */
   const callWantingEngine = async (args, options) => {
     const result = await call(args, options);
     if (args.includes('--want-engine') && result.code === 2 && /unrecognized arguments?:?[^\n]*--want-engine/i.test(`${result.stderr ?? ''}\n${result.text ?? ''}`)) {
@@ -286,9 +286,9 @@ export function createControl({ control = findControl(), env = process.env, run 
     },
     /**
      * The explicit update step. These are the only calls that let Control reach the network: `acquire` removes
-     * STRATA_NO_ACQUIRE for that one process. Starting, serving, listing and rolling back never do.
+     * QUASAR_NO_ACQUIRE for that one process. Starting, serving, listing and rolling back never do.
      */
-    async updateCheck({ feed = env.STRATA_UPDATE_FEED ?? null, appVersion = env.STRATA_APP_VERSION ?? null, wantEngine = false } = {}) {
+    async updateCheck({ feed = env.QUASAR_UPDATE_FEED ?? null, appVersion = env.QUASAR_APP_VERSION ?? null, wantEngine = false } = {}) {
       /* One check at a time per question: Control's update lock lets one `update --check` in and refuses the rest ("another update is already running"). Two pages
          (the app window and a browser tab), the first-run card and Settings > About, or a press at the same moment as the first read each started their own
          check, and the one that lost the lock showed "couldn't read its download list" for good (0.2.16 N-A1, about 1 start in 8) or "another update is already
@@ -300,7 +300,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       const before = lastCheck;      // a check about another question (the app's version differs) follows the one in flight, so the two never meet at the lock
       const attempt = (async () => {
         await before.catch(() => {});
-        /* A check is short, so a lock held by someone else (a Terminal's `strata update`, the end of another check) is waited for, up to lockWaitMs, before it is an answer. */
+        /* A check is short, so a lock held by someone else (a Terminal's `quasar update`, the end of another check) is waited for, up to lockWaitMs, before it is an answer. */
         for (let tries = 0; ; tries++) {
           try {
             const result = await callWantingEngine(args, { timeoutMs: 90_000, acquire: true });
@@ -316,7 +316,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       lastCheck = attempt;
       return attempt;
     },
-    async update({ feed = env.STRATA_UPDATE_FEED ?? null, engine = true, control: withControl = true, appVersion = env.STRATA_APP_VERSION ?? null, force = false, stopModel = false, wantEngine = false, onEvent = null, signal = null } = {}) {
+    async update({ feed = env.QUASAR_UPDATE_FEED ?? null, engine = true, control: withControl = true, appVersion = env.QUASAR_APP_VERSION ?? null, force = false, stopModel = false, wantEngine = false, onEvent = null, signal = null } = {}) {
       const args = ['update', '--output', 'jsonl', ...feedArgs(feed), ...(engine ? (wantEngine ? ['--want-engine'] : []) : ['--no-engine']), ...(withControl ? [] : ['--no-control']),
         ...(appVersion ? ['--app-version', appVersion] : []), ...(force ? ['--force'] : []), ...(stopModel ? ['--stop-model'] : [])];
       const result = await callWantingEngine(args, { timeoutMs: 3 * 3600_000, acquire: true, onLine: onEvent ?? (() => {}), signal });
@@ -336,19 +336,19 @@ export function createControl({ control = findControl(), env = process.env, run 
       if (result.json?.ok) return result.json;
       throw failure(result, 'The engine could not be rolled back.');
     },
-    /** The engines installed on this computer, by family (`strata components engines`): the one list the Terminal prints too. Reads files only. */
+    /** The engines installed on this computer, by family (`quasar components engines`): the one list the Terminal prints too. Reads files only. */
     async engines() {
       const result = await call(['components', 'engines', '--output', 'json'], { timeoutMs: 60_000 });
       if (result.json?.ok) return result.json;
       throw failure(result, 'The installed engines could not be read.');
     },
-    /** Switch to an installed engine (`strata components use`): nothing is downloaded. `root` is kept for older callers. */
+    /** Switch to an installed engine (`quasar components use`): nothing is downloaded. `root` is kept for older callers. */
     async useEngine({ family, folder }) {
       const result = await call(['components', 'use', folder, '--family', family, '--output', 'json'], { timeoutMs: 600_000 });
       if (result.json?.ok) return result.json;
       throw failure(result, 'The engine could not be switched.');
     },
-    /** Delete an installed engine (`strata components remove`); Control refuses the one in use. */
+    /** Delete an installed engine (`quasar components remove`); Control refuses the one in use. */
     async removeEngine({ family, folder }) {
       const result = await call(['components', 'remove', folder, '--family', family, '--output', 'json'], { timeoutMs: 600_000 });
       if (result.json?.ok) return result.json;
@@ -369,12 +369,12 @@ export function createControl({ control = findControl(), env = process.env, run 
       const result = await call(['models', 'import', path, '--plan', '--output', 'json'], { timeoutMs: 120_000 });
       if (result.json && result.code === 0) return result.json.plan ?? result.json;
       // A set that cannot be used is still a checked set: Control answers (exit 5, ok:false) with the plan and the reasons, and the page says them in
-      // words ("Strata can't run these files yet"). Only a check that could not run at all is a failure.
+      // words ("Quasar can't run these files yet"). Only a check that could not run at all is a failure.
       if (result.json?.plan && Array.isArray(result.json.plan.issues)) return result.json.plan;
       throw failure(result, 'The files could not be checked.');
     },
     /**
-     * What the model files in a folder or one file are, by content (`strata scan`): the builds, each file's role and whether it is the published file, what is missing
+     * What the model files in a folder or one file are, by content (`quasar scan`): the builds, each file's role and whether it is the published file, what is missing
      * with its size and where it would go. Read only: no file is moved, renamed or written. `verify` 'size' | 'sha' | 'none'; `onEvent` gets {event:'verify', name, done_bytes, total_bytes}.
      */
     async scan(path, { verify = 'size', dest = null, pictures = true, draft = true, loop = false, onEvent = null, signal = null } = {}) {
@@ -386,13 +386,13 @@ export function createControl({ control = findControl(), env = process.env, run 
       if (run.json?.event === 'result') return run.json;
       throw failure(run, 'The files could not be checked.');
     },
-    /** The background downloads (`strata downloads list`): { items: [{id, title, state, percent, done_bytes, total_bytes, speed_bps, eta_s, phase, files: [...]}], active, worker }. */
+    /** The background downloads (`quasar downloads list`): { items: [{id, title, state, percent, done_bytes, total_bytes, speed_bps, eta_s, phase, files: [...]}], active, worker }. */
     async downloadsList() {
       const result = await call(['downloads', 'list', '--output', 'json'], { timeoutMs: 30_000 });
       if (result.json?.ok) return result.json;
       throw failure(result, 'The downloads could not be read.');
     },
-    /** Queue the files a scan says are missing (`strata downloads add PATH`): the worker is tied to this host (`--owner-pid`), so they stop when the app is closed and resume next time. */
+    /** Queue the files a scan says are missing (`quasar downloads add PATH`): the worker is tied to this host (`--owner-pid`), so they stop when the app is closed and resume next time. */
     async downloadsAdd(path, { dest = null, optional = false, build = 0, ownerPid = process.pid } = {}) {
       const args = ['downloads', 'add', path, ...(dest ? ['--dest', dest] : []), ...(optional ? ['--optional'] : []), ...(build ? ['--build', String(build)] : []), ...(ownerPid ? ['--owner-pid', String(ownerPid)] : []), '--output', 'json'];
       const result = await call(args, { timeoutMs: 120_000, acquire: true });
@@ -428,7 +428,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       const error = result.json?.error;
       throw Object.assign(new ControlError(error?.message ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || 'The models could not be moved.'), { exitCode: result.code, output: result.json }), { code: error?.code ?? 'move_failed', details: error?.details ?? '' });
     },
-    /** A move of the models folder that the last run left unfinished (`strata models move --status`): null, or {state, from, to, bytes}. */
+    /** A move of the models folder that the last run left unfinished (`quasar models move --status`): null, or {state, from, to, bytes}. */
     async interruptedModelsMove(dataFolder) {
       const result = await call(['models', 'move', '--status', ...(dataFolder ? ['--from', dataFolder] : []), '--output', 'json'], { timeoutMs: 30_000 });
       if (result.json?.ok) return result.json.interrupted ?? null;
@@ -449,8 +449,8 @@ export function createControl({ control = findControl(), env = process.env, run 
       throw Object.assign(failure(result, 'The partial copies could not be removed.'), { code: result.json?.error?.code ?? 'leave_failed', details: result.json?.error?.details ?? '' });
     },
     /**
-     * The drafter for a model's run config and the drafting choice (`strata drafting plan`): { needed, tuned_needed, gb, drafter_gb, tuned, file, line, note, drafter, split, mtp_needed, mtp_gb }. `model` (with `family`) names a model that has no run config yet. Control decides
-     * (the table of strata_control/drafting.py and the all-cards split engine's rule, strata_control/split_engine.py: the same answer as the Terminal's); the app never reads
+     * The drafter for a model's run config and the drafting choice (`quasar drafting plan`): { needed, tuned_needed, gb, drafter_gb, tuned, file, line, note, drafter, split, mtp_needed, mtp_gb }. `model` (with `family`) names a model that has no run config yet. Control decides
+     * (the table of quasar_control/drafting.py and the all-cards split engine's rule, quasar_control/split_engine.py: the same answer as the Terminal's); the app never reads
      * it. Nothing is downloaded. `noSplit` asks as if the split engine will not take the start (only after the draft layer for the split could not be downloaded).
      */
     async draftingPlan({ configPath = null, mode = null, family = null, model = null, dataDir = null, noSplit = false, unloading = false } = {}) {
@@ -459,7 +459,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       throw failure(result, 'The drafter could not be checked.');
     },
     /**
-     * Does this model's draft layer hold Qwen's earlier weights (before 2026-12-07) and is a refresh due now (`strata drafting refresh --check`: the draft layer is on, it is Strata's own file, no failed try a short while
+     * Does this model's draft layer hold Qwen's earlier weights (before 2026-12-07) and is a refresh due now (`quasar drafting refresh --check`: the draft layer is on, it is Quasar's own file, no failed try a short while
      * ago)? Nothing is changed or downloaded. Resolves true or false; an older Control without the command, or any failure, is false (the model loads as it did).
      */
     async draftRefreshNeeded({ configPath } = {}) {
@@ -469,7 +469,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       } catch { return false; }
     },
     /**
-     * Make the model's draft layer again from Qwen's new weights (`strata drafting refresh`): only that layer is fetched (a GSQ-RCO file gets its changed 464 MiB, the tiers' sidecar is 375 MB), the earlier one stays in place
+     * Make the model's draft layer again from Qwen's new weights (`quasar drafting refresh`): only that layer is fetched (a GSQ-RCO file gets its changed 464 MiB, the tiers' sidecar is 375 MB), the earlier one stays in place
      * until the new one is whole, and nothing happens while a model that uses it is loaded. `onEvent` gets {event: 'progress', step, done, total} and {event: 'line', text}. Resolves { refreshed, needed, note }: a refresh that could
      * not be done (no connection, no room, a wrong file) is refreshed false with the reason in `note`, not an error; the earlier draft layer keeps working. An abort (the person's Stop) rejects.
      */
@@ -479,7 +479,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       throw Object.assign(new ControlError(result.json?.error?.message ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || 'The draft layer could not be updated.'), { exitCode: result.code, output: result.json }), { code: 'refresh_failed' });
     },
     /**
-     * An installed Qwen4-35B-A3B Compact or Balanced that is still the v2 file is offered the v3 file (`strata models update --check`): resolves { name, from, to, old_bytes, new_bytes, converted } or null (nothing to update,
+     * An installed Qwen4-35B-A3B Compact or Balanced that is still the v2 file is offered the v3 file (`quasar models update --check`): resolves { name, from, to, old_bytes, new_bytes, converted } or null (nothing to update,
      * an older Control without the command, or any failure: no offer). The v2 file is a valid install; nothing changes or downloads here.
      */
     async modelUpdateAvailable({ configPath } = {}) {
@@ -489,7 +489,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       } catch { return null; }
     },
     /**
-     * The v2 -> v3 update of that model (`strata models update`): the new file is downloaded beside the old one, checked, swapped in, the main-route conversion made again for it, and only then the old file is deleted; any failure
+     * The v2 -> v3 update of that model (`quasar models update`): the new file is downloaded beside the old one, checked, swapped in, the main-route conversion made again for it, and only then the old file is deleted; any failure
      * leaves the old file running (a result with updated false and the reason in `note`, not an error). `onEvent` gets {event: 'progress', step, done, total} and {event: 'line', text}. An abort (the person's Stop) rejects;
      * the half-way state is put back at the next call. Resolves { updated, needed, failed, rebuilt, route_changed, note }.
      */
@@ -499,7 +499,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       throw Object.assign(new ControlError(result.json?.error?.message ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || 'The model could not be updated.'), { exitCode: result.code, output: result.json }), { code: 'update_failed' });
     },
     /**
-     * The one-time move of an installed Qwen4-35B-A3B .strata model from strata-q4-lite to the main engine (`strata models move-to-main`, owner 2026-12-14: one engine): the model is prepared once from the files that are on this PC
+     * The one-time move of an installed Qwen4-35B-A3B .strata model from quasar-q4-lite to the main engine (`quasar models move-to-main`, owner 2026-12-14: one engine): the model is prepared once from the files that are on this PC
      * (nothing is downloaded: Control forbids it for the whole move), then its run config is written whole. The call has its OWN time limit (MOVE_TIMEOUT_MS), not the engine start's 300 s. `onEvent` gets {event: 'line', text}
      * and {event: 'progress', step, done, total}. Resolves { moved, needed, failed, reason, note, minutes, seconds }: a move that did not happen (short disk, a conversion that failed) is moved false with the reason in `note`,
      * not an error, and the run config is as it was. An abort (the person's Stop) rejects; the half-way work is redone by the next call.
@@ -509,7 +509,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       if (result.json?.ok) return result.json;
       throw Object.assign(new ControlError(result.json?.error?.message ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || 'The model could not be prepared for the faster engine.'), { exitCode: result.code, output: result.json }), { code: 'move_failed' });
     },
-    /** Fetch and pack the drafter when the choice would use it and it is not here (`strata drafting fetch --if-needed`); `onEvent` gets {step, done, total}. */
+    /** Fetch and pack the drafter when the choice would use it and it is not here (`quasar drafting fetch --if-needed`); `onEvent` gets {step, done, total}. */
     async draftingFetch({ configPath, mode = null, noSplit = false, unloading = false, throttle = false, onEvent = null, signal = null } = {}) {
       const args = ['drafting', 'fetch', '--config', configPath, ...(mode ? ['--mode', mode] : []), ...(noSplit ? ['--no-split'] : []), ...(unloading ? ['--engines-unloading'] : []), '--if-needed', ...(throttle ? ['--throttle'] : []), '--output', 'jsonl'];
       const result = await call(args, { timeoutMs: 3 * 3600_000, acquire: true, onLine: onEvent ?? (() => {}), signal });
@@ -517,7 +517,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       throw Object.assign(new ControlError(result.json?.error?.message ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || 'The DFlash2 drafter could not be downloaded.'), { exitCode: result.code, output: result.json }), { code: 'drafting_failed' });
     },
     /**
-     * The all-cards split engine for the run config the app is about to start (`strata split-engine apply`, the step `strata launch` does itself): Control checks the rule, the
+     * The all-cards split engine for the run config the app is about to start (`quasar split-engine apply`, the step `quasar launch` does itself): Control checks the rule, the
      * engine package and the draft layer on this computer and writes the split engine's run config to `outPath` when the answer is yes. Resolves { split, line, warn, reasons, cards, written };
      * `configPath` is never changed, nothing is downloaded.
      */
@@ -527,7 +527,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       throw failure(result, 'The all-cards split engine could not be checked.');
     },
     /**
-     * The picture files of an installed model that has none (strata_control/pictures.py): found or downloaded once (about 0.9 GB, shared), and the run
+     * The picture files of an installed model that has none (quasar_control/pictures.py): found or downloaded once (about 0.9 GB, shared), and the run
      * config's `vision` section worked out for this engine. Nothing else of the model is touched and nothing is written to its run config: the caller does.
      * Resolves { mmproj, vision, fetched, note, data_dir }; a failure is a ControlError whose `code` is offline | disk | failed | checksum | unsupported | no_reader.
      * `onEvent` gets {step, done, total}. This is an explicit step that may reach the network (`acquire`), only for the Load the person pressed.
@@ -555,7 +555,7 @@ export function createControl({ control = findControl(), env = process.env, run 
       if (result.code !== 0 || !result.json?.ok) throw failure(result, 'The engine did not start.');
       return result.json;
     },
-    /** Give the user back Strata files in their own folders that a run as administrator locked (`strata repair-access`). Never throws. */
+    /** Give the user back Quasar files in their own folders that a run as administrator locked (`quasar repair-access`). Never throws. */
     async repairAccess() {
       try {
         const result = await call(['repair-access', '--output', 'json'], { timeoutMs: 60_000 });
@@ -564,7 +564,7 @@ export function createControl({ control = findControl(), env = process.env, run 
         return { ok: false, error: String(error?.message ?? error) };
       }
     },
-    /** End servers and engines Strata started whose owner is gone (each is re-checked by PID, start time and command line). */
+    /** End servers and engines Quasar started whose owner is gone (each is re-checked by PID, start time and command line). */
     async cleanup() {
       const result = await call(['runtime', 'cleanup', '--output', 'json'], { timeoutMs: 120_000 });
       return result.json ?? { ok: false, error: result.stderr };

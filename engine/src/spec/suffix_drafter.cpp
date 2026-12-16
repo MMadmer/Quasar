@@ -1,5 +1,5 @@
-// src/spec/suffix_drafter.cpp - see include/strata/spec/suffix_drafter.hpp.
-#include "strata/spec/suffix_drafter.hpp"
+// src/spec/suffix_drafter.cpp - see include/quasar/spec/suffix_drafter.hpp.
+#include "quasar/spec/suffix_drafter.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +11,7 @@
 #include <string>
 #include <utility>
 
-namespace strata::spec {
+namespace quasar::spec {
 
 namespace {
 uint64_t mix(uint64_t x) {
@@ -1697,28 +1697,28 @@ struct SuffixDrafter::SamEngine {
 
 namespace {
 int g_sfx_v2_default = 1;   // set_v2_default (the engines, at start)
-int g_sfx_v3_default = 0;   // opt-in Stage 3A default (STRATA_SUFFIX_V3=1 or nv8211 via set_v3_default)
-int g_sfx_sam_default = 0;  // set_sam_default (off by default; enabled under STRATA_R9700_Q4=1 on R9700)
+int g_sfx_v3_default = 0;   // opt-in Stage 3A default (QUASAR_SUFFIX_V3=1 or nv8211 via set_v3_default)
+int g_sfx_sam_default = 0;  // set_sam_default (off by default; enabled under QUASAR_R9700_Q4=1 on R9700)
 }
 
 void SuffixDrafter::set_v2_default(bool on) { g_sfx_v2_default = on ? 1 : 0; }
 
 bool SuffixDrafter::v2_default() {
-    if (const char* e = std::getenv("STRATA_SUFFIX_V2"); e != nullptr && e[0] != '\0') return e[0] != '0';
+    if (const char* e = std::getenv("QUASAR_SUFFIX_V2"); e != nullptr && e[0] != '\0') return e[0] != '0';
     return g_sfx_v2_default != 0;
 }
 
 void SuffixDrafter::set_v3_default(bool on) { g_sfx_v3_default = on ? 1 : 0; }
 
 bool SuffixDrafter::v3_default() {
-    if (const char* e = std::getenv("STRATA_SUFFIX_V3"); e != nullptr && e[0] != '\0') return e[0] != '0';
+    if (const char* e = std::getenv("QUASAR_SUFFIX_V3"); e != nullptr && e[0] != '\0') return e[0] != '0';
     return g_sfx_v3_default != 0;
 }
 
 void SuffixDrafter::set_sam_default(bool on) { g_sfx_sam_default = on ? 1 : 0; }
 
 bool SuffixDrafter::sam_default() {
-    if (const char* e = std::getenv("STRATA_R9700_Q4_SAM"); e != nullptr && e[0] != '\0') return e[0] != '0';
+    if (const char* e = std::getenv("QUASAR_R9700_Q4_SAM"); e != nullptr && e[0] != '\0') return e[0] != '0';
     return g_sfx_sam_default != 0;
 }
 
@@ -1783,8 +1783,8 @@ SuffixDrafter::SuffixDrafter(int min_match, int max_match, size_t capacity_token
 }
 
 void SuffixDrafter::configure_from_env() {
-    if (const char* c = std::getenv("STRATA_SUFFIX_CONS"); c != nullptr && c[0] != '\0') cons_single_ = std::max(0, std::atoi(c));
-    if (const char* d = std::getenv("STRATA_SUFFIX_DIGIT0"); d != nullptr && d[0] != '\0') digit0_ = std::atoi(d);
+    if (const char* c = std::getenv("QUASAR_SUFFIX_CONS"); c != nullptr && c[0] != '\0') cons_single_ = std::max(0, std::atoi(c));
+    if (const char* d = std::getenv("QUASAR_SUFFIX_DIGIT0"); d != nullptr && d[0] != '\0') digit0_ = std::atoi(d);
     v3_ = v3_default();
 }
 
@@ -2244,7 +2244,7 @@ bool SuffixDrafter::propose_sam_impl(const int32_t* extra, int n_extra, int max_
     // 1) Query O(1)-amortized 128K Incremental Suffix Automaton (zero history mutation!).
     bool ok = sam_->query(hist_, extra, n_extra, min_match_, k_cap, out);
     if (ok && cons_single_ > 0) {
-        // Honor optional consensus mode when configured via STRATA_SUFFIX_CONS.
+        // Honor optional consensus mode when configured via QUASAR_SUFFIX_CONS.
         if (out.n_branches == 1 && out.match_len < cons_single_) {
             out = {};
             ok = false;
@@ -2408,7 +2408,7 @@ int SuffixDrafter::propose(int max_k, int32_t* out) {
 
 int SuffixDrafter::propose_after(const int32_t* extra, int n_extra, int max_k, int32_t* out,
                                  int* match_out, int* src_out) {
-    if (sam_mode_) {   // opt-in 128K Incremental SAM (STRATA_R9700_Q4=1 on R9700); off: the code below, unchanged
+    if (sam_mode_) {   // opt-in 128K Incremental SAM (QUASAR_R9700_Q4=1 on R9700); off: the code below, unchanged
         if (match_out != nullptr) *match_out = last_match_;
         if (src_out != nullptr) *src_out = last_source_;
         if (n_extra <= 0) return propose(max_k, out);
@@ -2439,4 +2439,4 @@ int SuffixDrafter::propose_after(const int32_t* extra, int n_extra, int max_k, i
     return k;
 }
 
-}  // namespace strata::spec
+}  // namespace quasar::spec

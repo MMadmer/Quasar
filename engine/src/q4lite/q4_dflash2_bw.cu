@@ -1,17 +1,17 @@
-// src/q4lite/q4_dflash2_bw.cu - Native Blackwell sm_120 DFlash2 drafter for strata-q4-lite.
+// src/q4lite/q4_dflash2_bw.cu - Native Blackwell sm_120 DFlash2 drafter for quasar-q4-lite.
 //
-// Clean-room Strata-MIT implementation reusing Strata's sm_120 DFlash2 kernels (strata/kernels/dflash2.hpp)
+// Clean-room Quasar-MIT implementation reusing Quasar's sm_120 DFlash2 kernels (quasar/kernels/dflash2.hpp)
 // and Ultra.strata's resident embed_tokens + q4_vhead_bw bit-plane S8_K head (0 MiB extra draft head VRAM!).
 #include "q4_dflash2_bw.hpp"
 #include "q4_bw.hpp"
 #include "q4_r9700_draft.hpp"
 #include "q4_spec_sample_gpu.cuh"
 #include "ling32_kernels.hpp"
-#include "strata/core/dflash2_attention_mode.hpp"
-#include "strata/core/q4_arch_switch.hpp"
-#include "strata/kernels/dflash2.hpp"
+#include "quasar/core/dflash2_attention_mode.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
+#include "quasar/kernels/dflash2.hpp"
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <cuda_bf16.h>
 #endif
 #include <cuda_fp16.h>
@@ -28,11 +28,11 @@
 #include <stdexcept>
 #include <unordered_set>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 // R9700 gfx1201 helpers for native Wave32 FP16 WMMA & Q4_G64 batched draft head
 #if defined(__HIP_PLATFORM_AMD__) && (defined(__gfx1200__) || defined(__gfx1201__))
-#define STRATA_Q4_DF2_WMMA12 1
+#define QUASAR_Q4_DF2_WMMA12 1
 typedef _Float16 df2_g12_h8 __attribute__((ext_vector_type(8)));
 typedef float    df2_g12_f8 __attribute__((ext_vector_type(8)));
 __device__ __forceinline__ df2_g12_f8 df2_g12_wmma(df2_g12_h8 a, df2_g12_h8 b, df2_g12_f8 c) {
@@ -52,7 +52,7 @@ __device__ __forceinline__ float df2_div255(uint32_t u) {
 }
 
 __device__ __forceinline__ int df2_dp4a(int a, int b, int c) {
-#if defined(STRATA_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
+#if defined(QUASAR_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
     return __dp4a(a, b, c);
 #else
     int r = c;
@@ -116,7 +116,7 @@ __global__ void __launch_bounds__(128) k_df2_s8f_to_q4g64_idx(
 // Grid: ((rows + 3) / 4), Block: 128 (4 warps = 4 output rows per block, WPR = 1).
 __global__ void __launch_bounds__(128) k_df2_shortlist_q4_q8(
     const uint32_t* __restrict__ q4, const float* __restrict__ sc,
-    int rows, int K, const strata::ling32::gpu::Q8Blk* __restrict__ xq, int N, float* __restrict__ out) {
+    int rows, int K, const quasar::ling32::gpu::Q8Blk* __restrict__ xq, int N, float* __restrict__ out) {
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
     const int row = static_cast<int>(blockIdx.x) * 4 + warp;
     if (row >= rows) return;
@@ -137,7 +137,7 @@ __global__ void __launch_bounds__(128) k_df2_shortlist_q4_q8(
 #pragma unroll
         for (int t = 0; t < 8; ++t) {
             if (t >= N) break;
-            const strata::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t) * ngr + blk];
+            const quasar::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t) * ngr + blk];
             const int xlo = *reinterpret_cast<const int*>(xb.qs + sub * 8);
             const int xhi = *reinterpret_cast<const int*>(xb.qs + sub * 8 + 4);
             int d = df2_dp4a(wlo, xlo, 0);
@@ -154,16 +154,16 @@ __global__ void __launch_bounds__(128) k_df2_shortlist_q4_q8(
     }
 }
 }  // namespace
-}  // namespace strata::q4lite
-namespace strata::q4lite {
+}  // namespace quasar::q4lite
+namespace quasar::q4lite {
 namespace {
 
-namespace K = strata::kernels;
-namespace L = strata::ling32::gpu;
+namespace K = quasar::kernels;
+namespace L = quasar::ling32::gpu;
 
 constexpr int kHd = 128;
 
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
 __device__ __forceinline__ uint32_t df2_f2bf16x2(float a, float b) {
     const __nv_bfloat162 h = __floats2bfloat162_rn(a, b);
     uint32_t u;
@@ -211,7 +211,7 @@ k_q4_df2_attn_part_gqa(const float* __restrict__ q,
         return;
     }
 
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
     constexpr int AS16 = 136;
     constexpr int VS16 = 40;
     __shared__ __align__(16) uint16_t Qs[32 * AS16];
@@ -389,7 +389,7 @@ k_q4_df2_attn_part_gqa(const float* __restrict__ q,
         *reinterpret_cast<float2*>(pbase + (size_t) (q0 + g) * 130 + d_off) = make_float2(O[nd][0], O[nd][1]);
         *reinterpret_cast<float2*>(pbase + (size_t) (q0 + g + 8) * 130 + d_off) = make_float2(O[nd][2], O[nd][3]);
     }
-#elif defined(STRATA_Q4_DF2_WMMA12)
+#elif defined(QUASAR_Q4_DF2_WMMA12)
     // Native RDNA4 gfx1201 Wave32 FP16 WMMA GQA attention (4 waves = 128 threads, 32 queries x 32 keys/iter)
     constexpr int AS_H = 136;
     constexpr int VS_H = 40;
@@ -644,7 +644,7 @@ __global__ void k_q4_df2_bump_epoch(int32_t* __restrict__ epoch) {
 }
 
 // Guarded KV ring write for variable *keep_dev inside a fixed-grid CUDA Graph.
-// Identical arithmetic to strata::kernels::df2_kv_ring, skipping rows r >= *keep_dev.
+// Identical arithmetic to quasar::kernels::df2_kv_ring, skipping rows r >= *keep_dev.
 // Grid: (max_keep, nkv), Block: 128.
 __global__ void __launch_bounds__(128)
 k_q4_df2_kv_ring_keep(const float* __restrict__ kin,
@@ -803,7 +803,7 @@ __global__ void k_q4_df2_extract_alt2(const int32_t* __restrict__ toptok0,
 }
 
 // Self-contained Q4_0 / BF16 bilinear candidate selector with runner-up fork extraction (primary out_tok/out_prob
-// are bitwise identical to strata::kernels::df2_select, while alt_tok/alt_prob feed hybrid confidence-fork trees).
+// are bitwise identical to quasar::kernels::df2_select, while alt_tok/alt_prob feed hybrid confidence-fork trees).
 __device__ __forceinline__ float q4_df2_q4row_at(const uint8_t* row, int idx) {
     const uint8_t* b = row + (idx >> 5) * 18;
     uint16_t dh;
@@ -958,14 +958,14 @@ bool Q4Dflash2::load(const std::string& pack_path, int device, std::string& err)
             return false;
         }
     }
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (!r9700_df2_on(device)) {
-        err = "DFlash2 for .strata models on HIP requires STRATA_R9700_Q4=1 on Radeon AI PRO R9700 (gfx1201)";
+        err = "DFlash2 for .strata models on HIP requires QUASAR_R9700_Q4=1 on Radeon AI PRO R9700 (gfx1201)";
         return false;
     }
 #else
-    if (!bw::env_flag_set("STRATA_BW_Q4_DF2", true)) {
-        err = "q4_dflash2: disabled by STRATA_BW_Q4_DF2=0";
+    if (!bw::env_flag_set("QUASAR_BW_Q4_DF2", true)) {
+        err = "q4_dflash2: disabled by QUASAR_BW_Q4_DF2=0";
         return false;
     }
 #endif
@@ -975,7 +975,7 @@ bool Q4Dflash2::load(const std::string& pack_path, int device, std::string& err)
         err = "q4_dflash2: cudaGetDeviceProperties failed";
         return false;
     }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     if (dp.major < 7 || (dp.major == 7 && dp.minor < 5)) {
         err = "q4_dflash2: requires NVIDIA sm_75 or newer (Turing / RTX 20 series or newer); device is sm_" +
               std::to_string(dp.major) + std::to_string(dp.minor);
@@ -988,11 +988,11 @@ bool Q4Dflash2::load(const std::string& pack_path, int device, std::string& err)
         err = "q4_dflash2: cudaSetDevice failed";
         return false;
     }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     cudaFuncAttributes fa{};
     if (cudaFuncGetAttributes(&fa, k_q4_df2_attn_part_gqa) != cudaSuccess) {
         (void)cudaGetLastError();
-        err = "q4_dflash2: this strata-q4-lite binary has no compiled CUDA image for sm_" +
+        err = "q4_dflash2: this quasar-q4-lite binary has no compiled CUDA image for sm_" +
               std::to_string(dp.major) + std::to_string(dp.minor);
         return false;
     }
@@ -1040,7 +1040,7 @@ bool Q4Dflash2::load(const std::string& pack_path, int device, std::string& err)
     q4_ = false;
     int block_sz = kRows, conv_kernel = 2, top_k = K::kDf2TopK;
     tap_block_input_ = true;   // Qwen4-35B-A3B DFlash2 packs use block-input taps (layer_of(r) = r + 1)
-    causal_attn_ = strata::core::dflash2_causal_attention("", "q4_lite");   // Qwen4-35B-A3B-Dflash2 uses causal 5-layer GQA attention
+    causal_attn_ = quasar::core::dflash2_causal_attention("", "q4_lite");   // Qwen4-35B-A3B-Dflash2 uses causal 5-layer GQA attention
     std::unordered_set<std::string> seen_names;
 
     for (size_t i = 0; i < index.size();) {
@@ -1290,11 +1290,11 @@ bool Q4Dflash2::load(const std::string& pack_path, int device, std::string& err)
     has_selector_ = (hp != nullptr && pc != nullptr && sc != nullptr);
     cb_q4_ = has_selector_ && (pc->dtype == "q4_0");
     // Respect optional env overrides (default: bidirectional within 8-token draft block, block-input taps l = r + 1)
-    if (const char* am = std::getenv("STRATA_DF2_ATTN"); am && am[0]) {
+    if (const char* am = std::getenv("QUASAR_DF2_ATTN"); am && am[0]) {
         if (std::strcmp(am, "noncausal") == 0 || std::strcmp(am, "0") == 0) causal_attn_ = false;
         else if (std::strcmp(am, "causal") == 0 || std::strcmp(am, "1") == 0) causal_attn_ = true;
     }
-    if (const char* ts = std::getenv("STRATA_DF2_TAP_STYLE"); ts && ts[0]) {
+    if (const char* ts = std::getenv("QUASAR_DF2_TAP_STYLE"); ts && ts[0]) {
         if (std::strcmp(ts, "output") == 0 || std::strcmp(ts, "0") == 0) tap_block_input_ = false;
         else if (std::strcmp(ts, "block-input") == 0 || std::strcmp(ts, "block_input") == 0 || std::strcmp(ts, "1") == 0) tap_block_input_ = true;
     }
@@ -1354,18 +1354,18 @@ bool Q4Dflash2::init(const GpuModel& target, cudaStream_t stream, std::string& e
         (void)cudaGetLastError();
         cc_maj = 0;
     }
-    const bool force_exact_head = bw::env_flag_set("STRATA_BW_Q4_DF2_EXACT_HEAD", false);
-#if defined(STRATA_USE_HIP)
+    const bool force_exact_head = bw::env_flag_set("QUASAR_BW_Q4_DF2_EXACT_HEAD", false);
+#if defined(QUASAR_USE_HIP)
     // HIP uses the R9700 Q4_G64 frequency-shortlist draft head (k_df2_shortlist_q4_q8); CUDA vhead_bp is unsupported on HIP.
     use_vhead_bp_ = false;
     (void)force_exact_head;
     chain_on_ = r9700_df2_chain_on(device_);
-    chain_thresh_ = r9700_draft_env_sub_float("STRATA_R9700_Q4_DF2_CHAIN_THRESH", 0.45f);
+    chain_thresh_ = r9700_draft_env_sub_float("QUASAR_R9700_Q4_DF2_CHAIN_THRESH", 0.45f);
 #else
     use_vhead_bp_ = target.vhead_bp.valid() && !force_exact_head && (cc_maj >= 8);
     chain_on_ = bw::df2_chain_on(device_);
     chain_thresh_ = 0.45f;
-    if (const char* ct = std::getenv("STRATA_BW_Q4_DF2_CHAIN_THRESH"); ct && ct[0]) {
+    if (const char* ct = std::getenv("QUASAR_BW_Q4_DF2_CHAIN_THRESH"); ct && ct[0]) {
         chain_thresh_ = static_cast<float>(std::atof(ct));
     }
 #endif
@@ -2069,7 +2069,7 @@ bool Q4Dflash2Runner::decode_sampled(Q4Engine& eng, Q4Dflash2& df2, std::vector<
     const int32_t ft32 = seq.back();
     suffix_.ingest_host_dyn(&ft32, 1, st);
 
-    static const bool gpu_sample_on = strata::core::q4_arch_flag("STRATA_Q4_SPEC_GPU");
+    static const bool gpu_sample_on = quasar::core::q4_arch_flag("QUASAR_Q4_SPEC_GPU");
     const bool use_gpu_sample = gpu_sample_on && N_max <= gpu::SpecGpuSamplerWs::kMaxN;
     std::vector<float> win_lg, copy;
     if (!use_gpu_sample) win_lg.resize(static_cast<size_t>(N_max) * static_cast<size_t>(V));
@@ -2168,5 +2168,5 @@ bool Q4Dflash2Runner::decode_sampled(Q4Engine& eng, Q4Dflash2& df2, std::vector<
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite
 

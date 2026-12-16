@@ -74,8 +74,8 @@ def main():
 #include "gguf_lite.h"
 #include "ref_quant.h"
 #include "engine/msl_libs.h"
-#include "strata/kernels/ngram.hpp"   // NG_HIST, in the geometry block
-#include "strata/core/q4_arch_switch.hpp"   // q4_arch_flag, read by pc_setup (Q4M_PF_SG)
+#include "quasar/kernels/ngram.hpp"   // NG_HIST, in the geometry block
+#include "quasar/core/q4_arch_switch.hpp"   // q4_arch_flag, read by pc_setup (Q4M_PF_SG)
 #include <mach/mach.h>
 #include <array>
 #include <chrono>
@@ -85,7 +85,7 @@ def main():
 #include <set>
 #include <vector>
 
-namespace geo = strata_metal::geo;
+namespace geo = quasar_metal::geo;
 @GEOMETRY@
 @CONSTANTS@
 @BUFFERS@

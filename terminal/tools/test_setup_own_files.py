@@ -16,7 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import setup                                                    # noqa: E402
-from strata_control import qwen4_family                         # noqa: E402
+from quasar_control import qwen4_family                         # noqa: E402
 
 
 class PreparedFolder(unittest.TestCase):
@@ -26,9 +26,9 @@ class PreparedFolder(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.mine = self.root / "my files"
         self.mine.mkdir()
-        self.data = self.root / "Strata"
+        self.data = self.root / "Quasar"
 
-    def test_own_files_get_a_stable_folder_of_strata_not_their_own(self):
+    def test_own_files_get_a_stable_folder_of_quasar_not_their_own(self):
         a = argparse.Namespace(prepared_beside_files=False)
         one = setup.qwen4_prepared_folder(a, self.mine, True, self.data, "UD-Q4_K_XL")
         two = setup.qwen4_prepared_folder(a, self.mine, True, self.data, "UD-Q4_K_XL")
@@ -42,7 +42,7 @@ class PreparedFolder(unittest.TestCase):
         a = argparse.Namespace(prepared_beside_files=True)
         self.assertEqual(setup.qwen4_prepared_folder(a, self.mine, True, self.data, None), self.mine)
 
-    def test_a_download_into_strata_s_own_folder_keeps_them_beside_the_files(self):
+    def test_a_download_into_quasar_s_own_folder_keeps_them_beside_the_files(self):
         a = argparse.Namespace(prepared_beside_files=False)
         own_folder = self.data / "models" / qwen4_family.FAMILY
         self.assertEqual(setup.qwen4_prepared_folder(a, own_folder, False, self.data, None), own_folder)

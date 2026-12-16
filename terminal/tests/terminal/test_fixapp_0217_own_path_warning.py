@@ -27,7 +27,7 @@ class ContextWarning(unittest.TestCase):
                 self.assertRegex(text, r"\d+K fits on this card: choose \d+K or less\.")
 
     def test_the_context_it_names_is_one_that_fits(self):
-        from strata_control import own_path_fit
+        from quasar_control import own_path_fit
         for model in ("UD-Q4_K_XL", "UD-Q6_K_XL"):
             fit = own_path_fit.inputs(self.fam.get("name"), model)
             text = setup.own_path_context_warning(self.fam, model, 11.94, 262144)

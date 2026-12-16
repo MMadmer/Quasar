@@ -25,7 +25,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// How big the arena may be, as the three hard limits and which of them decided.
 struct ArenaPlan {
@@ -39,7 +39,7 @@ struct ArenaPlan {
     double arena = 0;          ///< what will be asked for
     const char* bound = "";    ///< which limit decided
     double avail = 0;          ///< what macOS could give when the plan was made (arena_avail)
-    bool from_env = false;     ///< STRATA_METAL_ARENA_GB said so
+    bool from_env = false;     ///< QUASAR_METAL_ARENA_GB said so
     bool over_default_cap = false;
 };
 
@@ -54,7 +54,7 @@ struct ArenaPlan {
 /// value seen to pass the loading path", re-check it as the forward pass grows, and keep watching swap.
 ///
 /// The fill is the dangerous part: tens of gigabytes of anonymous memory written at full speed before `mlock`
-/// wires it, which is when macOS compresses and then swaps it.  `STRATA_METAL_ARENA_GB` overrides this in
+/// wires it, which is when macOS compresses and then swaps it.  `QUASAR_METAL_ARENA_GB` overrides this in
 /// either direction and turns off the live `arena_shrink`/`arena_grow` guards, which is the user's choice
 /// (arena_budget.h).
 constexpr double kArenaObservedGB = 28.0;
@@ -91,7 +91,7 @@ std::string make_arena(Model& m, mtl::Context& cx, const ArenaPlan& p, const std
 void at_cut(Model& m, int o, int T, int topk, const int32_t* ids, const float* pred, const float* pred2 = nullptr);
 
 /// Whether `at_cut` will pass `pred` on.  `HY4_FLASH_PREFETCH=0` turns the cross-layer read-ahead off;
-/// `STRATA_METAL_PREFETCH=0` turns it off inside the stream as well.
+/// `QUASAR_METAL_PREFETCH=0` turns it off inside the stream as well.
 bool prefetch_enabled();
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

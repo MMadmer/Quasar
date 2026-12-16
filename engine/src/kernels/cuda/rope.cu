@@ -25,8 +25,8 @@
 // `freq_scale`; YaRN blends extrapolation and interpolation along the pairs (ggml's `rope_yarn`) and folds
 // the mscale magnitude correction into the same cos/sin values.  All of it float64, in the reference's
 // order, so `rope_parity` can hold every variant to a bit-exact float64 transcription of the same spec.
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/mrope.hpp"
+#include "quasar/kernels/rope.hpp"
+#include "quasar/kernels/mrope.hpp"
 
 #include <cuda_runtime.h>
 
@@ -34,7 +34,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 
 namespace {
 // The process's rope config (rope_scaling.hpp).  One writer - the engine's startup thread, before
@@ -122,7 +122,7 @@ void rope_neox_apply(const float* x, float* out, int64_t rows, int head_dim, int
         std::exit(1);
     }
     if (cos_tab == nullptr || sin_tab == nullptr) {
-        std::fprintf(stderr, "rope_neox_apply: RoPE cos/sin table is null (check STRATA_ROPE_TABLE_SKIP)\n");
+        std::fprintf(stderr, "rope_neox_apply: RoPE cos/sin table is null (check QUASAR_ROPE_TABLE_SKIP)\n");
         std::exit(1);
     }
     const int threads = 128;
@@ -137,4 +137,4 @@ void rope_neox_apply(const float* x, float* out, int64_t rows, int head_dim, int
     if (stream == nullptr) cudaDeviceSynchronize();
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

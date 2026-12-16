@@ -1,14 +1,14 @@
 // src/kernels/ngram.cpp - P2.S4: the PLE n-gram hash and the IQ4_NL table read.
 //
-// See include/strata/kernels/ngram.hpp for the semantics, the rival readings, and the note on MADV_RANDOM.
-#include "strata/kernels/ngram.hpp"
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/artifact/dequant.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/ngram/ple_reader.hpp"
-#include "strata/core/progress.hpp"
-#include "strata/core/rdna23_opt.hpp"
-#include "strata/platform/memory.hpp"
+// See include/quasar/kernels/ngram.hpp for the semantics, the rival readings, and the note on MADV_RANDOM.
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/artifact/dequant.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/ngram/ple_reader.hpp"
+#include "quasar/core/progress.hpp"
+#include "quasar/core/rdna23_opt.hpp"
+#include "quasar/platform/memory.hpp"
 
 #include <cerrno>
 #include <cmath>
@@ -39,7 +39,7 @@
 #include <windows.h>
 #endif
 
-namespace strata::kernels {
+namespace quasar::kernels {
 
 namespace {
 /// The A/B arm.  Host-token-path only, so it needs no atomics; see the note on `ple_prefetch_enable`.
@@ -232,13 +232,13 @@ void dequant_nvfp4(const uint8_t* row, float scale, float* out160) { nvfp4_row_d
 
 const PleFormatInfo kPleFormats[] = {
     {PleFormat::IQ4_NL, "IQ4_NL", "IQ4_NL", PLE_ROW_BYTES, false, dequant_iq4_nl},
-    {PleFormat::Q5_0, "Q5_0", "Q5_0", (PLE_HEAD_DIM / 32) * 22, false, dequant_blocks<strata::dequantize_q5_0, 22>},
+    {PleFormat::Q5_0, "Q5_0", "Q5_0", (PLE_HEAD_DIM / 32) * 22, false, dequant_blocks<quasar::dequantize_q5_0, 22>},
     {PleFormat::F8_E4M3, "F8_E4M3", "I8", PLE_ROW_BYTES_FP8, true, dequant_fp8},
     // Ordinary GGUFs ship the table in other types: Unsloth's UD-Q6_K_XL and Swift-1.5 Q4_K_L as Q8_0, a Q5_K_M finetune as Q5_1
-    {PleFormat::Q5_1, "Q5_1", "Q5_1", PLE_ROW_BYTES_Q5_1, false, dequant_blocks<strata::dequantize_q5_1, 24>},
-    {PleFormat::Q8_0, "Q8_0", "Q8_0", PLE_ROW_BYTES_Q8_0, false, dequant_blocks<strata::dequantize_q8_0, 34>},
+    {PleFormat::Q5_1, "Q5_1", "Q5_1", PLE_ROW_BYTES_Q5_1, false, dequant_blocks<quasar::dequantize_q5_1, 24>},
+    {PleFormat::Q8_0, "Q8_0", "Q8_0", PLE_ROW_BYTES_Q8_0, false, dequant_blocks<quasar::dequantize_q8_0, 34>},
     // Q4_0 (plain llama-quantize Q4_0 files, #599): 90-byte rows like IQ4_NL (18-byte blocks), a linear 4-bit grid
-    {PleFormat::Q4_0, "Q4_0", "Q4_0", PLE_ROW_BYTES, false, dequant_blocks<strata::dequantize_q4_0, 18>},
+    {PleFormat::Q4_0, "Q4_0", "Q4_0", PLE_ROW_BYTES, false, dequant_blocks<quasar::dequantize_q4_0, 18>},
     // BF16 (#586): the checkpoint's own table at full precision, 320-byte rows; self-describing, so no scale and no
     // metadata to trust (tools/ple_fp8_pack.py writes the FP8 form of the same table)
     {PleFormat::BF16, "BF16", "BF16", PLE_ROW_BYTES_BF16, false, dequant_bf16},
@@ -257,9 +257,9 @@ const PleFormatInfo* ple_format_for_type(const char* gguf_type_name) {
         if (std::strcmp(f.gguf_type, gguf_type_name) == 0) return &f;
     return nullptr;
 }
-bool ple_gguf_table_only(const strata::GgufFile& f) {
+bool ple_gguf_table_only(const quasar::GgufFile& f) {
     const MetaValue* v = f.get("general.architecture");
-    if (v != nullptr && v->s == "strata-ple") return true;
+    if (v != nullptr && v->s == "quasar-ple") return true;
     // #6026 / #6013: a file whose ONLY tensor is the table (a published PLE GGUF with the model's architecture, an
     // Unsloth engram table without one, a set's table-only shard) holds no projections either.  By content, not by
     // name or split keys; a file with any other tensor stays a model shard (#5942 kept every --ple-gguf out: too wide)
@@ -287,12 +287,12 @@ struct PleTable::Impl {
     // Direct mode (plan v0.3 P2): the mapping above is released after the header parse and every row comes
     // from an unbuffered SSD read into `raw`.
     PleIo mode = PleIo::Mmap;
-    strata::ngram::PleReader reader;
-    strata::ngram::PleReader::Ticket ticket;
+    quasar::ngram::PleReader reader;
+    quasar::ngram::PleReader::Ticket ticket;
     bool pending = false;
-#if defined(STRATA_Q4_PLE_BATCH_BUILD)   // SpecMoEOff++ (the q4_lite shape only, cmake/strata_geometry.cmake): every other build compiles the text it had
-    // SpecMoEOff++ async raw-bytes batch ticket (STRATA_Q4_PLE_SPEC_BATCH)
-    strata::ngram::PleReader::Ticket batch_ticket;
+#if defined(QUASAR_Q4_PLE_BATCH_BUILD)   // SpecMoEOff++ (the q4_lite shape only, cmake/quasar_geometry.cmake): every other build compiles the text it had
+    // SpecMoEOff++ async raw-bytes batch ticket (QUASAR_Q4_PLE_SPEC_BATCH)
+    quasar::ngram::PleReader::Ticket batch_ticket;
     bool batch_pending = false;
     std::vector<uint32_t> batch_rows;
     uint8_t* batch_out_raw = nullptr;
@@ -305,19 +305,19 @@ struct PleTable::Impl {
     uint8_t raw[PLE_N_HEADS * PLE_ROW_BYTES_MAX] = {};
     static constexpr size_t kMaxPrefetch = 16;
     size_t n_prefetch = 0;
-    strata::ngram::PleReader::Ticket prefetch_tickets[kMaxPrefetch] = {};
+    quasar::ngram::PleReader::Ticket prefetch_tickets[kMaxPrefetch] = {};
     uint32_t prefetch_keys[kMaxPrefetch][PLE_N_HEADS] = {};
     uint8_t prefetch_raw[kMaxPrefetch][PLE_N_HEADS * PLE_ROW_BYTES_MAX] = {};
     float scale = 1.0f;               // the FP8 table's one scale
     uint32_t rb = PLE_ROW_BYTES;      // bytes per row
     void decode(const uint8_t* row, float* out160) const { fmt->dequant(row, scale, out160); }
-    // STRATA_PLE_CHECK=1 (a diagnostic for #3602, off by default): the file and the table's offset, to re-read a row whose decoded
+    // QUASAR_PLE_CHECK=1 (a diagnostic for #3602, off by default): the file and the table's offset, to re-read a row whose decoded
     // values are not plausible and compare the bytes the direct reader delivered with the file's own
     std::string path;
     uint64_t table_offset = 0;
     mutable int check_reports = 0;
     static bool check_on() {
-        static const bool on = [] { const char* v = std::getenv("STRATA_PLE_CHECK"); return v != nullptr && std::atoi(v) != 0; }();
+        static const bool on = [] { const char* v = std::getenv("QUASAR_PLE_CHECK"); return v != nullptr && std::atoi(v) != 0; }();
         return on;
     }
     /// One decoded row (`out160`, from `raw`): when a value is not finite or beyond 1e5 (a real PLE value is orders smaller; the
@@ -340,7 +340,7 @@ struct PleTable::Impl {
                 read = (uint32_t) f.gcount() == rb;
             }
         }
-        std::fprintf(stderr, "strata ple check: %s: row %u (file offset %llu, page offset %llu): value %d of 160 decodes to %g", where,
+        std::fprintf(stderr, "quasar ple check: %s: row %u (file offset %llu, page offset %llu): value %d of 160 decodes to %g", where,
                      row, (unsigned long long) at, (unsigned long long) (at % 4096), bad, (double) out160[bad]);
         if (!read) {
             std::fprintf(stderr, "; the file could not be re-read\n");
@@ -482,16 +482,16 @@ bool PleTable::open(const std::string& gguf_path, std::string& err, const PleIoO
         MEMORYSTATUSEX ms;
         ms.dwLength = sizeof(ms);
         if (GlobalMemoryStatusEx(&ms) && need > ms.ullTotalPhys / 2)
-            std::fprintf(stderr, "strata: warning: --ple-io ram locks %.1f GiB, more than half of this PC's %.1f GiB of RAM\n",
+            std::fprintf(stderr, "quasar: warning: --ple-io ram locks %.1f GiB, more than half of this PC's %.1f GiB of RAM\n",
                          (double) need / (1ull << 30), (double) ms.ullTotalPhys / (1ull << 30));
-        const strata::platform::LockResult lr =
-            strata::platform::lock_resident((void*) impl_->data, need);
+        const quasar::platform::LockResult lr =
+            quasar::platform::lock_resident((void*) impl_->data, need);
         if (lr.ok && lr.locked_bytes >= need) {
             impl_->locked = true;
         } else {
             // a partial lock is not a lock: the unlocked rest would fault on the token path, so give it back
-            if (lr.locked_bytes > 0) strata::platform::unlock_resident((void*) impl_->data, lr.locked_bytes);
-            std::fprintf(stderr, "strata: PLE table lock failed (%s): touching its pages instead\n",
+            if (lr.locked_bytes > 0) quasar::platform::unlock_resident((void*) impl_->data, lr.locked_bytes);
+            std::fprintf(stderr, "quasar: PLE table lock failed (%s): touching its pages instead\n",
                          lr.note.c_str());
             volatile uint8_t sink = 0;
             for (uint64_t off = 0; off < need; off += 4096) sink = sink + impl_->data[off];
@@ -531,7 +531,7 @@ bool PleTable::open(const std::string& gguf_path, std::string& err, const PleIoO
             struct rlimit up = rl;
             up.rlim_cur = want;
             if (setrlimit(RLIMIT_MEMLOCK, &up) == 0)
-                std::fprintf(stderr, "strata: the memory this program may lock was %llu MiB; raised to %llu MiB for the PLE table\n",
+                std::fprintf(stderr, "quasar: the memory this program may lock was %llu MiB; raised to %llu MiB for the PLE table\n",
                              (unsigned long long) (rl.rlim_cur >> 20), (unsigned long long) (want >> 20));
         }
         if (mlock((const void*) a0, a1 - a0) == 0) {
@@ -540,12 +540,12 @@ bool PleTable::open(const std::string& gguf_path, std::string& err, const PleIoO
             const int why = errno;
             struct rlimit now {};
             if (getrlimit(RLIMIT_MEMLOCK, &now) == 0 && now.rlim_cur != RLIM_INFINITY && (uint64_t) now.rlim_cur < a1 - a0)
-                std::fprintf(stderr, "strata: the PLE table (%.1f GiB) was not locked in RAM: this program may lock only %.1f GiB "
+                std::fprintf(stderr, "quasar: the PLE table (%.1f GiB) was not locked in RAM: this program may lock only %.1f GiB "
                                      "(RLIMIT_MEMLOCK). It still works, with the table's pages faulted in but reclaimable; the lock was measured "
                                      "up to 6%% faster in decode (#4671). In a systemd service set LimitMEMLOCK=infinity, elsewhere run `ulimit -l unlimited`\n",
                              (double) (a1 - a0) / (1ull << 30), (double) now.rlim_cur / (1ull << 30));
             else
-                std::fprintf(stderr, "strata: PLE table mlock failed (%s; raise `ulimit -l`): its pages stay faulted in "
+                std::fprintf(stderr, "quasar: PLE table mlock failed (%s; raise `ulimit -l`): its pages stay faulted in "
                                      "but may be reclaimed\n", std::strerror(why));
         }
 #endif
@@ -591,7 +591,7 @@ void PleTable::prefetch_rows(const uint32_t* rows16) {
 
 void PleTable::close() {
     wait_prefetches();
-#if defined(STRATA_Q4_PLE_BATCH_BUILD)   // SpecMoEOff++ (the q4_lite shape only, cmake/strata_geometry.cmake): every other build compiles the text it had
+#if defined(QUASAR_Q4_PLE_BATCH_BUILD)   // SpecMoEOff++ (the q4_lite shape only, cmake/quasar_geometry.cmake): every other build compiles the text it had
     if (impl_->batch_pending && impl_->mode == PleIo::Direct && impl_->reader.is_open()) {
         std::string ignored;
         (void) impl_->reader.collect(impl_->batch_ticket, ignored);
@@ -620,7 +620,7 @@ bool PleTable::locked() const { return impl_->locked; }
 bool PleTable::unlock() {
     std::lock_guard<std::recursive_mutex> lk(impl_->mu);
     if (!impl_->locked || impl_->data == nullptr) return false;
-    strata::platform::unlock_resident((void*) impl_->data, impl_->n_rows * (uint64_t) impl_->rb);
+    quasar::platform::unlock_resident((void*) impl_->data, impl_->n_rows * (uint64_t) impl_->rb);
     impl_->locked = false;
     return true;
 }
@@ -740,7 +740,7 @@ bool PleTable::gather_batch(const uint32_t* rows, size_t n_tokens, float* out, s
             }
         }
         wait_prefetches();
-        if (strata::core::rdna23_cpu_active() && n >= 512) {   // (false on a refused card and in a CUDA build: generate.cpp clears the gate)
+        if (quasar::core::rdna23_cpu_active() && n >= 512) {   // (false on a refused card and in a CUDA build: generate.cpp clears the gate)
             std::vector<uint32_t> unique_rows;
             unique_rows.reserve(n);
             std::vector<uint32_t> row_map(n);
@@ -884,7 +884,7 @@ bool PleTable::gather_batch(const uint32_t* rows, size_t n_tokens, float* out, s
             for (unsigned tid = 1u; tid < use_thr; ++tid) workers.emplace_back(work, tid);
             work(0u);
             for (auto& th : workers) th.join();
-            strata::core::progress_beat();
+            quasar::core::progress_beat();
             impl_->bytes_read += valid_rows.load(std::memory_order_relaxed) * (uint64_t) rb;
             return true;
         }
@@ -912,7 +912,7 @@ bool PleTable::gather_batch(const uint32_t* rows, size_t n_tokens, float* out, s
                 work(0u);
                 for (auto& th : workers) th.join();
             }
-            strata::core::progress_beat();
+            quasar::core::progress_beat();
         }
         impl_->bytes_read += valid_rows.load(std::memory_order_relaxed) * (uint64_t) rb;
         return true;
@@ -935,7 +935,7 @@ bool PleTable::gather_batch(const uint32_t* rows, size_t n_tokens, float* out, s
             impl_->decode(data + (size_t) rows[i] * rb, out + i * PLE_HEAD_DIM);
             ++valid_rows;
         }
-        strata::core::progress_beat();
+        quasar::core::progress_beat();
         impl_->bytes_read += valid_rows * (uint64_t) rb;
         return true;
     }
@@ -944,7 +944,7 @@ bool PleTable::gather_batch(const uint32_t* rows, size_t n_tokens, float* out, s
         if (w + kWin < n) hint(w + kWin, std::min(n, w + 2 * kWin));
         const size_t e = std::min(n, w + kWin);
         for (size_t i = w; i < e; ++i) read_row(rows[i], out + i * PLE_HEAD_DIM);
-        strata::core::progress_beat();   // #4682, #3952: a window of demand faults that came back is progress for the serve watchdog
+        quasar::core::progress_beat();   // #4682, #3952: a window of demand faults that came back is progress for the serve watchdog
     }
     return true;
 }
@@ -969,7 +969,7 @@ bool PleTable::gather_raw_iq4nl(const uint32_t* rows, size_t n_tokens, uint8_t* 
     return true;
 }
 
-#if defined(STRATA_Q4_PLE_BATCH_BUILD)   // SpecMoEOff++ (the q4_lite shape only, cmake/strata_geometry.cmake): every other build compiles the text it had
+#if defined(QUASAR_Q4_PLE_BATCH_BUILD)   // SpecMoEOff++ (the q4_lite shape only, cmake/quasar_geometry.cmake): every other build compiles the text it had
 bool PleTable::is_iq4nl() const {
     return impl_ && impl_->fmt && impl_->fmt->id == PleFormat::IQ4_NL && impl_->rb == PLE_ROW_BYTES;
 }
@@ -1106,7 +1106,7 @@ void PleTable::set_injected_delay_us(double us) { impl_->reader.set_injected_del
 
 std::string PleTable::io_report() const {
     if (impl_->mode != PleIo::Direct || !impl_->reader.is_open()) return {};
-    const strata::ngram::ReaderStats s = impl_->reader.snapshot();
+    const quasar::ngram::ReaderStats s = impl_->reader.snapshot();
     char buf[400];
     int n = std::snprintf(buf, sizeof buf,
                   "ple io: %llu rows, %.1f%% row-cache hits, %llu SSD reads (%.1f MB), read p50 %.0f us p99 %.0f us, "
@@ -1166,4 +1166,4 @@ void PleTable::gather(const uint32_t* rows16, float* out2560) const {
     for (int h = 0; h < PLE_N_HEADS; ++h) read_row(rows16[h], out2560 + (size_t) h * PLE_HEAD_DIM);
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

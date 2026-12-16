@@ -50,7 +50,7 @@ def _sample_hy4_hf_tokenizer() -> dict:
 
 class TestHy4FitHelpers(unittest.TestCase):
     def test_wddm_floor_and_elastic_kv_and_layer_split(self):
-        from strata_control import hy4_fit
+        from quasar_control import hy4_fit
 
         self.assertGreaterEqual(hy4_fit.wddm_vram_floor_gb(12.0, windows=True), 1.0)
         self.assertGreaterEqual(hy4_fit.wddm_vram_floor_gb(8.0, windows=True), 0.6)
@@ -68,16 +68,16 @@ class TestHy4FitHelpers(unittest.TestCase):
 
 class TestTokenizerRecovery(unittest.TestCase):
     def test_setup_hy4_tokenizer_dir_companion_and_hf_fallback(self):
-        import setup as strata_setup
+        import setup as quasar_setup
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             model = root / "Hy4-Flash-SQ-64.strata"
-            model.write_bytes(b"NOT_A_VALID_STRATA_FOR_ZSTD_FALLBACK")
+            model.write_bytes(b"NOT_A_VALID_QUASAR_FOR_ZSTD_FALLBACK")
             (root / "tokenizer.json").write_text(json.dumps(_sample_hy4_hf_tokenizer()), encoding="utf-8")
             (root / "chat_template.jinja").write_text("{{ messages }}", encoding="utf-8")
             out = root / "packs" / "hy4-flash-sq-64" / "tokenizer"
-            got = strata_setup.hy4_tokenizer_dir(model, out, None, folder=root)
+            got = quasar_setup.hy4_tokenizer_dir(model, out, None, folder=root)
             self.assertEqual(got, out)
             self.assertTrue((out / "vocab.json").is_file())
             self.assertTrue((out / "chat_template.jinja").is_file())
@@ -94,8 +94,8 @@ class TestTokenizerRecovery(unittest.TestCase):
                 elif dst.name == "chat_template.jinja":
                     dst.write_text("{{ messages }}", encoding="utf-8")
 
-            with mock.patch.object(strata_setup, "download", side_effect=fake_download):
-                got = strata_setup.hy4_tokenizer_dir(model, out, None, a=SimpleNamespace(), folder=root, own=False)
+            with mock.patch.object(quasar_setup, "download", side_effect=fake_download):
+                got = quasar_setup.hy4_tokenizer_dir(model, out, None, a=SimpleNamespace(), folder=root, own=False)
             self.assertEqual(got, out)
             self.assertTrue((out / "vocab.json").is_file())
 
@@ -110,14 +110,14 @@ class TestTokenizerRecovery(unittest.TestCase):
             (root / "chat_template.jinja").write_text("{{ messages }}", encoding="utf-8")
             tpath = root / "packs" / "hy4-flash-sq-64" / "tokenizer"
             cfg = {
-                "exe": "component:strata-engine",
+                "exe": "component:quasar-engine",
                 "arch": "qwen4exp",
                 "cwd": str(root),
                 "args": ["--native", str(model), "--engram", str(root / "Hy4-Flash-Engram-Q8.strata")],
             }
             server._autocorrect_shape_config(cfg)
             self.assertEqual(cfg["arch"], "hy4flash")
-            self.assertEqual(cfg["exe"], "component:strata-hy4")
+            self.assertEqual(cfg["exe"], "component:quasar-hy4")
             ok = server._ensure_shape_tokenizer(cfg, tpath)
             self.assertTrue(ok)
             self.assertTrue((tpath / "vocab.json").is_file())
@@ -125,14 +125,14 @@ class TestTokenizerRecovery(unittest.TestCase):
 
 class TestMultiGpuIntNormalization6607(unittest.TestCase):
     def test_multi_gpu_cards_handles_int_indices_and_dicts(self):
-        import setup as strata_setup
+        import setup as quasar_setup
 
         fake_nv = [
             {"index": 0, "name": "RTX 3090", "vram_gb": 24.0, "arch": "sm_86"},
             {"index": 1, "name": "RTX 3090", "vram_gb": 24.0, "arch": "sm_86"},
         ]
-        with mock.patch.object(strata_setup, "gpus", return_value=fake_nv):
-            cards = strata_setup._multi_gpu_cards([0, 1], fake_nv[0], False, [])
+        with mock.patch.object(quasar_setup, "gpus", return_value=fake_nv):
+            cards = quasar_setup._multi_gpu_cards([0, 1], fake_nv[0], False, [])
         self.assertEqual(len(cards), 2)
         self.assertEqual([c["index"] for c in cards], [0, 1])
         self.assertEqual(sum(c["vram_gb"] for c in cards), 48.0)
@@ -140,23 +140,23 @@ class TestMultiGpuIntNormalization6607(unittest.TestCase):
 
 class TestUpdaterSkipsShapeEngine6589(unittest.TestCase):
     def test_updater_detects_hy4_and_inkling_shape_configs(self):
-        from strata_control import updater
+        from quasar_control import updater
 
         self.assertTrue(updater._is_shape_engine_config({"arch": "hy4flash", "args": ["--engram", "e.strata"]}))
         self.assertTrue(updater._is_shape_engine_config({"arch": "inkling2_loop", "args": ["--dspark", "d.gguf"]}))
-        self.assertTrue(updater._is_shape_engine_config({"exe": "component:strata-hy4", "args": []}))
-        self.assertTrue(updater._is_shape_engine_config({"exe": "C:/bin/strata-hy4.exe", "args": []}))
-        self.assertFalse(updater._is_shape_engine_config({"arch": "qwen4exp", "exe": "component:strata-engine", "args": ["--model", "x.gguf"]}))
+        self.assertTrue(updater._is_shape_engine_config({"exe": "component:quasar-hy4", "args": []}))
+        self.assertTrue(updater._is_shape_engine_config({"exe": "C:/bin/quasar-hy4.exe", "args": []}))
+        self.assertFalse(updater._is_shape_engine_config({"arch": "qwen4exp", "exe": "component:quasar-engine", "args": ["--model", "x.gguf"]}))
 
-    def test_discover_run_config_skips_hy4_when_updating_strata_engine(self):
-        from strata_control import models, profiles, retired, updater
+    def test_discover_run_config_skips_hy4_when_updating_quasar_engine(self):
+        from quasar_control import models, profiles, retired, updater
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            hy4_cfg = root / "strata-hy4-flash-sq-64.json"
-            hy4_cfg.write_text(json.dumps({"arch": "hy4flash", "exe": "component:strata-hy4", "args": ["--engram", "e.strata"]}), encoding="utf-8")
-            qwen_cfg = root / "strata-qwen.json"
-            qwen_cfg.write_text(json.dumps({"arch": "qwen4exp", "exe": "component:strata-engine", "args": ["--model", "m.gguf"]}), encoding="utf-8")
+            hy4_cfg = root / "quasar-hy4-flash-sq-64.json"
+            hy4_cfg.write_text(json.dumps({"arch": "hy4flash", "exe": "component:quasar-hy4", "args": ["--engram", "e.strata"]}), encoding="utf-8")
+            qwen_cfg = root / "quasar-qwen.json"
+            qwen_cfg.write_text(json.dumps({"arch": "qwen4exp", "exe": "component:quasar-engine", "args": ["--model", "m.gguf"]}), encoding="utf-8")
             listed = {"models": [
                 {"id": "a-hy4", "component_status": "present", "source_config": str(hy4_cfg)},
                 {"id": "b-qwen", "component_status": "present", "source_config": str(qwen_cfg)},
@@ -170,31 +170,31 @@ class TestUpdaterSkipsShapeEngine6589(unittest.TestCase):
 
 class TestBuildShapeEngine6588(unittest.TestCase):
     def test_shape_engine_step_builds_locally_when_build_flag_set(self):
-        import setup as strata_setup
+        import setup as quasar_setup
 
         with tempfile.TemporaryDirectory() as td:
             eng_dir = Path(td) / "engine-inkling2"
             eng_dir.mkdir(parents=True)
-            exe_name = "strata-inkling.exe" if os.name == "nt" else "strata-inkling"
+            exe_name = "quasar-inkling.exe" if os.name == "nt" else "quasar-inkling"
             (eng_dir / exe_name).write_bytes(b"ELF")
             (eng_dir / "BUILD.json").write_text(json.dumps({"version": "local", "backend": "cuda", "source": "local", "shape": "inkling2"}), encoding="utf-8")
-            strata_setup.SHAPE_ENGINE.clear()
-            strata_setup.SHAPE_ENGINE["shape"] = "inkling2"
+            quasar_setup.SHAPE_ENGINE.clear()
+            quasar_setup.SHAPE_ENGINE["shape"] = "inkling2"
             a = SimpleNamespace(build=True, yes=True)
-            with mock.patch.object(strata_setup, "CONTROL", False), \
-                 mock.patch.object(strata_setup, "build_shape_engine", return_value=eng_dir) as bmock, \
-                 mock.patch.object(strata_setup, "cuda_lib_dirs", return_value=[]):
-                _llama, eng, meta, _libs, _gpu, _vis = strata_setup.shape_engine_step(a, {"index": 0}, "none", hip=False)
+            with mock.patch.object(quasar_setup, "CONTROL", False), \
+                 mock.patch.object(quasar_setup, "build_shape_engine", return_value=eng_dir) as bmock, \
+                 mock.patch.object(quasar_setup, "cuda_lib_dirs", return_value=[]):
+                _llama, eng, meta, _libs, _gpu, _vis = quasar_setup.shape_engine_step(a, {"index": 0}, "none", hip=False)
                 self.assertTrue(bmock.called)
                 self.assertEqual(eng, eng_dir)
                 self.assertEqual(meta["source"], "local")
-                self.assertEqual(strata_setup.engine_exe(eng), str(eng_dir / exe_name))
-            strata_setup.SHAPE_ENGINE.clear()
+                self.assertEqual(quasar_setup.engine_exe(eng), str(eng_dir / exe_name))
+            quasar_setup.SHAPE_ENGINE.clear()
 
 
 class TestGfx1150IgpuResolution6606(unittest.TestCase):
     def test_gfx_covers_normalizes_feature_suffix_and_selects_igpu_variant(self):
-        from strata_control import feed
+        from quasar_control import feed
 
         self.assertTrue(feed.gfx_covers(("gfx1103", "gfx1150"), ["gfx1150:xnack-"]))
         self.assertTrue(feed.gfx_covers(("gfx1103:xnack+", "gfx1150"), ["gfx1103"]))
@@ -225,9 +225,9 @@ class TestServerIntelSamplingKeys6610(unittest.TestCase):
             f"sys.path.insert(0, {str(REPO_ROOT / 'engine' / 'sycl' / 'serve')!r}); "
             "import server_intel; "
             "server_intel.install_logprobs(); "
-            "out = server_intel.S.StrataEngine.sampling_keys({'temperature': 0.5, 'logprobs': True, 'top_logprobs': 3}, hy4=False, inkling=False); "
-            "out_h = server_intel.S.StrataEngine.sampling_keys({'temperature': 0.5}, hy4=True); "
-            "out_i = server_intel.S.StrataEngine.sampling_keys({'temperature': 0.5}, inkling=True); "
+            "out = server_intel.S.QuasarEngine.sampling_keys({'temperature': 0.5, 'logprobs': True, 'top_logprobs': 3}, hy4=False, inkling=False); "
+            "out_h = server_intel.S.QuasarEngine.sampling_keys({'temperature': 0.5}, hy4=True); "
+            "out_i = server_intel.S.QuasarEngine.sampling_keys({'temperature': 0.5}, inkling=True); "
             "assert 'logprobs=3' in out and 'temperature=0.5' in out_h and 'temperature=0.5' in out_i, (out, out_h, out_i); "
             "print('OK', out)"
         )

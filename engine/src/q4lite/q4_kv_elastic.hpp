@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 class KvElastic {
 public:
@@ -45,4 +45,4 @@ private:
     ChunkPool* src_ = nullptr;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

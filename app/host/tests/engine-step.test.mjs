@@ -73,7 +73,7 @@ test('a feed that cannot be reached is reported as a failed check, with or witho
   const step = createEngineStep({ control: control({ usable: true, checkError: 'could not be read' }) });
   const have = await step.run();
   assert.equal(have.state, 'failed', 'a failed update check is never reported as "installed"');
-  assert.match(have.message, /^Your model is ready\. Strata could not check for a newer engine, so the engine you have stays in use\./);
+  assert.match(have.message, /^Your model is ready\. Quasar could not check for a newer engine, so the engine you have stays in use\./);
   assert.equal(have.retry, 'Update engine');
   assert.equal(step.summaryNote(), have.message);
 });
@@ -153,7 +153,7 @@ test('a first engine keeps the plain download words', async () => {
   assert.ok(!messages.some(m => /Updating the engine from/.test(m)));
 });
 
-test('rc1 fix #8: the step runs for a Qwen model, so it asks for the Strata engine in the check and in the update (an Inkling-only PC would otherwise answer not-used)', async () => {
+test('rc1 fix #8: the step runs for a Qwen model, so it asks for the Quasar engine in the check and in the update (an Inkling-only PC would otherwise answer not-used)', async () => {
   const asked = [];
   const c = {
     async engine() { return { usable: false }; },

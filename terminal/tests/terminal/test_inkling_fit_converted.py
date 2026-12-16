@@ -15,7 +15,7 @@ REPO = TERMINAL.parent
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import inkling_fit as F
+from quasar_control import inkling_fit as F
 
 GGUF_BUILDS = [b for b, i in F.BUILDS.items() if i.get("format") == "gguf"]
 
@@ -34,7 +34,7 @@ class ConvertedSize(unittest.TestCase):
             for be in (None, "", "cuda", "cpu"):
                 self.assertEqual(F.bodies_gb_for(b, be), F.BUILDS[b]["bodies_gb"], (b, be))
 
-    def test_strata_builds_are_never_converted(self):
+    def test_quasar_builds_are_never_converted(self):
         for b in ("SQ-10", "SQ-15", "SQ-20"):
             for be in ("hip", "sycl", "metal"):
                 self.assertEqual(F.bodies_gb_for(b, be), F.BUILDS[b]["bodies_gb"])
@@ -88,7 +88,7 @@ class RuleMatchesTheEngine(unittest.TestCase):
 
     def setUp(self):
         self.tc = REPO / "engine" / "src" / "inkling2" / "ink_gguf_transcode.h"
-        self.sk = REPO / "engine" / "include" / "strata" / "quant" / "sk_codecs.hpp"
+        self.sk = REPO / "engine" / "include" / "quasar" / "quant" / "sk_codecs.hpp"
         if not (self.tc.exists() and self.sk.exists()):
             self.skipTest("engine sources are not next to the terminal")
 

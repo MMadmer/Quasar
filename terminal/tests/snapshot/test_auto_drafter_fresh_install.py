@@ -1,4 +1,4 @@
-"""A first `strata launch` with Auto (no Drafting word) on a computer without the draft layer: setup is told the drafter the start will run, so the start has it.
+"""A first `quasar launch` with Auto (no Drafting word) on a computer without the draft layer: setup is told the drafter the start will run, so the start has it.
 Found in the 0.2.14 real-use run on an RTX 5070 12 GB with IQ3_S (present since 0.2.13): Auto's start-time rule for that card class is the MTP
 (drafting.CLASS_DEFAULTS, the "streaming" class, read from the card's memory), but setup was told "--drafter dflash2" (Auto resolved without the model's set and
 the card's memory), skipped the draft layer, and the engine started with no drafter ("Drafting: off (no drafter is downloaded yet)"), at the next Auto launch too.
@@ -90,7 +90,7 @@ def offline_launch(m, s, with_pack=False):
     """A first Auto launch on a fresh install of a computer without internet: setup fetches no draft layer (setup.fetch_mtp offline goes on), the DFlash2
     drafter cannot be downloaded either. `with_pack`: the DFlash2 drafter is on disk already."""
     from unittest import mock
-    from strata_control import drafting_fetch
+    from quasar_control import drafting_fetch
     from tests.snapshot import driver
     world = fresh_world(m, s)
     try:
@@ -133,19 +133,19 @@ def net_launch(m, s, extra=(), offline=False, setup_disagrees=False):
     where the start runs the MTP. `offline`: setup's draft-layer step goes on without the layer, and the DFlash2 drafter cannot be downloaded either."""
     from contextlib import ExitStack
     from unittest import mock
-    from strata_cli.launch import runner as R
-    from strata_control import drafting_fetch
+    from quasar_cli.launch import runner as R
+    from quasar_control import drafting_fetch
     from tests.snapshot import driver
     world = fresh_world(m, s)
     try:
         with world.patched(), ExitStack() as st:
             if offline:
-                from strata_control import netpolicy
+                from quasar_control import netpolicy
                 world.setup_said = ["  [X]  " + netpolicy.WORDS["offline"].format(host="huggingface.co", what="the draft layer")]   # tools/mtp_fetch.py's line
                 st.enter_context(mock.patch.object(driver, "setup_fetches_layer", lambda *a, **k: None))
                 st.enter_context(mock.patch.object(drafting_fetch, "online", lambda *a, **k: False))
             if setup_disagrees == "blocked":
-                from strata_control import drafting
+                from quasar_control import drafting
                 st.enter_context(mock.patch.object(drafting, "blocked_by", lambda *a, **k: True))
             elif setup_disagrees:
                 st.enter_context(mock.patch.object(R, "auto_signals", lambda *a, **k: {}))
@@ -172,7 +172,7 @@ class StartSafetyNet(unittest.TestCase):
                 self.assertEqual(drafter(rec), "off", rec["engine"]["argv"])
                 offers = [n for n in rec["notices"] if "Faster replies are available" in n]
                 self.assertEqual(len(offers), 1, rec["notices"])                     # one line, once, with the exact command (setup ... --mtp on, or drafting fetch for DFlash2)
-                self.assertTrue("strata setup" in offers[0] or "strata drafting fetch" in offers[0], offers[0])
+                self.assertTrue("quasar setup" in offers[0] or "quasar drafting fetch" in offers[0], offers[0])
 
     def test_a_drafter_the_person_named_is_still_fetched(self):
         """`--drafting mtp` (Docker's DRAFTING=mtp) is an explicit request: setup runs again and fetches the layer, the MTP runs"""
@@ -190,11 +190,11 @@ class StartSafetyNet(unittest.TestCase):
                 rec = net_launch(get_machine(mkey), get_set(skey), extra, offline=True, setup_disagrees=disagrees)
                 self.assertNotIn("failed", rec, "no stop")
                 self.assertEqual(drafter(rec), "off")
-                from strata_control import drafting
+                from quasar_control import drafting
                 self.assertEqual(rec["notices"].count(drafting.MTP_OFFLINE_NOTE), 1, f"the offline line, once: {rec['notices']}")
 
     def test_the_offline_line_is_not_said_when_another_drafter_runs_or_off_was_chosen(self):
-        from strata_control import drafting
+        from quasar_control import drafting
         rec = net_launch(get_machine("nv_resident"), get_set("iq3_s"), ("--drafting", "off"), offline=True, setup_disagrees="blocked")
         self.assertNotIn(drafting.MTP_OFFLINE_NOTE, rec["notices"])
         rec = net_launch(get_machine("nv_12gb_streaming"), get_set("ud_q4_k_xl"), (), offline=True)          # Auto is DFlash2 there: #7918, a start downloads no drafter, so none runs
@@ -269,7 +269,7 @@ class SavedOffHolds(unittest.TestCase):
                 try:
                     with world.patched():
                         self.assertNotIn("failed", drive_launch(world, ("--drafting", "off")))
-                        from strata_cli.launch import catalog as C
+                        from quasar_cli.launch import catalog as C
                         from unittest import mock
                         cat = C.Catalog(root=world.install, hardware=world.hardware_report())
                         with mock.patch.object(C, "Catalog", lambda *a, **k: cat):

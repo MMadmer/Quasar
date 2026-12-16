@@ -41,14 +41,14 @@ env["ROCM_PATH"] = str(rocm)
 env["PATH"] = f"{rocm / 'bin'};{rocm / 'lib' / 'llvm' / 'bin'};{env.get('PATH', '')}"
 
 NEW = """#include <hip/hip_runtime.h>
-#include "strata/hip_compat/dp4a_rdna1.hpp"
+#include "quasar/hip_compat/dp4a_rdna1.hpp"
 extern "C" __global__ void k_new(const int* a, const int* b, const int* c, int* o) {
     const int i = threadIdx.x;
-    o[i] = strata::hip_compat::dp4a_rdna1(a[i], b[i], c[i]);
+    o[i] = quasar::hip_compat::dp4a_rdna1(a[i], b[i], c[i]);
 }
 """
 OLD = """#include <hip/hip_runtime.h>
-#include "strata/hip_compat/intrinsics.hpp"
+#include "quasar/hip_compat/intrinsics.hpp"
 extern "C" __global__ void k_old(const int* a, const int* b, const int* c, int* o) {
     const int i = threadIdx.x;
     o[i] = __dp4a(a[i], b[i], c[i]);

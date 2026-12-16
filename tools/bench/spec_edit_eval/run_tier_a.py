@@ -86,11 +86,11 @@ def main() -> None:
     ap.add_argument("--digit0", type=int, default=15)
     ap.add_argument("--policy", action="store_true")
     ap.add_argument("--sanitizers", action="store_true")
-    ap.add_argument("--check-v3", action="store_true", help="Also run STRATA_SUFFIX_V3=1 arm and compare")
+    ap.add_argument("--check-v3", action="store_true", help="Also run QUASAR_SUFFIX_V3=1 arm and compare")
     ap.add_argument("--out-json", default="", help="Optional summary JSON output path")
     args = ap.parse_args()
 
-    with tempfile.TemporaryDirectory(prefix="strata-tier-a-") as td:
+    with tempfile.TemporaryDirectory(prefix="quasar-tier-a-") as td:
         tdir = Path(td)
         suite = tdir / "corpus.suite"
         manifest = tdir / "manifest.json"
@@ -111,10 +111,10 @@ def main() -> None:
             common += ["--policy"]
 
         arms: dict[str, dict] = {}
-        arms["raw_v2"] = run_arm(runner, suite, tdir / "raw.json", common + ["--no-shadow", "--v2", "1"], {"STRATA_SUFFIX_V3": "0"})
-        arms["base_shadow_v2"] = run_arm(runner, suite, tdir / "base.json", common + ["--v2", "1"], {"STRATA_SUFFIX_V3": "0"})
+        arms["raw_v2"] = run_arm(runner, suite, tdir / "raw.json", common + ["--no-shadow", "--v2", "1"], {"QUASAR_SUFFIX_V3": "0"})
+        arms["base_shadow_v2"] = run_arm(runner, suite, tdir / "base.json", common + ["--v2", "1"], {"QUASAR_SUFFIX_V3": "0"})
         if args.check_v3:
-            arms["stage3a_v3"] = run_arm(runner, suite, tdir / "v3.json", common + ["--v2", "1"], {"STRATA_SUFFIX_V3": "1"})
+            arms["stage3a_v3"] = run_arm(runner, suite, tdir / "v3.json", common + ["--v2", "1"], {"QUASAR_SUFFIX_V3": "1"})
 
         summaries = {k: summarize(v) for k, v in arms.items()}
 

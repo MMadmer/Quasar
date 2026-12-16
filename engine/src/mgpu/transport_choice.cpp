@@ -1,10 +1,10 @@
 // src/mgpu/transport_choice.cpp - the pure half of the transport layer: mode names, the choice from a measured Link, and the Doorbell stub.
 // No GPU header.  The two working transports and make_transport are in transport_rt.cpp (GPU builds).
-#include "strata/mgpu/transport.hpp"
+#include "quasar/mgpu/transport.hpp"
 
 #include <atomic>
 
-namespace strata::mgpu {
+namespace quasar::mgpu {
 
 const char* mode_name(Mode m) {
     switch (m) {
@@ -101,4 +101,4 @@ Mode choose_mode(const DeviceSet& s, size_t a, size_t b, const ChoiceInput& in, 
     return Mode::HostStaged;
 }
 
-}  // namespace strata::mgpu
+}  // namespace quasar::mgpu

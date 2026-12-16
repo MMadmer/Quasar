@@ -1,5 +1,5 @@
 /**
- * Strata Hybrid Workspace Code & Symbol Index (Tier 1 Retrieval).
+ * Quasar Hybrid Workspace Code & Symbol Index (Tier 1 Retrieval).
  *
  * Indexes workspace source & documentation files into `<dataDir>/memory/workspaces/<hash>.db`
  * (never polluting the user's git tree). Combines:

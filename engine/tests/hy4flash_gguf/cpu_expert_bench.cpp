@@ -1,11 +1,11 @@
 // Speed of the Hy4 CPU experts through the public CpuExperts API (the same source builds against the old ggml-cpu based
-// library and against Strata's own row kernels), plus, with -DBENCH_OWN_ROWS, each row-kernel tier on one expert's three
+// library and against Quasar's own row kernels), plus, with -DBENCH_OWN_ROWS, each row-kernel tier on one expert's three
 // matrices on one thread.  usage: cpu_expert_bench [gate_up_type=12] [down_type=14] [workers=8] [experts=64] [iters=300]
-#include "strata/hy4flash_gguf/cpu_experts.hpp"
-#include "strata/hy4flash_gguf/cpu/native_expert.hpp"
+#include "quasar/hy4flash_gguf/cpu_experts.hpp"
+#include "quasar/hy4flash_gguf/cpu/native_expert.hpp"
 
 #ifdef BENCH_OWN_ROWS
-#include "strata/hy4flash_gguf/cpu/own_rows.hpp"
+#include "quasar/hy4flash_gguf/cpu/own_rows.hpp"
 #endif
 
 #include <algorithm>
@@ -18,8 +18,8 @@
 #include <string>
 #include <vector>
 
-namespace c = strata::hy4_flash::cpu;
-using strata::hy4_flash::CpuExperts;
+namespace c = quasar::hy4_flash::cpu;
+using quasar::hy4_flash::CpuExperts;
 using Clock = std::chrono::steady_clock;
 
 static size_t block_bytes(int t) { return t == 8 ? 34 : t == 12 ? 144 : 210; }

@@ -734,7 +734,7 @@ class ToolRoundTrip(Server):
         # Qwen writes Codex's MCP tools in their flat `mcp__server__tool` form; Codex only
         # runs the call when it comes back with its namespace.
         self.engine.scripts = [self.tok.encode(
-            "</think>\n\n<tool_call>\n<function=mcp__websearch__web_search>\n<parameter=query>\nstrata\n"
+            "</think>\n\n<tool_call>\n<function=mcp__websearch__web_search>\n<parameter=query>\nquasar\n"
             "</parameter>\n</function>\n</tool_call><|im_end|>", parse_special=True)]
         self.engine.script = self.engine.scripts[0]
         tools = [{"type": "namespace", "name": "mcp__websearch", "description": "Search.", "tools": [
@@ -744,7 +744,7 @@ class ToolRoundTrip(Server):
         self.assertEqual(code, 200, r)
         call, = r["output"]
         self.assertEqual((call["namespace"], call["name"], json.loads(call["arguments"])),
-                         ("mcp__websearch", "web_search", {"query": "strata"}))
+                         ("mcp__websearch", "web_search", {"query": "quasar"}))
 
         # Two canonical names share this alias. It must not invoke the first namespace.
         self.engine.scripts = [self.tok.encode(
@@ -1043,7 +1043,7 @@ class ForcedToolChoice(Server):
                 log = io.StringIO()
                 code, r = self.post(self.request(**extra), log=log)
                 self.assertEqual(code, 200, r)
-                self.assertNotIn("[strata] tool_choice", log.getvalue())
+                self.assertNotIn("[quasar] tool_choice", log.getvalue())
                 self.assertEqual([o["type"] for o in r["output"]], ["reasoning", "message"])
                 self.assertEqual(r["output"][-1]["content"][0]["text"], ForcingEngine.ANSWER)
                 self.assertEqual(len(self.engine.prompts), 1)
@@ -1063,7 +1063,7 @@ class ForcedToolChoice(Server):
                 code, r = self.post(self.request(**{**extra, **self.NO_THINKING}), log=log)
                 self.assertEqual(code, 200, r)
                 self.assertEqual([o["type"] for o in r["output"]], ["message"])
-                self.assertEqual(log.getvalue().count("[strata] tool_choice"), 1, log.getvalue())
+                self.assertEqual(log.getvalue().count("[quasar] tool_choice"), 1, log.getvalue())
 
     def test_a_too_long_compaction_prompt_keeps_the_force_on_its_second_try(self):
         """The fallback of #924 renders the request again: the opening must be in that prompt too."""

@@ -10,7 +10,7 @@ const load = async name => {
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 };
 const LANGS = ['en', 'zh', 'ja', 'de', 'es', 'ru', 'pt', 'ko', 'fr', 'he'];
-const TITLE = 'Picture not added', BODY = 'Strata is still busy with this chat. Add the picture again when it is done.';
+const TITLE = 'Picture not added', BODY = 'Quasar is still busy with this chat. Add the picture again when it is done.';
 
 test('what came in decides what the notice says', async () => {
   const { busyDropKind } = await load('lib/busy-drop.ts');

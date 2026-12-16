@@ -1,10 +1,10 @@
-// src/q4lite/q4_ple.cpp - see include/strata/q4lite/q4_ple.hpp
-#include "strata/q4lite/q4_ple.hpp"
+// src/q4lite/q4_ple.cpp - see include/quasar/q4lite/q4_ple.hpp
+#include "quasar/q4lite/q4_ple.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 namespace {
 constexpr uint64_t kGamma = 0x9E3779B97F4A7C15ull, kM1 = 0xBF58476D1CE4E5B9ull, kM2 = 0x94D049BB133111EBull;
@@ -84,4 +84,4 @@ void PleHash::rows(const int32_t* tok, int n, const int32_t* ctx, uint32_t* out)
     }
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

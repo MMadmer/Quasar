@@ -17,7 +17,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-import gen_strata_quant_tables as GQT  # noqa: E402
+import gen_quasar_quant_tables as GQT  # noqa: E402
 
 OUT = ROOT.parent / "engine" / "sycl" / "src" / "kernels" / "iq2xs_host_tables_gen.inc"
 

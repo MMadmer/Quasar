@@ -7,7 +7,7 @@
 #pragma once
 
 #include "ling32_kernels.hpp"
-#include "strata/ling32/ling32_file.hpp"
+#include "quasar/ling32/ling32_file.hpp"
 
 #include <cuda_runtime.h>
 
@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 // An S_K matrix on the device: rows x cols (cols % 256 == 0), row-contiguous superblocks of codec `code` (4, 5, 6 or 8).
 struct DevMat {
@@ -154,4 +154,4 @@ private:
     friend struct LoaderImpl;
 };
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

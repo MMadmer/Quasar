@@ -1,4 +1,4 @@
-"""#5214: `./setup.sh --update --build` finished in a second with "Strata is updated" and compiled nothing: update_install skipped the engine step when
+"""#5214: `./setup.sh --update --build` finished in a second with "Quasar is updated" and compiled nothing: update_install skipped the engine step when
 --build was given. With --build the installed engine is compiled again from this source; without it nothing changes (a ready-made engine that is new
 enough is kept, as before).
 """
@@ -50,7 +50,7 @@ class UpdateWithBuild(unittest.TestCase):
         self.fetch.assert_not_called()
 
     def test_update_install_passes_build_on(self):
-        cfg = Path(self.eng.parent / "strata-x.json")
+        cfg = Path(self.eng.parent / "quasar-x.json")
         cfg.write_text("{}", encoding="utf-8")
         seen = []
         with mock.patch.object(setup, "model_config", return_value=True), mock.patch.object(setup, "pip_install"), \

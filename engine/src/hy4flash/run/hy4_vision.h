@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "hy4_json.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
@@ -66,9 +66,9 @@ struct VisionShardInfo {
 
 // Opens the Vision shard, checks profile 3 and the tensor set (441 tensors). No GPU. Used by --info / serve start and by the encoder.
 inline bool vision_probe(const std::string& path, VisionShardInfo& vi, std::string& err) {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     if (!rd.open(path, err)) return false;
-    if (rd.header().profile != strata::artifact::StrataProfile::VisionShard) {
+    if (rd.header().profile != quasar::artifact::QuasarProfile::VisionShard) {
         err = "not a Vision shard (profile " + std::to_string((int)rd.header().profile) + ")";
         return false;
     }

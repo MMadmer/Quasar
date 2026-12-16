@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 inline float sigmoidf(float x) { return 1.0f / (1.0f + sycl::exp(-x)); }
@@ -515,7 +515,7 @@ void launch_chunk_norm(const float* g_raw, int gs, const float* o_norm, float ep
 
 }  // namespace
 
-int g_sy_kda_seq_mode = -1;   // tests / tuning: see kda_step (-1: STRATA_L32_KDA_SEQ, default 8)
+int g_sy_kda_seq_mode = -1;   // tests / tuning: see kda_step (-1: QUASAR_L32_KDA_SEQ, default 8)
 
 void kda_prep(const float* proj, int ps, const float* qw, const float* kw, const float* vw, float* hist, float* qn, float* kn, float* vc, int N, int H, int hd, cudaStream_t s, float* hist_ext,
               int ext_len) {
@@ -556,8 +556,8 @@ void kda_step(float* S, const float* qn, const float* kn, const float* vc, const
         const int nch = (N + kChunk - 1) / kChunk;
         const size_t need = static_cast<size_t>(nch) * H * (hd == 64 ? kda_chunk_scr_floats<64, kChunk>() : kda_chunk_scr_floats<128, kChunk>());
         if (need > scratch_floats) { std::fprintf(stderr, "ling32: KDA chunk scratch too small\n"); std::abort(); }
-        static const int env_mode = std::getenv("STRATA_L32_KDA_SEQ") ? std::atoi(std::getenv("STRATA_L32_KDA_SEQ")) : -1;
-        if (g_sy_kda_seq_mode < 0) g_sy_kda_seq_mode = env_mode >= 0 ? env_mode : 0;   // default 0 (the validated one-column-per-lane scan): the split scan (4 / 8) deviates from the float64 golden on long prompts (a 4096-token prompt, from position 2717 on: KL 2.7e-4, 127 positions above 1e-3), opt-in with STRATA_L32_KDA_SEQ=4 / 8 until fixed
+        static const int env_mode = std::getenv("QUASAR_L32_KDA_SEQ") ? std::atoi(std::getenv("QUASAR_L32_KDA_SEQ")) : -1;
+        if (g_sy_kda_seq_mode < 0) g_sy_kda_seq_mode = env_mode >= 0 ? env_mode : 0;   // default 0 (the validated one-column-per-lane scan): the split scan (4 / 8) deviates from the float64 golden on long prompts (a 4096-token prompt, from position 2717 on: KL 2.7e-4, 127 positions above 1e-3), opt-in with QUASAR_L32_KDA_SEQ=4 / 8 until fixed
         const int mode = g_sy_kda_seq_mode;   // 0: the one-column-per-lane scan (launch_chunk_seq), 4 / 8: the scan split over the value columns with 4 / 8 key-row groups (launch_chunk_seq2) + the norm kernel
         if (hd == 128) {
             launch_chunk_pre<128, kChunk>(qn, kn, f_raw, fs, beta_raw, A_log, dt_bias, lower_bound, N, H, scratch, s);
@@ -588,4 +588,4 @@ size_t kda_chunk_scratch_floats(int N, int H, int hd) {
     return nch * H * (hd == 64 ? kda_chunk_scr_floats<64, kChunk>() : kda_chunk_scr_floats<128, kChunk>());
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

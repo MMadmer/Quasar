@@ -89,7 +89,7 @@ const chatWithPreview = (id) => ({
 const saved = async (chatStore, id) => { const d = JSON.parse(await chatStore.read(id)); return d.session ?? d; };
 
 test('closing the preview panel is remembered, so the next start does not open it; picking a tab opens and remembers it again', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-preview-closed-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-preview-closed-'));
   const chatStore = createChatStore({ dir });
   let rig, again;
   try {

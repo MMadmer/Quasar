@@ -147,7 +147,7 @@ class Config(unittest.TestCase):
 
     def test_images_no_drops_the_section(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "strata-q2_0.json"
+            p = Path(d) / "quasar-q2_0.json"
             p.write_text(json.dumps({"exe": "x", "images": {"exe": "sd-cli"}, "mine": 1}))
             quiet(setup.write_setup_config, p, {"exe": "y", "images": None})
             cfg = json.loads(p.read_text())
@@ -199,7 +199,7 @@ class Native(unittest.TestCase):
 
 
 class Noise(unittest.TestCase):
-    """OWN-5 step 1: Strata's noise generator for sd-cli (tools/image/sdcpp_noise): off by default; nobody compiles
+    """OWN-5 step 1: Quasar's noise generator for sd-cli (tools/image/sdcpp_noise): off by default; nobody compiles
     again unasked."""
 
     def test_stamp_without_the_switch_is_what_it_was(self):
@@ -235,7 +235,7 @@ class Noise(unittest.TestCase):
                 h = QI.noise_hash()
                 self.assertRegex(h, r"^[0-9a-f]{16}$")
                 self.assertEqual(h, QI.noise_hash())
-                p = Path(d) / "strata_noise.hpp"
+                p = Path(d) / "quasar_noise.hpp"
                 p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))   # a Windows checkout: the same hash (the file may be CRLF already)
                 self.assertEqual(QI.noise_hash(), h)
                 p.write_bytes(p.read_bytes() + b"// edit\n")
@@ -244,7 +244,7 @@ class Noise(unittest.TestCase):
 
     def test_config(self):
         c = QI.image_config("cuda", "Q8_0", Path("/e/sd-cli"), Path("/m"), noise=True)
-        self.assertEqual(c["noise"], "strata")
+        self.assertEqual(c["noise"], "quasar")
         self.assertNotIn("noise", QI.image_config("cuda", "Q8_0", Path("/e/sd-cli"), Path("/m")))
         from serve.images import ImageGen
         with tempfile.TemporaryDirectory() as d:
@@ -288,7 +288,7 @@ class Noise(unittest.TestCase):
 
 
 class VaeDecoder(unittest.TestCase):
-    """OWN-5 step 2: Strata's VAE decoder for sd-cli (tools/image/sdcpp_vae, CUDA / HIP builds): off by default; nobody
+    """OWN-5 step 2: Quasar's VAE decoder for sd-cli (tools/image/sdcpp_vae, CUDA / HIP builds): off by default; nobody
     compiles again unasked; another backend never gets it."""
 
     def test_stamp_without_the_switch_is_what_it_was(self):
@@ -310,7 +310,7 @@ class VaeDecoder(unittest.TestCase):
         self.assertRegex(h, r"^[0-9a-f]{16}$")
         self.assertEqual(QI.vae_hash(), h)
         import importlib.util
-        spec = importlib.util.spec_from_file_location("strata_sdcpp_vae_apply_qtest", QI.VAE_DIR / "apply.py")
+        spec = importlib.util.spec_from_file_location("quasar_sdcpp_vae_apply_qtest", QI.VAE_DIR / "apply.py")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         with tempfile.TemporaryDirectory() as d:
@@ -327,7 +327,7 @@ class VaeDecoder(unittest.TestCase):
 
     def test_config(self):
         c = QI.image_config("cuda", "Q8_0", Path("/e/sd-cli"), Path("/m"), vae=True)
-        self.assertEqual(c["vae_decoder"], "strata")
+        self.assertEqual(c["vae_decoder"], "quasar")
         self.assertTrue(c["vae"].endswith("qwen_image_2.1_vae_bf16.safetensors"))      # the file path is untouched
         self.assertNotIn("vae_decoder", QI.image_config("cuda", "Q8_0", Path("/e/sd-cli"), Path("/m")))
         self.assertNotIn("vae_decoder", QI.image_config("vulkan", "Q4_K_M", Path("/e/sd-cli"), Path("/m"), vae=True))
@@ -337,7 +337,7 @@ class VaeDecoder(unittest.TestCase):
 
     def test_flags(self):
         self.assertRegex((ROOT / "setup.py").read_text(encoding="utf-8"), re.escape('ap.add_argument("--image-vae"'))
-        self.assertIn('warn(f"Strata\'s own picture decoder runs with CUDA or ROCm only; image generation on {backend} keeps "\n'
+        self.assertIn('warn(f"Quasar\'s own picture decoder runs with CUDA or ROCm only; image generation on {backend} keeps "\n'
                       '             "stable-diffusion.cpp\'s decoder")',
                       (ROOT / "setup.py").read_text(encoding="utf-8"))     # the owner's wording of 11-11
         self.assertRegex((ROOT / "tools" / "image" / "install.py").read_text(encoding="utf-8"),

@@ -1,25 +1,25 @@
-# strata-ling32: the Ling-3.2-Air (bailing_moe_v3, .strata v1.1) engine.  Standalone like src/hy4flash/run:
+# quasar-ling32: the Ling-3.2-Air (bailing_moe_v3, .strata v1.1) engine.  Standalone like src/hy4flash/run:
 #
 #   cmake -S engine/src/ling32 -B build-ling32 [-DLING32_CUDA=ON] [-DLING32_CUDA_ARCH=86]
 #   cmake --build build-ling32 -j && ctest --test-dir build-ling32 --output-on-failure
 #
-# LING32_CUDA=OFF builds the CPU parts only (reader, codecs, FWHT, chat template, lookahead ranking, the unit tests); ON adds strata-ling32
-# and the kernel tests.  Reuses src/artifact/strata_reader.cpp (the .strata v1.0 / v1.1 reader) and src/quant/sk_codecs.cpp (the S_K codecs).
+# LING32_CUDA=OFF builds the CPU parts only (reader, codecs, FWHT, chat template, lookahead ranking, the unit tests); ON adds quasar-ling32
+# and the kernel tests.  Reuses src/artifact/quasar_reader.cpp (the .strata v1.0 / v1.1 reader) and src/quant/sk_codecs.cpp (the S_K codecs).
 cmake_minimum_required(VERSION 3.24)
-project(strata_ling32 LANGUAGES C CXX)
+project(quasar_ling32 LANGUAGES C CXX)
 
-# The ONE version: the shared engine project version (`project(strata VERSION x.y.z` in engine/CMakeLists.txt, the line strata-engine, Inkling and Hy4 take theirs from).  The program prints it
-# (`strata-ling32 --version`) through the define LING32_VERSION; nothing in the sources carries a literal, and the packaging scripts read the same line (tools/packaging/ling32/engine_version.py).
+# The ONE version: the shared engine project version (`project(quasar VERSION x.y.z` in engine/CMakeLists.txt, the line quasar-engine, Inkling and Hy4 take theirs from).  The program prints it
+# (`quasar-ling32 --version`) through the define LING32_VERSION; nothing in the sources carries a literal, and the packaging scripts read the same line (tools/packaging/ling32/engine_version.py).
 set(LING32_VERSION "" CACHE STRING "override of the engine version (empty: read engine/CMakeLists.txt)")
 if(NOT LING32_VERSION)
   file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../../CMakeLists.txt" _shared_cmake)
-  string(REGEX MATCH "project\\(strata VERSION ([0-9]+(\\.[0-9]+)*)" _ "${_shared_cmake}")
+  string(REGEX MATCH "project\\(quasar VERSION ([0-9]+(\\.[0-9]+)*)" _ "${_shared_cmake}")
   set(LING32_VERSION "${CMAKE_MATCH_1}")
 endif()
 if(NOT LING32_VERSION)
-  message(FATAL_ERROR "strata-ling32: no engine version found in engine/CMakeLists.txt (project(strata VERSION x.y.z ...))")
+  message(FATAL_ERROR "quasar-ling32: no engine version found in engine/CMakeLists.txt (project(quasar VERSION x.y.z ...))")
 endif()
-message(STATUS "strata-ling32 version ${LING32_VERSION}")
+message(STATUS "quasar-ling32 version ${LING32_VERSION}")
 
 option(LING32_CUDA "Build the CUDA engine and its kernel tests" OFF)
 set(LING32_CUDA_ARCH "86" CACHE STRING "CUDA architectures (semicolon list)")
@@ -28,7 +28,7 @@ set(LING32_HIP_ARCH "gfx1151;gfx1201" CACHE STRING "HIP architectures (semicolon
 if(LING32_HIP)
   set(CMAKE_HIP_ARCHITECTURES ${LING32_HIP_ARCH})   # before the first target, so that every target gets them
 endif()
-option(LING32_SYCL "Build the engine and its kernel tests for Intel GPUs (SYCL / Level Zero, oneAPI DPC++ icx / icpx); the host files are the CUDA ones compiled through include/strata/sycl_compat, the kernels are src/ling32/sycl/" OFF)
+option(LING32_SYCL "Build the engine and its kernel tests for Intel GPUs (SYCL / Level Zero, oneAPI DPC++ icx / icpx); the host files are the CUDA ones compiled through include/quasar/sycl_compat, the kernels are src/ling32/sycl/" OFF)
 set(LING32_SYCL_EXTRA_FLAGS "" CACHE STRING "extra SYCL compile and link flags, space separated (experiments, e.g. -ftarget-register-alloc-mode=bmg:large)")
 set(LING32_SYCL_TARGETS "spir64,intel_gpu_bmg_g31" CACHE STRING "SYCL device targets: spir64 = JIT from SPIR-V (any Intel GPU), intel_gpu_bmg_g31 = Arc Pro B70 AOT (add intel_gpu_acm_g10 for Alchemist AOT)")
 get_filename_component(engine_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
@@ -46,21 +46,21 @@ if(NOT LING32_VENDORED_ZSTD AND ZSTD_LIBRARY AND ZSTD_INCLUDE_DIR)
   set(_zstd_inc "${ZSTD_INCLUDE_DIR}")
 else()
   set(_zd "${engine_root}/third_party/zstd-dec")
-  if(NOT TARGET strata_zstd_dec)
-  add_library(strata_zstd_dec STATIC
+  if(NOT TARGET quasar_zstd_dec)
+  add_library(quasar_zstd_dec STATIC
     ${_zd}/common/debug.c ${_zd}/common/entropy_common.c ${_zd}/common/error_private.c ${_zd}/common/fse_decompress.c
     ${_zd}/common/xxhash.c ${_zd}/common/zstd_common.c ${_zd}/decompress/huf_decompress.c ${_zd}/decompress/zstd_ddict.c
     ${_zd}/decompress/zstd_decompress.c ${_zd}/decompress/zstd_decompress_block.c)
-  target_include_directories(strata_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
-  target_compile_definitions(strata_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
+  target_include_directories(quasar_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
+  target_compile_definitions(quasar_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
   endif()
-  set(_zstd_link strata_zstd_dec)
+  set(_zstd_link quasar_zstd_dec)
   set(_zstd_inc "")
 endif()
 
 # --- the shared CPU core ---
 add_library(ling32_core STATIC
-  ${engine_root}/src/artifact/strata_reader.cpp
+  ${engine_root}/src/artifact/quasar_reader.cpp
   ${engine_root}/src/quant/sk_codecs.cpp
   ${engine_root}/src/platform/direct_file.cpp
   ling32_file.cpp
@@ -74,9 +74,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT MSVC)
   set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/ling32_cpu_expert.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-mf16c;-ffp-contract=off")
 endif()
 
-add_executable(strata-ling32 ling32_main.cpp)
-target_compile_definitions(strata-ling32 PRIVATE LING32_VERSION="${LING32_VERSION}")
-target_link_libraries(strata-ling32 PRIVATE ling32_core)
+add_executable(quasar-ling32 ling32_main.cpp)
+target_compile_definitions(quasar-ling32 PRIVATE LING32_VERSION="${LING32_VERSION}")
+target_link_libraries(quasar-ling32 PRIVATE ling32_core)
 
 enable_testing()
 find_package(Python3 COMPONENTS Interpreter)
@@ -122,9 +122,9 @@ if(LING32_SYCL)
   file(GLOB _ling32_sy_impl CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sycl/ling32_sy_k_*.cpp")
   set_source_files_properties(${_ling32_host_srcs} PROPERTIES LANGUAGE CXX)
   add_library(ling32_gpu STATIC ${_ling32_host_srcs} ${_ling32_sy_srcs} ${_ling32_sy_impl})
-  target_include_directories(ling32_gpu BEFORE PUBLIC "${engine_root}/include/strata/sycl_compat")
+  target_include_directories(ling32_gpu BEFORE PUBLIC "${engine_root}/include/quasar/sycl_compat")
   target_include_directories(ling32_gpu PUBLIC ${engine_root}/include ${CMAKE_CURRENT_SOURCE_DIR})
-  target_compile_definitions(ling32_gpu PUBLIC STRATA_USE_SYCL=1)
+  target_compile_definitions(ling32_gpu PUBLIC QUASAR_USE_SYCL=1)
   if(WIN32)
     target_compile_definitions(ling32_gpu PUBLIC NOMINMAX _CRT_SECURE_NO_WARNINGS)
     target_compile_options(ling32_gpu PUBLIC /fsycl /O2 /fp:precise /clang:-foffload-fp32-prec-div /clang:-foffload-fp32-prec-sqrt "-fsycl-targets=${LING32_SYCL_TARGETS}")
@@ -139,8 +139,8 @@ if(LING32_SYCL)
     target_link_options(ling32_gpu PUBLIC ${_sy_extra})
   endif()
   target_link_libraries(ling32_gpu PUBLIC ling32_core)
-  target_compile_definitions(strata-ling32 PRIVATE LING32_HAVE_CUDA=1)
-  target_link_libraries(strata-ling32 PRIVATE ling32_gpu)
+  target_compile_definitions(quasar-ling32 PRIVATE LING32_HAVE_CUDA=1)
+  target_link_libraries(quasar-ling32 PRIVATE ling32_gpu)
   foreach(_t ling32_kernel_test ling32_model_test ling32_forward_test ling32_spec_test)
     set_source_files_properties(${_tests_dir}/${_t}.cu PROPERTIES LANGUAGE CXX)
     add_executable(${_t} ${_tests_dir}/${_t}.cu)
@@ -184,13 +184,13 @@ if(LING32_SYCL)
     set(_wide_mtp "${CMAKE_BINARY_DIR}/ling32_wide_mtp.strata")
     add_test(NAME ling32_make_wide_mtp COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_pyref.py make-mtp-fixture ${_wide_mtp} --wide)
     set_tests_properties(ling32_make_wide_mtp PROPERTIES FIXTURES_REQUIRED ling32_wide FIXTURES_SETUP ling32_wide_mtp)
-    add_test(NAME ling32_mtp_tier_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_mtp_tier_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/mtp_tier_work)
+    add_test(NAME ling32_mtp_tier_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_mtp_tier_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/mtp_tier_work)
     set_tests_properties(ling32_mtp_tier_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 600)
-    add_test(NAME ling32_spec_span_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_spec_span_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/spec_span_work)
+    add_test(NAME ling32_spec_span_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_spec_span_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/spec_span_work)
     set_tests_properties(ling32_spec_span_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 600)
-    add_test(NAME ling32_mtp_auto_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_mtp_auto_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/mtp_auto_work)
+    add_test(NAME ling32_mtp_auto_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_mtp_auto_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/mtp_auto_work)
     set_tests_properties(ling32_mtp_auto_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 600)
-    add_test(NAME ling32_kv_grow_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_kv_grow_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/kv_grow_work)
+    add_test(NAME ling32_kv_grow_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_kv_grow_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/kv_grow_work)
     set_tests_properties(ling32_kv_grow_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 900)
   endif()
   add_test(NAME ling32_spec_test COMMAND ling32_spec_test)
@@ -209,12 +209,12 @@ elseif(LING32_CUDA OR LING32_HIP)
     set(CMAKE_HIP_STANDARD 17)
     enable_language(HIP)
     find_package(hip CONFIG REQUIRED)
-    set(_hc "${engine_root}/include/strata/hip_compat")
+    set(_hc "${engine_root}/include/quasar/hip_compat")
     file(GLOB _ling32_cu_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cu" "${_tests_dir}/*.cu" "${engine_root}/tests/kernels/mla_latent_attn_*.cu")
     set_source_files_properties(${_ling32_cu_files} ${engine_root}/src/kernels/cuda/mla_latent_attn.cu PROPERTIES LANGUAGE HIP)
     add_library(ling32_hip_rt INTERFACE)
     target_include_directories(ling32_hip_rt BEFORE INTERFACE "${_hc}" "${engine_root}/include")
-    target_compile_definitions(ling32_hip_rt INTERFACE STRATA_USE_HIP=1 STRATA_WMMA_GFX11=1)
+    target_compile_definitions(ling32_hip_rt INTERFACE QUASAR_USE_HIP=1 QUASAR_WMMA_GFX11=1)
     file(TO_CMAKE_PATH "${_hc}/cuda_runtime.h" _hc_force)
     target_compile_options(ling32_hip_rt INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:-include>" "$<$<COMPILE_LANGUAGE:CXX>:${_hc_force}>"
                                                 "$<$<COMPILE_LANGUAGE:HIP>:-include>" "$<$<COMPILE_LANGUAGE:HIP>:${_hc_force}>" "$<$<COMPILE_LANGUAGE:HIP>:-w>")
@@ -232,9 +232,9 @@ elseif(LING32_CUDA OR LING32_HIP)
   target_compile_options(ling32_gpu PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr;-lineinfo>)
   target_link_libraries(ling32_gpu PUBLIC ling32_core ${_ling32_rt})
   set_target_properties(ling32_gpu PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
-  target_compile_definitions(strata-ling32 PRIVATE LING32_HAVE_CUDA=1)
-  target_link_libraries(strata-ling32 PRIVATE ling32_gpu)
-  set_target_properties(strata-ling32 PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+  target_compile_definitions(quasar-ling32 PRIVATE LING32_HAVE_CUDA=1)
+  target_link_libraries(quasar-ling32 PRIVATE ling32_gpu)
+  set_target_properties(quasar-ling32 PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
   add_executable(ling32_kernel_test ${_tests_dir}/ling32_kernel_test.cu)
   target_link_libraries(ling32_kernel_test PRIVATE ling32_gpu)
   set_target_properties(ling32_kernel_test PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
@@ -245,7 +245,7 @@ elseif(LING32_CUDA OR LING32_HIP)
   add_executable(ling32_moebw ${_tests_dir}/ling32_moebw.cu)   # routed-expert decode GEMV bandwidth lab (rotating cold expert sets, kernel variants)
   target_link_libraries(ling32_moebw PRIVATE ling32_gpu)
   set_target_properties(ling32_moebw PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
-  # Strata's own MLA latent-attention kernel: tests against a float64 reference, and its speed against the original mla_attn
+  # Quasar's own MLA latent-attention kernel: tests against a float64 reference, and its speed against the original mla_attn
   add_executable(mla_latent_attn_test ${engine_root}/tests/kernels/mla_latent_attn_test.cu)
   target_link_libraries(mla_latent_attn_test PRIVATE ling32_gpu)
   set_target_properties(mla_latent_attn_test PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
@@ -299,15 +299,15 @@ elseif(LING32_CUDA OR LING32_HIP)
     set(_wide_mtp "${CMAKE_BINARY_DIR}/ling32_wide_mtp.strata")
     add_test(NAME ling32_make_wide_mtp COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_pyref.py make-mtp-fixture ${_wide_mtp} --wide)
     set_tests_properties(ling32_make_wide_mtp PROPERTIES FIXTURES_REQUIRED ling32_wide FIXTURES_SETUP ling32_wide_mtp)
-    add_test(NAME ling32_mtp_tier_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_mtp_tier_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/mtp_tier_work)
+    add_test(NAME ling32_mtp_tier_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_mtp_tier_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/mtp_tier_work)
     set_tests_properties(ling32_mtp_tier_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 600)
-    add_test(NAME ling32_spec_span_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_spec_span_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/spec_span_work)
+    add_test(NAME ling32_spec_span_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_spec_span_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/spec_span_work)
     set_tests_properties(ling32_spec_span_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 600)
-    add_test(NAME ling32_mtp_auto_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_mtp_auto_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/mtp_auto_work)
+    add_test(NAME ling32_mtp_auto_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_mtp_auto_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/mtp_auto_work)
     set_tests_properties(ling32_mtp_auto_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 600)
-    add_test(NAME ling32_kv_grow_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_kv_grow_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/kv_grow_work)
+    add_test(NAME ling32_kv_grow_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_kv_grow_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/kv_grow_work)
     set_tests_properties(ling32_kv_grow_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 900)
-    add_test(NAME ling32_regrow_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_regrow_test.py $<TARGET_FILE:strata-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/regrow_work)
+    add_test(NAME ling32_regrow_regress COMMAND ${Python3_EXECUTABLE} -I ${_tests_dir}/ling32_regrow_test.py $<TARGET_FILE:quasar-ling32> ${_wide} ${_wide_mtp} ${CMAKE_BINARY_DIR}/regrow_work)
     set_tests_properties(ling32_regrow_regress PROPERTIES FIXTURES_REQUIRED ling32_wide_mtp TIMEOUT 900)
   endif()
   if(Python3_FOUND)

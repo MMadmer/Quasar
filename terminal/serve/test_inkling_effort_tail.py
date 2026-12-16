@@ -119,7 +119,7 @@ class Config(unittest.TestCase):
         def encode(self, text, parse_special=False):
             return [200012] if text == "<|message_system|>" else [8678] if text == "system" else [1, 2]
 
-    def run_cfg(self, exe_text, cfg, name="strata-inkling.exe", tok=None):
+    def run_cfg(self, exe_text, cfg, name="quasar-inkling.exe", tok=None):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / name
             exe.write_bytes(exe_text)
@@ -144,7 +144,7 @@ class Config(unittest.TestCase):
             self.assertEqual(self.run_cfg(b"--tail-role-token", cfg), (None, ""))
 
     def test_the_main_engine_keeps_its_own_rule(self):
-        got, _ = self.run_cfg(b"... --tail-role-token ID ...", {"effort_position": "end"}, name="strata.exe")
+        got, _ = self.run_cfg(b"... --tail-role-token ID ...", {"effort_position": "end"}, name="quasar.exe")
         self.assertEqual(got, ["--tail-role-token", "8678"])
 
     def test_a_template_without_a_single_system_token_is_refused_quietly(self):
@@ -157,8 +157,8 @@ class Config(unittest.TestCase):
 
 
 class PrefixHeads(Base):
-    def test_the_strata_prefix_head_of_an_inkling_conversation_is_rendered_at_the_constant_level(self):
-        # the strata_prefix cut renders the history without the request's level when the option is on (the same text render_prompt starts with)
+    def test_the_quasar_prefix_head_of_an_inkling_conversation_is_rendered_at_the_constant_level(self):
+        # the quasar_prefix cut renders the history without the request's level when the option is on (the same text render_prompt starts with)
         src = Path(server.__file__).read_text(encoding="utf-8")
         self.assertIn("self.effort_end and (self.inkling or off or effort not in", src)
 

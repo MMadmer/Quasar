@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The GPU gate of the own vision tower (rule 6 of RESULTS-OWN-3V.md): our GPU tower against the float32 reference, and no noisier than mtmd's GPU path.
 
-    python3 gate_gpu.py --helper <strata-vision> --compare <strata-vision-own-compare> --mmproj <mmproj.gguf> --model <text model .gguf> --out <dir>
+    python3 gate_gpu.py --helper <quasar-vision> --compare <quasar-vision-own-compare> --mmproj <mmproj.gguf> --model <text model .gguf> --out <dir>
                         [--max-tokens 1024] [--repeat 4] [--ref-dir <dir of our float32 reference's <picture>.sve>] [--cpu-dir <dir of stored mtmd-CPU <picture>.sve>]
                         <image> [<image> ...]
 
-The reference is our float32 tower (VitRef: the own tower on the CPU with STRATA_VIT_CPU=ref), from --ref-dir where it holds the picture's file, else made
+The reference is our float32 tower (VitRef: the own tower on the CPU with QUASAR_VIT_CPU=ref), from --ref-dir where it holds the picture's file, else made
 here.  Until 11-14 the reference was mtmd's CPU path; mtmd itself sits up to 0.0168 below float32 (16 pictures: global cosine min 0.983 on its GPU, 0.998
-on its CPU), so it stays only as an information column.  One strata-vision per reader (VitRef on the CPU, mtmd on the CPU unless --cpu-dir gives its
+on its CPU), so it stays only as an information column.  One quasar-vision per reader (VitRef on the CPU, mtmd on the CPU unless --cpu-dir gives its
 files, mtmd on the GPU, own on the GPU), every picture through each.  Per picture:
   main      cosine(own GPU, float32)               must be >= --min-cos (0.999)
   floor     cosine(mtmd GPU, float32)              what llama.cpp's reader gives
@@ -136,7 +136,7 @@ class Reader:
 
 
 def read_sve(path):
-    """(n, nx, ny, dim, floats) of a strata-vision output file, or None."""
+    """(n, nx, ny, dim, floats) of a quasar-vision output file, or None."""
     import array
     try:
         with open(path, "rb") as f:
@@ -194,10 +194,10 @@ def gate_pass(main, floor, min_cos=0.999, skip_cpu=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--helper", required=True)
-    ap.add_argument("--mtmd-helper", default="", help="a strata-vision that still has llama.cpp's mtmd reader (0.2.15 or older; since 0.2.16 --helper has none): "
+    ap.add_argument("--mtmd-helper", default="", help="a quasar-vision that still has llama.cpp's mtmd reader (0.2.15 or older; since 0.2.16 --helper has none): "
                                                        "the mtmd-CPU / mtmd-GPU arms run it with --tower mtmd.  'none' leaves them out (rule 1 alone)")
-    ap.add_argument("--old-helper", default="", help="an older strata-vision whose own tower is compared with --helper's byte for byte (the IDENTICAL column)")
-    ap.add_argument("--compare", default="", help="strata-vision-own-compare; without it the cosines are computed in Python (slower)")
+    ap.add_argument("--old-helper", default="", help="an older quasar-vision whose own tower is compared with --helper's byte for byte (the IDENTICAL column)")
+    ap.add_argument("--compare", default="", help="quasar-vision-own-compare; without it the cosines are computed in Python (slower)")
     ap.add_argument("--mmproj", required=True)
     ap.add_argument("--model", required=True)
     ap.add_argument("--out", required=True)
@@ -216,11 +216,11 @@ def main():
     mk = lambda exe, tower, gpu, label, env=None: Reader(exe, tower, a.mmproj, a.model, gpu, a.max_tokens, a.threads, a.out, label, env)  # noqa: E731
     mtmd = "" if a.mtmd_helper == "none" else (a.mtmd_helper or a.helper)
     if mtmd == a.helper:
-        print("NOTE: the mtmd arms use --helper itself (no --mtmd-helper); a 0.2.16 or newer strata-vision has no mtmd reader, so they then run ours", flush=True)
+        print("NOTE: the mtmd arms use --helper itself (no --mtmd-helper); a 0.2.16 or newer quasar-vision has no mtmd reader, so they then run ours", flush=True)
     on_gpu = not a.cpu_arm
     ref_of = lambda name: os.path.join(a.ref_dir, name + ".sve") if a.ref_dir and os.path.isfile(os.path.join(a.ref_dir, name + ".sve")) else None  # noqa: E731
     need_ref = not a.skip_cpu and any(ref_of(os.path.basename(i)) is None for i in a.images)
-    r_ref = mk(a.helper, "own", False, "ref-cpu", {"STRATA_VIT_CPU": "ref"}) if need_ref else None     # the float32 reference, made here where --ref-dir lacks it
+    r_ref = mk(a.helper, "own", False, "ref-cpu", {"QUASAR_VIT_CPU": "ref"}) if need_ref else None     # the float32 reference, made here where --ref-dir lacks it
     r_cpu = None if (a.cpu_dir or a.skip_cpu or not mtmd or not on_gpu) else mk(mtmd, "mtmd", False, "mtmd-cpu")
     r_mg = mk(mtmd, "mtmd", on_gpu, "mtmd-gpu") if mtmd else None     # (with --cpu-arm this is mtmd's CPU reader, the bar of that arm)
     r_og = mk(a.helper, "own", on_gpu, "own-gpu")

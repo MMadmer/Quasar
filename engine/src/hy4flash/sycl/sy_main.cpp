@@ -1,4 +1,4 @@
-// sy_main.cpp - strata-hy4-sycl: Hy4-Flash runner for Intel Arc (SYCL trunk + CPU routed experts), Linux.
+// sy_main.cpp - quasar-hy4-sycl: Hy4-Flash runner for Intel Arc (SYCL trunk + CPU routed experts), Linux.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -15,9 +15,9 @@ using namespace hy4s;
 #define HY4_VERSION "0.1.81"
 #endif
 
-// `strata-hy4 --export-tokenizer FILE.strata DIR`: Section 0's tokenizer_json and chat_template to DIR/tokenizer.hf.json and DIR/chat_template.jinja
+// `quasar-hy4 --export-tokenizer FILE.strata DIR`: Section 0's tokenizer_json and chat_template to DIR/tokenizer.hf.json and DIR/chat_template.jinja
 static int export_tokenizer(const std::string& file, const std::string& dir) {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(file, err)) {
         fprintf(stderr, "open: %s\n", err.c_str());
@@ -41,7 +41,7 @@ static int export_tokenizer(const std::string& file, const std::string& dir) {
     return 0;
 }
 
-// `strata-hy4 --info [FILE.strata]`: one line of key=value facts, no GPU needed.
+// `quasar-hy4 --info [FILE.strata]`: one line of key=value facts, no GPU needed.
 static int print_info(const std::string& file) {
     if (file.empty()) {
         printf("arch=hy4flash engine=hy4-serve-sycl-0 backend=sycl drafter=dfly2 spec_tree=1 spec_prob=1 lcp_resume=1 images=1 version=%s\n", HY4_VERSION);
@@ -53,7 +53,7 @@ static int print_info(const std::string& file) {
         printf("arch=hy4flash_vision backend=sycl images=1 tensors=%zu\n", vinfo.T.size());
         return 0;
     }
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(file, err)) {
         fprintf(stderr, "open: %s\n", err.c_str());
@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
             return std::string(argv[++i]);
         };
         if (a == "--version") {
-            printf("strata-hy4 %s\n", HY4_VERSION);
+            printf("quasar-hy4 %s\n", HY4_VERSION);
             return 0;
         }
         if (a == "--info") {
@@ -249,7 +249,7 @@ int main(int argc, char** argv) {
     }
     if (draft.empty()) draft = "off";
     if (model.empty()) {
-        fprintf(stderr, "usage: strata-hy4-sycl --model SQ32.strata --engram Engram-Q8.strata --tokens ids.txt [--gen N] [--chunk N] [--ctx N] [--threads N] [--expert-act 0|1] [--warm] [--dump] [--all-logits] [--out dir]\n       strata-hy4-sycl --serve --native SQ.strata --engram ENG.strata [--max-context N] [--draft off|dfly2|auto]   (engine line protocol)\n       strata-hy4-sycl --info FILE.strata | --version | --export-tokenizer FILE.strata DIR\n");
+        fprintf(stderr, "usage: quasar-hy4-sycl --model SQ32.strata --engram Engram-Q8.strata --tokens ids.txt [--gen N] [--chunk N] [--ctx N] [--threads N] [--expert-act 0|1] [--warm] [--dump] [--all-logits] [--out dir]\n       quasar-hy4-sycl --serve --native SQ.strata --engram ENG.strata [--max-context N] [--draft off|dfly2|auto]   (engine line protocol)\n       quasar-hy4-sycl --info FILE.strata | --version | --export-tokenizer FILE.strata DIR\n");
         return 2;
     }
     try {

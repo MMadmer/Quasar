@@ -7,10 +7,10 @@ package and never uploaded with a release.
                                                            .gnu_debuglink.  Run it on the STAGE copy of the binary, BEFORE package_engine.py hashes it.
   keep_symbols.py pe     --out DIR [--pdb-dir DIR] [--require] FILE...   copy the PDB of each exe / dll (found by the name the exe's CodeView record
                                                            names, in --pdb-dir or next to the file) after checking the GUID and age; needs a build made
-                                                           with -DSTRATA_KEEP_SYMBOLS=ON (/Z7 + /DEBUG, same code as without it)
+                                                           with -DQUASAR_KEEP_SYMBOLS=ON (/Z7 + /DEBUG, same code as without it)
   keep_symbols.py macho  --out DIR [--require] FILE...      dsymutil FILE -o DIR/<name>.dSYM, then strip -S FILE (run before the owner signs)
   keep_symbols.py check  A B                                compare the code sections of two builds of the same source (one with
-                                                           STRATA_KEEP_SYMBOLS, one without): .text, .nv_fatbin / .nv_fatb, .rodata / .rdata are not
+                                                           QUASAR_KEEP_SYMBOLS, one without): .text, .nv_fatbin / .nv_fatb, .rodata / .rdata are not
                                                            compared when they hold build paths.  Exit 0 when .text (and the CUDA fatbin) are equal.
   keep_symbols.py show   FILE                               the id the symbol file must match (ELF build-id, PE CodeView GUID+age, Mach-O UUID)
 
@@ -113,7 +113,7 @@ def do_elf(a) -> int:
             print("skip (not an ELF): %s" % file)
             continue
         if not any(n == ".debug_info" for n, *_ in secs):
-            print("%s: no debug information (built without -DSTRATA_KEEP_SYMBOLS=ON)" % file)
+            print("%s: no debug information (built without -DQUASAR_KEEP_SYMBOLS=ON)" % file)
             if a.require:
                 rc = 1
             continue
@@ -190,7 +190,7 @@ def do_pe(a) -> int:
             continue
         cv = info[1]
         if cv is None:
-            print("%s: no CodeView record (built without -DSTRATA_KEEP_SYMBOLS=ON / /DEBUG)" % file)
+            print("%s: no CodeView record (built without -DQUASAR_KEEP_SYMBOLS=ON / /DEBUG)" % file)
             if a.require:
                 rc = 1
             continue

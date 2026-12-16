@@ -1,9 +1,9 @@
 // src/kernels/cuda/dense_q6k_cpasync.cuh - Double-buffered 128-bit cp.async.cg Q6_K INT8 Tensor Core GEMM (sm_80+).
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
-// Included inside namespace strata::kernels in dense_i8_tc.cu.
+// Included inside namespace quasar::kernels in dense_i8_tc.cu.
 // Eliminates the uncoalesced scalar ld32_b2/LDG.U16 global loads of Q6_K (210 B/superblock, 2 mod 4 on odd chunks)
 // by double-buffering 16-byte-aligned 224 B (14 x 16 B) weight slabs per row via L2-coherent cp.async.cg.shared.global
 // (LDGSTS.E.BYPASS.128) with exact zero-OOB boundary fixup for tensor head/tail edges, pipelined across mma.m16n8k16.
@@ -650,7 +650,7 @@ __global__ void __launch_bounds__(256, 2) dense_i8_tc_q6k_bm64_cpasync_kernel(
 static int dense_i8_tc_q6k_cpasync_mode(const void* w, const void* xq, int64_t n_in) {
 #if !defined(__HIPCC__)
     static const int mode = [] {
-        const char* e = std::getenv("STRATA_Q6K_CPASYNC");
+        const char* e = std::getenv("QUASAR_Q6K_CPASYNC");
         if (e == nullptr || e[0] == 0) return -1;
         return std::atoi(e);
     }();
@@ -677,10 +677,10 @@ static int dense_i8_tc_q6k_cpasync_mode(const void* w, const void* xq, int64_t n
             (void) cudaGetLastError();
             v = -1;
         } else {
-            // Desktop sm_120 (RTX 5090) and Ampere sm_86 (RTX 3090) default ON; Spark sm_121 & other sm_80+ opt-in via STRATA_Q6K_CPASYNC=1.
+            // Desktop sm_120 (RTX 5090) and Ampere sm_86 (RTX 3090) default ON; Spark sm_121 & other sm_80+ opt-in via QUASAR_Q6K_CPASYNC=1.
             const int cc = current_cc();
-            const bool def_on = !strata::qwen_defaults_026() &&
-                                ((cc == 120 && strata::sm120_series()) || (cc == 86 && strata::sm86_series())) && strata::nv8211_current();
+            const bool def_on = !quasar::qwen_defaults_026() &&
+                                ((cc == 120 && quasar::sm120_series()) || (cc == 86 && quasar::sm86_series())) && quasar::nv8211_current();
             v = def_on ? 2 : 1;
         }
         ready[dev].store(v, std::memory_order_release);

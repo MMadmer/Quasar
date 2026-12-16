@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protocol test of pictures in `strata-ling32 --serve` (standard library only).
+"""Protocol test of pictures in `quasar-ling32 --serve` (standard library only).
 
   ling32_serve_pic_test.py ENGINE FIXTURE.strata VISION.strata IMAGE.png [--device cpu|gpu] [--gpu N] [--idle S]
 

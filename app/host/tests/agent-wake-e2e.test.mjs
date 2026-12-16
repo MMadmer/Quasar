@@ -19,7 +19,7 @@ function fakeHarnessDir(root) {
 }
 
 async function rig(t) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-wake-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-wake-'));
   const ws = join(root, 'ws'); mkdirSync(ws, { recursive: true });
   const wakes = [];
   const logs = [];
@@ -28,7 +28,7 @@ async function rig(t) {
     dataDir: join(root, 'data'),
     localInstances: () => [{ id: 'inst', label: 'Fake', baseUrl: 'http://127.0.0.1:9', modelId: 'fake-model', context: 32768 }],
     connections: () => [],
-    env: { ...process.env, STRATA_HARNESS_DIR: fakeHarnessDir(root) },
+    env: { ...process.env, QUASAR_HARNESS_DIR: fakeHarnessDir(root) },
     startTimeoutMs: 20_000,
     log: line => logs.push(line),
     onWake: (chatId, requestId) => { wakes.push({ chatId, requestId }); onWake(chatId, requestId); },

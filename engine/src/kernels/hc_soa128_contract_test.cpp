@@ -1,10 +1,10 @@
-// src/kernels/hc_soa128_contract_test.cpp - CPU-only deterministic verifier for STRATA_HC_SOA128:
+// src/kernels/hc_soa128_contract_test.cpp - CPU-only deterministic verifier for QUASAR_HC_SOA128:
 //   1. Bijection of gr_repack_hc_down_soa128 + gr_dequant_hc_soa_down + down kernel lane loads (D=8192, LR=256)
 //   2. Bijection of gr_repack_hc_up4_soa128 + gr_dequant_hc_soa_up4 + up4 mma.m16n8k32 fragment/scale loads
 //   3. Locked gr_ssp4_locked FP32 contraction order invariance vs unconstrained NVVM FMA re-association drift
 //   4. AoS-on-SoA128 BUG B reproduction (proving unguarded wide AoS reads see NaN/Inf FP16 scales)
 
-#include "strata/kernels/hc_soa128_contract.hpp"
+#include "quasar/kernels/hc_soa128_contract.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -15,7 +15,7 @@
 
 namespace {
 
-using namespace strata::kernels::hc_soa128_contract;
+using namespace quasar::kernels::hc_soa128_contract;
 
 std::vector<uint8_t> make_random_q8_0(int64_t n_blocks, uint32_t seed) {
     std::mt19937 rng(seed);

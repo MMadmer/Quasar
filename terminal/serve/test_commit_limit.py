@@ -1,5 +1,5 @@
 """The engine's Windows commit-limit warning (#1607) becomes engine.info["commit_warning"]. The pattern is pinned to the engine's own text: the first line below is
-the one a Strix Halo start wrote (par/soak1117/evidence/engine-log-1304.txt, line 58), the second is what include/strata/platform/host_limits.hpp prints for other numbers."""
+the one a Strix Halo start wrote (par/soak1117/evidence/engine-log-1304.txt, line 58), the second is what include/quasar/platform/host_limits.hpp prints for other numbers."""
 import os
 import sys
 import tempfile
@@ -7,18 +7,18 @@ import unittest
 from pathlib import Path
 
 from serve import commit_limit
-from serve.server import StrataEngine
+from serve.server import QuasarEngine
 
-SOAK_LINE = ("strata serve: WARNING the Windows commit limit is 92.8 GiB (RAM + page file) and 0.8 GiB of it is left, but this run plans 2.0 GiB of host allocations "
+SOAK_LINE = ("quasar serve: WARNING the Windows commit limit is 92.8 GiB (RAM + page file) and 0.8 GiB of it is left, but this run plans 2.0 GiB of host allocations "
              "and keeps 4.0 GiB free: it can end at the limit with no message (exit code 0xC0000409, #1607) while RAM is still free. Raise the page file (System managed, "
              "or RAM-sized) or lower --conversation-cache-mib / --max-context / --prefill")
 OTHER_LINE = SOAK_LINE.replace("92.8", "31.9").replace("0.8 GiB", "1.5 GiB").replace("plans 2.0", "plans 18.0")
-INFO_LINE = "strata serve: Windows commit: 0.8 GiB left of a 92.8 GiB limit (RAM + page file)"
+INFO_LINE = "quasar serve: Windows commit: 0.8 GiB left of a 92.8 GiB limit (RAM + page file)"
 
 
 class CommitWarning(unittest.TestCase):
     def test_the_engines_line_gives_its_numbers(self):
-        log = "strata generate: PCIe probe\n" + INFO_LINE + "\n" + SOAK_LINE + "\nstrata serve: every expert is in the GPU cache\n"
+        log = "quasar generate: PCIe probe\n" + INFO_LINE + "\n" + SOAK_LINE + "\nquasar serve: every expert is in the GPU cache\n"
         self.assertEqual(commit_limit.commit_warning(log), {"limit_gib": 92.8, "left_gib": 0.8, "planned_gib": 2.0, "floor_gib": 4.0})
 
     def test_the_last_warning_of_the_log_wins_and_other_numbers_read(self):
@@ -26,12 +26,12 @@ class CommitWarning(unittest.TestCase):
         self.assertEqual(got, {"limit_gib": 31.9, "left_gib": 1.5, "planned_gib": 18.0, "floor_gib": 4.0})
 
     def test_no_warning_no_fact(self):
-        for text in ("", None, INFO_LINE + "\n", "strata serve: ready\n", "WARNING the Windows commit limit is soon\n"):
+        for text in ("", None, INFO_LINE + "\n", "quasar serve: ready\n", "WARNING the Windows commit limit is soon\n"):
             self.assertIsNone(commit_limit.commit_warning(text), repr(text))
 
     def test_the_pattern_follows_the_engines_format_string(self):
         # host_limits.hpp builds the text from these pieces: if the engine's words change, this fails here instead of the notice silently never showing
-        header = Path(__file__).resolve().parents[2] / "engine" / "include" / "strata" / "platform" / "host_limits.hpp"
+        header = Path(__file__).resolve().parents[2] / "engine" / "include" / "quasar" / "platform" / "host_limits.hpp"
         if not header.exists():
             self.skipTest("the engine headers are not in this checkout")
         source = header.read_text(encoding="utf-8")
@@ -49,7 +49,7 @@ class CommitWarning(unittest.TestCase):
 FAKE = r"""
 import sys
 args = sys.argv[1:]
-sys.stderr.write('strata serve: Windows commit: 0.8 GiB left of a 92.8 GiB limit (RAM + page file)' + chr(10))
+sys.stderr.write('quasar serve: Windows commit: 0.8 GiB left of a 92.8 GiB limit (RAM + page file)' + chr(10))
 if '--warn' in args:
     sys.stderr.write(WARNING + chr(10))
 sys.stderr.flush()
@@ -68,7 +68,7 @@ class RealEngineStart(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         py = root / "native.py"
-        source = "WARNING = " + repr(SOAK_LINE.split("strata serve: ", 1)[1]) + chr(10) + FAKE
+        source = "WARNING = " + repr(SOAK_LINE.split("quasar serve: ", 1)[1]) + chr(10) + FAKE
         if os.name == "nt":
             py.write_text(source)
             script = root / "native.cmd"
@@ -77,7 +77,7 @@ class RealEngineStart(unittest.TestCase):
             script = py
             py.write_text("#!" + sys.executable + chr(10) + source)
             py.chmod(0o700)
-        engine = StrataEngine(str(script), ["--pack", "/d/packs/g", *extra], log=str(root / "engine.log"))
+        engine = QuasarEngine(str(script), ["--pack", "/d/packs/g", *extra], log=str(root / "engine.log"))
         self.addCleanup(engine.close)
         return engine
 

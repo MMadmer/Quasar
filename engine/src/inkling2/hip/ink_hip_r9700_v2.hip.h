@@ -6,26 +6,26 @@
 //   4. Register-Perm SF4 Direct MoE & Hybrid K-Coalesced m_e<=8 Active-Expert MoE (>500 GB/s at C1/Tree/C64)
 //   5. Full-200K Q4_g32 Unembed Screen + Exact S6_K Top-512 Rescore (Decode, CandRows, Tree, & DFlash 2 Head)
 // ALL __global__ kernels are strictly guarded by #if INK_R9700_DEV for clean 5-arch HIP compilation.
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors.
 #pragma once
 
 #include "ink_hip_r9700_attn.hip.h"
 #include "ink_hip_r9700_fp8.hip.h"
 #include "ink_hip_r9700_spec.hip.h"
 
-namespace strata::inkling2::hip::r9700 {
+namespace quasar::inkling2::hip::r9700 {
 
-using strata::hip_uma::GpuBuffer;
-using strata::hip_uma::alloc_gpu_buffer;
-using strata::hip_uma::free_gpu_buffer;
-using strata::inkling2::hip::iv4;
-using strata::inkling2::hip::iv8;
-using strata::inkling2::hip::iv8_zero;
-using strata::inkling2::hip::sdot4_i32;
-using strata::inkling2::hip::wave32_max;
+using quasar::hip_uma::GpuBuffer;
+using quasar::hip_uma::alloc_gpu_buffer;
+using quasar::hip_uma::free_gpu_buffer;
+using quasar::inkling2::hip::iv4;
+using quasar::inkling2::hip::iv8;
+using quasar::inkling2::hip::iv8_zero;
+using quasar::inkling2::hip::sdot4_i32;
+using quasar::inkling2::hip::wave32_max;
 #if INK_HAS_WMMA
-using strata::inkling2::hip::wmma_acc_m;
-using strata::inkling2::hip::wmma_acc_n;
+using quasar::inkling2::hip::wmma_acc_m;
+using quasar::inkling2::hip::wmma_acc_n;
 #endif
 
 // =================================================================================================
@@ -582,7 +582,7 @@ __global__ void __launch_bounds__(64, (MC * MAX_K <= 12288) ? 8 : 4) k_r9700_q8p
                 const float y = (x0 + sw4.x * h0 + sw4.y * h1 + sw4.z * h2 + sw4.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[N] = b2;
-                h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const size_t idx = static_cast<size_t>(gm) * N + row;
                 if (bsave_out != nullptr) {
                     bsave_out[idx] = cur_inout[idx];
@@ -1149,7 +1149,7 @@ __global__ void __launch_bounds__(64, (MC * MAX_K <= 6144) ? 8 : 4) k_r9700_q5pi
                 const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[N] = b2;
-                h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const size_t idx = static_cast<size_t>(gm) * N + row;
                 if (bsave_out != nullptr) {
                     bsave_out[idx] = cur_inout[idx];
@@ -1314,7 +1314,7 @@ __global__ void __launch_bounds__(64, (MC * MAX_K <= 6144) ? 8 : 4) k_r9700_q6pi
                 const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[N] = b2;
-                h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const size_t idx = static_cast<size_t>(gm) * N + row;
                 if (bsave_out != nullptr) {
                     bsave_out[idx] = cur_inout[idx];
@@ -1480,7 +1480,7 @@ __global__ void __launch_bounds__(64, (MC * MAX_K <= 12288) ? 8 : 4) k_r9700_q6p
                 const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[N] = b2;
-                h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const size_t idx = static_cast<size_t>(gm) * N + row;
                 if (bsave_out != nullptr) {
                     bsave_out[idx] = cur_inout[idx];
@@ -1662,7 +1662,7 @@ __global__ void __launch_bounds__(128, (MC <= 4) ? 4 : 2) k_r9700_q8pin_gemv_wo_
                     const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                     h[0] = b1;
                     h[N] = b2;
-                    h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                    h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                     const size_t idx = static_cast<size_t>(gm) * N + row;
                     if (bsave_out != nullptr) {
                         bsave_out[idx] = cur_inout[idx];
@@ -1794,7 +1794,7 @@ __global__ void __launch_bounds__(64, (MC * MAX_K <= 6144) ? 8 : 4) k_r9700_q8pi
                 const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[N] = b2;
-                h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const size_t idx = static_cast<size_t>(gm) * N + row;
                 if (bsave_out != nullptr) {
                     bsave_out[idx] = cur_inout[idx];
@@ -2060,7 +2060,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_q6pin_gemv_wo_128cta(
                         const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                         h[0] = b1;
                         h[N] = b2;
-                        h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                        h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                         const size_t idx = static_cast<size_t>(gm) * N + row;
                         if (bsave_out != nullptr) {
                             bsave_out[idx] = cur_inout[idx];
@@ -2251,7 +2251,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_q8pin_gemv_wo_128cta(
                         const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                         h[0] = b1;
                         h[N] = b2;
-                        h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                        h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                         const size_t idx = static_cast<size_t>(gm) * N + row;
                         if (bsave_out != nullptr) {
                             bsave_out[idx] = cur_inout[idx];
@@ -2388,7 +2388,7 @@ __global__ void __launch_bounds__(64, (MC * MAX_K <= 12288) ? 8 : 4) k_r9700_q6p
                 const float y = (x0 + sw4.x * h0 + sw4.y * h1 + sw4.z * h2 + sw4.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[N] = b2;
-                h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const size_t idx = static_cast<size_t>(gm) * N + row;
                 if (bsave_out != nullptr) {
                     bsave_out[idx] = cur_inout[idx];
@@ -3085,7 +3085,7 @@ __global__ void __launch_bounds__(256, (MC * MAX_K <= 24576) ? 2 : 1) k_r9700_sf
                 const float y = (x0 + sw4.x * h0 + sw4.y * h1 + sw4.z * h2 + sw4.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[N] = b2;
-                h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const size_t idx = static_cast<size_t>(gm) * N + row;
                 if (bsave_out != nullptr) {
                     bsave_out[idx] = cur_inout[idx];
@@ -3756,7 +3756,7 @@ __global__ void __launch_bounds__(256, (MC * MAX_K <= 24576) ? 2 : 1) k_r9700_q4
                 const float y = (x0 + sw4.x * h0 + sw4.y * h1 + sw4.z * h2 + sw4.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[N] = b2;
-                h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const size_t idx = static_cast<size_t>(gm) * N + row;
                 if (bsave_out != nullptr) {
                     bsave_out[idx] = cur_inout[idx];
@@ -3782,9 +3782,9 @@ __global__ void __launch_bounds__(256, (MC * MAX_K <= 24576) ? 2 : 1) k_r9700_q4
 // Grid: (N_CH, M), Block: 256 (MODE: 0 = Q8_pin only, 1 = FP16 only, 2 = BOTH Q8_pin and FP16!)
 template <int N_CH, int MODE = 0>
 __global__ void __launch_bounds__(256) k_r9700_rms_norm_quant_q8pin(
-    strata::inkling2::hip::FPtr3 src_p,
-    strata::inkling2::hip::FPtr3 nw_p,
-    strata::inkling2::hip::MutFPtr3 dst_f32,
+    quasar::inkling2::hip::FPtr3 src_p,
+    quasar::inkling2::hip::FPtr3 nw_p,
+    quasar::inkling2::hip::MutFPtr3 dst_f32,
     int8_t* __restrict__ X_q8,
     float* __restrict__ X_sc,
     float* __restrict__ X_pin,
@@ -3858,12 +3858,12 @@ __global__ void __launch_bounds__(256) k_r9700_rms_norm_quant_q8pin(
 // Grid: (N_CH, M), Block: 576
 template <int N_CH, int MODE = 0>
 __global__ void __launch_bounds__(576, 1) k_r9700_attnres_norm_quant_q8pin(
-    strata::inkling2::hip::BlockPtrs12 bp,
+    quasar::inkling2::hip::BlockPtrs12 bp,
     int n_blocks,
     const float* __restrict__ cur,
     const float* __restrict__ queries,  // [N_CH, D]
-    strata::inkling2::hip::FPtr3 nw_p,
-    strata::inkling2::hip::MutFPtr3 dst_f32,
+    quasar::inkling2::hip::FPtr3 nw_p,
+    quasar::inkling2::hip::MutFPtr3 dst_f32,
     int8_t* __restrict__ X_q8,
     float* __restrict__ X_sc,
     float* __restrict__ X_pin,
@@ -3917,7 +3917,7 @@ __global__ void __launch_bounds__(576, 1) k_r9700_attnres_norm_quant_q8pin(
                 tss += s_ss_all[lane][w];
                 tdot += s_dot_all[lane][w];
             }
-            ir = rsqrtf(tss / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+            ir = rsqrtf(tss / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
             sc = tdot * ir * inv_sqrt_d;
         }
         const float mx = wave32_max(sc);
@@ -3991,7 +3991,7 @@ __global__ void __launch_bounds__(576, 1) k_r9700_attnres_norm_quant_q8pin(
 // Single-Read Register-Resident 576-Thread Cross-Pass AttnRes Mix (D = 2304):
 // Grid: (4, M), Block: 576
 __global__ void __launch_bounds__(576, 1) k_r9700_attnres_mix4(
-    strata::inkling2::hip::BlockPtrs12 bp,
+    quasar::inkling2::hip::BlockPtrs12 bp,
     int n_blocks,
     const float* __restrict__ cur,
     const float* __restrict__ queries,  // [4, D]
@@ -4044,7 +4044,7 @@ __global__ void __launch_bounds__(576, 1) k_r9700_attnres_mix4(
                 tss += s_ss_all[lane][w];
                 tdot += s_dot_all[lane][w];
             }
-            ir = rsqrtf(tss / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+            ir = rsqrtf(tss / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
             sc = tdot * ir * inv_sqrt_d;
         }
         const float mx = wave32_max(sc);
@@ -4105,7 +4105,7 @@ inline void launch_r9700_copy_f32(void* dst, const void* src, size_t n_f32, hipS
 //   and pre-quantizes m*inv_m ONCE instead of re-reducing/quantizing it across redundant SWA CTAs!
 // Grid: (48, M), Block: 576 (D == 2304)
 __global__ void __launch_bounds__(576, 2) k_r9700_pass_msgs_all12(
-    strata::inkling2::hip::BlockPtrs12 bp,
+    quasar::inkling2::hip::BlockPtrs12 bp,
     int n_blocks,
     const float* __restrict__ cur,
     const float* __restrict__ queries48,   // [48, D] = [12, 4, D]
@@ -4165,7 +4165,7 @@ __global__ void __launch_bounds__(576, 2) k_r9700_pass_msgs_all12(
                 tss += s_ss_all[lane][w];
                 tdot += s_dot_all[lane][w];
             }
-            ir = rsqrtf(tss / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+            ir = rsqrtf(tss / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
             sc = tdot * ir * inv_sqrt_d;
         }
         const float mx = wave32_max(sc);
@@ -4198,7 +4198,7 @@ __global__ void __launch_bounds__(576, 2) k_r9700_pass_msgs_all12(
         float tm = 0.0f;
 #pragma unroll
         for (int w = 0; w < 18; ++w) tm += s_ss_m[w];
-        s_im = rsqrtf(tm / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+        s_im = rsqrtf(tm / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
     }
     __syncthreads();
 
@@ -4288,11 +4288,11 @@ __global__ void __launch_bounds__(64) k_r9700_quant_ctrl_gf_q8(
 // Grid: (N_CH, M), Block: 576
 template <int N_CH, bool IS_SWA>
 __global__ void __launch_bounds__(576, 1) k_r9700_attnres_and_ctrl_q8(
-    strata::inkling2::hip::BlockPtrs12 bp,
+    quasar::inkling2::hip::BlockPtrs12 bp,
     int n_blocks,
     const float* __restrict__ cur,
     const float* __restrict__ queries,   // [IS_SWA ? 1 : N_CH, D]
-    strata::inkling2::hip::MutFPtr3 dst_f32,
+    quasar::inkling2::hip::MutFPtr3 dst_f32,
     const float* __restrict__ msg_base,  // [M, 4, D]
     int msg_ch_base,                     // 0 for attn/k/v, 3 for mlp
     int8_t* __restrict__ cin_q8,         // [N_CH * M, 4608]
@@ -4348,7 +4348,7 @@ __global__ void __launch_bounds__(576, 1) k_r9700_attnres_and_ctrl_q8(
             float tm = 0.0f;
 #pragma unroll
             for (int w = 0; w < 18; ++w) tm += s_ss_m[w];
-            s_im = rsqrtf(tm / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+            s_im = rsqrtf(tm / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
         }
         float sc = -1e30f;
         float ir = 0.0f;
@@ -4359,7 +4359,7 @@ __global__ void __launch_bounds__(576, 1) k_r9700_attnres_and_ctrl_q8(
                 tss += s_ss_all[lane][w];
                 tdot += s_dot_all[lane][w];
             }
-            ir = rsqrtf(tss / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+            ir = rsqrtf(tss / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
             sc = tdot * ir * inv_sqrt_d;
         }
         const float mx = wave32_max(sc);
@@ -4392,7 +4392,7 @@ __global__ void __launch_bounds__(576, 1) k_r9700_attnres_and_ctrl_q8(
         float tc = 0.0f;
 #pragma unroll
         for (int w = 0; w < 18; ++w) tc += s_ss_m[w];
-        s_ic = rsqrtf(tc / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+        s_ic = rsqrtf(tc / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
     }
     __syncthreads();
 
@@ -4427,8 +4427,8 @@ template <int N_CH>
 __global__ void __launch_bounds__(64, 8) k_r9700_loop_ctrl_down_q8(
     const int8_t* __restrict__ cin_q8,   // [N_CH * M, 4608]
     const float* __restrict__ cin_sc,    // [N_CH * M, 144]
-    strata::inkling2::hip::Ptr3 w_down_q8,
-    strata::inkling2::hip::Ptr3 w_down_sc,
+    quasar::inkling2::hip::Ptr3 w_down_q8,
+    quasar::inkling2::hip::Ptr3 w_down_sc,
     float* __restrict__ gate_out,        // [N_CH, M, 64]
     int M) {
 #if INK_R9700_DEV
@@ -4482,11 +4482,11 @@ __global__ void __launch_bounds__(64, 8) k_r9700_loop_ctrl_down_q8(
 // Grid: (N_C, M), Block: 576 (D == 2304)
 template <int N_C>
 __global__ void __launch_bounds__(576, 2) k_r9700_attnres_c_q8(
-    strata::inkling2::hip::BlockPtrs12 bp,
+    quasar::inkling2::hip::BlockPtrs12 bp,
     int n_blocks,
     const float* __restrict__ cur,
     const float* __restrict__ queries,   // [N_C, D]
-    strata::inkling2::hip::MutFPtr3 dst_f32,
+    quasar::inkling2::hip::MutFPtr3 dst_f32,
     int8_t* __restrict__ c_q8_out,       // [N_C * M, 2304]
     float* __restrict__ c_sc_out,        // [N_C * M, 72]
     int M, int D) {
@@ -4540,7 +4540,7 @@ __global__ void __launch_bounds__(576, 2) k_r9700_attnres_c_q8(
                 tss += s_ss_all[lane][w];
                 tdot += s_dot_all[lane][w];
             }
-            ir = rsqrtf(tss / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+            ir = rsqrtf(tss / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
             sc = tdot * ir * inv_sqrt_d;
         }
         const float mx = wave32_max(sc);
@@ -4573,7 +4573,7 @@ __global__ void __launch_bounds__(576, 2) k_r9700_attnres_c_q8(
         float tc = 0.0f;
 #pragma unroll
         for (int w = 0; w < 18; ++w) tc += s_ss_c[w];
-        s_ic = rsqrtf(tc / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+        s_ic = rsqrtf(tc / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
     }
     __syncthreads();
 
@@ -4613,8 +4613,8 @@ __global__ void __launch_bounds__(128, (MC == 1) ? 8 : 2) k_r9700_loop_ctrl_down
     const int8_t* __restrict__ m_q8,     // [M, 4, 2304]
     const float* __restrict__ m_sc,      // [M, 4, 72]
     int msg_ch_base,                     // 0 for attn/k/v, 3 for mlp
-    strata::inkling2::hip::Ptr3 w_down_q8,
-    strata::inkling2::hip::Ptr3 w_down_sc,
+    quasar::inkling2::hip::Ptr3 w_down_q8,
+    quasar::inkling2::hip::Ptr3 w_down_sc,
     float* __restrict__ gate_out,        // [N_CH, M, 64]
     int M) {
 #if INK_R9700_DEV
@@ -4697,13 +4697,13 @@ __global__ void __launch_bounds__(128, (MC == 1) ? 8 : 2) k_r9700_loop_ctrl_down
 // Grid: (36, M, N_CH), Block: 256
 template <int N_CH>
 __global__ void __launch_bounds__(256, 4) k_r9700_loop_ctrl_up_q8_noatomic(
-    strata::inkling2::hip::FPtr3 cur_in,
+    quasar::inkling2::hip::FPtr3 cur_in,
     const float* __restrict__ msg_base,
     int msg_ch_base,
     const float* __restrict__ gate_in,
-    strata::inkling2::hip::Ptr3 w_gf_q8,
-    strata::inkling2::hip::Ptr3 w_gf_sc,
-    strata::inkling2::hip::MutFPtr3 out_ptrs,
+    quasar::inkling2::hip::Ptr3 w_gf_q8,
+    quasar::inkling2::hip::Ptr3 w_gf_sc,
+    quasar::inkling2::hip::MutFPtr3 out_ptrs,
     int M, int D) {
 #if INK_R9700_DEV
     const int tid = threadIdx.x;
@@ -4769,14 +4769,14 @@ __global__ void __launch_bounds__(256, 4) k_r9700_loop_ctrl_up_q8_noatomic(
 // Grid: (36, M, N_CH), Block: 256
 template <int N_CH, int MODE = 0>
 __global__ void __launch_bounds__(256, 2) k_r9700_loop_ctrl_up_norm_quant_q8_36cta(
-    strata::inkling2::hip::FPtr3 cur_in,
+    quasar::inkling2::hip::FPtr3 cur_in,
     const float* __restrict__ msg_base,
     int msg_ch_base,
     const float* __restrict__ gate_in,
-    strata::inkling2::hip::Ptr3 w_gf_q8,
-    strata::inkling2::hip::Ptr3 w_gf_sc,
-    strata::inkling2::hip::MutFPtr3 out_ptrs,
-    strata::inkling2::hip::FPtr3 nw_p,
+    quasar::inkling2::hip::Ptr3 w_gf_q8,
+    quasar::inkling2::hip::Ptr3 w_gf_sc,
+    quasar::inkling2::hip::MutFPtr3 out_ptrs,
+    quasar::inkling2::hip::FPtr3 nw_p,
     int8_t* __restrict__ X_q8,
     float* __restrict__ X_sc,
     float* __restrict__ X_pin,
@@ -4908,14 +4908,14 @@ __global__ void __launch_bounds__(256, 2) k_r9700_loop_ctrl_up_norm_quant_q8_36c
 // Grid: (N_CH, M), Block: 576
 template <int N_CH, int MODE = 0>
 __global__ void __launch_bounds__(576, 1) k_r9700_loop_ctrl_up_norm_quant_q8(
-    strata::inkling2::hip::FPtr3 cur_in,
+    quasar::inkling2::hip::FPtr3 cur_in,
     const float* __restrict__ msg_base, // [M, 4, D]
     int msg_ch_base,                    // 0 for attn/k/v, 3 for mlp
     const float* __restrict__ gate_in,  // [N_CH, M, 64]
-    strata::inkling2::hip::Ptr3 w_gf_q8,
-    strata::inkling2::hip::Ptr3 w_gf_sc,
-    strata::inkling2::hip::MutFPtr3 out_ptrs,
-    strata::inkling2::hip::FPtr3 nw_p,
+    quasar::inkling2::hip::Ptr3 w_gf_q8,
+    quasar::inkling2::hip::Ptr3 w_gf_sc,
+    quasar::inkling2::hip::MutFPtr3 out_ptrs,
+    quasar::inkling2::hip::FPtr3 nw_p,
     int8_t* __restrict__ X_q8,
     float* __restrict__ X_sc,
     float* __restrict__ X_pin,
@@ -5127,7 +5127,7 @@ __global__ void __launch_bounds__(64, (MC <= 4) ? 8 : 4) k_r9700_router_q8pin_to
     float* __restrict__ topk_weights,      // [M, K_top]
     uint32_t* __restrict__ sync_cnt,       // uint32_t[256] (uses offset blockIdx.y)
     int M, int D, int K_top, float route_scale,
-    strata::inkling2::hip::HipTailArgs ta) {
+    quasar::inkling2::hip::HipTailArgs ta) {
 #if INK_R9700_DEV
     union RouterLds {
         struct {
@@ -5257,7 +5257,7 @@ __global__ void __launch_bounds__(64, (MC <= 4) ? 8 : 4) k_r9700_router_q8pin_to
         }
         if (ta.on) {
             if (lane == 0) {
-                strata::inkling2::hip::hip_tail_apply(u.tail.prob[wave], u.tail.chosen[wave], K_top, wsum, route_scale, ta, gm, topk_ids, topk_weights);
+                quasar::inkling2::hip::hip_tail_apply(u.tail.prob[wave], u.tail.chosen[wave], K_top, wsum, route_scale, ta, gm, topk_ids, topk_weights);
             }
         } else if (lane < K_top) {
             const float inv_w = route_scale / (wsum + 1e-20f);
@@ -5277,11 +5277,11 @@ __global__ void __launch_bounds__(64, (MC <= 4) ? 8 : 4) k_r9700_router_q8pin_to
 // Grid: (N_CH, M), Block: 256
 template <int N_CH, bool IS_SWA>
 __global__ void __launch_bounds__(256, 2) k_r9700_attnres_and_ctrl_rms(
-    strata::inkling2::hip::BlockPtrs12 bp,
+    quasar::inkling2::hip::BlockPtrs12 bp,
     int n_blocks,
     const float* __restrict__ cur,
     const float* __restrict__ queries,   // [IS_SWA ? 1 : N_CH, D]
-    strata::inkling2::hip::MutFPtr3 dst_f32,
+    quasar::inkling2::hip::MutFPtr3 dst_f32,
     const float* __restrict__ msg_base,  // [M, 4, D]
     int msg_ch_base,                     // 0 for attn/k/v, 3 for mlp
     float* __restrict__ inv_c_out,       // [N_CH, M]
@@ -5316,7 +5316,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_attnres_and_ctrl_rms(
             if (tid == 0) {
                 const float tm = s_ss_m[0] + s_ss_m[1] + s_ss_m[2] + s_ss_m[3] +
                                  s_ss_m[4] + s_ss_m[5] + s_ss_m[6] + s_ss_m[7];
-                inv_m_out[ch * M + m] = rsqrtf(tm / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+                inv_m_out[ch * M + m] = rsqrtf(tm / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
             }
             return;
         }
@@ -5357,7 +5357,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_attnres_and_ctrl_rms(
         if (lane == 0) {
             const float tm = s_ss_m[0] + s_ss_m[1] + s_ss_m[2] + s_ss_m[3] +
                              s_ss_m[4] + s_ss_m[5] + s_ss_m[6] + s_ss_m[7];
-            inv_m_out[ch * M + m] = rsqrtf(tm / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+            inv_m_out[ch * M + m] = rsqrtf(tm / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
         }
         float sc = -1e30f;
         float ir = 0.0f;
@@ -5366,7 +5366,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_attnres_and_ctrl_rms(
                               s_ss_all[lane][4] + s_ss_all[lane][5] + s_ss_all[lane][6] + s_ss_all[lane][7];
             const float tdot = s_dot_all[lane][0] + s_dot_all[lane][1] + s_dot_all[lane][2] + s_dot_all[lane][3] +
                                s_dot_all[lane][4] + s_dot_all[lane][5] + s_dot_all[lane][6] + s_dot_all[lane][7];
-            ir = rsqrtf(tss / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+            ir = rsqrtf(tss / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
             sc = tdot * ir * inv_sqrt_d;
         }
         const float mx = wave32_max(sc);
@@ -5400,7 +5400,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_attnres_and_ctrl_rms(
     if (tid == 0) {
         const float tot = s_ss_m[0] + s_ss_m[1] + s_ss_m[2] + s_ss_m[3] +
                           s_ss_m[4] + s_ss_m[5] + s_ss_m[6] + s_ss_m[7];
-        const float ic = rsqrtf(tot / static_cast<float>(D) + strata::inkling2::hip::kRmsEps);
+        const float ic = rsqrtf(tot / static_cast<float>(D) + quasar::inkling2::hip::kRmsEps);
         if constexpr (IS_SWA && N_CH == 3) {
             inv_c_out[0 * M + m] = ic;
             inv_c_out[1 * M + m] = ic;
@@ -5419,13 +5419,13 @@ __global__ void __launch_bounds__(256, 2) k_r9700_attnres_and_ctrl_rms(
 // Grid: ((D + 63) / 64, M, N_CH), Block: 256
 template <bool BF16_W, int N_CH>
 __global__ void __launch_bounds__(256) k_r9700_loop_ctrl_up_fast(
-    strata::inkling2::hip::FPtr3 cur_in,
+    quasar::inkling2::hip::FPtr3 cur_in,
     const float* __restrict__ msg_base, // [M, 4, D]
     int msg_ch_base,                    // 0 for attn/k/v, 3 for mlp
     const float* __restrict__ gate_in,  // [N_CH, M, rank]
-    strata::inkling2::hip::Ptr3 w_gain,
-    strata::inkling2::hip::Ptr3 w_forget,
-    strata::inkling2::hip::MutFPtr3 out_ptrs,
+    quasar::inkling2::hip::Ptr3 w_gain,
+    quasar::inkling2::hip::Ptr3 w_forget,
+    quasar::inkling2::hip::MutFPtr3 out_ptrs,
     int M, int D, int rank) {
 #if INK_R9700_DEV
     const int tid = threadIdx.x;
@@ -5490,14 +5490,14 @@ __global__ void __launch_bounds__(256) k_r9700_loop_ctrl_up_fast(
 // Grid: (36, M, N_CH), Block: 256
 template <bool BF16_W, int N_CH, int MODE = 0>
 __global__ void __launch_bounds__(256, 2) k_r9700_loop_ctrl_up_norm_quant(
-    strata::inkling2::hip::FPtr3 cur_in,
+    quasar::inkling2::hip::FPtr3 cur_in,
     const float* __restrict__ msg_base, // [M, 4, D]
     int msg_ch_base,                    // 0 for attn/k/v, 3 for mlp
     const float* __restrict__ gate_in,  // [N_CH, M, rank]
-    strata::inkling2::hip::Ptr3 w_gain,
-    strata::inkling2::hip::Ptr3 w_forget,
-    strata::inkling2::hip::MutFPtr3 out_ptrs,
-    strata::inkling2::hip::FPtr3 nw_p,
+    quasar::inkling2::hip::Ptr3 w_gain,
+    quasar::inkling2::hip::Ptr3 w_forget,
+    quasar::inkling2::hip::MutFPtr3 out_ptrs,
+    quasar::inkling2::hip::FPtr3 nw_p,
     int8_t* __restrict__ X_q8,
     float* __restrict__ X_sc,
     float* __restrict__ X_pin,
@@ -5632,7 +5632,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_loop_ctrl_up_norm_quant(
 __global__ void __launch_bounds__(64, 8) k_r9700_shortconv4_tree_post(
     const float* __restrict__ in_ptr,               // [B, D]
     const float* __restrict__ sconv_w,              // [D, 4]
-    const strata::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
+    const quasar::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
     const uint16_t* __restrict__ hist_visit,        // [max_slots, 3, D]
     uint16_t* __restrict__ tree_rec,                // [kTreeMaxM, D]
     float* __restrict__ cur_inout,                  // [B, D]
@@ -5646,7 +5646,7 @@ __global__ void __launch_bounds__(64, 8) k_r9700_shortconv4_tree_post(
     const uint16_t* h_slot = hist_visit + static_cast<size_t>(slot) * 3 * D;
 
     const float x0 = in_ptr[static_cast<size_t>(m) * D + d];
-    tree_rec[static_cast<size_t>(m) * D + d] = strata::inkling2::hip::f32_to_bf16(x0);
+    tree_rec[static_cast<size_t>(m) * D + d] = quasar::inkling2::hip::f32_to_bf16(x0);
 
     auto get_lag = [&](int anc) -> float {
         if (anc >= 0) return bf16_to_f32(f32_to_bf16(in_ptr[static_cast<size_t>(anc) * D + d]));
@@ -5753,7 +5753,7 @@ __global__ void __launch_bounds__(32) k_r9700_router_topk8_w32(
     int32_t* __restrict__ topk_ids,         // [M, K_top]
     float* __restrict__ topk_weights,       // [M, K_top]
     int M, int K_top, float route_scale,
-    strata::inkling2::hip::HipTailArgs ta) {
+    quasar::inkling2::hip::HipTailArgs ta) {
 #if INK_R9700_DEV
     const int m = blockIdx.x;
     if (m >= M) return;
@@ -5808,7 +5808,7 @@ __global__ void __launch_bounds__(32) k_r9700_router_topk8_w32(
 
     if (ta.on) {
         if (lane == 0) {
-            strata::inkling2::hip::hip_tail_apply(s_prob, s_chosen, K_top, wsum, route_scale, ta, m, topk_ids, topk_weights);
+            quasar::inkling2::hip::hip_tail_apply(s_prob, s_chosen, K_top, wsum, route_scale, ta, m, topk_ids, topk_weights);
         }
     } else if (lane < K_top) {
         const float inv_w = route_scale / (wsum + 1e-20f);
@@ -5834,7 +5834,7 @@ __global__ void __launch_bounds__(256, (MC <= 2) ? 2 : 1) k_r9700_router_bf16_to
     float* __restrict__ topk_weights,      // [M, K_top]
     uint32_t* __restrict__ sync_cnt,       // uint32_t[256] (uses offset 0 + blockIdx.y)
     int M, int D, int K_top, float route_scale,
-    strata::inkling2::hip::HipTailArgs ta) {
+    quasar::inkling2::hip::HipTailArgs ta) {
 #if INK_R9700_DEV
     __shared__ alignas(16) float sX[MC * 2304];
     __shared__ float s_part[2][4][MC];
@@ -5963,7 +5963,7 @@ __global__ void __launch_bounds__(256, (MC <= 2) ? 2 : 1) k_r9700_router_bf16_to
 
     if (ta.on) {
         if (lane == 0) {
-            strata::inkling2::hip::hip_tail_apply(s_prob[wave], s_chosen[wave], K_top, wsum, route_scale, ta, gm, topk_ids, topk_weights);
+            quasar::inkling2::hip::hip_tail_apply(s_prob[wave], s_chosen[wave], K_top, wsum, route_scale, ta, gm, topk_ids, topk_weights);
         }
     } else if (lane < K_top) {
         const float inv_w = route_scale / (wsum + 1e-20f);
@@ -5993,7 +5993,7 @@ __global__ void __launch_bounds__(256) k_r9700_topk8_and_quant_act(
     int32_t* __restrict__ topk_ids,        // [M, K_top]
     float* __restrict__ topk_weights,      // [M, K_top]
     int M, int D, int K_top, int pin_col, float route_scale,
-    strata::inkling2::hip::HipTailArgs ta) {
+    quasar::inkling2::hip::HipTailArgs ta) {
 #if INK_R9700_DEV
     const int m = blockIdx.y;
     if (m >= M) return;
@@ -6045,7 +6045,7 @@ __global__ void __launch_bounds__(256) k_r9700_topk8_and_quant_act(
             float wsum = 0.0f;
             for (int k = 0; k < K_top; ++k) wsum += s_prob[s_chosen[k]];
             if (ta.on) {
-                strata::inkling2::hip::hip_tail_apply(s_prob, s_chosen, K_top, wsum, route_scale, ta, m, topk_ids, topk_weights);
+                quasar::inkling2::hip::hip_tail_apply(s_prob, s_chosen, K_top, wsum, route_scale, ta, m, topk_ids, topk_weights);
             } else {
                 const float inv_w = route_scale / (wsum + 1e-20f);
                 for (int k = 0; k < K_top; ++k) {
@@ -6187,10 +6187,10 @@ __global__ void __launch_bounds__(256, 2) k_r9700_q8pin_wmma_64x128(
                 b[ni] = __builtin_bit_cast(iv4, *reinterpret_cast<const uint4*>(&sBq[buf][swz64(n_row, 2 * s + hi)]));
                 ws[ni] = static_cast<float>(sBs[buf][n_row * 2 + s]);
             }
-            const iv8 p0 = strata::inkling2::hip::wmma_i8_k32(a, b[0], iv8_zero());
-            const iv8 p1 = strata::inkling2::hip::wmma_i8_k32(a, b[1], iv8_zero());
-            const iv8 p2 = strata::inkling2::hip::wmma_i8_k32(a, b[2], iv8_zero());
-            const iv8 p3 = strata::inkling2::hip::wmma_i8_k32(a, b[3], iv8_zero());
+            const iv8 p0 = quasar::inkling2::hip::wmma_i8_k32(a, b[0], iv8_zero());
+            const iv8 p1 = quasar::inkling2::hip::wmma_i8_k32(a, b[1], iv8_zero());
+            const iv8 p2 = quasar::inkling2::hip::wmma_i8_k32(a, b[2], iv8_zero());
+            const iv8 p3 = quasar::inkling2::hip::wmma_i8_k32(a, b[3], iv8_zero());
 #pragma unroll
             for (int r = 0; r < 8; ++r) {
                 acc[0][r] = fmaf(static_cast<float>(p0[r]), xd[r] * ws[0], acc[0][r]);
@@ -6350,10 +6350,10 @@ __global__ void __launch_bounds__(256, 2) k_r9700_q8pin_wmma_128x128(
 #pragma unroll
                 for (int r = 0; r < 8; ++r) xd[r] = sAs[(m_base + 8 * hi + r) * 2 + s];
                 const iv4 a = __builtin_bit_cast(iv4, *reinterpret_cast<const uint4*>(&sAq[swz64(m_base + l16, 2 * s + hi)]));
-                const iv8 p0 = strata::inkling2::hip::wmma_i8_k32(a, b[0], iv8_zero());
-                const iv8 p1 = strata::inkling2::hip::wmma_i8_k32(a, b[1], iv8_zero());
-                const iv8 p2 = strata::inkling2::hip::wmma_i8_k32(a, b[2], iv8_zero());
-                const iv8 p3 = strata::inkling2::hip::wmma_i8_k32(a, b[3], iv8_zero());
+                const iv8 p0 = quasar::inkling2::hip::wmma_i8_k32(a, b[0], iv8_zero());
+                const iv8 p1 = quasar::inkling2::hip::wmma_i8_k32(a, b[1], iv8_zero());
+                const iv8 p2 = quasar::inkling2::hip::wmma_i8_k32(a, b[2], iv8_zero());
+                const iv8 p3 = quasar::inkling2::hip::wmma_i8_k32(a, b[3], iv8_zero());
 #pragma unroll
                 for (int r = 0; r < 8; ++r) {
                     acc[mi][0][r] = fmaf(static_cast<float>(p0[r]), xd[r] * ws[0], acc[mi][0][r]);
@@ -6557,7 +6557,7 @@ __global__ void __launch_bounds__(64, 8) k_r9700_q8pin_wmma_16x32(
             const int n_row = wn * 16 + l16;
             const iv4 b = __builtin_bit_cast(iv4, *reinterpret_cast<const uint4*>(&sBq[swz64(n_row, 2 * s + hi)]));
             const float ws = static_cast<float>(sBs[n_row * 2 + s]);
-            const iv8 p = strata::inkling2::hip::wmma_i8_k32(a, b, iv8_zero());
+            const iv8 p = quasar::inkling2::hip::wmma_i8_k32(a, b, iv8_zero());
 #pragma unroll
             for (int r = 0; r < 8; ++r) acc[r] = fmaf(static_cast<float>(p[r]), xd[r] * ws, acc[r]);
         }
@@ -6580,7 +6580,7 @@ __global__ void __launch_bounds__(64, 8) k_r9700_q8pin_wmma_16x32(
                     const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                     h[0] = b1;
                     h[N] = b2;
-                    h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                    h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                     const size_t idx = static_cast<size_t>(gm) * N + gn;
                     if (bsave_out != nullptr) {
                         bsave_out[idx] = cur_inout[idx];
@@ -6696,7 +6696,7 @@ __global__ void __launch_bounds__(128, 4) k_r9700_q8pin_wmma_32x64_wo(
                 const int n_row = wn * 32 + ni * 16 + l16;
                 const iv4 b = __builtin_bit_cast(iv4, *reinterpret_cast<const uint4*>(&sBq[swz64(n_row, 2 * s + hi)]));
                 const float ws = static_cast<float>(sBs[n_row * 2 + s]);
-                const iv8 p = strata::inkling2::hip::wmma_i8_k32(a, b, iv8_zero());
+                const iv8 p = quasar::inkling2::hip::wmma_i8_k32(a, b, iv8_zero());
 #pragma unroll
                 for (int r = 0; r < 8; ++r) acc[ni][r] = fmaf(static_cast<float>(p[r]), xd[r] * ws, acc[ni][r]);
             }
@@ -6728,7 +6728,7 @@ __global__ void __launch_bounds__(128, 4) k_r9700_q8pin_wmma_32x64_wo(
                         const float y = (x0 + sw4.x * bf16_to_f32(b0) + sw4.y * bf16_to_f32(b1) + sw4.z * bf16_to_f32(b2) + sw4.w * x0) * 0.44721359549995793f;
                         h[0] = b1;
                         h[N] = b2;
-                        h[2 * N] = strata::inkling2::hip::f32_to_bf16(x0);
+                        h[2 * N] = quasar::inkling2::hip::f32_to_bf16(x0);
                         const size_t idx = static_cast<size_t>(gm) * N + gn;
                         if (bsave_out != nullptr) {
                             bsave_out[idx] = cur_inout[idx];
@@ -6763,11 +6763,11 @@ __global__ void __launch_bounds__(128, 4) k_r9700_q8pin_wmma_32x64_wo(
 
 // Grid: (1, (B + 63) / 64, 3), Block: 128
 __global__ void __launch_bounds__(128, 2) k_r9700_loop_ctrl_down3_wmma(
-    strata::inkling2::hip::FPtr3 src_p,
+    quasar::inkling2::hip::FPtr3 src_p,
     const float* __restrict__ msgs,        // [B, 4, D]
     const float* __restrict__ inv_c3,      // [3, B]
     const float* __restrict__ inv_m3,      // [3, B]
-    strata::inkling2::hip::Ptr3 wd_p,      // uint16_t*[3] each [64, 2*D] BF16
+    quasar::inkling2::hip::Ptr3 wd_p,      // uint16_t*[3] each [64, 2*D] BF16
     float* __restrict__ gate3,             // [3, B, 64]
     int B, int D) {
 #if INK_R9700_DEV && INK_GFX12
@@ -6805,10 +6805,10 @@ __global__ void __launch_bounds__(128, 2) k_r9700_loop_ctrl_down3_wmma(
                 const float4 v = in_msg
                     ? *reinterpret_cast<const float4*>(msgs + (static_cast<size_t>(gm) * 4 + ch) * D + kd + c4)
                     : *reinterpret_cast<const float4*>(cur_in + static_cast<size_t>(gm) * D + kd + c4);
-                dst[0] = strata::inkling2::hip::f32_to_bf16(v.x * scale);
-                dst[1] = strata::inkling2::hip::f32_to_bf16(v.y * scale);
-                dst[2] = strata::inkling2::hip::f32_to_bf16(v.z * scale);
-                dst[3] = strata::inkling2::hip::f32_to_bf16(v.w * scale);
+                dst[0] = quasar::inkling2::hip::f32_to_bf16(v.x * scale);
+                dst[1] = quasar::inkling2::hip::f32_to_bf16(v.y * scale);
+                dst[2] = quasar::inkling2::hip::f32_to_bf16(v.z * scale);
+                dst[3] = quasar::inkling2::hip::f32_to_bf16(v.w * scale);
             } else {
                 *reinterpret_cast<uint2*>(dst) = make_uint2(0, 0);
             }
@@ -6822,11 +6822,11 @@ __global__ void __launch_bounds__(128, 2) k_r9700_loop_ctrl_down3_wmma(
         sync_lds();
 #pragma unroll
         for (int kk = 0; kk < 2; ++kk) {
-            const auto a = strata::inkling2::hip::wmma_ld_bf(&sA[(wm * 16 + l16) * (BK + 8) + kk * 16], hi);
+            const auto a = quasar::inkling2::hip::wmma_ld_bf(&sA[(wm * 16 + l16) * (BK + 8) + kk * 16], hi);
 #pragma unroll
             for (int ni = 0; ni < 4; ++ni) {
-                const auto b = strata::inkling2::hip::wmma_ld_bf(&sB[(ni * 16 + l16) * (BK + 8) + kk * 16], hi);
-                acc[ni] = strata::inkling2::hip::wmma_bf16(a, b, acc[ni]);
+                const auto b = quasar::inkling2::hip::wmma_ld_bf(&sB[(ni * 16 + l16) * (BK + 8) + kk * 16], hi);
+                acc[ni] = quasar::inkling2::hip::wmma_bf16(a, b, acc[ni]);
             }
         }
         sync_lds();
@@ -6851,12 +6851,12 @@ __global__ void __launch_bounds__(128, 2) k_r9700_loop_ctrl_down3_wmma(
 
 // Grid: ((D + 63) / 64, (B + 63) / 64, 3), Block: 128
 __global__ void __launch_bounds__(128, 2) k_r9700_loop_ctrl_up3_wmma(
-    strata::inkling2::hip::FPtr3 src_p,
+    quasar::inkling2::hip::FPtr3 src_p,
     const float* __restrict__ msgs,        // [B, 4, D]
     const float* __restrict__ gate3,       // [3, B, 64]
-    strata::inkling2::hip::Ptr3 wg_p,      // uint16_t*[3] [D, 64] BF16
-    strata::inkling2::hip::Ptr3 wf_p,      // uint16_t*[3] [D, 64] BF16
-    strata::inkling2::hip::MutFPtr3 dst_p,
+    quasar::inkling2::hip::Ptr3 wg_p,      // uint16_t*[3] [D, 64] BF16
+    quasar::inkling2::hip::Ptr3 wf_p,      // uint16_t*[3] [D, 64] BF16
+    quasar::inkling2::hip::MutFPtr3 dst_p,
     int B, int D) {
 #if INK_R9700_DEV && INK_GFX12
     constexpr int BM = 64, BN = 64, BK = 64;
@@ -6885,10 +6885,10 @@ __global__ void __launch_bounds__(128, 2) k_r9700_loop_ctrl_up3_wmma(
         uint16_t* dst = &sG[r * (BK + 8) + c4];
         if (gm < B) {
             const float4 v = *reinterpret_cast<const float4*>(g_src + static_cast<size_t>(gm) * 64 + c4);
-            dst[0] = strata::inkling2::hip::f32_to_bf16(v.x);
-            dst[1] = strata::inkling2::hip::f32_to_bf16(v.y);
-            dst[2] = strata::inkling2::hip::f32_to_bf16(v.z);
-            dst[3] = strata::inkling2::hip::f32_to_bf16(v.w);
+            dst[0] = quasar::inkling2::hip::f32_to_bf16(v.x);
+            dst[1] = quasar::inkling2::hip::f32_to_bf16(v.y);
+            dst[2] = quasar::inkling2::hip::f32_to_bf16(v.z);
+            dst[3] = quasar::inkling2::hip::f32_to_bf16(v.w);
         } else {
             *reinterpret_cast<uint2*>(dst) = make_uint2(0, 0);
         }
@@ -6907,11 +6907,11 @@ __global__ void __launch_bounds__(128, 2) k_r9700_loop_ctrl_up3_wmma(
     fv8 acc_f[4] = {fv8_zero(), fv8_zero(), fv8_zero(), fv8_zero()};
 #pragma unroll
     for (int kk = 0; kk < 4; ++kk) {
-        const auto a = strata::inkling2::hip::wmma_ld_bf(&sG[(wm * 16 + l16) * (BK + 8) + kk * 16], hi);
+        const auto a = quasar::inkling2::hip::wmma_ld_bf(&sG[(wm * 16 + l16) * (BK + 8) + kk * 16], hi);
 #pragma unroll
         for (int ni = 0; ni < 4; ++ni) {
-            const auto b = strata::inkling2::hip::wmma_ld_bf(&sW[(ni * 16 + l16) * (BK + 8) + kk * 16], hi);
-            acc_g[ni] = strata::inkling2::hip::wmma_bf16(a, b, acc_g[ni]);
+            const auto b = quasar::inkling2::hip::wmma_ld_bf(&sW[(ni * 16 + l16) * (BK + 8) + kk * 16], hi);
+            acc_g[ni] = quasar::inkling2::hip::wmma_bf16(a, b, acc_g[ni]);
         }
     }
     sync_lds();
@@ -6928,11 +6928,11 @@ __global__ void __launch_bounds__(128, 2) k_r9700_loop_ctrl_up3_wmma(
 
 #pragma unroll
     for (int kk = 0; kk < 4; ++kk) {
-        const auto a = strata::inkling2::hip::wmma_ld_bf(&sG[(wm * 16 + l16) * (BK + 8) + kk * 16], hi);
+        const auto a = quasar::inkling2::hip::wmma_ld_bf(&sG[(wm * 16 + l16) * (BK + 8) + kk * 16], hi);
 #pragma unroll
         for (int ni = 0; ni < 4; ++ni) {
-            const auto b = strata::inkling2::hip::wmma_ld_bf(&sW[(ni * 16 + l16) * (BK + 8) + kk * 16], hi);
-            acc_f[ni] = strata::inkling2::hip::wmma_bf16(a, b, acc_f[ni]);
+            const auto b = quasar::inkling2::hip::wmma_ld_bf(&sW[(ni * 16 + l16) * (BK + 8) + kk * 16], hi);
+            acc_f[ni] = quasar::inkling2::hip::wmma_bf16(a, b, acc_f[ni]);
         }
     }
 
@@ -7011,8 +7011,8 @@ __global__ void __launch_bounds__(128) k_r9700_sconv_qrkv_kvstore_fused(
         if (tid == 0) {
             float fac = fminf(1.0f, qk_clip / (sqrtf(s_wave[0] + s_wave[1] + s_wave[2] + s_wave[3]) + 1e-6f));
             if (apply_tau) {
-                const float r = static_cast<float>(cur_pos + 1) / static_cast<float>(strata::inkling2::hip::kLogScaleFloor);
-                fac *= (1.0f + strata::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, r)));
+                const float r = static_cast<float>(cur_pos + 1) / static_cast<float>(quasar::inkling2::hip::kLogScaleFloor);
+                fac *= (1.0f + quasar::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, r)));
             }
             s_fac = fac;
         }
@@ -7027,8 +7027,8 @@ __global__ void __launch_bounds__(128) k_r9700_sconv_qrkv_kvstore_fused(
             const float tot = wave32_sum(v * v);
             float fac = fminf(1.0f, rel_clip / (sqrtf(tot) + 1e-6f));
             if (apply_tau) {
-                const float r = static_cast<float>(cur_pos + 1) / static_cast<float>(strata::inkling2::hip::kLogScaleFloor);
-                fac *= (1.0f + strata::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, r)));
+                const float r = static_cast<float>(cur_pos + 1) / static_cast<float>(quasar::inkling2::hip::kLogScaleFloor);
+                fac *= (1.0f + quasar::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, r)));
             }
             if (tid < 16) {
                 r_clip_f16[(static_cast<size_t>(b) * n_head + h) * 16 + tid] =
@@ -7064,7 +7064,7 @@ __global__ void __launch_bounds__(128) k_r9700_sconv_qrkv_kvstore_fused(
                 v = y;
                 hp[0] = b1;
                 hp[kv_dim] = b2;
-                hp[2 * kv_dim] = strata::inkling2::hip::f32_to_bf16(x0);
+                hp[2 * kv_dim] = quasar::inkling2::hip::f32_to_bf16(x0);
             } else {
                 v = (is_k ? k_raw : v_raw)[static_cast<size_t>(b) * kv_dim + c];
             }
@@ -7156,7 +7156,7 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_prefill_fu
     const float scale = rsqrtf(128.0f);
 
     // 1A. Load Q[16, 128] per wave via kv.sK (one GQA head at a time across N_THREADS -> coalesced!)
-    strata::inkling2::hip::wmma_h_t q_frag[8];
+    quasar::inkling2::hip::wmma_h_t q_frag[8];
     for (int gg = 0; gg < GQA; ++gg) {
         const int cur_qh = kvh * GQA + gg;
         for (int idx = tid; idx < BQ * (HD / 4); idx += N_THREADS) {
@@ -7179,14 +7179,14 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_prefill_fu
         if (g == gg) {
 #pragma unroll
             for (int d = 0; d < 8; ++d) {
-                q_frag[d] = strata::inkling2::hip::wmma_ld_h(&kv.sK[(qm * 16 + l16) * LDK + d * 16], hi);
+                q_frag[d] = quasar::inkling2::hip::wmma_ld_h(&kv.sK[(qm * 16 + l16) * LDK + d * 16], hi);
             }
         }
         sync_lds();
     }
 
     // 1B. Load r_clip[16, 16] per wave via wave-private sPW[wave] (zero cross-wave sync needed!)
-    strata::inkling2::hip::wmma_h_t r_frag{};
+    quasar::inkling2::hip::wmma_h_t r_frag{};
     if (r_clip_f16 != nullptr) {
         const int r_in_w = lane >> 1;   // 0..15
         const int h8 = lane & 1;        // 0..1 (8 half_t = 16 B)
@@ -7198,7 +7198,7 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_prefill_fu
         } else {
             *reinterpret_cast<uint4*>(dst) = make_uint4(0u, 0u, 0u, 0u);
         }
-        r_frag = strata::inkling2::hip::wmma_ld_h(&sPW[wave][l16 * 16], hi);
+        r_frag = quasar::inkling2::hip::wmma_ld_h(&sPW[wave][l16 * 16], hi);
     }
 
     fv8 o_acc[8];
@@ -7279,8 +7279,8 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_prefill_fu
         for (int d = 0; d < 8; ++d) {
 #pragma unroll
             for (int kt = 0; kt < 4; ++kt) {
-                const auto k_f = strata::inkling2::hip::wmma_ld_h(&kv.sK[(kt * 16 + l16) * LDK + d * 16], hi);
-                s_acc[kt] = strata::inkling2::hip::wmma_f16(q_frag[d], k_f, s_acc[kt]);
+                const auto k_f = quasar::inkling2::hip::wmma_ld_h(&kv.sK[(kt * 16 + l16) * LDK + d * 16], hi);
+                s_acc[kt] = quasar::inkling2::hip::wmma_f16(q_frag[d], k_f, s_acc[kt]);
             }
         }
         sync_lds();
@@ -7320,8 +7320,8 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_prefill_fu
                 const int row_base = rel_off + dt * 16;
                 if (row_base < n_pad) {
                     const int ridx = min(row_base + l16, 143);
-                    const auto p_f = strata::inkling2::hip::wmma_ld_h(&kv.sRelP[ridx * 16], hi);
-                    const fv8 rba = strata::inkling2::hip::wmma_f16(r_frag, p_f, fv8_zero());
+                    const auto p_f = quasar::inkling2::hip::wmma_ld_h(&kv.sRelP[ridx * 16], hi);
+                    const fv8 rba = quasar::inkling2::hip::wmma_f16(r_frag, p_f, fv8_zero());
 #pragma unroll
                     for (int r = 0; r < 8; ++r) {
                         const int rm = wmma_acc_m(r, lane);
@@ -7464,11 +7464,11 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_prefill_fu
         // 3E. O[16, 128] += P_wave[16, 64] @ V[64, 128]
 #pragma unroll
         for (int kk = 0; kk < 4; ++kk) {
-            const auto p_f = strata::inkling2::hip::wmma_ld_h(&sPW[wave][l16 * LDP + kk * 16], hi);
+            const auto p_f = quasar::inkling2::hip::wmma_ld_h(&sPW[wave][l16 * LDP + kk * 16], hi);
 #pragma unroll
             for (int d = 0; d < 8; ++d) {
-                const auto v_f = strata::inkling2::hip::wmma_ld_h(&kv.sVt[(d * 16 + l16) * LDV + kk * 16], hi);
-                o_acc[d] = strata::inkling2::hip::wmma_f16(p_f, v_f, o_acc[d]);
+                const auto v_f = quasar::inkling2::hip::wmma_ld_h(&kv.sVt[(d * 16 + l16) * LDV + kk * 16], hi);
+                o_acc[d] = quasar::inkling2::hip::wmma_f16(p_f, v_f, o_acc[d]);
             }
         }
         sync_lds();
@@ -7614,7 +7614,7 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_multislot_
     const int q_w_base = q_blk + qm * 16;
     const bool wave_active = (q_w_base < M);
 
-    strata::inkling2::hip::wmma_h_t q_frag[8];
+    quasar::inkling2::hip::wmma_h_t q_frag[8];
     for (int gg = 0; gg < GQA; ++gg) {
         const int cur_qh = kvh * GQA + gg;
         for (int idx = tid; idx < q_rows * (HD / 4); idx += N_THREADS) {
@@ -7638,13 +7638,13 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_multislot_
         if (g == gg && wave_active) {
 #pragma unroll
             for (int d = 0; d < 8; ++d) {
-                q_frag[d] = strata::inkling2::hip::wmma_ld_h(&kv.sK[(qm * 16 + l16) * LDK + d * 16], hi);
+                q_frag[d] = quasar::inkling2::hip::wmma_ld_h(&kv.sK[(qm * 16 + l16) * LDK + d * 16], hi);
             }
         }
         sync_lds();
     }
 
-    strata::inkling2::hip::wmma_h_t r_frag{};
+    quasar::inkling2::hip::wmma_h_t r_frag{};
     if (r_s != nullptr && wave_active) {
         const int r_in_w = lane >> 1;
         const int h8 = lane & 1;
@@ -7656,7 +7656,7 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_multislot_
         } else {
             *reinterpret_cast<uint4*>(dst) = make_uint4(0u, 0u, 0u, 0u);
         }
-        r_frag = strata::inkling2::hip::wmma_ld_h(&sPW[wave][l16 * 16], hi);
+        r_frag = quasar::inkling2::hip::wmma_ld_h(&sPW[wave][l16 * 16], hi);
     }
 
     fv8 o_acc[8];
@@ -7715,8 +7715,8 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_multislot_
             for (int d = 0; d < 8; ++d) {
 #pragma unroll
                 for (int kt = 0; kt < 4; ++kt) {
-                    const auto k_f = strata::inkling2::hip::wmma_ld_h(&kv.sK[(kt * 16 + l16) * LDK + d * 16], hi);
-                    s_acc[kt] = strata::inkling2::hip::wmma_f16(q_frag[d], k_f, s_acc[kt]);
+                    const auto k_f = quasar::inkling2::hip::wmma_ld_h(&kv.sK[(kt * 16 + l16) * LDK + d * 16], hi);
+                    s_acc[kt] = quasar::inkling2::hip::wmma_f16(q_frag[d], k_f, s_acc[kt]);
                 }
             }
         }
@@ -7755,8 +7755,8 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_multislot_
                     fv8 rba = fv8_zero();
                     if (row_base < n_pad) {
                         const int ridx = min(row_base + l16, 143);
-                        const auto p_f = strata::inkling2::hip::wmma_ld_h(&kv.sRelP[ridx * 16], hi);
-                        rba = strata::inkling2::hip::wmma_f16(r_frag, p_f, rba);
+                        const auto p_f = quasar::inkling2::hip::wmma_ld_h(&kv.sRelP[ridx * 16], hi);
+                        rba = quasar::inkling2::hip::wmma_f16(r_frag, p_f, rba);
                     }
 #pragma unroll
                     for (int r = 0; r < 8; ++r) {
@@ -7867,11 +7867,11 @@ __global__ void __launch_bounds__(32 * 4 * GQA, 2) k_r9700_flash_gqa4_multislot_
         if (wave_active) {
 #pragma unroll
             for (int kk = 0; kk < 4; ++kk) {
-                const auto p_f = strata::inkling2::hip::wmma_ld_h(&sPW[wave][l16 * LDP + kk * 16], hi);
+                const auto p_f = quasar::inkling2::hip::wmma_ld_h(&sPW[wave][l16 * LDP + kk * 16], hi);
 #pragma unroll
                 for (int d = 0; d < 8; ++d) {
-                    const auto v_f = strata::inkling2::hip::wmma_ld_h(&kv.sVt[(d * 16 + l16) * LDV + kk * 16], hi);
-                    o_acc[d] = strata::inkling2::hip::wmma_f16(p_f, v_f, o_acc[d]);
+                    const auto v_f = quasar::inkling2::hip::wmma_ld_h(&kv.sVt[(d * 16 + l16) * LDV + kk * 16], hi);
+                    o_acc[d] = quasar::inkling2::hip::wmma_f16(p_f, v_f, o_acc[d]);
                 }
             }
         }
@@ -9055,7 +9055,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_fused_sconv_kv_gqa_1split(
         }
         hp[0] = b1;
         hp[kv_dim] = b2;
-        hp[2 * kv_dim] = strata::inkling2::hip::f32_to_bf16(x0);
+        hp[2 * kv_dim] = quasar::inkling2::hip::f32_to_bf16(x0);
 
         const float ss = wave32_sum(y * y);
         if (lane == 0) u.prep.w8[wave] = ss;
@@ -9077,7 +9077,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_fused_sconv_kv_gqa_1split(
 
     // 2. Q & R Norm/Clip for all GQA heads of kvh -> registers!
     const float tau_mul = apply_tau
-        ? (1.0f + strata::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, static_cast<float>(qp + 1) / static_cast<float>(strata::inkling2::hip::kLogScaleFloor))))
+        ? (1.0f + quasar::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, static_cast<float>(qp + 1) / static_cast<float>(quasar::inkling2::hip::kLogScaleFloor))))
         : 1.0f;
     const float q_scale = rsqrtf(128.0f);
     if (wave >= 4 && (wave - 4) < GQA) {
@@ -9694,7 +9694,7 @@ __global__ void __launch_bounds__(128, 4) k_r9700_sconv_qrkv_treestore_rclip(
     const float* __restrict__ v_sconv_w,
     const float* __restrict__ k_dyn,
     const float* __restrict__ v_dyn,
-    const strata::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
+    const quasar::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
     const uint16_t* __restrict__ hist_k_visit,
     const uint16_t* __restrict__ hist_v_visit,
     uint16_t* __restrict__ rec_k_visit,
@@ -9724,8 +9724,8 @@ __global__ void __launch_bounds__(128, 4) k_r9700_sconv_qrkv_treestore_rclip(
             if (bi > 0) __syncthreads();
             const int cur_pos = pos_arr[b];
             const float tau = apply_tau
-                ? (1.0f + strata::inkling2::hip::kLogScaleAlpha *
-                          logf(fmaxf(1.0f, static_cast<float>(cur_pos + 1) / static_cast<float>(strata::inkling2::hip::kLogScaleFloor))))
+                ? (1.0f + quasar::inkling2::hip::kLogScaleAlpha *
+                          logf(fmaxf(1.0f, static_cast<float>(cur_pos + 1) / static_cast<float>(quasar::inkling2::hip::kLogScaleFloor))))
                 : 1.0f;
             float* xv = Q + (static_cast<size_t>(b) * n_head + bx) * head_dim;
             const float v = (tid < head_dim) ? (xv[tid] * sc[tid]) : 0.0f;
@@ -9773,7 +9773,7 @@ __global__ void __launch_bounds__(128, 4) k_r9700_sconv_qrkv_treestore_rclip(
             float y = 0.0f;
             if (tid < head_dim) {
                 const float x0 = raw_p[static_cast<size_t>(b) * kv_dim + c];
-                rec_p[static_cast<size_t>(b) * kv_dim + c] = strata::inkling2::hip::f32_to_bf16(x0);
+                rec_p[static_cast<size_t>(b) * kv_dim + c] = quasar::inkling2::hip::f32_to_bf16(x0);
                 const float h2 = (a1 >= 0) ? bf16_to_f32(f32_to_bf16(raw_p[static_cast<size_t>(a1) * kv_dim + c]))
                                            : bf16_to_f32(h_slot[2u * kv_dim + c]);
                 const float h1 = (a2 >= 0) ? bf16_to_f32(f32_to_bf16(raw_p[static_cast<size_t>(a2) * kv_dim + c]))
@@ -9823,7 +9823,7 @@ __global__ void __launch_bounds__(32 * BM_TREE * GQA, (BM_TREE <= 4) ? 2 : 1) k_
     const half_t* __restrict__ r_clip_f16,
     const half_t* __restrict__ rel_proj_t_f16,
     const float* __restrict__ sink_logit,
-    const strata::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
+    const quasar::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
     const int32_t* __restrict__ pos_arr,
     const int32_t* __restrict__ page_table, int max_pages_per_slot,
     const void* __restrict__ k_pool, const void* __restrict__ v_pool,
@@ -10018,7 +10018,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_flash_gqa4_tree_shared_part(
     const half_t* __restrict__ r_clip_f16,
     const half_t* __restrict__ rel_proj_t_f16,
     const float* __restrict__ sink_logit,
-    const strata::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
+    const quasar::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
     const int32_t* __restrict__ pos_arr,
     const int32_t* __restrict__ page_table, int max_pages_per_slot,
     const void* __restrict__ k_pool, const void* __restrict__ v_pool,
@@ -10264,7 +10264,7 @@ __global__ void __launch_bounds__(128, 2) k_r9700_flash_gqa4_wmma16_part(
     const half_t* __restrict__ r_clip_f16,
     const half_t* __restrict__ rel_proj_t_f16,
     const float* __restrict__ sink_logit,
-    const strata::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
+    const quasar::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
     const int32_t* __restrict__ slot_ids,
     const int32_t* __restrict__ pos_arr,
     const int32_t* __restrict__ page_table, int max_pages_per_slot,
@@ -10737,8 +10737,8 @@ __global__ void __launch_bounds__(128) k_r9700_qrkv_treestore_rclip(
         if (tid == 0) {
             float fac = fminf(1.0f, qk_clip / (sqrtf(s_wave[0] + s_wave[1] + s_wave[2] + s_wave[3]) + 1e-6f));
             if (apply_tau) {
-                const float r = static_cast<float>(cur_pos + 1) / static_cast<float>(strata::inkling2::hip::kLogScaleFloor);
-                fac *= (1.0f + strata::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, r)));
+                const float r = static_cast<float>(cur_pos + 1) / static_cast<float>(quasar::inkling2::hip::kLogScaleFloor);
+                fac *= (1.0f + quasar::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, r)));
             }
             s_fac = fac;
         }
@@ -10753,8 +10753,8 @@ __global__ void __launch_bounds__(128) k_r9700_qrkv_treestore_rclip(
             const float tot = wave32_sum(v * v);
             float fac = fminf(1.0f, rel_clip / (sqrtf(tot) + 1e-6f));
             if (apply_tau) {
-                const float r = static_cast<float>(cur_pos + 1) / static_cast<float>(strata::inkling2::hip::kLogScaleFloor);
-                fac *= (1.0f + strata::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, r)));
+                const float r = static_cast<float>(cur_pos + 1) / static_cast<float>(quasar::inkling2::hip::kLogScaleFloor);
+                fac *= (1.0f + quasar::inkling2::hip::kLogScaleAlpha * logf(fmaxf(1.0f, r)));
             }
             if (tid < 16) {
                 r_clip_f16[(static_cast<size_t>(b) * n_head + h) * 16 + tid] =
@@ -10799,7 +10799,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_flash_gqa4_tree_part(
     const half_t* __restrict__ r_clip_f16,
     const half_t* __restrict__ rel_proj_t_f16,
     const float* __restrict__ sink_logit,
-    const strata::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
+    const quasar::inkling2::hip::TreeMetaDev* __restrict__ tmeta,
     const int32_t* __restrict__ pos_arr,
     const int32_t* __restrict__ page_table, int max_pages_per_slot,
     const void* __restrict__ k_pool, const void* __restrict__ v_pool,
@@ -11013,7 +11013,7 @@ __device__ __forceinline__ float decode_exp_col_f32(
     const GpuExpertDesc& desc, bool is_w13, int row, int col, int K, int N) {
 #if INK_R9700_DEV
     const uint8_t code = is_w13 ? desc.gu_code : desc.dn_code;
-    if (code == strata::inkling2::hip::CODE_SF4) {
+    if (code == quasar::inkling2::hip::CODE_SF4) {
         const float* hdr = reinterpret_cast<const float*>(desc.body);
         const float outer = is_w13 ? (hdr[0] / hdr[1]) : (hdr[2] / hdr[3]);
         const uint8_t* p = desc.body + (is_w13 ? 16u : desc.dn_offset);
@@ -11021,7 +11021,7 @@ __device__ __forceinline__ float decode_exp_col_f32(
         const uint8_t byte_v = p[static_cast<size_t>(row) * (K >> 1) + (col >> 1)];
         const uint32_t nib = (col & 1) ? (byte_v >> 4) : (byte_v & 15u);
         const float sc = e4m3fn_to_f32(s[static_cast<size_t>(row) * (K >> 4) + (col >> 4)]);
-        return strata::inkling2::hip::sf4_e2m1_f32(nib) * sc * outer;
+        return quasar::inkling2::hip::sf4_e2m1_f32(nib) * sc * outer;
     } else {
         const uint8_t* w = desc.body + (is_w13 ? 0u : desc.dn_offset);
         const uint8_t* s = w + static_cast<size_t>(N) * K;
@@ -11142,7 +11142,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w13_q8(
     const int row = j_cta * 2 + sub32;
     float row_val = 0.0f;
 
-    if (desc.gu_code == strata::inkling2::hip::CODE_SF4) {
+    if (desc.gu_code == quasar::inkling2::hip::CODE_SF4) {
         const float* hdr = reinterpret_cast<const float*>(desc.body);
         const float outer = hdr[0] / hdr[1];
         const float outer05 = outer * 0.5f;
@@ -11177,7 +11177,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w13_q8(
                         const int sub_c = pin_col & 31;
                         const uint32_t ww = (sub_c < 8) ? w.x : ((sub_c < 16) ? w.y : ((sub_c < 24) ? w.z : w.w));
                         const uint32_t nib = (ww >> ((sub_c & 7) * 4)) & 0xFu;
-                        pin_term = strata::inkling2::hip::sf4_e2m1_f32(nib) * ((sub_c < 16) ? s0 : s1) * outer * u.sf4.xpin;
+                        pin_term = quasar::inkling2::hip::sf4_e2m1_f32(nib) * ((sub_c < 16) ? s0 : s1) * outer * u.sf4.xpin;
                     }
                     uint32_t d0, d1, d2, d3, d4, d5, d6, d7;
                     sf4_u32_to_i8x8_perm(w.x, d0, d1);
@@ -11206,7 +11206,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w13_q8(
                         const int sub_c = pin_col & 31;
                         const uint32_t ww = (sub_c < 8) ? w.x : ((sub_c < 16) ? w.y : ((sub_c < 24) ? w.z : w.w));
                         const uint32_t nib = (ww >> ((sub_c & 7) * 4)) & 0xFu;
-                        pin_term = strata::inkling2::hip::sf4_e2m1_f32(nib) * ((sub_c < 16) ? s0 : s1) * outer * u.sf4.xpin;
+                        pin_term = quasar::inkling2::hip::sf4_e2m1_f32(nib) * ((sub_c < 16) ? s0 : s1) * outer * u.sf4.xpin;
                     }
                     uint32_t d0, d1, d2, d3, d4, d5, d6, d7;
                     sf4_u32_to_i8x8_perm(w.x, d0, d1);
@@ -11305,7 +11305,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w13_q8(
     if (tid < 16) {
         const int j = j_cta + tid;
         const float v = (j < inter) ? s_act16[tid] : 0.0f;
-        if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+        if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
             float am = fabsf(v);
             am = fmaxf(am, __shfl_xor(am, 1, 32));
             am = fmaxf(am, __shfl_xor(am, 2, 32));
@@ -11379,7 +11379,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused(
     const int cta_r0 = blockIdx.x * 8;
 
     if (eid >= 0 && desc.body != nullptr) {
-        if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+        if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
             const uint4* src = reinterpret_cast<const uint4*>(act_q8 + static_cast<size_t>(slot_k) * inter);
             uint4* dst = reinterpret_cast<uint4*>(u[wave].sf4.q8);
             for (int i = lane; i < nb16; i += 32) dst[i] = src[i];
@@ -11396,7 +11396,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused(
     if (eid >= 0 && desc.body != nullptr && row0 < D) {
         const bool has_r1 = (row1 < D);
         const int tot_blks = has_r1 ? (2 * nb32) : nb32;
-        if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+        if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
             const float* hdr = reinterpret_cast<const float*>(desc.body);
             const float outer05 = (hdr[2] / hdr[3]) * 0.5f;
             const uint8_t* packed = desc.body + desc.dn_offset;
@@ -11548,7 +11548,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused(
                 const float y = (x0 + sw.x * bf16_to_f32(b0) + sw.y * bf16_to_f32(b1) + sw.z * bf16_to_f32(b2) + sw.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[D] = b2;
-                h[2 * D] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * D] = quasar::inkling2::hip::f32_to_bf16(x0);
                 cur_inout[static_cast<size_t>(b) * D + d] += y;
             } else {
                 moeout[static_cast<size_t>(b) * D + d] = x0;
@@ -11604,7 +11604,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused_256cta(
     const GpuExpertDesc desc = (eid >= 0) ? exps[eid] : GpuExpertDesc{};
     if (lane < 9) s_red[wave][lane] = 0.0f;
     if (eid >= 0 && desc.body != nullptr) {
-        if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+        if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
             const uint4* src = reinterpret_cast<const uint4*>(act_q8 + static_cast<size_t>(slot_k) * 1152u);
             uint4* dst = reinterpret_cast<uint4*>(u[wave].sf4.q8);
             for (int i = lane; i < 72; i += 32) dst[i] = src[i];
@@ -11619,7 +11619,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused_256cta(
 
     if (eid >= 0 && desc.body != nullptr) {
         const float tw = topk_w[slot_k];
-        if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+        if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
             const float* hdr = reinterpret_cast<const float*>(desc.body);
             const float scale_tw = (hdr[2] / hdr[3]) * 0.5f * tw;
             const uint8_t* packed = desc.body + desc.dn_offset;
@@ -11767,7 +11767,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused_256cta(
                 const float y = (x0 + sw.x * bf16_to_f32(b0) + sw.y * bf16_to_f32(b1) + sw.z * bf16_to_f32(b2) + sw.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[D] = b2;
-                h[2 * D] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * D] = quasar::inkling2::hip::f32_to_bf16(x0);
                 cur_inout[static_cast<size_t>(b) * D + d] += y;
             } else {
                 moeout[static_cast<size_t>(b) * D + d] = x0;
@@ -11820,7 +11820,7 @@ __global__ void __launch_bounds__(64, 8) k_r9700_moe_direct_w2_1exp(
 
     const int nb32 = inter >> 5;
     const int nb16 = inter >> 4;
-    if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+    if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
         const uint4* src = reinterpret_cast<const uint4*>(act_q8 + static_cast<size_t>(slot_k) * inter);
         uint4* dst = reinterpret_cast<uint4*>(u.sf4.q8);
         for (int i = tid; i < nb16; i += 64) dst[i] = src[i];
@@ -11836,7 +11836,7 @@ __global__ void __launch_bounds__(64, 8) k_r9700_moe_direct_w2_1exp(
     const int sl = tid & 7;      // 0..7 (8 lanes per row-pair = 128 B cache line!)
     const float tw = topk_w[slot_k];
 
-    if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+    if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
         const float* hdr = reinterpret_cast<const float*>(desc.body);
         const float tw_outer05 = tw * (hdr[2] / hdr[3]) * 0.5f;
         const uint8_t* packed = desc.body + desc.dn_offset;
@@ -11958,7 +11958,7 @@ __global__ void __launch_bounds__(64, 8) k_r9700_moe_reduce8_sconv_add(
         const float y = (x0 + sw.x * bf16_to_f32(b0) + sw.y * bf16_to_f32(b1) + sw.z * bf16_to_f32(b2) + sw.w * x0) * 0.44721359549995793f;
         h[0] = b1;
         h[D] = b2;
-        h[2 * D] = strata::inkling2::hip::f32_to_bf16(x0);
+        h[2 * D] = quasar::inkling2::hip::f32_to_bf16(x0);
         cur_inout[static_cast<size_t>(b) * D + d] += y;
     } else {
         moeout[static_cast<size_t>(b) * D + d] = x0;
@@ -12013,7 +12013,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused_128cta(
     constexpr int nb16 = 72;
 
     if (eid >= 0 && desc.body != nullptr) {
-        if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+        if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
             const uint4* src = reinterpret_cast<const uint4*>(act_q8 + static_cast<size_t>(slot_k) * 1152u);
             uint4* dst = reinterpret_cast<uint4*>(u[wave].sf4.q8);
             for (int i = lane; i < nb16; i += 32) dst[i] = src[i];
@@ -12030,7 +12030,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused_128cta(
 
     if (eid >= 0 && desc.body != nullptr) {
         const float tw = topk_w[slot_k];
-        if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+        if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
             const float* hdr = reinterpret_cast<const float*>(desc.body);
             const float scale_tw = (hdr[2] / hdr[3]) * 0.5f * tw;
             const uint8_t* packed = desc.body + desc.dn_offset;
@@ -12205,7 +12205,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_moe_direct_w2_fused_128cta(
                 const float y = (x0 + sw.x * bf16_to_f32(b0) + sw.y * bf16_to_f32(b1) + sw.z * bf16_to_f32(b2) + sw.w * x0) * 0.44721359549995793f;
                 h[0] = b1;
                 h[D] = b2;
-                h[2 * D] = strata::inkling2::hip::f32_to_bf16(x0);
+                h[2 * D] = quasar::inkling2::hip::f32_to_bf16(x0);
                 cur_inout[static_cast<size_t>(b) * D + d] += y;
             } else {
                 moeout[static_cast<size_t>(b) * D + d] = x0;
@@ -12262,7 +12262,7 @@ __global__ void __launch_bounds__(384, 1) k_r9700_moe_direct_w2_q8(
     const int nb32 = inter >> 5;
     const int nb16 = inter >> 4;
 
-    if (desc.dn_code == strata::inkling2::hip::CODE_SF4) {
+    if (desc.dn_code == quasar::inkling2::hip::CODE_SF4) {
         {
             const uint4* src = reinterpret_cast<const uint4*>(act_q8 + static_cast<size_t>(slot_k) * inter);
             uint4* dst = reinterpret_cast<uint4*>(u.sf4.q8);
@@ -12379,7 +12379,7 @@ __global__ void __launch_bounds__(64) k_r9700_moe_reduce_sconv_add(
     const float y = (x0 + sw.x * bf16_to_f32(b0) + sw.y * bf16_to_f32(b1) + sw.z * bf16_to_f32(b2) + sw.w * x0) * 0.44721359549995793f;
     h[0] = b1;
     h[D] = b2;
-    h[2 * D] = strata::inkling2::hip::f32_to_bf16(x0);
+    h[2 * D] = quasar::inkling2::hip::f32_to_bf16(x0);
     cur_inout[static_cast<size_t>(b) * D + d] += y;
 #else
     (void)y_part; (void)topk_w; (void)sconv_w; (void)slot_ids; (void)hist_visit; (void)cur_inout;
@@ -12685,7 +12685,7 @@ __global__ void __launch_bounds__(256, (CODEC_KIND == 1 || MAX_M <= 4) ? 2 : 1) 
                         const int sub_c = pin_col & 31;
                         const uint32_t ww = (sub_c < 8) ? w.x : ((sub_c < 16) ? w.y : ((sub_c < 24) ? w.z : w.w));
                         const uint32_t nib = (ww >> ((sub_c & 7) * 4)) & 0xFu;
-                        wpin_lane = strata::inkling2::hip::sf4_e2m1_f32(nib) * ((sub_c < 16) ? s0 : s1) * outer;
+                        wpin_lane = quasar::inkling2::hip::sf4_e2m1_f32(nib) * ((sub_c < 16) ? s0 : s1) * outer;
                     }
                     uint32_t d0, d1, d2, d3, d4, d5, d6, d7;
                     sf4_u32_to_i8x8_perm(w.x, d0, d1);
@@ -12719,7 +12719,7 @@ __global__ void __launch_bounds__(256, (CODEC_KIND == 1 || MAX_M <= 4) ? 2 : 1) 
                         const int sub_c = pin_col & 31;
                         const uint32_t ww = (sub_c < 8) ? w.x : ((sub_c < 16) ? w.y : ((sub_c < 24) ? w.z : w.w));
                         const uint32_t nib = (ww >> ((sub_c & 7) * 4)) & 0xFu;
-                        wpin_lane = strata::inkling2::hip::sf4_e2m1_f32(nib) * ((sub_c < 16) ? s0 : s1) * outer;
+                        wpin_lane = quasar::inkling2::hip::sf4_e2m1_f32(nib) * ((sub_c < 16) ? s0 : s1) * outer;
                     }
                     uint32_t d0, d1, d2, d3, d4, d5, d6, d7;
                     sf4_u32_to_i8x8_perm(w.x, d0, d1);
@@ -13154,7 +13154,7 @@ __global__ void __launch_bounds__(256) k_r9700_build_unembed_q4_g32(
     uint8_t* q_row = dst_q4 + static_cast<size_t>(v) * (D >> 1);
     half_t* s_row = dst_sc32 + static_cast<size_t>(v) * nb32;
 
-    const int sb_b = (fmt == strata::inkling2::hip::CODE_S6_K) ? 198 : strata::inkling2::hip::sk_sb_bytes(fmt);
+    const int sb_b = (fmt == quasar::inkling2::hip::CODE_S6_K) ? 198 : quasar::inkling2::hip::sk_sb_bytes(fmt);
     const int nsb = D >> 8;
 
     for (int b = 0; b < nb32; ++b) {
@@ -13173,8 +13173,8 @@ __global__ void __launch_bounds__(256) k_r9700_build_unembed_q4_g32(
             const int in_sb = col & 255;
             const int j8 = in_sb & ~7;
             const uint8_t* blk = unemb_raw + (static_cast<size_t>(v) * nsb + sb) * sb_b;
-            const float eff = strata::inkling2::hip::decode_sk_sub_eff_i8(blk, fmt, j8 >> 6);
-            const uint4 wv = strata::inkling2::hip::decode_sk_8_unscaled_f16(blk + 6, fmt, j8);
+            const float eff = quasar::inkling2::hip::decode_sk_sub_eff_i8(blk, fmt, j8 >> 6);
+            const uint4 wv = quasar::inkling2::hip::decode_sk_8_unscaled_f16(blk + 6, fmt, j8);
             const half_t* hp = reinterpret_cast<const half_t*>(&wv);
             w = static_cast<float>(hp[in_sb & 7]) * eff;
         }
@@ -13461,8 +13461,8 @@ __global__ void __launch_bounds__(256, 2) k_r9700_screen_q4_wmma_64(
                 const iv4 b1 = __builtin_bit_cast(iv4, *reinterpret_cast<const uint4*>(&sBq[swz64(nr1, 2 * s + hi)]));
                 const float ws0 = static_cast<float>(sBs[nr0 * 2 + s]);
                 const float ws1 = static_cast<float>(sBs[nr1 * 2 + s]);
-                const iv8 p0 = strata::inkling2::hip::wmma_i8_k32(a, b0, iv8_zero());
-                const iv8 p1 = strata::inkling2::hip::wmma_i8_k32(a, b1, iv8_zero());
+                const iv8 p0 = quasar::inkling2::hip::wmma_i8_k32(a, b0, iv8_zero());
+                const iv8 p1 = quasar::inkling2::hip::wmma_i8_k32(a, b1, iv8_zero());
 #pragma unroll
                 for (int r = 0; r < 8; ++r) {
                     acc[0][r] = fmaf(static_cast<float>(p0[r]), xd[r] * ws0, acc[0][r]);
@@ -13687,7 +13687,7 @@ __global__ void __launch_bounds__(128, 4) k_r9700_screen_q4_wmma_16(
                 const int nr = wave * 16 + l16;
                 const iv4 b0 = __builtin_bit_cast(iv4, *reinterpret_cast<const uint4*>(&sBq[swz64(nr, 2 * s + hi)]));
                 const float ws0 = static_cast<float>(sBs[nr * 2 + s]);
-                const iv8 p0 = strata::inkling2::hip::wmma_i8_k32(a, b0, iv8_zero());
+                const iv8 p0 = quasar::inkling2::hip::wmma_i8_k32(a, b0, iv8_zero());
 #pragma unroll
                 for (int r = 0; r < 8; ++r) {
                     acc[r] = fmaf(static_cast<float>(p0[r]), xd[r] * ws0, acc[r]);
@@ -13870,7 +13870,7 @@ __global__ void __launch_bounds__(256) k_r9700_rescore_exact_512(
     __syncthreads();
 
     const int32_t* c_in = cand_in_512 + static_cast<size_t>(row) * 512;
-    const int sb_b = (fmt == strata::inkling2::hip::CODE_S6_K) ? 198 : strata::inkling2::hip::sk_sb_bytes(fmt);
+    const int sb_b = (fmt == quasar::inkling2::hip::CODE_S6_K) ? 198 : quasar::inkling2::hip::sk_sb_bytes(fmt);
     const int nsb = D >> 8;
 
     // Deduplicate identical candidate IDs in LDS first
@@ -13931,8 +13931,8 @@ __global__ void __launch_bounds__(256) k_r9700_rescore_exact_512(
             const int sub = j0 >> 6;
             for (int s = 0; s < nsb; ++s) {
                 const uint8_t* blk = wr + static_cast<size_t>(s) * sb_b;
-                const float eff = strata::inkling2::hip::decode_sk_sub_eff_i8(blk, fmt, sub);
-                const uint4 wv = strata::inkling2::hip::decode_sk_8_unscaled_f16(blk + 6, fmt, j0);
+                const float eff = quasar::inkling2::hip::decode_sk_sub_eff_i8(blk, fmt, sub);
+                const uint4 wv = quasar::inkling2::hip::decode_sk_8_unscaled_f16(blk + 6, fmt, j0);
                 const uint4 xv = *reinterpret_cast<const uint4*>(s_x_f16 + (s << 8) + j0);
                 float d = fdot2_f32(wv.x, xv.x, 0.0f);
                 d = fdot2_f32(wv.y, xv.y, d);
@@ -14066,7 +14066,7 @@ __global__ void __launch_bounds__(256, 2) k_r9700_rescore_s6k_part(
 
     const int32_t* c_in = cand_in_512 + static_cast<size_t>(row) * N_CAND;
     float* s_out = scores_out_512 + static_cast<size_t>(row) * N_CAND;
-    const int sb_b = (fmt == strata::inkling2::hip::CODE_S6_K) ? 198 : strata::inkling2::hip::sk_sb_bytes(fmt);
+    const int sb_b = (fmt == quasar::inkling2::hip::CODE_S6_K) ? 198 : quasar::inkling2::hip::sk_sb_bytes(fmt);
     const int nsb = D >> 8;
 
     {
@@ -14116,8 +14116,8 @@ __global__ void __launch_bounds__(256, 2) k_r9700_rescore_s6k_part(
             const int sub = j0 >> 6;
             for (int s = 0; s < nsb; ++s) {
                 const uint8_t* blk_p = wr + static_cast<size_t>(s) * sb_b;
-                const float eff = strata::inkling2::hip::decode_sk_sub_eff_i8(blk_p, fmt, sub);
-                const uint4 wv = strata::inkling2::hip::decode_sk_8_unscaled_f16(blk_p + 6, fmt, j0);
+                const float eff = quasar::inkling2::hip::decode_sk_sub_eff_i8(blk_p, fmt, sub);
+                const uint4 wv = quasar::inkling2::hip::decode_sk_8_unscaled_f16(blk_p + 6, fmt, j0);
                 const uint4 xv = *reinterpret_cast<const uint4*>(s_x_f16 + (s << 8) + j0);
                 float d = fdot2_f32(wv.x, xv.x, 0.0f);
                 d = fdot2_f32(wv.y, xv.y, d);
@@ -14483,4 +14483,4 @@ __global__ void __launch_bounds__(256, 2) k_r9700_rescore_argmax_512(
 #endif
 }
 
-}  // namespace strata::inkling2::hip::r9700
+}  // namespace quasar::inkling2::hip::r9700

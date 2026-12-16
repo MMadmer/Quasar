@@ -15,7 +15,7 @@ if str(TOOLS) not in sys.path:
 
 import ling32_tokenizer as L
 
-REAL = Path(os.environ.get("LING32_TOKENIZER_JSON") or r"C:\Users\AI-Server\Desktop\Strata\phaseA-tests\ling32\manifest\tokenizer.json")
+REAL = Path(os.environ.get("LING32_TOKENIZER_JSON") or r"C:\Users\AI-Server\Desktop\Quasar\phaseA-tests\ling32\manifest\tokenizer.json")
 TEMPLATE = Path(__file__).resolve().parents[1] / "tests" / "data" / "ling32" / "chat_template.jinja"
 
 needs_real = pytest.mark.skipif(not REAL.is_file(), reason="the real tokenizer.json of the SQ-96 file is not on this machine (LING32_TOKENIZER_JSON)")
@@ -23,7 +23,7 @@ needs_real = pytest.mark.skipif(not REAL.is_file(), reason="the real tokenizer.j
 
 def small_tokenizer_json(norm=True, split=None):
     """A tiny byte-level BPE in the file's shape: the one Split + ByteLevel, NFC, three added tags and two special ones."""
-    from strata_tokenizer import BYTE_TO_UNICODE, LING32_PATTERN
+    from quasar_tokenizer import BYTE_TO_UNICODE, LING32_PATTERN
     base = {BYTE_TO_UNICODE[b]: i for i, b in enumerate(range(256))}
     vocab = dict(base)
     merges = []
@@ -59,7 +59,7 @@ def test_convert_refuses_another_rule(tmp_path):
 
 
 def test_small_tokenizer_nfc_and_literals(tmp_path):
-    import strata_tokenizer as ST
+    import quasar_tokenizer as ST
     L.convert(small_tokenizer_json(), "T", tmp_path)
     vocab = json.loads((tmp_path / "vocab.json").read_text(encoding="utf-8"))
     tokens = [None] * len(vocab)
@@ -92,7 +92,7 @@ SAMPLES = [
 @needs_real
 def test_real_tokenizer_matches_the_hugging_face_package(tmp_path):
     tokenizers = pytest.importorskip("tokenizers")
-    import strata_tokenizer as ST
+    import quasar_tokenizer as ST
     text = REAL.read_text(encoding="utf-8")
     hf = tokenizers.Tokenizer.from_str(text)
     cfg = L.convert(text, TEMPLATE.read_text(encoding="utf-8"), tmp_path, eos=156895, pad=156892)
@@ -121,7 +121,7 @@ def test_real_tokenizer_matches_the_hugging_face_package(tmp_path):
 @needs_real
 def test_real_template_prompt_ids_equal_hf_and_end_with_the_generation_prompt(tmp_path):
     tokenizers = pytest.importorskip("tokenizers")
-    import strata_tokenizer as ST
+    import quasar_tokenizer as ST
     text = REAL.read_text(encoding="utf-8")
     hf = tokenizers.Tokenizer.from_str(text)
     cfg = L.convert(text, TEMPLATE.read_text(encoding="utf-8"), tmp_path, eos=156895, pad=156892)
@@ -141,7 +141,7 @@ def test_real_template_prompt_ids_equal_hf_and_end_with_the_generation_prompt(tm
             assert tok.encode(prompt, parse_special=True) == hf.encode(prompt, add_special_tokens=False).ids == codec.encode(prompt)
 
 
-VISION_PROMPTS = Path(os.environ.get("LING32_VISION_PROMPTS") or r"C:\Users\AI-Server\Desktop\Strata\phaseA-tests\ling32\vision\prompts")
+VISION_PROMPTS = Path(os.environ.get("LING32_VISION_PROMPTS") or r"C:\Users\AI-Server\Desktop\Quasar\phaseA-tests\ling32\vision\prompts")
 PICTURE_QUESTIONS = {"circle": (1, "What color is the circle in this picture?"), "right": (1, "Which shape is on the right side of the picture, and what color is it?"),
                      "text": (1, "What does the large text at the top of this picture say?"), "two": (2, "Describe the two pictures in one sentence each."),
                      "triangle": (1, "Which shape is at the bottom of the picture and what color is it?")}
@@ -154,7 +154,7 @@ def test_picture_prompts_equal_the_ids_the_engine_was_gated_with(tmp_path):
     if not (VISION_PROMPTS / "circle.single.ids").is_file():
         pytest.skip("L32-VISION's prompt ids are not on this machine (LING32_VISION_PROMPTS)")
     pytest.importorskip("tokenizers")                          # the codec below builds the Hugging Face tokenizer, as the two tests above do
-    import strata_tokenizer as ST
+    import quasar_tokenizer as ST
     text = REAL.read_text(encoding="utf-8")
     cfg = L.convert(text, TEMPLATE.read_text(encoding="utf-8"), tmp_path, eos=156895, pad=156892)
     vocab = json.loads((tmp_path / "vocab.json").read_text(encoding="utf-8"))

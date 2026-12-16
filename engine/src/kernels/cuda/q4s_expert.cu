@@ -2,7 +2,7 @@
 // GPU kernels for CUDA (sm_60..sm_121) and HIP wave32 (gfx1030..gfx1201, gfx1151).
 //
 // Design invariants:
-//   1. 0-ULP bit-identical to strata::q4lite::cpu::expert_forward across all 8 S_K codes (1..8),
+//   1. 0-ULP bit-identical to quasar::q4lite::cpu::expert_forward across all 8 S_K codes (1..8),
 //      with S_xd present (trunk layers) and absent (MTP.strata, sxd_off < 0) on the decode/verify
 //      and scalar-tiled prefill paths.
 //   2. Zero register spills and zero local-memory arrays (STACK == 0, LOCAL == 0 under
@@ -12,15 +12,15 @@
 //      (zero host sync, zero allocation during launch; q4s_init() called ahead of capture).
 //   4. Fast Tensor-Core prefill on CUDA sm_70+ (FP16 hi+lo exact-integer MMA for codes {1,3,4,5,6,7,8},
 //      automatic 0-ULP scalar tile-grouped fallback for code 2 S2_K, small batches < 32, sm_60, HIP,
-//      or STRATA_Q4S_EXACT=1).
+//      or QUASAR_Q4S_EXACT=1).
 
-#include "strata/kernels/q4s_expert.hpp"
-#include "strata/core/q4s_header.hpp"
+#include "quasar/kernels/q4s_expert.hpp"
+#include "quasar/core/q4s_header.hpp"
 #include "../../q4lite/q4_codec.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
 #include <mma.h>
 #endif
 
@@ -31,18 +31,18 @@
 #include <cstring>
 #include <mutex>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
-using strata::core::Q4sBlobHeader;
-using strata::core::kQ4sFlagHasSxd;
-using strata::core::kQ4sHeaderBytes;
-using strata::q4lite::build_e8p_codebook;
-using strata::q4lite::code_signed;
-using strata::q4lite::kNorm128;
-using strata::q4lite::q4_silu;
-using strata::q4lite::sb_bytes;
-using strata::q4lite::sk_half;
+using quasar::core::Q4sBlobHeader;
+using quasar::core::kQ4sFlagHasSxd;
+using quasar::core::kQ4sHeaderBytes;
+using quasar::q4lite::build_e8p_codebook;
+using quasar::q4lite::code_signed;
+using quasar::q4lite::kNorm128;
+using quasar::q4lite::q4_silu;
+using quasar::q4lite::sb_bytes;
+using quasar::q4lite::sk_half;
 
 constexpr unsigned kFullMask = 0xFFFFFFFFu;
 constexpr int kMaxDevices = 64;
@@ -77,7 +77,7 @@ __device__ __forceinline__ float div255(uint32_t u) {
 }
 
 // One warp = one 128-element FWHT block (4 consecutive elements per lane).
-// Scalar references only (zero local array). 0-ULP identical to strata::q4lite::cpu::fwht128.
+// Scalar references only (zero local array). 0-ULP identical to quasar::q4lite::cpu::fwht128.
 __device__ __forceinline__ void fwht128_warp(float& v0, float& v1, float& v2, float& v3, int lane) {
     const float a0 = v0 + v1;
     const float a1 = v0 - v1;
@@ -671,7 +671,7 @@ k_q4s_scalar_tile(const unsigned long long* __restrict__ grp_ptr,
 // -----------------------------------------------------------------------------
 // CUDA sm_70+ Exact-Integer FP16 Tensor-Core Prefill Kernels (hi + lo split)
 // -----------------------------------------------------------------------------
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
 
 __device__ __forceinline__ void cp_async4(void* smem_dst, const void* gsrc) {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
@@ -1127,7 +1127,7 @@ k_q4s_tc(const unsigned long long* __restrict__ grp_ptr,
 #endif
 }
 
-#endif  // !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#endif  // !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
 
 // -----------------------------------------------------------------------------
 // Host-side per-device lookup tables and prefill workspace
@@ -1145,7 +1145,7 @@ Q4sDevTables g_dev[kMaxDevices];
 
 bool q4s_force_exact_env() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_Q4S_EXACT");
+        const char* v = std::getenv("QUASAR_Q4S_EXACT");
         return v != nullptr && v[0] != '\0' && v[0] != '0';
     }();
     return on;
@@ -1191,7 +1191,7 @@ struct Q4sPrefillWork {
     int ring_pos = 0;
     bool ring_mapped_ok = true;
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     // Pre-split activation buffers for Tensor-Core GU (layer-wide) and DN (per-batch)
     __half* xh_gu = nullptr;
     __half* xl_gu = nullptr;
@@ -1293,7 +1293,7 @@ struct Q4sPrefillWork {
         return true;
     }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     bool ensure_split_gu(size_t elems) {
         if (elems <= gu_cap && xh_gu && xl_gu && xs_gu) return true;
         cudaFree(xh_gu); cudaFree(xl_gu); cudaFree(xs_gu);
@@ -1330,7 +1330,7 @@ struct Q4sPrefillWork {
 
 Q4sPrefillWork g_pf_work[kMaxDevices];
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
 template <int C, bool DN>
 void launch_tc_code(Q4sPrefillWork& w, int cc,
                     const unsigned long long* grp_ptr, const int32_t* grp_start,
@@ -1410,7 +1410,7 @@ bool q4s_init(int device) {
 
     if (ok) {
         int maj = 0, mnr = 0, max_sm = 49152;
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
         cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev);
         int optin = 0;
@@ -1439,7 +1439,7 @@ bool q4s_init(int device) {
 }
 
 bool q4s_prefill_tc_available(int device) {
-#if defined(STRATA_USE_HIP) || defined(__HIPCC__)
+#if defined(QUASAR_USE_HIP) || defined(__HIPCC__)
     (void) device;
     return false;
 #else
@@ -1524,7 +1524,7 @@ void q4s_expert_grouped(const unsigned long long* grp_ptr, const int32_t* grp_st
 }
 
 void q4s_prefill_prep_x(const float* xr_f32, int n_tok, int n_embd, void* stream) {
-#if defined(STRATA_USE_HIP) || defined(__HIPCC__)
+#if defined(QUASAR_USE_HIP) || defined(__HIPCC__)
     (void) xr_f32; (void) n_tok; (void) n_embd; (void) stream;
     return;
 #else
@@ -1576,7 +1576,7 @@ void q4s_prefill_grouped(const unsigned long long* grp_ptr, const int32_t* grp_s
     const uint32_t dm = (dn_code_mask & kAllCodesMask) ? (dn_code_mask & kAllCodesMask) : kAllCodesMask;
 
     bool use_tc = false;
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     const int cc = g_dev[slot].cc.load(std::memory_order_acquire);
     if (!force_exact && !q4s_force_exact_env() && n_entries >= 32 && q4s_prefill_tc_available(dev)) {
         const size_t gu_elems = static_cast<size_t>(n_tok) * static_cast<size_t>(n_embd);
@@ -1604,7 +1604,7 @@ void q4s_prefill_grouped(const unsigned long long* grp_ptr, const int32_t* grp_s
             grp_ptr, grp_start, w.tile_g, w.tile_j, w.code_ntiles,
             ent_dst, ent_tok, xr_f32, gu_scratch, 2 * n_ff, n_embd, e8p, trit);
     } else {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
         k_q4s_build_tiles<<<1, 256, 0, s>>>(
             grp_ptr, grp_start, n_groups, n_entries, /*is_dn=*/0, /*by_code=*/1,
             max_tiles_s, w.tile_g, w.tile_j, w.code_ntiles, w.ent_grp);
@@ -1639,7 +1639,7 @@ void q4s_prefill_grouped(const unsigned long long* grp_ptr, const int32_t* grp_s
             grp_ptr, grp_start, w.tile_g, w.tile_j, w.code_ntiles,
             ent_dst, ent_tok, act_scratch, out_f32, n_embd, n_ff, e8p, trit);
     } else {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
         const size_t dn_elems = static_cast<size_t>(n_entries) * static_cast<size_t>(n_ff);
         const size_t ng = dn_elems / 64;
         k_q4s_split_act<<<static_cast<unsigned>((ng + 7) / 8), 256, 0, s>>>(
@@ -1717,4 +1717,4 @@ void q4s_prefill_grouped_host(const uint64_t* host_grp_ptr, const int32_t* host_
                         gu_code_mask, dn_code_mask, prep_x, force_exact);
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

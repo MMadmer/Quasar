@@ -1,10 +1,10 @@
 """0221 APPTUI: four things a user saw and could not make sense of (found in the end-to-end pass).
 
-a. `strata launch --plan` for a model with its own engine (Inkling-2-Mini, Hy4-Flash) said nothing of the engine download when none was installed (the
+a. `quasar launch --plan` for a model with its own engine (Inkling-2-Mini, Hy4-Flash) said nothing of the engine download when none was installed (the
    missing-engine error was swallowed and counted as "an engine is here"), and nothing of the free disk.
 b. The picture reader was "on (the reader runs on the processor)" in the plan and "pictures gpu" in the running-server line.
 c. The picture reader's last figure came back as "Downloading the picture reader" after its check.
-d. `strata update` printed "Control ? -> 0.1.66" and a bare "Engine none".
+d. `quasar update` printed "Control ? -> 0.1.66" and a bare "Engine none".
 Nothing is started, probed or downloaded."""
 
 from __future__ import annotations
@@ -14,10 +14,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import update_cmd
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import PictureOrder, Runner
+from quasar_cli import update_cmd
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.catalog import Catalog
+from quasar_cli.launch.runner import PictureOrder, Runner
 from tests.terminal.launch_support import HW_12, Home, catalog, not_intel
 
 
@@ -29,7 +29,7 @@ class PlanWords(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         not_intel(self)
-        t = tempfile.TemporaryDirectory(prefix="strata-apptui-")
+        t = tempfile.TemporaryDirectory(prefix="quasar-apptui-")
         self.addCleanup(t.cleanup)
         self.base = Path(t.name)
 
@@ -61,7 +61,7 @@ class DiskBeforeStopping(PlanWords):
 
     def runner_with_a_server(self, free_gb):
         r = self.runner()
-        r._stop_first = ["strata-e2e-main"]
+        r._stop_first = ["quasar-e2e-main"]
         for p in (mock.patch.object(Runner, "download_plan", lambda self: {"gb": 15.0, "parts": [{"kind": "weights", "label": "the model", "gb": 14.3}]}),
                   mock.patch.object(Catalog, "disk_free", lambda self, path: free_gb)):
             p.start()
@@ -69,9 +69,9 @@ class DiskBeforeStopping(PlanWords):
         return r
 
     def test_nothing_is_stopped_when_the_model_cannot_be_downloaded(self):
-        from strata_cli.launch.runner import LaunchError
+        from quasar_cli.launch.runner import LaunchError
         r = self.runner_with_a_server(7.7)
-        with mock.patch("strata_control.runtime.stop") as stop:
+        with mock.patch("quasar_control.runtime.stop") as stop:
             with self.assertRaises(LaunchError) as caught:
                 r.stop_before_setup()
         stop.assert_not_called()
@@ -81,7 +81,7 @@ class DiskBeforeStopping(PlanWords):
 
     def test_with_room_the_running_server_is_stopped_as_before(self):
         r = self.runner_with_a_server(60.0)
-        with mock.patch("strata_control.runtime.stop") as stop, mock.patch("strata_cli.launch.access.stop_tunnel"):
+        with mock.patch("quasar_control.runtime.stop") as stop, mock.patch("quasar_cli.launch.access.stop_tunnel"):
             r.stop_before_setup()
         stop.assert_called_once()
 
@@ -111,7 +111,7 @@ class PictureWords(unittest.TestCase):
 
 
 class InklingPictureReader(unittest.TestCase):
-    """GRID: an Unsloth GGUF with mmproj-BF16.gguf beside it. strata-inkling reads only its own Vision.strata (`--info mmproj-BF16.gguf`: "GGUF architecture is
+    """GRID: an Unsloth GGUF with mmproj-BF16.gguf beside it. quasar-inkling reads only its own Vision.strata (`--info mmproj-BF16.gguf`: "GGUF architecture is
     'clip', expected 'inkling2'"), so the projector must never be passed as --vision, and a launch with pictures on and no reader fetches the right file or says plainly
     that images will not work."""
 
@@ -127,8 +127,8 @@ class InklingPictureReader(unittest.TestCase):
             self.assertEqual(setup.inkling_find_local_vision(folder, data, True), folder / "Inkling-2-Mini-Vision.strata")
 
     def test_adopting_such_a_folder_says_so_and_passes_no_vision(self):
-        from strata_cli.launch import adopt
-        from strata_control import inkling_family
+        from quasar_cli.launch import adopt
+        from quasar_control import inkling_family
         from tests.terminal.test_inkling_gguf_import import make_inkling_gguf, write_fake_o200k_files, ROOT
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
@@ -148,12 +148,12 @@ class InklingPictureReader(unittest.TestCase):
             self.assertTrue(any("mmproj-BF16.gguf beside the model is llama.cpp's picture projector" in n and inkling_family.VISION_FILE in n for n in notes), notes)
 
     def test_launch_says_the_real_reason_when_the_installed_model_has_no_reader(self):
-        from strata_cli.launch.runner import Runner
-        from strata_control import inkling_family
+        from quasar_cli.launch.runner import Runner
+        from quasar_control import inkling_family
         from tests.terminal.launch_support import HW_12, Home, catalog
         with Home():
             r = Runner(S.LaunchSettings(family="inkling-2-mini", model="SQ-10", vision="on", context=32768), catalog=catalog(HW_12))
-            r.catalog.strata.describe_config = lambda path: {"images": "off"}
+            r.catalog.quasar.describe_config = lambda path: {"images": "off"}
             r.check_pictures(Path("x.json"))
         self.assertTrue(any(f"Images will not work: no picture reader file ({inkling_family.VISION_FILE}, 0.64 GB)" in n for n in r.notices), r.notices)
 
@@ -170,7 +170,7 @@ class UpdateWords(unittest.TestCase):
 
     def test_an_engine_line_with_nothing_installed_says_what_engine_it_is(self):
         text = update_cmd._line("Engine", {"component": "engine", "status": "skipped", "installed_before": None, "note": "no build for this card"})
-        self.assertIn("none installed (the Strata engine, which runs the Qwen models)", text)
+        self.assertIn("none installed (the Quasar engine, which runs the Qwen models)", text)
         self.assertIn("no build for this card", text)
 
 

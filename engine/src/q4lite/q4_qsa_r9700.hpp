@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_qsa_r9700.hpp - Radeon AI PRO R9700 (gfx1201) 128K-256K Lossless QSA Indexer & Top-K:
@@ -12,7 +12,7 @@
 
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 bool r9700_qsa_block_scores_n16(const float* pooled, const float* dead, const float* q_idx,
                                 const int32_t* steps, int nq, int64_t max_blocks,
@@ -21,4 +21,4 @@ bool r9700_qsa_block_scores_n16(const float* pooled, const float* dead, const fl
 bool r9700_qsa_block_topk_256k(const float* scores, const int32_t* steps, int nq, int64_t max_blocks,
                                int64_t cap, int64_t active_blocks, int32_t* ids, cudaStream_t s);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

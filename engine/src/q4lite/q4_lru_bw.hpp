@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 struct BwLruCopyPair {
     int32_t vram_slot;
@@ -80,4 +80,4 @@ private:
     std::vector<uint8_t> last_in_vram_;      // tracks exact residency bitmask (catches 1-for-1 elastic swaps!)
 };
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

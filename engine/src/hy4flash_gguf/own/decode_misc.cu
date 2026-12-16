@@ -1,6 +1,6 @@
-// Strata's own small decode-side kernels for the Hy4-Flash GGUF engine: the rule E activation quantisers (plain and
+// Quasar's own small decode-side kernels for the Hy4-Flash GGUF engine: the rule E activation quantisers (plain and
 // fused with SwiGLU), the weighted expert combine, the weight dequantiser to F32 and the BF16 matvec. Clean-room.
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -13,7 +13,7 @@
 #include "own/act_quant.cuh"
 #include "own/swiglu_math.hpp"
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 namespace {
 
 constexpr int kThreads = 128;
@@ -301,4 +301,4 @@ void bf16_gemv_cols(const float* x, const std::uint16_t* w, float* y, std::int64
     }
 }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

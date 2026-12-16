@@ -1,4 +1,4 @@
-// src/q4lite/sycl/port/q4_stageprof.hpp - STRATA_Q4_STAGE_PROF=1 (measurement only, off by default): after every stage of a prompt batch (N >= 64) the stream is synchronised and the host time since the
+// src/q4lite/sycl/port/q4_stageprof.hpp - QUASAR_Q4_STAGE_PROF=1 (measurement only, off by default): after every stage of a prompt batch (N >= 64) the stream is synchronised and the host time since the
 // last mark is added to that stage; the per-stage totals are printed at exit ("STAGEPROF").  The syncs cost some speed: read the shares, not the absolute rates.
 #pragma once
 
@@ -13,14 +13,14 @@
 
 #include <cuda_runtime.h>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct StageProf {
     bool on = false;
     std::map<std::string, double> ms;
     long forwards = 0, tokens = 0;
     std::chrono::steady_clock::time_point last;
-    StageProf() { const char* e = std::getenv("STRATA_Q4_STAGE_PROF"); on = e && e[0] && e[0] != '0'; }
+    StageProf() { const char* e = std::getenv("QUASAR_Q4_STAGE_PROF"); on = e && e[0] && e[0] != '0'; }
     ~StageProf() {
         if (!on || ms.empty()) return;
         double tot = 0;
@@ -50,4 +50,4 @@ inline void sp_begin(int N, cudaStream_t s) {
     p.tokens += N;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

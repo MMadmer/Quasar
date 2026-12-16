@@ -1,4 +1,4 @@
-"""The `strata launch` screens, driven with Textual's pilot: every screen, its keys and what it writes into the settings."""
+"""The `quasar launch` screens, driven with Textual's pilot: every screen, its keys and what it writes into the settings."""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import access, settings as S, store
-from strata_cli.launch.app import Ctx, LaunchApp, run_monitor
-from strata_cli.launch.runner import Cancelled, Event, LaunchError, Result
-from strata_cli.launch.widgets import Glyphs
+from quasar_cli.launch import access, settings as S, store
+from quasar_cli.launch.app import Ctx, LaunchApp, run_monitor
+from quasar_cli.launch.runner import Cancelled, Event, LaunchError, Result
+from quasar_cli.launch.widgets import Glyphs
 from tests.terminal.launch_support import HW_12, HW_24, HW_2X16, Home, catalog, text_of
 
 SIZE = (110, 60)      # (round 0214: the list has seven more rows (Unsloth's v3.1 sets); the tests that read the whole list need the room)
@@ -90,7 +90,7 @@ class Base(unittest.TestCase):
         FakeRunner.instances.clear()
         FakeRunner.behaviour = "ok"
         FakeRunner.download = 0.0
-        p = mock.patch("strata_cli.launch.app.Runner", FakeRunner)
+        p = mock.patch("quasar_cli.launch.app.Runner", FakeRunner)
         p.start()
         self.addCleanup(p.stop)
         p = mock.patch.object(access, "lan_ips", return_value=["192.168.1.5"])
@@ -295,7 +295,7 @@ class ModelStep(Base):
         async def case(app, pilot, ctx):
             await press(pilot, "enter", "o")
             self.assertIn("Type or paste the folder", text_of(app))
-            with mock.patch("strata_control.models.plan_import", return_value=plan) as pi, mock.patch("strata_control.models.own_path_problem", return_value=None):
+            with mock.patch("quasar_control.models.plan_import", return_value=plan) as pi, mock.patch("quasar_control.models.own_path_problem", return_value=None):
                 await typed(pilot, "/data/models/IQ3_XXS")
                 await press(pilot, "enter")
             self.assertEqual(ctx.settings.model_path, os.path.abspath("/data/models/IQ3_XXS"))
@@ -310,7 +310,7 @@ class ModelStep(Base):
 
         async def case(app, pilot, ctx):
             await press(pilot, "enter", "o")
-            with mock.patch("strata_control.models.plan_import", return_value=plan), mock.patch("strata_control.models.own_path_problem", return_value=None):
+            with mock.patch("quasar_control.models.plan_import", return_value=plan), mock.patch("quasar_control.models.own_path_problem", return_value=None):
                 await typed(pilot, "/x")
                 await press(pilot, "enter")
             t = flat(app)
@@ -355,7 +355,7 @@ class FolderStep(Base):
             self.assertIn("Free space in that folder's drive", t)
             f = app.screen.query_one("#folderpath")
             f.value = ""
-            self.assertNotEqual(str(ctx.default_folder()), str(self.home.base / "Elsewhere-data"))      # (on Linux the default is Strata-data under the home: typing it again is no change)
+            self.assertNotEqual(str(ctx.default_folder()), str(self.home.base / "Elsewhere-data"))      # (on Linux the default is Quasar-data under the home: typing it again is no change)
             await typed(pilot, str(self.home.base / "Elsewhere-data"))
             self.assertEqual(f.value, str(self.home.base / "Elsewhere-data"))
             await press(pilot, "enter")
@@ -375,7 +375,7 @@ class FolderStep(Base):
                 f.value = ""
                 await typed(pilot, str(self.home.base / "new-data"))
                 t = " ".join(text_of(app).replace("\n", " ").split())
-            self.assertIn("Model files Strata already keeps in", t)
+            self.assertIn("Model files Quasar already keeps in", t)
             self.assertIn("stay there and keep working", t)
             self.assertNotIn("are moved into this folder", t)
         self.run_app(case)
@@ -481,17 +481,17 @@ class PicturesParallelTuning(Base):
         self.run_app(case)
 
     def test_pictures_are_offered_and_on_for_a_qwen4_tier_on_a_fresh_intel_pc(self):
-        """rel0230 pass, fresh Intel B70 Terminal: "Yes, read pictures: not available for this model yet" (pictures off in the saved config). A Qwen4 tier on an Intel Arc card runs on strata-q4-lite, which reads
+        """rel0230 pass, fresh Intel B70 Terminal: "Yes, read pictures: not available for this model yet" (pictures off in the saved config). A Qwen4 tier on an Intel Arc card runs on quasar-q4-lite, which reads
         pictures itself: the screen offers them, on, with no engine installed and no feed kept."""
         from contextlib import ExitStack
         from types import SimpleNamespace
-        from strata_control import qwen4_family as F
+        from quasar_control import qwen4_family as F
         intel = {**HW_12, "gpus": [{"index": 0, "name": "Intel Arc Pro B70", "vram_gb": 32.0, "usable": True, "vendor": "intel", "arch": "bmg-g31"}]}
         store.save(S.LaunchSettings(name="Q", family="qwen4-35b-a3b", model="Compact", context=131072))
         with ExitStack() as st:
-            for p in (mock.patch("strata_control.shape_engine.installed", return_value=[]), mock.patch("strata_control.feed_models.cached_feed", return_value=None),
-                      mock.patch("strata_control.shape_engine.planned_package", return_value=None),
-                      mock.patch("strata_control.updater.detect_hardware", return_value={"platform": "windows-x86_64", "backend": "sycl", "runtime": "0.1.79", "intel_archs": ["bmg-g31"]}),
+            for p in (mock.patch("quasar_control.shape_engine.installed", return_value=[]), mock.patch("quasar_control.feed_models.cached_feed", return_value=None),
+                      mock.patch("quasar_control.shape_engine.planned_package", return_value=None),
+                      mock.patch("quasar_control.updater.detect_hardware", return_value={"platform": "windows-x86_64", "backend": "sycl", "runtime": "0.1.79", "intel_archs": ["bmg-g31"]}),
                       mock.patch.object(F, "sycl_tiers_platform", return_value=True)):
                 st.enter_context(p)
 
@@ -509,11 +509,11 @@ class PicturesParallelTuning(Base):
             self.run_app(case, ctx=make_ctx(intel))
 
     def test_the_pictures_screen_asks_the_catalog_with_the_family_so_a_linux_intel_pc_offers_qwen4_pictures(self):
-        """W1-3 (the 0.2.30 known issue): on LINUX the catalog says "no pictures on this Intel card" for every family that is not passed (T14, the Flash-Next route); Qwen4 (strata-q4-lite reads pictures itself) is
+        """W1-3 (the 0.2.30 known issue): on LINUX the catalog says "no pictures on this Intel card" for every family that is not passed (T14, the Flash-Next route); Qwen4 (quasar-q4-lite reads pictures itself) is
         exempt only when the family is passed, and the screen did not pass it.  This runs the real screen with the catalog's Linux answer (the rule of Catalog.pictures_not_on_card, family-aware)."""
         from contextlib import ExitStack
-        from strata_control import qwen4_family as F
-        from strata_cli.launch import catalog as catalog_mod
+        from quasar_control import qwen4_family as F
+        from quasar_cli.launch import catalog as catalog_mod
         intel = {**HW_12, "gpus": [{"index": 0, "name": "Intel Arc Pro B70", "vram_gb": 32.0, "usable": True, "vendor": "intel", "arch": "bmg-g31"}]}
         store.save(S.LaunchSettings(name="Q", family="qwen4-35b-a3b", model="Compact", context=131072))
         asked = []
@@ -522,9 +522,9 @@ class PicturesParallelTuning(Base):
             asked.append(family)
             return family not in ("hy4-flash", "inkling-2-mini", "ling-3.2-air", "qwen4-35b-a3b")
         with ExitStack() as st:
-            for p in (mock.patch("strata_control.shape_engine.installed", return_value=[]), mock.patch("strata_control.feed_models.cached_feed", return_value=None),
-                      mock.patch("strata_control.shape_engine.planned_package", return_value=None),
-                      mock.patch("strata_control.updater.detect_hardware", return_value={"platform": "linux-x86_64", "backend": "sycl", "runtime": "0.1.79", "intel_archs": ["bmg-g31"]}),
+            for p in (mock.patch("quasar_control.shape_engine.installed", return_value=[]), mock.patch("quasar_control.feed_models.cached_feed", return_value=None),
+                      mock.patch("quasar_control.shape_engine.planned_package", return_value=None),
+                      mock.patch("quasar_control.updater.detect_hardware", return_value={"platform": "linux-x86_64", "backend": "sycl", "runtime": "0.1.79", "intel_archs": ["bmg-g31"]}),
                       mock.patch.object(F, "sycl_tiers_platform", return_value=True), mock.patch.object(catalog_mod.Catalog, "pictures_not_on_card", linux_rule)):
                 st.enter_context(p)
 
@@ -561,7 +561,7 @@ class PicturesParallelTuning(Base):
             self.assertEqual(ctx.settings.vision, "off")
         # every catalog model reads pictures now: a row that does not stands in for a future one
         import dataclasses
-        from strata_cli.launch.catalog import Catalog
+        from quasar_cli.launch.catalog import Catalog
         real_rows = Catalog.rows
 
         def rows(self, *args, **kwargs):
@@ -606,7 +606,7 @@ class PicturesParallelTuning(Base):
             self.assertIn("[ ] Allow settings that change answers very slightly", t)
             line = next(l for l in t.splitlines() if "›" in l)
             self.assertIn("Skip", line)                               # T5: a first setup starts on Skip, so Enter all the way does not wait 20 minutes
-            self.assertIn("strata launch --tune quick", flat(app))          # and says how to tune later
+            self.assertIn("quasar launch --tune quick", flat(app))          # and says how to tune later
             await press(pilot, "a")
             self.assertIn("[x] Allow settings", text_of(app))
             self.assertTrue(ctx.settings.tune_allow_small)
@@ -636,10 +636,10 @@ class AdvancedStep(Base):
     def ctx_with_engine(self):
         ctx = make_ctx()
         ctx.settings.family, ctx.settings.model = "qwen", "IQ3_XXS"
-        base = {"exe": "component:strata-engine", "args": ["--max-context", "32768", "--kv", "int8", "--prefill", "auto"]}
+        base = {"exe": "component:quasar-engine", "args": ["--max-context", "32768", "--kv", "int8", "--prefill", "auto"]}
         p1 = mock.patch.object(Ctx, "base_config", lambda self: base)
-        p2 = mock.patch.object(Ctx, "engine_exe", lambda self: "/engine/strata")
-        p3 = mock.patch("strata_cli.launch.params.engine_help_text", return_value=self.HELP)
+        p2 = mock.patch.object(Ctx, "engine_exe", lambda self: "/engine/quasar")
+        p3 = mock.patch("quasar_cli.launch.params.engine_help_text", return_value=self.HELP)
         for p in (p1, p2, p3):
             p.start()
             self.addCleanup(p.stop)
@@ -659,7 +659,7 @@ class AdvancedStep(Base):
             self.assertIn("[experimental]", t)
             self.assertIn("+ Add a setting by name", t)
             self.assertIn("Command that will run", t)
-            self.assertIn("Same as: strata launch --model iq3_s", t)
+            self.assertIn("Same as: quasar launch --model iq3_s", t)
         self.run_app(case, ctx=ctx)
 
     def test_edit_a_value_then_reset_it(self):
@@ -715,9 +715,9 @@ class AdvancedStep(Base):
 
         async def case(app, pilot, ctx):
             await press(pilot, *self.reach(), "a")
-            await typed(pilot, "STRATA_PIN_BY_NEED=1")
+            await typed(pilot, "QUASAR_PIN_BY_NEED=1")
             await press(pilot, "enter")
-            self.assertEqual(ctx.settings.extra, {"STRATA_PIN_BY_NEED": "1"})
+            self.assertEqual(ctx.settings.extra, {"QUASAR_PIN_BY_NEED": "1"})
         self.run_app(case, ctx=ctx)
 
     def test_experimental_filter_and_text_filter(self):
@@ -784,7 +784,7 @@ class AccessStep(Base):
         async def case(app, pilot, ctx):
             await press(pilot, *self.reach(), "down")
             t = text_of(app)
-            self.assertTrue(ctx.settings.api_key.startswith("sk-strata-"))
+            self.assertTrue(ctx.settings.api_key.startswith("sk-quasar-"))
             self.assertIn("API key   [ on ]", t)
             self.assertIn("An API key was made for you", t)
             await press(pilot, "enter")
@@ -832,7 +832,7 @@ class AccessStep(Base):
                 await press(pilot, *self.reach())
                 self.assertNotIn("Windows may ask", flat(app))
                 await press(pilot, "down")
-                self.assertIn("Windows may ask whether to allow Strata", flat(app))
+                self.assertIn("Windows may ask whether to allow Quasar", flat(app))
                 self.assertIn("choose Allow for private networks", flat(app))
         self.run_app(case)
 
@@ -854,7 +854,7 @@ class AccessStep(Base):
     def test_default_is_a_key_and_no_key_survives_moving_on(self):
         async def case(app, pilot, ctx):
             await press(pilot, *self.reach(), "down")
-            self.assertTrue(ctx.settings.api_key)                       # default: Strata makes a key
+            self.assertTrue(ctx.settings.api_key)                       # default: Quasar makes a key
             await press(pilot, "t")                                     # one keypress: no key
             await press(pilot, "down")                                  # moving the cursor does not bring the key back
             await press(pilot, "up")

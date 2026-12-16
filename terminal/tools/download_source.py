@@ -3,20 +3,20 @@
 Setting (owner 2026-12-04: only files pinned identical by SHA-256 may come from either host, and the choice is the person's):
 
 * ``auto`` (the default): at the start of a download of a file that both Hugging Face and ModelScope hold (Unsloth's Qwen4 GGUFs and the Qwen4
-  draft layer: the files Strata pins by SHA-256, so a copy from either is checked against the same hash) the two are measured for a few seconds
+  draft layer: the files Quasar pins by SHA-256, so a copy from either is checked against the same hash) the two are measured for a few seconds
   and the faster one is used, wherever the PC is (Hugging Face from the US or Spain, ModelScope where it measures faster); the other is the
   fallback, and a download that crawls or breaks switches to it.  Never silent: the choice and its reason are said.
 * ``huggingface`` / ``modelscope``: that source (ModelScope keeps Hugging Face as its fallback after an error; Hugging Face has none).
 
-Strata's own Qwen4-35B-A3B repo (the ``.strata`` tiers, PLE tables, draft layer, Vision, Loop, tokenizer files; W1-12, 0.2.31) is held by THREE hosts: Hugging Face and ModelScope's two
+Quasar's own Qwen4-35B-A3B repo (the ``.strata`` tiers, PLE tables, draft layer, Vision, Loop, tokenizer files; W1-12, 0.2.31) is held by THREE hosts: Hugging Face and ModelScope's two
 sites (www.modelscope.ai, www.modelscope.cn).  data/qwen4-sources.json tags each with its ``site``; ``arrange`` / ``rank`` / ``switch_below`` below order them by the setting:
 huggingface = Hugging Face, then ModelScope; modelscope = the faster ModelScope site (measured), then Hugging Face; auto = all three measured at download time (16 ranged reads each, 1 MiB
 warm-up, 4 s cap, once per run), the fastest first, Hugging Face keeps first place unless another host is 1.25 times faster.  A host whose first byte takes longer than the cap counts as
 "did not answer" (ModelScope's .ai answers a cold range after 12-18 s from most places): it stays in the list as a fallback, last.  Measured 2026-12-13 from five places (the owner PC and four rented
 boxes, see phaseA-tests/notes-ms0231.md): Hugging Face is the fastest almost everywhere; on a box in mainland China www.modelscope.cn gave 110 MB/s against Hugging Face's 18.
 
-Where it is kept: ``download-source.json`` beside the user's settings.json (setup.source_home(): the app's data folder, or %APPDATA%/Strata, ~/.config/strata; never the Control folder, which an update replaces) (``{"download_source": "auto"}``); the app's settings screen and
-``setup.py --set-source`` write it.  Order of precedence: ``--source`` / ``STRATA_SOURCE`` of this run, then the saved setting, then ``auto``.
+Where it is kept: ``download-source.json`` beside the user's settings.json (setup.source_home(): the app's data folder, or %APPDATA%/Quasar, ~/.config/quasar; never the Control folder, which an update replaces) (``{"download_source": "auto"}``); the app's settings screen and
+``setup.py --set-source`` write it.  Order of precedence: ``--source`` / ``QUASAR_SOURCE`` of this run, then the saved setting, then ``auto``.
 
 Nothing here touches the network by itself except ``measure``, which is given the opener (setup's ``_urlopen``: the acquisition rule applies).
 """
@@ -77,7 +77,7 @@ def save(home: "str | os.PathLike[str]", value: str) -> Path:
 
 
 def effective(asked: str | None, home: "str | os.PathLike[str] | None") -> tuple[str, str]:
-    """(choice, where it came from): this run's word (``--source`` / STRATA_SOURCE) first, then the saved setting, then ``auto``."""
+    """(choice, where it came from): this run's word (``--source`` / QUASAR_SOURCE) first, then the saved setting, then ``auto``."""
     word = (asked or "").strip().lower()
     word = {"ms": "modelscope", "hf": "huggingface"}.get(word, word)
     if word in CHOICES and word != "auto":
@@ -105,7 +105,7 @@ def measure(url: str, size: int | None, opener: Callable, *, conns: int = PROBE_
     t0 = clock()
 
     def one(i: int):
-        req = urllib.request.Request(url, headers={"User-Agent": "strata-setup", "Range": f"bytes={offsets[i]}-{offsets[i] + per - 1}"})
+        req = urllib.request.Request(url, headers={"User-Agent": "quasar-setup", "Range": f"bytes={offsets[i]}-{offsets[i] + per - 1}"})
         try:
             with opener(req, timeout=timeout) as r:
                 if getattr(r, "status", 206) != 206:

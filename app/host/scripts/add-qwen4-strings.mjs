@@ -10,7 +10,7 @@ const add = {
     q401: 'Memory plan: the whole model fits in video memory; the PLE table ({0}) is held in RAM.',
     q402: 'Memory plan: video memory first, the rest of the model and the PLE table ({0}) in RAM.',
     q403: 'Memory plan: the whole model and the PLE table ({0}) fit in this computer’s shared memory.',
-    q404: 'This PC has less memory than this build needs (PLE table {0}). Strata will try it; a smaller build is better here.',
+    q404: 'This PC has less memory than this build needs (PLE table {0}). Quasar will try it; a smaller build is better here.',
     q405: 'This PC has the RAM for the larger PLE table (Q8).',
     q406: 'Qwen4-35B-A3B has no engine for this computer yet. It cannot be loaded here until one exists.',
     q407: 'Qwen4-35B-A3B has not been run on this Radeon card yet; it should work on RDNA 2, 3 and 4 cards.',
@@ -36,7 +36,7 @@ const add = {
     q401: 'Speicherplan: Das ganze Modell passt in den Grafikspeicher; die PLE-Tabelle ({0}) liegt im RAM.',
     q402: 'Speicherplan: zuerst der Grafikspeicher, der Rest des Modells und die PLE-Tabelle ({0}) im RAM.',
     q403: 'Speicherplan: Das ganze Modell und die PLE-Tabelle ({0}) passen in den gemeinsamen Speicher dieses Computers.',
-    q404: 'Dieser PC hat weniger Speicher, als diese Variante braucht (PLE-Tabelle {0}). Strata versucht es trotzdem; eine kleinere Variante passt hier besser.',
+    q404: 'Dieser PC hat weniger Speicher, als diese Variante braucht (PLE-Tabelle {0}). Quasar versucht es trotzdem; eine kleinere Variante passt hier besser.',
     q405: 'Dieser PC hat genug RAM für die größere PLE-Tabelle (Q8).',
     q406: 'Für Qwen4-35B-A3B gibt es noch keine Engine für diesen Computer. Es lässt sich hier erst laden, wenn eine existiert.',
     q407: 'Qwen4-35B-A3B wurde auf dieser Radeon-Karte noch nicht getestet; es sollte auf Karten der Serien RDNA 2, 3 und 4 laufen.',
@@ -62,7 +62,7 @@ const add = {
     q401: 'Plan de memoria: todo el modelo cabe en la memoria de vídeo; la tabla PLE ({0}) se guarda en la RAM.',
     q402: 'Plan de memoria: primero la memoria de vídeo; el resto del modelo y la tabla PLE ({0}) en la RAM.',
     q403: 'Plan de memoria: todo el modelo y la tabla PLE ({0}) caben en la memoria compartida de este equipo.',
-    q404: 'Este PC tiene menos memoria de la que necesita esta versión (tabla PLE {0}). Strata lo intentará; aquí conviene una versión más pequeña.',
+    q404: 'Este PC tiene menos memoria de la que necesita esta versión (tabla PLE {0}). Quasar lo intentará; aquí conviene una versión más pequeña.',
     q405: 'Este PC tiene RAM para la tabla PLE más grande (Q8).',
     q406: 'Qwen4-35B-A3B aún no tiene motor para este equipo. No se puede cargar aquí hasta que exista uno.',
     q407: 'Qwen4-35B-A3B aún no se ha probado en esta tarjeta Radeon; debería funcionar en tarjetas RDNA 2, 3 y 4.',
@@ -88,7 +88,7 @@ const add = {
     q401: 'Plan mémoire : tout le modèle tient dans la mémoire vidéo ; la table PLE ({0}) reste en RAM.',
     q402: 'Plan mémoire : d’abord la mémoire vidéo, le reste du modèle et la table PLE ({0}) en RAM.',
     q403: 'Plan mémoire : tout le modèle et la table PLE ({0}) tiennent dans la mémoire partagée de cet ordinateur.',
-    q404: 'Ce PC a moins de mémoire que cette version n’en demande (table PLE {0}). Strata essaiera quand même ; une version plus petite convient mieux ici.',
+    q404: 'Ce PC a moins de mémoire que cette version n’en demande (table PLE {0}). Quasar essaiera quand même ; une version plus petite convient mieux ici.',
     q405: 'Ce PC a assez de RAM pour la table PLE plus grande (Q8).',
     q406: 'Qwen4-35B-A3B n’a pas encore de moteur pour cet ordinateur. Il ne peut pas être chargé ici tant qu’il n’en existe pas.',
     q407: 'Qwen4-35B-A3B n’a pas encore été testé sur cette carte Radeon ; il devrait fonctionner sur les cartes RDNA 2, 3 et 4.',
@@ -114,7 +114,7 @@ const add = {
     q401: 'Plano de memória: o modelo inteiro cabe na memória de vídeo; a tabela PLE ({0}) fica na RAM.',
     q402: 'Plano de memória: primeiro a memória de vídeo; o resto do modelo e a tabela PLE ({0}) na RAM.',
     q403: 'Plano de memória: o modelo inteiro e a tabela PLE ({0}) cabem na memória compartilhada deste computador.',
-    q404: 'Este PC tem menos memória do que esta versão precisa (tabela PLE {0}). O Strata vai tentar; uma versão menor é melhor aqui.',
+    q404: 'Este PC tem menos memória do que esta versão precisa (tabela PLE {0}). O Quasar vai tentar; uma versão menor é melhor aqui.',
     q405: 'Este PC tem RAM para a tabela PLE maior (Q8).',
     q406: 'O Qwen4-35B-A3B ainda não tem motor para este computador. Ele não pode ser carregado aqui até que exista um.',
     q407: 'O Qwen4-35B-A3B ainda não foi testado nesta placa Radeon; deve funcionar em placas RDNA 2, 3 e 4.',
@@ -140,7 +140,7 @@ const add = {
     q401: 'План памяти: вся модель помещается в видеопамять; таблица PLE ({0}) хранится в ОЗУ.',
     q402: 'План памяти: сначала видеопамять, остальная часть модели и таблица PLE ({0}) в ОЗУ.',
     q403: 'План памяти: вся модель и таблица PLE ({0}) помещаются в общую память этого компьютера.',
-    q404: 'У этого ПК меньше памяти, чем нужно этой версии (таблица PLE {0}). Strata попробует запустить её; здесь лучше подойдёт версия поменьше.',
+    q404: 'У этого ПК меньше памяти, чем нужно этой версии (таблица PLE {0}). Quasar попробует запустить её; здесь лучше подойдёт версия поменьше.',
     q405: 'У этого ПК достаточно ОЗУ для большей таблицы PLE (Q8).',
     q406: 'Для Qwen4-35B-A3B пока нет движка для этого компьютера. Загрузить модель здесь можно будет, когда он появится.',
     q407: 'Qwen4-35B-A3B ещё не запускали на этой карте Radeon; он должен работать на картах RDNA 2, 3 и 4.',
@@ -166,7 +166,7 @@ const add = {
     q401: '内存方案：整个模型放得进显存；PLE 表（{0}）保存在内存中。',
     q402: '内存方案：先用显存，模型的其余部分和 PLE 表（{0}）放在内存中。',
     q403: '内存方案：整个模型和 PLE 表（{0}）都放得进这台电脑的共享内存。',
-    q404: '这台电脑的内存少于此版本所需（PLE 表 {0}）。Strata 会尝试运行；这里更适合较小的版本。',
+    q404: '这台电脑的内存少于此版本所需（PLE 表 {0}）。Quasar 会尝试运行；这里更适合较小的版本。',
     q405: '这台电脑的内存足以容纳更大的 PLE 表（Q8）。',
     q406: 'Qwen4-35B-A3B 还没有适用于这台电脑的引擎，在有引擎之前无法在此加载。',
     q407: 'Qwen4-35B-A3B 还没有在这张 Radeon 显卡上运行过；它应能在 RDNA 2、3 和 4 显卡上运行。',
@@ -192,7 +192,7 @@ const add = {
     q401: 'メモリ計画：モデル全体がビデオメモリに収まり、PLE テーブル（{0}）は RAM に置かれます。',
     q402: 'メモリ計画：まずビデオメモリを使い、モデルの残りと PLE テーブル（{0}）は RAM に置かれます。',
     q403: 'メモリ計画：モデル全体と PLE テーブル（{0}）がこのコンピューターの共有メモリに収まります。',
-    q404: 'この PC のメモリは、このバージョンに必要な量（PLE テーブル {0}）より少ないです。Strata は試しますが、ここではより小さいバージョンが向いています。',
+    q404: 'この PC のメモリは、このバージョンに必要な量（PLE テーブル {0}）より少ないです。Quasar は試しますが、ここではより小さいバージョンが向いています。',
     q405: 'この PC には、より大きな PLE テーブル（Q8）を置ける RAM があります。',
     q406: 'Qwen4-35B-A3B には、このコンピューター向けのエンジンがまだありません。エンジンができるまでここでは読み込めません。',
     q407: 'Qwen4-35B-A3B はこの Radeon カードではまだ動作確認されていません。RDNA 2、3、4 のカードで動くはずです。',
@@ -218,7 +218,7 @@ const add = {
     q401: '메모리 계획: 모델 전체가 비디오 메모리에 들어가며, PLE 테이블({0})은 RAM에 보관됩니다.',
     q402: '메모리 계획: 비디오 메모리를 먼저 쓰고, 모델의 나머지와 PLE 테이블({0})은 RAM에 둡니다.',
     q403: '메모리 계획: 모델 전체와 PLE 테이블({0})이 이 컴퓨터의 공유 메모리에 들어갑니다.',
-    q404: '이 PC의 메모리가 이 버전에 필요한 양(PLE 테이블 {0})보다 적습니다. Strata가 시도는 하지만, 여기서는 더 작은 버전이 낫습니다.',
+    q404: '이 PC의 메모리가 이 버전에 필요한 양(PLE 테이블 {0})보다 적습니다. Quasar가 시도는 하지만, 여기서는 더 작은 버전이 낫습니다.',
     q405: '이 PC에는 더 큰 PLE 테이블(Q8)을 담을 RAM이 있습니다.',
     q406: 'Qwen4-35B-A3B에는 아직 이 컴퓨터용 엔진이 없습니다. 엔진이 생기기 전에는 여기서 불러올 수 없습니다.',
     q407: 'Qwen4-35B-A3B는 이 Radeon 카드에서 아직 실행해 보지 않았습니다. RDNA 2, 3, 4 카드에서 작동할 것입니다.',
@@ -244,7 +244,7 @@ const add = {
     q401: 'תוכנית זיכרון: כל המודל נכנס בזיכרון הווידאו; טבלת ה-PLE ({0}) נשמרת ב-RAM.',
     q402: 'תוכנית זיכרון: קודם זיכרון הווידאו, ושאר המודל וטבלת ה-PLE ({0}) ב-RAM.',
     q403: 'תוכנית זיכרון: כל המודל וטבלת ה-PLE ({0}) נכנסים בזיכרון המשותף של המחשב הזה.',
-    q404: 'במחשב הזה יש פחות זיכרון ממה שהגרסה הזו צריכה (טבלת PLE {0}). Strata תנסה בכל זאת; כאן עדיף גרסה קטנה יותר.',
+    q404: 'במחשב הזה יש פחות זיכרון ממה שהגרסה הזו צריכה (טבלת PLE {0}). Quasar תנסה בכל זאת; כאן עדיף גרסה קטנה יותר.',
     q405: 'במחשב הזה יש מספיק RAM לטבלת ה-PLE הגדולה יותר (Q8).',
     q406: 'עדיין אין מנוע של Qwen4-35B-A3B למחשב הזה. אי אפשר לטעון אותו כאן עד שיהיה.',
     q407: 'Qwen4-35B-A3B עדיין לא הורץ על כרטיס ה-Radeon הזה; הוא אמור לעבוד על כרטיסי RDNA 2, 3 ו-4.',
@@ -280,8 +280,8 @@ const costFix = {
   ko: ['더 느리지만 조금 더 정확합니다.', '더 느립니다(쓰는 동안 초당 단어 수가 약 40% 줄고 프롬프트 읽기는 약 절반 속도). 대신 원래 모델에 조금 더 가까워집니다.'],
   he: ['לאט יותר, מדויק קצת יותר.', 'לאט יותר (בכתיבה כ-40% פחות מילים בשנייה, וקריאת ההנחיה כמחצית מהמהירות), קרוב קצת יותר למודל המקורי.'],
 };
-// Strata builds: the engine takes no MTP or pictures yet (qwen4_family.STRATA_BUILD_FLAG_READY): the label and the sentence (q425, q426).
-const strataComing = {
+// Quasar builds: the engine takes no MTP or pictures yet (qwen4_family.QUASAR_BUILD_FLAG_READY): the label and the sentence (q425, q426).
+const quasarComing = {
   en: ['coming with the engine', 'Coming with the engine: the draft layer (MTP) and picture reading are not in the engine for this build yet. They stay off for now.'],
   de: ['kommt mit der Engine', 'Kommt mit der Engine: Die Entwurfsschicht (MTP) und das Lesen von Bildern sind in der Engine für diese Variante noch nicht enthalten. Sie bleiben vorerst aus.'],
   es: ['llegará con el motor', 'Llegará con el motor: la capa de borrador (MTP) y la lectura de imágenes aún no están en el motor para esta variante. Por ahora siguen desactivadas.'],
@@ -312,7 +312,7 @@ for (const [lang, strings] of Object.entries(add)) {
   // French: a no-break space before ; : ? ! (tests/french-typography-all.test.mjs)
   for (const [k, v] of Object.entries(strings)) if (!(k in data)) data[k] = lang === 'fr' ? v.replace(/(?<=\S) ([;:?!])/g, '\u00a0$1') : v;
   kvAuto[lang].forEach((text, i) => { const k = `q${427 + i}`; if (!(k in data)) data[k] = lang === 'fr' ? text.replace(/(?<=\S) ([;:?!])/g, '\u00a0$1') : text; });
-  const [suffix, sentence] = strataComing[lang];
+  const [suffix, sentence] = quasarComing[lang];
   const guicEn = JSON.parse(readFileSync(join(dir, 'guic-en.json'), 'utf8'));          // the language's own "Draft layer (MTP)" is in the guic catalog
   const guic = JSON.parse(readFileSync(join(dir, `guic-${lang}.json`), 'utf8'));
   const mtpKey = Object.keys(guicEn).find(k => guicEn[k] === 'Draft layer (MTP)');

@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_cublaslt_dyn.cuh - find cublasLt symbols at run time (the RTX 50 FP8 engines call cublasLt without linking it)
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // One loader for both FP8 engines (they each had a copy). The rules, from the review of the 5090 hand-over:
 //   * a cublasLt that is already in the process wins: cublas (which the engine links) pulls its own cublasLt in, and a second copy of another
@@ -19,7 +19,7 @@
 #include <dlfcn.h>
 #endif
 
-namespace strata::ink {
+namespace quasar::ink {
 
 inline void* ink_cublaslt_symbol(const char* name) {
 #if defined(CUDART_VERSION) && (CUDART_VERSION >= 13000)
@@ -55,4 +55,4 @@ inline void* ink_cublaslt_symbol(const char* name) {
 #endif
 }
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

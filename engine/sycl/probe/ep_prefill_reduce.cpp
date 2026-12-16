@@ -3,8 +3,8 @@
 #include <cmath>
 #include <cstdio>
 #include <vector>
-#include "strata/core/ep_mem.hpp"
-#include "strata/kernels/ep_kernels.hpp"
+#include "quasar/core/ep_mem.hpp"
+#include "quasar/kernels/ep_kernels.hpp"
 
 static float sample(size_t i, unsigned salt) {
     return float(int((uint32_t(i)*131u + salt*17u) % 2047u)-1023)/256.0f;
@@ -12,7 +12,7 @@ static float sample(size_t i, unsigned salt) {
 
 int main(int argc, char** argv) {
     const bool push=argc>1 && std::string(argv[1])=="--push";
-    using namespace strata::core;
+    using namespace quasar::core;
     constexpr int max_tokens=4096, width=2560, k=10;
     if(dpct::device_count()!=2) return 2;
     auto& q0=dpct::dev_mgr::instance().get_device(0).in_order_queue();
@@ -64,10 +64,10 @@ int main(int argc, char** argv) {
             q0.memcpy(slot0,slots.data(),rows*4);q1.memcpy(slot1,slots.data(),rows*4);
             q0.memcpy(w0,weights.data(),rows*4);q1.memcpy(w1,weights.data(),rows*4);
             q0.memcpy(gate,gates.data(),tokens*4);
-            strata::kernels::ep_prefill_reduce(pr,slot1,w1,ps,tokens,local_rows,width,k,&q1,push);
+            quasar::kernels::ep_prefill_reduce(pr,slot1,w1,ps,tokens,local_rows,width,k,&q1,push);
             q1.wait();
-            strata::kernels::ep_copy_uncached(out,push?peer_sum.local:peer_sum.remote,size_t(tokens)*width*4,&q0);
-            strata::kernels::ep_prefill_finish(local,slot0,w0,shared,gate,out,tokens,local_rows,width,k,&q0);
+            quasar::kernels::ep_copy_uncached(out,push?peer_sum.local:peer_sum.remote,size_t(tokens)*width*4,&q0);
+            quasar::kernels::ep_prefill_finish(local,slot0,w0,shared,gate,out,tokens,local_rows,width,k,&q0);
             q0.memcpy(host.data(),out,size_t(tokens)*width*4).wait();
             size_t bad=0;
             double max_abs=0,max_scaled=0;

@@ -8,7 +8,7 @@ import { transform } from 'esbuild';
 const src = name => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const { code } = await transform(src('lib/connection-retry.ts'), { loader: 'ts', format: 'esm' });
 const { hostSeemsStopped, failedRetriesAfter, STOPPED_AFTER_FAILED_RETRIES } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-const LINE = 'Strata’s background part has stopped. Close Strata and open it again.';
+const LINE = 'Quasar’s background part has stopped. Close Quasar and open it again.';
 
 test('the line appears after two failed Retries, not after one, and a live connection clears the count', () => {
   assert.equal(STOPPED_AFTER_FAILED_RETRIES, 2);

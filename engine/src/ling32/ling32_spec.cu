@@ -10,11 +10,11 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 // Programmatic dependent launch (sm_90+): a kernel launched with the programmatic-stream-serialization attribute may start while its predecessor is still finishing; it must not touch anything the
 // predecessor writes before pdl_wait().  Weights are constant, so the GEMV kernels stage them first.  pdl_trigger() lets the successor start as soon as every block of this grid is running.
 __device__ __forceinline__ void pdl_wait() {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #define cudaOccupancyMaxActiveBlocksPerMultiprocessor hipOccupancyMaxActiveBlocksPerMultiprocessor
 #endif
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
@@ -289,10 +289,10 @@ void SpecState::set_sampling(float temp, float top_p, int top_k, uint64_t seed) 
 }
 void SpecState::set_nacc(int nacc, int hrow, int grow) { k_set_nacc<<<1, 32, 0, st_>>>(d_st_, nacc, hrow, grow); }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32
 
 // ================================================================================================ device-side cycle steps
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 __global__ void k_accept(const SpecCfgDev* __restrict__ cfg, SpecDevState* st, const float* __restrict__ tv, const int* __restrict__ ti, int K, int N, int* __restrict__ ids,
@@ -513,5 +513,5 @@ void pos_advance(int* d_pos, const SpecDevState* st, cudaStream_t s) { k_pos_adv
 void count_unique(const int* ridx, int P, int n_exp, int* out, cudaStream_t s) { k_count_unique<<<1, 256, 0, s>>>(ridx, P, n_exp, out); }
 void spec_unit_probs(const float* vals, int n, float temp, float top_p, float* pn, int* cut, cudaStream_t s) { k_unit_probs<<<1, 32, 0, s>>>(vals, n, temp, top_p, pn, cut); }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu
 

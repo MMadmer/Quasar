@@ -1,9 +1,9 @@
 // engine/src/inkling2/sycl/ink_sycl_backend.cpp - InkBackend plugin for Intel Arc SYCL (dg2 + bmg_g31 B70)
 // CRITICAL BATTLEMAGE B70 RULE: Zero reqd_sub_group_size(8); strictly SG16!
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #include "../ink_backend.h"
 #include "../ink_vision.h"
-#include "strata/core/ink_kv_rule.hpp"
+#include "quasar/core/ink_kv_rule.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,10 +38,10 @@ public:
 
     bool dspark_ready() const override { return runner_.use_dflash2 || runner_.use_dspark; }
 
-    // The one drafter rule, principle 2 (strata/core/ink_draft_rule.hpp): on a hybrid load (experts not all in VRAM) a draft step costs extra expert reads, so from 2048 tokens on the step is plain.
+    // The one drafter rule, principle 2 (quasar/core/ink_draft_rule.hpp): on a hybrid load (experts not all in VRAM) a draft step costs extra expert reads, so from 2048 tokens on the step is plain.
     bool draft_plain_now(int ctx_pos) const override {
         if (!runner_.use_dflash2) return false;
-        return strata::core::ink_draft_plain_step(mod_.n_host_experts > 0, ctx_pos, draft_user_on_);
+        return quasar::core::ink_draft_plain_step(mod_.n_host_experts > 0, ctx_pos, draft_user_on_);
     }
 
     int effective_chunk() const override { return effective_chunk_; }
@@ -101,21 +101,21 @@ public:
         const int ctx = std::max(256, opts.max_ctx);
         kv_dtype_ = opts.kv_dtype;
         {
-            // `--kv auto` (strata/core/ink_kv_rule.hpp, the one rule). SYCL has FP8 K/V pages (use_fp8_kv). The default stays what it was: FP16, FP8 from 16 slots, and FP8 in the Intel Arc fast set
+            // `--kv auto` (quasar/core/ink_kv_rule.hpp, the one rule). SYCL has FP8 K/V pages (use_fp8_kv). The default stays what it was: FP16, FP8 from 16 slots, and FP8 in the Intel Arc fast set
             // (this was the 16-slot FP8 that ink_main used to set for every backend). Whether FP8 should be the default here is the A750 measurement in phaseA-tests/rel0224/ink-kv/RESULTS.md.
             std::string kv_why = "--kv given";
             if (opts.kv_dtype_auto) {
-                strata::core::InkKvAutoIn ai;
+                quasar::core::InkKvAutoIn ai;
                 ai.parallel = opts.parallel;
                 ai.fp8_by_default = acfg.fast && acfg.use_fp8_kv_auto &&
-                                     (!acfg.is_bmg || ctx >= 16384 || ink_sycl::env_truthy_arc("STRATA_INK_INTELARC_FP8_KV"));
-                ai.fp8_from_slots = strata::core::kKvManySlots;
+                                     (!acfg.is_bmg || ctx >= 16384 || ink_sycl::env_truthy_arc("QUASAR_INK_INTELARC_FP8_KV"));
+                ai.fp8_from_slots = quasar::core::kKvManySlots;
                 ai.fp16_why = "Intel default: FP16 (FP8 from 16 slots; --kv fp8 asks for it)";
-                const strata::core::InkKvAutoOut ao = strata::core::ink_kv_auto_rule(ai);
-                kv_dtype_ = ao.kind == strata::core::InkKvKind::FP8 ? KvDtype::FP8_E4M3 : KvDtype::FP16;
+                const quasar::core::InkKvAutoOut ao = quasar::core::ink_kv_auto_rule(ai);
+                kv_dtype_ = ao.kind == quasar::core::InkKvKind::FP8 ? KvDtype::FP8_E4M3 : KvDtype::FP16;
                 kv_why = ai.fp8_by_default ? std::string("the Intel Arc fast set stores FP8 K/V") : ao.why;
             }
-            std::fprintf(stderr, "%s\n", strata::core::ink_kv_choice_line("sycl", kv_dtype_ == KvDtype::FP8_E4M3 ? strata::core::InkKvKind::FP8 : strata::core::InkKvKind::FP16,
+            std::fprintf(stderr, "%s\n", quasar::core::ink_kv_choice_line("sycl", kv_dtype_ == KvDtype::FP8_E4M3 ? quasar::core::InkKvKind::FP8 : quasar::core::InkKvKind::FP16,
                                                                           !opts.kv_dtype_auto, kv_why).c_str());
         }
         const bool want_fp8_kv = (kv_dtype_ == KvDtype::FP8_E4M3);
@@ -126,10 +126,10 @@ public:
         if (effective_chunk_ > 2048 && ctx > 131072) effective_chunk_ = 2048;
         const int run_chunk = (effective_chunk_ > 0) ? effective_chunk_ : opts.chunk;
         const int batch_cap = std::max(256, std::max(run_chunk, par));
-        if (opts.draft_forced && !std::getenv("STRATA_INK_DRAFTER")) ink_sycl::sy_setenv("STRATA_INK_DRAFTER", "dflash2", 0);   // --draft on
+        if (opts.draft_forced && !std::getenv("QUASAR_INK_DRAFTER")) ink_sycl::sy_setenv("QUASAR_INK_DRAFTER", "dflash2", 0);   // --draft on
         std::string df2_path = opts.enable_dspark ? ink_sycl::df2_resolve_path(model.path, opts.dspark_path) : "";
-        {   // asked for by name: --draft on, or STRATA_INK_DRAFTER=dflash2 (never vetoed, never cut to plain steps)
-            const char* de = std::getenv("STRATA_INK_DRAFTER");
+        {   // asked for by name: --draft on, or QUASAR_INK_DRAFTER=dflash2 (never vetoed, never cut to plain steps)
+            const char* de = std::getenv("QUASAR_INK_DRAFTER");
             const std::string dl = de ? ink_sycl::to_lower_ascii(de) : "";
             draft_user_on_ = opts.draft_forced || dl == "dflash2" || dl == "df2";
         }
@@ -161,7 +161,7 @@ public:
         mod_.draft_probe = {};
         mod_.draft_probe.bytes = fit.dflash2 ? ink_sycl::ink_sy_df2_bytes(par) : 0;
         mod_.draft_probe.user_on = draft_user_on_;
-        if (model.kind == ModelSourceKind::Strata) {
+        if (model.kind == ModelSourceKind::Quasar) {
             if (!mod_.load(model.path, opts.vram_experts_gb, err, extra_reserve, opts.gpus, opts.gpu_ids, opts.ep_split)) return false;
         } else {
             if (!mod_.load_from_model_file(model, opts.vram_experts_gb, err, extra_reserve)) return false;
@@ -347,9 +347,9 @@ public:
             err = "tail skip is available on Intel Arc Battlemage only";
             return false;
         }
-        strata::ink::InkTailCfg cfg;
-        if (!strata::ink::ink_tail_parse(spec, cfg, err)) return false;
-        strata::ink::ink_tail_cfg() = cfg;
+        quasar::ink::InkTailCfg cfg;
+        if (!quasar::ink::ink_tail_parse(spec, cfg, err)) return false;
+        quasar::ink::ink_tail_cfg() = cfg;
 #if defined(SYCL_EXT_ONEAPI_GRAPH)
         if (!runner_.graphs.empty() || runner_.tree_commit_graph_exec) {
             try { ink_sycl::wait(); } catch (...) {}
@@ -359,7 +359,7 @@ public:
 #endif
         if (cfg.stats && runner_.b_tail_stats) {
             ink_sycl::dzero(runner_.b_tail_stats,
-                            (size_t)strata::ink::kInkTailVisits * strata::ink::kInkTailStatW * sizeof(uint64_t));
+                            (size_t)quasar::ink::kInkTailVisits * quasar::ink::kInkTailStatW * sizeof(uint64_t));
             ink_sycl::wait();
         }
         return true;
@@ -367,7 +367,7 @@ public:
 
     bool tail_stats(std::vector<uint64_t>& out, bool reset) override {
         if (!runner_.b_tail_stats) return false;
-        const size_t n = (size_t)strata::ink::kInkTailVisits * strata::ink::kInkTailStatW;
+        const size_t n = (size_t)quasar::ink::kInkTailVisits * quasar::ink::kInkTailStatW;
         out.resize(n, 0);
         ink_sycl::d2h(out.data(), runner_.b_tail_stats, n * sizeof(uint64_t));
         ink_sycl::wait();
@@ -621,7 +621,7 @@ private:
     std::vector<PromptCkpt> shared_ckpts_;
     int active_slots_ = 0;
     int effective_chunk_ = 0;
-    bool draft_user_on_ = false;   // --draft on / STRATA_INK_DRAFTER=dflash2
+    bool draft_user_on_ = false;   // --draft on / QUASAR_INK_DRAFTER=dflash2
     KvDtype kv_dtype_ = KvDtype::FP16;
     int pending_gpu_index_ = 0;
     int pending_gpus_ = 1;

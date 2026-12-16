@@ -1,4 +1,4 @@
-"""Tests for #6621: rejecting mismatched Strata catalog model IDs and --strict-model mode."""
+"""Tests for #6621: rejecting mismatched Quasar catalog model IDs and --strict-model mode."""
 from __future__ import annotations
 
 import json
@@ -47,7 +47,7 @@ class InklingModelRoutingTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read().decode())
 
-    def test_cross_family_strata_id_rejected(self):
+    def test_cross_family_quasar_id_rejected(self):
         """#6621: requesting inkling-2-mini-sq-10 while Qwen iq3_xxs is loaded returns 404 model_not_found."""
         msgs = [{"role": "user", "content": "hi"}]
         code, body = self._post(

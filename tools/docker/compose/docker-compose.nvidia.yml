@@ -1,30 +1,30 @@
-# Strata on an NVIDIA card (RTX 20 to 50, and older cards with the cuda12 image). Needs the NVIDIA Container Toolkit on the host.
+# Quasar on an NVIDIA card (RTX 20 to 50, and older cards with the cuda12 image). Needs the NVIDIA Container Toolkit on the host.
 #
 #   cp .env.example .env        # then edit: the model, the key
 #   docker compose -f docker-compose.nvidia.yml up -d
 #   docker compose -f docker-compose.nvidia.yml logs -f        # the first start downloads the model (resumable)
 #
 # Image: cuda13 for RTX 20-50 with driver 580 or newer; cuda12 for Pascal / Volta (GTX 10, Tesla P100, V100) or drivers 575-579.
-# Images: ghcr.io/niko1221/strata (published from 0.2.1 on). To use one you built yourself: STRATA_IMAGE=strata:0.2.20-<flavor> docker compose up -d
+# Images: ghcr.io/niko1221/strata (published from 0.2.1 on). To use one you built yourself: QUASAR_IMAGE=quasar:0.2.20-<flavor> docker compose up -d
 services:
-  strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata:0.2.20-cuda13}
-    container_name: strata
+  quasar:
+    image: ${QUASAR_IMAGE:-ghcr.io/niko1221/strata:0.2.20-cuda13}
+    container_name: quasar
     restart: unless-stopped
     ports:
-      - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"      # 127.0.0.1 = this computer only. 0.0.0.0 = your network: keep the API key then.
+      - "${QUASAR_BIND:-127.0.0.1}:${QUASAR_PORT:-8080}:8080"      # 127.0.0.1 = this computer only. 0.0.0.0 = your network: keep the API key then.
     environment:
       FAMILY: ${FAMILY:-}                    # qwen, qwen36, hy4-flash, inkling-2-mini, unsloth, ...
-      MODEL: ${MODEL:-}                      # empty: Strata picks the one it recommends for your card, and says so in the log
+      MODEL: ${MODEL:-}                      # empty: Quasar picks the one it recommends for your card, and says so in the log
       MODEL_PATH: ${MODEL_PATH:-}            # .gguf, .strata, or .safetensors files you already have, as seen inside the container (mount them below)
       CONTEXT: ${CONTEXT:-32k}
       PARALLEL: ${PARALLEL:-}                # empty: fit to the card
       VISION: ${VISION:-off}                 # on: the model reads pictures (about 0.9 GB more to download)
       TUNE: ${TUNE:-skip}                    # quick: up to about 20 minutes, once, then kept
-      API_KEY: ${API_KEY:-}                  # empty: made on the first start; docker exec strata strata launch --show-key
+      API_KEY: ${API_KEY:-}                  # empty: made on the first start; docker exec quasar quasar launch --show-key
       # GPUS: "0,1"                          # several cards: which ones
     volumes:
-      - strata-data:/data                    # the model, presets, tuning, the key. Survives updates of the image.
+      - quasar-data:/data                    # the model, presets, tuning, the key. Survives updates of the image.
       # - /srv/gguf/IQ3_XXS:/models:ro       # GGUF files you already have (then also set MODEL_PATH: /models)
     deploy:
       resources:
@@ -39,4 +39,4 @@ services:
     shm_size: 2gb
     stop_grace_period: 2m                    # the model drains and unloads on docker stop
 volumes:
-  strata-data:
+  quasar-data:

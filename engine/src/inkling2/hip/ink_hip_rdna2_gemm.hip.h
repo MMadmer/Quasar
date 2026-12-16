@@ -4,12 +4,12 @@
 // (k_bf16_fdot2_tiled<16, 32>, 2 x 2 per thread, element-wise loads) read every weight once per 16 activation rows and spent one LDS read per fdot2: on a RX 6700 XT the
 // attention projections of a 256-token prefill chunk ran at 1.3 TFLOPs.
 // The sum of every output is accumulated in the same order as in the old kernel (k pairs 0, 1, 2, ... in sequence, fdot2 with fp32 accumulate), so the results are bit-identical.
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors.
 #pragma once
 
 #include "ink_hip_common.hip.h"
 
-namespace strata::inkling2::hip {
+namespace quasar::inkling2::hip {
 
 // requires K % 32 == 0 (the caller checks); any M, N
 __global__ void __launch_bounds__(256) k_bf16_fdot2_tiled64(
@@ -94,4 +94,4 @@ __global__ void __launch_bounds__(256) k_bf16_fdot2_tiled64(
     }
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace quasar::inkling2::hip

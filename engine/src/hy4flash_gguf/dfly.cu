@@ -1,15 +1,15 @@
-#include "strata/hy4flash_gguf/dfly.hpp"
+#include "quasar/hy4flash_gguf/dfly.hpp"
 
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/forward.hpp"
-#include "strata/hy4flash_gguf/geometry.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/hy4flash_gguf/mat.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/hy4flash_gguf/own.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
-#include "strata/kernels/verify_kernels.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/forward.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
 
 #include <cuda_runtime.h>
 
@@ -19,7 +19,7 @@
 #include <map>
 #include <stdexcept>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 namespace {
 
@@ -252,28 +252,28 @@ bool DflyDrafter::load(const std::string& path, const Geometry& g, std::string& 
     if (m.is_loaded) { err = "dfly load: already loaded"; return false; }
     const std::string P = "dfly load: " + path + ": ";
     try {
-        const strata::GgufFile f(path);
+        const quasar::GgufFile f(path);
         const auto key = [&](const std::string& k) { return f.get(k); };
         const std::string A = "hy_v4_next_dfly.";
         std::vector<std::string> bad;
         const auto u = [&](const std::string& k, MetaType want = MetaType::U32) -> uint64_t {
-            const strata::MetaValue* v = key(k);
+            const quasar::MetaValue* v = key(k);
             if (v == nullptr) { bad.push_back("missing key " + k); return 0; }
             if (v->type != want) { bad.push_back("key " + k + " has the wrong type"); return 0; }
             return v->u;
         };
         const auto fl = [&](const std::string& k) -> float {
-            const strata::MetaValue* v = key(k);
+            const quasar::MetaValue* v = key(k);
             if (v == nullptr || v->type != MetaType::F32) { bad.push_back("missing or non-f32 key " + k); return 0.f; }
             return (float) v->f;
         };
         const auto str = [&](const std::string& k) -> std::string {
-            const strata::MetaValue* v = key(k);
+            const quasar::MetaValue* v = key(k);
             if (v == nullptr || v->type != MetaType::STRING) { bad.push_back("missing or non-string key " + k); return ""; }
             return v->s;
         };
         const auto arr = [&](const std::string& k) -> std::vector<uint64_t> {
-            const strata::MetaValue* v = key(k);
+            const quasar::MetaValue* v = key(k);
             std::vector<uint64_t> r;
             if (v == nullptr || v->type != MetaType::ARRAY || v->elem != MetaType::U32 || v->count != v->items.size()) {
                 bad.push_back("missing or non-u32-array key " + k);
@@ -283,7 +283,7 @@ bool DflyDrafter::load(const std::string& path, const Geometry& g, std::string& 
             return r;
         };
         {
-            const strata::MetaValue* arch = key("general.architecture");
+            const quasar::MetaValue* arch = key("general.architecture");
             if (arch == nullptr || arch->s != "hy_v4_next_dfly") {
                 err = P + "general.architecture is not hy_v4_next_dfly";
                 return false;
@@ -304,7 +304,7 @@ bool DflyDrafter::load(const std::string& path, const Geometry& g, std::string& 
         const std::string fusion = str(A + "mtp_fusion"), rope_layout = str(A + "rope_layout");
         const std::vector<uint64_t> kv_layers = arr(A + "target_kv_layers"),
                                     ix_layers = arr(A + "target_index_layers");
-        const strata::MetaValue* toks = key("tokenizer.ggml.tokens");
+        const quasar::MetaValue* toks = key("tokenizer.ggml.tokens");
         if (!bad.empty()) { err = P + bad.front(); return false; }
 
         // ---- schema v1 semantics, then this build's limits, then agreement with the target
@@ -414,7 +414,7 @@ bool DflyDrafter::load(const std::string& path, const Geometry& g, std::string& 
         std::map<std::string, std::size_t> offset;
         std::size_t total = 0;
         for (const Expect& x : want) {
-            const strata::TensorInfo* t = f.find(x.name);
+            const quasar::TensorInfo* t = f.find(x.name);
             if (t == nullptr) { err = P + "missing tensor " + x.name; return false; }
             std::vector<uint64_t> shape = t->shape;
             if (x.name == kGlobalNames[G_CONF_W] && shape.size() == 2 && shape[1] == 1) shape.pop_back();
@@ -442,7 +442,7 @@ bool DflyDrafter::load(const std::string& path, const Geometry& g, std::string& 
         }
         m.arena_bytes = total;
         for (const Expect& x : want) {
-            const strata::TensorInfo* t = f.find(x.name);
+            const quasar::TensorInfo* t = f.find(x.name);
             char* dst = (char*) m.arena + offset[x.name];
             if (cudaMemcpy(dst, f.tensor_data(*t), (std::size_t) tensor_payload_bytes(*t), cudaMemcpyHostToDevice) !=
                 cudaSuccess) {
@@ -509,7 +509,7 @@ bool DflyDrafter::bind(const DenseResidency& res, KvCache& cache, std::string& e
                                                      m.layer[i][L_K_B].type, m.layer[i][L_V_B].type);
     {
         int elems = 0, bytes = 0;
-        if (!strata::block_geometry((uint32_t) tw.token_embd_type, elems, bytes) || elems <= 0 ||
+        if (!quasar::block_geometry((uint32_t) tw.token_embd_type, elems, bytes) || elems <= 0 ||
             m.n_embd % elems != 0) {
             err = "dfly bind: no row size for the target's token_embd type " + std::to_string(tw.token_embd_type);
             return false;
@@ -800,4 +800,4 @@ DflyResult DflyDrafter::Impl::run(int32_t anchor, int a, const DflyContext& ctx,
     return DflyResult::ok;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

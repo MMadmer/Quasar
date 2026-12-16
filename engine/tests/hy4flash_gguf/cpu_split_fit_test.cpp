@@ -4,8 +4,8 @@
 #include <cstdio>
 
 int main() {
-    using strata::hy4_flash::CpuSplitFit;
-    strata::hy4_flash::PcieModel model;
+    using quasar::hy4_flash::CpuSplitFit;
+    quasar::hy4_flash::PcieModel model;
     CpuSplitFit fit;
     if (!fit.configure_auto("ordinary") || fit.mode != CpuSplitFit::Mode::Ordinary) return 10;
     if (fit.configure_auto("unknown")) return 11;
@@ -20,7 +20,7 @@ int main() {
     const double slope = model.B[1] / (model.A[1][1] + 0.001 * model.A[0][0]);
     if (model.a != 0 || model.d != 0 || std::abs(model.c - slope) > 1e-10) return 1;
 
-    strata::hy4_flash::CpuSplitProbe probe;
+    quasar::hy4_flash::CpuSplitProbe probe;
     model.on = true;
     for (int j = 0; j < 64; ++j)
         if (probe.choose(0, 4, model) != 0) return 2;  // GPU fit still cold

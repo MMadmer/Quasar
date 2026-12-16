@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { createAgentBridge, withEarlierConversation } from '../server/agent/agent-bridge.mjs';
-import { detectExternalChanges, workingBrief } from '../server/agent/plugins/strata-working-memory.mjs';
-import { manualDecision, planDecision } from '../server/agent/plugins/strata-gate.mjs';
+import { detectExternalChanges, workingBrief } from '../server/agent/plugins/quasar-working-memory.mjs';
+import { manualDecision, planDecision } from '../server/agent/plugins/quasar-gate.mjs';
 import { shapeBody } from '../server/agent/llm-shape.mjs';
 import { SUMMARY_LANGUAGE_RULE } from '../server/agent/context-budget.mjs';
 import { contextOptimizerSettings, optimizeContext, probeContextOptimizer } from '../server/agent/context-optimizer.mjs';
@@ -25,7 +25,7 @@ const cleanup = dir => {
 };
 
 test('P0.1: working-memory detects external IDE edits & deletions with line diffs and is on by default in agent-bridge', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-p0-wm-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-p0-wm-'));
   try {
     const file = join(dir, 'ttl_lru.mjs');
     writeFileSync(file, 'export const MAX = 32;\nexport const NAME = "cache";\n');
@@ -71,24 +71,24 @@ test('P0.1: working-memory detects external IDE edits & deletions with line diff
   }
 });
 
-test('P0.2: strata-gate auto-allows read-only visual browser & memory calls and gates mutating ones properly', () => {
+test('P0.2: quasar-gate auto-allows read-only visual browser & memory calls and gates mutating ones properly', () => {
   for (const ro of ['snapshot', 'screenshot', 'console', 'get_text', 'get_url', 'wait']) {
-    const exec = { name: `mcp__strata-visual-browser__${ro}`, arguments: {} };
+    const exec = { name: `mcp__quasar-visual-browser__${ro}`, arguments: {} };
     assert.equal(manualDecision(exec), null, `Manual allows read-only visual browser ${ro}`);
     assert.equal(planDecision(exec), null, `Plan allows read-only visual browser ${ro}`);
   }
   for (const mut of ['open', 'click', 'fill', 'press', 'scroll', 'close']) {
-    const exec = { name: `mcp__strata-visual-browser__${mut}`, arguments: { url: 'https://example.com', target: '@e1' } };
+    const exec = { name: `mcp__quasar-visual-browser__${mut}`, arguments: { url: 'https://example.com', target: '@e1' } };
     assert.equal(manualDecision(exec)?.kind, 'ask', `Manual asks for mutating visual browser ${mut}`);
     assert.equal(planDecision(exec)?.kind, 'deny', `Plan denies mutating visual browser ${mut}`);
   }
   for (const memRo of ['memory_recall', 'memory_list', 'workspace_search']) {
-    const exec = { name: `mcp__strata-memory__${memRo}`, arguments: { query: 'test' } };
+    const exec = { name: `mcp__quasar-memory__${memRo}`, arguments: { query: 'test' } };
     assert.equal(manualDecision(exec), null);
     assert.equal(planDecision(exec), null);
   }
   for (const memMut of ['memory_remember', 'memory_forget']) {
-    const exec = { name: `mcp__strata-memory__${memMut}`, arguments: { content: 'rule' } };
+    const exec = { name: `mcp__quasar-memory__${memMut}`, arguments: { content: 'rule' } };
     assert.equal(manualDecision(exec), null, 'Manual allows assistant memory bookkeeping');
     assert.equal(planDecision(exec)?.kind, 'deny', 'Plan refuses mutating saved memory');
   }
@@ -102,23 +102,23 @@ test('P0.3: llm-shape pins Turn-1 root prefix for Qwen agent sessions and withEa
     max_completion_tokens: 4096,
   };
   const shaped1 = shapeBody(turn1, { nativeAgent: true });
-  assert.deepEqual(shaped1.strata_prefix, { messages: 1 });
-  assert.equal(shaped1.strata_min_completion_tokens, 1024);
+  assert.deepEqual(shaped1.quasar_prefix, { messages: 1 });
+  assert.equal(shaped1.quasar_min_completion_tokens, 1024);
 
   const turn2 = {
     ...turn1,
     messages: [...turn1.messages, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'next' }],
   };
-  assert.equal(shapeBody(turn2, { nativeAgent: true }).strata_prefix, undefined, 'later turns park full conversation');
+  assert.equal(shapeBody(turn2, { nativeAgent: true }).quasar_prefix, undefined, 'later turns park full conversation');
 
   const inklingTurn1 = { ...turn1, model: 'Inkling-2-Mini SQ-20' };
-  assert.equal(shapeBody(inklingTurn1, { nativeAgent: true }).strata_prefix, undefined, 'Inkling uses server chunk-aligned auto-prefix');
+  assert.equal(shapeBody(inklingTurn1, { nativeAgent: true }).quasar_prefix, undefined, 'Inkling uses server chunk-aligned auto-prefix');
 
   const withImg = {
     ...turn1,
     messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: [{ type: 'image_url', image_url: { url: 'x' } }] }],
   };
-  assert.equal(shapeBody(withImg, { nativeAgent: true }).strata_prefix, undefined, 'images skip strata_prefix');
+  assert.equal(shapeBody(withImg, { nativeAgent: true }).quasar_prefix, undefined, 'images skip quasar_prefix');
 
   const seeded = withEarlierConversation([
     { role: 'user', content: 'Build cache' },
@@ -128,17 +128,17 @@ test('P0.3: llm-shape pins Turn-1 root prefix for Qwen agent sessions and withEa
 });
 
 test('P1.1: Cognitive Memory Store supports hybrid BM25 + Int8 vector RRF, deduplication, staleness checks, and auto-consolidation', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-p1-mem-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-p1-mem-'));
   const ws = join(dir, 'project');
   mkdirSync(ws, { recursive: true });
   const specFile = join(ws, 'errors.mjs');
-  writeFileSync(specFile, 'export const PREFIX = "ERR_STRATA_KV_";\n');
+  writeFileSync(specFile, 'export const PREFIX = "ERR_QUASAR_KV_";\n');
 
   const store = createCognitiveMemoryStore({ dataDir: dir });
   try {
     const r1 = store.remember({
       title: 'KV error prefix convention',
-      content: 'All key-value store error codes must start with ERR_STRATA_KV_.',
+      content: 'All key-value store error codes must start with ERR_QUASAR_KV_.',
       kind: 'convention',
       scope: 'workspace',
       workspacePath: ws,
@@ -150,7 +150,7 @@ test('P1.1: Cognitive Memory Store supports hybrid BM25 + Int8 vector RRF, dedup
     // Near-identical update deduplicates in place
     const r2 = store.remember({
       title: 'KV error prefix convention',
-      content: 'All key-value store error codes must start with ERR_STRATA_KV_ without exception.',
+      content: 'All key-value store error codes must start with ERR_QUASAR_KV_ without exception.',
       kind: 'convention',
       scope: 'workspace',
       workspacePath: ws,
@@ -162,19 +162,19 @@ test('P1.1: Cognitive Memory Store supports hybrid BM25 + Int8 vector RRF, dedup
     // Hybrid lexical + semantic recall finds it even with paraphrased query
     const hits = store.recall({ query: 'what fault naming rule or code prefix should exceptions use?', workspacePath: ws });
     assert.ok(hits.length >= 1);
-    assert.match(hits[0].content, /ERR_STRATA_KV_/);
+    assert.match(hits[0].content, /ERR_QUASAR_KV_/);
 
     // Isolated from other workspaces
     assert.equal(store.list({ workspacePath: join(dir, 'other-project') }).length, 0);
 
     // Modifying cited file marks memory stale with verification hint
     writeFileSync(specFile, 'export const PREFIX = "ERR_NEW_";\n');
-    const afterEdit = store.recall({ query: 'ERR_STRATA_KV_', workspacePath: ws });
+    const afterEdit = store.recall({ query: 'ERR_QUASAR_KV_', workspacePath: ws });
     assert.equal(afterEdit[0].stale, true);
     assert.match(afterEdit[0].staleFiles[0], /errors\.mjs \(modified\)/);
 
     const turn1 = store.recallForFirstTurn({ message: 'Add set() validation', workspacePath: ws });
-    assert.match(turn1.block, /ERR_STRATA_KV_/);
+    assert.match(turn1.block, /ERR_QUASAR_KV_/);
     assert.match(turn1.block, /Verify: errors\.mjs/);
 
     // Post-turn auto-consolidator extracts explicit conventions & verified multi-step bugfixes
@@ -200,7 +200,7 @@ test('P1.1: Cognitive Memory Store supports hybrid BM25 + Int8 vector RRF, dedup
 });
 
 test('P1.2: Hybrid Workspace Index combines AST symbols, FTS5 BM25, and Int8 vectors with RRF while enforcing blockedFolders', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-p1-idx-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-p1-idx-'));
   const ws = join(dir, 'repo');
   const secretDir = join(ws, 'secrets');
   mkdirSync(join(ws, 'src'), { recursive: true });
@@ -276,7 +276,7 @@ test('P1.3: semantic skill router, structured compaction ledger, and built-in/28
   assert.deepEqual(h1, h2);
 
   // Materialize skills includes trigger hints
-  const liveDir = mkdtempSync(join(tmpdir(), 'strata-skill-triggers-'));
+  const liveDir = mkdtempSync(join(tmpdir(), 'quasar-skill-triggers-'));
   try {
     materializeSkills(liveDir, skills);
     const md = readFileSync(join(liveDir, 'code-review', 'SKILL.md'), 'utf8');
@@ -302,7 +302,7 @@ test('P1.3: semantic skill router, structured compaction ledger, and built-in/28
     {
       role: 'tool',
       source: { callId: `call_${idx}` },
-      content: [{ type: 'text', text: (`routine line in mod_${idx}\n`).repeat(360) + (idx === 7 ? 'CRITICAL_INVARIANT: ERR_STRATA_KV_ must stay.\n' : '') }],
+      content: [{ type: 'text', text: (`routine line in mod_${idx}\n`).repeat(360) + (idx === 7 ? 'CRITICAL_INVARIANT: ERR_QUASAR_KV_ must stay.\n' : '') }],
     },
   ])).flat();
 
@@ -317,18 +317,18 @@ test('P1.3: semantic skill router, structured compaction ledger, and built-in/28
     ],
   });
   assert.ok(optOut.text, `expected selected excerpts on >90KB history, got ${JSON.stringify(optOut)}`);
-  assert.match(optOut.text, /CRITICAL_INVARIANT: ERR_STRATA_KV_/);
+  assert.match(optOut.text, /CRITICAL_INVARIANT: ERR_QUASAR_KV_/);
   assert.match(optOut.text, /src\/mod_7\.mjs/);
 });
 
-const HARNESS = process.env.STRATA_HARNESS_DIR || (process.platform === 'win32' && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Programs', 'Strata', 'harness') : '');
-const hasHarness = HARNESS && resolveHarness({ env: { ...process.env, STRATA_HARNESS_DIR: HARNESS } }).ok;
+const HARNESS = process.env.QUASAR_HARNESS_DIR || (process.platform === 'win32' && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Programs', 'Quasar', 'harness') : '');
+const hasHarness = HARNESS && resolveHarness({ env: { ...process.env, QUASAR_HARNESS_DIR: HARNESS } }).ok;
 
-test('P1.4: real Harness executes strata-memory & workspace_search MCP tools end-to-end', { skip: !hasHarness, timeout: 180_000 }, async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-p1-e2e-'));
+test('P1.4: real Harness executes quasar-memory & workspace_search MCP tools end-to-end', { skip: !hasHarness, timeout: 180_000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-p1-e2e-'));
   const ws = join(dir, 'ws');
   mkdirSync(ws, { recursive: true });
-  writeFileSync(join(ws, 'kv_engine.mjs'), 'export function validateKey(k) {\n  if (!k) throw new Error("ERR_STRATA_KV_EMPTY");\n  return true;\n}\n');
+  writeFileSync(join(ws, 'kv_engine.mjs'), 'export function validateKey(k) {\n  if (!k) throw new Error("ERR_QUASAR_KV_EMPTY");\n  return true;\n}\n');
 
   const memStore = createCognitiveMemoryStore({ dataDir: dir });
   const wsIndex = createWorkspaceIndexManager({ dataDir: dir });
@@ -364,7 +364,7 @@ test('P1.4: real Harness executes strata-memory & workspace_search MCP tools end
     localInstances: () => [{ id: 'local', baseUrl: worker.url, modelId: 'scripted-model', context: 65536 }],
     connections: () => [],
     cognitiveMemory: () => ({ api: `http://127.0.0.1:${memServer.address().port}/api/internal/memory`, token }),
-    env: { ...process.env, STRATA_HARNESS_DIR: HARNESS },
+    env: { ...process.env, QUASAR_HARNESS_DIR: HARNESS },
   });
 
   t.after(async () => {
@@ -384,21 +384,21 @@ test('P1.4: real Harness executes strata-memory & workspace_search MCP tools end
   };
 
   // Manual mode allows both memory_remember and workspace_search without blocking on an approval card!
-  const rememberCards = await run('SCRIPT:call mcp__strata-memory__memory_remember {"title":"Error prefix","content":"Use ERR_STRATA_KV_"}');
+  const rememberCards = await run('SCRIPT:call mcp__quasar-memory__memory_remember {"title":"Error prefix","content":"Use ERR_QUASAR_KV_"}');
   assert.equal(rememberCards.at(-1)?.state, 'done');
   assert.equal(rememberCards.at(-1)?.verb, 'Saved to memory');
   assert.equal(memStore.list({ workspacePath: ws }).length, 1);
 
-  const searchCards = await run('SCRIPT:call mcp__strata-memory__workspace_search {"query":"ERR_STRATA_KV_EMPTY"}');
+  const searchCards = await run('SCRIPT:call mcp__quasar-memory__workspace_search {"query":"ERR_QUASAR_KV_EMPTY"}');
   assert.equal(searchCards.at(-1)?.state, 'done');
   assert.equal(searchCards.at(-1)?.verb, 'Searched the codebase');
   assert.match(searchCards.at(-1)?.result ?? '', /kv_engine\.mjs/);
 });
 
 test('P1.5: host HTTP API routes (/api/memory, /api/workspace-search, and internal auth guard)', { timeout: 60_000 }, async t => {
-  const home = mkdtempSync(join(tmpdir(), 'strata-host-p1-'));
+  const home = mkdtempSync(join(tmpdir(), 'quasar-host-p1-'));
   const ws = join(home, 'workspace');
-  const outside = mkdtempSync(join(tmpdir(), 'strata-outside-'));
+  const outside = mkdtempSync(join(tmpdir(), 'quasar-outside-'));
   mkdirSync(join(home, 'dist'), { recursive: true });
   mkdirSync(ws, { recursive: true });
   writeFileSync(join(home, 'dist', 'index.html'), '<!doctype html><html><body></body></html>');
@@ -416,21 +416,21 @@ test('P1.5: host HTTP API routes (/api/memory, /api/workspace-search, and intern
   const hostRoot = resolve(import.meta.dirname, '..');
   const env = {
     ...process.env,
-    STRATA_HOME: home,
-    STRATA_WORKSPACE: ws,
-    STRATA_MODELS_DIR: join(home, 'models'),
-    STRATA_PORT: String(port),
-    STRATA_DIST: join(home, 'dist'),
-    STRATA_AGENT: 'off',
-    STRATA_SHARE_PORT: String(await freePort()),
-    STRATA_TUNNEL_PORT: String(await freePort()),
-    STRATA_REAL_ENGINE: '1',
-    STRATA_SETTINGS_FILE: join(home, 'app-settings.json'),
-    STRATA_COMPONENTS_DIR: join(home, 'components'),
+    QUASAR_HOME: home,
+    QUASAR_WORKSPACE: ws,
+    QUASAR_MODELS_DIR: join(home, 'models'),
+    QUASAR_PORT: String(port),
+    QUASAR_DIST: join(home, 'dist'),
+    QUASAR_AGENT: 'off',
+    QUASAR_SHARE_PORT: String(await freePort()),
+    QUASAR_TUNNEL_PORT: String(await freePort()),
+    QUASAR_REAL_ENGINE: '1',
+    QUASAR_SETTINGS_FILE: join(home, 'app-settings.json'),
+    QUASAR_COMPONENTS_DIR: join(home, 'components'),
     HOME: home,
     USERPROFILE: home,
   };
-  delete env.STRATA_PACKAGED;
+  delete env.QUASAR_PACKAGED;
 
   const host = spawn(process.execPath, ['server/index.mjs'], { cwd: hostRoot, stdio: 'ignore', env });
   const exited = new Promise(r => host.once('exit', r));

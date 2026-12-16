@@ -1,12 +1,12 @@
 // Compute Engram row hashes on the host before reading the selected rows.
-#include "strata/hy4flash_gguf/engram.hpp"
+#include "quasar/hy4flash_gguf/engram.hpp"
 
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 constexpr int64_t kDead = -1;
@@ -137,4 +137,4 @@ bool engram_token_map_load(const std::string& pack_dir, std::vector<int32_t>& ou
     return true;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

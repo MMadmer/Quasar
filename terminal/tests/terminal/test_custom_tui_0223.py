@@ -12,10 +12,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import cmd, custom, settings as S
-from strata_cli.launch.catalog import Catalog, pick_row
-from strata_cli.launch.runner import Runner, launch_name_of
-from strata_control import custom_models
+from quasar_cli.launch import cmd, custom, settings as S
+from quasar_cli.launch.catalog import Catalog, pick_row
+from quasar_cli.launch.runner import Runner, launch_name_of
+from quasar_control import custom_models
 from tests.terminal.launch_support import HW_12, HW_24, Home, catalog, run_cli
 from tests.terminal.test_launch_tui import Base, flat, make_ctx, press
 
@@ -23,11 +23,11 @@ GB = 1_000_000_000
 
 # one entry per family: the base build the custom file is run as, the official run config id, the engine and the kind of file
 FAMILIES = (
-    dict(key="qwen", title="Qwen3.8-Flash-Next", base="IQ3_S", official="iq3_s", exe="component:strata-engine", arch=None, ext=".gguf", size=40 * GB),
-    dict(key="qwen36", title="Qwen3.6-35B-A3B", base="UD-Q4_K_XL", official="qwen36-ud-q4_k_xl", exe="component:strata-engine", arch="qwen35moe", ext=".gguf", size=20 * GB),
-    dict(key="hy4-flash", title="Hy4-Flash", base="SQ-64", official="hy4-flash-sq-64", exe="component:strata-hy4", arch="hy4flash", ext=".strata", size=120 * GB),
-    dict(key="inkling-2-mini", title="Inkling-2-Mini", base="SQ-20", official="inkling-2-mini-sq-20", exe="component:strata-inkling", arch="inkling2_loop", ext=".strata", size=17 * GB),
-    dict(key="inkling-2-mini", title="Inkling-2-Mini", base="UD-Q4_K_XL", official="inkling-2-mini-ud-q4_k_xl", exe="component:strata-inkling", arch="inkling2_loop", ext=".gguf", size=16 * GB),
+    dict(key="qwen", title="Qwen3.8-Flash-Next", base="IQ3_S", official="iq3_s", exe="component:quasar-engine", arch=None, ext=".gguf", size=40 * GB),
+    dict(key="qwen36", title="Qwen3.6-35B-A3B", base="UD-Q4_K_XL", official="qwen36-ud-q4_k_xl", exe="component:quasar-engine", arch="qwen35moe", ext=".gguf", size=20 * GB),
+    dict(key="hy4-flash", title="Hy4-Flash", base="SQ-64", official="hy4-flash-sq-64", exe="component:quasar-hy4", arch="hy4flash", ext=".strata", size=120 * GB),
+    dict(key="inkling-2-mini", title="Inkling-2-Mini", base="SQ-20", official="inkling-2-mini-sq-20", exe="component:quasar-inkling", arch="inkling2_loop", ext=".strata", size=17 * GB),
+    dict(key="inkling-2-mini", title="Inkling-2-Mini", base="UD-Q4_K_XL", official="inkling-2-mini-ud-q4_k_xl", exe="component:quasar-inkling", arch="inkling2_loop", ext=".gguf", size=16 * GB),
 )
 LABEL = "My Merge v2"
 
@@ -52,9 +52,9 @@ class Layout:
 
     def __init__(self, home: Home, spec: dict, both: bool = True):
         self.spec = spec
-        self.install = Path(home.env["STRATA_INSTALL_DIR"])
+        self.install = Path(home.env["QUASAR_INSTALL_DIR"])
         self.install.mkdir(parents=True, exist_ok=True)
-        for old in self.install.glob("strata-*.json"):                                             # one layout at a time (the sub-tests share a home)
+        for old in self.install.glob("quasar-*.json"):                                             # one layout at a time (the sub-tests share a home)
             old.unlink()
         self.files = home.base / "own-files"
         self.files.mkdir(parents=True, exist_ok=True)
@@ -62,10 +62,10 @@ class Layout:
         self.weights.write_bytes(b"synthetic weights, never read as a model")
         self.official_weights = self.files / f"official{spec['ext']}"
         self.official_weights.write_bytes(b"official synthetic weights")
-        self.official = self.install / f"strata-{spec['official']}.json"
+        self.official = self.install / f"quasar-{spec['official']}.json"
         self.official.write_text(json.dumps(official_config(spec, self.official_weights)), encoding="utf-8")
         self.tag = custom_models.run_tag(spec["key"], LABEL)
-        self.custom = self.install / f"strata-{self.tag}.json"
+        self.custom = self.install / f"quasar-{self.tag}.json"
         if both:
             self.custom.write_text(json.dumps(custom_config(spec, self.weights)), encoding="utf-8")
 
@@ -145,8 +145,8 @@ class CustomRowsTests(unittest.TestCase):
         lay = Layout(self.home, FAMILIES[0], both=False)
         bad = custom_config(FAMILIES[0], lay.weights)
         bad["base_model"] = "NOT-A-SIZE"
-        (lay.install / "strata-qwen-custom-odd.json").write_text(json.dumps(bad), encoding="utf-8")
-        (lay.install / "strata-qwen-custom-broken.json").write_text("{not json", encoding="utf-8")
+        (lay.install / "quasar-qwen-custom-odd.json").write_text(json.dumps(bad), encoding="utf-8")
+        (lay.install / "quasar-qwen-custom-broken.json").write_text("{not json", encoding="utf-8")
         cat = catalog(HW_24)
         rows = cat.rows(cat.computer().raw)
         self.assertFalse([r for r in rows if r.custom])
@@ -209,7 +209,7 @@ class CustomLaunchFlagsTests(unittest.TestCase):
 
 def _parse(argv):
     import argparse
-    from strata_cli.launch import cmd
+    from quasar_cli.launch import cmd
     parser = argparse.ArgumentParser()
     sp = parser.add_subparsers(dest="command")
     cmd.add_parsers(sp)
@@ -227,7 +227,7 @@ class CustomImportFlowTests(unittest.TestCase):
     def plan_for(self, spec: dict, weights: Path) -> dict:
         return {"source": str(weights), "model_dir": str(weights.parent), "scope": "local_gguf_candidate", "files": [], "file_count": 1,
                 "total_bytes": spec["size"], "issues": [], "plain_issues": [], "messages": [], "missing_shards": [], "folder_holds": [],
-                "file_kind": "strata" if spec["ext"] == ".strata" else "gguf", "file_set_status": "plausible",
+                "file_kind": "quasar" if spec["ext"] == ".strata" else "gguf", "file_set_status": "plausible",
                 "candidate_selection": {"family": spec["key"], "model": spec["base"], "basis": "same_layout_other_build", "custom": True,
                                         "suggested_label": weights.stem, "family_title": spec["title"], "base_family": spec["key"], "base_model": spec["base"]}}
 
@@ -235,7 +235,7 @@ class CustomImportFlowTests(unittest.TestCase):
         for spec in FAMILIES:
             with self.subTest(spec_id(spec)):
                 lay = Layout(self.home, spec, both=False)
-                with mock.patch("strata_control.models.plan_import", return_value=self.plan_for(spec, lay.weights)):
+                with mock.patch("quasar_control.models.plan_import", return_value=self.plan_for(spec, lay.weights)):
                     s = S.LaunchSettings(model_path=str(lay.weights))
                     r = Runner(s, catalog=catalog(HW_24), emit=lambda e: None)
                     r.check_own_files()
@@ -257,7 +257,7 @@ class CustomImportFlowTests(unittest.TestCase):
     def test_the_name_the_person_typed_wins_over_the_suggestion(self):
         spec = FAMILIES[3]
         lay = Layout(self.home, spec, both=False)
-        with mock.patch("strata_control.models.plan_import", return_value=self.plan_for(spec, lay.weights)):
+        with mock.patch("quasar_control.models.plan_import", return_value=self.plan_for(spec, lay.weights)):
             s = S.LaunchSettings(model_path=str(lay.weights), custom_label=custom.clean_label(LABEL))
             r = Runner(s, catalog=catalog(HW_24), emit=lambda e: None)
             r.check_own_files()
@@ -273,12 +273,12 @@ class CustomImportFlowTests(unittest.TestCase):
         broken["issues"] = ["unknown_layout"]
         for how in (dict(side_effect=ValueError("no fingerprint")), dict(return_value=broken)):
             with self.subTest(how=sorted(how)[0]):
-                with mock.patch("strata_control.models.plan_import", **how):
+                with mock.patch("quasar_control.models.plan_import", **how):
                     s = S.LaunchSettings(family=spec["key"], model=spec["base"], model_path=str(lay.weights), custom_label="abliterated")
                     r = Runner(s, catalog=catalog(HW_24), emit=lambda e: None)
                     r.check_own_files()
                 self.assertEqual(s.custom_id, custom_models.run_tag(spec["key"], "abliterated"))
-                self.assertEqual(r.catalog.tag_of(s.family, s.model, s.custom_id), s.custom_id)    # the name setup writes the config under: strata-<custom_id>.json
+                self.assertEqual(r.catalog.tag_of(s.family, s.model, s.custom_id), s.custom_id)    # the name setup writes the config under: quasar-<custom_id>.json
                 args = r.setup_args()
                 self.assertEqual(args[args.index("--custom-label") + 1], "abliterated")
 
@@ -287,7 +287,7 @@ class CustomImportFlowTests(unittest.TestCase):
         lay = Layout(self.home, spec, both=False)
         plan = self.plan_for(spec, lay.weights)
         plan["candidate_selection"] = {"family": spec["key"], "model": spec["base"], "basis": "known_shard_names_only", "custom": False}
-        with mock.patch("strata_control.models.plan_import", return_value=plan):
+        with mock.patch("quasar_control.models.plan_import", return_value=plan):
             s = S.LaunchSettings(model_path=str(lay.weights))
             Runner(s, catalog=catalog(HW_24), emit=lambda e: None).check_own_files()
         self.assertIsNone(s.custom_id)
@@ -300,7 +300,7 @@ class CustomImportFlowTests(unittest.TestCase):
                 lay = Layout(self.home, spec)
                 s = S.LaunchSettings()
                 custom.use_installed(s, custom.find(catalog(HW_24), lay.tag))
-                with mock.patch("strata_control.models.plan_import", return_value=self.plan_for(spec, lay.weights)):
+                with mock.patch("quasar_control.models.plan_import", return_value=self.plan_for(spec, lay.weights)):
                     r = Runner(s, catalog=catalog(HW_24), emit=lambda e: None)
                     r.check_own_files()
                 self.assertEqual((s.custom_id, s.custom_label, s.family, s.model), (lay.tag, LABEL, spec["key"], spec["base"]))
@@ -323,7 +323,7 @@ class CustomImportFlowTests(unittest.TestCase):
         self.assertEqual(s2.custom_id, lay.tag)                                                     # the same files again: the same run config
 
     def test_the_run_config_keys_a_card_without_the_installer_writes_match_controls(self):
-        """Intel Arc: adopt.py has no setup.py behind it, so strata_cli writes the same custom keys itself (size of every shard, alias, display name)."""
+        """Intel Arc: adopt.py has no setup.py behind it, so quasar_cli writes the same custom keys itself (size of every shard, alias, display name)."""
         spec = FAMILIES[0]
         lay = Layout(self.home, spec, both=False)
         for i in (1, 2, 3):
@@ -340,7 +340,7 @@ class CustomImportFlowTests(unittest.TestCase):
             self.assertIn(name, custom.UNSUPPORTED_WORDS)
 
     def test_the_cli_says_what_a_custom_plan_is(self):
-        from strata_cli import cli
+        from quasar_cli import cli
         plan = self.plan_for(FAMILIES[2], Path("/x/my-merge.strata"))
         plan["adoption_status"] = "requires_checks"
         text = cli._import_words(plan)
@@ -397,7 +397,7 @@ class CustomModelScreenTests(Base):
         async def case(app, pilot, ctx):
             await press(pilot, "enter")
             screen = app.screen
-            with mock.patch("strata_control.models.plan_import", return_value=plan), mock.patch("strata_control.models.own_path_problem", return_value=None):
+            with mock.patch("quasar_control.models.plan_import", return_value=plan), mock.patch("quasar_control.models.own_path_problem", return_value=None):
                 screen.check_own(str(lay.weights))
                 await pilot.pause(0.2)
             from textual.widgets import Input
@@ -422,7 +422,7 @@ class RemoveKeepsTheWeightsTests(unittest.TestCase):
         for spec in FAMILIES:
             with self.subTest(spec_id(spec)):
                 lay = Layout(self.home, spec)
-                log = lay.install / f"strata-{lay.tag}.log"
+                log = lay.install / f"quasar-{lay.tag}.log"
                 log.write_text("log", encoding="utf-8")
                 before = {p: p.read_bytes() for p in lay.files.iterdir() if p.is_file()}
                 code, out, err = run_cli(["models", "remove", lay.tag, "--install-dir", str(lay.install)])           # no --yes: only says what it would do
@@ -448,7 +448,7 @@ class RemoveKeepsTheWeightsTests(unittest.TestCase):
 
     def test_remove_reference_only_takes_files_beside_the_run_config(self):
         lay = Layout(self.home, FAMILIES[3])
-        victim = lay.files / "strata-keepme.log"                     # a file with a run config's look elsewhere is never taken
+        victim = lay.files / "quasar-keepme.log"                     # a file with a run config's look elsewhere is never taken
         victim.write_text("x", encoding="utf-8")
         removed = custom.remove_reference(lay.custom)
         self.assertEqual(removed, [lay.custom.name])

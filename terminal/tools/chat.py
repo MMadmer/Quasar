@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A tiny terminal chat for a running Strata server (start it with run-<model>.bat / run-<model>.sh first).
+"""A tiny terminal chat for a running Quasar server (start it with run-<model>.bat / run-<model>.sh first).
 
     python tools/chat.py [--port 8080] [--think none|low|medium|high]
 
@@ -22,7 +22,7 @@ from highlight import StreamHighlighter
 
 
 def stream(url, messages, think, max_tokens):
-    body = {"model": "strata", "messages": messages, "stream": True, "max_tokens": max_tokens,
+    body = {"model": "quasar", "messages": messages, "stream": True, "max_tokens": max_tokens,
             "reasoning_effort": think}
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=3600) as r:
@@ -48,7 +48,7 @@ def main() -> int:
     hl = StreamHighlighter(color=sys.stdout.isatty())
     messages, pending = [], []
     think = "none" if a.no_think else a.think
-    print(f"Strata chat ({url}).  /image <path> = attach a picture, /think none|low|medium|high (now: {think}), "
+    print(f"Quasar chat ({url}).  /image <path> = attach a picture, /think none|low|medium|high (now: {think}), "
           f"/reset = new conversation, /quit = leave.")
     while True:
         try:

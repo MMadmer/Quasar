@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 inline float philox_u(unsigned long long seed, unsigned long long ctr, unsigned stream) {
@@ -330,4 +330,4 @@ void mtp_pick_rr(const SpecCfgDev* cfg, SpecDevState* st, int slot, const float*
     });
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

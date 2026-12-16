@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """ling32_mtp_auto_test.py - --mtp-auto: the MTP sidecar is loaded only where it pays (the wiring of the engine, on the wide fixture).
 
-    python ling32_mtp_auto_test.py STRATA_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
+    python ling32_mtp_auto_test.py QUASAR_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
 
-The rule (mtp_auto_pays in ling32_tier_planner.hpp, table-tested in ling32_tier_planner_test) decides from the memory tier and the measured host-to-device link; STRATA_L32_H2D_GBPS replaces the measurement here.
+The rule (mtp_auto_pays in ling32_tier_planner.hpp, table-tested in ling32_tier_planner_test) decides from the memory tier and the measured host-to-device link; QUASAR_L32_H2D_GBPS replaces the measurement here.
 Legs (greedy, 24 generated tokens, 300-token prompt):
 
   tier B, link 24.4 GB/s, small pool (3090 / 4090) --mtp-auto: 'not loaded', no speculative decoding, the plan is made again without the sidecar
   tier B, link 24.4 GB/s, big pool (R9700)         --mtp-auto: 'loaded', speculative decoding on
   tier B, link 12 GB/s, big pool                   --mtp-auto: 'not loaded' (below the 16 GB/s floor)
   tier B, link 46 GB/s (PCIe 5.0 x16)              --mtp-auto: 'loaded' with the pool cut off, 'not loaded' with a small pool
-  (the pool cut is moved by STRATA_L32_MTP_AUTO_MIN_CARD: the fixture's pool is tiny in bytes but holds many fixture experts)
+  (the pool cut is moved by QUASAR_L32_MTP_AUTO_MIN_CARD: the fixture's pool is tiny in bytes but holds many fixture experts)
   tier B, link 24.4 GB/s                         --mtp FILE (forced): the sidecar is loaded and speculation runs
   tier A (all resident)                          --mtp-auto: 'loaded'
 
@@ -26,12 +26,12 @@ import sys
 def run(exe, wide, jobs, out, extra, link=None, min_card=None):
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ)
-    env.pop("STRATA_L32_H2D_GBPS", None)
-    env.pop("STRATA_L32_MTP_AUTO_MIN_CARD", None)
+    env.pop("QUASAR_L32_H2D_GBPS", None)
+    env.pop("QUASAR_L32_MTP_AUTO_MIN_CARD", None)
     if link is not None:
-        env["STRATA_L32_H2D_GBPS"] = str(link)
+        env["QUASAR_L32_H2D_GBPS"] = str(link)
     if min_card is not None:
-        env["STRATA_L32_MTP_AUTO_MIN_CARD"] = str(min_card)
+        env["QUASAR_L32_MTP_AUTO_MIN_CARD"] = str(min_card)
     cmd = [exe, "--model", wide, "--genjobs", jobs, "--out", out, "--ctx", "400", "--no-selfcheck", "--chunk", "64", "--stop", "999999"] + extra
     p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=env)
     txt = p.stdout + p.stderr

@@ -11,20 +11,20 @@ import { isHy4, isHy4Gguf, isHy4Family, isHy4GgufModel, hy4VisionShard, withoutH
 const root = join(import.meta.dirname, '..');
 const bundle = async entry => {
   const out = await build({ stdin: { contents: `export * from '${entry}';`, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.json': 'json', '.tsx': 'tsx' }, logLevel: 'silent', banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });
-  const tmp = mkdtempSync(join(tmpdir(), 'strata-hy4-gguf-test-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'quasar-hy4-gguf-test-'));
   try { writeFileSync(join(tmp, 'mod.mjs'), out.outputFiles[0].text); return await import(pathToFileURL(join(tmp, 'mod.mjs')).href); } finally { rmSync(tmp, { recursive: true, force: true }); }
 };
 const src = path => readFileSync(join(root, path), 'utf8');
 
-const strataCfg = { arch: 'hy4flash', exe: 'component:strata-hy4', args: ['--native', 'a.strata', '--engram', 'e.strata', '--max-context', '131072', '--vision', 'v.strata'] };
-const ggufCfg = { arch: 'hy4-flash', exe: 'component:strata-engine', args: ['--native', 'Hy4-flash-Q4_K_M_MTP_Q8_0-00001-of-00002.gguf', '--pack', 'p', '--context', '131072', '--expert-vram', '9.5', '--vision-shard', 'mmproj.gguf', '--mtp', '--draft-tokens', '3'], env: { STRATA_HY4_FLASH_KV: 'q8_0' }, parallel: 1 };
+const quasarCfg = { arch: 'hy4flash', exe: 'component:quasar-hy4', args: ['--native', 'a.strata', '--engram', 'e.strata', '--max-context', '131072', '--vision', 'v.strata'] };
+const ggufCfg = { arch: 'hy4-flash', exe: 'component:quasar-engine', args: ['--native', 'Hy4-flash-Q4_K_M_MTP_Q8_0-00001-of-00002.gguf', '--pack', 'p', '--context', '131072', '--expert-vram', '9.5', '--vision-shard', 'mmproj.gguf', '--mtp', '--draft-tokens', '3'], env: { QUASAR_HY4_FLASH_KV: 'q8_0' }, parallel: 1 };
 
 test('both forms of Hy4-Flash are one engine kind for the app: no Flash-Next option reaches either', () => {
-  assert.equal(isHy4(strataCfg), true);
+  assert.equal(isHy4(quasarCfg), true);
   assert.equal(isHy4(ggufCfg), true);
   assert.equal(isHy4Gguf(ggufCfg), true);
-  assert.equal(isHy4Gguf(strataCfg), false);
-  assert.equal(isHy4({ arch: 'qwen4exp', exe: 'component:strata-engine' }), false);
+  assert.equal(isHy4Gguf(quasarCfg), false);
+  assert.equal(isHy4({ arch: 'qwen4exp', exe: 'component:quasar-engine' }), false);
   assert.equal(isHy4Gguf({ arch: 'inkling2_loop' }), false);
   assert.equal(isHy4Family('hy4-flash'), true);
 });
@@ -35,16 +35,16 @@ test('the GGUF builds are named as the Terminal names them', () => {
   assert.equal(isHy4GgufModel('Q4_K_M_MTP_Q8_0_Prune25'), true);
   assert.equal(isHy4GgufModel('SQ-64'), false);
   assert.equal(isHy4GgufModel(undefined), false);
-  const python = readFileSync(join(root, '..', '..', 'terminal', 'strata_control', 'hy4_gguf.py'), 'utf8');
+  const python = readFileSync(join(root, '..', '..', 'terminal', 'quasar_control', 'hy4_gguf.py'), 'utf8');
   for (const name of HY4_GGUF_MODELS) assert.ok(python.includes(`"${name}"`) || python.includes(`= "${name}"`), name);
 });
 
 test('the picture reader of a GGUF build is --vision-shard, of a .strata build --vision', () => {
-  assert.equal(hy4VisionShard(strataCfg), 'v.strata');
+  assert.equal(hy4VisionShard(quasarCfg), 'v.strata');
   assert.equal(hy4VisionShard(ggufCfg), 'mmproj.gguf');
   assert.equal(hy4VisionShard({ ...ggufCfg, args: ['--native', 'm.gguf'] }), null);
   assert.equal(hy4VisionShard({ arch: 'qwen4exp', args: ['--vision', 'x'] }), null);
-  assert.deepEqual(withoutHy4Vision(strataCfg.args), ['--native', 'a.strata', '--engram', 'e.strata', '--max-context', '131072']);
+  assert.deepEqual(withoutHy4Vision(quasarCfg.args), ['--native', 'a.strata', '--engram', 'e.strata', '--max-context', '131072']);
   assert.deepEqual(withoutHy4Vision(ggufCfg.args), ['--native', 'Hy4-flash-Q4_K_M_MTP_Q8_0-00001-of-00002.gguf', '--pack', 'p', '--context', '131072', '--expert-vram', '9.5', '--mtp', '--draft-tokens', '3']);
 });
 
@@ -77,7 +77,7 @@ test('a GGUF build with less RAM than it wants counts as "may run slower", and a
 
 test('the host sets up a GGUF build with the engine step, no drafting plan, and a context only when the person picked it', () => {
   const control = src('server/native-control.mjs');
-  assert.match(control, /\(!isHy4Family\(args\.family\)\|\|isHy4GgufModel\(args\.model\)\)&&!isInklingFamily/, 'the same job makes sure the Strata engine is there');
+  assert.match(control, /\(!isHy4Family\(args\.family\)\|\|isHy4GgufModel\(args\.model\)\)&&!isInklingFamily/, 'the same job makes sure the Quasar engine is there');
   assert.match(control, /args\.contextChosen===true\?\{\}:\{context:undefined\}/, 'no context chosen: the engine\'s own fit');
   assert.match(control, /isHy4Gguf\(readJson\(configFile\)\)\)return null/, 'no Qwen draft pack is planned for a GGUF build');
   assert.match(control, /&&isHy4Gguf\(cfg\)&&Array\.isArray\(cfg\.args\)\)cfg\.args=withoutHy4GgufDrafting\(cfg\.args\)/);

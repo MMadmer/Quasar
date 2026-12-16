@@ -1,7 +1,7 @@
 """#6608 / #6720: Apple's GPU compiler for the M1 / M2 families (Apple7, Apple8: G13 / G14) aborts ("cannot select: s64 = ...") on a device
 pointer indexed by `<constant> + (<variable> >> <shift>)`, for example `pl[64 + (j >> 3)]`, and the engine dies with
 "mtl: pipeline ink_moe_gu_situ: Compilation failed due to an interrupted connection" before it serves anything.  The same bytes read
-through a pointer formed first (`hp = pl + 64; hp[j >> 3]`) compile.  This test fails when a Metal source of strata-inkling indexes a pointer the
+through a pointer formed first (`hp = pl + 64; hp[j >> 3]`) compile.  This test fails when a Metal source of quasar-inkling indexes a pointer the
 old way again.  No GPU, no Mac.
 
     python -m unittest tools.test_metal_g13_index_pattern

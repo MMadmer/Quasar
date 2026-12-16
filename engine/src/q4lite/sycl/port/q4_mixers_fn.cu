@@ -1,4 +1,4 @@
-// src/q4lite/q4_mixers_fn.cu - the production Mixers of strata-q4-lite: GatedDeltaNet (q4_gdn) and QSA attention (q4_attn) layers at the q4_lite
+// src/q4lite/q4_mixers_fn.cu - the production Mixers of quasar-q4-lite: GatedDeltaNet (q4_gdn) and QSA attention (q4_attn) layers at the q4_lite
 // geometry, supporting speculative checkpoint/rollback, optional Q8_1 dp4a decode activations, and independent recurrent/KV slots for Loop passes.
 #include "q4_attn.hpp"
 #include "q4_stageprof.hpp"
@@ -11,7 +11,7 @@
 #include <cstdio>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 
 #define MX_CK(x, err) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { (err) = std::string(#x) + ": " + cudaGetErrorString(e_); return false; } } while (0)
@@ -52,7 +52,7 @@ public:
         const size_t max_rot_cols = static_cast<size_t>(std::max(c.val_dim(), c.q_dim()));
         const size_t proj = al(M * c.conv_dim() * 4) + al(M * c.val_dim() * 4) + 2 * al(M * gs_.hv * 4) + al(M * c.val_dim() * 4) +
                             al(M * 2 * c.q_dim() * 4) + 2 * al(M * c.kv_dim() * 4) + al(M * as_.ix_width() * 4) + al(M * c.q_dim() * 4) +
-                            al(M * max_rot_cols * 4) + al(M * (max_rot_cols / 64) * sizeof(strata::ling32::gpu::Q8Blk));
+                            al(M * max_rot_cols * 4) + al(M * (max_rot_cols / 64) * sizeof(quasar::ling32::gpu::Q8Blk));
         const size_t gsc = al(gdn_scratch_bytes(gs_, maxn_)), asc = al(attn_scratch_bytes(as_, maxn_, max_ctx_));
         const size_t per_gdn = al(gdn_state_bytes(gs_)) + al(gdn_hist_bytes(gs_)) + al(static_cast<size_t>(gs_.hv) * 4) + al(gdn_verify_bytes(gs_));
         const size_t per_attn = al(attn_state_bytes(as_, max_ctx_)) + al(static_cast<size_t>(2 * as_.hd + 2 * as_.ixd) * 4) + al(attn_verify_bytes(as_));
@@ -74,7 +74,7 @@ public:
         pj_ix_  = static_cast<float*>(take(M * as_.ix_width() * 4));
         pj_o_   = static_cast<float*>(take(M * c.q_dim() * 4));
         pj_r_   = static_cast<float*>(take(M * max_rot_cols * 4));
-        pj_q8_  = static_cast<strata::ling32::gpu::Q8Blk*>(take(M * (max_rot_cols / 64) * sizeof(strata::ling32::gpu::Q8Blk)));
+        pj_q8_  = static_cast<quasar::ling32::gpu::Q8Blk*>(take(M * (max_rot_cols / 64) * sizeof(quasar::ling32::gpu::Q8Blk)));
         gdn_assign_scratch(take(gsc));
         if (!attn_scratch_assign(as_, maxn_, max_ctx_, take(asc), asc_)) { err = "attn scratch"; return false; }
 
@@ -131,7 +131,7 @@ public:
     }
 
     bool gdn(int il, const float* x, const void* act_rot, bool act_q8, int N, int pos0, float* y, cudaStream_t s, std::string& err, int pass) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         last_stream_ = s;
         const int sl = slot_of(il, pass);
         G& g = gdn_[sl];
@@ -169,7 +169,7 @@ public:
     }
 
     bool attn(int il, const float* x, const void* act_rot, bool act_q8, int N, int pos0, float* y, cudaStream_t s, std::string& err, int pass) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         last_stream_ = s;
         const int sl = slot_of(il, pass);
         A& a = attn_[sl];
@@ -246,11 +246,11 @@ private:
     size_t arena_bytes_ = 0;
     float *pj_qkv_ = nullptr, *pj_z_ = nullptr, *pj_a_ = nullptr, *pj_b_ = nullptr, *pj_y_ = nullptr, *pj_q_ = nullptr, *pj_k_ = nullptr, *pj_v_ = nullptr, *pj_ix_ = nullptr,
           *pj_o_ = nullptr, *pj_r_ = nullptr;
-    strata::ling32::gpu::Q8Blk* pj_q8_ = nullptr;
+    quasar::ling32::gpu::Q8Blk* pj_q8_ = nullptr;
 };
 
 }  // namespace
 
 std::unique_ptr<Mixers> make_mixers() { return std::unique_ptr<Mixers>(new Q4Mixers()); }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

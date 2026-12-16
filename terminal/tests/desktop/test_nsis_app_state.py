@@ -1,8 +1,8 @@
-r"""A10 (0.2.16 retest, WIN item 4): after a silent uninstall four small files stay in %LOCALAPPDATA%\Strata (components\.updates\state.json and
+r"""A10 (0.2.16 retest, WIN item 4): after a silent uninstall four small files stay in %LOCALAPPDATA%\Quasar (components\.updates\state.json and
 update.lock, logs\desktop-<time>.log, runtime\.activity.lock). Decision: they are the app's own state inside the data folder the uninstaller is
-told to keep unless the person ticks "Also remove my Strata data", so they stay with it and go with it:
+told to keep unless the person ticks "Also remove my Quasar data", so they stay with it and go with it:
 
-  * state.json holds the engine pin and the accepted update feed (strata_control: .updates/state.json); deleting it would make a reinstall forget
+  * state.json holds the engine pin and the accepted update feed (quasar_control: .updates/state.json); deleting it would make a reinstall forget
     which engine the person was on, which is exactly what "keep my data" promises not to do;
   * the two lock files are made again on the next start and weigh nothing; the desktop log is the history a support request asks for (the shell
     keeps only the newest ones, desktoplog.rs prune);
@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT.parent / "app" / "desktop" / "src-tauri" / "nsis" / "installer.nsi"
 TEXT = TEMPLATE.read_text(encoding="utf-8")
-DATA_RM = r'RmDir /r "$LOCALAPPDATA\Strata"'
+DATA_RM = r'RmDir /r "$LOCALAPPDATA\Quasar"'
 
 
 class AppStateStays(unittest.TestCase):
@@ -33,9 +33,9 @@ class AppStateStays(unittest.TestCase):
             self.assertNotRegex(outside, re.escape(name) if name.startswith("\\") else rf"Delete\s+\"[^\"]*{re.escape(name)}", name)
 
     def test_the_page_says_the_folder_holds_engine_and_tunings_and_that_unticked_nothing_is_deleted(self):
-        self.assertIn(r"$LOCALAPPDATA\Strata   (engine, installed copy, tunings)", TEXT)
+        self.assertIn(r"$LOCALAPPDATA\Quasar   (engine, installed copy, tunings)", TEXT)
         self.assertIn("Your models, chats and settings stay on this PC unless you tick the box.", TEXT)
-        self.assertIn("Also remove my Strata data (models, chats, settings)", TEXT)
+        self.assertIn("Also remove my Quasar data (models, chats, settings)", TEXT)
 
     def test_a_silent_uninstall_leaves_the_box_unticked(self):
         # /S never shows the page, so the state variable keeps its default 0: the data folder is kept

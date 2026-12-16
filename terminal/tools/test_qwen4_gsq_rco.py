@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-from strata_control import model_scan, prepared_files, qwen4_family as F, qwen4_fit  # noqa: E402
+from quasar_control import model_scan, prepared_files, qwen4_family as F, qwen4_fit  # noqa: E402
 
 UD = ("UD-Q4_K_XL", "UD-IQ4_XS", "UD-IQ3_XXS", "UD-Q5_K_XL", "UD-Q6_K_XL", "UD-Q8_K_XL", "UD-Q4_K_M")
 UD_029 = tuple(b for b in UD if b != "UD-Q4_K_M")              # the Unsloth builds the 0.2.29 and 0.2.30 apps name (UD-Q4_K_M: app 0.2.31, qwen4_family.APP_FEATURE_MIN)
@@ -172,10 +172,10 @@ class Offering(unittest.TestCase):
                     self.assertEqual(F.offered_builds(be), F.BUILDS + UD, (version, be))
                     why = F.gsq_hidden("GSQ-RCO-IQ3_XXS", be)
                     self.assertIn("needs engine 0.1.76", why)
-                    self.assertEqual(why, "This build needs engine 0.1.76 or newer; update Strata first")          # F.ENGINE_TOO_OLD: the same line in the list and in setup
+                    self.assertEqual(why, "This build needs engine 0.1.76 or newer; update Quasar first")          # F.ENGINE_TOO_OLD: the same line in the list and in setup
 
     def test_mac_never_offers_them_and_intel_arc_offers_them_from_0_1_76(self):
-        # one engine (owner 2026-12-14, 0.2.32): Intel Arc also lists the .strata tiers (they run on `strata`), after the GGUF builds
+        # one engine (owner 2026-12-14, 0.2.32): Intel Arc also lists the .strata tiers (they run on `quasar`), after the GGUF builds
         with engine("0.1.74"):
             self.assertEqual(F.offered_builds("sycl"), UD + F.BUILDS)
             self.assertEqual(F.offered_builds("metal"), F.BUILDS + tuple(g for g in UD if g not in F.METAL_NEW_ENGINE_QUANTS))
@@ -190,17 +190,17 @@ class Offering(unittest.TestCase):
         """#9579 / #9455 (W1-11): SC117's two abliterated builds and UkisAI's four Swift builds are in the app's tables from 0.2.31; the 0.2.29 / 0.2.30 apps are not shown them (they would not know the names), the Terminal (no app) and a new app are."""
         with engine(None):
             for app in ("0.2.29", "0.2.30", "0.2.30.9", "x.y.z"):
-                with mock.patch.dict("os.environ", {"STRATA_APP_VERSION": app}):
+                with mock.patch.dict("os.environ", {"QUASAR_APP_VERSION": app}):
                     for b in ABL + UKIS_OLD:
                         for be in ("cuda", "hip", "sycl"):
-                            want = "GSQ-RCO builds need Strata app 0.2.29 or newer" if app == "x.y.z" else F.GGUF_QUANTS[b]["title"] + " needs Strata app 0.2.31 or newer"          # an unreadable version fails the older gate first
+                            want = "GSQ-RCO builds need Quasar app 0.2.29 or newer" if app == "x.y.z" else F.GGUF_QUANTS[b]["title"] + " needs Quasar app 0.2.31 or newer"          # an unreadable version fails the older gate first
                             self.assertEqual(F.gsq_hidden(b, be), want, (app, b, be))
                     self.assertFalse(set(ABL + UKIS) & set(F.offered_builds("cuda")), app)
                     self.assertEqual(F.gsq_hidden("GSQ-RCO-IQ3_XXS", "cuda") is None, app != "x.y.z", app)          # ISTA's own are as they were (app 0.2.29)
             for app in ("0.2.31", "0.2.31.1", "0.3.0", None):
-                with mock.patch.dict("os.environ", {} if app is None else {"STRATA_APP_VERSION": app}):
+                with mock.patch.dict("os.environ", {} if app is None else {"QUASAR_APP_VERSION": app}):
                     if app is None:
-                        os.environ.pop("STRATA_APP_VERSION", None)
+                        os.environ.pop("QUASAR_APP_VERSION", None)
                     for b in ABL + UKIS_OLD:
                         for be in ("cuda", "hip", "sycl"):
                             self.assertIsNone(F.gsq_hidden(b, be), (app, b, be))
@@ -208,27 +208,27 @@ class Offering(unittest.TestCase):
                     self.assertTrue(set(ABL + UKIS_OLD) <= set(F.offered_builds("cuda")), app)
 
     def test_the_0_2_28_app_does_not_get_them_the_terminal_and_the_next_app_do(self):
-        """0.1.76 ships to the 0.2.28 app (owner 12-07: GSQ-RCO through the Terminal now, in the app with the next app release); STRATA_APP_VERSION is what the desktop shell passes."""
+        """0.1.76 ships to the 0.2.28 app (owner 12-07: GSQ-RCO through the Terminal now, in the app with the next app release); QUASAR_APP_VERSION is what the desktop shell passes."""
         with engine(None):
             for app in ("0.2.28", "0.2.13.1", "0.2.0-beta", "latest", "0.2", "x.y.z"):
-                with mock.patch.dict("os.environ", {"STRATA_APP_VERSION": app}):
+                with mock.patch.dict("os.environ", {"QUASAR_APP_VERSION": app}):
                     for be in ("cuda", "hip", None):
-                        self.assertEqual(F.gsq_hidden("GSQ-RCO-IQ2_S", be), "GSQ-RCO builds need Strata app 0.2.29 or newer", (app, be))
+                        self.assertEqual(F.gsq_hidden("GSQ-RCO-IQ2_S", be), "GSQ-RCO builds need Quasar app 0.2.29 or newer", (app, be))
                         self.assertEqual(F.offered_builds(be), F.BUILDS + UD_029, (app, be))
                     self.assertIn("not offered on a Mac", F.gsq_hidden("GSQ-RCO-IQ2_S", "metal"))          # a Mac keeps its own reason
                     self.assertTrue(all(F.gsq_hidden(b, "cuda") is None for b in UD_029))
             for app in ("0.2.29", "0.2.29.1", "0.3.0", " 0.2.30 ", ""):
-                with mock.patch.dict("os.environ", {"STRATA_APP_VERSION": app}):
+                with mock.patch.dict("os.environ", {"QUASAR_APP_VERSION": app}):
                     self.assertIsNone(F.gsq_hidden("GSQ-RCO-IQ3_S", "cuda"), app)
                     old = app.strip().startswith(("0.2.29", "0.2.30"))          # the 0.2.29 and 0.2.30 apps' tables name neither UD-Q4_K_M nor the abliterated builds (0.2.31)
                     self.assertEqual(F.offered_builds("hip"), F.BUILDS + (UD_029 if old else UD) + GSQ_OLD + (() if old else ABL + UKIS_OLD + F.KQ_BUILDS), app)    # the kquants need app 0.2.32
             with mock.patch.dict("os.environ", {}):
-                os.environ.pop("STRATA_APP_VERSION", None)
+                os.environ.pop("QUASAR_APP_VERSION", None)
                 self.assertIsNone(F.app_too_old("gsq_rco"))
                 self.assertIsNone(F.gsq_hidden("GSQ-RCO-IQ3_XXS", "cuda"))
-        self.assertEqual(F.app_too_old("gsq_rco", {"STRATA_APP_VERSION": "0.2.28"}), "0.2.28")
-        self.assertIsNone(F.app_too_old("gsq_rco", {"STRATA_APP_VERSION": "0.2.29"}))
-        with engine("0.1.75.2"), mock.patch.dict("os.environ", {"STRATA_APP_VERSION": "0.2.29"}):
+        self.assertEqual(F.app_too_old("gsq_rco", {"QUASAR_APP_VERSION": "0.2.28"}), "0.2.28")
+        self.assertIsNone(F.app_too_old("gsq_rco", {"QUASAR_APP_VERSION": "0.2.29"}))
+        with engine("0.1.75.2"), mock.patch.dict("os.environ", {"QUASAR_APP_VERSION": "0.2.29"}):
             self.assertIn("needs engine 0.1.76", F.gsq_hidden("GSQ-RCO-IQ2_S", "cuda"))          # the engine rule still holds for the next app
 
     def test_an_unsloth_build_is_never_hidden_by_this_rule(self):
@@ -380,7 +380,7 @@ class Files(unittest.TestCase):
             (pack / "tokenizer").mkdir(parents=True)
             (pack / "native_experts.txt").write_text("x")
             (pack / "tokenizer" / "vocab.json").write_text("{}")
-            prepared_files.stamp(pack, "iq_pack")                                                   # an earlier Strata: no trunk named
+            prepared_files.stamp(pack, "iq_pack")                                                   # an earlier Quasar: no trunk named
             with mock.patch.object(setup, "run", side_effect=AssertionError("a current trunk and its pack are reused")):
                 setup.qwen4_gguf_prepare(folder, shard1, pack, "GSQ-RCO-IQ2_S")
             self.assertEqual(prepared_files.source_state(pack, trunk), "same")                      # named now
@@ -466,9 +466,9 @@ class OwnFiles(unittest.TestCase):
         def models(environ, version=None):
             with engine(version), mock.patch.dict("os.environ", environ):
                 return {s["model"] for s in model_scan.build_sets(setup) if s["family"] == F.FAMILY}
-        self.assertTrue(set(GSQ_OLD) <= models({"STRATA_APP_VERSION": "0.2.29"}))
+        self.assertTrue(set(GSQ_OLD) <= models({"QUASAR_APP_VERSION": "0.2.29"}))
         self.assertTrue(set(GSQ_OLD) <= models({}))
-        for env, version in (({"STRATA_APP_VERSION": "0.2.28"}, None), ({"STRATA_APP_VERSION": "?"}, None), ({}, "0.1.75.2")):
+        for env, version in (({"QUASAR_APP_VERSION": "0.2.28"}, None), ({"QUASAR_APP_VERSION": "?"}, None), ({}, "0.1.75.2")):
             got = models(env, version)
             self.assertFalse(set(GSQ_OLD) & got, (env, version))
             self.assertTrue(set(UD_029 if env else UD) <= got, (env, version))          # an app older than 0.2.30 is not shown UD-Q4_K_M either
@@ -533,7 +533,7 @@ class Drafter(unittest.TestCase):
 
 class Notices(unittest.TestCase):
     def test_a_mac_choosing_one_is_told_once_in_plain_words(self):
-        from strata_cli.launch import settings as S
+        from quasar_cli.launch import settings as S
         s = S.LaunchSettings(family="qwen4-35b-a3b", model="GSQ-RCO-IQ2_S")
         with engine(None):
             notes = S._check_qwen4_gguf(s, vram_gb=None, ram_gb=64.0, unified=True, vendor="apple")
@@ -541,27 +541,27 @@ class Notices(unittest.TestCase):
             self.assertFalse(any("not offered" in n.text for n in S._check_qwen4_gguf(s, vram_gb=24.0, ram_gb=64.0, vendor="nvidia")))
 
 
-WITH_COST = ("GSQ-RCO-IQ2_S", "GSQ-RCO-IQ3_S", "GSQ-RCO-IQ2_S-abliterated", "UkisAI-GSQ-RCO-IQ2_S", "UkisAI-GSQ-RCO-IQ3_S")                # the rows with "run_env": STRATA_SPEC_COST=1 was positive on both (R9700 and RTX 5090) and mixed on IQ3_XXS
+WITH_COST = ("GSQ-RCO-IQ2_S", "GSQ-RCO-IQ3_S", "GSQ-RCO-IQ2_S-abliterated", "UkisAI-GSQ-RCO-IQ2_S", "UkisAI-GSQ-RCO-IQ3_S")                # the rows with "run_env": QUASAR_SPEC_COST=1 was positive on both (R9700 and RTX 5090) and mixed on IQ3_XXS
 WITHOUT_COST = UD + ("GSQ-RCO-Q2_K_XL", "GSQ-RCO-IQ3_XXS", "GSQ-RCO-IQ3_XXS-abliterated", "UkisAI-GSQ-RCO-Q2_K_XL", "UkisAI-GSQ-RCO-IQ3_XXS")
 
 
 class RunEnv(unittest.TestCase):
-    """STRATA_SPEC_COST=1 (the engine's cost-aware MTP window) is written into the run config of GSQ-RCO-IQ2_S and GSQ-RCO-IQ3_S ONLY (row key "run_env"; IQ3_XXS measured mixed, so it has none): the Unsloth builds and the .strata builds get nothing."""
+    """QUASAR_SPEC_COST=1 (the engine's cost-aware MTP window) is written into the run config of GSQ-RCO-IQ2_S and GSQ-RCO-IQ3_S ONLY (row key "run_env"; IQ3_XXS measured mixed, so it has none): the Unsloth builds and the .strata builds get nothing."""
 
     def test_only_the_iq2_s_and_iq3_s_rows_carry_it(self):
         for b in WITH_COST:
-            self.assertEqual(F.gguf_run_env(b), {"STRATA_SPEC_COST": "1"}, b)
+            self.assertEqual(F.gguf_run_env(b), {"QUASAR_SPEC_COST": "1"}, b)
         for b in WITHOUT_COST + F.BUILDS + (None, "no-such-build"):
             self.assertEqual(F.gguf_run_env(b), {}, b)
         self.assertEqual({b for b, row in F.GGUF_QUANTS.items() if row.get("run_env")}, set(WITH_COST))
-        self.assertEqual(F.RUN_ENV_KEYS, frozenset({"STRATA_SPEC_COST"}))
+        self.assertEqual(F.RUN_ENV_KEYS, frozenset({"QUASAR_SPEC_COST"}))
 
     def test_a_copy_not_the_row_is_returned(self):
-        F.gguf_run_env("GSQ-RCO-IQ2_S")["STRATA_SPEC_COST"] = "0"
-        self.assertEqual(F.gguf_run_env("GSQ-RCO-IQ2_S"), {"STRATA_SPEC_COST": "1"})
+        F.gguf_run_env("GSQ-RCO-IQ2_S")["QUASAR_SPEC_COST"] = "0"
+        self.assertEqual(F.gguf_run_env("GSQ-RCO-IQ2_S"), {"QUASAR_SPEC_COST": "1"})
 
     def test_adopt_writes_it_for_the_iq2_s_and_iq3_s_builds_and_nothing_for_the_others(self):
-        from strata_cli.launch import adopt
+        from quasar_cli.launch import adopt
         for b in UD + GSQ:
             with self.subTest(build=b), tempfile.TemporaryDirectory() as td:
                 td = Path(td)
@@ -578,7 +578,7 @@ class RunEnv(unittest.TestCase):
                                            backend="cuda", pack_name=tag)
                 self.assertEqual(problems, [])
                 if b in WITH_COST:
-                    self.assertEqual(cfg["env"], {"STRATA_SPEC_COST": "1"})
+                    self.assertEqual(cfg["env"], {"QUASAR_SPEC_COST": "1"})
                 else:
                     self.assertNotIn("env", cfg)
 
@@ -590,37 +590,37 @@ class RunEnv(unittest.TestCase):
         self.assertLess(gguf.index("run_env = qwen4_family.gguf_run_env(model)"), gguf.index("write_setup_config(cfg_path, cfg"))
 
     def test_a_setup_run_again_keeps_the_persons_own_value(self):
-        new = {"model_name": "qwen4-35b-a3b-gsq-rco-iq2_s", "env": {"STRATA_SPEC_COST": "1"}}
-        old = {"env": {"STRATA_SPEC_COST": "0", "STRATA_PERSONS_OWN": "5"}}
+        new = {"model_name": "qwen4-35b-a3b-gsq-rco-iq2_s", "env": {"QUASAR_SPEC_COST": "1"}}
+        old = {"env": {"QUASAR_SPEC_COST": "0", "QUASAR_PERSONS_OWN": "5"}}
         kept = setup.carry_over(old, new)
-        self.assertEqual(new["env"], {"STRATA_SPEC_COST": "0", "STRATA_PERSONS_OWN": "5"})                     # the person's 0 wins over the 1 this run generated, their own entry stays
-        self.assertIn("env STRATA_SPEC_COST", kept)
-        new = {"model_name": "qwen4-35b-a3b-gsq-rco-iq2_s", "env": {"STRATA_SPEC_COST": "1"}}
-        setup.carry_over({"env": {"STRATA_SPEC_COST": "1"}}, new)                                              # the value setup wrote itself: nothing to keep
-        self.assertEqual(new["env"], {"STRATA_SPEC_COST": "1"})
-        new = {"model_name": "qwen4-35b-a3b-gsq-rco-iq2_s", "env": {"STRATA_SPEC_COST": "1"}}
+        self.assertEqual(new["env"], {"QUASAR_SPEC_COST": "0", "QUASAR_PERSONS_OWN": "5"})                     # the person's 0 wins over the 1 this run generated, their own entry stays
+        self.assertIn("env QUASAR_SPEC_COST", kept)
+        new = {"model_name": "qwen4-35b-a3b-gsq-rco-iq2_s", "env": {"QUASAR_SPEC_COST": "1"}}
+        setup.carry_over({"env": {"QUASAR_SPEC_COST": "1"}}, new)                                              # the value setup wrote itself: nothing to keep
+        self.assertEqual(new["env"], {"QUASAR_SPEC_COST": "1"})
+        new = {"model_name": "qwen4-35b-a3b-gsq-rco-iq2_s", "env": {"QUASAR_SPEC_COST": "1"}}
         setup.carry_over({}, new)                                                                              # a config without an env section: the generated one stands
-        self.assertEqual(new["env"], {"STRATA_SPEC_COST": "1"})
+        self.assertEqual(new["env"], {"QUASAR_SPEC_COST": "1"})
 
     def test_a_setup_run_for_an_unsloth_build_adds_nothing_and_keeps_the_persons_entry(self):
         new = {"model_name": "qwen4-35b-a3b-ud-q4_k_xl"}
         setup.carry_over({}, new)
         self.assertNotIn("env", new)
         new = {"model_name": "qwen4-35b-a3b-ud-q4_k_xl"}
-        setup.carry_over({"env": {"STRATA_SPEC_COST": "0"}}, new)                                              # a person's own entry in an Unsloth config is theirs, as any other
-        self.assertEqual(new["env"], {"STRATA_SPEC_COST": "0"})
+        setup.carry_over({"env": {"QUASAR_SPEC_COST": "0"}}, new)                                              # a person's own entry in an Unsloth config is theirs, as any other
+        self.assertEqual(new["env"], {"QUASAR_SPEC_COST": "0"})
 
     def test_serve_puts_the_config_env_over_the_process_environment_and_takes_an_existing_section(self):
         import os
         from serve import server
-        with mock.patch.dict(os.environ, {"STRATA_SPEC_COST": "0"}):
-            self.assertEqual(server.child_env({"env": {"STRATA_SPEC_COST": "1", "STRATA_OTHER": "2"}})["STRATA_SPEC_COST"], "1")     # the config's env is applied with `env[k] = v`: it overrides
-            self.assertEqual(server.child_env({})["STRATA_SPEC_COST"], "0")                                                          # no section: the process environment stays
-            self.assertEqual(server.child_env({"env": None})["STRATA_SPEC_COST"], "0")                                               # an empty / null section does not break the start
+        with mock.patch.dict(os.environ, {"QUASAR_SPEC_COST": "0"}):
+            self.assertEqual(server.child_env({"env": {"QUASAR_SPEC_COST": "1", "QUASAR_OTHER": "2"}})["QUASAR_SPEC_COST"], "1")     # the config's env is applied with `env[k] = v`: it overrides
+            self.assertEqual(server.child_env({})["QUASAR_SPEC_COST"], "0")                                                          # no section: the process environment stays
+            self.assertEqual(server.child_env({"env": None})["QUASAR_SPEC_COST"], "0")                                               # an empty / null section does not break the start
 
     def test_the_register_knows_the_setting_already(self):
         reg = (HERE.parent / "data" / "settings-register.json").read_text(encoding="utf-8")
-        self.assertEqual(reg.count('"name": "STRATA_SPEC_COST"'), 1)
+        self.assertEqual(reg.count('"name": "QUASAR_SPEC_COST"'), 1)
 
 
 if __name__ == "__main__":

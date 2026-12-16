@@ -1,6 +1,6 @@
 // 0.2.26 Ling-3.2-Air: the Expert skip choice (Off / Medium) of the Models page and the settings. Owner 2026-12-03: an optional setting, OFF by default; Medium is the engine's --skip-tau 0.05.
-// The saved form is the Terminal's (terminal/strata_cli/launch/runner.py derive_config, strata_control/ling32_fit.py): the two entries `--skip-tau 0.05` in the engine args, nothing else, so the app and
-// `strata launch --expert-skip` are one setting.  What is pinned: the pure choice/patch functions (a saved config with and without the pair, the Terminal's pair, a hand-written value, the other args untouched),
+// The saved form is the Terminal's (terminal/quasar_cli/launch/runner.py derive_config, quasar_control/ling32_fit.py): the two entries `--skip-tau 0.05` in the engine args, nothing else, so the app and
+// `quasar launch --expert-skip` are one setting.  What is pinned: the pure choice/patch functions (a saved config with and without the pair, the Terminal's pair, a hand-written value, the other args untouched),
 // the default (no choice = no change of the config or of the engine argv), the wiring of the host and of the screens, and that the level is the Terminal's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { APP_OWNED_FIELDS } from '../server/native-settings.mjs';
 const root = join(import.meta.dirname, '..');
 const src = path => readFileSync(join(root, path), 'utf8');
 const ARGS = ['--model', 'C:/m/Ling-3.2-Air-SQ-96.strata', '--ctx', '32768', '--chunk', '2048', '--tc', '16', '--tc-moe', '128', '--graph', '--mla-kernel', 'simt', '--vision', 'C:/m/Ling-3.2-Air-Vision.strata'];
-const fresh = () => ({ exe: 'component:strata-ling32', arch: 'ling32', model_name: 'ling-3.2-air-sq-96', port: 8095, drafting: 'off', thinking: 'off', ling32_mtp: 'C:/m/Ling-3.2-Air-MTP.strata', args: [...ARGS], [WRITTEN_KEY]: [...ARGS] });
+const fresh = () => ({ exe: 'component:quasar-ling32', arch: 'ling32', model_name: 'ling-3.2-air-sq-96', port: 8095, drafting: 'off', thinking: 'off', ling32_mtp: 'C:/m/Ling-3.2-Air-MTP.strata', args: [...ARGS], [WRITTEN_KEY]: [...ARGS] });
 // what the Terminal's derive_config writes for `--expert-skip medium`: the pair in args (and, as the launcher stamps it, in the copy of what it wrote)
 const terminalMedium = () => { const a = [...ARGS, '--skip-tau', '0.05']; return { ...fresh(), args: a, [WRITTEN_KEY]: [...a] }; };
 
@@ -21,7 +21,7 @@ test('the level is the Terminal\'s: Medium is --skip-tau 0.05, one level, Off by
   assert.equal(LING32_SKIP_FLAG, '--skip-tau');
   assert.equal(LING32_SKIP_MEDIUM, '0.05');
   assert.deepEqual(LING32_SKIP_CHOICES, ['off', 'medium']);
-  const fit = readFileSync(join(root, '..', '..', 'terminal', 'strata_control', 'ling32_fit.py'), 'utf8');
+  const fit = readFileSync(join(root, '..', '..', 'terminal', 'quasar_control', 'ling32_fit.py'), 'utf8');
   assert.match(fit, /^SKIP_TAU_MEDIUM = 0\.05$/m, 'the Terminal\'s Medium');
   assert.match(fit, /^EXPERT_SKIP_WORDS = \("off", "medium"\)$/m, 'the Terminal offers the same two words');
   assert.match(fit, /\["--skip-tau", f"\{SKIP_TAU_MEDIUM:g\}"\]/, 'the Terminal writes the same pair');
@@ -114,7 +114,7 @@ test('the host: a Load or a settings save with the choice writes it; a Load with
   assert.ok(control.includes('else if(!isLing32(cfg))delete cfg.ling_skip'), 'other families drop the key');
   assert.match(src('server/native-settings.mjs'), /id:'ling_skip',label:'Expert skip',group:'Serving',type:'enum',choices:\['off','medium','custom'\]/);
   assert.match(src('server/index.mjs'), /method==='PATCH'\)\{const saved=native\.save\(nativeSettings\[1\],await readBody\(req\)\);Promise\.resolve\(native\.refresh\?\.\(true\)\)/, 'a settings save re-reads the installed list, so the Models page shows the new choice');
-  // the app owns this field (the host turns it into the run config pair): without this the settings call it "needs a newer native Strata installation" (serve/server.py never names it) and refuse to save it
+  // the app owns this field (the host turns it into the run config pair): without this the settings call it "needs a newer native Quasar installation" (serve/server.py never names it) and refuse to save it
   assert.ok(APP_OWNED_FIELDS.includes('ling_skip'), 'a supported settings field');
   assert.ok(APP_OWNED_FIELDS.includes('ling_mtp'), 'Draft layer (MTP) for Ling is the app\'s own too: it was disabled in the settings and a save was refused (0.2.25)');
 });

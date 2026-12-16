@@ -17,7 +17,7 @@
 // CRITICAL BATTLEMAGE B70 RULES:
 //   - ZERO reqd_sub_group_size(8) anywhere (strictly SG16 and SG32!).
 //   - Explicit lambda captures & flat outer-scope joint_matrix SSA declarations on all XMX kernels.
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #pragma once
 
 #include <sycl/sycl.hpp>

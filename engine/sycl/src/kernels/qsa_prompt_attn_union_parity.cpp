@@ -1,5 +1,5 @@
 // sycl/src/kernels/qsa_prompt_attn_union_parity.cpp - port-only: the union-tile XMX prompt attention
-// (qsa_prompt_attn_union.hpp, STRATA_PROMPT_ATTN_UNION=1) against the FP32 kernel the prompt path runs without it
+// (qsa_prompt_attn_union.hpp, QUASAR_PROMPT_ATTN_UNION=1) against the FP32 kernel the prompt path runs without it
 // (qsa_decode_attn_batch, 32 queries per launch, as prefill.cpp calls it) and an FP64 host reference (GPU, synthetic,
 // no model).
 //
@@ -15,14 +15,14 @@
 // then the time of both over the chunk (best of `reps`).
 // Usage: qsa_prompt_attn_union_parity --selftest
 //        qsa_prompt_attn_union_parity [context=32768] [queries=2048] [reps=5] [--drift F] [--sel FILE]
-//   --sel FILE: a STRATA_DUMP_SEL dump of the engine (int32 T, cap, then T x cap cells and T widths) as the
+//   --sel FILE: a QUASAR_DUMP_SEL dump of the engine (int32 T, cap, then T x cap cells and T widths) as the
 //   selections of the last T positions of `context` (the engine's real overlap between neighbouring positions).
 // Exit code 0 pass, 1 fail, 77 skipped (the kernel does not run on this card).
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/qsa_prompt_attn_union.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/qsa_prompt_attn_union.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -35,7 +35,7 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 sycl::queue& Q() { return dpct::get_in_order_queue(); }
@@ -59,7 +59,7 @@ struct Case {
     double drift;      // share of the older cells a query redraws (>= 1: a fresh set per query)
     double unmapped;   // share of the older pages that are not resident
     int reps;
-    const char* sel;   // STRATA_DUMP_SEL file, or null
+    const char* sel;   // QUASAR_DUMP_SEL file, or null
 };
 
 int run(const Case& c) {
@@ -98,7 +98,7 @@ int run(const Case& c) {
                           std::fread(w.data(), 4, w.size(), f) == w.size();
         if (f) std::fclose(f);
         if (!body) {
-            std::fprintf(stderr, "--sel %s: want a STRATA_DUMP_SEL dump of %lld positions\n", c.sel, (long long) nq);
+            std::fprintf(stderr, "--sel %s: want a QUASAR_DUMP_SEL dump of %lld positions\n", c.sel, (long long) nq);
             return 1;
         }
         for (int64_t i = 0; i < nq; ++i) {

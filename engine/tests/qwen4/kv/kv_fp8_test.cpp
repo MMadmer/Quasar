@@ -1,12 +1,12 @@
 // kv_fp8_test.cpp - the E4M3 conversions of kernels/kv_fp8.hpp (CPU).  g++ -std=c++17 -I engine/include kv_fp8_test.cpp && ./a.out
-#include "strata/kernels/kv_fp8.hpp"
+#include "quasar/kernels/kv_fp8.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
-using strata::kernels::kv_fp8_from_f32;
-using strata::kernels::kv_fp8_to_f32;
+using quasar::kernels::kv_fp8_from_f32;
+using quasar::kernels::kv_fp8_to_f32;
 
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)

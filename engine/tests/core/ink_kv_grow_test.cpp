@@ -1,12 +1,12 @@
-// strata-inkling CUDA: when the global K/V may grow in VRAM (strata/core/ink_kv_grow.hpp, #6770 / #6755).
+// quasar-inkling CUDA: when the global K/V may grow in VRAM (quasar/core/ink_kv_grow.hpp, #6770 / #6755).
 // A model of the growth loop: the card has room for the K/V of the whole planned context after the experts are in; every
 // 8K step is one request for more. The old check (free memory against the WHOLE new K/V) stopped at about half of the context
 // with a gigabyte free; the new one (net growth plus one held old visit) reaches the full context.
-#include "strata/core/ink_kv_grow.hpp"
+#include "quasar/core/ink_kv_grow.hpp"
 
 #include <cstdio>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

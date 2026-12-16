@@ -16,8 +16,8 @@
 #include <immintrin.h>
 #endif
 
-using namespace strata::kernels::cpu;
-using namespace strata::kernels::cpu::oracle_detail;
+using namespace quasar::kernels::cpu;
+using namespace quasar::kernels::cpu::oracle_detail;
 
 static int g_fail = 0;
 #define CHECK(cond, ...)                          \

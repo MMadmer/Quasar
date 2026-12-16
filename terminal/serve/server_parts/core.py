@@ -77,7 +77,7 @@ def batch_slots_on(engine) -> bool:
     return any(int(getattr(e, "batch", 0) or 0) for e in (getattr(engine, "engines", None) or [engine]))
 
 
-NO_LINE = object()                                   # StrataEngine.generate: no line held after a token
+NO_LINE = object()                                   # QuasarEngine.generate: no line held after a token
 
 
 def token_limit(value, name: str):
@@ -196,7 +196,7 @@ def slot_save_dir(value, base: str | None = None) -> str:
 
 def closest_declared(name: str, declared: list[str]) -> str | None:
     """#5904 / #5933: the declared tool name an undeclared one comes closest to (`read_file` -> `read`), for the hint in
-    strata_rejected_tool_calls; None when none is clearly close.  The one declared name the written one contains or is
+    quasar_rejected_tool_calls; None when none is clearly close.  The one declared name the written one contains or is
     contained in (ignoring case and `_` / `-` / `.`), else the best difflib match at a ratio of 0.75 or more."""
     import difflib
     if not name or not declared:
@@ -279,7 +279,7 @@ def tool_retry_note(reason: str, names: list[str], declared: list[str], near: st
         example = '<tool_calls:opensource><tool_call:opensource>TOOL_NAME<arg_key:opensource>PARAMETER_NAME</arg_key:opensource><arg_value:opensource>value</arg_value:opensource></tool_call:opensource></tool_calls:opensource>\n'
     else:
         example = f"{CALL_START}\n{FUNC_START}TOOL_NAME>\n<parameter=PARAMETER_NAME>\nvalue\n</parameter>\n{FUNC_END}\n{CALL_END}\n"
-    return (f"[Strata server] Your last reply ended with a tool call that was not run: {what}.{hint} The tools you can "
+    return (f"[Quasar server] Your last reply ended with a tool call that was not run: {what}.{hint} The tools you can "
             f"call are: {listed}. Write the call again in this form, with a tool from that list:\n"
             f"{example}"
             "or answer in plain text if no tool is needed.")
@@ -288,7 +288,7 @@ def tool_retry_note(reason: str, names: list[str], declared: list[str], near: st
 class ToolMarkupHold:
     """(a) The answer's text from a tool-call opener at a line start is held back until the reply goes on past the block
     (then it is sent as it is) or ends in it (then the server may write the reply's end again, once, in place of it).
-    Unarmed it holds nothing; it always keeps the text it sent, for strata_unread_tool_markup."""
+    Unarmed it holds nothing; it always keeps the text it sent, for quasar_unread_tool_markup."""
 
     def __init__(self, armed: bool):
         self.armed = armed
@@ -406,7 +406,7 @@ def answer_speed(last: dict, generated: int, wall_s: float | None = None) -> flo
 
 def request_timings(prompt_tokens: int, generated: int, last: dict) -> dict | None:
     """One request's `timings` in llama.cpp's names (what its clients show as speed), from the engine's own clock
-    (StrataEngine.last): prompt_n is what was read, cache_n what the conversation cache already held.  None when the
+    (QuasarEngine.last): prompt_n is what was read, cache_n what the conversation cache already held.  None when the
     engine keeps no clock (MockEngine)."""
     if last.get("prompt_ms") is None:
         return None

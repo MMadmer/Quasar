@@ -18,24 +18,24 @@
 // The legacy canonical projections use their explicit Q8_0/Q8_K activation images. The optional native
 // BF16 path affects only the scalar gate: it reads the original F32 input and uses pinned CUDA MMVF plus
 // an FP32 sigmoid. Native projection overrides independently select CUDA Q8_1 MMVQ and FP32 SwiGLU.
-#include "strata/kernels/shared_expert.hpp"
-#ifdef STRATA_WITH_LOOP
-#include "strata/kernels/loop_adapter.hpp"
+#include "quasar/kernels/shared_expert.hpp"
+#ifdef QUASAR_WITH_LOOP
+#include "quasar/kernels/loop_adapter.hpp"
 #endif
-#include "strata/kernels/fuse_decode.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/s2_gemv_q8.hpp"
-#include "strata/kernels/s_gemv.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/nv8211.hpp"
-#include "strata/core/r9700_q4.hpp"
-#include "strata/kernels/q8_1_finite.hpp"
+#include "quasar/kernels/fuse_decode.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/kernels/bf16_bits.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/quantize_act.hpp"
+#include "quasar/kernels/s2_gemv_q8.hpp"
+#include "quasar/kernels/s_gemv.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/kernels/pdl.hpp"
+#include "quasar/core/sm120_series.hpp"
+#include "quasar/core/nv8211.hpp"
+#include "quasar/core/r9700_q4.hpp"
+#include "quasar/kernels/q8_1_finite.hpp"
 #include <atomic>
 
 #include <cuda_fp16.h>
@@ -49,7 +49,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int THREADS = 128;
@@ -215,14 +215,14 @@ void launch_sigmoid_scale_rows(float* out, const float* g, int n_embd, int n_tok
 
 bool fused_swiglu_q81_enabled() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_FUSED_SWIGLU_Q81");
+        const char* v = std::getenv("QUASAR_FUSED_SWIGLU_Q81");
         return v == nullptr || std::atoi(v) != 0;
     }();
     return on;
 }
 }  // namespace
 
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 8)
 namespace sh_w64_tc {
 
 constexpr int kBN = 8;
@@ -324,13 +324,13 @@ __global__ void __launch_bounds__(128, 4) sh_gu_swiglu_q8_tc_w64_kernel(
     int n_tok) {
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
     pdl_wait();
-    const uint8_t* STRATA_PDL_RESTRICT w_gate = w_gate_;
-    const uint8_t* STRATA_PDL_RESTRICT w_up = w_up_;
-    const ShQ81Block* STRATA_PDL_RESTRICT X = x_;
-    ShQ81Block* STRATA_PDL_RESTRICT hq = hq_;
-    const float* STRATA_PDL_RESTRICT x_f32 = x_f32_;
-    const uint16_t* STRATA_PDL_RESTRICT gate_inp_bf16 = gate_inp_bf16_;
-    float* STRATA_PDL_RESTRICT g_out = g_out_;
+    const uint8_t* QUASAR_PDL_RESTRICT w_gate = w_gate_;
+    const uint8_t* QUASAR_PDL_RESTRICT w_up = w_up_;
+    const ShQ81Block* QUASAR_PDL_RESTRICT X = x_;
+    ShQ81Block* QUASAR_PDL_RESTRICT hq = hq_;
+    const float* QUASAR_PDL_RESTRICT x_f32 = x_f32_;
+    const uint16_t* QUASAR_PDL_RESTRICT gate_inp_bf16 = gate_inp_bf16_;
+    float* QUASAR_PDL_RESTRICT g_out = g_out_;
 
     __shared__ union {
         alignas(16) uint8_t sw[64 * kRowChunkB];      // 17,408 B
@@ -498,10 +498,10 @@ __global__ void __launch_bounds__(128, 4) sh_down_q8_tc_w64_kernel(
     int n_tok) {
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
     pdl_wait();
-    const uint8_t* STRATA_PDL_RESTRICT w_down = w_down_;
-    const ShQ81Block* STRATA_PDL_RESTRICT hq = hq_;
-    const float* STRATA_PDL_RESTRICT g_in = g_in_;
-    float* STRATA_PDL_RESTRICT out = out_;
+    const uint8_t* QUASAR_PDL_RESTRICT w_down = w_down_;
+    const ShQ81Block* QUASAR_PDL_RESTRICT hq = hq_;
+    const float* QUASAR_PDL_RESTRICT g_in = g_in_;
+    float* QUASAR_PDL_RESTRICT out = out_;
 
     __shared__ union {
         alignas(16) uint8_t sw[64 * kRowChunkB];           // 17,408 B
@@ -599,7 +599,7 @@ __global__ void __launch_bounds__(128, 4) sh_down_q8_tc_w64_kernel(
 }
 
 static int mode() {
-    const char* e = std::getenv("STRATA_SH_W64_TC");
+    const char* e = std::getenv("QUASAR_SH_W64_TC");
     int want = -1;
     if (e != nullptr && e[0] != '\0') {
         want = std::atoi(e);
@@ -614,14 +614,14 @@ static int mode() {
         cudaFuncAttributes fa{};
         const bool ok = cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                         cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess &&
-                        strata::cc_major_of(maj) >= 8 &&
+                        quasar::cc_major_of(maj) >= 8 &&
                         cudaFuncGetAttributes(&fa, sh_gu_swiglu_q8_tc_w64_kernel) == cudaSuccess &&
                         fa.binaryVersion >= 80 && fa.ptxVersion >= 80;
         if (!ok) {
             (void) cudaGetLastError();
             c = -1;
         } else {
-            c = (strata::sm120_default(maj, mnr) && !strata::qwen_defaults_026() && strata::nv8211_device(dev)) ? 2 : 1;   // desktop sm_120, a #8211 part: opt-in (strata/core/nv8211.hpp); sm_121 Spark opt-in only
+            c = (quasar::sm120_default(maj, mnr) && !quasar::qwen_defaults_026() && quasar::nv8211_device(dev)) ? 2 : 1;   // desktop sm_120, a #8211 part: opt-in (quasar/core/nv8211.hpp); sm_121 Spark opt-in only
         }
         cap[dev].store(c, std::memory_order_release);
     }
@@ -685,14 +685,14 @@ static bool launch(int n_tok, const float* x_f32, const NativeSharedWeights& nw,
 #endif
 
 bool shared_expert_w64_tc_enabled() {
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 8)
     return sh_w64_tc::enabled();
 #else
     return false;
 #endif
 }
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 namespace sh_r97_wmma {
 
 #if defined(__HIP_DEVICE_COMPILE__) && (defined(__gfx1200__) || defined(__gfx1201__))
@@ -1166,8 +1166,8 @@ __global__ void __launch_bounds__(128) shared_down_wmma_t32_r97_kernel(
 
 static bool launch(int n_tok, const NativeSharedWeights& nw, const void* x_q8_1,
                    float* gate, float* up, float* out, int64_t n_embd, int64_t n_ff, cudaStream_t cs) {
-    if (!strata::core::r9700_q4_sh_wmma()) return false;
-    if (n_tok < strata::core::r9700_q4_dense_wmma_min_t() || n_tok > 64 || n_embd != 2048 || n_ff != 512) return false;
+    if (!quasar::core::r9700_q4_sh_wmma()) return false;
+    if (n_tok < quasar::core::r9700_q4_dense_wmma_min_t() || n_tok > 64 || n_embd != 2048 || n_ff != 512) return false;
     if (nw.gate_type != 8 || nw.up_type != 8 || nw.down_type != 8) return false;
     const auto* xq_all = static_cast<const ShQ81Block*>(x_q8_1);
     if (n_tok > 16 && n_tok <= 64) {
@@ -1188,7 +1188,7 @@ static bool launch(int n_tok, const NativeSharedWeights& nw, const void* x_q8_1,
                 shared_gu_wmma_r97_kernel<<<dim3(32u, 2u), 256u, 0, cs>>>(
                     static_cast<const uint8_t*>(nw.gate_data), static_cast<const uint8_t*>(nw.up_data),
                     xq_sub, g_sub, u_sub, nt);
-                if (strata::core::r9700_q4_sh_fuse_swiglu()) {
+                if (quasar::core::r9700_q4_sh_fuse_swiglu()) {
                     shared_down_swiglu_wmma_r97_kernel<<<128u, 128u, 0, cs>>>(
                         static_cast<const uint8_t*>(nw.down_data), g_sub, u_sub, o_sub, nt);
                 } else {
@@ -1209,7 +1209,7 @@ static bool launch(int n_tok, const NativeSharedWeights& nw, const void* x_q8_1,
         shared_gu_wmma_r97_kernel<<<dim3(32u, 2u), 256u, 0, cs>>>(
             static_cast<const uint8_t*>(nw.gate_data), static_cast<const uint8_t*>(nw.up_data),
             xq_sub, g_sub, u_sub, nt);
-        if (strata::core::r9700_q4_sh_fuse_swiglu()) {
+        if (quasar::core::r9700_q4_sh_fuse_swiglu()) {
             shared_down_swiglu_wmma_r97_kernel<<<128u, 128u, 0, cs>>>(
                 static_cast<const uint8_t*>(nw.down_data), g_sub, u_sub, o_sub, nt);
         } else {
@@ -1785,19 +1785,19 @@ __global__ void __launch_bounds__(256, 1) router_shared_coop_r97_kernel(
 #endif
 
 void shared_expert_coop_init_r97() {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (!strata::core::r9700_q4_active()) return;
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (!quasar::core::r9700_q4_active()) return;
     int dev = 0;
     if (cudaGetDevice(&dev) == cudaSuccess) sh_r97_wmma::rsh_coop_ensure_scratch(dev);
 #endif
 }
 
 bool router_shared_coop_r97(const RouterSharedCoopArgsR97& a, int n_tok, void* stream) {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (!strata::core::r9700_q4_router_wmma() || !strata::core::r9700_q4_sh_wmma()) return false;
-    static const bool on = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_COOP_RSH", true);
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (!quasar::core::r9700_q4_router_wmma() || !quasar::core::r9700_q4_sh_wmma()) return false;
+    static const bool on = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_COOP_RSH", true);
     if (!on) return false;
-    if (n_tok < strata::core::r9700_q4_dense_wmma_min_t() || n_tok > 32 || stream == nullptr) return false;
+    if (n_tok < quasar::core::r9700_q4_dense_wmma_min_t() || n_tok > 32 || stream == nullptr) return false;
     if (!a.x || !a.x_q8_1 || !a.w_router || !a.w_sgi || !a.w_sh_gate || !a.w_sh_up || !a.w_sh_down ||
         !a.logits || !a.ids || !a.weights || !a.res_layer || !a.plan || !a.sh_g || !a.sh_gate || !a.sh_up || !a.sh_hq || !a.sh_out)
         return false;
@@ -1813,7 +1813,7 @@ bool router_shared_coop_r97(const RouterSharedCoopArgsR97& a, int n_tok, void* s
     }
     auto& scr = sh_r97_wmma::g_rsh_coop_scr[dev];
     if (scr.router_part == nullptr || scr.bar == nullptr) return false;
-    static const int vsort_mode = strata::core::r9700_q4_env_int("STRATA_R9700_Q4_MOE_VSORT", 2);
+    static const int vsort_mode = quasar::core::r9700_q4_env_int("QUASAR_R9700_Q4_MOE_VSORT", 2);
     if (n_tok <= 16)
         sh_r97_wmma::router_shared_coop_r97_kernel<1><<<64u, 256u, 0, cs>>>(a, scr.router_part, scr.bar, n_tok, vsort_mode);
     else
@@ -1827,30 +1827,30 @@ bool router_shared_coop_r97(const RouterSharedCoopArgsR97& a, int n_tok, void* s
 
 void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, const NativeSharedWeights& nw,
                          const uint16_t* gate_inp_bf16, float* gate, float* up, float* g, float* out, int64_t n_embd,
-#ifdef STRATA_WITH_LOOP
+#ifdef QUASAR_WITH_LOOP
                          int64_t n_ff, void* stream, const void* x_q8_1_ready, int lfuse, int loop_pass,
                          int64_t loop_layer) {
 #else
                          int64_t n_ff, void* stream, const void* x_q8_1_ready, int lfuse) {
 #endif
     const bool gate_deferred = (lfuse & 1) != 0, pair = (lfuse & 2) != 0;
-#ifdef STRATA_WITH_LOOP
+#ifdef QUASAR_WITH_LOOP
     const bool has_sh_lora = loop_pass >= 0 && loop_layer >= 0 && loop_adapter().has_sh_lora(loop_pass, loop_layer);
 #endif
     if (n_tok < 1 || n_tok > kVerifyMaxT || !nw.q8_1 || !nw.gate_data || !nw.up_data || !nw.down_data || !stream)
         throw std::invalid_argument("shared_expert_multi: needs 1..8 tokens (16 in a wide build), native weights, scratch and a stream");
     cudaStream_t cs = (cudaStream_t) stream;
-    // the activation's q8_1: the caller's (STRATA_VERIFY_QDEDUP, x_q8_1_ready) or the descriptor's, else quantized here
+    // the activation's q8_1: the caller's (QUASAR_VERIFY_QDEDUP, x_q8_1_ready) or the descriptor's, else quantized here
     const void* x_q8_1 = x_q8_1_ready ? x_q8_1_ready : nw.x_q8_1;
     if (!x_q8_1) {
         native_quantize_q8_1(x, nw.q8_1, (int) n_embd, n_tok, stream);
         x_q8_1 = nw.q8_1;
     }
-    static const bool batch = [] { const char* v = std::getenv("STRATA_DEC_BATCH"); return v == nullptr || std::atoi(v) != 0; }();
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
+    static const bool batch = [] { const char* v = std::getenv("QUASAR_DEC_BATCH"); return v == nullptr || std::atoi(v) != 0; }();
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 8)
     bool w64_tc_gate_done = false;
     const bool want_w64_gate = !gate_deferred && native_bf16 && batch && n_tok > 1;
-#ifdef STRATA_WITH_LOOP
+#ifdef QUASAR_WITH_LOOP
     const bool w64_tc_ran = !has_sh_lora &&
                             sh_w64_tc::launch(n_tok, x, nw, x_q8_1, gate_inp_bf16, gate, g, out, n_embd, n_ff,
                                               want_w64_gate, w64_tc_gate_done, cs);
@@ -1865,11 +1865,11 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
     }
     if (!w64_tc_ran) {
 #endif
-    // S26 STRATA_LFUSE (gate_deferred): gate and up in one launch where the pair applies (bitwise the two calls).
+    // S26 QUASAR_LFUSE (gate_deferred): gate and up in one launch where the pair applies (bitwise the two calls).
     // When interleaved MMVQ covers gate/up (e.g. IQ4_XS / Q4_K / Q5_K / Q6_K) and q8_1_il scratch is provided,
     // use bit-exact native_mmvq_il instead of plain native_mmvq for much higher memory bandwidth.
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-#ifdef STRATA_WITH_LOOP
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+#ifdef QUASAR_WITH_LOOP
     const bool r97_sh_ran = !has_sh_lora && sh_r97_wmma::launch(n_tok, nw, x_q8_1, gate, up, out, n_embd, n_ff, cs);
 #else
     const bool r97_sh_ran = sh_r97_wmma::launch(n_tok, nw, x_q8_1, gate, up, out, n_embd, n_ff, cs);
@@ -1884,8 +1884,8 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
         native_mmvq_il(nw.gate_type, nw.gate_data, x_q8_1, nw.q8_1_il, gate, (int) n_embd, (int) n_ff, n_tok, stream);
         native_mmvq_il(nw.up_type, nw.up_data, x_q8_1, nw.q8_1_il, up, (int) n_embd, (int) n_ff, n_tok, stream);
     } else if (!((pair
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-                  || (strata::core::r9700_q4_mmvq_lds() && n_tok <= 16)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+                  || (quasar::core::r9700_q4_mmvq_lds() && n_tok <= 16)
 #endif
                  ) && nw.gate_type == nw.up_type &&
                  native_mmvq_pair(nw.gate_type, nw.gate_data, nw.up_data, x_q8_1, gate, up, (int) n_embd, (int) n_ff,
@@ -1893,7 +1893,7 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
         native_mmvq(nw.gate_type, nw.gate_data, x_q8_1, gate, (int) n_embd, (int) n_ff, n_tok, stream);
         native_mmvq(nw.up_type, nw.up_data, x_q8_1, up, (int) n_embd, (int) n_ff, n_tok, stream);
     }
-#ifdef STRATA_WITH_LOOP
+#ifdef QUASAR_WITH_LOOP
     if (has_sh_lora) {
         loop_lora_add(x, (int) n_embd, gate, (int) n_ff, loop_pass, loop_layer, LoopTarget::kShGate, n_tok, stream);
         loop_lora_add(x, (int) n_embd, up, (int) n_ff, loop_pass, loop_layer, LoopTarget::kShUp, n_tok, stream);
@@ -1902,7 +1902,7 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
         has_sh_lora && loop_adapter().has_lora(loop_pass, loop_layer, LoopTarget::kShDown);
 #endif
     const int n = (int) (n_ff * n_tok);
-#ifdef STRATA_WITH_LOOP
+#ifdef QUASAR_WITH_LOOP
     if (fused_swiglu_q81_enabled() && !has_down_lora) {
 #else
     if (fused_swiglu_q81_enabled()) {
@@ -1918,15 +1918,15 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
     } else {
         native_mmvq(nw.down_type, nw.down_data, nw.q8_1, out, (int) n_ff, (int) n_embd, n_tok, stream);
     }
-#ifdef STRATA_WITH_LOOP
+#ifdef QUASAR_WITH_LOOP
     if (has_down_lora) {
         loop_lora_add(gate, (int) n_ff, out, (int) n_embd, loop_pass, loop_layer, LoopTarget::kShDown, n_tok, stream);
     }
 #endif
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 8)
     }
 #endif
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     }
 #endif
     if (gate_deferred) {   // the caller computed g (raw) with the router and scales `out` in the combine
@@ -2020,8 +2020,8 @@ void shared_expert(const uint8_t* x_q8_0, const uint8_t* x_q8k, const uint16_t* 
     const unsigned g_ff = (unsigned) ((n_ff + THREADS - 1) / THREADS);
     const unsigned g_embd = (unsigned) ((n_embd + THREADS - 1) / THREADS);
 
-#if defined(STRATA_EXPERIMENTAL_SM60)
-        if (strata::kernels::fuse_decode()) {
+#if defined(QUASAR_EXPERIMENTAL_SM60)
+        if (quasar::kernels::fuse_decode()) {
     // V100 (experimental sm_70 build): gate and up projections, then silu(gate) * up - ONE kernel when both
     // projections are S-family (`s_gemv_pair_silu`: one read of x, SwiGLU in the epilogue, `up` never
     // materialised).  The pair kernel is bit-exact vs the three-kernel sequence (shared row math, shared
@@ -2197,4 +2197,4 @@ void moe_combine(const float* parts, const float* weights, const float* shared, 
     }
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

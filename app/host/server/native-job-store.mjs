@@ -23,12 +23,12 @@ export function createJobStore(path, {
       pending = null;
       retries = 0;
       retryAfter = 0;
-      if (failed) report('[strata host] Job history persistence recovered.');
+      if (failed) report('[quasar host] Job history persistence recovered.');
       failed = false;
     } catch (error) {
       if (!failed || now() - warningAt >= 60000) {
         warningAt = now();
-        report(`[strata host] Job history save failed (${error.code ?? 'UNKNOWN'}, errno ${error.errno ?? '?'}, ${error.syscall ?? 'write'}): ${error.message}. Keeping in-memory state; inference continues.`);
+        report(`[quasar host] Job history save failed (${error.code ?? 'UNKNOWN'}, errno ${error.errno ?? '?'}, ${error.syscall ?? 'write'}): ${error.message}. Keeping in-memory state; inference continues.`);
       }
       failed = true;
       if (!closed && retries < delays.length) {
@@ -51,7 +51,7 @@ export function createJobStore(path, {
       try { text = JSON.stringify(jobs); }
       catch (error) {
         // A value JSON cannot hold (a BigInt, a cycle) is a programming error, not a disk problem: say so and keep the last good file.
-        report(`[strata host] Job history could not be turned into JSON (${error.message}); the last saved history is kept, inference continues.`);
+        report(`[quasar host] Job history could not be turned into JSON (${error.message}); the last saved history is kept, inference continues.`);
         return;
       }
       if (text === saved) {

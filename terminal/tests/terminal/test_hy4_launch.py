@@ -1,4 +1,4 @@
-"""`strata launch` for Hy4-Flash (strata_cli/launch/runner.py): its engine is the component strata-hy4 (shape "hy4"), and the Flash-Next steps (drafter fetch, tuning, slots, the
+"""`quasar launch` for Hy4-Flash (quasar_cli/launch/runner.py): its engine is the component quasar-hy4 (shape "hy4"), and the Flash-Next steps (drafter fetch, tuning, slots, the
 split engine, KV format, picture reader) leave it alone."""
 
 from __future__ import annotations
@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import runner as R
-from strata_cli.launch import settings as S
+from quasar_cli.launch import runner as R
+from quasar_cli.launch import settings as S
 
 
 def runner_for(family: str | None, **kw) -> R.Runner:
@@ -17,7 +17,7 @@ def runner_for(family: str | None, **kw) -> R.Runner:
     return r
 
 
-BASE = {"exe": "component:strata-hy4", "arch": "hy4flash", "model_name": "hy4-flash-sq-64", "port": 8095, "drafting": "off",
+BASE = {"exe": "component:quasar-hy4", "arch": "hy4flash", "model_name": "hy4-flash-sq-64", "port": 8095, "drafting": "off",
         "args": ["--native", "C:/m/Hy4-Flash-SQ-64.strata", "--engram", "C:/m/Hy4-Flash-Engram-Q8.strata", "--max-context", "32768"]}
 
 
@@ -27,7 +27,7 @@ class Which(unittest.TestCase):
         self.assertTrue(runner_for("hy4-flash").is_hy4())
         self.assertFalse(runner_for("qwen").is_hy4())
         with mock.patch.object(R.Runner, "catalog", create=True) as cat:
-            cat.strata.setup_module.return_value = mock.Mock(FAMILIES={"qwen": {}}, HY4_FAMILIES={"hy4-flash": {"title": "Tencent Hy4-Flash"}})
+            cat.quasar.setup_module.return_value = mock.Mock(FAMILIES={"qwen": {}}, HY4_FAMILIES={"hy4-flash": {"title": "Tencent Hy4-Flash"}})
             self.assertIsNone(runner_for("qwen").model_shape())
             self.assertEqual(runner_for("hy4-flash").model_title(), "Tencent Hy4-Flash")
 
@@ -76,15 +76,15 @@ class Config(unittest.TestCase):
         self.assertNotIn("--vision", off["args"])
         self.assertNotIn("C:/m/Hy4-Flash-Vision.strata", off["args"])
 
-    def test_missing_strata_files_are_named(self):
+    def test_missing_quasar_files_are_named(self):
         cfg = {"args": ["--native", "C:/does/not/exist/a.strata", "--engram", "C:/does/not/exist/e.strata", "--max-context", "4096"]}
         self.assertEqual(R.files_present(cfg), ["C:/does/not/exist/a.strata", "C:/does/not/exist/e.strata"])
 
     def test_derive_config_keeps_the_engine_and_its_arguments(self):
         s = S.LaunchSettings(family="hy4-flash", port=8123)
-        from strata_control import tune_knobs
+        from quasar_control import tune_knobs
         cfg = R.derive_config(BASE, s, bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
-        self.assertEqual(cfg["exe"], "component:strata-hy4")
+        self.assertEqual(cfg["exe"], "component:quasar-hy4")
         self.assertEqual(cfg["arch"], "hy4flash")
         self.assertEqual(cfg["port"], 8123)
         for flag in ("--native", "--engram", "--max-context"):
@@ -95,9 +95,9 @@ class Config(unittest.TestCase):
 
 class CatalogAndHarness(unittest.TestCase):
     def test_catalog_resolve_and_names_include_hy4_flash(self):
-        # P0 #2 regression: strata launch --plan --family hy4-flash --model SQ-64 must resolve SQ-64 cleanly
+        # P0 #2 regression: quasar launch --plan --family hy4-flash --model SQ-64 must resolve SQ-64 cleanly
         import tempfile
-        from strata_cli.launch.catalog import Catalog
+        from quasar_cli.launch.catalog import Catalog
         with tempfile.TemporaryDirectory() as d:
             cat = Catalog(src=Path(__file__).resolve().parents[2], root=Path(d))
             self.assertEqual(cat.resolve("SQ-64", "hy4-flash"), ("hy4-flash", "SQ-64"))
@@ -107,12 +107,12 @@ class CatalogAndHarness(unittest.TestCase):
             self.assertEqual(cat.model_folder(Path(d), "hy4-flash", "SQ-64"), Path(d) / "models" / "hy4-flash")
 
     def test_harness_display_name_uses_hy4_flash_title(self):
-        from strata_cli.launch import harness
+        from quasar_cli.launch import harness
         t_hy4 = harness.Target(url="http://127.0.0.1:8095", key="k", model="hy4-flash-sq-64", context=131072)
-        self.assertIn("name: Tencent Hy4-Flash (Strata, local)", harness.omp_models(t_hy4))
-        self.assertIn("Tencent Hy4-Flash (Strata, local)", harness.pi_models(t_hy4))
+        self.assertIn("name: Tencent Hy4-Flash (Quasar, local)", harness.omp_models(t_hy4))
+        self.assertIn("Tencent Hy4-Flash (Quasar, local)", harness.pi_models(t_hy4))
         t_qwen = harness.Target(url="http://127.0.0.1:8095", key="k", model="qwen3.8-flash-next-iq3_s", context=32768)
-        self.assertIn("name: Qwen3.8-Flash-Next (Strata, local)", harness.omp_models(t_qwen))
+        self.assertIn("name: Qwen3.8-Flash-Next (Quasar, local)", harness.omp_models(t_qwen))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
-"""#7183: `strata launch` froze for 12 s on a Windows PC (Ryzen 7 5700X + Radeon AI PRO R9700) at the first key press that needed the computer's
-hardware after ten idle minutes.  The shared hardware reader (tools/strata_mcp.py Strata.hardware) keeps its answer for 600 s and then read the PC
+"""#7183: `quasar launch` froze for 12 s on a Windows PC (Ryzen 7 5700X + Radeon AI PRO R9700) at the first key press that needed the computer's
+hardware after ten idle minutes.  The shared hardware reader (tools/quasar_mcp.py Quasar.hardware) keeps its answer for 600 s and then read the PC
 on the caller's thread: seven child processes, four of them a fresh PowerShell start (the CPU name and three Win32_VideoController queries).
 
 Three changes, each pinned here:
@@ -20,9 +20,9 @@ HW1 = {"ram_gb": 64.0, "os": "Windows 11", "cpu": {"name": "first"}, "gpus": []}
 HW2 = {"ram_gb": 64.0, "os": "Windows 11", "cpu": {"name": "second"}, "gpus": []}
 
 
-def strata():
+def quasar():
     from tests.terminal.launch_support import Home
-    from strata_cli.launch import catalog as C
+    from quasar_cli.launch import catalog as C
     home = Home()
     home.__enter__()
     cat = C.Catalog()
@@ -31,9 +31,9 @@ def strata():
 
 class StaleAnswer(unittest.TestCase):
     def setUp(self):
-        self.home, self.cat = strata()
+        self.home, self.cat = quasar()
         self.addCleanup(self.home.__exit__, None, None, None)
-        self.s = self.cat.strata
+        self.s = self.cat.quasar
         self.gate = threading.Event()
         self.reads = []
 
@@ -173,12 +173,12 @@ class OneDisplayRead(unittest.TestCase):
 class WindowsHardwareRead(unittest.TestCase):
     """One hardware read on a Windows PC starts ONE process for the display adapters, not three."""
 
-    @mock.patch("strata_control.engine_component.status", lambda: {"usable": False})
+    @mock.patch("quasar_control.engine_component.status", lambda: {"usable": False})
     def test_the_three_consumers_share_one_read(self):
-        home, cat = strata()
+        home, cat = quasar()
         self.addCleanup(home.__exit__, None, None, None)
-        s = cat.strata
-        M = sys.modules[type(s).__module__]               # the Catalog loads strata_mcp under its own name
+        s = cat.quasar
+        M = sys.modules[type(s).__module__]               # the Catalog loads quasar_mcp under its own name
         S = s.setup_module()
         calls = []
 
@@ -205,7 +205,7 @@ class WindowsHardwareRead(unittest.TestCase):
         self.assertIsNone(M._hardware_video_rows())
 
     def test_outside_a_read_the_old_readers_run_their_own_command(self):
-        import strata_mcp as M
+        import quasar_mcp as M
         with mock.patch.object(M, "run_quiet", return_value="{PNP}|1920\n") as rq:
             self.assertEqual(M.windows_desktop_adapters(), ["{PNP}"])
         self.assertEqual(rq.call_count, 1)

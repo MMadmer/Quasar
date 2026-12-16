@@ -4,7 +4,7 @@ import { api } from '../lib/client';
 import { useNative } from '../lib/native';
 import { startSeamlessUpdate } from '../lib/start-update';
 import { resumeAfterUpdate } from '../lib/agent-pause';
-import { fetchUpdateCheck, publishUpdateCheck, useInstalledVersions, useLastUpdateCheck, useStrataUpdateWaiting } from '../lib/update-check';
+import { fetchUpdateCheck, publishUpdateCheck, useInstalledVersions, useLastUpdateCheck, useQuasarUpdateWaiting } from '../lib/update-check';
 import { pushToast } from '../lib/store';
 import { plainFailureText } from '../lib/plain-errors';
 import { Icon } from './ui';
@@ -15,17 +15,17 @@ import { Icon } from './ui';
  * Shows a clean icon + text button when an update is waiting (`Update available`). Clicking starts
  * downloading in the background while the loaded model and open chat continue normally; once ready,
  * the host snapshots the loaded model configuration, pauses agents, unloads the model, installs the
- * update, restarts Strata, and restores the exact model configuration and open chat/window.
+ * update, restarts Quasar, and restores the exact model configuration and open chat/window.
  */
 export function SidebarUpdateCard({ collapsed }: { collapsed: boolean }) {
   const [paused, setPaused] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [starting, setStarting] = useState(false);
   const watchedJobId = useRef<string | null>(null);
-  const updateWaiting = useStrataUpdateWaiting();
+  const updateWaiting = useQuasarUpdateWaiting();
   const installedVersions = useInstalledVersions();
   const lastCheck = useLastUpdateCheck(installedVersions);
-  const hasRelevantJobs = useNative(n => !!n?.jobs?.some(j => j.kind === 'update-strata' || j.id === watchedJobId.current));
+  const hasRelevantJobs = useNative(n => !!n?.jobs?.some(j => j.kind === 'update-quasar' || j.id === watchedJobId.current));
   const appUpdateOffer = useNative(n => n?.engine?.updateAvailable?.app ?? '');
   const native = useNative(n => (hasRelevantJobs ? n : null));
 
@@ -33,11 +33,11 @@ export function SidebarUpdateCard({ collapsed }: { collapsed: boolean }) {
     let alive = true;
     api.get<{ paused?: boolean }>('/api/agent/status').then(s => { if (alive) setPaused(s.paused === true); }, () => { /* keep default */ });
     const changed = (e: Event) => setPaused((e as CustomEvent<boolean>).detail === true);
-    window.addEventListener('strata:agents-paused', changed);
-    return () => { alive = false; window.removeEventListener('strata:agents-paused', changed); };
+    window.addEventListener('quasar:agents-paused', changed);
+    return () => { alive = false; window.removeEventListener('quasar:agents-paused', changed); };
   }, []);
 
-  const runningJob = native?.jobs?.find(j => j.kind === 'update-strata' && j.state === 'running') ?? null;
+  const runningJob = native?.jobs?.find(j => j.kind === 'update-quasar' && j.state === 'running') ?? null;
 
   // An update started from Settings is followed here too: its end (reload, toast with the reason) is handled by the effect below.
   useEffect(() => {
@@ -95,7 +95,7 @@ export function SidebarUpdateCard({ collapsed }: { collapsed: boolean }) {
 
   const isResumeOnly = paused && !busy && !updateWaiting;
   const rawNextVersion = !isResumeOnly
-    ? (lastCheck?.strata?.status === 'available' ? lastCheck.strata.latestVersion : null) ?? (appUpdateOffer || null)
+    ? (lastCheck?.strata?.status === 'available' ? lastCheck.quasar.latestVersion : null) ?? (appUpdateOffer || null)
     : null;
   const versionBadge = rawNextVersion ? `v${String(rawNextVersion).replace(/^v/i, '')}` : null;
   const label = busy

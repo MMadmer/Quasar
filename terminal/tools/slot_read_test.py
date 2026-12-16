@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Slot read test (STRATA_SLOT_READ): a conversation's next turn read in the batch slot that holds it gives the
+"""Slot read test (QUASAR_SLOT_READ): a conversation's next turn read in the batch slot that holds it gives the
 tokens the same turn gives when it is admitted through the main sessions.
 
 Two conversations in two slots, three turns each, run twice on a fresh engine:
@@ -14,15 +14,15 @@ slot's turn checkpoint (turn 3's is the one the slot's own read of turn 2 took).
 what its slot holds.  The two turns of a round are sent back to back, so the second arrives while the first is read.
 With --alone a round's turns are sent one after the other instead, each when the one before it has ended: a slot
 then reads while the other group stands idle, where the engine sends its windows ahead through that group's rows
-(STRATA_SLOT_READ_AHEAD); --later-pad makes the later turns long enough for that to happen many times, and
+(QUASAR_SLOT_READ_AHEAD); --later-pad makes the later turns long enough for that to happen many times, and
 --expect-ahead fails the test when it did not happen at all.  --stop-read MS (with --alone) stops conversation 1's
 later turns MS milliseconds into their read (BSTOP) and sends each again: the turn then goes on from what the slot
 had read, and its reply must still be the reference's.
 
-The engine needs the pipelined groups with drafts (a layer split, --batch-mtp, STRATA_PIPED_MTP and
-STRATA_BATCH_SELF_COMMIT=0 in the config's env or the shell); the test says so when it does not have them.
+The engine needs the pipelined groups with drafts (a layer split, --batch-mtp, QUASAR_PIPED_MTP and
+QUASAR_BATCH_SELF_COMMIT=0 in the config's env or the shell); the test says so when it does not have them.
 
-  python3 tools/slot_read_test.py --exe engine/strata --config strata-<model>.json \
+  python3 tools/slot_read_test.py --exe engine/quasar --config quasar-<model>.json \
       [--pad 2000] [--max-new 120] [--keys "temperature=0.7 seed=5 penalty_last_n=64 penalty_present=1.5"] \
       [--alone --later-pad 400 --expect-ahead] [--stop-read 300]
 
@@ -71,9 +71,9 @@ def first_prompts(tok, pad):
 def run(a, cfg, tok, mode, log_path):
     """The three turns of both conversations on a fresh engine -> (tokens per turn and conversation, slot reads)."""
     os.environ["BATCH_TEST_LOG"] = log_path
-    env = {"STRATA_DECODE_TIMING": "1", "STRATA_SLOT_READ": "1"}   # (opt-in: the engine then says INFO slot_read=1)
+    env = {"QUASAR_DECODE_TIMING": "1", "QUASAR_SLOT_READ": "1"}   # (opt-in: the engine then says INFO slot_read=1)
     if a.mt_min:
-        env["STRATA_IQ_MT_MIN"] = a.mt_min
+        env["QUASAR_IQ_MT_MIN"] = a.mt_min
     env.update(cfg.get("env") or {})
     eng = BT.Engine(a.exe, cfg, 2, env, a.extra.split())
     out = eng.lines()
@@ -156,7 +156,7 @@ def run(a, cfg, tok, mode, log_path):
         except Exception:
             eng.p.kill()
     text = Path(log_path).read_text(errors="replace")
-    return (turns, text.count(READ_LINE), "STRATA_SLOT_READ:" in text, sum(int(m) for m in AHEAD.findall(text)), stops)
+    return (turns, text.count(READ_LINE), "QUASAR_SLOT_READ:" in text, sum(int(m) for m in AHEAD.findall(text)), stops)
 
 
 def main():
@@ -169,14 +169,14 @@ def main():
     ap.add_argument("--extra", default="--pcie-frac 0 --adapt-every 1000000 --short-read 100000",
                     help="more engine arguments in one string (the default fixes the expert placement and reads every "
                          "prompt through the verify windows, which the comparison needs)")
-    ap.add_argument("--mt-min", default="1", help="STRATA_IQ_MT_MIN for the engine (1: exact; empty: the default)")
+    ap.add_argument("--mt-min", default="1", help="QUASAR_IQ_MT_MIN for the engine (1: exact; empty: the default)")
     ap.add_argument("--log-base", default=os.path.join(tempfile.gettempdir(), "slot_read_test_engine"),
                     help="the two engine logs are <log-base>.ref.log and <log-base>.slot.log")
     ap.add_argument("--alone", action="store_true",
                     help="a round's turns one after the other, each when the one before it has ended")
     ap.add_argument("--later-pad", type=int, default=0, help="tokens of new text in each later turn")
     ap.add_argument("--expect-ahead", action="store_true",
-                    help="fail when the slot run sent no window ahead through an idle group (STRATA_SLOT_READ_AHEAD)")
+                    help="fail when the slot run sent no window ahead through an idle group (QUASAR_SLOT_READ_AHEAD)")
     ap.add_argument("--stop-read", type=int, default=0,
                     help="with --alone: stop conversation 1's later turns this many ms into their read, then send them again")
     a = ap.parse_args()
@@ -192,7 +192,7 @@ def main():
         return 1
     if not able:
         print("this engine does not read turns in its slots: it needs the pipelined groups with drafts (a layer split, "
-              "--batch-mtp, STRATA_PIPED_MTP and STRATA_BATCH_SELF_COMMIT=0) - see", a.log_base + ".slot.log")
+              "--batch-mtp, QUASAR_PIPED_MTP and QUASAR_BATCH_SELF_COMMIT=0) - see", a.log_base + ".slot.log")
         return 2
     ok = True
     for t in (1, 2):

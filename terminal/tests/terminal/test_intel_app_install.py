@@ -1,8 +1,8 @@
 """ARCFIX (0.2.13): the app's model setup on an Intel Arc card (Linux, the SYCL engine).
 
 Found by QAGUI-LIN on an Arc A750: the app's install job ran setup.py with no `--backend`, so setup's NVIDIA / AMD path stopped with "no NVIDIA GPU found
-(nvidia-smi did not answer)". tools/strata_mcp.py now picks `sycl` for an Intel PC and passes `--backend sycl`; setup.py's CONTROL mode answers that with the
-Terminal's own two steps (the pack, then the run config of strata_cli/launch/adopt.py). NVIDIA and AMD are what they were. Offline: nothing runs but Python."""
+(nvidia-smi did not answer)". tools/quasar_mcp.py now picks `sycl` for an Intel PC and passes `--backend sycl`; setup.py's CONTROL mode answers that with the
+Terminal's own two steps (the pack, then the run config of quasar_cli/launch/adopt.py). NVIDIA and AMD are what they were. Offline: nothing runs but Python."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
-import strata_mcp as M  # noqa: E402
-from strata_control import intel_app  # noqa: E402
+import quasar_mcp as M  # noqa: E402
+from quasar_control import intel_app  # noqa: E402
 
 A750 = {"vendor": "intel", "name": "Intel Arc A750", "vram_gb": 8.0, "usable": True, "index": 0}
 NVIDIA = {"vendor": "nvidia", "name": "NVIDIA GeForce RTX 5070", "vram_gb": 11.9, "usable": True, "index": 0, "arch": "120"}
@@ -51,11 +51,11 @@ class CardList(unittest.TestCase):
 
     def test_only_linux_and_windows_with_ling_and_only_when_the_engine_is_the_intel_one(self):
         self.assertEqual([c["name"] for c in self.add([], [], platform="win32")], ["Intel Arc A750"])      # Windows: the Ling Intel engine ships (ling32_family.SYCL_ENGINE_SHIPPED)
-        from strata_control import ling32_family
+        from quasar_control import ling32_family
         with mock.patch.object(ling32_family, "SYCL_ENGINE_SHIPPED", False), mock.patch.object(intel_app, "INKLING_SYCL_WINDOWS_SHIPPED", False), mock.patch.object(intel_app, "QWEN_SYCL_WINDOWS_SHIPPED", False):
             self.assertEqual(self.add([], [], platform="win32"), [])       # every Windows switch off: no Windows Intel engine
         self.assertEqual(self.add([], [], platform="darwin"), [])
-        self.assertEqual(self.add([], [], intel=False), [])                # the engine Control would pick is not SYCL (STRATA_ENGINE_BACKEND, a saved choice)
+        self.assertEqual(self.add([], [], intel=False), [])                # the engine Control would pick is not SYCL (QUASAR_ENGINE_BACKEND, a saved choice)
         self.assertEqual(self.add([], [], cards=()), [])
 
     def test_a_probe_that_fails_adds_nothing(self):
@@ -65,13 +65,13 @@ class CardList(unittest.TestCase):
         self.assertEqual(intel_app.cards_to_add([], [], platform="linux", cards=lambda: [A750], intel_engine=boom), [])
 
     def test_the_hardware_report_carries_the_arc_with_its_own_id(self):
-        s = M.Strata(ROOT)
+        s = M.Quasar(ROOT)
         S = s.setup_module()
         with mock.patch.object(M.sys, "platform", "linux"), mock.patch.object(M, "WIN", False), \
                 mock.patch.object(S, "gpus", lambda: []), mock.patch.object(S, "amd_gpus", lambda: []), \
                 mock.patch.object(M, "rocm_smi_gpus", lambda: []), mock.patch.object(M, "kfd_gpus", lambda: []), \
                 mock.patch.object(intel_app, "arc_cards", lambda root="": [dict(A750)]), mock.patch.object(intel_app, "engine_is_intel", lambda: True), \
-                mock.patch("strata_control.engine_component.status", lambda: {"usable": False}):
+                mock.patch("quasar_control.engine_component.status", lambda: {"usable": False}):
             hw = s._hardware()
         self.assertEqual([(g["vendor"], g["name"], g["vram_gb"], g["id"]) for g in hw["gpus"]], [("intel", "Intel Arc A750", 8.0, "intel:0")])
         self.assertEqual(hw["engine_vendor"], "intel")
@@ -100,7 +100,7 @@ class WindowsIntel(unittest.TestCase):
         self.assertEqual([intel_app.family_kind(m) for m in ({"ling32": True}, {"inkling": True}, {"hy4": True}, {})], ["ling32", "inkling", "hy4", "qwen"])
 
     def test_the_windows_model_rows_offer_only_the_routes_that_can_run(self):
-        s = M.Strata(ROOT)
+        s = M.Quasar(ROOT)
         hw = {"ram_gb": 64.0, "gpus": [{"vendor": "intel", "name": "Intel(R) Arc(TM) Pro B70 Graphics", "vram_gb": 32.0, "usable": True, "index": 0, "id": "intel:0"}], "engine_vendor": "intel", "cpu": {"avx2": True}}
         import types
         with mock.patch.object(intel_app, "sys", types.SimpleNamespace(platform="win32")):
@@ -129,15 +129,15 @@ class WindowsIntel(unittest.TestCase):
         self.assertEqual(intel_app.windows_arc_cards([]), [])
 
     def test_the_hardware_report_of_a_windows_arc_pc_carries_the_card_and_the_ling_row_follows_it(self):
-        s = M.Strata(ROOT)
+        s = M.Quasar(ROOT)
         S = s.setup_module()
         import types
         with mock.patch.object(intel_app, "sys", types.SimpleNamespace(platform="win32")), mock.patch.object(M, "WIN", True), \
                 mock.patch.object(S, "gpus", lambda: []), mock.patch.object(S, "amd_gpus", lambda: []), \
                 mock.patch.object(M, "windows_video_controllers", lambda: []), mock.patch.object(M, "windows_desktop_adapters", lambda: []), \
-                mock.patch("strata_control.engine_component.windows_display_adapters", lambda: [dict(x) for x in B70_ADAPTERS]), \
+                mock.patch("quasar_control.engine_component.windows_display_adapters", lambda: [dict(x) for x in B70_ADAPTERS]), \
                 mock.patch.object(intel_app, "engine_is_intel", lambda: True), \
-                mock.patch("strata_control.engine_component.status", lambda: {"usable": False}):
+                mock.patch("quasar_control.engine_component.status", lambda: {"usable": False}):
             hw = s._hardware()
         self.assertEqual([(g["vendor"], g["vram_gb"], g["id"]) for g in hw["gpus"]], [("intel", 32.0, "intel:0")])
         self.assertEqual(hw["engine_vendor"], "intel")
@@ -150,7 +150,7 @@ class WindowsIntel(unittest.TestCase):
 
 class Recommendation(unittest.TestCase):
     def test_an_arc_is_a_sycl_pc_and_says_there_is_no_download_only_where_there_is_none(self):
-        s = M.Strata(ROOT)
+        s = M.Quasar(ROOT)
         rec = s.recommend({"ram_gb": 64.0, "gpus": [dict(A750)], "engine_vendor": "intel", "cpu": {"avx2": True}})
         self.assertEqual(rec["backend"], "sycl")
         self.assertNotIn(intel_app.NO_DOWNLOAD, rec["notes"])                  # Linux: the Qwen sizes download (setup.py fetch_gguf_shards), so nothing says "can't download"
@@ -160,7 +160,7 @@ class Recommendation(unittest.TestCase):
         self.assertTrue(rec["setup_command"].endswith(" --backend sycl"))
 
     def test_nvidia_and_amd_recommendations_are_unchanged(self):
-        s = M.Strata(ROOT)
+        s = M.Quasar(ROOT)
         rec = s.recommend({"ram_gb": 64.0, "gpus": [dict(NVIDIA)], "cpu": {"avx2": True}})
         self.assertEqual(rec["backend"], "cuda")
         self.assertNotIn("--backend", rec["setup_command"])
@@ -172,7 +172,7 @@ class Recommendation(unittest.TestCase):
 
 class InstallPlan(unittest.TestCase):
     def plan(self, gpus, *, backend=None, family="qwen", model="Q2_0", gguf_dir=None, data_dir=None, drafter="dflash2", vision="no", engine_vendor=None):
-        s = M.Strata(ROOT)
+        s = M.Quasar(ROOT)
         hw = {"ram_gb": 64.0, "gpus": [dict(g) for g in gpus], "cpu": {"avx2": True}, **({"engine_vendor": engine_vendor} if engine_vendor else {})}
         s.hardware = lambda fresh=False: hw
         s.disk_free = lambda p: 1000.0
@@ -209,7 +209,7 @@ class InstallPlan(unittest.TestCase):
     @unittest.skipIf(sys.platform == "darwin", "the test's temporary folder is under /var/folders, a macOS system folder the data-folder check refuses; and setup hands a Mac to metal/setup_mac.py")
     def test_without_the_files_there_is_no_download_and_the_words_say_so(self):
         with tempfile.TemporaryDirectory() as t:
-            data = Path(t) / "Strata-data"
+            data = Path(t) / "Quasar-data"
             data.mkdir()
             with mock.patch.object(intel_app, "can_download", lambda *a, **k: False), self.assertRaises(M.ToolError) as raised:     # not downloadable: the block, with its words
                 self.plan([A750], data_dir=str(data))
@@ -246,12 +246,12 @@ class InstallPlan(unittest.TestCase):
         self.assertNotIn("sycl", args)
 
     def test_the_tool_schema_offers_sycl(self):
-        s = M.Strata(ROOT)
+        s = M.Quasar(ROOT)
         tools = {t["name"]: t for t in M.Tools(s).definitions()} if hasattr(M.Tools, "definitions") else {}
         if tools:
-            self.assertEqual(tools["strata_install"]["inputSchema"]["properties"]["backend"]["enum"], ["auto", "cuda", "hip", "sycl"])
+            self.assertEqual(tools["quasar_install"]["inputSchema"]["properties"]["backend"]["enum"], ["auto", "cuda", "hip", "sycl"])
         else:
-            self.assertIn('"enum": ["auto", "cuda", "hip", "sycl"]', (ROOT / "tools" / "strata_mcp.py").read_text(encoding="utf-8"))
+            self.assertIn('"enum": ["auto", "cuda", "hip", "sycl"]', (ROOT / "tools" / "quasar_mcp.py").read_text(encoding="utf-8"))
 
 
 class SetupControlMode(unittest.TestCase):
@@ -274,7 +274,7 @@ class SetupControlMode(unittest.TestCase):
                 mock.patch.object(setup, "data_folder_for", lambda a: (data, [])), \
                 mock.patch.object(setup, "prepare_pack_only", fake_pack), \
                 mock.patch.object(intel_app, "arc_cards", lambda root="": [dict(A750)]), \
-                mock.patch("strata_cli.launch.adopt.intel_driver", lambda: driver), \
+                mock.patch("quasar_cli.launch.adopt.intel_driver", lambda: driver), \
                 mock.patch.object(intel_app, "supported_here", lambda platform=None: True), \
                 mock.patch.object(sys, "platform", "linux"):       # the Linux Arc route these tests describe (Windows runs only the packs QFN-B70 gated: route_here, adopt.py win_sycl)
             return setup.intel_control_setup(a)
@@ -282,14 +282,14 @@ class SetupControlMode(unittest.TestCase):
     def test_the_pack_and_the_run_config_are_written_as_the_terminal_writes_them(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            folder, data, home = t / "Q2_0", t / "Strata-data", t / "install"
+            folder, data, home = t / "Q2_0", t / "Quasar-data", t / "install"
             files = shards(folder)
             home.mkdir()
             data.mkdir()
             self.assertEqual(self.run_setup(self.args(folder), data, home, driver="i915"), 0)
             self.assertEqual(self.packed, str(data / "packs" / "q2_0"))
-            cfg = json.loads((home / "strata-q2_0.json").read_text(encoding="utf-8"))
-        self.assertEqual((cfg["exe"], cfg["backend"], cfg["port"]), ("component:strata-engine", "sycl", 8080))
+            cfg = json.loads((home / "quasar-q2_0.json").read_text(encoding="utf-8"))
+        self.assertEqual((cfg["exe"], cfg["backend"], cfg["port"]), ("component:quasar-engine", "sycl", 8080))
         a = cfg["args"]
         self.assertEqual(a[a.index("--pack") + 1], str(data / "packs" / "q2_0"))
         self.assertEqual(a[a.index("--native") + 1], str(files[0]))
@@ -302,12 +302,12 @@ class SetupControlMode(unittest.TestCase):
     def test_a_b_series_card_streams_its_experts(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            folder, data, home = t / "Q2_0", t / "Strata-data", t / "install"
+            folder, data, home = t / "Q2_0", t / "Quasar-data", t / "install"
             shards(folder)
             home.mkdir()
             data.mkdir()
             self.run_setup(self.args(folder, port=8123), data, home, driver="xe")
-            cfg = json.loads((home / "strata-q2_0.json").read_text(encoding="utf-8"))
+            cfg = json.loads((home / "quasar-q2_0.json").read_text(encoding="utf-8"))
         self.assertIn("--stream-experts", cfg["args"])
         self.assertEqual(cfg["port"], 8123)
 
@@ -318,9 +318,9 @@ class SetupControlMode(unittest.TestCase):
             home = t / "install"
             home.mkdir()
             with self.assertRaises(SystemExit):
-                self.run_setup(self.args(t / "empty"), t / "Strata-data", home)
+                self.run_setup(self.args(t / "empty"), t / "Quasar-data", home)
             self.assertIsNone(self.packed)
-            self.assertEqual(list(home.glob("strata-*.json")), [])
+            self.assertEqual(list(home.glob("quasar-*.json")), [])
 
     @unittest.skipIf(sys.platform == "darwin", "the test's temporary folder is under /var/folders, a macOS system folder the data-folder check refuses; and setup hands a Mac to metal/setup_mac.py")
     def test_the_dispatch_in_main_is_by_mode(self):

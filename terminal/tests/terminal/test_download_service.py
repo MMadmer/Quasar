@@ -1,4 +1,4 @@
-"""strata_control/download_service.py: the queue, per-file progress, speed and time left, the Verifying phase, pause, resume, cancel.
+"""quasar_control/download_service.py: the queue, per-file progress, speed and time left, the Verifying phase, pause, resume, cancel.
 
 The downloader child is replaced by a small script that behaves like setup.py's (jsonl progress events, a `.part` file while it works, a "Verifying <name>"
 phase); the service itself, its state files and its worker loop are the real ones. No network, no model, no GPU.
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from strata_control import download_service as svc, provenance      # noqa: E402
+from quasar_control import download_service as svc, provenance      # noqa: E402
 
 FAKE = r'''
 import json, sys, time, os
@@ -209,7 +209,7 @@ class Cli(Base):
     def test_list_json(self):
         import io
         from contextlib import redirect_stdout
-        from strata_cli import cli
+        from quasar_cli import cli
         svc.add("listed", self.files(100), start=False)
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -220,7 +220,7 @@ class Cli(Base):
 
 
 class RealChild(Base):
-    """strata_control/download_files.py with setup.py's real downloader (a file:// source), run as the service runs it."""
+    """quasar_control/download_files.py with setup.py's real downloader (a file:// source), run as the service runs it."""
 
     def test_the_real_downloader_writes_the_file_and_nothing_beside_it_and_says_so(self):
         import hashlib
@@ -235,11 +235,11 @@ class RealChild(Base):
         runner = self.root / "runner.py"
         runner.write_text(
             "import sys\nsys.path.insert(0, sys.argv[1])\n"
-            "from strata_control import download_files\n"
+            "from quasar_control import download_files\n"
             f"download_files.urls_for = lambda setup, spec, f: [{str(src)!r}]\n"
             "sys.exit(download_files.main(sys.argv[2]))\n", encoding="utf-8")
         done = subprocess.run([sys.executable, "-I", "-B", str(runner), str(ROOT), str(spec_file)], capture_output=True, text=True, timeout=120,
-                              env=dict(os.environ, STRATA_HOME=str(self.root / "home")))
+                              env=dict(os.environ, QUASAR_HOME=str(self.root / "home")))
         events = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         self.assertEqual(done.returncode, 0, done.stderr[-800:])
         self.assertEqual((self.dest / "mine.gguf").read_bytes(), payload)
@@ -262,11 +262,11 @@ class RealChild(Base):
         runner = self.root / "runner_alt.py"
         runner.write_text(
             "import sys\nsys.path.insert(0, sys.argv[1])\n"
-            "from strata_control import download_files\n"
+            "from quasar_control import download_files\n"
             f"download_files.urls_for = lambda setup, spec, f: [{str(src)!r}]\n"
             "sys.exit(download_files.main(sys.argv[2]))\n", encoding="utf-8")
         done = subprocess.run([sys.executable, "-I", "-B", str(runner), str(ROOT), str(spec_file)], capture_output=True, text=True, timeout=120,
-                              env=dict(os.environ, STRATA_HOME=str(self.root / "home")))
+                              env=dict(os.environ, QUASAR_HOME=str(self.root / "home")))
         self.assertEqual(done.returncode, 0, done.stderr[-800:])
         self.assertEqual((self.dest / "mine.gguf").read_bytes(), payload)
 
@@ -275,7 +275,7 @@ class RealChild(Base):
         spec = {"files": [{"name": "nowhere.gguf", "to": str(self.dest / "nowhere.gguf"), "bytes": 5, "key": "nobody|m|model|nowhere.gguf"}]}
         spec_file = self.root / "spec.json"
         spec_file.write_text(json.dumps(spec), encoding="utf-8")
-        code = "import sys; sys.path.insert(0, sys.argv[1]); from strata_control import download_files as d; sys.exit(d.main(sys.argv[2]))"
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from quasar_control import download_files as d; sys.exit(d.main(sys.argv[2]))"
         done = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(ROOT), str(spec_file)], capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 2)
         self.assertIn("No download source", done.stdout)

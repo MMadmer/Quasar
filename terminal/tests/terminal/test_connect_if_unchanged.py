@@ -8,12 +8,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.cli import main
+from quasar_cli.cli import main
 
 
 class ConnectIfUnchangedTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-connect-unchanged-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-connect-unchanged-")
         self.addCleanup(self.temp.cleanup)
         self.dir = Path(self.temp.name)
         self.target = self.dir / "app.toml"
@@ -23,7 +23,7 @@ class ConnectIfUnchangedTests(unittest.TestCase):
                 "env": {}, "limits": []}
 
     def _cli(self, rendered, *flags):
-        with mock.patch("strata_cli.launch.harness.render", return_value=rendered):
+        with mock.patch("quasar_cli.launch.harness.render", return_value=rendered):
             out = io.StringIO()
             with redirect_stdout(out), mock.patch("sys.stdin", io.StringIO("")):
                 code = main(["connect", "opencode", "--url", "http://127.0.0.1:1", "--write", "--yes", *flags])
@@ -65,7 +65,7 @@ class ConnectIfUnchangedTests(unittest.TestCase):
         # the comparison runs on the FINAL text, after the merge: merging the same keys back into a file
         # that already has them changes nothing, and must not create a backup
         config = self.dir / "settings.json"
-        rendered = json.dumps({"provider": {"strata": {"api": "http://x"}}}, indent=2)
+        rendered = json.dumps({"provider": {"quasar": {"api": "http://x"}}}, indent=2)
         code, _ = self._cli(self._rendered(rendered, merge=True, kind="json", path=config))
         self.assertEqual(code, 0)
         self.assertTrue(config.is_file())

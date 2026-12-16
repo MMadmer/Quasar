@@ -1,12 +1,12 @@
-"""strata_control/drafter_source.py: which weights a prepared draft-layer runtime was made from, and the swap that puts a new one in place only when whole."""
+"""quasar_control/drafter_source.py: which weights a prepared draft-layer runtime was made from, and the swap that puts a new one in place only when whole."""
 import json
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
-from strata_control import drafter_source as DS
-from strata_control import prepared_files, qwen4_family as F
+from quasar_control import drafter_source as DS
+from quasar_control import prepared_files, qwen4_family as F
 
 UD, GSQ = "UD-Q4_K_XL", "GSQ-RCO-IQ3_XXS"
 
@@ -34,7 +34,7 @@ class Expected(unittest.TestCase):
             self.assertEqual(DS.expected(b), "blk40-of:" + F.GGUF_QUANTS[b]["shard1"][2])
         self.assertEqual(len({DS.expected(b) for b in F.GSQ_BUILDS}), len(F.GSQ_BUILDS))          # every GSQ-RCO file, the abliterated ones included, is its own drafter source
 
-    def test_the_strata_tiers_are_not_tracked(self):
+    def test_the_quasar_tiers_are_not_tracked(self):
         for b in ("Compact", "Balanced", "Ultra", None, "nonsense"):
             self.assertIsNone(DS.expected(b))
 
@@ -194,7 +194,7 @@ class ExplicitSidecarProtectedFromRefresh(unittest.TestCase):
             side_bytes = b"old-sidecar"
             side.write_bytes(side_bytes)
             side.with_name(F.MTP_FILE + ".done").write_text("sha256 " + F.FILES_EARLIER[F.MTP_FILE][0], encoding="utf-8")
-            strata_cfg = {
+            quasar_cfg = {
                 "model_name": F.model_key("Balanced"),
                 "args": ["--model", str(d / "Qwen4-35B-A3B-Balanced.strata")],
                 F.MTP_CONFIG_KEY: str(side),
@@ -203,8 +203,8 @@ class ExplicitSidecarProtectedFromRefresh(unittest.TestCase):
             }
             with mock.patch.object(DS.sys, "platform", "linux"), \
                     mock.patch.dict(F.FILES, {F.MTP_FILE: (len(side_bytes), F.FILES[F.MTP_FILE][1])}):
-                self.assertTrue(DS.refresh_needed(strata_cfg))
-                self.assertFalse(DS.refresh_needed({**strata_cfg, F.MTP_SIDECAR_CONFIG_KEY: str(side)}))
+                self.assertTrue(DS.refresh_needed(quasar_cfg))
+                self.assertFalse(DS.refresh_needed({**quasar_cfg, F.MTP_SIDECAR_CONFIG_KEY: str(side)}))
 
 
 if __name__ == "__main__":

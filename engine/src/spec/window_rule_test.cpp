@@ -1,14 +1,14 @@
 // src/spec/window_rule_test.cpp - which rule picks the verify window, and whose q lists judge the candidates (spec/window_rule.hpp).
 //
 // DFlash2 runs with the MTP layer loaded beside it as the fallback (use_mtp stays true).  Before this rule existed, the cost-aware
-// window (STRATA_SPEC_COST=1, a GB10 default) read `chain_rows`, which only the MTP chain writes, so DFlash2 candidates were
-// verified one row at a time; and the MTP's q lists (STRATA_SPEC_PROB=1) were attached to DFlash2's windows.  The tests:
+// window (QUASAR_SPEC_COST=1, a GB10 default) read `chain_rows`, which only the MTP chain writes, so DFlash2 candidates were
+// verified one row at a time; and the MTP's q lists (QUASAR_SPEC_PROB=1) were attached to DFlash2's windows.  The tests:
 //   1. the table of the fixed cases (DFlash2 + cost rule with and without --draft-conf / --spec-min-p);
 //   2. the DEFAULT PATH IS UNCHANGED: for every input the old inline code handled correctly (MTP as the source, any flags;
 //      DFlash2 with --draft-conf > 0 or with the cost rule off) a copy of the old code returns the same window;
 //   3. the q rule.
-#include "strata/core/mtp_head_rule.hpp"
-#include "strata/spec/window_rule.hpp"
+#include "quasar/core/mtp_head_rule.hpp"
+#include "quasar/spec/window_rule.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +17,7 @@
 #include <limits>
 #include <vector>
 
-using namespace strata::spec;
+using namespace quasar::spec;
 
 namespace {
 int g_fail = 0;
@@ -107,7 +107,7 @@ int main() {
         check(!mtp_q_applies(true, false, false, false, false, 4), "greedy / mode off: no q");
         check(!mtp_q_applies(false, false, true, false, false, 4), "no MTP: no q");
     }
-    {   // 4. Shadow-only DFlash2 lookup skip (STRATA_DF2_SHADOW_SKIP): preserves raw suffix (source==1) veto on edit_w64
+    {   // 4. Shadow-only DFlash2 lookup skip (QUASAR_DF2_SHADOW_SKIP): preserves raw suffix (source==1) veto on edit_w64
         check(!skip_draft_for_shadow_lookup(true, 0, 8, 24, 12, 1), "shadow skip: raw suffix source=1 does not skip");
         check(!skip_draft_for_shadow_lookup(true, 0, 8, 24, 12, 2), "shadow skip: source=2 does not skip");
         check(skip_draft_for_shadow_lookup(true, 0, 8, 24, 8, 3), "shadow skip: json shadow source=3 match=8 skips");
@@ -120,7 +120,7 @@ int main() {
         check(skip_draft_for_shadow_lookup(true, 0, -8, 24, 8, 3), "shadow skip: negative -8 skips json source=3");
         check(!skip_draft_for_shadow_lookup(true, 0, -8, 24, 16, 4), "shadow skip: negative -8 does not skip diff source=4");
     }
-    {   // 5. Cumulative MTP confidence early-stop (STRATA_MTP_CONF_TAU / STRATA_MTP_STOCH_TAU)
+    {   // 5. Cumulative MTP confidence early-stop (QUASAR_MTP_CONF_TAU / QUASAR_MTP_STOCH_TAU)
         // Verify producer (mtp_continue_draft) and consumer (choose_window_with_cum_tau) agree across
         // all boundary cases, and cum_tau == 0 matches choose_window bit-for-bit.
         auto sim_draft = [](const float* raw_p, int max_steps, float min_p, float cum_tau, float* out_p) {
@@ -248,11 +248,11 @@ int main() {
         mtp_round_cum_tau() = saved_tau;
     }
 
-    // 7. STRATA_MTP_2TIER_VOCAB=1 pure tier detection, 32-round hysteresis, prefill, and multi-slot isolation.
+    // 7. QUASAR_MTP_2TIER_VOCAB=1 pure tier detection, 32-round hysteresis, prefill, and multi-slot isolation.
     std::printf("7. 2-tier draft vocabulary controller (mtp_head_rule.hpp)\n");
     {
-        using strata::core::MtpVocabTierState;
-        using strata::core::mtp_draft_vocab_tier1_count;
+        using quasar::core::MtpVocabTierState;
+        using quasar::core::mtp_draft_vocab_tier1_count;
         const int32_t mono[5] = {1, 5, 10, 42, 100};
         check(mtp_draft_vocab_tier1_count(mono, 5) == 5,
               "monotonic draft vocab has single tier (no descent)");

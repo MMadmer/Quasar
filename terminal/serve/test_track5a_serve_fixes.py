@@ -19,7 +19,7 @@ class ExitCodeAndCrashReasonTests(unittest.TestCase):
     """Engine death reporting never emits '(exit code None)' and surfaces reaped exit status + stderr tail."""
 
     def _make_engine(self, proc, log_path=None, last_err=None):
-        e = object.__new__(server.StrataEngine)
+        e = object.__new__(server.QuasarEngine)
         e.proc = proc
         e._last_exit_code = None
         e.last_err = last_err
@@ -44,7 +44,7 @@ class ExitCodeAndCrashReasonTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "engine.log"
-            log.write_text("[strata] 2026-11-22 engine started\nfatal: illegal instruction in avx2 kernel\n",
+            log.write_text("[quasar] 2026-11-22 engine started\nfatal: illegal instruction in avx2 kernel\n",
                            encoding="utf-8")
             proc = ReapingProc()
             e = self._make_engine(proc, log_path=log)
@@ -66,7 +66,7 @@ class ExitCodeAndCrashReasonTests(unittest.TestCase):
                 return None
 
             def wait(self, timeout=None):
-                raise subprocess.TimeoutExpired("strata", timeout)
+                raise subprocess.TimeoutExpired("quasar", timeout)
 
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "engine.log"
@@ -207,7 +207,7 @@ class Issue6463ParkedConversationProtectionTests(unittest.TestCase):
     """#6463: Protect large parked conversations from eviction by tiny side requests."""
 
     def test_pick_slot_evicts_tiny_side_request_before_large_conversation(self):
-        e = object.__new__(server.StrataEngine)
+        e = object.__new__(server.QuasarEngine)
         e.batch = 2
         e.slot_order = [0, 1]
         e.slot_busy = [False, False]
@@ -223,14 +223,14 @@ class Issue6463ParkedConversationProtectionTests(unittest.TestCase):
 
     def test_conversation_cache_min_tokens_default_added_when_supported(self):
         with mock.patch.object(server, "engine_has_text", return_value=True):
-            out = server.conversation_cache_min_tokens_args(["--conversation-cache-mib", "8192"], exe="strata")
+            out = server.conversation_cache_min_tokens_args(["--conversation-cache-mib", "8192"], exe="quasar")
             self.assertEqual(out, ["--conversation-cache-mib", "8192", "--conversation-cache-min-tokens", "1024"])
             # Explicit 0 is honored and never overwritten
             explicit = ["--conversation-cache-mib", "8192", "--conversation-cache-min-tokens", "0"]
-            self.assertEqual(server.conversation_cache_min_tokens_args(explicit, exe="strata"), explicit)
+            self.assertEqual(server.conversation_cache_min_tokens_args(explicit, exe="quasar"), explicit)
         with mock.patch.object(server, "engine_has_text", return_value=False):
             plain = ["--conversation-cache-mib", "8192"]
-            self.assertEqual(server.conversation_cache_min_tokens_args(plain, exe="old-strata"), plain)
+            self.assertEqual(server.conversation_cache_min_tokens_args(plain, exe="old-quasar"), plain)
 
 
 class Issue6467WindowsAppendLogFdTests(unittest.TestCase):

@@ -16,7 +16,7 @@ if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
 import setup as S
-from strata_control import inkling_fit as F
+from quasar_control import inkling_fit as F
 
 CARD = 15.9           # an RX 9070 XT: what the planner is given (AMD has no free-memory figure, the registry size counts)
 

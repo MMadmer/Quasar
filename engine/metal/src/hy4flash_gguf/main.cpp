@@ -46,7 +46,7 @@ constexpr int32_t kContextDefault = 8192;
 // 33792 = 33 x 1024 covers the prompt, the 256 and some slack.  The memory that costs is 42 x C x 576 x 2 B of
 // KV and 12 x C x 384 x 2 B of indexer cache, so 33792 asks for 0.060 GB more than 32768 would.
 constexpr int32_t kContextMax = 33792;   // the file declares 1,048,576
-constexpr int kMaxWindowT = strata::hy4_flash::Forward::kMaxWindow;   // a decode window
+constexpr int kMaxWindowT = quasar::hy4_flash::Forward::kMaxWindow;   // a decode window
 constexpr int kPrefillChunkDefault = 1024;   // the prefill scratch is sized from it
 
 /// "A:B,C:D" -> the position ranges to write (--logits-range).  Empty on a parse error, which `err` names.
@@ -125,7 +125,7 @@ std::string read_trace(const char* path, Trace& t) {
 /// here, so the three drivers below cannot forget it.  Returns the exit status for a one-shot driver (0: the
 /// request ended, cleanly, with `nonfinite`), or -1 when the error is a real failure.
 int nonfinite_or_fail(const std::string& err, const char* what, int where) {
-    if (strata::hy4_flash::Forward::is_nonfinite(err)) {
+    if (quasar::hy4_flash::Forward::is_nonfinite(err)) {
         std::printf("\n  finish         nonfinite (%s %d): %s\n", what, where, err.c_str());
         std::fflush(stdout);
         return 0;
@@ -137,7 +137,7 @@ int nonfinite_or_fail(const std::string& err, const char* what, int where) {
 /// predictions are replaced by a deterministic wrong expert, so the read-ahead's yield can be read against the
 /// quality of the prediction: 0 is its upper bound and larger values bracket it.
 /// With `verify`, every expert the window asked for is compared byte for byte against a fresh pread of the GGUF.
-int replay(strata::hy4_flash::Model& m, const Trace& tr, int T, int windows, int pred_wrong, bool verify) {
+int replay(quasar::hy4_flash::Model& m, const Trace& tr, int T, int windows, int pred_wrong, bool verify) {
     const int no = m.stream.n_layers();
     const uint32_t topk = tr.topk;
     std::vector<int32_t> ids((size_t) T * topk);
@@ -163,7 +163,7 @@ int replay(strata::hy4_flash::Model& m, const Trace& tr, int T, int windows, int
                 }
                 p = pred.data();
             }
-            strata::hy4_flash::at_cut(m, o, T, (int) topk, ids.data(), p);
+            quasar::hy4_flash::at_cut(m, o, T, (int) topk, ids.data(), p);
             if (!verify) continue;
             // THE POINT OF THE WHOLE LAYER: a slot holds the expert's GGUF bytes unchanged, so a hit and a miss
             // feed the kernels the same bytes.
@@ -177,7 +177,7 @@ int replay(strata::hy4_flash::Model& m, const Trace& tr, int T, int windows, int
             // ONE `wrong` PER EXPERT, and `checked` counts every expert looked at: an absent expert still
             // counts as checked, and one expert's three slices are one failure, not three - otherwise the two
             // numbers are not comparable unless both are 0.
-            const strata::hy4_flash::ExpertSlices& sl = m.experts[(size_t) o];
+            const quasar::hy4_flash::ExpertSlices& sl = m.experts[(size_t) o];
             for (int i = 0; i < T * (int) topk; ++i) {
                 const int e = ids[(size_t) i];
                 ++checked;
@@ -240,7 +240,7 @@ std::vector<uint8_t> read_all(const char* path, std::string& err) {
 
 void usage(const char* exe) {
     std::printf(
-        "strata_hy4_flash_metal - hy4-flash (hy_v4_flash) on Metal, Stage 1\n"
+        "quasar_hy4_flash_metal - hy4-flash (hy_v4_flash) on Metal, Stage 1\n"
         "\n"
         "  %s --native MODEL-00001-of-00002.gguf [--pack DIR] [--context N] [--dry-run]\n"
         "\n"
@@ -309,7 +309,7 @@ void usage(const char* exe) {
         "                           accepted and ignored: one memory pool here, sized by arena_budget.h\n"
         "  --help                   this text\n"
         "\n"
-        "  STRATA_METAL_ARENA_GB    the arena outright; the default here is the largest value observed to\n"
+        "  QUASAR_METAL_ARENA_GB    the arena outright; the default here is the largest value observed to\n"
         "                           pass on this machine, %.0f GB - not a proven ceiling (experts.h)\n"
         "  HY4_FLASH_PREFETCH=0           no cross-layer read-ahead (ADR §5's `pred` becomes nullptr)\n"
         "  HY4_FLASH_PREFILL_ATTN / _MOE / _HEAD\n"
@@ -317,7 +317,7 @@ void usage(const char* exe) {
         "                           (defaults 64 / 256 / 8; they trade GPU bandwidth against scratch, and no\n"
         "                           value depends on them - see forward.h)\n",
         exe, kContextDefault, kContextMax, kMaxWindowT, 16, kPrefillChunkDefault, kPrefillChunkDefault,
-        strata::hy4_flash::kArenaObservedGB);
+        quasar::hy4_flash::kArenaObservedGB);
 }
 
 }  // namespace
@@ -329,20 +329,20 @@ int main(int argc, char** argv) {
     }
 
     // Before anything is read: an environment that would change the arithmetic is refused, not downgraded.
-    if (const std::string bad = strata::hy4_flash::rejected_env(); !bad.empty()) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", bad.c_str());
+    if (const std::string bad = quasar::hy4_flash::rejected_env(); !bad.empty()) {
+        std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", bad.c_str());
         return 2;
     }
 
     const char* path = flag_value(argc, argv, "--native", "--model");
     if (path == nullptr) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: --native MODEL-00001-of-00002.gguf is needed\n");
+        std::fprintf(stderr, "quasar_hy4_flash_metal: --native MODEL-00001-of-00002.gguf is needed\n");
         return 2;
     }
     int32_t context = kContextDefault;
     if (const char* v = flag_value(argc, argv, "--context")) context = std::atoi(v);
     if (context < 64 || context > kContextMax) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: --context %d is outside 64..%d, this build's limit\n", context,
+        std::fprintf(stderr, "quasar_hy4_flash_metal: --context %d is outside 64..%d, this build's limit\n", context,
                      kContextMax);
         return 2;
     }
@@ -351,7 +351,7 @@ int main(int argc, char** argv) {
     // non-zero status: a caller that asked to serve must not see a successful exit.
     for (const char* f : {"--serve"})
         if (has_flag(argc, argv, f)) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s is not implemented in this build (plan P1.6)\n", f);
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s is not implemented in this build (plan P1.6)\n", f);
             return 3;
         }
     // --mtp: the MTP block's dense tensors are kept resident and the greedy loop drafts k a round
@@ -362,18 +362,18 @@ int main(int argc, char** argv) {
     int draft_k = 2;
     if (const char* v = flag_value(argc, argv, "--draft-tokens")) draft_k = std::atoi(v);
     if (draft_k < 0 || draft_k > kMaxWindowT - 1) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: --draft-tokens %d is outside 0..%d\n", draft_k, kMaxWindowT - 1);
+        std::fprintf(stderr, "quasar_hy4_flash_metal: --draft-tokens %d is outside 0..%d\n", draft_k, kMaxWindowT - 1);
         return 2;
     }
-    const strata::hy4_flash::MtpProbe mtp_probe = strata::hy4_flash::mtp_probe_from_env();
-    if (want_mtp && mtp_probe != strata::hy4_flash::MtpProbe::none)
-        std::fprintf(stdout, "strata_hy4_flash_metal: HY4_FLASH_MTP_PROBE=%s - a NEGATIVE CONTROL of the speculative decoding: %s\n",
+    const quasar::hy4_flash::MtpProbe mtp_probe = quasar::hy4_flash::mtp_probe_from_env();
+    if (want_mtp && mtp_probe != quasar::hy4_flash::MtpProbe::none)
+        std::fprintf(stdout, "quasar_hy4_flash_metal: HY4_FLASH_MTP_PROBE=%s - a NEGATIVE CONTROL of the speculative decoding: %s\n",
                      std::getenv("HY4_FLASH_MTP_PROBE"),
-                     mtp_probe == strata::hy4_flash::MtpProbe::accept_all
+                     mtp_probe == quasar::hy4_flash::MtpProbe::accept_all
                          ? "the verify is skipped and the output is WRONG ON PURPOSE"
                          : "the drafts are random; the output must still be the plain greedy one");
 
-    strata::hy4_flash::Model m;
+    quasar::hy4_flash::Model m;
     // Every --consistency-* control this build has.  A spelling that is not in this list is a STARTUP ERROR, not a
     // silently dropped argument: a build that does not have the flag would otherwise run the comparison with FREE
     // routing and have it recorded as a forced-routing acceptance.  argv is the only place that is visible, so
@@ -387,7 +387,7 @@ int main(int argc, char** argv) {
         bool known = false;
         for (const char* k : kConsistencyFlags) known = known || std::strcmp(argv[i], k) == 0;
         if (!known) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s is not a flag this build has, so it would be silently ignored; "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s is not a flag this build has, so it would be silently ignored; "
                                  "this build's --consistency-* flags are:", argv[i]);
             for (const char* k : kConsistencyFlags) std::fprintf(stderr, " %s", k);
             std::fprintf(stderr, "\n");
@@ -402,7 +402,7 @@ int main(int argc, char** argv) {
                           : flag_value(argc, argv, "--block-test") != nullptr ? "--block-test"
                                                                               : nullptr;
         if (why != nullptr) {   // both return before the judge could run, so it would be a silent no-op
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s returns before --prefill-consistency could judge anything - run "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s returns before --prefill-consistency could judge anything - run "
                                  "them separately\n", why);
             return 2;
         }
@@ -411,14 +411,14 @@ int main(int argc, char** argv) {
         // tolerance verdict names the count it judged, so it is allowed.
         const char* cs = flag_value(argc, argv, "--consistency-stride");
         if (cs != nullptr && std::atoi(cs) > 1 && flag_value(argc, argv, "--consistency-tol") == nullptr) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --consistency-stride %s compares only some positions, so the bitwise "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --consistency-stride %s compares only some positions, so the bitwise "
                                  "verdict cannot be the exit status: give --consistency-tol FILE too\n", cs);
             return 2;
         }
     }
     if (has_flag(argc, argv, "--consistency-force-route")) {
         if (!has_flag(argc, argv, "--prefill-consistency")) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --consistency-force-route is a control of --prefill-consistency only\n");
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --consistency-force-route is a control of --prefill-consistency only\n");
             return 2;
         }
         // A forced run is NEVER bitwise - holding the routing fixed leaves the two paths' arithmetic different on
@@ -427,7 +427,7 @@ int main(int argc, char** argv) {
         // forced thresholds are their own file, a different one from the free-routing thresholds, so the judge
         // cannot be defaulted in - the caller has to name it.
         if (flag_value(argc, argv, "--consistency-tol") == nullptr) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --consistency-force-route is never bitwise, so without "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --consistency-force-route is never bitwise, so without "
                                  "--consistency-tol FILE its exit status is 4 either way and it judges nothing: "
                                  "give --consistency-tol FILE too (the forced thresholds are their own file)\n");
             return 2;
@@ -436,16 +436,16 @@ int main(int argc, char** argv) {
     for (const char* e : {"HY4_FLASH_PREFILL_PROBE", "HY4_FLASH_PREFILL_NOISE"}) {
         const char* v = std::getenv(e);
         if (v != nullptr && *v != 0 && std::atof(v) != 0 && !has_flag(argc, argv, "--prefill-consistency")) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s=%s is a control of --prefill-consistency only (forward.h): refusing "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s=%s is a control of --prefill-consistency only (forward.h): refusing "
                                  "to run without it\n", e, v);
             return 2;
         }
     }
-    if (const std::string err = strata::hy4_flash::open(m, path, context, want_mtp); !err.empty()) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: %s: %s\n", path, err.c_str());
+    if (const std::string err = quasar::hy4_flash::open(m, path, context, want_mtp); !err.empty()) {
+        std::fprintf(stderr, "quasar_hy4_flash_metal: %s: %s\n", path, err.c_str());
         return 2;
     }
-    std::printf("strata_hy4_flash_metal: %s\n%s\n", path, strata::hy4_flash::describe(m).c_str());
+    std::printf("quasar_hy4_flash_metal: %s\n%s\n", path, quasar::hy4_flash::describe(m).c_str());
 
     const char* tok_path = flag_value(argc, argv, "--tokens");
     // Read and validate --tokens HERE, right after open() gives us the geometry and BEFORE load_dense's 8 GB and
@@ -455,11 +455,11 @@ int main(int argc, char** argv) {
         std::string err;
         tokens = read_tokens(tok_path, err);
         if (!err.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
             return 2;
         }
         if ((int32_t) tokens.size() > context) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %zu tokens but --context %d\n", tokens.size(), context);
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %zu tokens but --context %d\n", tokens.size(), context);
             return 2;
         }
     if (const char* pv = std::getenv("HY4_FLASH_PREFILL_PROBE"); pv != nullptr && *pv != 0) {
@@ -471,7 +471,7 @@ int main(int argc, char** argv) {
                        : pr == 2 ? (std::getenv("HY4_FLASH_PREFILL_MOE") ? std::atoi(std::getenv("HY4_FLASH_PREFILL_MOE")) : 256)
                                  : 0;
         if (sub > 0 && (int) tokens.size() <= sub) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: HY4_FLASH_PREFILL_PROBE=%d needs a prompt longer than its sub-batch (%d): "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: HY4_FLASH_PREFILL_PROBE=%d needs a prompt longer than its sub-batch (%d): "
                                  "below that it substitutes sub-batch 0 for itself and changes nothing\n", pr, sub);
             return 2;
         }
@@ -481,7 +481,7 @@ int main(int argc, char** argv) {
         // enough to read outside the weights.  It needs no nan and no unusual state to do it.
         for (size_t i = 0; i < tokens.size(); ++i)
             if (tokens[i] < 0 || tokens[i] >= m.geo.vocab_size) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: ERR %s position %zu holds token id %d, outside 0..%d (ADR §8)\n",
+                std::fprintf(stderr, "quasar_hy4_flash_metal: ERR %s position %zu holds token id %d, outside 0..%d (ADR §8)\n",
                              tok_path, i, tokens[i], m.geo.vocab_size - 1);
                 return 2;
             }
@@ -500,7 +500,7 @@ int main(int argc, char** argv) {
             std::printf("  pack           %s: engram_token_map.bin %ld entries%s\n", pack, n / 4,
                         n / 4 == m.geo.vocab_size ? "" : " (NOT vocab_size: the map is another model's)");
         } else {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s has no engram_token_map.bin (build the pack with "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s has no engram_token_map.bin (build the pack with "
                                  "tools/iq_pack.py)\n", pack);
             return 2;
         }
@@ -521,7 +521,7 @@ int main(int argc, char** argv) {
     // directory share that copy, so building anything there refreshes it for binaries already built.  Comparing
     // mtimes catches exactly that, and costs one stat per kernel file.
     {
-        const std::string kd = strata_hy4_flash_metal::kernel_dir();
+        const std::string kd = quasar_hy4_flash_metal::kernel_dir();
         std::printf("  kernels        hy4_flash %s\n                 shared %s\n", kd.c_str(),
                     cx.kernel_dir.empty() ? "(none resolved)" : cx.kernel_dir.c_str());
         struct stat se {};
@@ -545,8 +545,8 @@ int main(int argc, char** argv) {
                 std::printf("  kernels        pinned %s, binary %s (the binary is the newer of the two)\n", kb, bb);
         }
     }
-    if (const std::string err = strata::hy4_flash::load_dense(m, cx); !err.empty()) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+    if (const std::string err = quasar::hy4_flash::load_dense(m, cx); !err.empty()) {
+        std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
         return 2;
     }
     std::printf("  dense resident %llu B = %.4f GiB = %.3f GB in %.1f s (%.2f GB/s); buffer %.4f GiB\n",
@@ -563,8 +563,8 @@ int main(int argc, char** argv) {
     // its scratch, so the resident bytes in the line below are measured rather than assumed (experts.h).  That
     // ordering is required: a prefill chunk of 1024 positions is about 1.5 GB of scratch, and an arena planned
     // before it was allocated would overcommit by that much.
-    if (const std::string err = strata::hy4_flash::open_experts(m); !err.empty()) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+    if (const std::string err = quasar::hy4_flash::open_experts(m); !err.empty()) {
+        std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
         return 2;
     }
 
@@ -575,7 +575,7 @@ int main(int argc, char** argv) {
     int T = block_arg != nullptr ? kMaxWindowT : 1;
     if (const char* v = flag_value(argc, argv, "--window-t")) T = std::atoi(v);
     if (T < 1 || T > kMaxWindowT) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: --window-t %d is outside 1..%d\n", T, kMaxWindowT);
+        std::fprintf(stderr, "quasar_hy4_flash_metal: --window-t %d is outside 1..%d\n", T, kMaxWindowT);
         return 2;
     }
     int chunk = has_flag(argc, argv, "--prefill") ? kPrefillChunkDefault : 0;
@@ -583,31 +583,31 @@ int main(int argc, char** argv) {
     const bool want_consistency = has_flag(argc, argv, "--prefill-consistency");
     if (want_consistency && chunk <= 0) chunk = kPrefillChunkDefault;
     if (chunk < 0 || chunk > kContextMax) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: --prefill-chunk %d is outside 0..%d\n", chunk, kContextMax);
+        std::fprintf(stderr, "quasar_hy4_flash_metal: --prefill-chunk %d is outside 0..%d\n", chunk, kContextMax);
         return 2;
     }
     if (chunk > 0 && chunk % m.geo.idx_kpool != 0) {
         // a kpool group is 4 positions and a pooled key is written when its group fills; a chunk that ends inside
         // a group is handled, but then the group is pooled only in the NEXT chunk, which no test covers
-        std::fprintf(stderr, "strata_hy4_flash_metal: --prefill-chunk %d is not a multiple of the indexer's kpool (%d)\n",
+        std::fprintf(stderr, "quasar_hy4_flash_metal: --prefill-chunk %d is not a multiple of the indexer's kpool (%d)\n",
                      chunk, m.geo.idx_kpool);
         return 2;
     }
 
-    strata::hy4_flash::Forward fw;
-    strata::hy4_flash::Mtp mtp;
+    quasar::hy4_flash::Forward fw;
+    quasar::hy4_flash::Mtp mtp;
     if (want_forward || block_arg != nullptr) {
-        const strata::hy4_flash::Prefill pfc = strata::hy4_flash::Prefill::from_env(chunk);
+        const quasar::hy4_flash::Prefill pfc = quasar::hy4_flash::Prefill::from_env(chunk);
         if (const std::string err = fw.open(m, cx, pack_dir, pfc); !err.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: the forward pass could not start: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: the forward pass could not start: %s\n", err.c_str());
             return 2;
         }
         std::printf("  forward        kernels compiled; window T = %d, %s read-ahead; prefill %s\n", T,
-                    strata::hy4_flash::prefetch_enabled() ? "cross-layer" : "no",
+                    quasar::hy4_flash::prefetch_enabled() ? "cross-layer" : "no",
                     chunk > 0 ? ("chunks of " + std::to_string(chunk)).c_str() : "off (the decode path)");
         if (want_mtp) {
             if (const std::string err = mtp.open(m, cx, fw.library()); !err.empty()) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: the MTP block could not start: %s\n", err.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: the MTP block could not start: %s\n", err.c_str());
                 return 2;
             }
             std::printf("  mtp            k = %d drafts a round, expert pool %.2f GB\n", draft_k,
@@ -618,12 +618,12 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
     }
 
-    const strata::hy4_flash::ArenaPlan plan = strata::hy4_flash::plan_arena(m, cx);
-    std::printf("  %s\n", strata::hy4_flash::arena_line(plan).c_str());
+    const quasar::hy4_flash::ArenaPlan plan = quasar::hy4_flash::plan_arena(m, cx);
+    std::printf("  %s\n", quasar::hy4_flash::arena_line(plan).c_str());
     std::fflush(stdout);
     std::string profile;
     if (const char* p = flag_value(argc, argv, "--expert-profile")) profile = p;
-    else if (const char* p = std::getenv("STRATA_METAL_EXPERT_PROFILE")) profile = p;
+    else if (const char* p = std::getenv("QUASAR_METAL_EXPERT_PROFILE")) profile = p;
     else if (const char* pack = flag_value(argc, argv, "--pack")) profile = std::string(pack) + "/expert-profile.bin";
     else profile = "(none)";
     // A PREFILL CHUNK NEEDS A FLOOR ON THE SLOTS OF EVERY SIZE CLASS, not just on the arena's bytes.  Its layer
@@ -633,21 +633,21 @@ int main(int argc, char** argv) {
     // arena past the byte budget if it has to (stream.cpp lays the floor out before the ranking), so the line
     // below prints what the arena really became.
     const int min_slots = chunk > 0 ? 2 * m.stream.n_experts() + 64 : 64;
-    if (const std::string err = strata::hy4_flash::make_arena(m, cx, plan, profile, min_slots); !err.empty()) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+    if (const std::string err = quasar::hy4_flash::make_arena(m, cx, plan, profile, min_slots); !err.empty()) {
+        std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
         return 2;
     }
     if (chunk > 0)
         for (int c = 0; c < m.stream.n_classes(); ++c)
             if (m.stream.class_slots(c) < 2 * m.stream.n_experts()) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: prefill needs %d slots in every expert size class and class %d "
-                                     "has %d; raise STRATA_METAL_ARENA_GB (a chunk asks for a whole layer at "
+                std::fprintf(stderr, "quasar_hy4_flash_metal: prefill needs %d slots in every expert size class and class %d "
+                                     "has %d; raise QUASAR_METAL_ARENA_GB (a chunk asks for a whole layer at "
                                      "once)\n", 2 * m.stream.n_experts(), c, m.stream.class_slots(c));
                 return 2;
             }
     if (chunk > 0)
         if (const std::string err = fw.attach_prefill(); !err.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
             return 2;
         }
 
@@ -664,11 +664,11 @@ int main(int argc, char** argv) {
     if (const char* tp = flag_value(argc, argv, "--expert-test")) {
         Trace tr;
         if (const std::string err = read_trace(tp, tr); !err.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
             return 2;
         }
         if ((int) tr.n_ord < m.stream.n_layers()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s has %u ordinals, the model has %d\n", tp, tr.n_ord,
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s has %u ordinals, the model has %d\n", tp, tr.n_ord,
                          m.stream.n_layers());
             return 2;
         }
@@ -677,7 +677,7 @@ int main(int argc, char** argv) {
         if (const char* v = flag_value(argc, argv, "--windows")) windows = std::atoi(v);
         if (const char* v = flag_value(argc, argv, "--pred-wrong")) pred_wrong = std::atoi(v);
         if (wt < 1 || wt > kMaxWindowT) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --window-t %d is outside 1..%d\n", wt, kMaxWindowT);
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --window-t %d is outside 1..%d\n", wt, kMaxWindowT);
             return 2;
         }
         std::printf("  expert test    %s: %u positions, topk %u; %d windows of T = %d, %d predictions spoiled\n",
@@ -687,7 +687,7 @@ int main(int argc, char** argv) {
         rc = replay(m, tr, wt, windows, pred_wrong, has_flag(argc, argv, "--verify"));
         m.stream.report(stdout);
         if (const std::string bad = m.stream.check_invariants(); !bad.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: the arena's invariant broke: %s\n", bad.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: the arena's invariant broke: %s\n", bad.c_str());
             rc = rc ? rc : 5;
         }
         return rc;
@@ -704,28 +704,28 @@ int main(int argc, char** argv) {
     if (want_head) {
         const char* in = flag_value(argc, argv, "--in");
         if (in == nullptr) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --head-test needs --in <l_out41.f32>\n");
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --head-test needs --in <l_out41.f32>\n");
             return 2;
         }
         std::string err;
         const std::vector<uint8_t> raw = read_all(in, err);
         if (!err.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
             return 2;
         }
         const size_t per = 4 * (size_t) m.geo.hc_width();
         const int n = (int) (raw.size() / per);
         if (n < 1) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s holds no whole HC state (%zu B, one position is %zu B)\n", in,
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s holds no whole HC state (%zu B, one position is %zu B)\n", in,
                          raw.size(), per);
             return 2;
         }
-        strata::hy4_flash::Dump dump;
+        quasar::hy4_flash::Dump dump;
         if (const char* dd = flag_value(argc, argv, "--dump")) {
             std::vector<int32_t> tk = tokens;
             if ((int) tk.size() != n) tk.assign((size_t) n, 0);
             if (const std::string e = dump.open(dd, tk); !e.empty()) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
                 return 2;
             }
         }
@@ -736,12 +736,12 @@ int main(int argc, char** argv) {
             const int nt = std::min(T, n - p);
             if (const std::string e = fw.head_window((const float*) (raw.data() + (size_t) p * per), nt, &dump);
                 !e.empty()) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: head at %d: %s\n", p, e.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: head at %d: %s\n", p, e.c_str());
                 return 4;
             }
         }
         if (const std::string e = dump.close(); !e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
             return 2;
         }
         std::printf("  head test      done\n");
@@ -754,19 +754,19 @@ int main(int argc, char** argv) {
         const char* in = flag_value(argc, argv, "--in");
         const char* dd = flag_value(argc, argv, "--dump");
         if (in == nullptr || dd == nullptr) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --block-test needs --in <hc.f32> and --dump <dir>\n");
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --block-test needs --in <hc.f32> and --dump <dir>\n");
             return 2;
         }
         std::string err;
         const std::vector<uint8_t> hcraw = read_all(in, err);
         if (!err.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
             return 2;
         }
         const size_t per = 4 * (size_t) m.geo.hc_width();
         const int n = (int) (hcraw.size() / per);
         if (n != (int) tokens.size()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s holds %d positions but --tokens has %zu\n", in, n,
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s holds %d positions but --tokens has %zu\n", in, n,
                          tokens.size());
             return 2;
         }
@@ -777,18 +777,18 @@ int main(int argc, char** argv) {
         if (const char* f = flag_value(argc, argv, "--force-topk")) {
             const std::vector<uint8_t> raw = read_all(f, err);
             if (!err.empty()) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
                 return 2;
             }
             ftopk.assign((const int32_t*) raw.data(), (const int32_t*) (raw.data() + raw.size()));
             if ((int) ftopk.size() != n * m.geo.top_k) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: %s holds %zu ids, want %d x %d\n", f, ftopk.size(), n,
+                std::fprintf(stderr, "quasar_hy4_flash_metal: %s holds %zu ids, want %d x %d\n", f, ftopk.size(), n,
                              m.geo.top_k);
                 return 2;
             }
             for (size_t i = 0; i < ftopk.size(); ++i)
                 if (ftopk[i] < 0 || ftopk[i] >= m.geo.n_experts) {
-                    std::fprintf(stderr, "strata_hy4_flash_metal: ERR %s entry %zu is expert %d, outside 0..%d\n", f, i,
+                    std::fprintf(stderr, "quasar_hy4_flash_metal: ERR %s entry %zu is expert %d, outside 0..%d\n", f, i,
                                  ftopk[i], m.geo.n_experts - 1);
                     return 2;
                 }
@@ -799,23 +799,23 @@ int main(int argc, char** argv) {
             // buffer is kSelCap wide.
             const std::vector<uint8_t> raw = read_all(f, err);
             if (!err.empty()) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
                 return 2;
             }
             const size_t n_kv = raw.size() / 2 / (size_t) n;
             const uint16_t* mask = (const uint16_t*) raw.data();
-            fsel.assign((size_t) n * strata::hy4_flash::Forward::kSelCap, 0);
+            fsel.assign((size_t) n * quasar::hy4_flash::Forward::kSelCap, 0);
             fnsel.assign((size_t) n, 0);
             for (int t = 0; t < n; ++t) {
                 int k = 0;
                 for (size_t c = 0; c < n_kv; ++c)
                     if (hy4q::f16_to_f32(mask[(size_t) t * n_kv + c]) == 0.0f) {
-                        if (k >= strata::hy4_flash::Forward::kSelCap) {
-                            std::fprintf(stderr, "strata_hy4_flash_metal: position %d selects more than %d cells\n", t,
-                                         strata::hy4_flash::Forward::kSelCap);
+                        if (k >= quasar::hy4_flash::Forward::kSelCap) {
+                            std::fprintf(stderr, "quasar_hy4_flash_metal: position %d selects more than %d cells\n", t,
+                                         quasar::hy4_flash::Forward::kSelCap);
                             return 2;
                         }
-                        fsel[(size_t) t * strata::hy4_flash::Forward::kSelCap + k++] = (int32_t) c;
+                        fsel[(size_t) t * quasar::hy4_flash::Forward::kSelCap + k++] = (int32_t) c;
                     }
                 fnsel[(size_t) t] = k;
             }
@@ -823,17 +823,17 @@ int main(int argc, char** argv) {
             // checking.  The mask's own width decides them, so a mask from a longer run would read past the end.
             for (int t = 0; t < n; ++t)
                 for (int k = 0; k < fnsel[(size_t) t]; ++k) {
-                    const int32_t c = fsel[(size_t) t * strata::hy4_flash::Forward::kSelCap + k];
+                    const int32_t c = fsel[(size_t) t * quasar::hy4_flash::Forward::kSelCap + k];
                     if (c < 0 || c >= context) {
-                        std::fprintf(stderr, "strata_hy4_flash_metal: ERR %s position %d selects cell %d, outside "
+                        std::fprintf(stderr, "quasar_hy4_flash_metal: ERR %s position %d selects cell %d, outside "
                                              "0..%d (--context)\n", f, t, c, context - 1);
                         return 2;
                     }
                 }
         }
-        strata::hy4_flash::Dump dump;
+        quasar::hy4_flash::Dump dump;
         if (const std::string e = dump.open(dd, tokens); !e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
             return 2;
         }
         std::printf("  block test     block %d, %d positions, windows of %d%s%s\n", L, n, T,
@@ -843,11 +843,11 @@ int main(int argc, char** argv) {
         const double t0 = mtl::now_s();
         for (int p = 0; p < n; p += T) {
             const int nt = std::min(T, n - p);
-            strata::hy4_flash::Inject inj;
+            quasar::hy4_flash::Inject inj;
             inj.hc = (const float*) (hcraw.data() + (size_t) p * per);
             if (!ftopk.empty()) inj.topk = ftopk.data() + (size_t) p * m.geo.top_k;
             if (!fsel.empty()) {
-                inj.sel = fsel.data() + (size_t) p * strata::hy4_flash::Forward::kSelCap;
+                inj.sel = fsel.data() + (size_t) p * quasar::hy4_flash::Forward::kSelCap;
                 inj.n_sel = fnsel.data() + (size_t) p;
             }
             if (const std::string e = fw.block_window(L, tokens.data(), p, nt, inj, &dump); !e.empty()) {
@@ -855,7 +855,7 @@ int main(int argc, char** argv) {
                     dump.close();
                     return rc;
                 }
-                std::fprintf(stderr, "strata_hy4_flash_metal: block %d at position %d: %s\n", L, p, e.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: block %d at position %d: %s\n", L, p, e.c_str());
                 return 4;
             }
             if (p % 128 == 0) {
@@ -868,7 +868,7 @@ int main(int argc, char** argv) {
         if (const uint32_t bad = fw.cache_nonfinite(); bad != 0)
             std::printf("  nonfinite      %u in all (every window was checked as it finished)\n", bad);
         if (const std::string e = dump.close(); !e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
             return 2;
         }
         std::printf("  block test     done in %.1f s; the dump is in %s\n", mtl::now_s() - t0, dd);
@@ -887,7 +887,7 @@ int main(int argc, char** argv) {
         std::string e;
         ranges = parse_ranges(v, nprompt, e);
         if (!e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
             return 2;
         }
     }
@@ -901,7 +901,7 @@ int main(int argc, char** argv) {
                           : has_flag(argc, argv, "--pred-accuracy")              ? "--pred-accuracy"
                                                                                  : nullptr;
         if (why != nullptr) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --load-prefill skips the prompt, so %s would have nothing to "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --load-prefill skips the prompt, so %s would have nothing to "
                                  "report - run them without it\n", why);
             return 2;
         }
@@ -910,7 +910,7 @@ int main(int argc, char** argv) {
     if (lout != nullptr) {
         lf = std::fopen(lout, "wb");
         if (lf == nullptr) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: cannot write %s\n", lout);
+            std::fprintf(stderr, "quasar_hy4_flash_metal: cannot write %s\n", lout);
             return 2;
         }
     }
@@ -929,10 +929,10 @@ int main(int argc, char** argv) {
             if (wanted(pos + i)) std::fwrite(lg + (size_t) i * (size_t) vocab, 4, (size_t) vocab, lf);
     };
     // --dump on the whole-trunk path writes every MoE block's routing and logits
-    strata::hy4_flash::Dump tdump;
+    quasar::hy4_flash::Dump tdump;
     if (const char* dd = flag_value(argc, argv, "--dump"))
         if (const std::string e = tdump.open(dd, tokens); !e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
             return 2;
         }
     std::vector<int32_t> seq = tokens;
@@ -943,11 +943,11 @@ int main(int argc, char** argv) {
     // ---- the prefill snapshot (prefill_snap.h): run the prompt once, measure decode many times
     const char* snap_out = flag_value(argc, argv, "--save-prefill");
     const char* snap_in = flag_value(argc, argv, "--load-prefill");
-    strata::hy4_flash::SnapBinding sb;
-    std::vector<strata::hy4_flash::SnapSlice> snap_extra;
+    quasar::hy4_flash::SnapBinding sb;
+    std::vector<quasar::hy4_flash::SnapSlice> snap_extra;
     if (snap_out != nullptr || snap_in != nullptr) {
         if (tok_path == nullptr) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --save-prefill / --load-prefill need --tokens (the prompt is "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --save-prefill / --load-prefill need --tokens (the prompt is "
                                  "half of what binds a snapshot to a state)\n");
             return 2;
         }
@@ -971,12 +971,12 @@ int main(int argc, char** argv) {
             ok = ok && std::fread(buf.data() + edge, 1, edge, f) == edge;
             std::fclose(f);
             if (!ok) { err = std::string("cannot read the ends of ") + fp; return false; }
-            *edges = strata::hy4_flash::sha256_hex(buf.data(), buf.size());
+            *edges = quasar::hy4_flash::sha256_hex(buf.data(), buf.size());
             return true;
         };
         std::string ierr;
         if (!ident(path, sb.model_bytes, sb.model_mtime, sb.model_mtime_ns, &sb.model_edges_sha, ierr)) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", ierr.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", ierr.c_str());
             return 2;
         }
         const std::string mp(path);
@@ -986,7 +986,7 @@ int main(int argc, char** argv) {
         // every other field matches.
         if (!m.engram_path.empty() &&
             !ident(m.engram_path.c_str(), sb.engram_bytes, sb.engram_mtime, sb.engram_mtime_ns, nullptr, ierr)) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", ierr.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", ierr.c_str());
             return 2;
         }
         if (const char* pk = flag_value(argc, argv, "--pack")) {
@@ -999,7 +999,7 @@ int main(int argc, char** argv) {
                 while ((got = std::fread(chunk_buf, 1, sizeof chunk_buf, f)) > 0)
                     all.insert(all.end(), chunk_buf, chunk_buf + got);
                 std::fclose(f);
-                sb.token_map_sha = strata::hy4_flash::sha256_hex(all.data(), all.size());
+                sb.token_map_sha = quasar::hy4_flash::sha256_hex(all.data(), all.size());
             }
         }
         // Deliberate wrongness: each of these changes the prompt's arithmetic, and a normal run prints no
@@ -1029,15 +1029,15 @@ int main(int argc, char** argv) {
         }
         // (the requested setting, not the shape-by-shape "did it qualify": the shapes follow from the model,
         // which the identity fields above already bind)
-        const int pf_mma = strata::hy4_flash::Prefill::from_env(chunk).mma;
+        const int pf_mma = quasar::hy4_flash::Prefill::from_env(chunk).mma;
         sb.mode += std::string(sb.mode.empty() ? "" : ",") + "mma=" + std::to_string(pf_mma) + ",dense_mm=" +
-                   (!strata::hy4_flash::prefill_mm_enabled() ? "0" : strata::hy4_flash::prefill_mm_half() ? "half" : "1");
+                   (!quasar::hy4_flash::prefill_mm_enabled() ? "0" : quasar::hy4_flash::prefill_mm_half() ? "half" : "1");
         // The routed experts' prefill GEMM, for the same reason and in the same place: it defaults to ON, so a
         // switch recorded only when SET would leave the mode string unable to tell this build's arithmetic from
         // the GEMV engine that wrote an older snapshot.  `v1` is the arithmetic's revision, so a later change to
         // the GEMM can invalidate these snapshots in turn.
-        sb.mode += ",moe_mm=v1:" + std::string(strata_hy4_flash_metal::prefill_moe_mm_name());
-        sb.tokens_sha = strata::hy4_flash::sha256_hex(tokens.data(), 4 * tokens.size());
+        sb.mode += ",moe_mm=v1:" + std::string(quasar_hy4_flash_metal::prefill_moe_mm_name());
+        sb.tokens_sha = quasar::hy4_flash::sha256_hex(tokens.data(), 4 * tokens.size());
         sb.n_tokens = nprompt;
         sb.chunk = chunk;
         // The MTP's `h` history is the caller's state, not the engine's: it leaves through PrefillSink::hidden
@@ -1054,7 +1054,7 @@ int main(int argc, char** argv) {
         // (the four prompt-describing flags were refused above, before --logits-out could truncate its target)
         const double t0 = mtl::now_s();
         if (const std::string e = fw.snapshot_load(snap_in, sb, snap_extra); !e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
             return 2;
         }
         snap_loaded = true;
@@ -1066,7 +1066,7 @@ int main(int argc, char** argv) {
             // Cannot happen - `used` is compared against nothing, but n_tokens is part of the binding and the
             // prompt is run to completion before a save.  If it ever does, the generation loop below would
             // start at the wrong position, so it stops here instead.
-            std::fprintf(stderr, "strata_hy4_flash_metal: the snapshot holds %d positions but the prompt is %d tokens\n",
+            std::fprintf(stderr, "quasar_hy4_flash_metal: the snapshot holds %d positions but the prompt is %d tokens\n",
                          (int) used, nprompt);
             return 2;
         }
@@ -1089,13 +1089,13 @@ int main(int argc, char** argv) {
                 if (compared(p)) kslot[(size_t) p] = nk++;
             const double gb = (double) nk * (double) vocab * 4 / 1e9;
             if (gb > 4.0) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: --prefill-consistency on %d positions needs %.1f GB of host "
+                std::fprintf(stderr, "quasar_hy4_flash_metal: --prefill-consistency on %d positions needs %.1f GB of host "
                                      "memory for the logits; raise --consistency-stride\n", nk, gb);
                 return 2;
             }
             keep.assign((size_t) nk * (size_t) vocab, 0.0f);
         }
-        strata::hy4_flash::Forward::PrefillSink sink;
+        quasar::hy4_flash::Forward::PrefillSink sink;
         sink.all_positions = lf != nullptr || want_consistency;
         // the MTP block's h input: hidden(q) = the trunk's result_norm at q - 1 (mtp.h)
         if (want_mtp) sink.hidden = [&](int pos, int n, const float* h) { mtp.set_hidden(pos + 1, n, h); };
@@ -1121,7 +1121,7 @@ int main(int argc, char** argv) {
             for (int p = 0; p < nprompt;) {
                 const int nt = std::min(T, nprompt - p);
                 if (const std::string e = fw.window(seq.data(), p, nt); !e.empty()) {
-                    std::fprintf(stderr, "strata_hy4_flash_metal: routing pre-pass at %d: %s\n", p, e.c_str());
+                    std::fprintf(stderr, "quasar_hy4_flash_metal: routing pre-pass at %d: %s\n", p, e.c_str());
                     return 4;
                 }
                 const std::vector<int32_t>& r = fw.routed_ids();
@@ -1139,12 +1139,12 @@ int main(int argc, char** argv) {
         const std::string pe = fw.prompt(seq.data(), nprompt, sink, &tdump);
         fw.set_prompt_routing(nullptr, nullptr, 0);
         if (const std::string& e = pe; !e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
             if (lf != nullptr) std::fclose(lf);
             return 4;
         }
         const double pf_s = mtl::now_s() - t0;
-        const strata::hy4_flash::Timing& tm = fw.timing();
+        const quasar::hy4_flash::Timing& tm = fw.timing();
         // prefill tok/s: the prompt's tokens divided by the wall time to the first token's logits.
         std::printf("  prefill        %d positions in %.2f s = %.2f tok/s (chunks of %d, %llu of them)\n",
                     nprompt, pf_s, nprompt / pf_s, chunk, (unsigned long long) tm.pf_chunks);
@@ -1169,10 +1169,10 @@ int main(int argc, char** argv) {
             double sl = 0, sp = 0, de = 0;
             int nsl = 0, nsp = 0, nde = 0;
             for (size_t i = 0; i < tm.pf_block_ms.size(); ++i) {
-                const strata::hy4_flash::LayerSpec& ls = m.geo.block((int) i);
+                const quasar::hy4_flash::LayerSpec& ls = m.geo.block((int) i);
                 const bool dense = ls.expert_ordinal < 0;
                 if (dense) { de += tm.pf_block_ms[i]; ++nde; }
-                else if (ls.attention == strata::hy4_flash::Attention::Sliding) { sl += tm.pf_block_ms[i]; ++nsl; }
+                else if (ls.attention == quasar::hy4_flash::Attention::Sliding) { sl += tm.pf_block_ms[i]; ++nsl; }
                 else { sp += tm.pf_block_ms[i]; ++nsp; }
             }
             const double c = (double) std::max<uint64_t>(1, tm.pf_chunks);
@@ -1203,16 +1203,16 @@ int main(int argc, char** argv) {
             cseq.resize((size_t) nprompt);
             std::vector<float> ckeep((size_t) ncont * (size_t) vocab);
             {
-                int32_t next = strata::hy4_flash::tol_argmax(&keep[(size_t) kslot[(size_t) nprompt - 1] * (size_t) vocab],
+                int32_t next = quasar::hy4_flash::tol_argmax(&keep[(size_t) kslot[(size_t) nprompt - 1] * (size_t) vocab],
                                                        vocab);
                 for (int i = 0; i < ncont; ++i) {
                     cseq.push_back(next);
                     if (const std::string e = fw.window(cseq.data(), nprompt + i, 1); !e.empty()) {
-                        std::fprintf(stderr, "strata_hy4_flash_metal: continuation at %d: %s\n", nprompt + i, e.c_str());
+                        std::fprintf(stderr, "quasar_hy4_flash_metal: continuation at %d: %s\n", nprompt + i, e.c_str());
                         return 4;
                     }
                     std::memcpy(&ckeep[(size_t) i * (size_t) vocab], fw.logits(), 4 * (size_t) vocab);
-                    next = strata::hy4_flash::tol_argmax(fw.logits(), vocab);
+                    next = quasar::hy4_flash::tol_argmax(fw.logits(), vocab);
                 }
             }
             fw.reset();
@@ -1225,7 +1225,7 @@ int main(int argc, char** argv) {
             double max_abs = 0, max_rel = 0;
             uint64_t argmax_diff = 0;
             uint64_t flips = 0, flip_pos = 0, route_n = 0;   // (position, ordinal) top-k sets that differ
-            std::vector<strata::hy4_flash::TolPos> tol;
+            std::vector<quasar::hy4_flash::TolPos> tol;
             auto bitwise_count = [&](int pos, const float* a, const float* b) {
                 uint64_t d = 0;
                 for (int32_t v = 0; v < vocab; ++v)
@@ -1247,7 +1247,7 @@ int main(int argc, char** argv) {
             for (int p = 0; p < total;) {
                 const int nt = p < nprompt ? std::min(T, nprompt - p) : 1;
                 if (const std::string e = fw.window(cseq.data(), p, nt); !e.empty()) {
-                    std::fprintf(stderr, "strata_hy4_flash_metal: decode at %d: %s\n", p, e.c_str());
+                    std::fprintf(stderr, "quasar_hy4_flash_metal: decode at %d: %s\n", p, e.c_str());
                     return 4;
                 }
                 if (p < nprompt && !pf_route.empty()) {
@@ -1277,7 +1277,7 @@ int main(int argc, char** argv) {
                         a = &ckeep[(size_t) (q - nprompt) * (size_t) vocab];
                     }
                     bitwise_count(q, a, b);
-                    tol.push_back(strata::hy4_flash::tol_compare(q, q >= nprompt, b, a, vocab));
+                    tol.push_back(quasar::hy4_flash::tol_compare(q, q >= nprompt, b, a, vocab));
                     if (tol.back().am_ref != tol.back().am_test) ++argmax_diff;
                 }
                 p += nt;
@@ -1296,11 +1296,11 @@ int main(int argc, char** argv) {
                         "pairs = %.4f; %llu of %d positions have at least one%s\n", topk, (unsigned long long) flips,
                         (unsigned long long) route_n, route_n ? (double) flips / (double) route_n : 0.0,
                         (unsigned long long) flip_pos, nprompt, force_route ? " (forced: must be 0)" : "");
-            const strata::hy4_flash::TolSummary ts = strata::hy4_flash::tol_summarize(tol, nprompt - 1);
-            std::vector<strata::hy4_flash::TolPos> tc;
+            const quasar::hy4_flash::TolSummary ts = quasar::hy4_flash::tol_summarize(tol, nprompt - 1);
+            std::vector<quasar::hy4_flash::TolPos> tc;
             for (const auto& x : tol)
                 if (x.cont) tc.push_back(x);
-            const strata::hy4_flash::TolSummary tsc = strata::hy4_flash::tol_summarize(tc, -1);
+            const quasar::hy4_flash::TolSummary tsc = quasar::hy4_flash::tol_summarize(tc, -1);
             std::printf("  tolerance      KL(decode || prefill) over %zu positions: mean %.3e, p99 %.3e, max %.3e (reported, "
                         "not a limit), KL > 0.1 at %.4f of them, > 1 at %.4f; "
                         "top-1 agreement %.4f (largest deficit %.3g logits); next token KL %.3e, argmax %s (decode top-1/2 gap %.3g, "
@@ -1316,19 +1316,19 @@ int main(int argc, char** argv) {
                                      x.max_abs, x.gap12, x.deficit);
                     std::fclose(f);
                 } else {
-                    std::fprintf(stderr, "strata_hy4_flash_metal: cannot write %s\n", co);
+                    std::fprintf(stderr, "quasar_hy4_flash_metal: cannot write %s\n", co);
                     return 2;
                 }
             }
             int rc = bitwise ? 0 : 4;
             if (const char* tf = flag_value(argc, argv, "--consistency-tol")) {
-                strata::hy4_flash::TolThresholds th;
+                quasar::hy4_flash::TolThresholds th;
                 std::string err, why;
                 if (!th.load(tf, err)) {
-                    std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", err.c_str());
+                    std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", err.c_str());
                     return 2;
                 }
-                const bool ok = strata::hy4_flash::tol_pass(ts, th, why);
+                const bool ok = quasar::hy4_flash::tol_pass(ts, th, why);
                 std::printf("  TOLERANCE      %s against %s (kl_mean %.3g, kl_p99 %.3g, tail01_max %.4g, tail1_max %.4g, "
                             "top1_min %.4f, next_margin %.3g)%s%s\n",
                             ok ? "PASS" : "FAIL", tf, th.kl_mean, th.kl_p99, th.tail01_max, th.tail1_max, th.top1_min,
@@ -1339,7 +1339,7 @@ int main(int argc, char** argv) {
             }
             m.stream.report(stdout);
             if (const std::string e = tdump.close(); !e.empty()) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
                 return 2;
             }
             return rc;
@@ -1347,7 +1347,7 @@ int main(int argc, char** argv) {
         if (gen <= 0) {
             m.stream.report(stdout);
             if (const std::string e = tdump.close(); !e.empty()) {
-                std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
                 return 2;
             }
             return 0;
@@ -1363,7 +1363,7 @@ int main(int argc, char** argv) {
             const int rc = nonfinite_or_fail(e, "position", done);
             if (lf != nullptr) std::fclose(lf);
             if (rc >= 0) { tdump.close(); return rc; }
-            std::fprintf(stderr, "strata_hy4_flash_metal: position %d: %s\n", done, e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: position %d: %s\n", done, e.c_str());
             return 4;
         }
         write_logits(done, nt, fw.logits());
@@ -1412,13 +1412,13 @@ int main(int argc, char** argv) {
     // the snapshot carries, and they are only complete once the prompt's rows have been set.
     if (snap_out != nullptr) {
         if (snap_loaded) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --save-prefill after --load-prefill would rewrite the snapshot "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --save-prefill after --load-prefill would rewrite the snapshot "
                                  "from itself\n");
             return 2;
         }
         const double t0 = mtl::now_s();
         if (const std::string e = fw.snapshot_save(snap_out, sb, snap_extra); !e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
             return 2;
         }
         struct stat ss {};
@@ -1437,13 +1437,13 @@ int main(int argc, char** argv) {
         // verify window's, not the row the token was chosen from.  Writing it anyway would make two runs
         // compare equal for the wrong reason.
         if (want_mtp) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: --decode-logits-out is for the plain greedy path; with --mtp a "
+            std::fprintf(stderr, "quasar_hy4_flash_metal: --decode-logits-out is for the plain greedy path; with --mtp a "
                                  "token may come from an accepted draft and last_logits() is not its source\n");
             return 2;
         }
         dlf = std::fopen(dl, "wb");
         if (dlf == nullptr) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: cannot write %s\n", dl);
+            std::fprintf(stderr, "quasar_hy4_flash_metal: cannot write %s\n", dl);
             return 2;
         }
     }
@@ -1453,26 +1453,26 @@ int main(int argc, char** argv) {
         // known now and row n waits for the first generated token
         const double tc = mtl::now_s();
         if (const std::string e = mtp.catch_up(seq.data(), nprompt); !e.empty()) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: MTP catch-up: %s\n", e.c_str());
+            std::fprintf(stderr, "quasar_hy4_flash_metal: MTP catch-up: %s\n", e.c_str());
             return 4;
         }
         std::printf("  mtp catch-up   %d prompt rows in %.2f s (cache-only)\n", nprompt, mtl::now_s() - tc);
     }
     if (gen > 0) {
-        // THE GPU FILLER (mtl_rt.h set_seg_fill), OPT-IN: armed for decode only when STRATA_METAL_SEG_FILL is set
+        // THE GPU FILLER (mtl_rt.h set_seg_fill), OPT-IN: armed for decode only when QUASAR_METAL_SEG_FILL is set
         // (cut | always).  Decode's host turns read as idleness to the GPU's clock governor, and filling them keeps
         // the clock up - but once the resident experts run during those turns the GPU already holds its top clock
         // almost all of the time, so the filler is not worth a permanent CPU core by default.  It still pays when
         // the host's turns are long SSD waits with no GPU work behind them (a small arena at k = 0).  Never during
         // the prompt.
-        if (std::getenv("STRATA_METAL_SEG_FILL") != nullptr) {
+        if (std::getenv("QUASAR_METAL_SEG_FILL") != nullptr) {
             if (const std::string e = cx.set_seg_fill(1); !e.empty())
                 std::printf("  gpu filler     NOT available (%s); decode runs without it\n", e.c_str());
             else if (cx.seg_fill_mode() != 0)
                 std::printf("  gpu filler     on for decode (%s), one buffer %.0f us of GPU\n",
                             cx.seg_fill_mode() == 1 ? "cut" : "always", cx.seg_fill_buffer_us());
             else
-                std::printf("  gpu filler     off (STRATA_METAL_SEG_FILL)\n");
+                std::printf("  gpu filler     off (QUASAR_METAL_SEG_FILL)\n");
         }
         std::printf("  greedy:");
         std::fflush(stdout);
@@ -1485,7 +1485,7 @@ int main(int argc, char** argv) {
         // 41 cuts land there - while the print divides them by the DECODE positions.  So the decode line subtracts
         // what the accumulators held before the first decode window, which is what makes "host at the cuts" the
         // number a cut-latency change moves.
-        const strata::hy4_flash::Timing tm0 = fw.timing();
+        const quasar::hy4_flash::Timing tm0 = fw.timing();
         // HY4_FLASH_SEG_PROFILE=<cuts per window> turns on the per-block in-situ profile.  It is a MEASUREMENT
         // switch: it changes which accumulator a microsecond lands in and nothing else - no dispatch, no
         // order, no value - so a run with it set stays bit-identical, and it is not in `rejected_env`'s list
@@ -1496,7 +1496,7 @@ int main(int argc, char** argv) {
         double first = 0;
         int made = 0;
         if (want_mtp) {
-            const std::string e = strata::hy4_flash::speculative_greedy(
+            const std::string e = quasar::hy4_flash::speculative_greedy(
                 fw, mtp, seq, gen, draft_k, context, mtp_probe, [&](int32_t tok) {
                     ++made;
                     if (made == 1) first = mtl::now_s() - t0;
@@ -1506,7 +1506,7 @@ int main(int argc, char** argv) {
             if (!e.empty()) {
                 std::printf("\n");
                 if (const int rc = nonfinite_or_fail(e, "generation", made); rc >= 0) { tdump.close(); return rc; }
-                std::fprintf(stderr, "strata_hy4_flash_metal: speculative generation %d: %s\n", made, e.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: speculative generation %d: %s\n", made, e.c_str());
                 return 4;
             }
         }
@@ -1532,7 +1532,7 @@ int main(int argc, char** argv) {
                 // that a later successful fclose reported as fine, and the equality judge would then compare
                 // two truncated files.
                 if (std::fwrite(fw.last_logits(), 4, (size_t) fw.vocab(), dlf) != (size_t) fw.vocab()) {
-                    std::fprintf(stderr, "\nstrata_hy4_flash_metal: writing --decode-logits-out failed at position %d\n",
+                    std::fprintf(stderr, "\nquasar_hy4_flash_metal: writing --decode-logits-out failed at position %d\n",
                                  dl_rows);
                     std::fclose(dlf);
                     return 2;
@@ -1546,7 +1546,7 @@ int main(int argc, char** argv) {
             if (const std::string e = fw.window(seq.data(), (int) seq.size() - 1, 1); !e.empty()) {
                 std::printf("\n");
                 if (const int rc = nonfinite_or_fail(e, "generation", i); rc >= 0) { tdump.close(); return rc; }
-                std::fprintf(stderr, "strata_hy4_flash_metal: generation %d: %s\n", i, e.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: generation %d: %s\n", i, e.c_str());
                 return 4;
             }
             if (i == 0) first = mtl::now_s() - ta;
@@ -1556,13 +1556,13 @@ int main(int argc, char** argv) {
         std::printf("\n  decode         %d tokens in %.2f s = %.3f tok/s (the first took %.0f ms); context %zu\n",
                     made, s, made / s, first * 1e3, seq.size());
         if (want_mtp) {
-            const strata::hy4_flash::MtpStats& ms = mtp.stats();
+            const quasar::hy4_flash::MtpStats& ms = mtp.stats();
             const double r = (double) std::max<uint64_t>(1, ms.rounds);
             std::printf("  mtp            k = %d: %llu rounds, %llu drafts offered, %llu accepted = acceptance %.4f, "
                         "%.3f tokens a round%s\n", draft_k, (unsigned long long) ms.rounds,
                         (unsigned long long) ms.offered, (unsigned long long) ms.accepted,
                         ms.offered ? (double) ms.accepted / (double) ms.offered : 0.0, (double) made / r,
-                        mtp_probe == strata::hy4_flash::MtpProbe::none ? "" : " (NEGATIVE CONTROL, HY4_FLASH_MTP_PROBE)");
+                        mtp_probe == quasar::hy4_flash::MtpProbe::none ? "" : " (NEGATIVE CONTROL, HY4_FLASH_MTP_PROBE)");
             std::printf("  mtp accepted   per round:");
             for (size_t i = 0; i < ms.accept_hist.size(); ++i)
                 std::printf(" %zu:%llu", i, (unsigned long long) ms.accept_hist[i]);
@@ -1579,7 +1579,7 @@ int main(int argc, char** argv) {
                         "misses\n", (unsigned long long) ms.half_hits[0], (unsigned long long) ms.half_misses[0],
                         (unsigned long long) ms.half_hits[1], (unsigned long long) ms.half_misses[1]);
         }
-        strata::hy4_flash::Timing tm = fw.timing();
+        quasar::hy4_flash::Timing tm = fw.timing();
         tm.gpu_ms -= tm0.gpu_ms;
         tm.wall_ms -= tm0.wall_ms;
         tm.host_cut_ms -= tm0.host_cut_ms;
@@ -1643,10 +1643,10 @@ int main(int argc, char** argv) {
                     const char* kind = "?";
                     const char* eng = "";
                     for (int b = 0; b < m.geo.trunk_blocks; ++b) {
-                        const strata::hy4_flash::LayerSpec& ls = m.geo.block(b);
+                        const quasar::hy4_flash::LayerSpec& ls = m.geo.block(b);
                         if (ls.expert_ordinal != k) continue;
                         bid = b;
-                        kind = ls.attention == strata::hy4_flash::Attention::Sliding ? "sliding" : "sparse ";
+                        kind = ls.attention == quasar::hy4_flash::Attention::Sliding ? "sliding" : "sparse ";
                         if (ls.engram_table >= 0) eng = " engram";
                         break;
                     }
@@ -1671,13 +1671,13 @@ int main(int argc, char** argv) {
         const bool ok = flushed && closed;
         dlf = nullptr;
         if (!ok) {
-            std::fprintf(stderr, "strata_hy4_flash_metal: writing --decode-logits-out failed\n");
+            std::fprintf(stderr, "quasar_hy4_flash_metal: writing --decode-logits-out failed\n");
             return 2;
         }
         std::printf("  decode logits  %d positions x %d floats written\n", dl_rows, (int) fw.vocab());
     }
     if (const std::string e = tdump.close(); !e.empty()) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: %s\n", e.c_str());
+        std::fprintf(stderr, "quasar_hy4_flash_metal: %s\n", e.c_str());
         return 2;
     }
     if (const uint32_t bad = fw.cache_nonfinite(); bad != 0)

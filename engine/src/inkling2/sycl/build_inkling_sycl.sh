@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build_inkling_sycl.sh - Build strata-inkling-sycl for Intel Arc Alchemist (dg2) & Battlemage (bmg_g21, bmg_g31 B70)
+# build_inkling_sycl.sh - Build quasar-inkling-sycl for Intel Arc Alchemist (dg2) & Battlemage (bmg_g21, bmg_g31 B70)
 # CRITICAL: Zero reqd_sub_group_size(8) anywhere -> clean IGC AOT/JIT compilation on Battlemage B70!
 # 100% MIT License.
 set -euo pipefail
@@ -16,7 +16,7 @@ CC="${CC:-icx}"
 
 echo "[build_inkling_sycl] ICPX=${ICPX} TARGET_MODE=${TARGET_MODE} OUT_DIR=${OUT_DIR}"
 
-# 1. Compile vendored zstd-dec + strata_reader.cpp
+# 1. Compile vendored zstd-dec + quasar_reader.cpp
 ZSTD_DIR="${ENG_ROOT}/third_party/zstd-dec"
 ZSTD_SRCS=(
   "${ZSTD_DIR}/common/debug.c"
@@ -40,16 +40,16 @@ for f in "${ZSTD_SRCS[@]}"; do
 done
 
 "${ICPX}" -std=c++20 -O2 -I"${ENG_ROOT}/include" -I"${ZSTD_DIR}" \
-  -c "${ENG_ROOT}/src/artifact/strata_reader.cpp" -o "${OUT_DIR}/strata_reader.o"
-OBJS+=("${OUT_DIR}/strata_reader.o")
+  -c "${ENG_ROOT}/src/artifact/quasar_reader.cpp" -o "${OUT_DIR}/quasar_reader.o"
+OBJS+=("${OUT_DIR}/quasar_reader.o")
 
-# Compile ISA-dispatched strata_quant + native AVX-512/AVX2 S_K/SF4/MX8 CPU expert kernels
+# Compile ISA-dispatched quasar_quant + native AVX-512/AVX2 S_K/SF4/MX8 CPU expert kernels
 QUANT_INC=(-I"${ENG_ROOT}/include" -I"${ENG_ROOT}/src/quant")
 QUANT_DEFS=()
 CPU_ISA_FLAGS=()
 if [ "$(uname -m)" = "x86_64" ]; then
   CPU_ISA_FLAGS=(-mavx2 -mfma -mf16c)
-  QUANT_DEFS=(-DSTRATA_QUANT_X86_TIERS=1 -DSTRATA_SK_X86_TIERS=1)
+  QUANT_DEFS=(-DQUASAR_QUANT_X86_TIERS=1 -DQUASAR_SK_X86_TIERS=1)
 fi
 for qsrc in types isa dispatch selfcheck dequant; do
   "${ICPX}" -std=c++20 -O3 "${QUANT_DEFS[@]}" "${QUANT_INC[@]}" \
@@ -118,7 +118,7 @@ esac
 
 MKL_FLAGS=()
 MKL_LIBS=()
-if [ "${STRATA_SYCL_USE_ONEMKL:-0}" = "1" ] && [ -n "${MKLROOT:-}" ] && [ -f "${MKLROOT}/include/oneapi/mkl/blas.hpp" ]; then
+if [ "${QUASAR_SYCL_USE_ONEMKL:-0}" = "1" ] && [ -n "${MKLROOT:-}" ] && [ -f "${MKLROOT}/include/oneapi/mkl/blas.hpp" ]; then
   echo "[build_inkling_sycl] Enabling optional legacy Intel oneMKL XMX GEMM (${MKLROOT})"
   MKL_FLAGS=(-DINK_SYCL_USE_ONEMKL=1 "-I${MKLROOT}/include")
   MKL_LIBS=("-L${MKLROOT}/lib" "-Wl,-rpath,${MKLROOT}/lib" -lmkl_sycl_blas -lmkl_intel_lp64 -lmkl_sequential -lmkl_core)
@@ -137,7 +137,7 @@ fi
   "${OBJS[@]}" \
   "${MKL_LIBS[@]}" \
   -lpthread \
-  -o "${OUT_DIR}/strata-inkling-sycl"
+  -o "${OUT_DIR}/quasar-inkling-sycl"
 
-ls -lh "${OUT_DIR}/strata-inkling-sycl"
-"${OUT_DIR}/strata-inkling-sycl" --version
+ls -lh "${OUT_DIR}/quasar-inkling-sycl"
+"${OUT_DIR}/quasar-inkling-sycl" --version

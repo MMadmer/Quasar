@@ -1,12 +1,12 @@
-// env_flag_test (include/strata/core/env_flag.hpp): verifies that explicit "=0"
+// env_flag_test (include/quasar/core/env_flag.hpp): verifies that explicit "=0"
 // values parse as OFF rather than ON (fixing the presence-vs-value polarity
-// conflicts across STRATA_DRAFT_TIMING, STRATA_Q8_SM60, STRATA_PARK_ASYNC,
-// STRATA_CKPT_ASYNC, STRATA_METAL_F16, STRATA_DF2_TIMING, and STRATA_INK_PROF).
+// conflicts across QUASAR_DRAFT_TIMING, QUASAR_Q8_SM60, QUASAR_PARK_ASYNC,
+// QUASAR_CKPT_ASYNC, QUASAR_METAL_F16, QUASAR_DF2_TIMING, and QUASAR_INK_PROF).
 // Header-only, no GPU.
 #include <cstdio>
 
-#include "strata/core/env_flag.hpp"
-#include "strata/program/cuda_stack.hpp"
+#include "quasar/core/env_flag.hpp"
+#include "quasar/program/cuda_stack.hpp"
 
 static int g_fail = 0;
 static void check(bool ok, const char* what) {
@@ -15,9 +15,9 @@ static void check(bool ok, const char* what) {
 }
 
 int main() {
-    using strata::core::env_flag_is_1;
-    using strata::core::env_flag_is_exact_1;
-    using strata::core::env_flag_is_1_or_2;
+    using quasar::core::env_flag_is_1;
+    using quasar::core::env_flag_is_exact_1;
+    using quasar::core::env_flag_is_1_or_2;
 
     check(!env_flag_is_1(nullptr), "env_flag_is_1(nullptr) is false");
     check(!env_flag_is_1(""), "env_flag_is_1(\"\") is false");
@@ -41,7 +41,7 @@ int main() {
     check(env_flag_is_1_or_2("2"), "env_flag_is_1_or_2(\"2\") is true");
 
     unsigned long long bytes = 0;
-    using strata::program::parse_cuda_stack_bytes;
+    using quasar::program::parse_cuda_stack_bytes;
     check(parse_cuda_stack_bytes("0", bytes) && bytes == 0, "zero leaves the CUDA stack unchanged");
     check(parse_cuda_stack_bytes("256", bytes) && bytes == 256, "valid stack request");
     check(parse_cuda_stack_bytes("65537", bytes) && bytes == 65537, "valid requests still reach the clamp");

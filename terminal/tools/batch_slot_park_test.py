@@ -9,8 +9,8 @@ A's slot reply must equal its solo reply, and the next turn must be token for to
 copy that does not hold the slot's real state (#5401: on Metal a slot's state lives in the decode window) would give
 another answer if it were restored.  The engine log lines about the slot's park and the next turn's restore are printed.
 
-Exact comparisons need the same settings as batch_test.py (this script sets STRATA_IQ_MT_MIN=1):
-  python tools/batch_slot_park_test.py --exe build/strata --config strata-<model>.json --extra "--pcie-frac 0"
+Exact comparisons need the same settings as batch_test.py (this script sets QUASAR_IQ_MT_MIN=1):
+  python tools/batch_slot_park_test.py --exe build/quasar --config quasar-<model>.json --extra "--pcie-frac 0"
 The engine logs go to $BATCH_TEST_LOG (default: the temp folder) with .1 / .2 for the two engines.
 """
 import argparse, json, os, sys, tempfile
@@ -90,7 +90,7 @@ def main():
     Q2 = chat("Now do the same in Rust.")
     M = a.max_new
     base_log = os.environ.get("BATCH_TEST_LOG") or os.path.join(tempfile.gettempdir(), "batch_test_engine.log")
-    env = {"STRATA_IQ_MT_MIN": "1"}
+    env = {"QUASAR_IQ_MT_MIN": "1"}
 
     # 1. the slot path
     os.environ["BATCH_TEST_LOG"] = base_log + ".1"

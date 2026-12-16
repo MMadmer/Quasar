@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import drafting, drafting_fetch
+from quasar_control import drafting, drafting_fetch
 
 
 class OnlyTheSmallFile(unittest.TestCase):
@@ -88,9 +88,9 @@ class NamesTheFiles(unittest.TestCase):
 
     def test_a_set_with_a_tuned_drafter_names_its_own_file(self):
         note = drafting_fetch.offline_files_note("/data", tuned=True, variant="selq4")
-        self.assertIn("qwen3.8-flash-next-dflash2.strata1.q4_0-selq4.pack (340 MB)", note)
+        self.assertIn("qwen3.8-flash-next-dflash2.quasar1.q4_0-selq4.pack (340 MB)", note)
         note = drafting_fetch.offline_files_note("/data", tuned=True, variant="bf16sel")
-        self.assertIn("qwen3.8-flash-next-dflash2.strata1.q4_0-bf16sel.pack (522 MB)", note)
+        self.assertIn("qwen3.8-flash-next-dflash2.quasar1.q4_0-bf16sel.pack (522 MB)", note)
 
 
 if __name__ == "__main__":

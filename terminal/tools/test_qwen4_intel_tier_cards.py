@@ -1,4 +1,4 @@
-"""0.2.32: the .strata tiers on Intel Arc run on the main `strata`'s Q4S path, built and checked on Battlemage only (Arc Pro B70; the Windows SYCL package holds GPU code for
+"""0.2.32: the .strata tiers on Intel Arc run on the main `quasar`'s Q4S path, built and checked on Battlemage only (Arc Pro B70; the Windows SYCL package holds GPU code for
 bmg-g31 alone).  A PC whose Intel cards are known and none is a B-series card (an Arc A-series, Alchemist) is not offered the tiers and setup refuses one with a plain reason;
 the UD GGUF builds stay.  An unreadable card list keeps the offer, every other backend is untouched.
 
@@ -14,7 +14,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 
 def cards(*archs):

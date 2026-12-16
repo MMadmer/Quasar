@@ -2,7 +2,7 @@
 # ab_flags.sh PAIRS CHUNK TOKENS BIN "FLAGS_A" "FLAGS_B": interleaved A / B of the steady-state prompt reading of ONE binary with two flag sets (runs 1 and 2 of a process; run 0 pays the compile).
 # Prints one line per process and the medians / pairs-faster at the end.  Call it through l32run.sh (GPU lock).  For decode speed set METRIC=gen (generated tok/s of --gen 64).
 PAIRS=$1; CH=$2; TOK=$3; BIN=$4; FA=$5; FB=$6
-M=$HOME/strata-mac/ling32/models/Ling-3.2-Air-SQ-96.strata
+M=$HOME/quasar-mac/ling32/models/Ling-3.2-Air-SQ-96.strata
 GEN=${GEN:-2}
 ra=(); rb=()
 for i in $(seq 1 $PAIRS); do

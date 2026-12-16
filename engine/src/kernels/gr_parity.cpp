@@ -19,14 +19,14 @@
 //      rounding from reduction order, and graph replay must preserve the precision chosen at capture.
 //   6. `gr_write`'s `2*sigmoid`, which centres the gate on 1 so a ZERO injection is a plain residual add.
 //      Asserted as a property, not as a value, because that is what the source comment claims.
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/gr.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/dense_i8_tc.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#if !defined(STRATA_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
-#include "strata/kernels/pdl.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/gr.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/kernels/fused_gr.hpp"
+#include "quasar/kernels/dense_i8_tc.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#if !defined(QUASAR_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
+#include "quasar/kernels/pdl.hpp"
 #endif
 
 #include <cuda_runtime.h>
@@ -166,16 +166,16 @@ const char* activation_mode_name(int mode) {
     return mode == 2 ? "native pinned GR" : (mode == 1 ? "FP32" : "BF16");
 }
 void select_activation_mode(int mode) {
-    strata::kernels::gr_set_native_mmvf(mode == 2);
+    quasar::kernels::gr_set_native_mmvf(mode == 2);
     // In mode 2 the precision-only switch is deliberately false: native MMVF must imply FP32 by itself.
-    strata::kernels::gr_set_fp32_activations(mode == 1);
+    quasar::kernels::gr_set_fp32_activations(mode == 1);
 }
 
 // A diagonal GR fixture makes activation precision observable without summation-order ambiguity.
 // Two-wide matrices satisfy native MMVF's pair ABI, while each nonzero dot has only one nonzero product.
 // At R=1 and eps=0, xn=gamma exactly; any rounding in xn or lo comes from the selected activation contract.
 int scalar_activation_contract() {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const GrShapes sh{2, 1, 2};
     float *d_R = nullptr, *d_norm = nullptr, *d_mixed = nullptr, *d_inject = nullptr;
     uint16_t* d_weights = nullptr;
@@ -285,9 +285,9 @@ bool g_gr_bench = false;
 
 int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const uint16_t* d_up,
                            const uint16_t* d_inject, float eps) {
-    using namespace strata::kernels;
-    constexpr int N = (int) strata::core::kCompiledGeometry.n_embd, HC = (int) strata::core::kCompiledGeometry.hc,
-                  LR = (int) strata::core::kCompiledGeometry.hc_lr, D = N * HC, T = kFusedGrMaxT;
+    using namespace quasar::kernels;
+    constexpr int N = (int) quasar::core::kCompiledGeometry.n_embd, HC = (int) quasar::core::kCompiledGeometry.hc,
+                  LR = (int) quasar::core::kCompiledGeometry.hc_lr, D = N * HC, T = kFusedGrMaxT;
     std::mt19937 rng(0x6f8a);
     std::normal_distribution<float> normal(0.0f, 0.3f);
     std::vector<float> r((size_t) T * D), bo((size_t) T * N), inj((size_t) T * HC);
@@ -346,9 +346,9 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
         check(cudaMemcpy(s.mixed.data(), d_mixed, s.mixed.size() * sizeof(float), cudaMemcpyDeviceToHost), "multi read mixed");
         return s;
     };
-    // the split read (STRATA_GR_V3=1) sums in another order than the single-token kernel: equal within float
+    // the split read (QUASAR_GR_V3=1) sums in another order than the single-token kernel: equal within float
     // rounding, not to the bit, so it is compared with a relative tolerance; the default kernels bit for bit
-    static const bool v3 = [] { const char* v = std::getenv("STRATA_GR_V3"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool v3 = [] { const char* v = std::getenv("QUASAR_GR_V3"); return v != nullptr && std::atoi(v) != 0; }();
     auto close = [](const std::vector<float>& x, const std::vector<float>& y) {
         double worst = 0.0, mag = 1e-30;
         for (size_t i = 0; i < x.size(); ++i) {
@@ -422,7 +422,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
     }
 
 
-    // S26 STRATA_QFUSE: the read's own q8_1 image of `mixed` must be the bytes native_quantize_q8_1 writes from it -
+    // S26 QUASAR_QFUSE: the read's own q8_1 image of `mixed` must be the bytes native_quantize_q8_1 writes from it -
     // for every T (1..8), directly and through a captured graph replayed twice (the group counters must reset)
     {
         uint8_t *d_q = nullptr, *d_ref = nullptr;
@@ -453,7 +453,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                     check(cudaMemsetAsync(d_q, 0x5a, qbytes, stream), "qfuse poison 2");
                     check(cudaGraphLaunch(qx, stream), "qfuse replay 2");
                 }
-                strata::kernels::native_quantize_q8_1(d_mixed, d_ref, N, tt, stream);
+                quasar::kernels::native_quantize_q8_1(d_mixed, d_ref, N, tt, stream);
                 check(cudaStreamSynchronize(stream), "qfuse sync");
                 if (qx) { cudaGraphExecDestroy(qx); cudaGraphDestroy(qg); }
                 if (v3) { std::printf("  QFUSE: the v3 read writes no q8_1 (%s)\n", wrote ? "WRONG: it says it did" : "ok"); qbad += wrote; break; }
@@ -465,12 +465,12 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                 }
             }
         }
-        std::printf("  fused GR read + q8_1 (STRATA_QFUSE), T 1..8, direct and graph replays: %s\n", qbad ? "FAIL" : "pass");
+        std::printf("  fused GR read + q8_1 (QUASAR_QFUSE), T 1..8, direct and graph replays: %s\n", qbad ? "FAIL" : "pass");
         bad += qbad;
 
-        // D1: STRATA_HC_Q8=1 (q8_down, q8_up, and q8_inject with w_inject == nullptr) + STRATA_TSUM=0 vs 1 bitwise parity
-        // (PR #3225). Note: launch_q8_t (fused_gr.cu) reads STRATA_TSUM once per process and T, so in one gr_parity run both
-        // halves of the STRATA_TSUM pair take the setting of the first read; what this block checks is the Q8_0 read and
+        // D1: QUASAR_HC_Q8=1 (q8_down, q8_up, and q8_inject with w_inject == nullptr) + QUASAR_TSUM=0 vs 1 bitwise parity
+        // (PR #3225). Note: launch_q8_t (fused_gr.cu) reads QUASAR_TSUM once per process and T, so in one gr_parity run both
+        // halves of the QUASAR_TSUM pair take the setting of the first read; what this block checks is the Q8_0 read and
         // q8_inject against the q8_1 reference and against w_inject, for T 1..8.
         uint8_t *d_qd = nullptr, *d_qu = nullptr, *d_qi = nullptr;
         check(cudaMalloc(&d_qd, (size_t) (LR * D / 32) * 34), "q8_down alloc");
@@ -480,14 +480,14 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
         fused_gr_quantize_q8_0(d_up, d_qu, D * LR / 32, stream);
         fused_gr_quantize_q8_0(d_inject, d_qi, HC * D / 32, stream);
         int q8_bad = 0;
-        const char* prev_ts = std::getenv("STRATA_TSUM");
+        const char* prev_ts = std::getenv("QUASAR_TSUM");
         const std::string saved_ts = prev_ts ? prev_ts : "";
         auto set_ts = [](const char* val) {
 #if defined(_WIN32)
-            _putenv_s("STRATA_TSUM", val ? val : "");
+            _putenv_s("QUASAR_TSUM", val ? val : "");
 #else
-            if (val) setenv("STRATA_TSUM", val, 1);
-            else unsetenv("STRATA_TSUM");
+            if (val) setenv("QUASAR_TSUM", val, 1);
+            else unsetenv("QUASAR_TSUM");
 #endif
         };
         std::vector<float> inj_bf16_rows;   // qinj 0 (w_inject, BF16 rows): the reference for the q8_inject rows
@@ -511,7 +511,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                         qa[t].q8_cnt = d_cnt;
                     }
                     const bool wrote = fused_gr_read_multi(qa.data(), tt, d_xn, stream);
-                    strata::kernels::native_quantize_q8_1(d_mixed, d_ref, N, tt, stream);
+                    quasar::kernels::native_quantize_q8_1(d_mixed, d_ref, N, tt, stream);
                     check(cudaStreamSynchronize(stream), "q8 sync");
                     snap_ts[ts] = snapshot();
                     qimg_ts[ts].resize((size_t) tt * (N / 32) * 36);
@@ -550,23 +550,23 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
         }
         std::printf("  fused GR Q8_0 q8_inject rows vs the BF16 rows' result: worst rel rms %.3e (limit 2e-2)\n", inj_worst);
         set_ts(prev_ts ? saved_ts.c_str() : nullptr);
-        std::printf("  fused GR Q8_0 multi (STRATA_HC_Q8 + q8_inject + STRATA_TSUM), T 1..8: %s\n", q8_bad ? "FAIL" : "pass");
+        std::printf("  fused GR Q8_0 multi (QUASAR_HC_Q8 + q8_inject + QUASAR_TSUM), T 1..8: %s\n", q8_bad ? "FAIL" : "pass");
         bad += q8_bad;
 
-        // PDL + CUDA Graph replay + DSM cluster Q8_1 + 0-ULP bitwise parity vs STRATA_HC_Q8_FAST=0 (T=1..8) + --bench
+        // PDL + CUDA Graph replay + DSM cluster Q8_1 + 0-ULP bitwise parity vs QUASAR_HC_Q8_FAST=0 (T=1..8) + --bench
         {
             int q8g_bad = 0;
-            const char* prev_fast = std::getenv("STRATA_HC_Q8_FAST");
+            const char* prev_fast = std::getenv("QUASAR_HC_Q8_FAST");
             const std::string saved_fast = prev_fast ? prev_fast : "";
             auto set_fast = [](const char* val) {
 #if defined(_WIN32)
-                _putenv_s("STRATA_HC_Q8_FAST", val ? val : "");
+                _putenv_s("QUASAR_HC_Q8_FAST", val ? val : "");
 #else
-                if (val) setenv("STRATA_HC_Q8_FAST", val, 1);
-                else unsetenv("STRATA_HC_Q8_FAST");
+                if (val) setenv("QUASAR_HC_Q8_FAST", val, 1);
+                else unsetenv("QUASAR_HC_Q8_FAST");
 #endif
             };
-            // Verify STRATA_HC_Q8_FAST=1 and =2, and STRATA_HC_Q8_UP32 (fm 3, where the card has it), match =0 BIT-FOR-BIT across T=1..8 (both q8_inject=0 and 1)!
+            // Verify QUASAR_HC_Q8_FAST=1 and =2, and QUASAR_HC_Q8_UP32 (fm 3, where the card has it), match =0 BIT-FOR-BIT across T=1..8 (both q8_inject=0 and 1)!
             for (int tt = 1; tt <= T; ++tt) {
                 for (int qinj = 0; qinj < 2; ++qinj) {
                     Snapshot s_ref;
@@ -622,12 +622,12 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                     }
                 }
             }
-            std::printf("  STRATA_HC_Q8_UP32: %s\n", fused_gr_hc_up32(1) ? "compared" : "SKIPPED (needs an sm_86 card, the q4_lite build and sm_86 code)");
+            std::printf("  QUASAR_HC_Q8_UP32: %s\n", fused_gr_hc_up32(1) ? "compared" : "SKIPPED (needs an sm_86 card, the q4_lite build and sm_86 code)");
             fused_gr_hc_up32(-1);
             set_fast(prev_fast ? saved_fast.c_str() : nullptr);
-#if !defined(STRATA_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
-            const bool prev_pdl = strata::kernels::pdl_scope();
-            strata::kernels::pdl_scope() = true;
+#if !defined(QUASAR_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
+            const bool prev_pdl = quasar::kernels::pdl_scope();
+            quasar::kernels::pdl_scope() = true;
 #endif
             for (int tt = 1; tt <= T && !q8g_bad; ++tt) {
                 std::vector<FusedGrArgs> qa(args.begin(), args.begin() + tt);
@@ -652,7 +652,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                     check(cudaMemcpyAsync(d_r, r.data(), r.size() * sizeof(float), cudaMemcpyHostToDevice, stream), "q8g R");
                     check(cudaMemsetAsync(d_q, 0x5a, qbytes, stream), "q8g poison");
                     check(cudaGraphLaunch(qx, stream), "q8g replay");
-                    strata::kernels::native_quantize_q8_1(d_mixed, d_ref, N, tt, stream);
+                    quasar::kernels::native_quantize_q8_1(d_mixed, d_ref, N, tt, stream);
                     check(cudaStreamSynchronize(stream), "q8g sync");
                     srep[rep] = snapshot();
                     qrep[rep].resize((size_t) tt * (N / 32) * 36);
@@ -688,38 +688,38 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                 check(cudaGraphExecDestroy(qx), "q8g xdest");
                 check(cudaGraphDestroy(qg), "q8g gdest");
             }
-#if !defined(STRATA_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
-            strata::kernels::pdl_scope() = prev_pdl;
+#if !defined(QUASAR_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
+            quasar::kernels::pdl_scope() = prev_pdl;
 #endif
             std::printf("  fused GR Q8_0 multi PDL+graph replay+DSM q8_1, T 1..8: %s\n", q8g_bad ? "FAIL" : "pass");
             bad += q8g_bad;
         }
-#if !defined(STRATA_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
-        // Default AoS path (STRATA_HC_SOA128=0, STRATA_HC_Q8_FAST=0): the T=1 serial read must be bit-identical to
+#if !defined(QUASAR_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
+        // Default AoS path (QUASAR_HC_SOA128=0, QUASAR_HC_Q8_FAST=0): the T=1 serial read must be bit-identical to
         // token 0 of every T=2..8 window. Each token of a window is computed independently, so any per-field diff
         // here is contraction drift between gr_down_q8_fast_kernel<1, 1, true> and the <T, 4, true> instantiations
         // in one process (CUDA 13.2/13.3 flipped only T=1 by an ulp in rs). Runs every T and both qinj to
         // completion, so one width cannot hide the rest.
         {
             int t1_bad = 0;
-            const char* prev_soa_x = std::getenv("STRATA_HC_SOA128");
+            const char* prev_soa_x = std::getenv("QUASAR_HC_SOA128");
             const std::string saved_soa_x = prev_soa_x ? prev_soa_x : "";
-            const char* prev_fast_x = std::getenv("STRATA_HC_Q8_FAST");
+            const char* prev_fast_x = std::getenv("QUASAR_HC_Q8_FAST");
             const std::string saved_fast_x = prev_fast_x ? prev_fast_x : "";
             auto set_soa_x = [](const char* val) {
 #if defined(_WIN32)
-                _putenv_s("STRATA_HC_SOA128", val ? val : "");
+                _putenv_s("QUASAR_HC_SOA128", val ? val : "");
 #else
-                if (val) setenv("STRATA_HC_SOA128", val, 1);
-                else unsetenv("STRATA_HC_SOA128");
+                if (val) setenv("QUASAR_HC_SOA128", val, 1);
+                else unsetenv("QUASAR_HC_SOA128");
 #endif
             };
             auto set_fast_x = [](const char* val) {
 #if defined(_WIN32)
-                _putenv_s("STRATA_HC_Q8_FAST", val ? val : "");
+                _putenv_s("QUASAR_HC_Q8_FAST", val ? val : "");
 #else
-                if (val) setenv("STRATA_HC_Q8_FAST", val, 1);
-                else unsetenv("STRATA_HC_Q8_FAST");
+                if (val) setenv("QUASAR_HC_Q8_FAST", val, 1);
+                else unsetenv("QUASAR_HC_Q8_FAST");
 #endif
             };
             set_soa_x("0");
@@ -780,21 +780,21 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
             bad += t1_bad;
         }
 #endif
-#if defined(STRATA_Q4_OPT) && !defined(STRATA_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
-        // Opt-in STRATA_HC_SOA128=1 parity:
+#if defined(QUASAR_Q4_OPT) && !defined(QUASAR_USE_HIP) && !defined(__HIP_PLATFORM_AMD__)
+        // Opt-in QUASAR_HC_SOA128=1 parity:
         //   1. fused_gr_dequant_q8_0 bijection (0-ULP vs AoS for both q8_down and q8_up)
         //   2. T=1..8 decode/verify 0-ULP parity (r_out, rs, inject, mixed, q8_mixed) vs AoS
         //   3. T=16 with the opt-in requested must preserve the default wide dispatch and results.
         if constexpr (N == 2048 && HC == 4 && LR == 256) {
             int soa_bad = 0;
-            const char* prev_soa = std::getenv("STRATA_HC_SOA128");
+            const char* prev_soa = std::getenv("QUASAR_HC_SOA128");
             const std::string saved_soa = prev_soa ? prev_soa : "";
             auto set_soa = [](const char* val) {
 #if defined(_WIN32)
-                _putenv_s("STRATA_HC_SOA128", val ? val : "");
+                _putenv_s("QUASAR_HC_SOA128", val ? val : "");
 #else
-                if (val) setenv("STRATA_HC_SOA128", val, 1);
-                else unsetenv("STRATA_HC_SOA128");
+                if (val) setenv("QUASAR_HC_SOA128", val, 1);
+                else unsetenv("QUASAR_HC_SOA128");
 #endif
             };
             const size_t qd_bytes = (size_t) (LR * D / 32) * 34;
@@ -807,11 +807,11 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
 
             set_soa("1");
             const bool use_soa = fused_gr_hc_soa128_enabled();
-            const char* wide_env = std::getenv("STRATA_HC_WIDE");
+            const char* wide_env = std::getenv("QUASAR_HC_WIDE");
             const bool wide = kFusedGrWideT > kFusedGrMaxT && (!wide_env || !*wide_env || std::atoi(wide_env) != 0)
                               && dense_i8_tc_supported() && dense_i8_tc_type_ok(8);
             if (wide && use_soa) {
-                std::printf("    *** STRATA_HC_SOA128 would replace wide AoS with slices ***\n");
+                std::printf("    *** QUASAR_HC_SOA128 would replace wide AoS with slices ***\n");
                 ++soa_bad;
             } else if (use_soa && (!fused_gr_hc_soa128_repack_inplace(d_qd_soa, D, LR, false, stream) ||
                                    !fused_gr_hc_soa128_repack_inplace(d_qu_soa, LR, D, true, stream))) {
@@ -835,7 +835,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                         check(cudaMemcpy(h_aos.data(), d_bf_aos, bytes, cudaMemcpyDeviceToHost), "soa deq aos");
                         check(cudaMemcpy(h_soa.data(), d_bf_soa, bytes, cudaMemcpyDeviceToHost), "soa deq soa");
                         if (std::memcmp(h_aos.data(), h_soa.data(), bytes) != 0) {
-                            std::printf("    *** STRATA_HC_SOA128 dequant %s DIFFER ***\n", which == 0 ? "down" : "up");
+                            std::printf("    *** QUASAR_HC_SOA128 dequant %s DIFFER ***\n", which == 0 ? "down" : "up");
                             ++soa_bad;
                         }
                     }
@@ -886,7 +886,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                                     for (size_t i = 0; i < n; ++i) md = (std::max)(md, std::fabs(a[i] - b[i]));
                                     return md;
                                 };
-                                std::printf("    *** STRATA_HC_SOA128 vs AoS T=%d qinj=%d DIFFER: r_out=%.3e rs=%.3e inj=%.3e mix=%.3e q8=%d ***\n",
+                                std::printf("    *** QUASAR_HC_SOA128 vs AoS T=%d qinj=%d DIFFER: r_out=%.3e rs=%.3e inj=%.3e mix=%.3e q8=%d ***\n",
                                             tt, qinj,
                                             max_diff(s_soa.r_out, s_aos.r_out, (size_t) tt * D),
                                             max_diff(s_soa.rs, s_aos.rs, (size_t) tt * HC),
@@ -985,7 +985,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                             std::memcmp(soa_mx.data(), ref_mx.data(), ref_mx.size() * sizeof(float)) != 0 ||
                             std::memcmp(soa_rs.data(), ref_rs.data(), ref_rs.size() * sizeof(float)) != 0 ||
                             std::memcmp(soa_q.data(), ref_q.data(), w_qbytes) != 0) {
-                            std::printf("    *** STRATA_HC_SOA128 T=%d DIFFER (wide=%d finite=%d) ***\n", TW, wide, finite_ok);
+                            std::printf("    *** QUASAR_HC_SOA128 T=%d DIFFER (wide=%d finite=%d) ***\n", TW, wide, finite_ok);
                             ++soa_bad;
                         }
                         cudaFree(wd_r); cudaFree(wd_ro); cudaFree(wd_bo); cudaFree(wd_in);
@@ -998,24 +998,24 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
             fused_gr_hc_soa128_unregister(d_qu_soa);
             set_soa(prev_soa ? saved_soa.c_str() : nullptr);
             cudaFree(d_qd_soa); cudaFree(d_qu_soa);
-            std::printf("  fused GR STRATA_HC_SOA128 (%s): %s\n", wide ? "wide AoS retained" : "repack",
+            std::printf("  fused GR QUASAR_HC_SOA128 (%s): %s\n", wide ? "wide AoS retained" : "repack",
                         soa_bad ? "FAIL" : use_soa || wide ? "pass" : "skipped");
             bad += soa_bad;
         }
 #endif
         cudaFree(d_qd); cudaFree(d_qu); cudaFree(d_qi);
-#if (defined(STRATA_USE_HIP) || defined(__HIP_PLATFORM_AMD__)) && !defined(STRATA_HIP_GFX906)
-        // Counter-free q8_mixed path (q8_cnt == nullptr, used by MTP when STRATA_QFUSE_HC_LOCAL=1 on wave32 HIP where
-        // STRATA_GR_FAST_BUILD == 0): must return true and write identical q8_1 bytes across T=1..8 and graph replays,
-        // and must return false without writing when STRATA_QFUSE_HC_LOCAL=0 and q8_cnt == nullptr.
+#if (defined(QUASAR_USE_HIP) || defined(__HIP_PLATFORM_AMD__)) && !defined(QUASAR_HIP_GFX906)
+        // Counter-free q8_mixed path (q8_cnt == nullptr, used by MTP when QUASAR_QFUSE_HC_LOCAL=1 on wave32 HIP where
+        // QUASAR_GR_FAST_BUILD == 0): must return true and write identical q8_1 bytes across T=1..8 and graph replays,
+        // and must return false without writing when QUASAR_QFUSE_HC_LOCAL=0 and q8_cnt == nullptr.
         if (!v3) {
             int cf_bad = 0;
-            const char* prev_loc = std::getenv("STRATA_QFUSE_HC_LOCAL");
+            const char* prev_loc = std::getenv("QUASAR_QFUSE_HC_LOCAL");
             const std::string saved_loc = prev_loc ? prev_loc : "";
 #if defined(_WIN32)
-            _putenv_s("STRATA_QFUSE_HC_LOCAL", "1");
+            _putenv_s("QUASAR_QFUSE_HC_LOCAL", "1");
 #else
-            setenv("STRATA_QFUSE_HC_LOCAL", "1", 1);
+            setenv("QUASAR_QFUSE_HC_LOCAL", "1", 1);
 #endif
             for (int tt = 1; tt <= T && !cf_bad; ++tt) {
                 std::vector<FusedGrArgs> qa(args.begin(), args.begin() + tt);
@@ -1038,7 +1038,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                         check(cudaMemcpyAsync(d_r, r.data(), r.size() * sizeof(float), cudaMemcpyHostToDevice, stream), "cf R2");
                         check(cudaGraphLaunch(qx, stream), "cf replay 2");
                     }
-                    strata::kernels::native_quantize_q8_1(d_mixed, d_ref, N, tt, stream);
+                    quasar::kernels::native_quantize_q8_1(d_mixed, d_ref, N, tt, stream);
                     check(cudaStreamSynchronize(stream), "cf sync");
                     if (qx) { cudaGraphExecDestroy(qx); cudaGraphDestroy(qg); }
                     check(cudaMemcpy(hq.data(), d_q, (size_t) tt * (N / 32) * 36, cudaMemcpyDeviceToHost), "cf read");
@@ -1047,9 +1047,9 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                 }
             }
 #if defined(_WIN32)
-            _putenv_s("STRATA_QFUSE_HC_LOCAL", "0");
+            _putenv_s("QUASAR_QFUSE_HC_LOCAL", "0");
 #else
-            setenv("STRATA_QFUSE_HC_LOCAL", "0", 1);
+            setenv("QUASAR_QFUSE_HC_LOCAL", "0", 1);
 #endif
             {
                 std::vector<FusedGrArgs> qa(args.begin(), args.begin() + 2);
@@ -1063,10 +1063,10 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                 if (wrote || !untouched) ++cf_bad;
             }
 #if defined(_WIN32)
-            _putenv_s("STRATA_QFUSE_HC_LOCAL", prev_loc ? saved_loc.c_str() : "");
+            _putenv_s("QUASAR_QFUSE_HC_LOCAL", prev_loc ? saved_loc.c_str() : "");
 #else
-            if (prev_loc) setenv("STRATA_QFUSE_HC_LOCAL", saved_loc.c_str(), 1);
-            else unsetenv("STRATA_QFUSE_HC_LOCAL");
+            if (prev_loc) setenv("QUASAR_QFUSE_HC_LOCAL", saved_loc.c_str(), 1);
+            else unsetenv("QUASAR_QFUSE_HC_LOCAL");
 #endif
             std::printf("  fused GR counter-free q8_1 (q8_cnt == nullptr), T 1..8, direct/graph + LOCAL=0 guard: %s\n",
                         cf_bad ? "FAIL" : "pass");
@@ -1076,16 +1076,16 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
         cudaFree(d_q); cudaFree(d_ref); cudaFree(d_cnt);
     }
 
-    // #3948: STRATA_QFUSE in a verify window of TWO GROUPS (verify.cpp gr_read_group with G = 2): the window's tokens are
+    // #3948: QUASAR_QFUSE in a verify window of TWO GROUPS (verify.cpp gr_read_group with G = 2): the window's tokens are
     // read in two calls one after the other, the same group counters, each call with its own tokens' destinations - the
     // attention half's xq_ is indexed from the group's first token, the expert half's nat_xq_ by the window's token.
     // Fresh random inputs every repetition, 200 repetitions for each T = 2..8 (a race that fires one launch in a hundred
     // shows), direct and as a graph replay. After every repetition: both groups' q8_1 bytes equal what
     // native_quantize_q8_1 makes of `mixed`, nothing outside the written ranges changed, and the counters are back at zero.
     if (!v3) {
-        // (STRATA_GRP_REPS=N more repetitions, STRATA_GRP_KEEP_GOING=1 counts every failure instead of stopping at the first: to measure a rare one)
-        const int REPS = std::getenv("STRATA_GRP_REPS") ? std::max(1, std::atoi(std::getenv("STRATA_GRP_REPS"))) : 200;
-        const bool keep_going = std::getenv("STRATA_GRP_KEEP_GOING") != nullptr;
+        // (QUASAR_GRP_REPS=N more repetitions, QUASAR_GRP_KEEP_GOING=1 counts every failure instead of stopping at the first: to measure a rare one)
+        const int REPS = std::getenv("QUASAR_GRP_REPS") ? std::max(1, std::atoi(std::getenv("QUASAR_GRP_REPS"))) : 200;
+        const bool keep_going = std::getenv("QUASAR_GRP_KEEP_GOING") != nullptr;
         const size_t B = (size_t) (N / 32) * 36;   // one token's q8_1 image
         uint8_t *d_qa = nullptr, *d_qb = nullptr, *d_qabs = nullptr, *d_ref2 = nullptr;
         unsigned* d_cnt2 = nullptr;
@@ -1141,7 +1141,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
                 } else {
                     check(cudaGraphLaunch(gx, stream), "qfuse2 replay");
                 }
-                strata::kernels::native_quantize_q8_1(d_mixed, d_ref2, N, tt, stream);
+                quasar::kernels::native_quantize_q8_1(d_mixed, d_ref2, N, tt, stream);
                 check(cudaStreamSynchronize(stream), "qfuse2 sync");
                 ++runs;
                 check(cudaMemcpy(g_ref.data(), d_ref2, (size_t) tt * B, cudaMemcpyDeviceToHost), "qfuse2 read ref");
@@ -1199,7 +1199,7 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
         }
         // the inputs the rest of the test (and its caller) expect again
         check(cudaDeviceSynchronize(), "qfuse2 done");
-        std::printf("  fused GR read + q8_1 (STRATA_QFUSE), a window of two groups, T 2..8, %ld runs (%d random inputs each T), "
+        std::printf("  fused GR read + q8_1 (QUASAR_QFUSE), a window of two groups, T 2..8, %ld runs (%d random inputs each T), "
                     "group-relative and window-indexed, direct and graph: %s\n", runs, REPS, g2bad ? "FAIL" : "pass");
         bad += g2bad;
         cudaFree(d_qa); cudaFree(d_qb); cudaFree(d_qabs); cudaFree(d_ref2); cudaFree(d_cnt2);
@@ -1221,13 +1221,13 @@ int fused_multi_lds_parity(const float* d_norm, const uint16_t* d_down, const ui
     return bad;
 }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIP_PLATFORM_AMD__) && (STRATA_VERIFY_MAX_T >= 16)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIP_PLATFORM_AMD__) && (QUASAR_VERIFY_MAX_T >= 16)
 int fused_wide_hc_parity(const float* d_norm, const uint16_t* d_down, const uint16_t* d_up,
                          const uint16_t* d_inject, float eps) {
-    using namespace strata::kernels;
-    constexpr int N = (int) strata::core::kCompiledGeometry.n_embd;
-    constexpr int HC = (int) strata::core::kCompiledGeometry.hc;
-    constexpr int LR = (int) strata::core::kCompiledGeometry.hc_lr;
+    using namespace quasar::kernels;
+    constexpr int N = (int) quasar::core::kCompiledGeometry.n_embd;
+    constexpr int HC = (int) quasar::core::kCompiledGeometry.hc;
+    constexpr int LR = (int) quasar::core::kCompiledGeometry.hc_lr;
     constexpr int D = HC * N;
     constexpr int MAX_W = 64;
     if constexpr (LR != 256 || HC != 4 || (N % 256) != 0) {
@@ -1237,25 +1237,25 @@ int fused_wide_hc_parity(const float* d_norm, const uint16_t* d_down, const uint
         int dev = 0, cc_maj = 0;
         check(cudaGetDevice(&dev), "wide get dev");
         check(cudaDeviceGetAttribute(&cc_maj, cudaDevAttrComputeCapabilityMajor, dev), "wide cc");
-        cc_maj = strata::cc_major_of(cc_maj);
+        cc_maj = quasar::cc_major_of(cc_maj);
         if (cc_maj < 8) {
-            std::printf("  fused GR wide-64 K11-A (STRATA_HC_WIDE_FUSED): skipped (cc %d < 8)\n", cc_maj);
+            std::printf("  fused GR wide-64 K11-A (QUASAR_HC_WIDE_FUSED): skipped (cc %d < 8)\n", cc_maj);
             return 0;
         }
-        const char* wide_env = std::getenv("STRATA_HC_WIDE");
+        const char* wide_env = std::getenv("QUASAR_HC_WIDE");
         if (wide_env != nullptr && wide_env[0] == '0') {
-            std::printf("  fused GR wide-64 K11-A (STRATA_HC_WIDE_FUSED): skipped (STRATA_HC_WIDE=0)\n");
+            std::printf("  fused GR wide-64 K11-A (QUASAR_HC_WIDE_FUSED): skipped (QUASAR_HC_WIDE=0)\n");
             return 0;
         }
 
-        const char* prev_fused = std::getenv("STRATA_HC_WIDE_FUSED");
+        const char* prev_fused = std::getenv("QUASAR_HC_WIDE_FUSED");
         const std::string saved_fused = prev_fused ? prev_fused : "";
         auto set_fused = [](const char* val) {
 #if defined(_WIN32)
-            _putenv_s("STRATA_HC_WIDE_FUSED", val ? val : "");
+            _putenv_s("QUASAR_HC_WIDE_FUSED", val ? val : "");
 #else
-            if (val) setenv("STRATA_HC_WIDE_FUSED", val, 1);
-            else unsetenv("STRATA_HC_WIDE_FUSED");
+            if (val) setenv("QUASAR_HC_WIDE_FUSED", val, 1);
+            else unsetenv("QUASAR_HC_WIDE_FUSED");
 #endif
         };
 
@@ -1357,8 +1357,8 @@ int fused_wide_hc_parity(const float* d_norm, const uint16_t* d_down, const uint
             return md;
         };
 
-        const bool prev_pdl = strata::kernels::pdl_scope();
-        strata::kernels::pdl_scope() = true;
+        const bool prev_pdl = quasar::kernels::pdl_scope();
+        quasar::kernels::pdl_scope() = true;
         int wbad = 0;
         double worst_mix_rel = 0.0, worst_inj_rel = 0.0;
         int mix_exact_cnt = 0, mix_total_cnt = 0;
@@ -1384,7 +1384,7 @@ int fused_wide_hc_parity(const float* d_norm, const uint16_t* d_down, const uint
                     check(cudaMemsetAsync(d_r_out, 0x5a, (size_t) tt * D * 4, stream), "w p1");
                     check(cudaMemsetAsync(d_q, 0x5a, (size_t) tt * qrow, stream), "w pq1");
                     const bool w1 = fused_gr_read_multi(a.data(), tt, d_xn, stream);
-                    strata::kernels::native_quantize_q8_1(d_mixed, d_qref, N, tt, stream);
+                    quasar::kernels::native_quantize_q8_1(d_mixed, d_qref, N, tt, stream);
                     check(cudaStreamSynchronize(stream), "w s1");
                     const WideSnap s1 = capture_snap(tt, true, true);
                     std::vector<uint8_t> hqref((size_t) tt * qrow);
@@ -1451,7 +1451,7 @@ int fused_wide_hc_parity(const float* d_norm, const uint16_t* d_down, const uint
             }
         }
 
-        // CUDA-Graph PDL capture + 2x replay bitwise determinism + --bench (STRATA_HC_WIDE_FUSED=0 vs 1 vs 2)
+        // CUDA-Graph PDL capture + 2x replay bitwise determinism + --bench (QUASAR_HC_WIDE_FUSED=0 vs 1 vs 2)
         for (int tt : ts_list) {
             auto a = build_args(tt, true, true, false, true);
             set_fused("1");
@@ -1537,7 +1537,7 @@ int fused_wide_hc_parity(const float* d_norm, const uint16_t* d_down, const uint
             }
         }
 
-        strata::kernels::pdl_scope() = prev_pdl;
+        quasar::kernels::pdl_scope() = prev_pdl;
         set_fused(prev_fused ? saved_fused.c_str() : nullptr);
         std::printf("  fused GR wide-64 K11-A (T=12..64, BF16+Q8 inj, edges, PDL graph replay, mix_exact=%d/%d, worst mix=%.2e inj=%.2e): %s\n",
                     mix_exact_cnt, mix_total_cnt, worst_mix_rel, worst_inj_rel, wbad ? "FAIL" : "pass");
@@ -1555,11 +1555,11 @@ int fused_wide_hc_parity(const float* d_norm, const uint16_t* d_down, const uint
 }  // namespace
 
 int main(int argc, char** argv) {
-    // this test compares the default kernels bit for bit; the split read (a default on a 12.0 card since 0.2.7) is STRATA_GR_V3=1 below
+    // this test compares the default kernels bit for bit; the split read (a default on a 12.0 card since 0.2.7) is QUASAR_GR_V3=1 below
 #if defined(_WIN32)
-    if (std::getenv("STRATA_GR_V3") == nullptr) _putenv_s("STRATA_GR_V3", "0");
+    if (std::getenv("QUASAR_GR_V3") == nullptr) _putenv_s("QUASAR_GR_V3", "0");
 #else
-    if (std::getenv("STRATA_GR_V3") == nullptr) setenv("STRATA_GR_V3", "0", 1);
+    if (std::getenv("QUASAR_GR_V3") == nullptr) setenv("QUASAR_GR_V3", "0", 1);
 #endif
     bool selftest = false;
     for (int i = 1; i < argc; ++i) {
@@ -1624,13 +1624,13 @@ int main(int argc, char** argv) {
     check(cudaMemcpy(d_up, q_up.data(), q_up.size() * sizeof(uint16_t), cudaMemcpyHostToDevice), "c up");
     check(cudaMemcpy(d_inj, q_inject.data(), q_inject.size() * sizeof(uint16_t), cudaMemcpyHostToDevice), "c inj");
 
-    const strata::kernels::GrShapes sh{n_embd, hc, hc_lr};
+    const quasar::kernels::GrShapes sh{n_embd, hc, hc_lr};
     // DEVICE memory: the workspace is written by the kernel.
     void* d_ws_raw = nullptr;
-    check(cudaMalloc(&d_ws_raw, strata::kernels::gr_workspace_bytes(sh)), "m ws");
-    strata::kernels::GrWorkspace ws;
-    strata::kernels::gr_workspace_init(sh, d_ws_raw, ws);
-    strata::kernels::gr_read(d_R, d_norm, d_down, d_up, d_inj, eps, sh, ws, d_mixed, d_inject, nullptr);
+    check(cudaMalloc(&d_ws_raw, quasar::kernels::gr_workspace_bytes(sh)), "m ws");
+    quasar::kernels::GrWorkspace ws;
+    quasar::kernels::gr_workspace_init(sh, d_ws_raw, ws);
+    quasar::kernels::gr_read(d_R, d_norm, d_down, d_up, d_inj, eps, sh, ws, d_mixed, d_inject, nullptr);
     std::vector<float> got_mixed((size_t) n_embd), got_inject((size_t) hc);
     check(cudaMemcpy(got_mixed.data(), d_mixed, got_mixed.size() * sizeof(float), cudaMemcpyDeviceToHost), "c mixed");
     check(cudaMemcpy(got_inject.data(), d_inject, got_inject.size() * sizeof(float), cudaMemcpyDeviceToHost), "c inject");
@@ -1696,17 +1696,17 @@ int main(int argc, char** argv) {
         fp32.round_activation = false;
         std::vector<float> wm, wi, gm((size_t) n_embd), gi((size_t) hc);
         reference(R, w_norm, w_down, w_up, w_inject, eps, n_embd, hc, hc_lr, fp32, wm, wi);
-        strata::kernels::gr_set_fp32_activations(true);
-        strata::kernels::gr_read(d_R, d_norm, d_down, d_up, d_inj, eps, sh, ws, d_mixed, d_inject, nullptr);
+        quasar::kernels::gr_set_fp32_activations(true);
+        quasar::kernels::gr_read(d_R, d_norm, d_down, d_up, d_inj, eps, sh, ws, d_mixed, d_inject, nullptr);
         check(cudaMemcpy(gm.data(), d_mixed, gm.size() * sizeof(float), cudaMemcpyDeviceToHost), "FP32 mixed");
         check(cudaMemcpy(gi.data(), d_inject, gi.size() * sizeof(float), cudaMemcpyDeviceToHost), "FP32 inject");
-        strata::kernels::gr_set_fp32_activations(false);
+        quasar::kernels::gr_set_fp32_activations(false);
         const double rm = rel_diff(wm, gm), ri = rel_diff(wi, gi);
         const bool ok = rm <= 1e-4 && ri <= 1e-4;
         std::printf("  FP32 activations vs reference: %s (mixed %.3e, inject %.3e)\n",
                     ok ? "pass" : "FAIL", rm, ri);
         if (!ok) ++bad;
-        strata::kernels::gr_read(d_R, d_norm, d_down, d_up, d_inj, eps, sh, ws, d_mixed, d_inject, nullptr);
+        quasar::kernels::gr_read(d_R, d_norm, d_down, d_up, d_inj, eps, sh, ws, d_mixed, d_inject, nullptr);
         check(cudaMemcpy(gm.data(), d_mixed, gm.size() * sizeof(float), cudaMemcpyDeviceToHost), "restored mixed");
         check(cudaMemcpy(gi.data(), d_inject, gi.size() * sizeof(float), cudaMemcpyDeviceToHost), "restored inject");
         const bool restored = std::memcmp(gm.data(), got_mixed.data(), gm.size() * sizeof(float)) == 0 &&
@@ -1735,7 +1735,7 @@ int main(int argc, char** argv) {
         std::vector<float> bad_mixed((size_t) n_embd);
         float* d_bad = nullptr;
         check(cudaMalloc(&d_bad, bad_mixed.size() * sizeof(float)), "m bad");
-        strata::kernels::gr_read(d_R, d_norm, d_down_bad, d_up_bad, d_inj, eps, sh, ws, d_bad, d_inject,
+        quasar::kernels::gr_read(d_R, d_norm, d_down_bad, d_up_bad, d_inj, eps, sh, ws, d_bad, d_inject,
                                  nullptr);
         check(cudaMemcpy(bad_mixed.data(), d_bad, bad_mixed.size() * sizeof(float), cudaMemcpyDeviceToHost), "cb b");
         const double rel = rel_diff(want_mixed, bad_mixed);
@@ -1749,7 +1749,7 @@ int main(int argc, char** argv) {
     // ---- the FINAL mixer passes w_inject = nullptr, and then nothing may be written
     float sentinel = -12345.0f;
     check(cudaMemcpy(d_inject, &sentinel, sizeof(float), cudaMemcpyHostToDevice), "c sentinel");
-    strata::kernels::gr_read(d_R, d_norm, d_down, d_up, nullptr, eps, sh, ws, d_mixed, d_inject, nullptr);
+    quasar::kernels::gr_read(d_R, d_norm, d_down, d_up, nullptr, eps, sh, ws, d_mixed, d_inject, nullptr);
     float after = 0.0f;
     check(cudaMemcpy(&after, d_inject, sizeof(float), cudaMemcpyDeviceToHost), "c after");
     const bool untouched = (after == sentinel);
@@ -1769,7 +1769,7 @@ int main(int argc, char** argv) {
     check(cudaMemcpy(d_bo, block_out.data(), block_out.size() * sizeof(float), cudaMemcpyHostToDevice), "c bo");
     check(cudaMemcpy(d_zi, zero_inj.data(), zero_inj.size() * sizeof(float), cudaMemcpyHostToDevice), "c zi");
 
-    strata::kernels::gr_write(d_Rw, d_bo, d_zi, sh, d_outw, nullptr);
+    quasar::kernels::gr_write(d_Rw, d_bo, d_zi, sh, d_outw, nullptr);
     std::vector<float> got_write((size_t) hc_dim);
     check(cudaMemcpy(got_write.data(), d_outw, got_write.size() * sizeof(float), cudaMemcpyDeviceToHost), "c outw");
 
@@ -1813,7 +1813,7 @@ int main(int argc, char** argv) {
     std::vector<float> inj((size_t) hc);
     for (auto& x : inj) x = gauss(rng) * 3.0f;
     check(cudaMemcpy(d_zi, inj.data(), inj.size() * sizeof(float), cudaMemcpyHostToDevice), "c inj2");
-    strata::kernels::gr_write(d_Rw, d_bo, d_zi, sh, d_outw, nullptr);
+    quasar::kernels::gr_write(d_Rw, d_bo, d_zi, sh, d_outw, nullptr);
     check(cudaMemcpy(got_write.data(), d_outw, got_write.size() * sizeof(float), cudaMemcpyDeviceToHost), "c outw2");
     double worst_stream = 0;
     for (long long c = 0; c < hc; ++c) {
@@ -1833,8 +1833,8 @@ int main(int argc, char** argv) {
     // ---- THE REAL DIMENSIONS. Exercise all activation/projection variants at n_embd=2560, hc=4, hc_lr=320.
     // Workspace sizing and every full weight row must agree with the model geometry.
     {
-        const long long rn = strata::core::kCompiledGeometry.n_embd, rhc = strata::core::kCompiledGeometry.hc,
-                        rlr = strata::core::kCompiledGeometry.hc_lr, rdim = rhc * rn;
+        const long long rn = quasar::core::kCompiledGeometry.n_embd, rhc = quasar::core::kCompiledGeometry.hc,
+                        rlr = quasar::core::kCompiledGeometry.hc_lr, rdim = rhc * rn;
         std::mt19937 rrng(99);
         std::normal_distribution<float> rg(0.0f, 1.0f);
         auto rbf16 = [&](size_t n, float sigma) {
@@ -1872,14 +1872,14 @@ int main(int argc, char** argv) {
         check(cudaMemcpy(dU, qu.data(), qu.size() * 2, cudaMemcpyHostToDevice), "crU");
         check(cudaMemcpy(dJ, qi.data(), qi.size() * 2, cudaMemcpyHostToDevice), "crJ");
 
-        const strata::kernels::GrShapes rsh{rn, rhc, rlr};
+        const quasar::kernels::GrShapes rsh{rn, rhc, rlr};
         void* rws_raw = nullptr;
-        check(cudaMalloc(&rws_raw, strata::kernels::gr_workspace_bytes(rsh)), "m rws");
-        strata::kernels::GrWorkspace rws;
-        strata::kernels::gr_workspace_init(rsh, rws_raw, rws);
+        check(cudaMalloc(&rws_raw, quasar::kernels::gr_workspace_bytes(rsh)), "m rws");
+        quasar::kernels::GrWorkspace rws;
+        quasar::kernels::gr_workspace_init(rsh, rws_raw, rws);
         for (int mode = 0; mode < 3; ++mode) {
             select_activation_mode(mode);
-            strata::kernels::gr_read(dR, dN, dD, dU, dJ, eps, rsh, rws, dM, dI, nullptr);
+            quasar::kernels::gr_read(dR, dN, dD, dU, dJ, eps, rsh, rws, dM, dI, nullptr);
             std::vector<float> gm((size_t) rn), gi((size_t) rhc);
             check(cudaMemcpy(gm.data(), dM, gm.size() * 4, cudaMemcpyDeviceToHost), "cgm");
             check(cudaMemcpy(gi.data(), dI, gi.size() * 4, cudaMemcpyDeviceToHost), "cgi");
@@ -1895,7 +1895,7 @@ int main(int argc, char** argv) {
             if (!ok) ++bad;
         }
         bad += fused_multi_lds_parity(dN, dD, dU, dJ, eps);
-#if !defined(STRATA_USE_HIP) && !defined(__HIP_PLATFORM_AMD__) && (STRATA_VERIFY_MAX_T >= 16)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIP_PLATFORM_AMD__) && (QUASAR_VERIFY_MAX_T >= 16)
         bad += fused_wide_hc_parity(dN, dD, dU, dJ, eps);
 #endif
         select_activation_mode(0);

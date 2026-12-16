@@ -1,5 +1,5 @@
-// src/hy4flash_gguf/prefill_moe.cu - see include/strata/hy4flash_gguf/prefill_moe.hpp.
-#include "strata/hy4flash_gguf/prefill_moe.hpp"
+// src/hy4flash_gguf/prefill_moe.cu - see include/quasar/hy4flash_gguf/prefill_moe.hpp.
+#include "quasar/hy4flash_gguf/prefill_moe.hpp"
 
 #include "pgemm/prompt_gemm.hpp"
 #include "own/host_alloc.hpp"
@@ -14,9 +14,9 @@
 #include <cstring>
 #include <numeric>
 
-namespace MMQ = strata::hy4_flash::pgemm;
+namespace MMQ = quasar::hy4_flash::pgemm;
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 constexpr int kBlock = 256;
@@ -200,7 +200,7 @@ MoeCtx* moe_ctx() {
     if (s == nullptr) {
         s.reset(new MoeCtx());
         s->mctx = std::make_unique<MMQ::Context>();
-        if (cudaHostAlloc((void**) &s->pinned, 64, strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) {
+        if (cudaHostAlloc((void**) &s->pinned, 64, quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) {
             s.reset();
             return nullptr;
         }
@@ -210,7 +210,7 @@ MoeCtx* moe_ctx() {
 
 bool enabled() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_MOE_MMQ");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_MOE_MMQ");
         return v == nullptr || *v != '0';
     }();
     return on;
@@ -232,7 +232,7 @@ std::int64_t tile_opt_rows(std::int64_t total_rows, int n_expert, std::int64_t m
     // 0 = off (the tile follows `max_rows`, the old behaviour); 1 = the average expert's rows; a value
     // above 1 is used as the row count directly, which is what the sweep below was run with.
     static const int mode = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_MOE_TILE_OPT");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_MOE_TILE_OPT");
         return v != nullptr ? std::atoi(v) : -1;   // -1: the measured rule below
     }();
     if (mode == 0 || n_expert <= 0 || total_rows <= 0) return 0;
@@ -298,8 +298,8 @@ std::size_t latent_moe_mmq_scratch_bytes(int expert_dim, int expert_ff, int n_ex
 
 int moe_group_rows(int k, int n_tok) {
     static const int cap = [] {
-        const char* p = std::getenv("STRATA_HY4_FLASH_PREFILL_ROW_PLAN");
-        const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_GROUP_ROWS");
+        const char* p = std::getenv("QUASAR_HY4_FLASH_PREFILL_ROW_PLAN");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_GROUP_ROWS");
         return p != nullptr && std::atoi(p) != 0 && v != nullptr ? std::max(0, std::atoi(v)) : 0;
     }();
     // At least a complete expert's rows fit; the router chooses each expert at most once per token.
@@ -417,7 +417,7 @@ std::vector<MoeBatchPlan> moe_prepare_batches(const std::vector<int32_t>& ids,
         if (store.host) cudaFreeHost(store.host);
         store.dev = store.host = nullptr; store.bytes = 0;
         if (cudaMalloc(&store.dev, need) != cudaSuccess ||
-            cudaHostAlloc(&store.host, need, strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess)
+            cudaHostAlloc(&store.host, need, quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess)
             throw std::runtime_error("MoE plan: metadata allocation failed");
         store.bytes = need;
     }
@@ -430,7 +430,7 @@ std::vector<MoeBatchPlan> moe_prepare_batches(const std::vector<int32_t>& ids,
     store.live = true;
     auto* data = static_cast<int32_t*>(store.dev);
     static const bool reuse = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_QUANT_REUSE");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_QUANT_REUSE");
         return v != nullptr && std::atoi(v) != 0;
     }();
     if (reuse) {
@@ -529,7 +529,7 @@ bool latent_moe_experts_mmq(const float* routed_in, const ExpertGroup& grp, int 
     auto* d_out = (float*) take(work * (std::size_t) expert_dim * 4);
 
     static const bool active_scatter = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_ROW_SCATTER");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_ROW_SCATTER");
         return v != nullptr && std::atoi(v) != 0;
     }();
     std::int64_t max_rows = 0, n_row = 0;
@@ -642,11 +642,11 @@ __global__ void fill_bounds_k(int32_t* __restrict__ bounds, int n, int n_tok) {
 
 namespace {
 
-/// STRATA_HY4_FLASH_GROUPED_MMQ: the per-head batched product, separately from the experts', so the two can be
+/// QUASAR_HY4_FLASH_GROUPED_MMQ: the per-head batched product, separately from the experts', so the two can be
 /// A/B'd apart. They are different shapes and nothing says they have to win or lose together.
 bool grouped_enabled() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_GROUPED_MMQ");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_GROUPED_MMQ");
         return v == nullptr || *v != '0';
     }();
     return on;
@@ -745,4 +745,4 @@ bool grouped_product_mmq(const void* w, int ggml_type, std::size_t head_stride, 
 
 void prefill_moe_release() { ctx_slot().reset(); }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

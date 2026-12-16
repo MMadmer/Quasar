@@ -8,13 +8,13 @@
 
 #include "ling32_spec.hpp"
 #include "ling32_model.hpp"
-#include "strata/ling32/ling32_lookahead.hpp"
+#include "quasar/ling32/ling32_lookahead.hpp"
 
 #include <functional>
 #include <string>
 #include <vector>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 struct EngineOptions {
     bool act_q8 = true;            // activations of the trunk GEMVs as Q8_1 (the engine's native path); false: float activations (accuracy reference)
@@ -34,7 +34,7 @@ struct EngineOptions {
     int max_ctx = 8192;            // MLA latent cache rows per MLA layer (fp16, 576 values each)
     int kv_init_ctx = 0;           // lazy latent KV (tier B / C): the cache starts with this many rows per MLA layer (the planner counted only these) and doubles when the position gets close; the tier store gives pool slots back when the card has no room.  0 = max_ctx rows up front
     int max_tokens = 256;          // tokens per forward() call
-    bool scratch_regrow = false;   // tier B / C with lazy KV: the activation scratch of a chunk exists only while a prompt is prefilled (a second, small set of decode_rows rows serves decode); when the prompt is done the big set is freed and the store regrows its dynamic pool into the memory (STRATA_L32_REGROW)
+    bool scratch_regrow = false;   // tier B / C with lazy KV: the activation scratch of a chunk exists only while a prompt is prefilled (a second, small set of decode_rows rows serves decode); when the prompt is done the big set is freed and the store regrows its dynamic pool into the memory (QUASAR_L32_REGROW)
     int decode_rows = 64;          // rows of the always-resident scratch set of scratch_regrow (decode steps, verify batches of a speculative cycle)
     int logits_rows = 0;           // rows of the logits buffer (V floats each): 0 = max_tokens (every row of a chunk can be asked for); a chat / serve run asks for at most the verify rows of a speculative cycle, so the engine sets 32 there and the 0.6 GiB of a 1024-token chunk stay free for expert slots
     int tc_min_n = 0;              // trunk projections with float activations and at least this many tokens: tensor-core GEMM (fp16 tiles, fp32 accumulate); 0 = always the float GEMV
@@ -50,7 +50,7 @@ struct EngineOptions {
     bool mla_expanded = false;     // prefill chunks (batches of more than kda_seq_max_n tokens, CUDA, fp32 latent cache): the expanded-form MLA (per-head K / V projected slab by slab, 3.4x fewer flops); --mla-prefill expanded
     int mla_exp_slab = 2048;       // keys per slab of the expanded form (the transient K / V buffer is H x slab x 1280 B, 84 MB at 32 heads and 2048 keys; plus 16.6 KB per chunk token of attention state)
     int mla_prefill_kernel = 0;    // > 0: batches of more than kda_seq_max_n tokens (prefill chunks) use this MLA kernel kind (2 = tensor cores, hi/lo split about fp32) while decode and verify steps keep mla_kernel
-    int mla_kernel = 0;            // 0: the original per-head attention kernel; 1: Strata's multi-head latent-attention kernel (scalar fp32); 2: tensor cores, hi/lo split (about fp32); 3: tensor cores, fp16 operands (lossy)
+    int mla_kernel = 0;            // 0: the original per-head attention kernel; 1: Quasar's multi-head latent-attention kernel (scalar fp32); 2: tensor cores, hi/lo split (about fp32); 3: tensor cores, fp16 operands (lossy)
     int tc_mode = 0;               // tensor-core precision: bit 0 = three-term activation split, bit 1 = fresh accumulator per MMA (see gpu::g_tc_mode)
     bool s8_packed = true;         // single-token decode reads the S8_K trunk matrices from packed copies (aligned wide loads, bit-identical results; +4 % of the trunk bytes in VRAM; skipped when memory is short)
     bool pdl = false;              // programmatic dependent launch for the decode kernels that support it (sm_90+; --pdl)
@@ -64,7 +64,7 @@ struct EngineOptions {
     bool kda_chunked = true;       // N > 1: the chunk-parallel KDA form (false: the sequential recurrence)
     bool lookahead_group_mask = true;   // rank with the router's group-limited mask (top-4 of 8 groups); false: no mask (L32-ART: better at K >= 16, the tail a prefetcher fills)
     int lookahead_ks = 3;          // which predictors to evaluate: bit 0 = k 2, bit 1 = k 4 (the tiers use one)
-    float skip_tau = 0.0f;         // --skip-tau T / STRATA_L32_SKIP_TAU (opt-in, NOT exact, default off): a decode / verify token's routed experts whose share of its routing weight is below T are dropped (top expert kept, weights renormalized, nothing fetched for them)
+    float skip_tau = 0.0f;         // --skip-tau T / QUASAR_L32_SKIP_TAU (opt-in, NOT exact, default off): a decode / verify token's routed experts whose share of its routing weight is below T are dropped (top expert kept, weights renormalized, nothing fetched for them)
     bool lookahead_k1 = false;     // L32-TIER: also a k = 1 prediction per MoE layer (its own router on the residual entering it); needs `lookahead` and a demand sink
     bool lookahead_stats = true;  // log prediction vs truth (off in a tier run unless asked: it costs host time per layer)
     bool lookahead = false;        // evaluate the Section 2 lookahead routers (needs LoadOptions::load_lookahead) and log prediction vs truth
@@ -212,4 +212,4 @@ private:
     bool plain_measure(std::string& err);   // calibration: the time of a plain decode step on the synthetic request
 };
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

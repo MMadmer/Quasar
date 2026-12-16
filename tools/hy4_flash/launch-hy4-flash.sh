@@ -19,7 +19,7 @@ fi
 
 for arg in "$@"; do
     case "$arg" in
-        -h|--help) exec "$PYTHON_BIN" "$DIR/terminal/strata.py" launch --help ;;
+        -h|--help) exec "$PYTHON_BIN" "$DIR/terminal/quasar.py" launch --help ;;
     esac
 done
 
@@ -32,17 +32,17 @@ elif [[ " $* " != *" --model-path "* && " $* " != *" --status "* && " $* " != *"
 fi
 
 [[ -n "${PACK:-}" ]]         && ARGS+=(--pack-path "$PACK")
-[[ -n "${STRATA_BIN:-}" ]]   && ARGS+=(--engine-path "$STRATA_BIN")
+[[ -n "${QUASAR_BIN:-}" ]]   && ARGS+=(--engine-path "$QUASAR_BIN")
 [[ -n "${DRAFTING:-}" ]]     && ARGS+=(--drafting "$DRAFTING")
 [[ -n "${MTP:-}" ]]          && ARGS+=(--mtp "$MTP")
 [[ -n "${DFLY_MODEL:-}" ]]   && ARGS+=(--dfly-model "$DFLY_MODEL")
 [[ -n "${DRAFT_TOKENS:-}" ]] && ARGS+=(--draft-tokens "$DRAFT_TOKENS")
 [[ -n "${EXPERT_VRAM:-}" ]]  && ARGS+=(--expert-vram "$EXPERT_VRAM")
 [[ -n "${KV:-}" ]]           && ARGS+=(--kv "${KV/q8_0/int8}")
-[[ -n "${CPU_MISS_MAX:-}" ]] && ARGS+=(--set "STRATA_HY4_FLASH_CPU_MISS_MAX=$CPU_MISS_MAX")
-[[ -n "${GPU_SAMPLE:-}" ]]   && ARGS+=(--set "STRATA_HY4_FLASH_GPU_SAMPLE=$GPU_SAMPLE")
+[[ -n "${CPU_MISS_MAX:-}" ]] && ARGS+=(--set "QUASAR_HY4_FLASH_CPU_MISS_MAX=$CPU_MISS_MAX")
+[[ -n "${GPU_SAMPLE:-}" ]]   && ARGS+=(--set "QUASAR_HY4_FLASH_GPU_SAMPLE=$GPU_SAMPLE")
 
-exec "$PYTHON_BIN" "$DIR/terminal/strata.py" launch \
+exec "$PYTHON_BIN" "$DIR/terminal/quasar.py" launch \
     --family hy4-flash \
     --gpu "${GPU:-0}" \
     --context "${CTX:-196608}" \

@@ -1,4 +1,4 @@
-// 0.2.26: Qwen Qwen4-35B-A3B in the app, the fourth native `.strata` family (arch qwen4exp_q4_lite, engine component strata-q4-lite): the shared predicate, the host's Load/install rules, the Models rows,
+// 0.2.26: Qwen Qwen4-35B-A3B in the app, the fourth native `.strata` family (arch qwen4exp_q4_lite, engine component quasar-q4-lite): the shared predicate, the host's Load/install rules, the Models rows,
 // the fit rule, the four effort levels, the draft layer choice, Loop (2 steps) and the strings of the panel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,50 +11,50 @@ import {
   QWEN4_ARCH, QWEN4_FAMILY, QWEN4_COMPONENT, QWEN4_GGUF_BUILDS, QWEN4_GGUF_TITLES, qwen4GgufBuildOf, QWEN4_MODELS, QWEN4_EFFORTS, QWEN4_DEFAULT_EFFORT, QWEN4_EFFORT_MENU, QWEN4_LOOP_FLAGS, QWEN4_LOOP_KEY, QWEN4_LOOP_FILE, QWEN4_LOOP_STEPS, QWEN4_READY_S,
   isQwen4, isQwen4Family, isQwen4Instance, qwen4VisionShard, withoutQwen4Vision, qwen4EffortWord, qwen4EffortChoice, qwen4EffortPatch, qwen4MtpChoice, qwen4MtpPatch, qwen4LoopChoice, qwen4LoopArgs,
   QWEN4_PARALLEL_CHOICES, QWEN4_PARALLEL_MAX, QWEN4_PARALLEL_DEFAULT_CAP, QWEN4_PARALLEL_EXPERT_GIB, QWEN4_PARALLEL_FREE_BY_CARD, QWEN4_PARALLEL_ENGINE_FLOOR_GIB, QWEN4_PARALLEL_SLOT_BASE_GIB, QWEN4_PARALLEL_SLOT_MIN_KV_GIB, QWEN4_PARALLEL_SLOT_KV_GIB_PER_K, qwen4ParallelOffered, qwen4ParallelDefault, qwen4ParallelFor,
-  withoutQwen4Loop, qwen4WithLoop, qwen4LoopCoda, QWEN4_KV_CHOICES, QWEN4_KV_DEFAULT, QWEN4_KV_READY, QWEN4_KV_BACKENDS, QWEN4_KV_BACKEND_CHOICES, QWEN4_KV_MAC_NOTE, qwen4KvChoices, qwen4KvDefault, qwen4KvPick, QWEN4_STRATA_READY, QWEN4_STRATA_METAL_READY, qwen4MtpReady, qwen4VisionReady, qwen4MtpReadyFor, qwen4VisionReadyFor, QWEN4_STRATA_LOOP_FLAGS, QWEN4_STRATA_COMING_LABEL, QWEN4_STRATA_COMING_NOTE, QWEN4_LOOP_READY, qwen4LoopReady, qwen4LoopSource, qwen4BuildOfConfig, qwen4LoopReadyFor, QWEN4_LOOP_COMING_LABEL, qwen4ModelArg, QWEN4_GGUF_BUILD, QWEN4_GGUF_TITLE, QWEN4_ALL_BUILDS, isQwen4GgufBuild,
+  withoutQwen4Loop, qwen4WithLoop, qwen4LoopCoda, QWEN4_KV_CHOICES, QWEN4_KV_DEFAULT, QWEN4_KV_READY, QWEN4_KV_BACKENDS, QWEN4_KV_BACKEND_CHOICES, QWEN4_KV_MAC_NOTE, qwen4KvChoices, qwen4KvDefault, qwen4KvPick, QWEN4_QUASAR_READY, QWEN4_QUASAR_METAL_READY, qwen4MtpReady, qwen4VisionReady, qwen4MtpReadyFor, qwen4VisionReadyFor, QWEN4_QUASAR_LOOP_FLAGS, QWEN4_QUASAR_COMING_LABEL, QWEN4_QUASAR_COMING_NOTE, QWEN4_LOOP_READY, qwen4LoopReady, qwen4LoopSource, qwen4BuildOfConfig, qwen4LoopReadyFor, QWEN4_LOOP_COMING_LABEL, qwen4ModelArg, QWEN4_GGUF_BUILD, QWEN4_GGUF_TITLE, QWEN4_ALL_BUILDS, isQwen4GgufBuild,
 } from '../server/qwen4.mjs';
 import { isLing32, ling32EffortWord } from '../server/ling32.mjs';
-import { isNativeStrata, isNativeStrataFamily, nativeStrataVisionShard, withoutNativeStrataVision } from '../server/native-strata.mjs';
+import { isNativeQuasar, isNativeQuasarFamily, nativeQuasarVisionShard, withoutNativeQuasarVision } from '../server/native-quasar.mjs';
 import { runtimeVision, markPictures } from '../server/native-vision.mjs';
 import { checkRunConfig } from '../server/run-config-check.mjs';
-import { looksLikeStrataModelId, sameModelName } from '../server/model-ids.mjs';
+import { looksLikeQuasarModelId, sameModelName } from '../server/model-ids.mjs';
 import { QWEN4_LOCAL_EFFORTS, LOCAL_EFFORTS, LING32_LOCAL_EFFORTS, effortOf } from '../server/agent/profile.mjs';
 
 const root = join(import.meta.dirname, '..');
 const bundle = async entry => {
   const out = await build({ stdin: { contents: `export * from '${entry}';`, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.json': 'json', '.svg': 'dataurl' } });
-  const tmp = mkdtempSync(join(tmpdir(), 'strata-qwen4-test-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'quasar-qwen4-test-'));
   try { writeFileSync(join(tmp, 'mod.mjs'), out.outputFiles[0].text); return await import(pathToFileURL(join(tmp, 'mod.mjs')).href); } finally { rmSync(tmp, { recursive: true, force: true }); }
 };
 const src = path => readFileSync(join(root, path), 'utf8');
 const problems = cfg => checkRunConfig(JSON.stringify(cfg)).issues.filter(i => i.level === 'error' || i.level === 'warning');
 const problemsOf = problems;
-const py = name => readFileSync(join(root, '..', '..', 'terminal', 'strata_control', name), 'utf8');
+const py = name => readFileSync(join(root, '..', '..', 'terminal', 'quasar_control', name), 'utf8');
 
 // what terminal/setup.py writes for a Qwen4 model (arch qwen4exp_q4_lite, the model by --native, the picture reader by --vision FILE, the sidecar by qwen4_mtp, effort off)
-const q4Cfg = { exe: 'component:strata-q4-lite', arch: QWEN4_ARCH, tokenizer: 'tok', model_name: 'qwen4-35b-a3b-compact', port: 8080, effort: 'off', qwen4_mtp: '/m/Qwen4-35B-A3B-MTP.strata',
+const q4Cfg = { exe: 'component:quasar-q4-lite', arch: QWEN4_ARCH, tokenizer: 'tok', model_name: 'qwen4-35b-a3b-compact', port: 8080, effort: 'off', qwen4_mtp: '/m/Qwen4-35B-A3B-MTP.strata',
   args: ['--native', '/m/Qwen4-35B-A3B-Compact.strata', '--ple-gguf', '/m/Qwen4-35B-A3B-PLE-Q4.gguf', '--ctx', '131072', '--vision', '/m/Qwen4-35B-A3B-Vision.strata'] };
 
-test('Qwen4 is a native strata program next to Hy4-Flash, Inkling-2-Mini and Ling, and nothing else is', () => {
+test('Qwen4 is a native quasar program next to Hy4-Flash, Inkling-2-Mini and Ling, and nothing else is', () => {
   assert.equal(QWEN4_FAMILY, 'qwen4-35b-a3b');
-  assert.equal(QWEN4_COMPONENT, 'strata-q4-lite');
+  assert.equal(QWEN4_COMPONENT, 'quasar-q4-lite');
   assert.equal(isQwen4(q4Cfg), true);
-  assert.equal(isQwen4({ exe: 'C:\\x\\shapes\\q4_lite\\strata-q4-lite.exe' }), true);
-  assert.equal(isQwen4({ arch: 'qwen4exp', exe: 'component:strata-engine' }), false);
+  assert.equal(isQwen4({ exe: 'C:\\x\\shapes\\q4_lite\\quasar-q4-lite.exe' }), true);
+  assert.equal(isQwen4({ arch: 'qwen4exp', exe: 'component:quasar-engine' }), false);
   assert.equal(isQwen4({ arch: 'ling32' }), false);
   assert.equal(isLing32(q4Cfg), false);
   assert.equal(isQwen4Family('qwen4-35b-a3b'), true);
   assert.equal(isQwen4Family('ling-3.2-air'), false);
-  assert.equal(isNativeStrata(q4Cfg), true);
-  for (const cfg of [{ arch: 'qwen4exp' }, {}, null, undefined, { arch: 'qwen3_6' }]) assert.equal(isNativeStrata(cfg), false);
-  for (const family of ['hy4-flash', 'inkling-2-mini', 'ling-3.2-air', 'qwen4-35b-a3b']) assert.equal(isNativeStrataFamily(family), true);
-  for (const family of ['qwen', 'gyro', 'qwen3.6', undefined]) assert.equal(isNativeStrataFamily(family), false);
+  assert.equal(isNativeQuasar(q4Cfg), true);
+  for (const cfg of [{ arch: 'qwen4exp' }, {}, null, undefined, { arch: 'qwen3_6' }]) assert.equal(isNativeQuasar(cfg), false);
+  for (const family of ['hy4-flash', 'inkling-2-mini', 'ling-3.2-air', 'qwen4-35b-a3b']) assert.equal(isNativeQuasarFamily(family), true);
+  for (const family of ['qwen', 'gyro', 'qwen3.6', undefined]) assert.equal(isNativeQuasarFamily(family), false);
   assert.deepEqual(QWEN4_MODELS, ['Compact', 'Balanced', 'Ultra']);
   assert.equal(isQwen4Instance({ arch: QWEN4_ARCH }), true);
   assert.equal(isQwen4Instance({ model: 'qwen4-35b-a3b-ultra' }), true);
   assert.equal(isQwen4Instance({ apiModelId: 'qwen4-35b-a3b-compact--2' }), true);
   assert.equal(isQwen4Instance({ model: 'ling-3.2-air-sq-96', arch: 'ling32' }), false);
-  assert.equal(looksLikeStrataModelId('qwen4-35b-a3b-ultra'), true);
+  assert.equal(looksLikeQuasarModelId('qwen4-35b-a3b-ultra'), true);
   assert.equal(sameModelName('qwen4-35b-a3b-ultra', 'ultra'), true);
 });
 
@@ -101,8 +101,8 @@ test('the picture reader of a Qwen4 start is --vision FILE', () => {
   assert.equal(qwen4VisionShard({ arch: 'ling32', args: ['--vision', 'x'] }), null);
   assert.deepEqual(withoutQwen4Vision(q4Cfg.args), ['--native', '/m/Qwen4-35B-A3B-Compact.strata', '--ple-gguf', '/m/Qwen4-35B-A3B-PLE-Q4.gguf', '--ctx', '131072']);
   assert.deepEqual(withoutQwen4Vision(['--ctx', '1', '--vision', '/m/V.strata', '--vision-device', 'cpu', '--vision-max-pixels', '1000000', '--x']), ['--ctx', '1', '--x']);
-  assert.equal(nativeStrataVisionShard(q4Cfg), '/m/Qwen4-35B-A3B-Vision.strata');
-  assert.deepEqual(withoutNativeStrataVision(q4Cfg, q4Cfg.args), withoutQwen4Vision(q4Cfg.args), 'pictures off drops the shard');
+  assert.equal(nativeQuasarVisionShard(q4Cfg), '/m/Qwen4-35B-A3B-Vision.strata');
+  assert.deepEqual(withoutNativeQuasarVision(q4Cfg, q4Cfg.args), withoutQwen4Vision(q4Cfg.args), 'pictures off drops the shard');
   assert.equal(runtimeVision(q4Cfg, 'yes'), undefined);
   assert.equal(runtimeVision({ ...q4Cfg, args: ['--native', 'm'] }, 'yes'), undefined, 'pictures asked for without a picture file never refuse a Qwen4 load (the Load fetches the file, Control drops the flag where the engine reads none)');
   assert.equal(runtimeVision({ ...q4Cfg, args: ['--native', 'm'] }, 'no'), undefined);
@@ -176,14 +176,14 @@ test('the host installs and loads Qwen4 like the other native programs', () => {
   assert.match(control, /!isLing32\(cfg\)&&!isQwen4\(cfg\)\?chooseParallel/, 'one slot, no Flash-Next parallel rule');
   assert.match(control, /isQwen4Family\(args\.family\)\|\|\(args\.family==='hy4-flash'/, 'no Qwen draft pack is planned for it');
   assert.match(control, /if\(cfg\.mtp===false\)delete cfg\[QWEN4_MTP_KEY\]/, 'Draft layer off leaves the sidecar out of the start');
-  assert.match(src('server/native-resources.mjs'), /isNativeStrata\(config\)\)return \{args/, 'no resource profile rewrites its arguments');
+  assert.match(src('server/native-resources.mjs'), /isNativeQuasar\(config\)\)return \{args/, 'no resource profile rewrites its arguments');
   assert.match(src('server/native-settings.mjs'), /arch==='qwen4exp_q4_lite'\)return false/, 'the Qwen environment switches do not apply');
   assert.match(src('server/agent/llm-shape.mjs'), /qwen4-35b-a3b\)\/i\.test\(String\(out\.model/);
   assert.match(src('src/components/EngineWarning.tsx'), /'qwen4-35b-a3b': 'q4_lite'/, 'its shape engine counts as installed');
 });
 
 test('the Models page lists Qwen4 as a group of its own, three builds in order, no K/V choice and the native-program rules', async () => {
-  const { nativeCatalogModels, catalogVersionLabel, hasKvChoice, isNativeStrataFamily: groupIsNative, PICTURE_FETCH_FAMILIES } = await bundle('./src/lib/native-catalog');
+  const { nativeCatalogModels, catalogVersionLabel, hasKvChoice, isNativeQuasarFamily: groupIsNative, PICTURE_FETCH_FAMILIES } = await bundle('./src/lib/native-catalog');
   const make = model => ({ id: `qwen4-35b-a3b-${model.toLowerCase()}`, model, about: '', download_gb: 25, ram_needed_gb: 16, experts_gb: 10, on_this_pc: null, installed: false, images: true });
   const families = [{ family: 'qwen', title: 'Qwen3.8-Flash-Next', about: '', experimental: false, images: true, sizes: [] },
     { family: 'qwen4-35b-a3b', title: 'Qwen Qwen4-35B-A3B', about: '', experimental: false, images: true, sizes: [make('Ultra'), make('Compact'), make('Balanced')] }];
@@ -232,15 +232,15 @@ test('Loop (2 steps) is off by default and is the key plus the two flags, or nei
   const on = qwen4WithLoop(q4Cfg, 'on', '/m/Qwen4-35B-A3B-Loop.safetensors', true);       // the engine supports Loop: the switch's on behaviour
   assert.equal(on[QWEN4_LOOP_KEY], '/m/Qwen4-35B-A3B-Loop.safetensors');
   assert.equal(qwen4LoopChoice(on), 'on');
-  assert.deepEqual(on.args.slice(-4), ['--loop-adapter', '/m/Qwen4-35B-A3B-Loop.safetensors', '--loop-passes', '2'], 'Q4-LOOP\'s flags for the standalone strata-q4-lite (Compact): the two flags only, the engine picks the coda');
-  assert.ok(!on.args.includes('--loop-direct-t1') && !on.args.includes('--loop-coda'), 'neither the coda nor the direct flag go to strata-q4-lite (the server itself sends loop_passes=1 for thinking off)');
+  assert.deepEqual(on.args.slice(-4), ['--loop-adapter', '/m/Qwen4-35B-A3B-Loop.safetensors', '--loop-passes', '2'], 'Q4-LOOP\'s flags for the standalone quasar-q4-lite (Compact): the two flags only, the engine picks the coda');
+  assert.ok(!on.args.includes('--loop-direct-t1') && !on.args.includes('--loop-coda'), 'neither the coda nor the direct flag go to quasar-q4-lite (the server itself sends loop_passes=1 for thinking off)');
   assert.deepEqual(on.user_args, ['--loop-adapter', '/m/Qwen4-35B-A3B-Loop.safetensors', '--loop-passes', '2'], 'a later setup run keeps it');
   assert.deepEqual(qwen4LoopArgs(['--ctx', '1'], '/x', '/m/Qwen4-35B-A3B-Compact.strata'), ['--ctx', '1', '--loop-adapter', '/x', '--loop-passes', '2']);
   assert.deepEqual(qwen4LoopArgs(['--ctx', '1'], '/x', '/m/trunk40.gguf'), ['--ctx', '1', '--loop-adapter', '/x', '--loop-passes', '2', '--loop-coda', 'universal'], 'the GGUF build keeps the coda, never the direct flag (no engine takes it)');
   assert.deepEqual(qwen4LoopArgs(['--ctx', '1', '--loop-adapter', '/old', '--loop-passes', '4', '--loop-coda', 'compact', '--loop-direct-t1'], '/x', '/m/Qwen4-35B-A3B-Ultra.strata'), ['--ctx', '1', '--loop-adapter', '/x', '--loop-passes', '2']);
   for (const m of ['/m/Qwen4-35B-A3B-Balanced.strata', '/m/Qwen4-35B-A3B-Ultra.strata', '/m/trunk40.gguf', null]) assert.equal(qwen4LoopCoda(m), 'universal', String(m));
   assert.equal(qwen4LoopCoda('C:\\m\\Qwen4-35B-A3B-Compact.strata'), 'compact');
-  assert.deepEqual(qwen4LoopArgs(['--ctx', '1'], '/x', '/m/Qwen4-35B-A3B-Compact.strata', 'metal'), ['--ctx', '1', '--loop-adapter', '/x', '--loop-passes', '2', '--loop-coda', 'compact'], 'a Mac tier: the qwen4exp `strata` spelling with the tier coda');
+  assert.deepEqual(qwen4LoopArgs(['--ctx', '1'], '/x', '/m/Qwen4-35B-A3B-Compact.strata', 'metal'), ['--ctx', '1', '--loop-adapter', '/x', '--loop-passes', '2', '--loop-coda', 'compact'], 'a Mac tier: the qwen4exp `quasar` spelling with the tier coda');
   assert.deepEqual(qwen4LoopArgs(['--ctx', '1'], '/x', '/m/Qwen4-35B-A3B-Ultra.strata', 'metal'), ['--ctx', '1', '--loop-adapter', '/x', '--loop-passes', '2', '--loop-coda', 'universal']);
   assert.deepEqual(qwen4LoopArgs(['--ctx', '1'], '/x', '/m/Qwen4-35B-A3B-Compact.strata', 'hip'), ['--ctx', '1', '--loop-adapter', '/x', '--loop-passes', '2'], 'the standalone host on AMD: the two flags');
   assert.deepEqual(qwen4LoopArgs(['--ctx', '1'], null), ['--ctx', '1'], 'off passes nothing');
@@ -271,7 +271,7 @@ test('Loop and the Qwen4 rows are hidden for every other family and for a custom
   for (const w of others) for (const id of ['effort', 'q4_mtp', 'q4_loop']) assert.equal(nativeFieldShown(id, w), false, `${id} for ${JSON.stringify(w)}`);
   assert.equal(nativeFieldShown('effort', who(false, true)), true);
   assert.equal(nativeFieldShown('q4_mtp', who(false, true)), true);
-  assert.equal(nativeFieldShown('q4_loop', who(false, true, true)), true, 'Strata\'s own Qwen4 quantization');
+  assert.equal(nativeFieldShown('q4_loop', who(false, true, true)), true, 'Quasar\'s own Qwen4 quantization');
   assert.equal(nativeFieldShown('q4_loop', who(false, true, false)), false, 'a custom build');
   // Ling's rows are Ling's; Qwen4 shows neither its thinking default nor its skip
   for (const id of ['thinking', 'ling_mtp', 'ling_skip']) { assert.equal(nativeFieldShown(id, who(true, false)), true, id); assert.equal(nativeFieldShown(id, who(false, true, true)), false, id); assert.equal(nativeFieldShown(id, who(false, false)), false, id); }
@@ -319,10 +319,10 @@ test('the strings of the Qwen4 panel are in all ten languages with the same plac
 test('Unsloth UD-Q4_K_XL (the default GGUF pick) sits after the three, is never the recommendation and keeps the same settings', async () => {
   assert.equal(QWEN4_GGUF_BUILD, 'UD-Q4_K_XL');
   assert.deepEqual(QWEN4_ALL_BUILDS, ['Compact', 'Balanced', 'Ultra', 'UD-Q4_K_XL', 'UD-IQ4_XS', 'UD-IQ3_XXS', 'UD-Q5_K_XL', 'UD-Q6_K_XL', 'UD-Q8_K_XL', 'UD-Q4_K_M', 'GSQ-RCO-IQ2_S', 'GSQ-RCO-Q2_K_XL', 'GSQ-RCO-IQ3_XXS', 'GSQ-RCO-IQ3_S', 'GSQ-RCO-IQ3_XXS-abliterated', 'GSQ-RCO-IQ2_S-abliterated', 'UkisAI-GSQ-RCO-IQ2_S', 'UkisAI-GSQ-RCO-Q2_K_XL', 'UkisAI-GSQ-RCO-IQ3_XXS', 'UkisAI-GSQ-RCO-IQ3_S', 'GSQ-RCO-Q3_K_XXS', 'GSQ-RCO-Q3_K', 'GSQ-RCO-Q3_K_XL', 'GSQ-RCO-Q4_K_S']);
-  assert.deepEqual(QWEN4_MODELS, ['Compact', 'Balanced', 'Ultra'], 'the three of Strata\'s own quantization are unchanged');
+  assert.deepEqual(QWEN4_MODELS, ['Compact', 'Balanced', 'Ultra'], 'the three of Quasar\'s own quantization are unchanged');
   for (const name of ['UD-Q4_K_XL', 'ud-q4_k_xl', 'qwen4-35b-a3b-ud-q4_k_xl']) assert.equal(isQwen4GgufBuild(name), true, name);
   for (const name of ['Ultra', 'compact', '', null, 'ud-q4_k_xl-x']) assert.equal(isQwen4GgufBuild(name), false, String(name));
-  assert.equal(looksLikeStrataModelId('qwen4-35b-a3b-ud-q4_k_xl'), true);
+  assert.equal(looksLikeQuasarModelId('qwen4-35b-a3b-ud-q4_k_xl'), true);
   assert.equal(sameModelName('qwen4-35b-a3b-ud-q4_k_xl', 'ud-q4_k_xl'), true);
   const { nativeCatalogModels, catalogVersionLabel } = await bundle('./src/lib/native-catalog');
   const make = (model, extra = {}) => ({ id: `qwen4-35b-a3b-${model.toLowerCase()}`, model, about: '', download_gb: 25, ram_needed_gb: 16, experts_gb: 10, on_this_pc: null, installed: false, images: true, ...extra });
@@ -373,14 +373,14 @@ test('Loop (2 steps) is "coming" per model source and backend: one table, the Py
   const family = py('qwen4_family.py');
   const python = /LOOP_READY = \{([^}]*)\}/.exec(family)[1];
   const table = Object.fromEntries([...python.matchAll(/\("(\w+)", "(\w+)"\):\s*(True|False)/g)].map(m => [`${m[1]}/${m[2]}`, m[3] === 'True']));
-  assert.deepEqual(Object.keys(table).sort(), ['gguf/cuda', 'gguf/hip', 'gguf/metal', 'strata/cuda', 'strata/hip', 'strata/metal'], 'qwen4_family.LOOP_READY: two sources, three backends');
+  assert.deepEqual(Object.keys(table).sort(), ['gguf/cuda', 'gguf/hip', 'gguf/metal', 'quasar/cuda', 'quasar/hip', 'quasar/metal'], 'qwen4_family.LOOP_READY: two sources, three backends');
   assert.deepEqual({ ...QWEN4_LOOP_READY }, table, 'server/qwen4.mjs mirrors the Python table');
   const qwen4Screen = await bundle('./src/lib/qwen4');
   assert.deepEqual({ ...qwen4Screen.QWEN4_LOOP_READY }, table, 'src/lib/qwen4.ts mirrors it');
-  assert.deepEqual(Object.entries(table).filter(([, v]) => v).map(([k]) => k).sort(), ['gguf/cuda', 'gguf/metal', 'strata/cuda', 'strata/hip', 'strata/metal'], 'the GGUF build on CUDA and on Metal and the .strata builds on CUDA, HIP and Metal are ready in this release; every other combination is "coming"');
+  assert.deepEqual(Object.entries(table).filter(([, v]) => v).map(([k]) => k).sort(), ['gguf/cuda', 'gguf/metal', 'quasar/cuda', 'quasar/hip', 'quasar/metal'], 'the GGUF build on CUDA and on Metal and the .strata builds on CUDA, HIP and Metal are ready in this release; every other combination is "coming"');
   assert.equal(QWEN4_LOOP_COMING_LABEL, /LOOP_COMING_LABEL = "([^"]+)"/.exec(family)[1]);
   // the rule, both mirrors: no backend means cuda, an unknown build or backend is false, UD-Q4_K_XL is the gguf source
-  const only = { ...table, 'gguf/cuda': true, 'gguf/metal': false, 'strata/cuda': false, 'strata/hip': false, 'strata/metal': false };       // the table as it was before the .strata Loop: only gguf / cuda
+  const only = { ...table, 'gguf/cuda': true, 'gguf/metal': false, 'quasar/cuda': false, 'quasar/hip': false, 'quasar/metal': false };       // the table as it was before the .strata Loop: only gguf / cuda
   for (const ready of [(b, be) => qwen4LoopReady(b, be, only), (b, be) => qwen4Screen.qwen4LoopReady(b, be, only)]) {
     assert.equal(ready('UD-Q4_K_XL'), true);
     assert.equal(ready('UD-Q4_K_XL', 'cuda'), true);
@@ -389,11 +389,11 @@ test('Loop (2 steps) is "coming" per model source and backend: one table, the Py
     assert.equal(ready('Nope', 'cuda'), false);
     assert.equal(ready(null, 'cuda'), false);
   }
-  assert.deepEqual(['UD-Q4_K_XL', 'Compact', 'Ultra'].map(qwen4LoopSource), ['gguf', 'strata', 'strata']);
+  assert.deepEqual(['UD-Q4_K_XL', 'Compact', 'Ultra'].map(qwen4LoopSource), ['gguf', 'quasar', 'quasar']);
   assert.equal(qwen4LoopReady('UD-Q4_K_XL', 'cuda'), true, 'the shipped table: gguf / cuda is ready');
   assert.equal(qwen4LoopReady('Compact', 'cuda'), true, 'and the .strata builds on cuda (the standalone host takes the Loop)');
   assert.equal(qwen4LoopReady('Compact', 'hip'), true, 'the standalone host on AMD (runtime evidence: the R9700 only; RDNA2 / RDNA3 / gfx1151 compile-checked)');
-  assert.equal(qwen4LoopReady('Compact', 'metal'), true, 'a .strata tier on a Mac runs `strata` with the Loop');
+  assert.equal(qwen4LoopReady('Compact', 'metal'), true, 'a .strata tier on a Mac runs `quasar` with the Loop');
   assert.equal(qwen4LoopReady('UD-Q4_K_XL', 'hip'), false);
   // the build and backend of a saved run config
   assert.equal(qwen4BuildOfConfig({ model_name: 'qwen4-35b-a3b-ud-q4_k_xl' }), 'UD-Q4_K_XL');
@@ -442,14 +442,14 @@ test('Loop (2 steps) is "coming" per model source and backend: one table, the Py
 
 test('a .strata build: the engine takes the draft layer and the Loop, not pictures yet: one table in the Python, the server and the screens, pictures say "coming with the engine"', async () => {
   const family = py('qwen4_family.py');
-  const python = /STRATA_BUILD_FLAG_READY = \{([^}]*)\}/.exec(family)[1];
+  const python = /QUASAR_BUILD_FLAG_READY = \{([^}]*)\}/.exec(family)[1];
   const table = Object.fromEntries([...python.matchAll(/"(\w+)":\s*(True|False)/g)].map(m => [m[1], m[2] === 'True']));
   const optional = { mtp: table.mtp, vision: table.vision, loop: table.loop, parallel: table.parallel };
-  assert.deepEqual({ ...QWEN4_STRATA_READY }, optional, 'server/qwen4.mjs mirrors the Python table');
+  assert.deepEqual({ ...QWEN4_QUASAR_READY }, optional, 'server/qwen4.mjs mirrors the Python table');
   const screen = await bundle('./src/lib/qwen4');
-  assert.deepEqual({ ...screen.QWEN4_STRATA_READY }, optional, 'src/lib/qwen4.ts mirrors it');
+  assert.deepEqual({ ...screen.QWEN4_QUASAR_READY }, optional, 'src/lib/qwen4.ts mirrors it');
   assert.deepEqual(optional, { mtp: true, vision: false, loop: true, parallel: false }, 'parallel requests are OFF for the released engines (0.1.74 exits 2 on --parallel; the Control turns them on by the installed engine version, qwen4_family.engine_has); the Loop (INT #48) and the draft layer (Q4-CORE #53/#56, `--mtp <MTP.strata> --spec 2`); pictures are not in the engine yet');
-  assert.equal(QWEN4_STRATA_COMING_NOTE, /STRATA_COMING_NOTE = "([^"]+)"/.exec(family)[1]);
+  assert.equal(QWEN4_QUASAR_COMING_NOTE, /QUASAR_COMING_NOTE = "([^"]+)"/.exec(family)[1]);
   for (const ready of [qwen4MtpReady, screen.qwen4MtpReady]) {
     for (const b of ['Compact', 'Balanced', 'Ultra']) assert.equal(ready(b), true, b);
     assert.equal(ready('UD-Q4_K_XL'), true, 'the GGUF build has it');
@@ -460,11 +460,11 @@ test('a .strata build: the engine takes the draft layer and the Loop, not pictur
     assert.equal(ready('UD-Q4_K_XL'), true, 'the GGUF build reads pictures');
     assert.equal(ready('Nope'), false);
   }
-  // a .strata tier on a Mac runs on `strata` (converted at install): the draft layer and pictures work, Loop is coming: one more table, pinned to the Python
-  const metalPython = /STRATA_METAL_READY = \{([^}]*)\}/.exec(family)[1];
+  // a .strata tier on a Mac runs on `quasar` (converted at install): the draft layer and pictures work, Loop is coming: one more table, pinned to the Python
+  const metalPython = /QUASAR_METAL_READY = \{([^}]*)\}/.exec(family)[1];
   const metalTable = Object.fromEntries([...metalPython.matchAll(/"(\w+)":\s*(True|False)/g)].map(m => [m[1], m[2] === 'True']));
-  assert.deepEqual({ ...QWEN4_STRATA_METAL_READY }, metalTable, 'server/qwen4.mjs mirrors the Python Mac table');
-  assert.deepEqual({ ...screen.QWEN4_STRATA_METAL_READY }, metalTable, 'src/lib/qwen4.ts mirrors it');
+  assert.deepEqual({ ...QWEN4_QUASAR_METAL_READY }, metalTable, 'server/qwen4.mjs mirrors the Python Mac table');
+  assert.deepEqual({ ...screen.QWEN4_QUASAR_METAL_READY }, metalTable, 'src/lib/qwen4.ts mirrors it');
   assert.deepEqual(metalTable, { mtp: true, vision: true, loop: true });
   for (const ready of [qwen4MtpReady, qwen4VisionReady, screen.qwen4MtpReady, screen.qwen4VisionReady]) {
     const mtp = ready === qwen4MtpReady || ready === screen.qwen4MtpReady;          // the draft layer is ready on every backend; pictures only on a Mac for the .strata tiers
@@ -486,8 +486,8 @@ test('a .strata build: the engine takes the draft layer and the Loop, not pictur
   assert.equal(qwen4MtpReadyFor({ model_name: 'qwen4-35b-a3b-compact' }), true);
   assert.equal(qwen4MtpReadyFor({ model_name: 'qwen4-35b-a3b-ud-q4_k_xl' }), true);
   assert.equal(qwen4VisionReadyFor({ args: ['--model', '/m/Qwen4-35B-A3B-Ultra.strata'] }), false);
-  // the strata Loop spelling is `--loop 2 --loop-file PATH`: the server strips it with the other Loop flags
-  assert.deepEqual({ ...QWEN4_STRATA_LOOP_FLAGS }, { passes: '--loop', file: '--loop-file' });
+  // the quasar Loop spelling is `--loop 2 --loop-file PATH`: the server strips it with the other Loop flags
+  assert.deepEqual({ ...QWEN4_QUASAR_LOOP_FLAGS }, { passes: '--loop', file: '--loop-file' });
   assert.deepEqual(withoutQwen4Loop(['--model', '/m/Q.strata', '--loop', '2', '--loop-file', '/m/L', '--max-ctx', '8192']), ['--model', '/m/Q.strata', '--max-ctx', '8192']);
   // the server: no key, no flag where the engine takes none; the screens: disabled select, the coming label and sentence, nothing sent to Download
   const control = src('server/native-control.mjs');
@@ -495,7 +495,7 @@ test('a .strata build: the engine takes the draft layer and the Loop, not pictur
   assert.match(control, /isQwen4\(cfg\)&&!qwen4VisionReadyFor\(cfg,undefined,controlPictures\(args\.model\)\)&&Array\.isArray\(cfg\.args\)\)cfg\.args=withoutQwen4Vision\(cfg\.args\)/);   // 0.2.29: the table is the default, Control's word (the catalog row's images) wins
   assert.equal(qwen4VisionReadyFor({ args: ['--model', '/m/Qwen4-35B-A3B-Ultra.strata'], backend: 'cuda' }, undefined, true), true, 'Control says the engine reads pictures: a .strata tier on cuda reads them');
   assert.equal(qwen4VisionReadyFor({ args: ['--model', '/m/Qwen4-35B-A3B-Ultra.strata'], backend: 'hip' }, undefined, true), false, 'hip: the engine reserves card memory for the reader at start (RX 7900 XT: decode 70.3 -> 22.9 tok/s), so the app keeps it off');
-  assert.equal(qwen4VisionReadyFor({ args: ['--model', '/m/Qwen4-35B-A3B-Ultra.strata'], backend: 'sycl' }, undefined, true), true, 'Intel Arc: one engine (owner 2026-12-14): the tier runs on the main strata, which reads pictures with the package CPU strata-vision (QWEN4_STRATA_SYCL_READY.vision, qwen4_family.main_route_reads_pictures)');
+  assert.equal(qwen4VisionReadyFor({ args: ['--model', '/m/Qwen4-35B-A3B-Ultra.strata'], backend: 'sycl' }, undefined, true), true, 'Intel Arc: one engine (owner 2026-12-14): the tier runs on the main quasar, which reads pictures with the package CPU quasar-vision (QWEN4_QUASAR_SYCL_READY.vision, qwen4_family.main_route_reads_pictures)');
   assert.equal(qwen4VisionReadyFor({ args: ['--model', '/m/Qwen4-35B-A3B-Ultra.strata'], backend: 'cuda' }, undefined, false), false);
   const models = src('src/components/NativeModels.tsx');
   assert.match(models, /q4MtpReady = !!q4 && qwen4MtpReady\(selectedSize\?\.model, undefined, q4\.backend\)/);
@@ -509,8 +509,8 @@ test('a .strata build: the engine takes the draft layer and the Loop, not pictur
   // the label and the sentence, in every language
   const dir = join(root, 'src', 'locales');
   const en = JSON.parse(readFileSync(join(dir, 'gtui-en.json'), 'utf8'));
-  assert.equal(en.q425, QWEN4_STRATA_COMING_LABEL);
-  assert.equal(en.q426, QWEN4_STRATA_COMING_NOTE);
+  assert.equal(en.q425, QWEN4_QUASAR_COMING_LABEL);
+  assert.equal(en.q426, QWEN4_QUASAR_COMING_NOTE);
   for (const l of ['de', 'fr', 'es', 'ru', 'pt', 'zh', 'ja', 'ko', 'he']) {
     const c = JSON.parse(readFileSync(join(dir, `gtui-${l}.json`), 'utf8'));
     assert.ok(typeof c.q425 === 'string' && c.q425.includes('MTP') && c.q425 !== en.q425, `${l} q425`);
@@ -520,23 +520,23 @@ test('a .strata build: the engine takes the draft layer and the Loop, not pictur
 
 test('the K/V format: one table in the Python, the server and the screens; only what the engine takes is offered; int8 is the default of both, fp8 is NVIDIA first, a Mac is int8 only', async () => {
   const family = py('qwen4_family.py');
-  const choices = /KV_CHOICES = \{"gguf": \[([^\]]*)\], "strata": \[([^\]]*)\]\}/.exec(family);
+  const choices = /KV_CHOICES = \{"gguf": \[([^\]]*)\], "quasar": \[([^\]]*)\]\}/.exec(family);
   const words = x => [...x.matchAll(/"([\w]+)"/g)].map(m => m[1]);
-  const python = { gguf: words(choices[1]), strata: words(choices[2]) };
-  assert.deepEqual({ gguf: [...QWEN4_KV_CHOICES.gguf], strata: [...QWEN4_KV_CHOICES.strata] }, python, 'server/qwen4.mjs mirrors the Python list');
-  const defaults = /KV_DEFAULT = \{"gguf": "(\w+)", "strata": "(\w+)"\}/.exec(family);
-  assert.deepEqual({ ...QWEN4_KV_DEFAULT }, { gguf: defaults[1], strata: defaults[2] });
-  assert.deepEqual({ ...QWEN4_KV_DEFAULT }, { gguf: 'int8', strata: 'int8' }, 'int8 is the default of both sources (the .strata one only once it is ready)');
+  const python = { gguf: words(choices[1]), quasar: words(choices[2]) };
+  assert.deepEqual({ gguf: [...QWEN4_KV_CHOICES.gguf], quasar: [...QWEN4_KV_CHOICES.strata] }, python, 'server/qwen4.mjs mirrors the Python list');
+  const defaults = /KV_DEFAULT = \{"gguf": "(\w+)", "quasar": "(\w+)"\}/.exec(family);
+  assert.deepEqual({ ...QWEN4_KV_DEFAULT }, { gguf: defaults[1], quasar: defaults[2] });
+  assert.deepEqual({ ...QWEN4_KV_DEFAULT }, { gguf: 'int8', quasar: 'int8' }, 'int8 is the default of both sources (the .strata one only once it is ready)');
   const block = /KV_READY = \{([^}]*)\}/.exec(family)[1];
   const pyReady = Object.fromEntries([...block.matchAll(/\("(\w+)", "(\w+)"\): (True|False)/g)].map(m => [`${m[1]}/${m[2]}`, m[3] === 'True']));
   assert.equal(Object.keys(pyReady).length, 10, 'every (source, format) has its own entry in the Python table');
   assert.deepEqual({ ...QWEN4_KV_READY }, pyReady, 'server/qwen4.mjs mirrors the readiness table');
   assert.deepEqual({ ...QWEN4_KV_BACKENDS }, { fp8: ['cuda'] });
   const screen = await bundle('./src/lib/qwen4');
-  assert.deepEqual({ gguf: [...screen.QWEN4_KV_CHOICES.gguf], strata: [...screen.QWEN4_KV_CHOICES.strata] }, python, 'src/lib/qwen4.ts mirrors it');
-  assert.deepEqual({ ...screen.QWEN4_KV_DEFAULT }, { gguf: 'int8', strata: 'int8' });
+  assert.deepEqual({ gguf: [...screen.QWEN4_KV_CHOICES.gguf], quasar: [...screen.QWEN4_KV_CHOICES.strata] }, python, 'src/lib/qwen4.ts mirrors it');
+  assert.deepEqual({ ...screen.QWEN4_KV_DEFAULT }, { gguf: 'int8', quasar: 'int8' });
   assert.deepEqual({ ...screen.QWEN4_KV_READY }, { ...QWEN4_KV_READY });
-  assert.deepEqual(pyReady, { 'gguf/fp16': true, 'gguf/int8': true, 'gguf/k8v4': true, 'gguf/q4_0': true, 'gguf/fp8': true, 'strata/fp16': true, 'strata/int8': true, 'strata/k8v4': true, 'strata/q4_0': true, 'strata/fp8': true },
+  assert.deepEqual(pyReady, { 'gguf/fp16': true, 'gguf/int8': true, 'gguf/k8v4': true, 'gguf/q4_0': true, 'gguf/fp8': true, 'quasar/fp16': true, 'quasar/int8': true, 'quasar/k8v4': true, 'quasar/q4_0': true, 'quasar/fp8': true },
     'every format is ready on both engines (the standalone host\'s crash is fixed: f-0226-q4-kvfix); a package from before the fix is turned off in the one table');
   for (const choicesOf of [qwen4KvChoices, screen.qwen4KvChoices]) {
     for (const b of ['UD-Q4_K_XL', 'Compact', 'Balanced', 'Ultra']) {
@@ -576,10 +576,10 @@ test('the K/V format: one table in the Python, the server and the screens; only 
   const driveLine = "If the computer's memory is too small for the whole model, the least-used parts are read from the drive: replies get slower, never wrong.";
   assert.ok(!src('src/components/NativeModels.tsx').includes(driveLine), '0.2.26.1: the panel no longer says it');
   // the table turned off the way an engine package from before the fix needs it: the three mirrors agree, the .strata default is fp16 again, a Mac is untouched
-  const off = text => text.replace(/'strata\/(int8|k8v4|q4_0|fp8)': true/g, "'strata/$1': false");
+  const off = text => text.replace(/'quasar\/(int8|k8v4|q4_0|fp8)': true/g, "'quasar/$1': false");
   for (const [file, loader] of [['server/qwen4.mjs', 'js'], ['src/lib/qwen4.ts', 'ts']]) {
     const out = await build({ stdin: { contents: off(src(file)), resolveDir: join(root, dirname(file)), loader }, bundle: true, write: false, format: 'esm', platform: 'node' });
-    const tmp = mkdtempSync(join(tmpdir(), 'strata-qwen4-kv-'));
+    const tmp = mkdtempSync(join(tmpdir(), 'quasar-qwen4-kv-'));
     try {
       writeFileSync(join(tmp, 'mod.mjs'), out.outputFiles[0].text);
       const lacking = await import(pathToFileURL(join(tmp, 'mod.mjs')).href);
@@ -658,15 +658,15 @@ test('the six Unsloth GGUF quants: the Python table, the server and the screens 
   assert.match(models, /isQwen4GgufBuild/);
 });
 
-test('the app\'s table offers 512K and 1M context and Loop (2 steps) for the .strata builds AND the three GGUF builds (the same menu as `strata launch`)', async () => {
+test('the app\'s table offers 512K and 1M context and Loop (2 steps) for the .strata builds AND the three GGUF builds (the same menu as `quasar launch`)', async () => {
   const fit = py('qwen4_fit.py'), screen = await bundle('./src/lib/qwen4');
   const python = /^CONTEXTS = \[([^\]]*)\]/m.exec(fit)[1].split(',').map(n => Number(n.trim()));
   assert.deepEqual(python, [8192, 32768, 65536, 131072, 262144, 524288, 1048576]);
   assert.deepEqual([...screen.QWEN4_CONTEXTS], python, 'src/lib/qwen4.ts QWEN4_CONTEXTS is qwen4_fit.CONTEXTS');
   assert.ok(python.includes(524288) && python.includes(1048576), '512K and 1M');
-  // one maximum per source (qwen4_fit.CONTEXTS_STRATA / contexts_for): 0.2.27 lifted the .strata cap, every build goes up to 1M (in 0.2.26 the .strata builds stopped at 512K)
-  assert.match(fit, /^CONTEXTS_STRATA = list\(CONTEXTS\[:-1\]\)/m);
-  assert.deepEqual([...screen.QWEN4_CONTEXTS_STRATA], python.slice(0, -1), 'src/lib/qwen4.ts QWEN4_CONTEXTS_STRATA is qwen4_fit.CONTEXTS_STRATA (512K: the released engines)');
+  // one maximum per source (qwen4_fit.CONTEXTS_QUASAR / contexts_for): 0.2.27 lifted the .strata cap, every build goes up to 1M (in 0.2.26 the .strata builds stopped at 512K)
+  assert.match(fit, /^CONTEXTS_QUASAR = list\(CONTEXTS\[:-1\]\)/m);
+  assert.deepEqual([...screen.QWEN4_CONTEXTS_QUASAR], python.slice(0, -1), 'src/lib/qwen4.ts QWEN4_CONTEXTS_QUASAR is qwen4_fit.CONTEXTS_QUASAR (512K: the released engines)');
   for (const b of ['Compact', 'Balanced', 'Ultra']) assert.deepEqual(screen.qwen4Contexts(b), python.slice(0, -1), `${b}: up to 512K with the released engines`);
   for (const b of ['UD-Q4_K_XL', 'UD-IQ4_XS', 'UD-IQ3_XXS', 'GSQ-RCO-IQ2_S', 'GSQ-RCO-IQ3_XXS', 'GSQ-RCO-IQ3_S']) assert.deepEqual(screen.qwen4Contexts(b), python, `${b}: up to 1M`);
   const models = src('src/components/NativeModels.tsx');
@@ -704,14 +704,14 @@ test('parallel requests on the .strata builds (0.2.27): one table in the Python,
   const screen = await bundle('./src/lib/qwen4');
   assert.deepEqual([...screen.QWEN4_PARALLEL_CHOICES], choices);
   assert.equal(screen.QWEN4_PARALLEL_MAX, max);
-  assert.equal(QWEN4_STRATA_READY.parallel, false, 'the released engines do not take --parallel');
-  assert.equal(screen.QWEN4_STRATA_READY.parallel, false);
+  assert.equal(QWEN4_QUASAR_READY.parallel, false, 'the released engines do not take --parallel');
+  assert.equal(screen.QWEN4_QUASAR_READY.parallel, false);
   for (const offered of [qwen4ParallelOffered, screen.qwen4ParallelOffered]) {
     assert.equal(offered('Compact', 'cuda'), false, 'the released engines (default table): hidden');
     assert.equal(offered('Compact', 'cuda', { parallel: false }), false, 'not ready: hidden');
     assert.equal(offered('Compact', 'cuda', { parallel: true }), true, 'ready: a .strata build on NVIDIA');
     assert.equal(offered('Ultra', 'hip', { parallel: true }), true);
-    assert.equal(offered('Compact', 'metal', { parallel: true }), false, 'a Mac runs `strata`: one request at a time');
+    assert.equal(offered('Compact', 'metal', { parallel: true }), false, 'a Mac runs `quasar`: one request at a time');
     assert.equal(offered('UD-Q4_K_XL', 'cuda', { parallel: true }), false, 'the GGUF build');
   }
   // Q4-CORE's measured rule: Balanced 24 GB 9 at 8K and 4 at 32K, Compact 24 GB 16 (the cap), Compact 12 GB 3 at 4K, Ultra 24 GB 1, every 48 GB card 16; the same numbers as qwen4_family.parallel_default
@@ -753,10 +753,10 @@ test('parallel requests on the .strata builds (0.2.27): one table in the Python,
   assert.equal(JSON.parse(readFileSync(join(dir, 'gtui-en.json'), 'utf8')).q437, note);
 });
 
-// setup and `strata launch` write `ui_thinking_written` beside effort and thinking (qwen4_family.effort_keys). The name starts with ui_ on purpose: the run-config check of a released app
-// (0.2.28 included) takes ui_* for the app's own notes and does not warn "not a setting Strata reads" about it.
+// setup and `quasar launch` write `ui_thinking_written` beside effort and thinking (qwen4_family.effort_keys). The name starts with ui_ on purpose: the run-config check of a released app
+// (0.2.28 included) takes ui_* for the app's own notes and does not warn "not a setting Quasar reads" about it.
 test('ui_thinking_written is a ui_* note: the run-config check says nothing about it', async () => {
-  const py = readFileSync(join(root, '..', '..', 'terminal', 'strata_control', 'qwen4_family.py'), 'utf8');
+  const py = readFileSync(join(root, '..', '..', 'terminal', 'quasar_control', 'qwen4_family.py'), 'utf8');
   const key = /THINKING_WRITTEN_KEY = "([a-z_]+)"/.exec(py)?.[1];
   assert.equal(key, 'ui_thinking_written');
   const result = checkRunConfig(JSON.stringify({ effort: 'off', thinking: 'off', [key]: 'off' }));

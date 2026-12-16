@@ -1,11 +1,11 @@
 // src/core/shared_kv_pool.cpp - S10 Shared Paged KV Pool & Cross-Slot Prefix CoW (#9057).
-#include "strata/core/shared_kv_pool.hpp"
+#include "quasar/core/shared_kv_pool.hpp"
 
-#include "strata/core/device.hpp"
-#include "strata/core/layer.hpp"
-#include "strata/core/session.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
+#include "quasar/core/device.hpp"
+#include "quasar/core/layer.hpp"
+#include "quasar/core/session.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
 
 #include <cuda_runtime.h>
 
@@ -14,7 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::core {
+namespace quasar::core {
 namespace {
 
 uint64_t align256(uint64_t n) { return (n + 255ull) & ~255ull; }
@@ -42,13 +42,13 @@ bool env_flag_set(const char* name, bool& val) {
 }  // namespace
 
 bool shared_kv_pool_enabled() {
-#if defined(STRATA_GPU_METAL)
+#if defined(QUASAR_GPU_METAL)
     // Metal's window and slot copies do not use the shared page table.
     return false;
 #else
     static const bool on = [] {
         bool v = false;
-        return env_flag_set("STRATA_SHARED_KV_POOL", v) && v;
+        return env_flag_set("QUASAR_SHARED_KV_POOL", v) && v;
     }();
     return on;
 #endif
@@ -57,7 +57,7 @@ bool shared_kv_pool_enabled() {
 bool prefix_cow_enabled() {
     static const bool on = [] {
         bool v = false;
-        if (env_flag_set("STRATA_PREFIX_COW", v)) return v;
+        if (env_flag_set("QUASAR_PREFIX_COW", v)) return v;
         return shared_kv_pool_enabled();
     }();
     return on;
@@ -65,7 +65,7 @@ bool prefix_cow_enabled() {
 
 int64_t shared_kv_pool_cells_env() {
     static const int64_t n = [] {
-        const char* e = std::getenv("STRATA_SHARED_KV_CELLS");
+        const char* e = std::getenv("QUASAR_SHARED_KV_CELLS");
         if (e == nullptr || e[0] == '\0') return (int64_t) 0;
         const long long v = std::atoll(e);
         return v > 0 ? (int64_t) v : (int64_t) 0;
@@ -113,18 +113,18 @@ void SharedKvArena::note_eviction(int64_t pages_freed) {
 void* SharedKvArena::layer_array_ptr(int64_t local_layer, int array_idx) const {
     if (local_layer < 0 || local_layer >= (int64_t) layers.size()) return nullptr;
     const SharedKvLayer& ly = layers[(size_t) local_layer];
-    if (kv_format == strata::kernels::kKvHybrid) {
+    if (kv_format == quasar::kernels::kKvHybrid) {
         if (array_idx == 0) return ly.k_q;
         if (array_idx == 1) return ly.v_q4;
         if (array_idx == 2) return ly.k_scale;
         return nullptr;
     }
-    if (kv_format == strata::kernels::kKvQ4) {
+    if (kv_format == quasar::kernels::kKvQ4) {
         if (array_idx == 0) return ly.k_q4;
         if (array_idx == 1) return ly.v_q4;
         return nullptr;
     }
-    if (kv_format == strata::kernels::kKvInt8) {
+    if (kv_format == quasar::kernels::kKvInt8) {
         if (array_idx == 0) return ly.k_q;
         if (array_idx == 1) return ly.v_q;
         if (array_idx == 2) return ly.k_scale;
@@ -157,7 +157,7 @@ std::shared_ptr<SharedKvArena> shared_kv_create_arena(const ModelGeometry& g, in
         err = "shared_kv_pool: invalid layer count or cell capacity";
         return nullptr;
     }
-    const strata::kernels::QsaShapes s = qsa_shapes(g);
+    const quasar::kernels::QsaShapes s = qsa_shapes(g);
     const int64_t total_pages = (total_cells + s.page_size - 1) / s.page_size;
     auto arena = std::make_shared<SharedKvArena>();
     arena->device = device;
@@ -172,20 +172,20 @@ std::shared_ptr<SharedKvArena> shared_kv_create_arena(const ModelGeometry& g, in
 
     const size_t page_rows = (size_t) s.n_head_kv * (size_t) s.page_size;
     const size_t q8_codes = page_rows * (size_t) s.head_dim;
-    const size_t q8_scales = page_rows * (size_t) (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2;
-    const size_t q4_bytes = page_rows * (size_t) strata::kernels::kv_q4_bytes_per_head((int) s.head_dim);
+    const size_t q8_scales = page_rows * (size_t) (s.head_dim / quasar::kernels::KV_Q8_GROUP) * 2;
+    const size_t q4_bytes = page_rows * (size_t) quasar::kernels::kv_q4_bytes_per_head((int) s.head_dim);
     const size_t f16_bytes = page_rows * (size_t) s.head_dim * 2;
 
-    if (kv_format == strata::kernels::kKvHybrid) {
+    if (kv_format == quasar::kernels::kKvHybrid) {
         arena->n_arrays = 3;
         arena->array_page_bytes[0] = q8_codes;
         arena->array_page_bytes[1] = q4_bytes;
         arena->array_page_bytes[2] = q8_scales;
-    } else if (kv_format == strata::kernels::kKvQ4) {
+    } else if (kv_format == quasar::kernels::kKvQ4) {
         arena->n_arrays = 2;
         arena->array_page_bytes[0] = q4_bytes;
         arena->array_page_bytes[1] = q4_bytes;
-    } else if (kv_format == strata::kernels::kKvInt8) {
+    } else if (kv_format == quasar::kernels::kKvInt8) {
         arena->n_arrays = 4;
         arena->array_page_bytes[0] = q8_codes;
         arena->array_page_bytes[1] = q8_codes;
@@ -225,14 +225,14 @@ std::shared_ptr<SharedKvArena> shared_kv_create_arena(const ModelGeometry& g, in
     };
     for (int64_t l = 0; l < n_qsa_layers; ++l) {
         SharedKvLayer& ly = arena->layers[(size_t) l];
-        if (kv_format == strata::kernels::kKvHybrid) {
+        if (kv_format == quasar::kernels::kKvHybrid) {
             ly.k_q = reinterpret_cast<int8_t*>(take((uint64_t) total_pages * q8_codes));
             ly.v_q4 = take((uint64_t) total_pages * q4_bytes);
             ly.k_scale = reinterpret_cast<uint16_t*>(take((uint64_t) total_pages * q8_scales));
-        } else if (kv_format == strata::kernels::kKvQ4) {
+        } else if (kv_format == quasar::kernels::kKvQ4) {
             ly.k_q4 = take((uint64_t) total_pages * q4_bytes);
             ly.v_q4 = take((uint64_t) total_pages * q4_bytes);
-        } else if (kv_format == strata::kernels::kKvInt8) {
+        } else if (kv_format == quasar::kernels::kKvInt8) {
             ly.k_q = reinterpret_cast<int8_t*>(take((uint64_t) total_pages * q8_codes));
             ly.v_q = reinterpret_cast<int8_t*>(take((uint64_t) total_pages * q8_codes));
             ly.k_scale = reinterpret_cast<uint16_t*>(take((uint64_t) total_pages * q8_scales));
@@ -466,4 +466,4 @@ bool shared_kv_restore_layer_array(const SharedKvBinding& b, int64_t local_layer
     return true;
 }
 
-}  // namespace strata::core
+}  // namespace quasar::core

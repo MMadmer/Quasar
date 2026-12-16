@@ -5,19 +5,19 @@
 // partial sums combined in a fixed order through shared memory) and the loop is unrolled far enough to keep all loads of a warp in flight; NT tokens share the weight
 // reads (speculative verify windows).  The result differs from gemv_s8p1 only by the float summation order (rounding level, deterministic).
 #include "q4_gemv.hpp"
-#include "strata/core/q4_arch_switch.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
 
 #include <cuda_fp16.h>
 
 #include <cstdint>
 #include <cstdlib>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 namespace {
 
 __device__ __forceinline__ int s8_dp4a(int a, int b, int c) {
-#if defined(STRATA_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
+#if defined(QUASAR_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
     return __dp4a(a, b, c);
 #else
     int r = c;
@@ -365,8 +365,8 @@ void launch_f(const uint8_t* W, int rows, int K, const float* x, float* out, int
 
 template <int NT>
 void launch(const int8_t* q, const float* ep, int rows, int K, const float* x, float* out, int out_stride, int nv, cudaStream_t s) {
-    // STRATA_Q4_D_DP4A: 0 = off (0.2.29 default / exact mode), 1 = lm_head (rows >= 32768; fast mode under STRATA_Q4_ARCH=1), 2 = all S8_K GEMVs with K >= 1024
-    static const int dp4a_mode = strata::core::q4_arch_int("STRATA_Q4_D_DP4A", 0, 1, /*lossy=*/true);
+    // QUASAR_Q4_D_DP4A: 0 = off (0.2.29 default / exact mode), 1 = lm_head (rows >= 32768; fast mode under QUASAR_Q4_ARCH=1), 2 = all S8_K GEMVs with K >= 1024
+    static const int dp4a_mode = quasar::core::q4_arch_int("QUASAR_Q4_D_DP4A", 0, 1, /*lossy=*/true);
     const int nsb = K >> 8;
     if ((dp4a_mode >= 2 && nsb >= 4) || (dp4a_mode == 1 && rows >= 32768 && nsb >= 4)) {
         if (nsb >= 16) k_s8_dp4a_rb4<4, NT><<<(rows + 3) / 4, 128, 0, s>>>(q, ep, rows, K, x, out, out_stride, nv);
@@ -535,4 +535,4 @@ void gemv2_swiglu_s8_split(const int8_t* qg, const float* epg, const int8_t* qu,
     }
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

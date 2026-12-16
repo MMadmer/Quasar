@@ -1,4 +1,4 @@
-// sycl/src/core/window_wait_test.cpp - a GPU wait on the host that runs out fails its window (strata/core/window_wait.hpp), no GPU, no model.
+// sycl/src/core/window_wait_test.cpp - a GPU wait on the host that runs out fails its window (quasar/core/window_wait.hpp), no GPU, no model.
 //
 // A thread plays the GPU of one verify window: per step it writes the step's payload (expert ids) into "mapped" memory, rings,
 // waits for the host's plan (flag A) and the CPU's rows (flag M) with the SAME bounded_wait the device kernels run, copies the
@@ -10,7 +10,7 @@
 //                               cases 2, 5, 6 and 7 accept stale rows, so this run must FAIL (CTest: WILL_FAIL)
 //
 // Each wait spins `kSpin` times with a 50 us pause, so it gives up after at least 0.2 s; a delayed worker sleeps 1.5 s.
-#include "strata/core/window_wait.hpp"
+#include "quasar/core/window_wait.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -20,7 +20,7 @@
 #include <thread>
 #include <vector>
 
-using namespace strata::core;
+using namespace quasar::core;
 using Clock = std::chrono::steady_clock;
 
 static int g_fail = 0;

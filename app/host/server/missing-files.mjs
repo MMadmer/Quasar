@@ -5,7 +5,7 @@
  */
 import { basename } from 'node:path';
 
-const PART_WORDS = { engine: 'the engine program', 'component:strata-engine': 'the engine program', 'tokenizer/vocab.json': 'the tokenizer', 'tokenizer/merges.txt': 'the tokenizer', 'tokenizer/token_type.json': 'the tokenizer' };
+const PART_WORDS = { engine: 'the engine program', 'component:quasar-engine': 'the engine program', 'tokenizer/vocab.json': 'the tokenizer', 'tokenizer/merges.txt': 'the tokenizer', 'tokenizer/token_type.json': 'the tokenizer' };
 
 /** Short readable names, no duplicates, most useful first. */
 export function missingNames(controlParts, installerFiles) {
@@ -25,6 +25,6 @@ export function missingFilesError(model, names) {
   const error = new Error(list.length
     ? `Some model files are missing: ${shown}. Use Download / repair to restore them.`
     : 'Some model files are missing. Use Download / repair to restore them.');
-  error.details = [list.length ? `Missing for ${model}: ${list.join(', ')}` : `Missing for ${model}: Strata could not tell which files`];
+  error.details = [list.length ? `Missing for ${model}: ${list.join(', ')}` : `Missing for ${model}: Quasar could not tell which files`];
   return error;
 }

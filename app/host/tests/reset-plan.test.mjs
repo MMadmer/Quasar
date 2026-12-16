@@ -10,9 +10,9 @@ const here = p => fileURLToPath(new URL(p, import.meta.url));
 const built = await build({ stdin: { contents: "export * from './src/lib/reset-plan'; export { setTranslationLanguage, loadCatalog } from './src/lib/i18n';", resolveDir: here('..') }, bundle: true, write: false, platform: 'node', format: 'esm', loader: { '.json': 'json' } });
 const { resetPlanLines, setTranslationLanguage, loadCatalog } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 
-// what Control answered for the Compact model in the QA run (strata_mcp.py strata_reset_model, confirm not given)
+// what Control answered for the Compact model in the QA run (quasar_mcp.py quasar_reset_model, confirm not given)
 const plan = {
-  model: 'qwen4-35b-a3b-compact', config: 'C:\\x\\strata-qwen4-35b-a3b-compact.json', remove: ['C:\\x\\strata-qwen4-35b-a3b-compact.json', 'C:\\x\\run-qwen4-35b-a3b-compact.bat'], presets: [], calibration: null, profiles_kept: [],
+  model: 'qwen4-35b-a3b-compact', config: 'C:\\x\\quasar-qwen4-35b-a3b-compact.json', remove: ['C:\\x\\quasar-qwen4-35b-a3b-compact.json', 'C:\\x\\run-qwen4-35b-a3b-compact.bat'], presets: [], calibration: null, profiles_kept: [],
   was: { app_captured: ['ui_resource_baseline', 'ui_resource_profile', 'ui_vision_chosen'], expert_settings: { drafting: 'off', effort: 'high', qwen4_mtp_mode: 'on', thinking: 'on' }, other_keys: ['qwen4_mtp'] },
   kept: 'model files, prepared packs, draft layers, picture readers, engine components, app-wide preferences',
 };
@@ -24,13 +24,13 @@ test('the dialog text for a real plan has plain names only: no internal key, no 
   assert.doesNotMatch(t, FORBIDDEN);
   assert.match(t, /Choices the app saved for this model/);
   assert.match(t, /Your choices for: Drafting, Reasoning level/);
-  assert.match(t, /Settings an older version of Strata added/);
+  assert.match(t, /Settings an older version of Quasar added/);
   assert.match(t, /Kept: your model files, prepared files, draft layers, picture readers, the engine and the app's own preferences\./);
-  assert.doesNotMatch(t, /strata-qwen4|\.bat|\.json/, 'file names are not shown either');
+  assert.doesNotMatch(t, /quasar-qwen4|\.bat|\.json/, 'file names are not shown either');
 });
 
 test('every part of a plan is said once, and an empty plan still says what is removed and what stays', () => {
-  const full = resetPlanLines({ was: { user_args: ['--x', '1'], env: { A: '1' }, app_captured: ['ui_a'], expert_settings: { parallel: 2, lazy_load: true, idle_unload_s: 30, vram_elastic: 1 }, other_keys: ['k'], engine_path: 'C:\\old\\strata.exe' }, presets: [{}, {}], calibration: 'k', profiles_kept: ['P1', 'P2'] });
+  const full = resetPlanLines({ was: { user_args: ['--x', '1'], env: { A: '1' }, app_captured: ['ui_a'], expert_settings: { parallel: 2, lazy_load: true, idle_unload_s: 30, vram_elastic: 1 }, other_keys: ['k'], engine_path: 'C:\\old\\quasar.exe' }, presets: [{}, {}], calibration: 'k', profiles_kept: ['P1', 'P2'] });
   const t = text(full);
   assert.doesNotMatch(t, FORBIDDEN);
   for (const re of [/Extra engine options you added/, /Extra environment settings you added/, /Choices the app saved/, /Your choices for: Requests at once, Unload when idle/, /An engine path from an older install/, /Saved tunings for this model: 2/, /The saved tuning for this PC/, /stay: P1, P2\./]) assert.match(t, re);

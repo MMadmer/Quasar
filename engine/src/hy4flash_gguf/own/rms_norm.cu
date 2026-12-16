@@ -1,4 +1,4 @@
-// Strata's own RMS norm for the Hy4-Flash GGUF engine, written from the contract in own.hpp alone:
+// Quasar's own RMS norm for the Hy4-Flash GGUF engine, written from the contract in own.hpp alone:
 //   out[r][c] = x[r][c] * rsqrt(mean_c(x[r][c]^2) + eps) * (w ? w[c] : 1).
 // One block a row. The sum of squares is a fixed-shape reduction: thread t adds elements t, t+T, t+2T, ... with fma in
 // that order (T a function of `cols` only), the warp partials are added by an xor butterfly and the warp sums in warp
@@ -9,9 +9,9 @@
 #include <algorithm>
 #include <stdexcept>
 
-#include "strata/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 namespace {
 
 int threads_for(std::int64_t cols) { return cols <= 256 ? 64 : cols <= 2048 ? 256 : 512; }
@@ -58,4 +58,4 @@ void rms_norm_weighted_wide(float* x, const float* w, std::int64_t rows, std::in
     rms_norm_block(x, w, x, rows, cols, eps, stream);
 }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

@@ -1,8 +1,8 @@
-// src/q4lite/q4_moe_cpu_rdna23.hpp - Zen 5 AVX-512 hybrid MoE worker pool for STRATA_RDNA23 (bit-exact against the scalar CPU expert).
+// src/q4lite/q4_moe_cpu_rdna23.hpp - Zen 5 AVX-512 hybrid MoE worker pool for QUASAR_RDNA23 (bit-exact against the scalar CPU expert).
 //
 // Pure host C++20 (no CUDA/HIP headers; belongs to q4lite_core).
 // Arithmetic: the scalar CPU expert of q4_moe_cpu.cpp bit for bit (0 ULP; rdna23_cpu_moe_selftest checks it).  That expert is the GPU float path
-// of q4_moe.cu (row_dot<C, false> + k_act<false>), not the tensor-core grouped (WMMA) path, so under STRATA_RDNA23_EXACT the engine sends an expert
+// of q4_moe.cu (row_dot<C, false> + k_act<false>), not the tensor-core grouped (WMMA) path, so under QUASAR_RDNA23_EXACT the engine sends an expert
 // here only where the switch-off path runs the float path (q4_engine.cu cpu_ok_exact).
 #pragma once
 
@@ -12,7 +12,7 @@
 
 #include "q4_moe_cpu.hpp"
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 // Runtime CPUID + build check for AVX-512F/BW/VL/DQ/VNNI.
 bool rdna23_avx512_supported();
@@ -46,4 +46,4 @@ private:
 // the GPU: the CPU-expert-equals-GPU-float-path property is q4_moe_cpu.hpp's and is not checked here.
 bool rdna23_cpu_moe_selftest(std::string& report);
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

@@ -6,7 +6,7 @@
 // hi hi + (hi lo + lo hi) / 2048 accumulated in fp32 (~2^-22 per product, like an fp32 FMA chain).  The BF16 weights are converted once to fp16 x 256 (exact) in the packed (VNNI-2) layout of the B operand.
 //
 // Structure (all kernels use 16-wide sub-groups; the matrix products are joint_matrix 8x16x16 on Battlemage / PVC, and a plain per-lane loop with the SAME tile layout everywhere else, so the logic
-// is testable on any Intel GPU; mla_exp_ok() only says yes when the XMX engines exist, unless STRATA_L32_MLA_EXP_MODE=1 forces the plain loop for tests).  joint_matrix_apply is not used anywhere (the offline
+// is testable on any Intel GPU; mla_exp_ok() only says yes when the XMX engines exist, unless QUASAR_L32_MLA_EXP_MODE=1 forces the plain loop for tests).  joint_matrix_apply is not used anywhere (the offline
 // compiler crashes on it in kernels of this size): accumulators are only filled, accumulated by mad and stored to shared memory; the combination of the main and the cross (lo) product and every
 // rescale happen in plain code on the stored tiles.
 //   convert  bf16 wk_b / wv_b [H][128][512] -> fp16 x 256 packed [H][256 k-pairs][128 outputs x 2]   (element (k, n) at (k >> 1) * 256 + 2 n + (k & 1))
@@ -50,7 +50,7 @@
 #define L32X_SKIP 0   // bisect aid for compiler crashes: 1 = no projection body, 2 = no attention body
 #endif
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 constexpr int kNope = 128, kRope = 64, kQK = 192, kVD = 128, kR = 512;
@@ -160,7 +160,7 @@ constexpr auto kGlb = sycl::access::address_space::global_space;
 // kernel launch with 16-wide sub-groups
 template <class F>
 inline void launch16(cudaStream_t s, int grid, int block, size_t smem, F f) {
-    auto& q = strata::sy::queue_of(s);
+    auto& q = quasar::sy::queue_of(s);
     q.submit([&](sycl::handler& h) {
         sycl::local_accessor<char, 1> lm(sycl::range<1>(smem ? smem : 1), h);
         h.parallel_for(sycl::nd_range<1>(static_cast<size_t>(grid) * block, static_cast<size_t>(block)), [=](sycl::nd_item<1> it) [[sycl::reqd_sub_group_size(16)]] {
@@ -172,7 +172,7 @@ inline void launch16(cudaStream_t s, int grid, int block, size_t smem, F f) {
 // ---------------------------------------------------------------------------------------------------- weights: BF16 [H][128][512] -> fp16 x 256, packed [H][256][256]
 void convert_weights(const uint16_t* in, size_t n, uint16_t* out, cudaStream_t s) {
     const size_t per_head = static_cast<size_t>(kNope) * kR;
-    auto& q = strata::sy::queue_of(s);
+    auto& q = quasar::sy::queue_of(s);
     if (n % per_head != 0) {   // a model with other head dimensions (the small test fixtures): the expanded form is not available there (mla_exp_ok geometry), a plain conversion keeps the engine's buffers valid
         q.submit([&](sycl::handler& h) {
             h.parallel_for(sycl::range<1>(n), [=](sycl::id<1> id) {
@@ -483,7 +483,7 @@ void finalize(const float* Oacc, const float* ML, const float* gate, float* out,
     });
 }
 
-// which flavour runs here: 2 = joint_matrix (Battlemage, PVC, Lunar Lake), 1 = plain loops (any device, when forced: STRATA_L32_MLA_EXP_MODE=1), 0 = not available
+// which flavour runs here: 2 = joint_matrix (Battlemage, PVC, Lunar Lake), 1 = plain loops (any device, when forced: QUASAR_L32_MLA_EXP_MODE=1), 0 = not available
 int exp_mode(cudaStream_t s) {
     static int cache[64];
     static bool done[64];
@@ -492,11 +492,11 @@ int exp_mode(cudaStream_t s) {
     dev &= 63;
     if (done[dev]) return cache[dev];
     int mode = 0;
-    const char* e = std::getenv("STRATA_L32_MLA_EXP_MODE");
+    const char* e = std::getenv("QUASAR_L32_MLA_EXP_MODE");
     const int env = e ? std::atoi(e) : -1;   // 0 off, 1 force plain loops, else auto
 #if L32X_HAVE_JM
     namespace exo = sycl::ext::oneapi::experimental;
-    switch (strata::sy::queue_of(s).get_device().get_info<exo::info::device::architecture>()) {
+    switch (quasar::sy::queue_of(s).get_device().get_info<exo::info::device::architecture>()) {
     case exo::architecture::intel_gpu_bmg_g21:
     case exo::architecture::intel_gpu_bmg_g31:
     case exo::architecture::intel_gpu_pvc:
@@ -535,7 +535,7 @@ void mla_exp_prefill(const float* q, const float* cache, int lat_stride, const u
     }
     const int mode = exp_mode(s);
     if (mode == 0) {
-        std::fprintf(stderr, "ling32 (SYCL): the expanded MLA prefill needs XMX (or STRATA_L32_MLA_EXP_MODE=1 for the plain-loop test mode)\n");
+        std::fprintf(stderr, "ling32 (SYCL): the expanded MLA prefill needs XMX (or QUASAR_L32_MLA_EXP_MODE=1 for the plain-loop test mode)\n");
         std::abort();
     }
     const int NP = (N + kBM - 1) / kBM * kBM;
@@ -569,4 +569,4 @@ void mla_exp_prefill(const float* q, const float* cache, int lat_stride, const u
     finalize(Oacc, ML, gate, out, N, H, s);
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

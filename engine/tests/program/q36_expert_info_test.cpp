@@ -1,7 +1,7 @@
-// #5012: the qwen35moe engine's INFO line for the Monitor's "Expert cache: <expert_slots> / <experts>" (strata/qwen35/expert_info.hpp).
+// #5012: the qwen35moe engine's INFO line for the Monitor's "Expert cache: <expert_slots> / <experts>" (quasar/qwen35/expert_info.hpp).
 // Before #5012 that engine printed no expert figures at all, and no engine printed the total (`experts`): the Monitor showed nothing,
 // or "N / 0".  No GPU, no model: fake layers with the two fields place_experts leaves (n_slots, stride).
-#include "strata/qwen35/expert_info.hpp"
+#include "quasar/qwen35/expert_info.hpp"
 
 #include <cstdio>
 #include <string>
@@ -17,8 +17,8 @@ struct FakeLayer { int n_slots; size_t stride; };
 }  // namespace
 
 int main() {
-    using strata::qwen35::expert_info;
-    using strata::qwen35::expert_info_line;
+    using quasar::qwen35::expert_info;
+    using quasar::qwen35::expert_info_line;
     // Qwen3.6-35B-A3B: 40 layers of 256 routed experts; an expert of the Q8_0 set is ~3.2 MB
     const size_t stride = 3342336;
     std::vector<FakeLayer> all(40, FakeLayer{256, stride});

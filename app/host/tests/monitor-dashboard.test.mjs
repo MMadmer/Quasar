@@ -85,7 +85,7 @@ test('both supported engine metric formats keep their actual telemetry',()=>{
   assert.equal(parseEngineMetrics(JSON.stringify(raw)).dashboard.live.tok_s,44);
   assert.throws(()=>parseEngineMetrics('<html>error</html>'));
 });
-test('the conversation cache card carries the disk layer of strata-inkling (0.2.25)',()=>{
+test('the conversation cache card carries the disk layer of quasar-inkling (0.2.25)',()=>{
   const raw={engine:{max_context:32768},live:{state:'idle'},hardware:{},history:{},requests:[],totals:{requests:1,prompt_tokens:10,output_tokens:1,reused:0,since:1},conversation_cache:{enabled:true,budget_mib:4096,parked:0,slots:null,bytes:0,parks:2,restores:1,disk_on:true,disk_files:1,disk_mib:710,disk_writes:2,disk_reads:1}};
   const mapped=originalDashboard(raw,{gpus:[gpu('a')]},{context:{maxTokens:32768},hardware:{},history:[],totals:{},telemetry:{}});
   assert.equal(mapped.conversationCache.enabled,true);assert.equal(mapped.conversationCache.diskOn,true);

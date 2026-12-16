@@ -121,9 +121,9 @@ class RoleChunkAfterPrefill(unittest.TestCase):
         chunks = list(openai_chunks(svc, {}, [1], False, None, 16, None, run=iter(events)))
         self.assertIsNone(chunks[0])
         self.assertEqual(chunks[1]["choices"][0]["delta"], ROLE)
-        self.assertEqual(chunks[2]["strata_mcp"], {"state": "calling"})
+        self.assertEqual(chunks[2]["quasar_mcp"], {"state": "calling"})
         self.assertIsNone(chunks[3])
-        self.assertEqual(chunks[4]["strata_mcp"], {"state": "done"})
+        self.assertEqual(chunks[4]["quasar_mcp"], {"state": "done"})
         self.assertEqual(sum("role" in c["choices"][0]["delta"] for c in chunks if c), 1)
 
     def test_error_before_first_token(self):

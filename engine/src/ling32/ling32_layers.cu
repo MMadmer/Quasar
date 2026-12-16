@@ -2,7 +2,7 @@
 // absorbed MLA (latent KV cache, pair-interleaved RoPE, absorbed attention), the ALF-LB router (also the lookahead ranking), SwiGLU with the
 // per-layer clamp, and the routed-expert GEMVs.  The maths is the upstream modeling file's (BailingMoeV3*) and fla's KDA kernels.
 #include "ling32_dev.cuh"
-#include "strata/kernels/mla_latent_attn.hpp"
+#include "quasar/kernels/mla_latent_attn.hpp"
 
 #include <cuda_fp16.h>
 
@@ -13,13 +13,13 @@
 #include <cstdlib>
 
 // AMD only (kda_chunk_seq2_kernel): an empty asm that takes and returns the values, so the instructions that use them cannot be scheduled ahead of it
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #define L32_DEP_BARRIER(a, b, c, d, e) asm volatile("" : "+v"(a), "+v"(b), "+v"(c), "+v"(d), "+v"(e))
 #else
 #define L32_DEP_BARRIER(a, b, c, d, e) ((void)0)
 #endif
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 using namespace dev;
@@ -1093,7 +1093,7 @@ __global__ void __launch_bounds__(256) alflb_par_kernel(const float* __restrict_
 //   * every block redoes the (tiny) rmsnorm with the identical code (256 threads, same reduction order) into shared memory; block 0 writes `cur` for the experts;
 //   * 8 rows of the gate matrix per block, one warp per row, all 20 weight float4 of a lane loaded up front (memory-level parallelism) and summed in the same order as gemv_f32_kernel;
 //   * the last block to finish (atomic counter, self-resetting) routes: group scores, top groups, top-8 by warp argmax rounds, weights.
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #define L32_LDCG(p) (*reinterpret_cast<const volatile float*>(p))   // the data of other blocks, read after their fence
 #else
 #define L32_LDCG(p) __ldcg(p)
@@ -1398,7 +1398,7 @@ __global__ void __launch_bounds__(192) moe_experts_fused_kernel(const uint8_t* _
             if (!slab) continue;
             if (cur != p) {   // the activation vector of this expert: wait for its gate/up rows, then the arithmetic of moe_act_kernel
                 if (tid == 0) {
-#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 700 || defined(STRATA_USE_HIP)
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 700 || defined(QUASAR_USE_HIP)
                     while (ld_volatile_int(&ctr[2 + p]) < u1) __nanosleep(64);
 #else
                     while (ld_volatile_int(&ctr[2 + p]) < u1) {}   // __nanosleep is sm_70+ (Pascal: plain spin on the volatile counter)
@@ -1616,11 +1616,11 @@ void kda_step_fused(float* S, const float* proj, int ps, const float* qw, const 
 }
 
 int g_kda_chunk_force = 0;
-// the two-threads-per-column chunk walk (kda_chunk_seq2_kernel): on by default on AMD, where the one-thread form spills; STRATA_L32_KDA_SEQ2=0 / 1 forces it off / on
+// the two-threads-per-column chunk walk (kda_chunk_seq2_kernel): on by default on AMD, where the one-thread form spills; QUASAR_L32_KDA_SEQ2=0 / 1 forces it off / on
 static bool kda_seq2_on() {
     static const int v = [] {
-        if (const char* e = std::getenv("STRATA_L32_KDA_SEQ2")) return std::atoi(e) != 0 ? 1 : 0;
-#if defined(STRATA_USE_HIP)
+        if (const char* e = std::getenv("QUASAR_L32_KDA_SEQ2")) return std::atoi(e) != 0 ? 1 : 0;
+#if defined(QUASAR_USE_HIP)
         return 1;
 #else
         return 0;
@@ -1720,9 +1720,9 @@ void mla_prep_old(const float* ckv, int cs, const float* ln, void* cache_old, co
     mla_prep_kernel<<<dim3(N, 1), 256, 0, s>>>(nullptr, ckv, cs, ln, cache_old, d_pos0, 0, nope, rope, kv_lora, theta, eps, 0, max_ctx, emul_lat, emul_pe, rope_f32 ? 1 : 0, d_mpos, d_rdelta);
 }
 
-static strata::kernels::MlaLatentArgs mla_fast_args(const float* qabs, const float* q, const void* cache, const int* d_pos0, float* ctx, int N, int H, int nope, int rope,
+static quasar::kernels::MlaLatentArgs mla_fast_args(const float* qabs, const float* q, const void* cache, const int* d_pos0, float* ctx, int N, int H, int nope, int rope,
                                                     int kv_lora, float scale, LatentFmt fmt, int max_ctx, int mode) {
-    namespace sk = strata::kernels;
+    namespace sk = quasar::kernels;
     sk::MlaLatentArgs a;
     a.n_head = H; a.n_tok = N; a.R = kv_lora; a.P = rope; a.scale = scale;
     a.q_abs = qabs; a.qa_tok = static_cast<int64_t>(H) * kv_lora; a.qa_head = kv_lora;
@@ -1751,19 +1751,19 @@ size_t mla_attn_fast_workspace(int n_max, int H, int nope, int rope, int kv_lora
     const float* dummy = reinterpret_cast<const float*>(static_cast<uintptr_t>(4096));
     size_t mx = 0;
     for (int n = 1; n <= n_max; ++n) {
-        strata::kernels::MlaLatentArgs a = mla_fast_args(dummy, dummy, dummy, reinterpret_cast<const int*>(dummy), const_cast<float*>(dummy), n, H, nope, rope, kv_lora, 1.0f, fmt, max_ctx, mode);
-        strata::kernels::MlaLatentPlan p;
-        if (strata::kernels::mla_latent_plan(a, &p) == cudaSuccess && p.workspace_bytes > mx) mx = p.workspace_bytes;
+        quasar::kernels::MlaLatentArgs a = mla_fast_args(dummy, dummy, dummy, reinterpret_cast<const int*>(dummy), const_cast<float*>(dummy), n, H, nope, rope, kv_lora, 1.0f, fmt, max_ctx, mode);
+        quasar::kernels::MlaLatentPlan p;
+        if (quasar::kernels::mla_latent_plan(a, &p) == cudaSuccess && p.workspace_bytes > mx) mx = p.workspace_bytes;
     }
     return mx;
 }
 
 void mla_attn_fast(const float* qabs, const float* q, const void* cache, const int* d_pos0, float* ctx, int N, int H, int nope, int rope, int kv_lora, float scale, LatentFmt fmt,
                    int max_ctx, int mode, void* ws, size_t ws_bytes, cudaStream_t s, const void* cache_old, int recent) {
-    strata::kernels::MlaLatentArgs a = mla_fast_args(qabs, q, cache, d_pos0, ctx, N, H, nope, rope, kv_lora, scale, fmt, max_ctx, mode);
+    quasar::kernels::MlaLatentArgs a = mla_fast_args(qabs, q, cache, d_pos0, ctx, N, H, nope, rope, kv_lora, scale, fmt, max_ctx, mode);
     if (cache_old) { a.lat_old = cache_old; a.recent = recent; }
     a.workspace = ws; a.workspace_bytes = ws_bytes;
-    const cudaError_t e = strata::kernels::mla_latent_attn(a, s);
+    const cudaError_t e = quasar::kernels::mla_latent_attn(a, s);
     if (e != cudaSuccess) { std::fprintf(stderr, "ling32: mla_latent_attn failed: %s\n", cudaGetErrorString(e)); std::abort(); }
 }
 
@@ -1780,11 +1780,11 @@ void router_fused(const float* x, const float* gamma, float eps, float* cur, con
 
 int g_alflb_ref = 0;   // 1: always the one-warp reference kernel (tests)
 // the lookahead lists (top_n > 8) on the parallel kernel: +5% decode on an R9700 (HIP), -1.3..-2% on an RTX 5090 (CUDA, same ids; the one-block kernel competes with the main stream there), so it defaults
-// on for HIP only; STRATA_L32_ALFLB_LOOKAHEAD=0/1 overrides
+// on for HIP only; QUASAR_L32_ALFLB_LOOKAHEAD=0/1 overrides
 static int alflb_look_default() {
-    const char* e = std::getenv("STRATA_L32_ALFLB_LOOKAHEAD");
+    const char* e = std::getenv("QUASAR_L32_ALFLB_LOOKAHEAD");
     if (e && e[0]) return std::atoi(e) != 0;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     return 1;
 #else
     return 0;
@@ -1805,7 +1805,7 @@ void alflb_route(const float* logits, const float* add_bias, const float* sel_bi
     alflb_kernel<<<N, 32, (2 * E) * sizeof(float) + E, s>>>(logits, add_bias, sel_bias, E, n_group, topk_group, top_n, scale, weights ? 1 : 0, out_idx, out_w);
 }
 
-// Dynamic expert skip (opt-in measurement, STRATA_L32_SKIP_TAU; NOT exact): per token, a routed expert whose share of the token's routing weight is below tau is dropped (the top expert is always kept):
+// Dynamic expert skip (opt-in measurement, QUASAR_L32_SKIP_TAU; NOT exact): per token, a routed expert whose share of the token's routing weight is below tau is dropped (the top expert is always kept):
 // its slot gets the token's top expert id with weight 0 (the id is resident for the layer anyway, so the tier store fetches nothing for it, and the kernels add an exact zero), and the weights of the kept
 // experts are scaled so that the sum of the token's routing weights stays the same.
 __global__ void prune_experts_kernel(int* ridx, float* rw, int N, int top_k, float tau) {
@@ -1895,4 +1895,4 @@ void moe_combine_norm(float* x, const float* ye, const float* w, int N, int top_
 
 void argmax_rows(const float* logits, int N, int V, int* out, cudaStream_t s) { argmax_kernel<<<N, 256, 0, s>>>(logits, V, out); }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

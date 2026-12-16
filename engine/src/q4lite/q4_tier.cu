@@ -9,7 +9,7 @@
 #include <cstring>
 #include <numeric>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 namespace {
 constexpr size_t kStage = 64ull << 20;
@@ -42,7 +42,7 @@ uint64_t q4_free_device_bytes(int device, uint64_t* total_bytes, bool* integrate
     if (integrated) *integrated = integ != 0;
 #ifdef __linux__
     // unified memory: the page cache of the model file is reclaimable but cudaMemGetInfo counts it as used
-    // STRATA_HALO_Q4 on a Strix Halo with a small BIOS carve-out: hipMemGetInfo is the carve-out only, so the expert pool is sized from it and the rest goes to zero-copy GTT
+    // QUASAR_HALO_Q4 on a Strix Halo with a small BIOS carve-out: hipMemGetInfo is the carve-out only, so the expert pool is sized from it and the rest goes to zero-copy GTT
     // (load_experts, which checks that rest against MemAvailable and falls back to the stock pinned allocation); every other integrated card keeps the MemAvailable rule below.
     if (integ && !halo_q4_on(device)) {
         const uint64_t avail = q4_linux_mem_available_bytes();
@@ -123,8 +123,8 @@ bool GpuModel::load_experts(const Q4File& f, const ExpertPlan& plan, std::string
     }
     if (host_bytes) {
         void* hp = nullptr;
-#if defined(STRATA_USE_HIP)
-        // STRATA_HALO_Q4 (Strix Halo): the experts that do not fit the carve-out go to zero-copy coherent host memory (GTT).  That memory is the machine's RAM: on Linux the request is
+#if defined(QUASAR_USE_HIP)
+        // QUASAR_HALO_Q4 (Strix Halo): the experts that do not fit the carve-out go to zero-copy coherent host memory (GTT).  That memory is the machine's RAM: on Linux the request is
         // checked against MemAvailable first (6 GiB stay free for the system; hipMemGetInfo said nothing about it), and a start never ends here: when the zero-copy allocation is
         // refused by the check or by the driver, the stock pinned allocation (cudaHostAlloc) is tried, which is what the switch off does.
         bool zc = halo_q4_on(device_);
@@ -132,7 +132,7 @@ bool GpuModel::load_experts(const Q4File& f, const ExpertPlan& plan, std::string
         if (zc) {
             const uint64_t avail = q4_linux_mem_available_bytes();
             if (avail != 0 && host_bytes + (6ull << 30) > avail) {
-                std::fprintf(stderr, "strata-q4-lite: STRATA_HALO_Q4: %llu MiB of experts for host memory but MemAvailable is %llu MiB (6 GiB stay free): no zero-copy GTT allocation, the stock pinned allocation is used\n",
+                std::fprintf(stderr, "quasar-q4-lite: QUASAR_HALO_Q4: %llu MiB of experts for host memory but MemAvailable is %llu MiB (6 GiB stay free): no zero-copy GTT allocation, the stock pinned allocation is used\n",
                              static_cast<unsigned long long>(host_bytes >> 20), static_cast<unsigned long long>(avail >> 20));
                 zc = false;
             }
@@ -146,7 +146,7 @@ bool GpuModel::load_experts(const Q4File& f, const ExpertPlan& plan, std::string
 #endif
             e = hipHostMalloc(&hp, static_cast<size_t>(host_bytes), flags);
             if (e != cudaSuccess) {
-                std::fprintf(stderr, "strata-q4-lite: STRATA_HALO_Q4: zero-copy host allocation of %llu MiB failed (%s): the stock pinned allocation is used\n",
+                std::fprintf(stderr, "quasar-q4-lite: QUASAR_HALO_Q4: zero-copy host allocation of %llu MiB failed (%s): the stock pinned allocation is used\n",
                              static_cast<unsigned long long>(host_bytes >> 20), cudaGetErrorString(e));
                 (void) cudaGetLastError();
                 hp = nullptr;
@@ -227,11 +227,11 @@ bool GpuModel::load_experts(const Q4File& f, const ExpertPlan& plan, std::string
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite
 
-#if defined(STRATA_USE_HIP) && defined(_WIN32)
+#if defined(QUASAR_USE_HIP) && defined(_WIN32)
 // the HIP shim routes cudaMemGetInfo through the main engine's WDDM-budget helper (src/core/device.cu); this standalone engine uses the runtime's own numbers (as src/ling32 does)
-namespace strata::hip_compat {
+namespace quasar::hip_compat {
 hipError_t mem_get_info(size_t* free_bytes, size_t* total_bytes) { return hipMemGetInfo(free_bytes, total_bytes); }
-}  // namespace strata::hip_compat
+}  // namespace quasar::hip_compat
 #endif

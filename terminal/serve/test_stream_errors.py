@@ -105,7 +105,7 @@ class StreamErrors(unittest.TestCase):
                     error = read_error(failure)
                 self.assertIn("server's log", error["message"])
                 self.assertNotIn("secret", error["message"])
-                self.assertIn("[strata] error in a started stream", log.getvalue())
+                self.assertIn("[quasar] error in a started stream", log.getvalue())
                 self.assertIn("RuntimeError: a secret detail", log.getvalue())
 
     def test_a_client_that_left_gets_no_frame(self):

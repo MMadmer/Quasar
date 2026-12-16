@@ -14,13 +14,13 @@ from serve.server import (
     ByteTokenizer,
     MockEngine,
     Service,
-    StrataEngine,
+    QuasarEngine,
     check_request_sampling,
     loop_think_id_args,
     sampling_defaults_from_config,
     serve,
 )
-from strata_control import user_args
+from quasar_control import user_args
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -39,22 +39,22 @@ class RecordingMockEngine(MockEngine):
 class LoopSamplingKeysAndValidation(unittest.TestCase):
     def test_sampling_keys_serialization_and_family_stripping(self):
         s = {"loop_passes": 1, "loop_cd_omega": 0.5, "loop_cd_thinking": True}
-        toks = StrataEngine.sampling_keys(s).split()
+        toks = QuasarEngine.sampling_keys(s).split()
         self.assertIn("loop_passes=1", toks)
         self.assertIn("loop_cd_omega=0.5", toks)
         self.assertIn("loop_cd_thinking=1", toks)
 
-        toks_off = StrataEngine.sampling_keys({"loop_passes": 2, "loop_cd_omega": 0.0, "loop_cd_thinking": False}).split()
+        toks_off = QuasarEngine.sampling_keys({"loop_passes": 2, "loop_cd_omega": 0.0, "loop_cd_thinking": False}).split()
         self.assertIn("loop_passes=2", toks_off)
         self.assertIn("loop_cd_omega=0.0", toks_off)
         self.assertIn("loop_cd_thinking=0", toks_off)
 
         # Absent fields emit nothing (backwards-compatible).
-        self.assertEqual(StrataEngine.sampling_keys({}), "")
+        self.assertEqual(QuasarEngine.sampling_keys({}), "")
 
         # Non-Flash-Next engines strip Flash-Next-only loop keys.
         for kw in ({"hy4": True}, {"inkling": True}):
-            stripped = StrataEngine.sampling_keys(s, **kw)
+            stripped = QuasarEngine.sampling_keys(s, **kw)
             self.assertNotIn("loop_passes", stripped)
             self.assertNotIn("loop_cd_omega", stripped)
             self.assertNotIn("loop_cd_thinking", stripped)
@@ -111,8 +111,8 @@ class LoopSamplingKeysAndValidation(unittest.TestCase):
                 return [1, 2]
 
         with tempfile.TemporaryDirectory() as d:
-            new_exe = Path(d) / "strata-new"
-            old_exe = Path(d) / "strata-old"
+            new_exe = Path(d) / "quasar-new"
+            old_exe = Path(d) / "quasar-old"
             new_exe.write_bytes(b"ELF --loop-adapter --loop-cd-thinking --loop-cd-think-ids")
             old_exe.write_bytes(b"ELF --loop-adapter --loop-cd-omega")
 

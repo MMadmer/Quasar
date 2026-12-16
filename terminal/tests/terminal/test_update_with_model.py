@@ -24,8 +24,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from strata_cli import update_cmd  # noqa: E402
-from strata_control import engine_component as ec, engine_update, profiles, runtime, updater  # noqa: E402
+from quasar_cli import update_cmd  # noqa: E402
+from quasar_control import engine_component as ec, engine_update, profiles, runtime, updater  # noqa: E402
 from tests.terminal import update_fixture as fx  # noqa: E402
 from tests.terminal.test_updater import PLATFORM, UpdaterCase  # noqa: E402
 
@@ -220,7 +220,7 @@ class WithAModel(ModelCase):
         text = str(caught.exception)
         self.assertIn(NAME, text)
         self.assertIn("--stop-model", text)
-        self.assertIn("strata launch --stop", text)
+        self.assertIn("quasar launch --stop", text)
         self.assertIn("nothing was changed", text)
         self.assertEqual(self.archive_requests(), [])
         self.assertEqual((self.state(), self.resolved()), ("ready", "0.1.45"))
@@ -246,9 +246,9 @@ class WithAModel(ModelCase):
         self.assertEqual((self.state(), self.resolved()), ("ready", "0.1.45"))
 
     # ---- a server nobody here started (a service)
-    def test_a_server_that_strata_did_not_start_is_never_stopped_even_with_stop_model(self):
+    def test_a_server_that_quasar_did_not_start_is_never_stopped_even_with_stop_model(self):
         with self.assertRaises(updater.UpdateError) as caught:
-            self.update(self.gate(nobody=True, allow_stop=True), serving=lambda: [{"profile": "a running Strata server", "state": "serving"}])
+            self.update(self.gate(nobody=True, allow_stop=True), serving=lambda: [{"profile": "a running Quasar server", "state": "serving"}])
         self.assertEqual(caught.exception.exit_code, 7)
         self.assertIn("did not start it from here", str(caught.exception))
         self.assertIn("Stop it yourself", str(caught.exception))
@@ -257,7 +257,7 @@ class WithAModel(ModelCase):
 
     # ---- offline and a feed that does not answer
     def test_an_unreachable_feed_is_said_before_anything_is_stopped(self):
-        for dead in ("http://127.0.0.1:9/strata-feed.json", str(self.root / "no-such-feed")):
+        for dead in ("http://127.0.0.1:9/quasar-feed.json", str(self.root / "no-such-feed")):
             with self.assertRaises(Exception) as caught:
                 self.update(self.gate(True, True), source=dead)
             self.assertTrue("could not be read" in str(caught.exception) or "so the update check could not run" in str(caught.exception),
@@ -272,7 +272,7 @@ class WithAModel(ModelCase):
         self.addCleanup(hang.close)
         started = time.monotonic()
         with self.assertRaises(Exception) as caught:
-            self.update(self.gate(True, True), source=f"http://127.0.0.1:{hang.getsockname()[1]}/strata-feed.json", feed_timeout=1.0)
+            self.update(self.gate(True, True), source=f"http://127.0.0.1:{hang.getsockname()[1]}/quasar-feed.json", feed_timeout=1.0)
         self.assertLess(time.monotonic() - started, 20)
         self.assertIn("did not answer within", str(caught.exception))       # the network rule (W7): the host, and that nothing was changed
         self.assertIn("so the update check could not run", str(caught.exception))
@@ -372,9 +372,9 @@ class WithoutAGate(ModelCase):
 
     def bundle(self):
         folder = self.root / "control-bundle"
-        (folder / "strata_control").mkdir(parents=True)
-        (folder / "strata.py").write_text("print('strata 0.1.46 (python stub)')\n")
-        (folder / "strata_control" / "__init__.py").write_text("")
+        (folder / "quasar_control").mkdir(parents=True)
+        (folder / "quasar.py").write_text("print('quasar 0.1.46 (python stub)')\n")
+        (folder / "quasar_control" / "__init__.py").write_text("")
         from feed_tool import build_feed, pack_control
         (self.release / "control").mkdir()
         pack_control(folder, self.release / "control", version="0.1.46", platform=PLATFORM)
@@ -403,7 +403,7 @@ class WithoutAGate(ModelCase):
 
 
 class TheCommand(ModelCase):
-    """`strata update` as a person or a script runs it."""
+    """`quasar update` as a person or a script runs it."""
 
     def setUp(self):
         super().setUp()
@@ -415,7 +415,7 @@ class TheCommand(ModelCase):
         self.parser = sp
 
     def run_cmd(self, *flags, asks=None):
-        argv = ["update", "--feed", self.server.url + "/strata-feed.json", "--components-dir", str(self.components), "--no-control",
+        argv = ["update", "--feed", self.server.url + "/quasar-feed.json", "--components-dir", str(self.components), "--no-control",
                 "--model-config", str(self.config), *flags]
         a = self.parser.choices["update"].parse_args(argv[1:])
         a.command, a.components_command = "update", None
@@ -501,7 +501,7 @@ class TheCommand(ModelCase):
 
 
 class AfterTheStop(unittest.TestCase):
-    """Found by the real DeepSeek flow: right after a big model was stopped, the next look still saw 'a running Strata server' (its engine had not let
+    """Found by the real DeepSeek flow: right after a big model was stopped, the next look still saw 'a running Quasar server' (its engine had not let
     go of the shared lease yet) and the update was refused half way."""
 
     def gate(self, **kw):
@@ -515,7 +515,7 @@ class AfterTheStop(unittest.TestCase):
 
     def test_the_update_waits_until_the_stopped_engine_has_let_go(self):
         gate, _ = self.gate(settle_s=30)
-        answers = [[{"profile": "launch-x"}], [{"profile": "a running Strata server"}], [{"profile": "a running Strata server"}], []]
+        answers = [[{"profile": "launch-x"}], [{"profile": "a running Quasar server"}], [{"profile": "a running Quasar server"}], []]
         with mock.patch("time.sleep"):
             gate.release(lambda: answers.pop(0) if answers else [])
         self.assertEqual(len(gate.stops), 1)
@@ -527,7 +527,7 @@ class AfterTheStop(unittest.TestCase):
 
         def serving():
             calls["n"] += 1
-            return [{"profile": "launch-x"}] if calls["n"] == 1 else [{"profile": "a running Strata server"}]
+            return [{"profile": "launch-x"}] if calls["n"] == 1 else [{"profile": "a running Quasar server"}]
         with self.assertRaises(updater.UpdateError) as caught:
             gate.release(serving)
         self.assertEqual(caught.exception.exit_code, 7)

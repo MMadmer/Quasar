@@ -1,4 +1,4 @@
-// Strata's own prompt GEMM (src/hy4flash_gguf/pgemm): float64 oracle, format golden vectors, bit-identity tests.
+// Quasar's own prompt GEMM (src/hy4flash_gguf/pgemm): float64 oracle, format golden vectors, bit-identity tests.
 //
 //  1. FORMAT-SPEC golden vectors: the host dequantiser written from the spec reproduces the six real files bit for bit,
 //     plus synthetic edge blocks (sc = m = 63, nibbles 0 / 15, Q6_K scales -128 / 127 and q = -32 / 31, subnormal and
@@ -27,12 +27,12 @@
 #include "pgemm/prompt_gemm.hpp"
 #include "pgemm_ref.hpp"
 
-namespace P = strata::hy4_flash::pgemm;
-namespace own = strata::hy4_flash::own;
+namespace P = quasar::hy4_flash::pgemm;
+namespace own = quasar::hy4_flash::own;
 using pgref::Rng;
 
-#ifndef STRATA_PGEMM_VECTORS
-#define STRATA_PGEMM_VECTORS "format-vectors"
+#ifndef QUASAR_PGEMM_VECTORS
+#define QUASAR_PGEMM_VECTORS "format-vectors"
 #endif
 
 #define CK(x)                                                                                      \
@@ -61,7 +61,7 @@ static void test_vectors() {
     for (const V& v : vs) {
         std::vector<uint8_t> bin;
         std::vector<double> exp;
-        const std::string dir = STRATA_PGEMM_VECTORS;
+        const std::string dir = QUASAR_PGEMM_VECTORS;
         if (!pgref::read_file(dir + "/" + v.base + ".bin", bin) || !pgref::read_doubles(dir + "/" + v.base + ".expected.txt", exp)) {
             check(false, std::string(v.base) + ": files readable from " + dir);
             continue;
@@ -83,7 +83,7 @@ static void test_vectors() {
     {
         std::vector<uint8_t> bin;
         std::vector<double> exp;
-        const std::string dir = STRATA_PGEMM_VECTORS;
+        const std::string dir = QUASAR_PGEMM_VECTORS;
         bool ok = pgref::read_file(dir + "/bf16_out.bin", bin) && pgref::read_doubles(dir + "/bf16_out.expected.txt", exp) &&
                   exp.size() == bin.size() / 2;
         size_t bad = 0;
@@ -580,7 +580,7 @@ static void test_dequant() {
     std::printf("[4] own dequantisers (dense_gemm.hpp) vs the golden vectors\n");
     struct V { const char* base; int type; int cols; };
     const V vs[] = {{"q4k_gate", 12, 256}, {"q4k_down", 12, 256}, {"q6k_down", 14, 256}, {"q8_0_ffn", 8, 32}, {"q8_0_embd", 8, 32}};
-    const std::string dir = STRATA_PGEMM_VECTORS;
+    const std::string dir = QUASAR_PGEMM_VECTORS;
     for (const V& v : vs) {
         std::vector<uint8_t> bin;
         std::vector<double> exp;
@@ -621,7 +621,7 @@ static void test_dequant() {
     {   // BF16 and F16/F32 passthrough
         std::vector<uint8_t> bin;
         std::vector<double> exp;
-        const std::string dir2 = STRATA_PGEMM_VECTORS;
+        const std::string dir2 = QUASAR_PGEMM_VECTORS;
         bool ok = pgref::read_file(dir2 + "/bf16_out.bin", bin) && pgref::read_doubles(dir2 + "/bf16_out.expected.txt", exp);
         void* dw = nullptr;
         float* d32 = nullptr;
@@ -847,7 +847,7 @@ static float time_ms(int reps, F&& fn) {
     return ms / reps;
 }
 
-// ---- the baseline of the bench: Strata's own dequantise-to-fp16 kernel + one cuBLAS GEMM per matrix (pgemm::DenseGemm).
+// ---- the baseline of the bench: Quasar's own dequantise-to-fp16 kernel + one cuBLAS GEMM per matrix (pgemm::DenseGemm).
 // The fp16 activation image is built once outside the timing (the engine shares it between projections), as the int8
 // image is for the product above.
 __global__ void f2h_k(const float* x, __half* y, long n) {

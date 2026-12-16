@@ -1,10 +1,10 @@
 """The chunk and regrow rules of the Ling-3.2-Air launcher for the NVIDIA cards the machine-class snapshot does not cover (its Ling goldens only record what the host hands to Control, not the engine
 arguments the launcher's plan writes): for every row below, what setup writes (`setup.ling32_engine_args`: the app's install and the Terminal's setup) and what the Terminal's own config writer
-writes (`strata_cli.launch.adopt.plan`), as the engine's flags after `--ctx`.  Own golden file (golden_ling32_chunk/chunk_rows.json); a change of the plan's chunk, of `--regrow` or of the tier
+writes (`quasar_cli.launch.adopt.plan`), as the engine's flags after `--ctx`.  Own golden file (golden_ling32_chunk/chunk_rows.json); a change of the plan's chunk, of `--regrow` or of the tier
 the plan predicts shows up here as a diff.
 
 Rows: the cards of the 8, 12 and 16 GB classes with the RAM that makes tier B or C, on Linux and on Windows (the engine's pin cap there is half of the system RAM).
-Nothing real is used: no GPU, no model file, no engine.  Write the golden file after an intended change with STRATA_SNAPSHOT_UPDATE=1 and review the diff."""
+Nothing real is used: no GPU, no model file, no engine.  Write the golden file after an intended change with QUASAR_SNAPSHOT_UPDATE=1 and review the diff."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 GOLDEN = Path(__file__).resolve().parent / "golden_ling32_chunk" / "chunk_rows.json"
-UPDATE = os.environ.get("STRATA_SNAPSHOT_UPDATE") == "1"
+UPDATE = os.environ.get("QUASAR_SNAPSHOT_UPDATE") == "1"
 
 #: key -> (what it is, the card's own size in GiB as the hardware report gives it, system RAM in GiB, Windows?)
 ROWS = {
@@ -44,8 +44,8 @@ def setup_row(card_gib: float, ram_gib: float, windows: bool) -> dict:
 
 
 def launch_row(card_gib: float, ram_gib: float, windows: bool) -> dict:
-    from strata_cli.launch import adopt
-    from strata_control import ling32_family
+    from quasar_cli.launch import adopt
+    from quasar_control import ling32_family
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
         models = root / "models"
@@ -82,7 +82,7 @@ class Ling32ChunkSnapshot(unittest.TestCase):
         if UPDATE:
             GOLDEN.parent.mkdir(parents=True, exist_ok=True)
             GOLDEN.write_text(got, encoding="utf-8", newline="\n")
-        self.assertTrue(GOLDEN.is_file(), f"{GOLDEN} is missing: write it with STRATA_SNAPSHOT_UPDATE=1")
+        self.assertTrue(GOLDEN.is_file(), f"{GOLDEN} is missing: write it with QUASAR_SNAPSHOT_UPDATE=1")
         self.assertEqual(got, GOLDEN.read_text(encoding="utf-8"))
 
     def test_setup_and_the_terminal_write_the_same_chunk_and_regrow(self):

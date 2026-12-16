@@ -1,6 +1,6 @@
-// src/qwen35/q36_engine.cu - strata-q36: the engine path for Qwen3.6-35B-A3B (GGUF architecture qwen35moe),
+// src/qwen35/q36_engine.cu - quasar-q36: the engine path for Qwen3.6-35B-A3B (GGUF architecture qwen35moe),
 // NEW-MODELS-PLAN.md T1.  A driver of its own beside Flash-Next's (generate/verify/prefill stay untouched, so the
-// Flash-Next identity gate cannot move), built from Strata's kernels:
+// Flash-Next identity gate cannot move), built from Quasar's kernels:
 //
 //   * weights straight from the GGUF: dense Q8_0 / K-quant matrices in their blocks (native MMVQ), the 1-D tensors and
 //     the F32 projections (ssm_alpha/beta, the router, the shared-expert gate) as f32, the routed experts repacked at
@@ -16,33 +16,33 @@
 //
 // Modes: --serve (serve/server.py's engine protocol: READY / GEN / T / DONE / STOP / PP), --tokens IDS [--n N]
 // [--force IDS] [--dump-full-logits F] (tools/qwen35/kl.py's reference interface), --bench-pp N / --bench-tg N.
-#include "strata/artifact/dequant.hpp"
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/core/family_layout.hpp"
-#include "strata/kernels/fused_gdn.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_moe.hpp"
-#include "strata/core/peer_experts.hpp"
-#include "strata/kernels/native_router.hpp"
-#include "strata/kernels/q36_prompt_route.hpp"
-#include "strata/prefill/gemm.hpp"
-#include "strata/prefill/moe_fused.hpp"
-#include "strata/prefill/fused_tile_rule.hpp"
-#include "strata/prefill/own_only_switches.hpp"
-#include "strata/core/volta_forever.hpp"
-#include "strata/prefill/moe_fused_q36.hpp"
-#include "strata/prefill/mmq_ids_margin.hpp"
-#include "strata/prefill/moe_mmq.hpp"
-#include "strata/qwen35/context_fit.hpp"
-#include "strata/qwen35/engine.hpp"
-#include "strata/qwen35/sampling.hpp"
-#include "strata/qwen35/expert_info.hpp"
-#include "strata/qwen35/hybrid_fit.hpp"
+#include "quasar/artifact/dequant.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/core/family_layout.hpp"
+#include "quasar/kernels/fused_gdn.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/native_moe.hpp"
+#include "quasar/core/peer_experts.hpp"
+#include "quasar/kernels/native_router.hpp"
+#include "quasar/kernels/q36_prompt_route.hpp"
+#include "quasar/prefill/gemm.hpp"
+#include "quasar/prefill/moe_fused.hpp"
+#include "quasar/prefill/fused_tile_rule.hpp"
+#include "quasar/prefill/own_only_switches.hpp"
+#include "quasar/core/volta_forever.hpp"
+#include "quasar/prefill/moe_fused_q36.hpp"
+#include "quasar/prefill/mmq_ids_margin.hpp"
+#include "quasar/prefill/moe_mmq.hpp"
+#include "quasar/qwen35/context_fit.hpp"
+#include "quasar/qwen35/engine.hpp"
+#include "quasar/qwen35/sampling.hpp"
+#include "quasar/qwen35/expert_info.hpp"
+#include "quasar/qwen35/hybrid_fit.hpp"
 #include "q36_kernels.cuh"
-#if defined(STRATA_Q36_CPU_POOL)
-#include "strata/kernels/cpu/native_expert.hpp"
-#include "strata/kernels/cpu/pool.hpp"
+#if defined(QUASAR_Q36_CPU_POOL)
+#include "quasar/kernels/cpu/native_expert.hpp"
+#include "quasar/kernels/cpu/pool.hpp"
 #endif
 
 #include <cublas_v2.h>
@@ -74,16 +74,16 @@
 
 namespace {
 
-namespace K = strata::kernels;
-namespace MMQ = strata::prefill::mmq;
-namespace PF = strata::prefill::fused;          // the grouping and the int8 sizes (shape-free)
-namespace FQ = strata::prefill::fused_q36;      // the fused kernels for Qwen3.6's shape (CUDA)
+namespace K = quasar::kernels;
+namespace MMQ = quasar::prefill::mmq;
+namespace PF = quasar::prefill::fused;          // the grouping and the int8 sizes (shape-free)
+namespace FQ = quasar::prefill::fused_q36;      // the fused kernels for Qwen3.6's shape (CUDA)
 
 #define CK(x)                                                                                                          \
     do {                                                                                                               \
         cudaError_t e_ = (x);                                                                                          \
         if (e_ != cudaSuccess) {                                                                                       \
-            std::fprintf(stderr, "strata-q36: %s failed: %s (%s:%d)\n", #x, cudaGetErrorString(e_), __FILE__, __LINE__); \
+            std::fprintf(stderr, "quasar-q36: %s failed: %s (%s:%d)\n", #x, cudaGetErrorString(e_), __FILE__, __LINE__); \
             std::exit(1);                                                                                              \
         }                                                                                                              \
     } while (0)
@@ -149,7 +149,7 @@ __device__ float block_max(float v, float* sh) {
 }
 
 /// Orthonormal Fast Walsh-Hadamard transform of one 256-value row held one value per thread (scale 1/16, so the
-/// transform is its own inverse).  Ported from include/strata/kernels/kv_q4.hpp (PR #21), the rotation that makes
+/// transform is its own inverse).  Ported from include/quasar/kernels/kv_q4.hpp (PR #21), the rotation that makes
 /// 4-bit KV usable: it spreads a head's outlier channels over all 256 dimensions before the codes are rounded, so
 /// one large value in a 32-value block no longer flattens the other 31 to zero.  Needs a 256-thread block; the row
 /// must be in shared memory and every thread must reach every call.
@@ -1279,8 +1279,8 @@ struct Layer {
 };
 
 struct Model {
-    strata::core::ModelGeometry g;
-    std::shared_ptr<strata::GgufModel> file;   // kept mapped: the experts are placed after the engine's buffers
+    quasar::core::ModelGeometry g;
+    std::shared_ptr<quasar::GgufModel> file;   // kept mapped: the experts are placed after the engine's buffers
     bool hybrid = false;                       // not every expert fits in VRAM: slots + the CPU pool
     // the packed Q8_0 decode copies (gguf weights, packed copy, bytes): given back when that lets every expert fit
     std::vector<std::tuple<const uint8_t*, uint8_t*, size_t>> packed;
@@ -1306,12 +1306,12 @@ size_t gcd_sz(size_t a, size_t b) { return b ? gcd_sz(b, a % b) : a; }
 size_t lcm_sz(size_t a, size_t b) { return a / gcd_sz(a, b) * b; }
 size_t block_bytes(int type) {
     int be = 0, bb = 0;
-    return strata::block_geometry((uint32_t) type, be, bb) ? (size_t) bb : 1;
+    return quasar::block_geometry((uint32_t) type, be, bb) ? (size_t) bb : 1;
 }   // zeroed bytes after the last expert (MMQ reads a little past a matrix)
 
 size_t row_bytes(int type, int64_t n) {
     int be = 0, bb = 0;
-    if (!strata::block_geometry((uint32_t) type, be, bb)) return 0;
+    if (!quasar::block_geometry((uint32_t) type, be, bb)) return 0;
     return (size_t) (n / be) * (size_t) bb;
 }
 
@@ -1352,7 +1352,7 @@ float f16_to_f32(uint16_t h) {
 }
 
 /// A tensor as f32 on the device (F32 as it is, BF16 / F16 widened).
-float* upload_f32(const strata::TensorInfo& t, const uint8_t* src) {
+float* upload_f32(const quasar::TensorInfo& t, const uint8_t* src) {
     std::vector<float> h((size_t) t.elements());
     if (t.type == 0) std::memcpy(h.data(), src, h.size() * 4);
     else if (t.type == 30)
@@ -1370,12 +1370,12 @@ float* upload_f32(const strata::TensorInfo& t, const uint8_t* src) {
     } else if (((t.type >= 11 && t.type <= 14) || t.type == 23) && h.size() % 256 == 0) {
         // Q3_K..Q6_K, IQ4_XS (mixed GGUFs store ssm_alpha / ssm_beta so): 256-value super-blocks
         static const struct { void (*f)(const uint8_t*, float*); size_t bytes; } kq[] = {
-            {strata::dequantize_q3_K, 110}, {strata::dequantize_q4_K, 144}, {strata::dequantize_q5_K, 176},
-            {strata::dequantize_q6_K, 210}, {strata::dequantize_iq4_xs, 136}};
+            {quasar::dequantize_q3_K, 110}, {quasar::dequantize_q4_K, 144}, {quasar::dequantize_q5_K, 176},
+            {quasar::dequantize_q6_K, 210}, {quasar::dequantize_iq4_xs, 136}};
         const auto& k = kq[t.type == 23 ? 4 : t.type - 11];
         for (size_t b = 0; b < h.size() / 256; ++b) k.f(src + b * k.bytes, h.data() + b * 256);
     } else {
-        std::fprintf(stderr, "strata-q36: %s is %s, expected F32, BF16, F16, Q8_0, Q3_K..Q6_K or IQ4_XS\n", t.name.c_str(), t.type_name());
+        std::fprintf(stderr, "quasar-q36: %s is %s, expected F32, BF16, F16, Q8_0, Q3_K..Q6_K or IQ4_XS\n", t.name.c_str(), t.type_name());
         std::exit(1);
     }
     float* d = nullptr;
@@ -1386,57 +1386,57 @@ float* upload_f32(const strata::TensorInfo& t, const uint8_t* src) {
 
 bool load(const std::string& path, Model& m, std::string& err, bool want_mtp) {
     const auto t0 = Clock::now();
-    m.file = std::make_shared<strata::GgufModel>(strata::GgufModel::open(path));
-    const strata::GgufModel& gm = *m.file;
-    if (!strata::core::geometry_from_gguf(gm.meta(), m.g, m.top_k, err)) return false;
-    if (m.g.family != strata::ModelFamily::Qwen35Moe) {
-        err = "strata-q36 runs Qwen3.6-35B-A3B (qwen35moe) files only";
+    m.file = std::make_shared<quasar::GgufModel>(quasar::GgufModel::open(path));
+    const quasar::GgufModel& gm = *m.file;
+    if (!quasar::core::geometry_from_gguf(gm.meta(), m.g, m.top_k, err)) return false;
+    if (m.g.family != quasar::ModelFamily::Qwen35Moe) {
+        err = "quasar-q36 runs Qwen3.6-35B-A3B (qwen35moe) files only";
         return false;
     }
     size_t checked = 0;
-    if (!strata::core::check_gguf_layout(gm, m.g, err, &checked)) return false;
+    if (!quasar::core::check_gguf_layout(gm, m.g, err, &checked)) return false;
     const auto& g = m.g;
     if (g.head_dim != 256 || g.ssm_state_size != 128 || g.ssm_d_conv != 4 || g.n_expert > 512 || m.top_k > 15) {
         err = "a geometry this driver's kernels do not take (head 256, state 128, conv 4, <= 512 experts, top-k <= 15)";
         return false;
     }
     const std::string p = "qwen35moe.";
-    if (const strata::MetaValue* v = gm.meta().get(p + "attention.layer_norm_rms_epsilon")) m.eps = (float) v->num();
-    if (const strata::MetaValue* v = gm.meta().get(p + "rope.freq_base")) m.rope_base = (float) v->num();
-    if (const strata::MetaValue* v = gm.meta().get(p + "rope.dimension_count")) m.n_rot = (int) v->u;
+    if (const quasar::MetaValue* v = gm.meta().get(p + "attention.layer_norm_rms_epsilon")) m.eps = (float) v->num();
+    if (const quasar::MetaValue* v = gm.meta().get(p + "rope.freq_base")) m.rope_base = (float) v->num();
+    if (const quasar::MetaValue* v = gm.meta().get(p + "rope.dimension_count")) m.n_rot = (int) v->u;
     uint64_t bytes = 0;
-    auto find = [&](const std::string& name, size_t& s) -> const strata::TensorInfo* {
-        const strata::TensorInfo* t = gm.find(name, &s);
+    auto find = [&](const std::string& name, size_t& s) -> const quasar::TensorInfo* {
+        const quasar::TensorInfo* t = gm.find(name, &s);
         if (!t) {
-            std::fprintf(stderr, "strata-q36: missing %s\n", name.c_str());
+            std::fprintf(stderr, "quasar-q36: missing %s\n", name.c_str());
             std::exit(1);
         }
         return t;
     };
     auto f32 = [&](const std::string& name) -> const float* {
         size_t s = 0;
-        const strata::TensorInfo* t = find(name, s);
+        const quasar::TensorInfo* t = find(name, s);
         bytes += t->elements() * 4;
         return upload_f32(*t, gm.shard(s).tensor_data(*t));
     };
     auto mat = [&](const std::string& name) -> Mat {
         size_t s = 0;
-        const strata::TensorInfo* t = find(name, s);
+        const quasar::TensorInfo* t = find(name, s);
         Mat w;
         w.type = (int) t->type;
         w.n_in = (int) t->shape[0];
         w.n_out = (int) t->shape[1];
         if (!K::native_mmvq_supported(w.type)) {
-            std::fprintf(stderr, "strata-q36: %s is %s, which the native MMVQ does not take\n", name.c_str(), t->type_name());
+            std::fprintf(stderr, "quasar-q36: %s is %s, which the native MMVQ does not take\n", name.c_str(), t->type_name());
             std::exit(1);
         }
-        const uint64_t nb = strata::tensor_payload_bytes(*t);
+        const uint64_t nb = quasar::tensor_payload_bytes(*t);
         uint8_t* d = nullptr;
         CK(cudaMalloc(&d, nb));
         CK(cudaMemcpy(d, gm.shard(s).tensor_data(*t), nb, cudaMemcpyHostToDevice));
         bytes += nb;
         w.d = d;
-        // STRATA_Q8_PACKED (on by default here): the lossless qs / d plane copy the Q8_0 decode kernels read instead,
+        // QUASAR_Q8_PACKED (on by default here): the lossless qs / d plane copy the Q8_0 decode kernels read instead,
         // bitwise the same outputs
         if (w.type == 8 && K::native_q8_0_packed_enabled() && K::native_q8_0_packed_eligible(w.n_in, w.n_out)) {
             std::vector<uint8_t> packed(nb);
@@ -1459,7 +1459,7 @@ bool load(const std::string& path, Model& m, std::string& err, bool want_mtp) {
     for (int64_t l = 0; l < g.n_layers + (m.has_mtp ? 1 : 0); ++l) {
         const bool is_mtp = l == g.n_layers;
         Layer& y = is_mtp ? m.mtp : m.layers[(size_t) l];
-        y.attn = is_mtp || strata::core::is_qsa_layer(g, l);
+        y.attn = is_mtp || quasar::core::is_qsa_layer(g, l);
         y.attn_norm = f32(L(l, "attn_norm.weight"));
         y.post_norm = f32(L(l, "post_attention_norm.weight"));
         if (!y.attn) {
@@ -1492,16 +1492,16 @@ bool load(const std::string& path, Model& m, std::string& err, bool want_mtp) {
         bytes += (size_t) (g.n_expert + 1) * g.n_embd * 4;
         // the routed experts: [gate | up | down] per expert, the native expert layout
         size_t sg = 0, su = 0, sd = 0;
-        const strata::TensorInfo* tg = find(L(l, "ffn_gate_exps.weight"), sg);
-        const strata::TensorInfo* tu = find(L(l, "ffn_up_exps.weight"), su);
-        const strata::TensorInfo* td = find(L(l, "ffn_down_exps.weight"), sd);
+        const quasar::TensorInfo* tg = find(L(l, "ffn_gate_exps.weight"), sg);
+        const quasar::TensorInfo* tu = find(L(l, "ffn_up_exps.weight"), su);
+        const quasar::TensorInfo* td = find(L(l, "ffn_down_exps.weight"), sd);
         if (tg->type != tu->type) {
             err = L(l, "ffn_gate_exps / ffn_up_exps differ in type");
             return false;
         }
         if (!K::native_expert_supported((int) tg->type, (int) td->type, g.n_embd, g.n_ff)) {
             err = L(l, "experts are ") + tg->type_name() + "/" + td->type_name() + ", which the native expert kernels " +
-                  "do not take (build with -DSTRATA_Q6K_EXPERTS=ON for Q6_K)";
+                  "do not take (build with -DQUASAR_Q6K_EXPERTS=ON for Q6_K)";
             return false;
         }
         y.L = K::native_expert_layout((int) tg->type, (int) td->type, g.n_embd, g.n_ff);
@@ -1526,17 +1526,17 @@ bool load(const std::string& path, Model& m, std::string& err, bool want_mtp) {
     m.head = mat("output.weight");
     {
         size_t s = 0;
-        const strata::TensorInfo* t = find("token_embd.weight", s);
+        const quasar::TensorInfo* t = find("token_embd.weight", s);
         m.embd_type = (int) t->type;
         m.embd_row = row_bytes(m.embd_type, (int64_t) t->shape[0]);
-        const uint64_t nb = strata::tensor_payload_bytes(*t);
+        const uint64_t nb = quasar::tensor_payload_bytes(*t);
         uint8_t* d = nullptr;
         CK(cudaMalloc(&d, nb));
         CK(cudaMemcpy(d, gm.shard(s).tensor_data(*t), nb, cudaMemcpyHostToDevice));
         m.embd = d;
         bytes += nb;
     }
-    std::fprintf(stderr, "strata-q36: %s: %zu tensors (layout checked), %.2f GiB on the GPU in %.1f s (the routed "
+    std::fprintf(stderr, "quasar-q36: %s: %zu tensors (layout checked), %.2f GiB on the GPU in %.1f s (the routed "
                  "experts are placed after the engine's buffers)\n", path.c_str(), checked, (double) bytes / (1 << 30),
                  ms_since(t0) / 1000.0);
     return true;
@@ -1577,7 +1577,7 @@ struct Engine {
     int kv_mode = KV_FP32;   // --kv: the K / V caches' width (fp32 default; fp16 / int8 / fp4 buy context)
     std::string dump_profile;   // --dump-expert-profile PATH: the routing counts as an STRP profile
     // --peer-device N: the second card's expert tier.  q36 keeps its own blob layout, so this is a direct loader - one
-    // arena on the peer device and a slot table per layer - never strata::core::PeerExperts, whose ExpertSource
+    // arena on the peer device and a slot table per layer - never quasar::core::PeerExperts, whose ExpertSource
     // refuses every geometry against a layout q36 never registers.
     struct PeerTier {
         int device = -1;
@@ -1649,7 +1649,7 @@ struct Engine {
     };
     std::vector<GSet> gsets;
     GSet& gs() { return gsets[(size_t) cur]; }
-    strata::prefill::Gemm gemm;
+    quasar::prefill::Gemm gemm;
     cublasHandle_t blas = nullptr;
     float* att_s = nullptr;            // the prompt attention's scores / probabilities, kAttScoreFloats floats
     static constexpr int kSplitK = 16;
@@ -1657,11 +1657,11 @@ struct Engine {
     __half* att_p16 = nullptr;         // the probabilities in FP16 (kAttScoreFloats halves)
     __half *k16 = nullptr, *v16 = nullptr, *q16 = nullptr;   // the prompt attention's FP16 operands
     size_t kAttScoreFloats = (size_t) 64 << 20;   // 256 MB (16 M floats when the experts' fit is close)
-    // the prompt's experts on Strata's fused int8 kernels (moe_fused_iq_q36.cu, CUDA): per layer (fused_on), the rest on MMQ
+    // the prompt's experts on Quasar's fused int8 kernels (moe_fused_iq_q36.cu, CUDA): per layer (fused_on), the rest on MMQ
     // where it has a tile, else the native grouped kernels.  use_pf: every layer's prompt chunks have one of the two, so the
     // hybrid mode streams each layer's experts for a chunk (the strategy MMQ had alone before)
     std::vector<char> fused_on;   // by state index (the MTP block last)
-    // our int8 expert kernels (native_expert_i8) for the layers neither the fused kernels nor MMQ take (q36_layer_route, include/strata/kernels/q36_prompt_route.hpp): the layer's
+    // our int8 expert kernels (native_expert_i8) for the layers neither the fused kernels nor MMQ take (q36_layer_route, include/quasar/kernels/q36_prompt_route.hpp): the layer's
     // rows are quantized once, the groups come from group_entries, the output is the grouped kernels' (eparts by entry); a chunk with few rows per expert takes the grouped kernels
     std::vector<char> i8_on;      // by state index
     size_t n_i8 = 0;
@@ -1684,12 +1684,12 @@ struct Engine {
     // ---- sessions: the conversation states.  One for a single-request engine; --batch N keeps N, each with its own
     // recurrent state and KV cache, so N requests run at once: their rows share one decode window (forward_rows).  The
     // members conv / S / kc / vc / pos / hlast above are the CURRENT session's (select() swaps them).
-    // ---- GDN checkpoints (STRATA_Q36_CKPT_N / STRATA_Q36_CKPT_EVERY).  The GDN / SSM layers hold only the recurrent
+    // ---- GDN checkpoints (QUASAR_Q36_CKPT_N / QUASAR_Q36_CKPT_EVERY).  The GDN / SSM layers hold only the recurrent
     // state at the END of the held run (Sess::conv, Sess::S), so a session could only be continued where its run ended
     // (the all-or-nothing match_len).  A ring of pinned host copies of every GDN layer's conv and S at the positions the
     // run crossed lets a request whose prompt diverges inside the held run resume at the newest checkpoint at or below
     // the divergence (Serve::resume_len), so a rewritten tail costs the tail instead of the whole conversation.
-    // STRATA_Q36_CKPT_N=0 disables the feature: nothing is allocated or copied and the old all-or-nothing path stands.
+    // QUASAR_Q36_CKPT_N=0 disables the feature: nothing is allocated or copied and the old all-or-nothing path stands.
     /// A pinned host buffer (cudaHostAlloc).  A copy owns its bytes: Sess is copied by value (resize, copy_session).
     struct Pin {
         float* p = nullptr;
@@ -1742,8 +1742,8 @@ struct Engine {
         int32_t rdelta = 0;
         Pin buf;
     };
-    int ckpt_n = 0;                    // STRATA_Q36_CKPT_N (ring depth; 0: the feature is off)
-    int64_t ckpt_every = 4096;         // STRATA_Q36_CKPT_EVERY (tokens between checkpoints)
+    int ckpt_n = 0;                    // QUASAR_Q36_CKPT_N (ring depth; 0: the feature is off)
+    int64_t ckpt_every = 4096;         // QUASAR_Q36_CKPT_EVERY (tokens between checkpoints)
     int ckpt_layers = 0;               // GDN layers checkpointed (the MTP block has none)
     size_t ckpt_conv_bytes = 0;        // per GDN layer: C * (dconv - 1) floats
     size_t ckpt_S_bytes = 0;           // per GDN layer: v_heads * state_size^2 floats
@@ -1797,15 +1797,15 @@ struct Engine {
         std::vector<int> slot_of, exp_in_slot;
         std::vector<double> score;   // routing counts, halved at each rebalance
         int32_t* slot_of_d = nullptr;
-#if defined(STRATA_Q36_CPU_POOL)
-        strata::kernels::cpu::NativeFmt fmt;
+#if defined(QUASAR_Q36_CPU_POOL)
+        quasar::kernels::cpu::NativeFmt fmt;
 #endif
     };
     std::vector<Hy> hy;
     int hybrid_t = 32;
     bool main_hybrid = false;   // some main layer is hybrid (else only the MTP block is: the decode graph stays)
-    // #5012: the expert placement, for the INFO line (the Monitor's "expert cache: slots / experts"; strata/qwen35/expert_info.hpp)
-    strata::qwen35::ExpertInfo expert_info;
+    // #5012: the expert placement, for the INFO line (the Monitor's "expert cache: slots / experts"; quasar/qwen35/expert_info.hpp)
+    quasar::qwen35::ExpertInfo expert_info;
     bool mtp_graph = true;      // the MTP draft step may be a graph (not when its layer is hybrid)
     /// state index li's layer runs hybrid (its experts not all in VRAM)
     bool lhy(size_t li) const {
@@ -1813,9 +1813,9 @@ struct Engine {
         const Layer& L = li < m->layers.size() ? m->layers[li] : m->mtp;
         return L.n_slots < (int) m->g.n_expert;
     }
-#if defined(STRATA_Q36_CPU_POOL)
-    std::unique_ptr<strata::kernels::cpu::ExpertPool> pool;
-    std::vector<strata::kernels::cpu::ExpertJobMulti> jobs;
+#if defined(QUASAR_Q36_CPU_POOL)
+    std::unique_ptr<quasar::kernels::cpu::ExpertPool> pool;
+    std::vector<quasar::kernels::cpu::ExpertJobMulti> jobs;
 #endif
     float *h_h = nullptr, *cpu_out = nullptr, *ecpu = nullptr;
     int32_t *h_ids = nullptr, *h_miss = nullptr, *d_miss = nullptr, *h_cnt = nullptr;
@@ -1825,7 +1825,7 @@ struct Engine {
     uint8_t* acts = nullptr;   // per token: its quantized activation (kNativeActBytes)
     std::vector<int8_t> h_kind;   // per batch entry: 0 card 0's slot, 1 the CPU pool, 2 the second card (peer_share)
     std::vector<int> peer_ent;    // the peer's entries of the layer being launched, grouped per expert
-    float* cpu_chk = nullptr;    // STRATA_Q36_PEER_VERIFY: the CPU's own rows for the peer's entries, bit-compared
+    float* cpu_chk = nullptr;    // QUASAR_Q36_PEER_VERIFY: the CPU's own rows for the peer's entries, bit-compared
     long long chk_rows = 0, chk_bad = 0;
     double chk_max = 0;
     cudaEvent_t ev_route = nullptr;
@@ -1856,7 +1856,7 @@ struct Engine {
     void tier_line(const TierSnap& a, const char* where) const {
         const TierSnap b = tier_snap();
         const long long th = b.hits - a.hits, tm = b.misses - a.misses, n = th + tm;
-        std::fprintf(stderr, "strata-q36: tier%s: %lld rows on card %d, %lld misses to the CPU pool (%.1f%% hit of "
+        std::fprintf(stderr, "quasar-q36: tier%s: %lld rows on card %d, %lld misses to the CPU pool (%.1f%% hit of "
                      "%lld entries), PCIe %.2f MiB up + %.2f MiB back, %.2f MiB of blobs read there, waited %.1f ms "
                      "on card %d, %.1f ms issuing its work\n", where, th, peer.device, tm,
                      n ? 100.0 * (double) th / (double) n : 0.0, n, (double) (b.in - a.in) / (double) (1 << 20),
@@ -1984,7 +1984,7 @@ struct Engine {
         CK(cudaMalloc(&xq, K::native_q8_1_bytes((int) N, 1) * T));
         x16 = dalloc_t<__half>(T * (size_t) max_in);
         if (cublasCreate(&blas) != CUBLAS_STATUS_SUCCESS || cublasSetStream(blas, st) != CUBLAS_STATUS_SUCCESS) {
-            std::fprintf(stderr, "strata-q36: cuBLAS handle failed\n");
+            std::fprintf(stderr, "quasar-q36: cuBLAS handle failed\n");
             std::exit(1);
         }
         att_s = dalloc(kAttScoreFloats);
@@ -1993,27 +1993,27 @@ struct Engine {
         k16 = dalloc_t<__half>((size_t) g.n_head_kv * ctx * g.head_dim);
         v16 = dalloc_t<__half>((size_t) g.n_head_kv * ctx * g.head_dim);
         q16 = dalloc_t<__half>(T * g.n_head * g.head_dim);
-        const bool mmq_avail = MMQ::built() && std::getenv("STRATA_Q36_NO_MMQ") == nullptr;
+        const bool mmq_avail = MMQ::built() && std::getenv("QUASAR_Q36_NO_MMQ") == nullptr;
         auto mmq_ok = [&](const Layer& L) {
             return MMQ::supported(L.L.gu_type) && MMQ::supported(L.L.d_type) && MMQ::fits(L.L.gu_type, 2 * g.n_ff) &&
                    MMQ::fits(L.L.d_type, g.n_embd);
         };
         const size_t n_state = m->layers.size() + (m->has_mtp ? 1 : 0);
         fused_on.assign(n_state, 0);
-        // (HIP: gfx12 only, STRATA_PF_FUSED=1, which this engine sets itself in a build without MMQ: fused_tile::q36_takes_gfx12)
-        // Strata's fused kernels where they cover the layer's pair on this card: the default on the cards the Flash-Next engine's rule takes (sm_86-class and sm_120 cards
-        // with 80+ SMs, the staged launches on 40-79 SMs: fused_tile::q36_takes, the rule of takes_by_default), STRATA_PF_FUSED=1 on every card that covers the pair,
-        // STRATA_PF_FUSED=0 keeps every layer on MMQ; HIP builds, cards under 40 SMs and compute capability below 8 are as before (MMQ)
+        // (HIP: gfx12 only, QUASAR_PF_FUSED=1, which this engine sets itself in a build without MMQ: fused_tile::q36_takes_gfx12)
+        // Quasar's fused kernels where they cover the layer's pair on this card: the default on the cards the Flash-Next engine's rule takes (sm_86-class and sm_120 cards
+        // with 80+ SMs, the staged launches on 40-79 SMs: fused_tile::q36_takes, the rule of takes_by_default), QUASAR_PF_FUSED=1 on every card that covers the pair,
+        // QUASAR_PF_FUSED=0 keeps every layer on MMQ; HIP builds, cards under 40 SMs and compute capability below 8 are as before (MMQ)
         if (g.n_embd == FQ::kQ36Embd && g.n_ff == FQ::kQ36FF)
             for (size_t i = 0; i < n_state; ++i) {
                 const Layer& L = layer_at((int) i);
                 fused_on[i] = FQ::native_layer_ext(L.L.gu_type, L.L.d_type) ? 1 : 0;
             }
-        // the route of each layer (q36_layer_route): fused > our int8 kernels (STRATA_EXPERT_I8=1) > MMQ > our int8 kernels > the grouped kernels.  A build without MMQ reads an unset
-        // STRATA_EXPERT_I8 as 1 (the standalone engine does not link prefill.cpp's start-up list, so it tells the kernel library itself).
+        // the route of each layer (q36_layer_route): fused > our int8 kernels (QUASAR_EXPERT_I8=1) > MMQ > our int8 kernels > the grouped kernels.  A build without MMQ reads an unset
+        // QUASAR_EXPERT_I8 as 1 (the standalone engine does not link prefill.cpp's start-up list, so it tells the kernel library itself).
         const bool mmq_free = !MMQ::built();
         if (mmq_free) K::native_expert_i8_set_mmq_free();
-        const int i8_raw = K::i8_switch_parse(std::getenv("STRATA_EXPERT_I8"));
+        const int i8_raw = K::i8_switch_parse(std::getenv("QUASAR_EXPERT_I8"));
         i8_on.assign(n_state, 0);
         i8_few = K::native_expert_i8_few_rows_limit();
         use_pf = true;
@@ -2065,7 +2065,7 @@ struct Engine {
             // default chunk) was read past its end: compute-sanitizer on the same size in the Qwen3.6 one-layer test (z440-20261111-2224-d478), 311 invalid reads of size 4
             // in mul_mat_q<Q8_0, 96>, 29 to 57+ bytes after a 65,536-byte allocation.  The identity is written over the whole table, as there.
             const int64_t ids_rows = (int64_t) MMQ::mmq_ids_table_rows((uint64_t) ne, (uint64_t) T);
-            if (ids_rows <= 0) { std::fprintf(stderr, "strata-q36: the MMQ row table does not fit\n"); std::exit(1); }
+            if (ids_rows <= 0) { std::fprintf(stderr, "quasar-q36: the MMQ row table does not fit\n"); std::exit(1); }
             ident = dalloc_t<int32_t>((size_t) ids_rows);
             CK(cudaDeviceSynchronize());   // ident's cudaMemset (legacy stream) before the iota on the non-blocking stream
             MMQ::iota(ident, ids_rows, st);
@@ -2075,15 +2075,15 @@ struct Engine {
             mq_h = dalloc((size_t) ne * FF);
         }
         if (n_i8 > 0)
-            std::fprintf(stderr, "strata-q36: prompt experts: %zu of %zu layers on the fused int8 kernels, %zu on our int8 kernels, %zu on MMQ (int8)\n", n_fused, n_state, n_i8,
+            std::fprintf(stderr, "quasar-q36: prompt experts: %zu of %zu layers on the fused int8 kernels, %zu on our int8 kernels, %zu on MMQ (int8)\n", n_fused, n_state, n_i8,
                          n_state - n_fused - n_i8);
         else if (n_fused == n_state)
-            std::fprintf(stderr, "strata-q36: prompt experts on the fused int8 kernels\n");
+            std::fprintf(stderr, "quasar-q36: prompt experts on the fused int8 kernels\n");
         else if (n_fused > 0)
-            std::fprintf(stderr, "strata-q36: prompt experts on the fused int8 kernels (%zu of %zu layers), the rest on MMQ (int8)\n",
+            std::fprintf(stderr, "quasar-q36: prompt experts on the fused int8 kernels (%zu of %zu layers), the rest on MMQ (int8)\n",
                          n_fused, n_state);
         else
-            std::fprintf(stderr, "strata-q36: prompt experts on %s\n", use_mmq ? "MMQ (int8)" : "the native grouped kernels");
+            std::fprintf(stderr, "quasar-q36: prompt experts on %s\n", use_mmq ? "MMQ (int8)" : "the native grouped kernels");
         {
             std::string gerr;
             int64_t big = 0;
@@ -2097,7 +2097,7 @@ struct Engine {
                 big = std::max<int64_t>(big, (int64_t) m->eh_proj.n_in * m->eh_proj.n_out);
             }
             if (!gemm.init(st, big, gerr)) {
-                std::fprintf(stderr, "strata-q36: prompt GEMM: %s\n", gerr.c_str());
+                std::fprintf(stderr, "quasar-q36: prompt GEMM: %s\n", gerr.c_str());
                 std::exit(1);
             }
         }
@@ -2149,11 +2149,11 @@ struct Engine {
             size_t fr0 = 0, tot0 = 0;
             CK(cudaMemGetInfo(&fr0, &tot0));
             if (n_sess > 1)
-                std::fprintf(stderr, "strata-q36: %d sessions (--batch): %.2f GiB of VRAM each at a context of %d (%.2f GiB in "
+                std::fprintf(stderr, "quasar-q36: %d sessions (--batch): %.2f GiB of VRAM each at a context of %d (%.2f GiB in "
                              "all), %.2f GiB free before them\n", n_sess, (double) per / (1 << 30), ctx,
                              (double) per * n_sess / (1 << 30), (double) fr0 / (1 << 30));
             if (n_sess > 1 && per * (size_t) n_sess + ((size_t) 1 << 30) > fr0) {
-                std::fprintf(stderr, "strata-q36: not enough VRAM for %d slots at a context of %d (%.2f GiB each, %.2f GiB "
+                std::fprintf(stderr, "quasar-q36: not enough VRAM for %d slots at a context of %d (%.2f GiB each, %.2f GiB "
                              "free): use fewer slots (\"parallel\" / --batch) or a shorter --max-context\n", n_sess, ctx,
                              (double) per / (1 << 30), (double) fr0 / (1 << 30));
                 std::exit(1);
@@ -2170,13 +2170,13 @@ struct Engine {
                 if (m->has_mtp) max_layer = std::max(max_layer, m->mtp.stride * ne);
                 for (const auto& pk : m->packed) packed += std::get<2>(pk);
                 const size_t peer_headroom = peer_device >= 1 ? ((size_t) 192 << 20) : 0;
-                const strata::qwen35::OneSessionFit f = strata::qwen35::one_session_fit(
+                const quasar::qwen35::OneSessionFit f = quasar::qwen35::one_session_fit(
                     {(size_t) ctx, kv_tok, shared_tok, per - kv_tok * (size_t) ctx, fr0, total_main, packed,
                      kAttScoreFloats > ((size_t) 16 << 20) ? (kAttScoreFloats - ((size_t) 16 << 20)) * 6 : 0,
-                     strata::qwen35::one_session_staging_counted(use_mmq, n_i8 > 0, use_pf, MMQ::built())
+                     quasar::qwen35::one_session_staging_counted(use_mmq, n_i8 > 0, use_pf, MMQ::built())
                          ? 2 * (max_layer + kMmqTail) : 0, T * Kp * N * 4 + T * Kp * 4, peer_headroom});
                 if (f.refuse) {   // the old ending: the bare cudaMalloc line in alloc_session, or the hybrid buffers' text in place_experts
-                    std::fprintf(stderr, "strata-q36: %s\n", strata::qwen35::one_session_fit_line(ctx, f).c_str());
+                    std::fprintf(stderr, "quasar-q36: %s\n", quasar::qwen35::one_session_fit_line(ctx, f).c_str());
                     std::exit(1);
                 }
             }
@@ -2229,8 +2229,8 @@ struct Engine {
                 const long long x = std::strtoll(v, &e, 10);
                 return e == v ? dflt : x;
             };
-            ckpt_n = (int) std::max<long long>(0, envn("STRATA_Q36_CKPT_N", 4));
-            ckpt_every = std::max<long long>(1, envn("STRATA_Q36_CKPT_EVERY", 4096));
+            ckpt_n = (int) std::max<long long>(0, envn("QUASAR_Q36_CKPT_N", 4));
+            ckpt_every = std::max<long long>(1, envn("QUASAR_Q36_CKPT_EVERY", 4096));
             if (ckpt_n > 0) {
                 ckpt_conv_bytes = (size_t) g.ssm_conv_channels * (size_t) (g.ssm_d_conv - 1) * 4;
                 ckpt_S_bytes = (size_t) g.ssm_v_heads * (size_t) g.ssm_state_size * (size_t) g.ssm_state_size * 4;
@@ -2240,18 +2240,18 @@ struct Engine {
                     if (!L.attn) ++ckpt_layers;
                 ckpt_bytes = ckpt_layers > 0 ? (size_t) ckpt_layers * (ckpt_conv_bytes + ckpt_S_bytes) + ckpt_h_bytes : 0;
                 if (ckpt_bytes > 0)
-                    std::fprintf(stderr, "strata-q36: GDN checkpoints: %d per session x %.2f MiB pinned host (%.2f MiB in all "
+                    std::fprintf(stderr, "quasar-q36: GDN checkpoints: %d per session x %.2f MiB pinned host (%.2f MiB in all "
                                  "for %d) every %lld tokens; %d GDN layers, conv %zu B + S %zu B + hlast %zu B each\n",
                                  ckpt_n, (double) ckpt_bytes / (1 << 20), (double) ckpt_bytes * ckpt_n / (1 << 20), n_sess,
                                  (long long) ckpt_every, ckpt_layers, ckpt_conv_bytes, ckpt_S_bytes, ckpt_h_bytes);
             }
         }
         if (kv_mode == KV_Q4 && m->g.head_dim != 256) {   // the Hadamard rotation is 256 points
-            std::fprintf(stderr, "strata-q36: --kv fp4 rotates 256-value rows, this model's head_dim is %d\n",
+            std::fprintf(stderr, "quasar-q36: --kv fp4 rotates 256-value rows, this model's head_dim is %d\n",
                          (int) m->g.head_dim);
             std::exit(2);
         }
-        std::fprintf(stderr, "strata-q36: context %d cells, prompt chunk %d%s, K / V cache --kv %s (%.2f KiB per token, per "
+        std::fprintf(stderr, "quasar-q36: context %d cells, prompt chunk %d%s, K / V cache --kv %s (%.2f KiB per token, per "
                              "attention layer), %.2f GiB of VRAM free\n", ctx, tmax, m->has_mtp ? ", MTP block loaded" : "",
                      kv_name(kv_mode),
                      (double) (m->g.n_head_kv * (kv_row_bytes((size_t) m->g.head_dim, kv_mode) +
@@ -2314,7 +2314,7 @@ struct Engine {
         ss.ckpt_next = (ss.ckpt_next + 1) % ckpt_n;
         ss.ckpt_last_k = p / std::max<int64_t>(1, ckpt_every);
     }
-    /// The current session crossed a multiple of STRATA_Q36_CKPT_EVERY: take a checkpoint (once per multiple).
+    /// The current session crossed a multiple of QUASAR_Q36_CKPT_EVERY: take a checkpoint (once per multiple).
     void ckpt_maybe() {
         if (ckpt_n <= 0 || ckpt_bytes == 0 || warming) return;
         Sess& ss = sess[(size_t) cur];
@@ -2365,7 +2365,7 @@ struct Engine {
             k_gemv_f32<<<dim3(rows8(n_out), T), kThreads, 0, st>>>(W, xin, out, n_in, n_out);
             return;
         }
-        static const bool blas_f32 = std::getenv("STRATA_Q36_BLAS_F32") != nullptr;   // the hipBLAS / cuBLAS SGEMM (A/B)
+        static const bool blas_f32 = std::getenv("QUASAR_Q36_BLAS_F32") != nullptr;   // the hipBLAS / cuBLAS SGEMM (A/B)
         if (!blas_f32 && n_in % 4 == 0) {
             // K split so that about 128 blocks run (the partials summed in a fixed order: deterministic); TM = 4 rows per
             // thread for the 256-wide router, 1 for the narrow ones (alpha / beta 32, the gate 1)
@@ -2384,7 +2384,7 @@ struct Engine {
         const float one = 1.0f, zero = 0.0f;
         if (cublasSgemm(blas, CUBLAS_OP_T, CUBLAS_OP_N, n_out, T, n_in, &one, W, n_in, xin, n_in, &zero, out, n_out) !=
             CUBLAS_STATUS_SUCCESS) {
-            std::fprintf(stderr, "strata-q36: cublasSgemm failed\n");
+            std::fprintf(stderr, "quasar-q36: cublasSgemm failed\n");
             std::exit(1);
         }
     }
@@ -2402,9 +2402,9 @@ struct Engine {
     }
     /// x [T][n] -> its q8_1 image (T contiguous columns: one vector of T * n), for every matrix that reads x.
     void quant(const float* xin, int n, int T, void* q) { K::native_quantize_q8_1(xin, q, n * T, 1, st); }
-    // ---- decode kernels of this engine (q36_kernels.cuh), each the old kernel's bits (STRATA_Q36_VERIFY=1 compares)
-    bool fast_k = std::getenv("STRATA_Q36_OLD_KERNELS") == nullptr;
-    bool verify_k = std::getenv("STRATA_Q36_VERIFY") != nullptr;
+    // ---- decode kernels of this engine (q36_kernels.cuh), each the old kernel's bits (QUASAR_Q36_VERIFY=1 compares)
+    bool fast_k = std::getenv("QUASAR_Q36_OLD_KERNELS") == nullptr;
+    bool verify_k = std::getenv("QUASAR_Q36_VERIFY") != nullptr;
     float* vbuf = nullptr;                       // verify scratch
     long long v_calls = 0, v_bad = 0;
     std::map<std::string, long long> v_by;   // mismatches per check
@@ -2419,7 +2419,7 @@ struct Engine {
             size_t i = 0;
             while (i < n && std::memcmp(&ha[i], &hb[i], 4) == 0) ++i;
             if (++v_by[what] <= 3)
-                std::fprintf(stderr, "strata-q36 VERIFY MISMATCH %s%s: first at %zu of %zu: new %g old %g (bits %08x %08x)\n", what,
+                std::fprintf(stderr, "quasar-q36 VERIFY MISMATCH %s%s: first at %zu of %zu: new %g old %g (bits %08x %08x)\n", what,
                              tag.c_str(), i, n, (double) ha[i], (double) hb[i], *(unsigned*) &ha[i], *(unsigned*) &hb[i]);
         }
     }
@@ -2465,7 +2465,7 @@ struct Engine {
         K::native_quantize_q8_1(hsrc, vq, N * T, 1, st);
         const long long before = v_bad;
         verify_cmp(what, (const float*) xq, (const float*) vq, qb * (size_t) T / 4, tag);
-        if (v_bad != before && std::getenv("STRATA_Q36_VDEBUG") && v_by[what] <= 2) {   // a mismatching block, on the host
+        if (v_bad != before && std::getenv("QUASAR_Q36_VDEBUG") && v_by[what] <= 2) {   // a mismatching block, on the host
             std::vector<uint8_t> a(qb * (size_t) T), b(qb * (size_t) T);
             std::vector<float> hv((size_t) N * T);
             CK(cudaMemcpy(a.data(), xq, a.size(), cudaMemcpyDeviceToHost));
@@ -2617,7 +2617,7 @@ struct Engine {
         }
         if (bad) {
             ++v_bad;
-            if (v_bad <= 20) std::fprintf(stderr, "strata-q36 VERIFY MISMATCH group (T %d, groups %d vs %d)\n", T, nn, no);
+            if (v_bad <= 20) std::fprintf(stderr, "quasar-q36 VERIFY MISMATCH group (T %d, groups %d vs %d)\n", T, nn, no);
         }
     }
     bool grouped_by_route = false;   // route_group already filled the group arrays of this layer
@@ -2739,7 +2739,7 @@ struct Engine {
                                                                      d_gslot, d_grow0, d_gcnt);
             } else {
                 // one token, a window or a chunk: the same kernels (every token in one launch each), so a decode step and a
-                // verify window compute bitwise the same rows and the MTP's greedy text is the plain greedy text.  (Strata's
+                // verify window compute bitwise the same rows and the MTP's greedy text is the plain greedy text.  (Quasar's
                 // fused single-token kernels are not used here: fused_gdn_conv_l2's 4-tap sum contracts into FMAs
                 // differently from k_conv_seq's, a 1-ulp difference in h that the Q8_1 activation rounding can turn into a
                 // flipped near-tie later; with them the KL is the same, 1.05x / 0.81x the floor, but MTP would not be exact.)
@@ -2835,7 +2835,7 @@ struct Engine {
                                                        0, Qh, CUDA_R_16F, H * HD, HD, &zero, Sh, CUDA_R_32F, ldp,
                                                        (long long) nt * ldp, G, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT) !=
                             CUBLAS_STATUS_SUCCESS) {
-                            std::fprintf(stderr, "strata-q36: attention scores GEMM failed\n");
+                            std::fprintf(stderr, "quasar-q36: attention scores GEMM failed\n");
                             std::exit(1);
                         }
                     }
@@ -2849,7 +2849,7 @@ struct Engine {
                                                        0, Sh, CUDA_R_16F, ldp, (long long) nt * ldp, &zero, Oh, CUDA_R_32F,
                                                        H * HD, HD, G, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT) !=
                             CUBLAS_STATUS_SUCCESS) {
-                            std::fprintf(stderr, "strata-q36: attention values GEMM failed\n");
+                            std::fprintf(stderr, "quasar-q36: attention values GEMM failed\n");
                             std::exit(1);
                         }
                     }
@@ -2896,7 +2896,7 @@ struct Engine {
         const bool one = T == 1;
         // a decode batch of up to 8 rows takes the router and the shared expert's gate in one product too (rows of 257) when the fused
         // router follows; the prompt chunks and the checks keep the separate products
-        const bool ext = one || (fast_k && std::getenv("STRATA_Q36_NO_EXT") == nullptr && !verify_k && T <= kGemmT && g.n_expert == 256 && Kp == 8);
+        const bool ext = one || (fast_k && std::getenv("QUASAR_Q36_NO_EXT") == nullptr && !verify_k && T <= kGemmT && g.n_expert == 256 && Kp == 8);
         if (ext) f32mm(L.router_ext, h, logits_r, N, (int) g.n_expert + 1, T);
         else f32mm(L.router, h, logits_r, N, (int) g.n_expert, T);
         // the hybrid rows path: a batch of up to hybrid_t rows; when only the MTP block is hybrid, its every batch
@@ -2910,7 +2910,7 @@ struct Engine {
         if (hy_rows) {
             moe_hybrid_gpu(L, li, T);
         } else if (T > kGemmT && use_pf) {
-            // a prompt chunk: each expert's weights read once for all its rows, on Strata's fused int8 kernels where they
+            // a prompt chunk: each expert's weights read once for all its rows, on Quasar's fused int8 kernels where they
             // cover the layer (fused_on), else on llama.cpp's MMQ.  In the hybrid mode the layer's experts come streamed
             // (stream_take); the routing counts feed the slots' scores there
             const int ne = (int) g.n_expert;
@@ -2924,7 +2924,7 @@ struct Engine {
             if (peer.comp != nullptr && !prompt_tier_logged) {
                 prompt_tier_logged = true;
                 const size_t on_peer = li < peer.exp_in_slot.size() ? peer.exp_in_slot[li].size() : 0;
-                std::fprintf(stderr, "strata-q36: prompt chunk (%d rows, layer %zu): the tier on CUDA%d serves decode only - "
+                std::fprintf(stderr, "quasar-q36: prompt chunk (%d rows, layer %zu): the tier on CUDA%d serves decode only - "
                              "the whole layer streams to CUDA0, no peer row is read (%zu of %d experts sit on CUDA%d, "
                              "staged from host RAM as in solo)\n",
                              T, li, peer.device, on_peer, ne, peer.device);
@@ -3122,9 +3122,9 @@ struct Engine {
         const Layer& L = layer_at(stream_seq[(size_t) i]);
         CK(cudaStreamWaitEvent(cst, ev_used[b], 0));
         // the experts with a VRAM slot come from it (device to device, at VRAM speed), only the others over PCIe; runs
-        // of consecutive experts from the same source in one copy each.  STRATA_Q36_STREAM_ALL=1: the whole layer from
+        // of consecutive experts from the same source in one copy each.  QUASAR_Q36_STREAM_ALL=1: the whole layer from
         // host memory (the first version: PCIe-bound)
-        static const bool all = std::getenv("STRATA_Q36_STREAM_ALL") != nullptr;
+        static const bool all = std::getenv("QUASAR_Q36_STREAM_ALL") != nullptr;
         const int ne = (int) m->g.n_expert;
         const Hy& H = hy[(size_t) stream_seq[(size_t) i]];
         // fewer than half the experts resident (a 12 GB card): the one whole-layer copy is faster than many small ones
@@ -3153,7 +3153,7 @@ struct Engine {
     }
     const uint8_t* stream_take(int li) {
         if (stream_pos >= (int) stream_seq.size() || stream_seq[(size_t) stream_pos] != li) {
-            std::fprintf(stderr, "strata-q36: the expert stream is out of step (layer %d)\n", li);
+            std::fprintf(stderr, "quasar-q36: the expert stream is out of step (layer %d)\n", li);
             std::exit(1);
         }
         const int b = stream_pos % 2;
@@ -3194,7 +3194,7 @@ struct Engine {
         // would be a second copy of the same rows.  The check is here so a future caller cannot hand it one.
         if (T > hybrid_t) {
             if (peer_prompt_refusals++ == 0)
-                std::fprintf(stderr, "strata-q36: a prompt chunk (%d rows, layer %zu) was offered to the tier on CUDA%d: "
+                std::fprintf(stderr, "quasar-q36: a prompt chunk (%d rows, layer %zu) was offered to the tier on CUDA%d: "
                              "kept on card 0 (the tier serves decode only)\n", T, li, P.device);
             return 0;
         }
@@ -3207,7 +3207,7 @@ struct Engine {
         // the rotation's sign vectors and the 4-bit slot form are card 0's: those layers keep the pool for every entry
         if (L.L.had_block != 0 || L.L.gu_nib) return 0;
         const std::vector<int>& slot0 = hy[li].slot_of;
-        static const bool vs_c0 = std::getenv("STRATA_Q36_PEER_VS_C0") != nullptr;   // the check: card 0's own experts
+        static const bool vs_c0 = std::getenv("QUASAR_Q36_PEER_VS_C0") != nullptr;   // the check: card 0's own experts
         const auto t_launch = Clock::now();   // S7: the host's own share of a launch (grouping, copies, kernels)
         h_kind.resize((size_t) n_ent);
         std::vector<int>& ent = peer_ent;
@@ -3297,8 +3297,8 @@ struct Engine {
     /// rows uploaded and merged into the entries' rows.  The second card's entries are launched first and land in the
     /// same pinned rows, so this side is unchanged: it skips them and the upload waits on the peer's event.
     void moe_hybrid_cpu(size_t li, int T) {
-#if defined(STRATA_Q36_CPU_POOL)
-        namespace C = strata::kernels::cpu;
+#if defined(QUASAR_Q36_CPU_POOL)
+        namespace C = quasar::kernels::cpu;
         const auto& g = m->g;
         const int N = (int) g.n_embd, Kp = (int) m->top_k;
         const int n_ent = T * Kp;
@@ -3362,11 +3362,11 @@ struct Engine {
         CK(cudaMemcpyAsync(d_miss, h_miss, (size_t) n_ent * 4, cudaMemcpyHostToDevice, st));
         k_merge_cpu<<<n_ent, kThreads, 0, st>>>(eparts, ecpu, d_miss, N);
         if (n_peer > 0 && cpu_chk != nullptr) {
-            static const bool vs_c0 = std::getenv("STRATA_Q36_PEER_VS_C0") != nullptr;
+            static const bool vs_c0 = std::getenv("QUASAR_Q36_PEER_VS_C0") != nullptr;
             CK(cudaEventSynchronize(peer.ev_done));
             int bad = 0, n_cmp = n_peer;
             if (vs_c0) {
-                // STRATA_Q36_PEER_VS_C0: the rows both cards computed, the peer's against card 0's, bit for bit
+                // QUASAR_Q36_PEER_VS_C0: the rows both cards computed, the peer's against card 0's, bit for bit
                 CK(cudaStreamSynchronize(st));
                 CK(cudaMemcpy(cpu_chk, eparts, (size_t) n_ent * N * 4, cudaMemcpyDeviceToHost));
                 n_cmp = 0;
@@ -3395,7 +3395,7 @@ struct Engine {
             chk_bad += bad;
             static int shown = 0;
             if (bad != 0 || shown < 8) {
-                std::fprintf(stderr, "strata-q36: peer rows L%zu: %d entries%s, %d differ (max %.3g); total %lld of %lld "
+                std::fprintf(stderr, "quasar-q36: peer rows L%zu: %d entries%s, %d differ (max %.3g); total %lld of %lld "
                              "rows\n", li, n_cmp, vs_c0 ? " on both cards" : "", bad, chk_max, chk_bad, chk_rows);
                 ++shown;
             }
@@ -3428,7 +3428,7 @@ struct Engine {
         for (const auto& H : hy) slot_total += (uint32_t) H.exp_in_slot.size();
         const std::string tmp = dump_profile + ".partial";
         FILE* f = std::fopen(tmp.c_str(), "wb");
-        if (!f) { std::fprintf(stderr, "strata-q36: cannot write %s\n", tmp.c_str()); return; }
+        if (!f) { std::fprintf(stderr, "quasar-q36: cannot write %s\n", tmp.c_str()); return; }
         const char magic[4] = {'S', 'T', 'R', 'P'};
         const uint32_t hdr[5] = {1u, (uint32_t) nl, (uint32_t) ne, slot_total, (uint32_t) pairs.size()};
         std::fwrite(magic, 1, 4, f);
@@ -3439,11 +3439,11 @@ struct Engine {
         }
         std::fclose(f);
         if (std::rename(tmp.c_str(), dump_profile.c_str()) != 0)
-            std::fprintf(stderr, "strata-q36: cannot rename %s\n", tmp.c_str());
+            std::fprintf(stderr, "quasar-q36: cannot rename %s\n", tmp.c_str());
     }
 
     void rebalance(int max_swaps) {
-        static const bool off = std::getenv("STRATA_Q36_FIXED_SLOTS") != nullptr;   // the slots as placed (tests)
+        static const bool off = std::getenv("QUASAR_Q36_FIXED_SLOTS") != nullptr;   // the slots as placed (tests)
         if (!m->hybrid || off || warming) return;
         const int64_t ne = m->g.n_expert;
         int left = max_swaps;
@@ -3502,26 +3502,26 @@ struct Engine {
     /// so a layer only ever trades with itself and its slots keep their blob size.  The copy is issued on the peer's
     /// stream, behind its own launches, and only from after_rows(): between forwards, never inside a verify window or a
     /// decode step.  Nothing on card 0 moves; `slot_of` is host state that the next peer_share() reads, and the peer has
-    /// no device slot table, so there is nothing else to publish.  STRATA_Q36_PEER_FIXED: the tier as the profile left it.
+    /// no device slot table, so there is nothing else to publish.  QUASAR_Q36_PEER_FIXED: the tier as the profile left it.
     void peer_rebalance(int max_swaps) {
         PeerTier& P = peer;
         if (m == nullptr || !m->hybrid) return;
         if (P.comp == nullptr || P.arena == nullptr || P.slots <= 0 || P.slot_of.size() < m->layers.size()) return;
-        static const bool fixed = std::getenv("STRATA_Q36_PEER_FIXED") != nullptr;
+        static const bool fixed = std::getenv("QUASAR_Q36_PEER_FIXED") != nullptr;
         if (fixed || warming || rows_deferred) return;
         static const int per_layer = [] {
-            const char* s = std::getenv("STRATA_Q36_PEER_SWAPS");   // swaps per layer, per rebalance
+            const char* s = std::getenv("QUASAR_Q36_PEER_SWAPS");   // swaps per layer, per rebalance
             const int v = s ? std::atoi(s) : 4;
             return v < 0 ? 0 : v;
         }();
         static const long long mib_cap = [] {
-            const char* s = std::getenv("STRATA_Q36_PEER_SWAP_MIB");   // the copies one rebalance may cost
+            const char* s = std::getenv("QUASAR_Q36_PEER_SWAP_MIB");   // the copies one rebalance may cost
             return (long long) (s ? std::atoi(s) : 512) << 20;
         }();
         const int per = std::min(max_swaps, per_layer);
         if (per <= 0) return;
         long long budget = mib_cap;
-        static const bool show = std::getenv("STRATA_Q36_PEER_SWAP_QUIET") == nullptr;   // one line per swap
+        static const bool show = std::getenv("QUASAR_Q36_PEER_SWAP_QUIET") == nullptr;   // one line per swap
         const int64_t ne = m->g.n_expert;
         int prev = 0;
         if (cudaGetDevice(&prev) != cudaSuccess) { (void) cudaGetLastError(); prev = 0; }
@@ -3572,7 +3572,7 @@ struct Engine {
                 ++P.swaps;
                 P.swap_bytes += (long long) L.L.bytes;
                 if (show)
-                    std::fprintf(stderr, "strata-q36: peer swap L%zu: expert %d into slot %d, expert %d out "
+                    std::fprintf(stderr, "quasar-q36: peer swap L%zu: expert %d into slot %d, expert %d out "
                                  "(counts %.1f vs %.1f)\n", li, x, s, y, H.score[(size_t) x], H.score[(size_t) y]);
             }
             if (mine > 0) ++layers_touched;
@@ -3581,7 +3581,7 @@ struct Engine {
         CK(cudaSetDevice(prev));
         if (swaps > 0) {
             const long long n = tier_hits + tier_misses;
-            std::fprintf(stderr, "strata-q36: peer tier: %d swap(s) over %d layer(s) at position %lld, %.1f MiB copied, "
+            std::fprintf(stderr, "quasar-q36: peer tier: %d swap(s) over %d layer(s) at position %lld, %.1f MiB copied, "
                          "%lld in all; hits so far %lld of %lld entries (%.1f%%)\n", swaps, layers_touched, (long long) pos,
                          (double) P.swap_bytes / (double) (1 << 20), P.swaps, tier_hits, n,
                          n ? 100.0 * (double) tier_hits / (double) n : 0.0);
@@ -3619,9 +3619,9 @@ struct Engine {
             const cudaError_t ei = (ec == cudaSuccess && graph != nullptr) ? cudaGraphInstantiate(&gx, graph, 0) : ec;
             if (graph != nullptr) (void) cudaGraphDestroy(graph);
             if (ei != cudaSuccess) {
-                if (strata::core::volta_forever_active()) {
+                if (quasar::core::volta_forever_active()) {
                     (void) cudaGetLastError();
-                    std::fprintf(stderr, "strata-q36: CUDA Graph instantiate returned %s under volta-forever "
+                    std::fprintf(stderr, "quasar-q36: CUDA Graph instantiate returned %s under volta-forever "
                                          "(sm_70 512-thread graph limit); running stream launches\n",
                                  cudaGetErrorString(ei));
                     use_graph = false;
@@ -4049,7 +4049,7 @@ struct Engine {
         tier_blob = tier_in = tier_out = 0;
         tier_wait_ms = tier_launch_ms = 0;
         reset();
-        std::fprintf(stderr, "strata-q36: warmed up in %.1f s (one prompt chunk, a decode step%s)\n",
+        std::fprintf(stderr, "quasar-q36: warmed up in %.1f s (one prompt chunk, a decode step%s)\n",
                      ms_since(t0) / 1000.0, mtp_d > 0 ? ", a speculative step" : "");
     }
 
@@ -4083,11 +4083,11 @@ static bool open_peer_tier(Model& m, Engine& E, int64_t keep0, std::string& err)
     // starts after them: no expert is held on both cards, and the host pool gets what is left.
     const int64_t first = std::max<int64_t>(0, std::min<int64_t>(keep0, ne));
     if (first >= ne) {
-        std::fprintf(stderr, "strata-q36: CUDA%d: card 0 holds every expert, nothing to place on the second card\n",
+        std::fprintf(stderr, "quasar-q36: CUDA%d: card 0 holds every expert, nothing to place on the second card\n",
                      E.peer_device);
         return true;
     }
-    strata::core::set_peer_portable(true);   // the tier's rows come back through the engine's pinned buffers
+    quasar::core::set_peer_portable(true);   // the tier's rows come back through the engine's pinned buffers
     // the pairs per layer: the profile's order first, then whatever it never counted, in index order
     std::vector<std::vector<int32_t>> want((size_t) nl);
     if (!E.expert_profile.empty()) {
@@ -4105,7 +4105,7 @@ static bool open_peer_tier(Model& m, Engine& E, int64_t keep0, std::string& err)
             if ((int64_t) e[0] < nl && (int64_t) e[1] < ne) { want[(size_t) e[0]].push_back((int32_t) e[1]); ++kept; }
         }
         std::fclose(f);
-        std::fprintf(stderr, "strata-q36: --expert-profile %s: %zu of %u ranked pairs kept (%lld layers x %lld experts)\n",
+        std::fprintf(stderr, "quasar-q36: --expert-profile %s: %zu of %u ranked pairs kept (%lld layers x %lld experts)\n",
                      E.expert_profile.c_str(), kept, hdr[4], (long long) nl, (long long) ne);
     }
     // one arena: slots * stride per layer, the same stride and the same kMmqTail the card-0 blobs carry, so a tier
@@ -4229,7 +4229,7 @@ static bool open_peer_tier(Model& m, Engine& E, int64_t keep0, std::string& err)
         if (!ok) {
             (void) cudaGetLastError();
             E.peer.comp = nullptr;
-            std::fprintf(stderr, "strata-q36: CUDA%d: no room for the peer's expert buffers (%.2f MiB): the CPU pool "
+            std::fprintf(stderr, "quasar-q36: CUDA%d: no room for the peer's expert buffers (%.2f MiB): the CPU pool "
                          "keeps every entry of a batch\n", E.peer_device,
                          (double) (E.peer.tab_bytes + E.peer.escr_bytes) / (1 << 20));
         }
@@ -4237,7 +4237,7 @@ static bool open_peer_tier(Model& m, Engine& E, int64_t keep0, std::string& err)
     CK(cudaDeviceSynchronize());
     CK(cudaSetDevice(prev));
     E.peer.resident = resident;
-    std::fprintf(stderr, "strata-q36: CUDA%d: %lld experts, %.2f GiB on the second card (%lld of %lld per layer, "
+    std::fprintf(stderr, "quasar-q36: CUDA%d: %lld experts, %.2f GiB on the second card (%lld of %lld per layer, "
                  "%d MiB kept free there, after card 0's first %lld)\n",
                  E.peer_device, (long long) resident, (double) total / (double) (1ull << 30), (long long) S,
                  (long long) ne, E.peer_reserve_mib, (long long) first);
@@ -4266,17 +4266,17 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
                                         : (fr > reserve ? fr - reserve : 0);
     // every expert fits once the packed Q8_0 decode copies are given back (a file a few GiB larger than the card's
     // room, UD-Q6_K_XL on 32 GB): drop them - the decode reads the GGUF layout then, bitwise the same outputs, a little
-    // slower - rather than run the hybrid mode with its CPU share and streamed prompt layers.  STRATA_Q36_KEEP_PACKED=1
+    // slower - rather than run the hybrid mode with its CPU share and streamed prompt layers.  QUASAR_Q36_KEEP_PACKED=1
     // keeps them (and the hybrid mode).
     size_t packed_bytes = 0;
     for (const auto& pk : m.packed) packed_bytes += std::get<2>(pk);
     size_t main_need = 0;   // the main layers' experts (the MTP block's can go to the CPU, see below)
     for (Layer& L : m.layers) main_need += L.stride * (size_t) ne + kMmqTail;
     const size_t slack = ((size_t) 512 << 20) + (E.kAttScoreFloats - ((size_t) 16 << 20)) * 6;   // reserve + scores
-    const bool mtp_cpu_ok = m.has_mtp && std::getenv("STRATA_Q36_NO_MTP_CPU") == nullptr;
+    const bool mtp_cpu_ok = m.has_mtp && std::getenv("QUASAR_Q36_NO_MTP_CPU") == nullptr;
     if (slots <= 0 && vram_gib < 0 && total > budget && packed_bytes > 0 &&
         (total <= budget + packed_bytes || (mtp_cpu_ok && main_need <= budget + packed_bytes + slack)) &&
-        std::getenv("STRATA_Q36_KEEP_PACKED") == nullptr) {
+        std::getenv("QUASAR_Q36_KEEP_PACKED") == nullptr) {
         CK(cudaDeviceSynchronize());
         for (const auto& pk : m.packed) {
             K::native_q8_0_packed_unregister(std::get<0>(pk));
@@ -4285,8 +4285,8 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
         m.packed.clear();
         E.reset_graphs();
         CK(cudaMemGetInfo(&fr, &tot));
-        std::fprintf(stderr, "strata-q36: the packed Q8_0 decode copies (%.2f GiB) given back so that every routed "
-                     "expert fits in VRAM (STRATA_Q36_KEEP_PACKED=1 keeps them and runs the hybrid mode)\n",
+        std::fprintf(stderr, "quasar-q36: the packed Q8_0 decode copies (%.2f GiB) given back so that every routed "
+                     "expert fits in VRAM (QUASAR_Q36_KEEP_PACKED=1 keeps them and runs the hybrid mode)\n",
                      (double) packed_bytes / (1 << 30));
     }
     size_t budget2 = vram_gib >= 0 ? budget : (fr > reserve ? fr - reserve : 0);
@@ -4294,11 +4294,11 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
     // text is the all-in-VRAM text, the decode graph stays - and the MTP block's experts on slots + the CPU pool (its
     // drafts only).  When that needs it: the attention scores buffer at 64 MB instead of 256 MB (more, smaller
     // slices in a long prompt) and the reserve at 256 MiB instead of 768 (said in the log; --expert-vram sets the
-    // budget instead).  STRATA_Q36_NO_MTP_CPU=1: the plain hybrid mode for every layer.
+    // budget instead).  QUASAR_Q36_NO_MTP_CPU=1: the plain hybrid mode for every layer.
     size_t total_main = 0;
     for (Layer& L : m.layers) total_main += L.stride * (size_t) ne + kMmqTail;
     bool mtp_only = false;
-    if (slots <= 0 && vram_gib < 0 && m.has_mtp && total > budget2 && std::getenv("STRATA_Q36_NO_MTP_CPU") == nullptr) {
+    if (slots <= 0 && vram_gib < 0 && m.has_mtp && total > budget2 && std::getenv("QUASAR_Q36_NO_MTP_CPU") == nullptr) {
         const size_t att_save = (E.kAttScoreFloats - ((size_t) 16 << 20)) * 6;   // att_s (4 B) + att_p16 (2 B)
         const size_t small_reserve = (size_t) 256 << 20;
         const size_t room = fr + att_save > small_reserve ? fr + att_save - small_reserve : 0;
@@ -4309,7 +4309,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
             CK(cudaMemGetInfo(&fr, &tot));
             budget2 = fr > small_reserve ? fr - small_reserve : 0;
             mtp_only = total_main + ((size_t) 64 << 20) <= budget2;
-            std::fprintf(stderr, "strata-q36: the experts nearly fit: the attention scores buffer at 64 MB and the VRAM "
+            std::fprintf(stderr, "quasar-q36: the experts nearly fit: the attention scores buffer at 64 MB and the VRAM "
                          "reserve at 256 MiB (instead of 768) so that every main layer's experts fit; a driver or "
                          "another program needing more VRAM later can make it fail - --expert-vram GiB sets the experts' "
                          "budget instead\n");
@@ -4327,21 +4327,21 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
             }
             L->n_slots = (int) ne;
         }
-        std::fprintf(stderr, "strata-q36: every routed expert in VRAM (%.2f GiB) in %.1f s\n", (double) total / (1 << 30),
+        std::fprintf(stderr, "quasar-q36: every routed expert in VRAM (%.2f GiB) in %.1f s\n", (double) total / (1 << 30),
                      ms_since(t0) / 1000.0);
         if (E.peer_device >= 1)   // card 0 first: every expert is here, so nothing is left for the second card
-            std::fprintf(stderr, "strata-q36: CUDA%d: card 0 holds every expert, nothing to place on the second card\n",
+            std::fprintf(stderr, "quasar-q36: CUDA%d: card 0 holds every expert, nothing to place on the second card\n",
                          E.peer_device);
         return true;
     }
-#if !defined(STRATA_Q36_CPU_POOL)
+#if !defined(QUASAR_Q36_CPU_POOL)
     (void) threads;
     (void) hybrid_t;
     err = "the routed experts (" + std::to_string(total >> 20) + " MiB) do not fit in VRAM, and this build has no CPU "
-          "expert pool (STRATA_NATIVE_EXPERTS=OFF)";
+          "expert pool (QUASAR_NATIVE_EXPERTS=OFF)";
     return false;
 #else
-    namespace C = strata::kernels::cpu;
+    namespace C = quasar::kernels::cpu;
     m.hybrid = true;
     E.main_hybrid = !mtp_only;
     if (E.main_hybrid) E.use_graph = false;   // the host takes part in every layer
@@ -4349,7 +4349,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
     E.hybrid_t = std::max(1, std::min(hybrid_t, E.use_mmq ? E.tmax : E.tmax));
     if (!E.use_pf) E.hybrid_t = E.tmax;   // no streamed prompt path: every batch on slots + the pool
     // the slot count and the VRAM need (hybrid_fit.hpp); when the staging pair of the streamed prompt path does not fit the card, the plan without it (#5533)
-    strata::qwen35::HybridIn hin;
+    quasar::qwen35::HybridIn hin;
     hin.fr = fr;
     hin.budget2 = budget2;
     hin.per_slot = per_slot;
@@ -4358,7 +4358,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
     hin.outputs = (size_t) E.tmax * (size_t) m.top_k * (size_t) g.n_embd * 4 + (size_t) E.tmax * (size_t) m.top_k * 4;
     hin.staging_full = 2 * (max_layer + kMmqTail);
     hin.streamed = E.use_pf && E.main_hybrid;
-    hin.allow_drop = std::getenv("STRATA_Q36_KEEP_STAGING") == nullptr;   // =1: the old plan, no fallback
+    hin.allow_drop = std::getenv("QUASAR_Q36_KEEP_STAGING") == nullptr;   // =1: the old plan, no fallback
     hin.ne = ne;
     hin.slots_forced = slots;
     hin.mtp_only = mtp_only;
@@ -4367,11 +4367,11 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
     // Account for H.slot_of_d tables, streams/events, allocator granularity, and pinned-host page-table overhead on
     // card 0 (which increases when --peer-device enables portable pinned mappings, #6425).
     hin.headroom = E.peer_device >= 1 ? ((size_t) 192 << 20) : ((size_t) 96 << 20);
-    strata::qwen35::HybridPlan plan = strata::qwen35::hybrid_plan(hin);
+    quasar::qwen35::HybridPlan plan = quasar::qwen35::hybrid_plan(hin);
     if (plan.dropped_staging) {
         E.use_pf = false;                 // no streamed prompt path: every batch on slots + the pool, as for a layer set with no fast prompt route
         E.hybrid_t = E.tmax;
-        std::fprintf(stderr, "strata-q36: the streamed prompt path's two staging buffers (%.2f GiB) do not fit the free VRAM (%.2f GiB): "
+        std::fprintf(stderr, "quasar-q36: the streamed prompt path's two staging buffers (%.2f GiB) do not fit the free VRAM (%.2f GiB): "
                      "prompts are read on the experts in VRAM and the CPU pool instead (slower prompts; a smaller --prefill chunk may keep staging)\n",
                      (double) hin.staging_full / (1 << 30), (double) fr / (1 << 30));
     }
@@ -4386,9 +4386,9 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
     }
     // --peer-device: card 0's slots are known now, so the second card takes the ranked experts card 0 does not hold.
     // The tier is a device-1 allocation; card 0's headroom above reserves room for portable pinned mappings.
-    // STRATA_Q36_PEER_VS_C0 (a check): the tier is given card 0's OWN experts instead, so both cards compute the same
+    // QUASAR_Q36_PEER_VS_C0 (a check): the tier is given card 0's OWN experts instead, so both cards compute the same
     // (layer, expert) and the rows can be compared bit for bit (see peer_share and moe_hybrid_cpu).
-    const bool c0_check = std::getenv("STRATA_Q36_PEER_VS_C0") != nullptr;
+    const bool c0_check = std::getenv("QUASAR_Q36_PEER_VS_C0") != nullptr;
     if (!open_peer_tier(m, E, mtp_only || c0_check ? 0 : (int64_t) S, err)) return false;
     // the peer's rows start when card 0 has this layer's activation image: that event lives in card 0's context
     // (an event belongs to the device that created it, and these two cards may have no peer access to wait across)
@@ -4415,7 +4415,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
         if (e == cudaSuccess) return true;
         size_t free_b = 0, total_b = 0;
         cudaMemGetInfo(&free_b, &total_b);
-        std::fprintf(stderr, "strata-q36: %s allocation failed: need %.1f MiB, free %.1f MiB "
+        std::fprintf(stderr, "quasar-q36: %s allocation failed: need %.1f MiB, free %.1f MiB "
                      "(ctx %d, chunk %zu, top_k %lld, n_embd %lld): %s; try a smaller --prefill chunk, "
                      "a smaller --max-context, --mtp 0, fewer --parallel slots or more free VRAM\n",
                      what, (double) bytes / 1048576.0, (double) free_b / 1048576.0, E.ctx, T,
@@ -4473,7 +4473,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
     CK(cudaHostAlloc((void**) &E.h_ids, T * Kp * 4, cudaHostAllocDefault));
     CK(cudaHostAlloc((void**) &E.h_miss, T * Kp * 4, cudaHostAllocDefault));
     CK(cudaHostAlloc((void**) &E.h_cnt, all.size() * (size_t) ne * 4, cudaHostAllocDefault));
-    if (std::getenv("STRATA_Q36_PEER_VERIFY") != nullptr || std::getenv("STRATA_Q36_PEER_VS_C0") != nullptr)
+    if (std::getenv("QUASAR_Q36_PEER_VERIFY") != nullptr || std::getenv("QUASAR_Q36_PEER_VS_C0") != nullptr)
         CK(cudaHostAlloc((void**) &E.cpu_chk, T * Kp * N * 4, cudaHostAllocDefault));   // rows to compare bit for bit
     if (!alloc_vram((void**) &E.ecpu, T * Kp * N * 4, "expert scratch (E.ecpu)")) return false;
     if (!alloc_vram((void**) &E.d_miss, T * Kp * 4, "expert misses (E.d_miss)")) return false;
@@ -4491,7 +4491,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
                     for (int j = 0; j < b; ++j) {
                         if (E.stage[j]) { cudaFree(E.stage[j]); E.stage[j] = nullptr; }
                     }
-                    std::fprintf(stderr, "strata-q36: prompt staging (E.stage[%d]) did not fit remaining VRAM "
+                    std::fprintf(stderr, "quasar-q36: prompt staging (E.stage[%d]) did not fit remaining VRAM "
                                  "(need %.1f MiB, free %.1f MiB): falling back to non-streamed hybrid prompt path "
                                  "(try a smaller --prefill chunk to keep streamed prompts)\n",
                                  b, (double) (max_layer + kMmqTail) / 1048576.0, (double) free_b / 1048576.0);
@@ -4504,7 +4504,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
                 size_t free_b = 0, total_b = 0;
                 cudaMemGetInfo(&free_b, &total_b);
                 const char* what = b == 0 ? "prompt staging (E.stage[0])" : "prompt staging (E.stage[1])";
-                std::fprintf(stderr, "strata-q36: %s allocation failed: need %.1f MiB, free %.1f MiB "
+                std::fprintf(stderr, "quasar-q36: %s allocation failed: need %.1f MiB, free %.1f MiB "
                              "(ctx %d, chunk %zu, top_k %lld, n_embd %lld): %s; try a smaller --prefill chunk, "
                              "a smaller --max-context, --mtp 0, fewer --parallel slots or more free VRAM\n",
                              what, (double) (max_layer + kMmqTail) / 1048576.0, (double) free_b / 1048576.0, E.ctx, T,
@@ -4528,18 +4528,18 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
     E.pool = std::make_unique<C::ExpertPool>(threads);
     CK(cudaDeviceSynchronize());
     if (mtp_only)
-        std::fprintf(stderr, "strata-q36: every main layer's routed experts in VRAM (%.2f GiB); the MTP block's: %d of "
+        std::fprintf(stderr, "quasar-q36: every main layer's routed experts in VRAM (%.2f GiB); the MTP block's: %d of "
                      "%lld in VRAM, the rest on the CPU pool (its drafts only)\n", (double) total_main / (1 << 30), S,
                      (long long) ne);
     else
-    std::fprintf(stderr, "strata-q36: hybrid experts: %d of %lld per layer in VRAM (%.2f GiB), all %.2f GiB in %s host "
+    std::fprintf(stderr, "quasar-q36: hybrid experts: %d of %lld per layer in VRAM (%.2f GiB), all %.2f GiB in %s host "
                  "memory, the rest of a batch of <= %d rows on %d CPU threads, bigger prompt chunks streamed (%.2f GiB "
                  "staging); %.1f s\n", S, (long long) ne, (double) S * per_slot / (1 << 30), (double) host / (1 << 30),
                  pinned ? "pinned" : "pageable", E.hybrid_t, E.pool->workers() + (E.pool->host_works() ? 1 : 0),
                  (double) staging / (1 << 30), ms_since(t0) / 1000.0);
     if (E.peer_device >= 1 && E.peer.device >= 0) {   // the split the flags chose: card 0, then the second card, then host
         const int64_t c0 = mtp_only ? ne : (int64_t) S;
-        std::fprintf(stderr, "strata-q36: expert split: %lld of %lld slots per layer on card 0%s, %d on card %d "
+        std::fprintf(stderr, "quasar-q36: expert split: %lld of %lld slots per layer on card 0%s, %d on card %d "
                      "(%lld pairs, %.2f GiB, %d MiB kept free there), %lld on the CPU pool\n",
                      (long long) c0, (long long) ne, mtp_only ? " (the main layers whole)" : "", E.peer.slots,
                      E.peer.device, (long long) E.peer.resident, (double) E.peer.bytes / (double) (1ull << 30),
@@ -4551,7 +4551,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
             (void) cudaDeviceCanAccessPeer(&p2p_01, 0, E.peer.device);
             (void) cudaDeviceCanAccessPeer(&p2p_10, E.peer.device, 0);
             (void) cudaGetLastError();
-            std::fprintf(stderr, "strata-q36: tier: card 0 %lld experts per layer resident (%.2f GiB), card %d %d per "
+            std::fprintf(stderr, "quasar-q36: tier: card 0 %lld experts per layer resident (%.2f GiB), card %d %d per "
                          "layer (%.2f GiB, %lld pairs); P2P %s (0->%d %d, %d->0 %d)%s\n",
                          (long long) c0, (double) c0 * per_slot / (double) (1ull << 30), E.peer.device, E.peer.slots,
                          (double) E.peer.bytes / (double) (1ull << 30), (long long) E.peer.resident,
@@ -4559,7 +4559,7 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
                          (p2p_01 && p2p_10) ? "" : ", the image and the rows go through the host");
         }
         if (E.peer.comp != nullptr)
-            std::fprintf(stderr, "strata-q36: CUDA%d: the batch's peer share is live (%lld entries per layer at most, "
+            std::fprintf(stderr, "quasar-q36: CUDA%d: the batch's peer share is live (%lld entries per layer at most, "
                          "%.2f MiB of tables, scratch and activations)\n", E.peer.device, (long long) E.peer.cap_ent,
                          (double) (E.peer.tab_bytes + E.peer.escr_bytes + E.peer.xq_bytes * (size_t) E.tmax) /
                              (1 << 20));
@@ -4569,10 +4569,10 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
 }
 
 // ------------------------------------------------------------------------------------------------ sampling
-using strata::qwen35::Sampling;
+using quasar::qwen35::Sampling;
 
 int sample(std::vector<float>& lg, const Sampling& s, const std::vector<int32_t>& hist, std::mt19937_64& rng) {
-    strata::qwen35::apply_penalties(lg, s, hist);
+    quasar::qwen35::apply_penalties(lg, s, hist);
     if (s.temperature <= 0.f) return (int) (std::max_element(lg.begin(), lg.end()) - lg.begin());
     const int kk = std::max(1, std::min(s.top_k > 0 ? s.top_k : 64, (int) lg.size()));
     std::vector<int> idx(lg.size());
@@ -4635,7 +4635,7 @@ struct ImgReq {
     int32_t delta = 0;               // the text after the prompt: rotary position = cell + delta
 };
 
-/// Reads a strata-vision file (one or more records: int32 'SVE1', n, nx, ny, n_embd, then n x n_embd floats, in prompt
+/// Reads a quasar-vision file (one or more records: int32 'SVE1', n, nx, ny, n_embd, then n x n_embd floats, in prompt
 /// order) and lays the pictures over the prompt's <|image_pad|> runs.  Positions as mtmd's: text counts up by one; a
 /// picture's cells take (t, h, w) = (p, p + row, p + column) and the text after it continues at p + max(nx, ny).  "" or
 /// the error.  `keys`: the server's key for each picture (img_keys=), else the embeddings' hash.
@@ -4652,7 +4652,7 @@ std::string build_images(const std::string& path, const std::vector<int32_t>& id
         if (got == 0) break;
         if (got != 5 || hdr[0] != 0x31455653 || hdr[1] < 1 || hdr[2] < 1 || hdr[3] < 1 || (int64_t) hdr[2] * hdr[3] != hdr[1] ||
             hdr[4] != (int32_t) n_embd) {
-            ve = "bad embeddings file (expected strata-vision records of width " + std::to_string((long long) n_embd) + ")";
+            ve = "bad embeddings file (expected quasar-vision records of width " + std::to_string((long long) n_embd) + ")";
             break;
         }
         const size_t off = r.rows.size(), cnt = (size_t) hdr[1] * (size_t) hdr[4];
@@ -4732,12 +4732,12 @@ struct Serve {
     std::vector<Slot> slots;
     int n_active = 0;
     std::vector<float> lg;
-    // decode windows of the other slots between two chunks of a prompt read: STRATA_Q36_READ_WINDOWS (default 1; a chunk
+    // decode windows of the other slots between two chunks of a prompt read: QUASAR_Q36_READ_WINDOWS (default 1; a chunk
     // takes ~0.15 s at 512 tokens, a window ~0.012 s: more windows give the decoding slots more of the time a read takes)
     int read_windows = 1;
 
     explicit Serve(Engine& e) : E(e), slots((size_t) e.n_sess) {
-        if (const char* v = std::getenv("STRATA_Q36_READ_WINDOWS")) read_windows = std::max(0, std::min(64, std::atoi(v)));
+        if (const char* v = std::getenv("QUASAR_Q36_READ_WINDOWS")) read_windows = std::max(0, std::min(64, std::atoi(v)));
     }
 
     /// BSTOP / BYIELD lines among the queued ones: applied now (a window is a moment away at most).
@@ -4770,11 +4770,11 @@ struct Serve {
         const int S = (int) act.size();
         if (S == 0) return;
         // who verifies a proposal this window: the greedy slots in turn, as many as fit beside one row per slot
-        // (STRATA_Q36_MTP_SAMPLED=1: sampled slots can also verify proposals)
+        // (QUASAR_Q36_MTP_SAMPLED=1: sampled slots can also verify proposals)
         const int room = Engine::kVerify - S;
         std::vector<char> cand((size_t) S, 0);
         int nc = 0;
-        static const bool mtp_sampled = std::getenv("STRATA_Q36_MTP_SAMPLED") != nullptr && std::string(std::getenv("STRATA_Q36_MTP_SAMPLED")) != "0";
+        static const bool mtp_sampled = std::getenv("QUASAR_Q36_MTP_SAMPLED") != nullptr && std::string(std::getenv("QUASAR_Q36_MTP_SAMPLED")) != "0";
         for (int k = 0; k < S && nc < room; ++k) {
             const int i = (mtp_turn + k) % S;
             if (!slots[(size_t) act[(size_t) i]].smp.needs_logits() || mtp_sampled) { cand[(size_t) i] = 1; ++nc; }
@@ -4842,7 +4842,7 @@ struct Serve {
                 if (fin) {
                     std::printf("BDONE %d %lld %s %.1f\n", b, (long long) sl.produced, fin, ms_since(sl.t0));
                     if (sl.offered > 0)
-                        std::fprintf(stderr, "strata batch: slot %d: %lld of %lld MTP proposals accepted\n", b, sl.accepted,
+                        std::fprintf(stderr, "quasar batch: slot %d: %lld of %lld MTP proposals accepted\n", b, sl.accepted,
                                      sl.offered);
                     sl.active = false;
                     ss.active = false;
@@ -4900,7 +4900,7 @@ struct Serve {
     void window() {
         poll_control();
         if (E.bmtp && E.mtp_d > 0) {   // proposals need a row to spare and an eligible slot
-            static const bool mtp_sampled = std::getenv("STRATA_Q36_MTP_SAMPLED") != nullptr && std::string(std::getenv("STRATA_Q36_MTP_SAMPLED")) != "0";
+            static const bool mtp_sampled = std::getenv("QUASAR_Q36_MTP_SAMPLED") != nullptr && std::string(std::getenv("QUASAR_Q36_MTP_SAMPLED")) != "0";
             int act = 0, elig = 0;
             for (const Slot& sl : slots)
                 if (sl.active) { ++act; elig += (!sl.smp.needs_logits() || mtp_sampled); }
@@ -4971,7 +4971,7 @@ struct Serve {
 
     /// The length a request can resume session ss at.  With GDN checkpoints on: the whole held run when it starts the
     /// prompt (its state is exactly there, as before), else the newest checkpoint at or below the longest common prefix;
-    /// 0 when no checkpoint that low (the caller then resets).  With STRATA_Q36_CKPT_N=0, the old rule: the whole held run
+    /// 0 when no checkpoint that low (the caller then resets).  With QUASAR_Q36_CKPT_N=0, the old rule: the whole held run
     /// and only when it is a strict prefix of the prompt.
     size_t resume_len(const Engine::Sess& ss, const std::vector<int32_t>& ids, const std::vector<ImgKey>& imgs) const {
         size_t L = match_len(ss, ids, imgs);
@@ -5167,17 +5167,17 @@ struct Serve {
             return;
         }
         std::mt19937_64 rng(smp.seed);
-        // #4590: the penalties count the reply's tokens (and the fed-back last prompt token), not the prompt; STRATA_PENALTY_PROMPT=1
+        // #4590: the penalties count the reply's tokens (and the fed-back last prompt token), not the prompt; QUASAR_PENALTY_PROMPT=1
         // restores the old window.  `ids` is the request's full prompt whether or not the session was resumed.
-        static const bool pen_prompt = strata::kernels::penalty_counts_prompt(std::getenv("STRATA_PENALTY_PROMPT"));
-        std::vector<int32_t> hist = strata::qwen35::penalty_history_start(ids, pen_prompt);
+        static const bool pen_prompt = quasar::kernels::penalty_counts_prompt(std::getenv("QUASAR_PENALTY_PROMPT"));
+        std::vector<int32_t> hist = quasar::qwen35::penalty_history_start(ids, pen_prompt);
         const auto d0 = Clock::now();
         long long produced = 0, offered = 0, accepted = 0;
         const char* finish = "length";
         // greedy requests alone with the MTP block: speculative steps of mtp_d drafts (verified, so the text is the greedy
         // text); sampled ones, and requests beside others, one token at a time
-        // (STRATA_Q36_MTP_SAMPLED=1: opt-in toggle allowing sampled requests to utilize MTP speculative drafting)
-        static const bool mtp_sampled = std::getenv("STRATA_Q36_MTP_SAMPLED") != nullptr && std::string(std::getenv("STRATA_Q36_MTP_SAMPLED")) != "0";
+        // (QUASAR_Q36_MTP_SAMPLED=1: opt-in toggle allowing sampled requests to utilize MTP speculative drafting)
+        static const bool mtp_sampled = std::getenv("QUASAR_Q36_MTP_SAMPLED") != nullptr && std::string(std::getenv("QUASAR_Q36_MTP_SAMPLED")) != "0";
         const bool spec = E.mtp_d > 0 && (!smp.needs_logits() || mtp_sampled) && !adm;
         std::vector<int32_t> fix, drafts;
         int32_t picks[16];
@@ -5211,7 +5211,7 @@ struct Serve {
             }
             std::printf("BADM %d %d\n", slot, cont ? 1 : 0);
             std::fflush(stdout);
-            std::fprintf(stderr, "strata batch: slot %d takes a prompt of %zu tokens = %zu reused + %lld read in %.0f ms (%.1f "
+            std::fprintf(stderr, "quasar batch: slot %d takes a prompt of %zu tokens = %zu reused + %lld read in %.0f ms (%.1f "
                          "tok/s)%s\n", slot, ids.size(), reuse, (long long) fresh, prompt_ms,
                          prompt_ms > 0 ? 1000.0 * (double) fresh / prompt_ms : 0.0, cont ? "" : ", done at once");
             return;
@@ -5266,7 +5266,7 @@ struct Serve {
         std::printf("DONE %lld %zu %.1f %.1f %s %lld %lld %zu 0 0 0 0 0.0 %lld 0\n", produced, ids.size(), prompt_ms,
                     decode_ms, finish, accepted, offered, reuse, (long long) fresh);
         std::fflush(stdout);
-        std::fprintf(stderr, "strata serve: session %d: prompt %zu tokens = %zu reused + %lld read in %.0f ms (%.1f tok/s), "
+        std::fprintf(stderr, "quasar serve: session %d: prompt %zu tokens = %zu reused + %lld read in %.0f ms (%.1f tok/s), "
                      "%lld generated in %.0f ms (%.1f tok/s), drafts accepted %lld of %lld (%s), %d ckpt\n", s, ids.size(), reuse,
                      (long long) fresh, prompt_ms, prompt_ms > 0 ? 1000.0 * (double) fresh / prompt_ms : 0.0, produced,
                      decode_ms, decode_ms > 0 ? 1000.0 * (double) produced / decode_ms : 0.0, accepted, offered, finish,
@@ -5280,7 +5280,7 @@ struct Serve {
 
     int run() {
         if (E.n_sess > 1) std::printf("INFO batch_slots=%d slot_cache=1\n", E.n_sess);
-        if (E.expert_info.experts > 0) std::fputs(strata::qwen35::expert_info_line(E.expert_info).c_str(), stdout);   // #5012
+        if (E.expert_info.experts > 0) std::fputs(quasar::qwen35::expert_info_line(E.expert_info).c_str(), stdout);   // #5012
         std::printf("READY %d stop\n", E.ctx);
         std::fflush(stdout);
         std::thread reader([&] {
@@ -5336,7 +5336,7 @@ int serve(Engine& E) {
 
 }  // namespace
 
-int strata::qwen35::run(int argc, char** argv) {
+int quasar::qwen35::run(int argc, char** argv) {
     std::string model, tokens, force, dump_full, emb_file, dump_profile, expert_profile;
     int peer_device = -1, peer_slots = 0, peer_reserve = 600;
     int ctx = 32768, chunk = 0, n_gen = 64, bench_pp = 0, bench_tg = 0, mtp_d = 0, cpu_threads = 0, hybrid_rows = 128;
@@ -5348,15 +5348,15 @@ int strata::qwen35::run(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&]() -> std::string {
-            if (i + 1 >= argc) { std::fprintf(stderr, "strata-q36: %s needs a value\n", a.c_str()); std::exit(2); }
+            if (i + 1 >= argc) { std::fprintf(stderr, "quasar-q36: %s needs a value\n", a.c_str()); std::exit(2); }
             return argv[++i];
         };
-        // strata's names where they mean the same thing (the family switch passes strata's command line on)
+        // quasar's names where they mean the same thing (the family switch passes quasar's command line on)
         if (a == "--model" || a == "--native") model = next();
         else if (a == "--max-new") n_gen = std::atoi(next().c_str());
         else if (a == "--no-token-graph") graph = false;
         else if (a == "--pool-workers") cpu_threads = std::atoi(next().c_str());
-        else if (a == "--gpu") (void) next();   // applied by strata before the switch (CUDA/HIP_VISIBLE_DEVICES)
+        else if (a == "--gpu") (void) next();   // applied by quasar before the switch (CUDA/HIP_VISIBLE_DEVICES)
         else if (a == "--greedy") {}            // --tokens decodes greedily here anyway
         else if (a == "--serve") serve_mode = true;
         else if (a == "--max-context" || a == "--ctx") ctx = std::atoi(next().c_str());
@@ -5364,7 +5364,7 @@ int strata::qwen35::run(int argc, char** argv) {
         else if (a == "--tokens") tokens = next();
         else if (a == "--n") n_gen = std::atoi(next().c_str());
         else if (a == "--force") force = next();
-        else if (a == "--emb") emb_file = next();   // --tokens with pictures: a strata-vision file (the ids carry <|image_pad|> runs)
+        else if (a == "--emb") emb_file = next();   // --tokens with pictures: a quasar-vision file (the ids carry <|image_pad|> runs)
         else if (a == "--dump-full-logits") dump_full = next();
         else if (a == "--bench-pp") bench_pp = std::atoi(next().c_str());
         else if (a == "--bench-tg") bench_tg = std::atoi(next().c_str());
@@ -5374,11 +5374,11 @@ int strata::qwen35::run(int argc, char** argv) {
             // a number of drafts; Flash-Next's "--mtp <draft layer dir>" means nothing for this family
             const std::string v = next();
             if (!v.empty() && std::isdigit((unsigned char) v[0])) mtp_d = std::atoi(v.c_str());
-            else std::fprintf(stderr, "strata-q36: ignoring --mtp %s (this family's MTP is the GGUF's own block: --mtp N "
+            else std::fprintf(stderr, "quasar-q36: ignoring --mtp %s (this family's MTP is the GGUF's own block: --mtp N "
                                       "drafts)\n", v.c_str());
         }
         else if (a == "--draft-vocab") draft_vocab = std::atoi(next().c_str());   // the MTP drafts pick among the first N token ids
-        else if (a == "--vision") vision = true;                                  // pictures (GENI): the encoder is strata-vision's
+        else if (a == "--vision") vision = true;                                  // pictures (GENI): the encoder is quasar-vision's
         else if (a == "--batch" || a == "--slots") batch = std::atoi(next().c_str());   // sessions decoding together
         else if (a == "--batch-mtp") batch_mtp = true;                                  // ... each verifying an MTP proposal
         else if (a == "--expert-vram") expert_vram = std::atof(next().c_str());   // GiB for the routed experts
@@ -5398,7 +5398,7 @@ int strata::qwen35::run(int argc, char** argv) {
             else if (v == "fp8" || v == "int8" || v == "q8" || v == "q8_0") kv_mode = KV_INT8;
             else if (v == "fp4" || v == "q4" || v == "q4_0") kv_mode = KV_Q4;
             else {
-                std::fprintf(stderr, "strata-q36: --kv takes fp32, fp16, fp8 or fp4 (not %s)\n", v.c_str());
+                std::fprintf(stderr, "quasar-q36: --kv takes fp32, fp16, fp8 or fp4 (not %s)\n", v.c_str());
                 return 2;
             }
         }
@@ -5406,32 +5406,32 @@ int strata::qwen35::run(int argc, char** argv) {
             // serve passes the config's args plus a few of its own: one this engine does not have is said and skipped
             // (with its value), not fatal
             const bool val = i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0;
-            std::fprintf(stderr, "strata-q36: ignoring %s%s%s (not an option of this engine)\n", a.c_str(),
+            std::fprintf(stderr, "quasar-q36: ignoring %s%s%s (not an option of this engine)\n", a.c_str(),
                          val ? " " : "", val ? argv[i + 1] : "");
             if (val) ++i;
         } else {
             std::fprintf(stderr,
-                         "usage: strata-q36 --model GGUF [--max-context 32768] [--chunk 512] [--no-graph]\n"
+                         "usage: quasar-q36 --model GGUF [--max-context 32768] [--chunk 512] [--no-graph]\n"
                          "       (--serve | --tokens IDS [--n 64] [--force IDS] [--dump-full-logits F] | --bench-pp N "
                          "--bench-tg N)\n");
             return 2;
         }
     }
-    if (model.empty()) { std::fprintf(stderr, "strata-q36: --model is required\n"); return 2; }
-    if (strata::core::apply_default_cuda_module_loading()) {
-        std::fprintf(stderr, "strata-q36: volta-forever detected: setting CUDA_MODULE_LOADING=LAZY\n");
+    if (model.empty()) { std::fprintf(stderr, "quasar-q36: --model is required\n"); return 2; }
+    if (quasar::core::apply_default_cuda_module_loading()) {
+        std::fprintf(stderr, "quasar-q36: volta-forever detected: setting CUDA_MODULE_LOADING=LAZY\n");
     }
 #if !defined(_WIN32)
-    setenv("STRATA_Q8_PACKED", "1", 0);   // the packed Q8_0 decode copy unless STRATA_Q8_PACKED is set otherwise
-    setenv("STRATA_MMQ_KQ", "1", 0);      // the K-quant MMQ prompt kernels (every expert of this family is a K-quant)
+    setenv("QUASAR_Q8_PACKED", "1", 0);   // the packed Q8_0 decode copy unless QUASAR_Q8_PACKED is set otherwise
+    setenv("QUASAR_MMQ_KQ", "1", 0);      // the K-quant MMQ prompt kernels (every expert of this family is a K-quant)
 #else
-    if (std::getenv("STRATA_MMQ_KQ") == nullptr) _putenv_s("STRATA_MMQ_KQ", "1");
-    if (std::getenv("STRATA_Q8_PACKED") == nullptr) _putenv_s("STRATA_Q8_PACKED", "1");   // as on Linux (it was missing here)
+    if (std::getenv("QUASAR_MMQ_KQ") == nullptr) _putenv_s("QUASAR_MMQ_KQ", "1");
+    if (std::getenv("QUASAR_Q8_PACKED") == nullptr) _putenv_s("QUASAR_Q8_PACKED", "1");   // as on Linux (it was missing here)
 #endif
-    // Strata's fused prompt kernels for this family's formats (moe_fused_iq_q36.cu): the K-quant, Q6_K and Q8_0 gate/up
+    // Quasar's fused prompt kernels for this family's formats (moe_fused_iq_q36.cu): the K-quant, Q6_K and Q8_0 gate/up
     // instances are opt-in for Flash-Next's packs; this engine sets them up by default (=0 keeps a format on MMQ), and in a build without MMQ the Turing set-up too
-    // (own_only_switches.hpp, q36_entry_switches: the same switches on both entries, strata --model and the standalone strata-q36)
-    for (const char* v : strata::prefill::q36_entry_switches(MMQ::built())) {
+    // (own_only_switches.hpp, q36_entry_switches: the same switches on both entries, quasar --model and the standalone quasar-q36)
+    for (const char* v : quasar::prefill::q36_entry_switches(MMQ::built())) {
 #if !defined(_WIN32)
         setenv(v, "1", 0);
 #else
@@ -5439,28 +5439,28 @@ int strata::qwen35::run(int argc, char** argv) {
 #endif
     }
     // (HIP: gfx12 cards take the fused kernels through the same value: fused_tile::q36_takes_gfx12; other cards keep their route)
-    // A build without llama.cpp's MMQ (MMQ::built() false: strata_pf_own with mmq_absent.cpp) has no MMQ tile for any layer, so a layer takes the fused kernels or the
-    // whole prompt takes the grouped kernels.  `strata` already sets STRATA_PF_FUSED=1 before main in such a build (prefill.cpp, g_own_only_defaults), which makes every
+    // A build without llama.cpp's MMQ (MMQ::built() false: quasar_pf_own with mmq_absent.cpp) has no MMQ tile for any layer, so a layer takes the fused kernels or the
+    // whole prompt takes the grouped kernels.  `quasar` already sets QUASAR_PF_FUSED=1 before main in such a build (prefill.cpp, g_own_only_defaults), which makes every
     // sm_80+ card whose kernels cover a layer's pair take them (fused_tile::q36_takes); this standalone engine does not link that code, so it does the same here: the same
     // behaviour on both entry points.  A value you set is kept (=0 keeps every layer on the grouped kernels).  A build with MMQ is unchanged.
     {
-        const int pf_now = strata::prefill::fused_tile::pf_env(std::getenv("STRATA_PF_FUSED"));
-        if (pf_now < 0 && strata::prefill::fused_tile::q36_start_env(MMQ::built(), pf_now) == 1) {
+        const int pf_now = quasar::prefill::fused_tile::pf_env(std::getenv("QUASAR_PF_FUSED"));
+        if (pf_now < 0 && quasar::prefill::fused_tile::q36_start_env(MMQ::built(), pf_now) == 1) {
 #if !defined(_WIN32)
-            setenv("STRATA_PF_FUSED", "1", 1);
+            setenv("QUASAR_PF_FUSED", "1", 1);
 #else
-            _putenv_s("STRATA_PF_FUSED", "1");
+            _putenv_s("QUASAR_PF_FUSED", "1");
 #endif
         }
     }
-    if (mtp_d < 0 || mtp_d > 7) { std::fprintf(stderr, "strata-q36: --mtp takes 0 .. 7 drafts\n"); return 2; }
-    if (chunk < 0 || chunk > 4096 || ctx < 256) { std::fprintf(stderr, "strata-q36: bad --chunk / --max-context\n"); return 2; }
+    if (mtp_d < 0 || mtp_d > 7) { std::fprintf(stderr, "quasar-q36: --mtp takes 0 .. 7 drafts\n"); return 2; }
+    if (chunk < 0 || chunk > 4096 || ctx < 256) { std::fprintf(stderr, "quasar-q36: bad --chunk / --max-context\n"); return 2; }
     Model m;
     std::string err;
     try {
-        if (!load(model, m, err, mtp_d > 0)) { std::fprintf(stderr, "strata-q36: %s\n", err.c_str()); return 1; }
+        if (!load(model, m, err, mtp_d > 0)) { std::fprintf(stderr, "quasar-q36: %s\n", err.c_str()); return 1; }
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "strata-q36: %s\n", e.what());
+        std::fprintf(stderr, "quasar-q36: %s\n", e.what());
         return 1;
     }
     Engine E;
@@ -5514,50 +5514,50 @@ int strata::qwen35::run(int argc, char** argv) {
             const double fr_gib = (double) fr / GiB;
             chunk = fr_gib >= 7.5 ? 2048 : fr_gib >= 5.5 ? 1024 : 512;
         }
-        if (const char* cv = std::getenv("STRATA_Q36_CHUNK")) chunk = std::max(256, std::min(4096, std::atoi(cv)));   // force a chunk (512: the old default)
-        if (std::getenv("STRATA_Q36_PLACE_DEBUG"))
-            std::fprintf(stderr, "strata-q36: chunk rule: free %.2f GiB (raw %.2f, with %.2f packed), main experts %.2f GiB, chunk %d\n",
+        if (const char* cv = std::getenv("QUASAR_Q36_CHUNK")) chunk = std::max(256, std::min(4096, std::atoi(cv)));   // force a chunk (512: the old default)
+        if (std::getenv("QUASAR_Q36_PLACE_DEBUG"))
+            std::fprintf(stderr, "quasar-q36: chunk rule: free %.2f GiB (raw %.2f, with %.2f packed), main experts %.2f GiB, chunk %d\n",
                          fr / 1073741824.0, fr_raw / 1073741824.0, packed / 1073741824.0, experts / 1073741824.0, chunk);
     }
     E.init(m, ctx, chunk, batch, vision);
     if (!place_experts(m, E, expert_vram, cpu_threads, hybrid_rows, expert_slots, err)) {
-        std::fprintf(stderr, "strata-q36: %s\n", err.c_str());
+        std::fprintf(stderr, "quasar-q36: %s\n", err.c_str());
         return 1;
     }
-    E.expert_info = strata::qwen35::expert_info(m.layers, m.g.n_expert);   // #5012: what the placement left in VRAM
+    E.expert_info = quasar::qwen35::expert_info(m.layers, m.g.n_expert);   // #5012: what the placement left in VRAM
     struct Report {
         Engine& E;
         ~Report() {
-            if (E.verify_k) std::fprintf(stderr, "strata-q36 VERIFY: %lld comparisons, %lld mismatches\n", E.v_calls, E.v_bad);
+            if (E.verify_k) std::fprintf(stderr, "quasar-q36 VERIFY: %lld comparisons, %lld mismatches\n", E.v_calls, E.v_bad);
             if (E.verify_k)
                 for (const auto& kv : E.v_by)
-                    std::fprintf(stderr, "strata-q36 VERIFY   %s: %lld mismatches\n", kv.first.c_str(), kv.second);
+                    std::fprintf(stderr, "quasar-q36 VERIFY   %s: %lld mismatches\n", kv.first.c_str(), kv.second);
             if (!E.m->hybrid) return;
             const long long n = E.hy_cpu + E.hy_gpu;
-            std::fprintf(stderr, "strata-q36: hybrid experts: %lld of %lld batch entries on the GPU (%.1f%%), %lld on the "
+            std::fprintf(stderr, "quasar-q36: hybrid experts: %lld of %lld batch entries on the GPU (%.1f%%), %lld on the "
                          "CPU pool in %.0f ms, %lld slot replacements\n", E.hy_gpu, n, n ? 100.0 * E.hy_gpu / n : 0.0,
                          E.hy_cpu, E.hy_cpu_ms, E.hy_swaps);
             if (E.peer.entries > 0)   // --peer-device: what the second card computed, flag on only
-                std::fprintf(stderr, "strata-q36: peer share: %lld batch entries on card %d in %lld layer launches "
+                std::fprintf(stderr, "quasar-q36: peer share: %lld batch entries on card %d in %lld layer launches "
                              "(%.1f per launch)\n", (long long) E.peer.entries, E.peer.device,
                              (long long) E.peer.launches,
                              E.peer.launches ? (double) E.peer.entries / (double) E.peer.launches : 0.0);
             if (E.peer.comp != nullptr && E.prompt_chunks > 0)   // S4: the prompt path's side of the tier
-                std::fprintf(stderr, "strata-q36: prompt path: %lld chunk(s) ran on card 0 with the tier on CUDA%d, "
+                std::fprintf(stderr, "quasar-q36: prompt path: %lld chunk(s) ran on card 0 with the tier on CUDA%d, "
                              "which took no prompt row\n", E.prompt_chunks, E.peer.device);
             if (E.peer.comp != nullptr)   // S7: the run's tier summary (hits x blob bytes ~ the blobs read, hits x row
                 E.tier_line(Engine::TierSnap{0, 0, 0, 0, 0, 0.0, 0.0}, " summary");   // bytes ~ the PCIe volume back)
             if (E.peer.comp != nullptr && E.peer.swaps > 0)   // S6: what the tier moved to follow the conversation
-                std::fprintf(stderr, "strata-q36: peer tier motion: %lld swap(s), %.1f MiB of expert blobs copied to "
+                std::fprintf(stderr, "quasar-q36: peer tier motion: %lld swap(s), %.1f MiB of expert blobs copied to "
                              "card %d\n", E.peer.swaps, (double) E.peer.swap_bytes / (double) (1 << 20), E.peer.device);
         }
     } report{E};
     E.reset();
     E.mtp_d = m.has_mtp ? mtp_d : 0;
-    if (draft_vocab < 0 && std::getenv("STRATA_Q36_DRAFT_VOCAB") != nullptr) draft_vocab = std::atoi(std::getenv("STRATA_Q36_DRAFT_VOCAB"));
+    if (draft_vocab < 0 && std::getenv("QUASAR_Q36_DRAFT_VOCAB") != nullptr) draft_vocab = std::atoi(std::getenv("QUASAR_Q36_DRAFT_VOCAB"));
     E.draft_n = std::max(0, draft_vocab);
-    E.bmtp = (batch_mtp || (std::getenv("STRATA_BATCH_MTP") != nullptr && std::string(std::getenv("STRATA_BATCH_MTP")) != "0")) && E.n_sess > 1 && E.mtp_d > 0;
-    if (batch_mtp && !E.bmtp) std::fprintf(stderr, "strata-q36: --batch-mtp needs --batch N (2 or more) and --mtp N: ignored\n");
+    E.bmtp = (batch_mtp || (std::getenv("QUASAR_BATCH_MTP") != nullptr && std::string(std::getenv("QUASAR_BATCH_MTP")) != "0")) && E.n_sess > 1 && E.mtp_d > 0;
+    if (batch_mtp && !E.bmtp) std::fprintf(stderr, "quasar-q36: --batch-mtp needs --batch N (2 or more) and --mtp N: ignored\n");
     if (warm) E.warmup();
     if (serve_mode) return serve(E);
     if (bench_pp > 0 || bench_tg > 0) {
@@ -5593,18 +5593,18 @@ int strata::qwen35::run(int argc, char** argv) {
         return 0;
     }
     const std::vector<int32_t> prompt = parse_ids(tokens.c_str()), forced = parse_ids(force.c_str());
-    if (prompt.empty()) { std::fprintf(stderr, "strata-q36: --tokens, --serve or --bench-pp is required\n"); return 2; }
+    if (prompt.empty()) { std::fprintf(stderr, "quasar-q36: --tokens, --serve or --bench-pp is required\n"); return 2; }
     if (!forced.empty()) n_gen = (int) forced.size() + 1;
     FILE* ff = dump_full.empty() ? nullptr : std::fopen(dump_full.c_str(), "wb");
     std::vector<float> lg;
     std::vector<int32_t> gen;
     if (!emb_file.empty()) {
-        if (!vision) { std::fprintf(stderr, "strata-q36: --emb needs --vision\n"); return 2; }
+        if (!vision) { std::fprintf(stderr, "quasar-q36: --emb needs --vision\n"); return 2; }
         ImgReq ir;
         const std::string ve = build_images(emb_file, prompt, m.g.n_embd, {}, ir);
-        if (!ve.empty()) { std::fprintf(stderr, "strata-q36: %s\n", ve.c_str()); return 2; }
+        if (!ve.empty()) { std::fprintf(stderr, "quasar-q36: %s\n", ve.c_str()); return 2; }
         E.set_images(ir.rows, ir.cell_row, ir.mrope, (int64_t) prompt.size(), ir.delta);
-        std::fprintf(stderr, "strata-q36: %zu picture(s), %zu rows, text after them at cell + %d\n", ir.imgs.size(),
+        std::fprintf(stderr, "quasar-q36: %zu picture(s), %zu rows, text after them at cell + %d\n", ir.imgs.size(),
                      ir.rows.size() / (size_t) m.g.n_embd, (int) ir.delta);
     }
     const auto t0 = Clock::now();
@@ -5630,7 +5630,7 @@ int strata::qwen35::run(int argc, char** argv) {
         std::printf("gen:");
         for (int t : gen) std::printf(" %d", t);
         std::printf("\n");
-        std::fprintf(stderr, "strata-q36: prompt %zu tokens in %.1f ms, %zu generated in %.1f ms (%.1f tok/s), MTP %d drafts: "
+        std::fprintf(stderr, "quasar-q36: prompt %zu tokens in %.1f ms, %zu generated in %.1f ms (%.1f tok/s), MTP %d drafts: "
                      "%lld of %lld accepted (%.0f%%)\n", prompt.size(), pp_ms, gen.size(), ms_since(t1),
                      gen.size() / (ms_since(t1) / 1000.0), E.mtp_d, accepted, offered,
                      offered ? 100.0 * accepted / offered : 0.0);
@@ -5651,7 +5651,7 @@ int strata::qwen35::run(int argc, char** argv) {
     std::printf("gen:");
     for (int t : gen) std::printf(" %d", t);
     std::printf("\n");
-    std::fprintf(stderr, "strata-q36: prompt %zu tokens in %.1f ms (%.1f tok/s), %zu generated in %.1f ms (%.1f tok/s)\n",
+    std::fprintf(stderr, "quasar-q36: prompt %zu tokens in %.1f ms (%.1f tok/s), %zu generated in %.1f ms (%.1f tok/s)\n",
                  prompt.size(), pp_ms, prompt.size() / (pp_ms / 1000.0), gen.size(), ms_since(t1),
                  gen.size() / (ms_since(t1) / 1000.0));
     return 0;

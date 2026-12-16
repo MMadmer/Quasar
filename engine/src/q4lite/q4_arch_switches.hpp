@@ -1,10 +1,10 @@
-// src/q4lite/q4_arch_switches.hpp - Phase 2 modular architecture switches & per-device guards for strata-q4-lite.
+// src/q4lite/q4_arch_switches.hpp - Phase 2 modular architecture switches & per-device guards for quasar-q4-lite.
 //
 // Default contract (AGENT-RULES-GPU.md §§1-2):
-//   - When STRATA_Q4_ARCH is unset/0 and individual STRATA_Q4_* switches are unset/0, EVERY switch returns false
+//   - When QUASAR_Q4_ARCH is unset/0 and individual QUASAR_Q4_* switches are unset/0, EVERY switch returns false
 //     and the unmodified 0.2.29 code path runs unchanged.
-//   - STRATA_Q4_ARCH=1 enables the Phase 2 switches (unless an individual switch is explicitly set to 0).
-//   - STRATA_Q4_ARCH_EXACT=1 (or <SWITCH>_EXACT=1) selects the exact/lossless tier of each enabled switch.
+//   - QUASAR_Q4_ARCH=1 enables the Phase 2 switches (unless an individual switch is explicitly set to 0).
+//   - QUASAR_Q4_ARCH_EXACT=1 (or <SWITCH>_EXACT=1) selects the exact/lossless tier of each enabled switch.
 //   - Per-device checks ensure unsupported GPUs refuse cleanly with no crash and no wrong answers.
 #pragma once
 
@@ -13,11 +13,11 @@
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #include "q4_r9700_pf.hpp"
 #endif
 
-namespace strata::q4lite::arch {
+namespace quasar::q4lite::arch {
 
 inline int env_tri(const char* name) {
     const char* e = std::getenv(name);
@@ -27,12 +27,12 @@ inline int env_tri(const char* name) {
 }
 
 inline bool master_on() {
-    static const bool on = env_tri("STRATA_Q4_ARCH") == 1 || env_tri("STRATA_Q4_ARCH_EXACT") == 1;
+    static const bool on = env_tri("QUASAR_Q4_ARCH") == 1 || env_tri("QUASAR_Q4_ARCH_EXACT") == 1;
     return on;
 }
 
 inline bool master_exact() {
-    static const bool ex = env_tri("STRATA_Q4_ARCH_EXACT") == 1 || env_tri("STRATA_EXACT") == 1;
+    static const bool ex = env_tri("QUASAR_Q4_ARCH_EXACT") == 1 || env_tri("QUASAR_EXACT") == 1;
     return ex;
 }
 
@@ -51,7 +51,7 @@ inline bool sub_exact(const char* exact_name) {
 }
 
 inline int cuda_cc_major(int dev) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
     return 0;
 #else
@@ -73,16 +73,16 @@ inline int cuda_cc_major(int dev) {
 }
 
 // PR 2.2: MonoMoE + Mirage Weight-Major SwapAB MoE decode/verify (M = 1..8).
-// Explicitly opt-in (STRATA_Q4_MONOMOE=1 / STRATA_Q4_MONOMOE_EXACT=1): on 188-SM Blackwell (sm_120),
-// STRATA_BW_Q4's single-token / small-M kernels remain faster at M=1..4, so STRATA_Q4_ARCH=1 does not
-// auto-override them on sm_120 unless STRATA_Q4_MONOMOE is explicitly set.
+// Explicitly opt-in (QUASAR_Q4_MONOMOE=1 / QUASAR_Q4_MONOMOE_EXACT=1): on 188-SM Blackwell (sm_120),
+// QUASAR_BW_Q4's single-token / small-M kernels remain faster at M=1..4, so QUASAR_Q4_ARCH=1 does not
+// auto-override them on sm_120 unless QUASAR_Q4_MONOMOE is explicitly set.
 inline bool monomoe_on(int dev) {
-    static const int ex = env_tri("STRATA_Q4_MONOMOE_EXACT");
-    static const int sw = env_tri("STRATA_Q4_MONOMOE");
+    static const int ex = env_tri("QUASAR_Q4_MONOMOE_EXACT");
+    static const int sw = env_tri("QUASAR_Q4_MONOMOE");
     const bool explicit_on = (ex == 1) || (sw == 1);
     const bool explicit_off = (ex == 0) || (sw == 0);
     if (explicit_off && !explicit_on) return false;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
     return explicit_on;
 #else
@@ -93,15 +93,15 @@ inline bool monomoe_on(int dev) {
 }
 
 inline bool monomoe_exact() {
-    static const bool ex = sub_exact("STRATA_Q4_MONOMOE_EXACT");
+    static const bool ex = sub_exact("QUASAR_Q4_MONOMOE_EXACT");
     return ex;
 }
 
 // PR 2.4: Unified single-grid multi-codec MoE prefill (400 -> 80 launches/chunk, exact)
 inline bool moe_unified_on(int dev) {
-    static const bool req = sub_on("STRATA_Q4_MOE_UNIFIED", "STRATA_Q4_MOE_UNIFIED_EXACT");
+    static const bool req = sub_on("QUASAR_Q4_MOE_UNIFIED", "QUASAR_Q4_MOE_UNIFIED_EXACT");
     if (!req) return false;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
     return false;
 #else
@@ -111,30 +111,30 @@ inline bool moe_unified_on(int dev) {
 
 // PR 2.4: BF16 4-stream HC residual in prefill (exact mode keeps FP32 I.h)
 inline bool hc_bf16_on(int dev) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
     return false;
 #else
-    static const bool req = sub_on("STRATA_Q4_HC_BF16", "STRATA_Q4_HC_BF16_EXACT");
+    static const bool req = sub_on("QUASAR_Q4_HC_BF16", "QUASAR_Q4_HC_BF16_EXACT");
     if (!req) return false;
-    if (sub_exact("STRATA_Q4_HC_BF16_EXACT")) return false;
+    if (sub_exact("QUASAR_Q4_HC_BF16_EXACT")) return false;
     return cuda_cc_major(dev) >= 8;
 #endif
 }
 
 // PR 2.4: Lifetime-aliased scratch slab (PLE / GDN / QSA disjoint lifetimes - lossless in both exact & fast)
 inline bool scratch_alias_on() {
-    static const bool req = sub_on("STRATA_Q4_SCRATCH_ALIAS", "STRATA_Q4_SCRATCH_ALIAS_EXACT");
+    static const bool req = sub_on("QUASAR_Q4_SCRATCH_ALIAS", "QUASAR_Q4_SCRATCH_ALIAS_EXACT");
     return req;
 }
 
 // PR 2.4: Fused [12352, 2048] GDN input GEMM + single tail scan + cached device attrs.
-// Explicitly opt-in via STRATA_Q4_GDN_FUSE_IN=1 (nz=1 single-grid launch vs split-K nz=2 dense_gemm).
+// Explicitly opt-in via QUASAR_Q4_GDN_FUSE_IN=1 (nz=1 single-grid launch vs split-K nz=2 dense_gemm).
 inline bool gdn_fuse_in_on(int dev) {
-    static const int ex = env_tri("STRATA_Q4_GDN_FUSE_IN_EXACT");
-    static const int sw = env_tri("STRATA_Q4_GDN_FUSE_IN");
+    static const int ex = env_tri("QUASAR_Q4_GDN_FUSE_IN_EXACT");
+    static const int sw = env_tri("QUASAR_Q4_GDN_FUSE_IN");
     if (ex != 1 && sw != 1) return false;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
     return false;
 #else
@@ -143,14 +143,14 @@ inline bool gdn_fuse_in_on(int dev) {
 }
 
 inline bool gdn_fuse_in_exact() {
-    static const bool ex = sub_exact("STRATA_Q4_GDN_FUSE_IN_EXACT");
+    static const bool ex = sub_exact("QUASAR_Q4_GDN_FUSE_IN_EXACT");
     return ex;
 }
 
 // PR 2.4: Batched ple_gate_bcast_kernel (gridDim.y = N, exact)
 inline bool ple_batch_on() {
-    static const bool req = sub_on("STRATA_Q4_PLE_BATCH", "STRATA_Q4_PLE_BATCH_EXACT");
+    static const bool req = sub_on("QUASAR_Q4_PLE_BATCH", "QUASAR_Q4_PLE_BATCH_EXACT");
     return req;
 }
 
-}  // namespace strata::q4lite::arch
+}  // namespace quasar::q4lite::arch

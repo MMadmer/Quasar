@@ -5,7 +5,7 @@ Deterministic, CPU-only, CI-runnable offline replay harness for `SuffixDrafter`,
 ## Corpus Composition (`build_corpus.py`)
 - **Real repository & `c1json` sources (>50% of cases):**
   - All 14 prompts from `tools/bench/c1json/prompts/` (12 structured + 2 free-text controls)
-  - Real Strata C++, Python, JSON, and Markdown files across verbatim and transformed edits
+  - Real Quasar C++, Python, JSON, and Markdown files across verbatim and transformed edits
 - **15 languages & formats:** C++, Python, Rust, TypeScript, Go, JSON, JSONL, YAML, TOML, XML, HTML, CSV, SQL, Markdown, LaTeX
 - **Coding-agent transforms:** JSON `edit_file` tool calls, multi-hunk unified `git diff`, line-numbered prompts (`:`, `→`, `|`, `\t`), composed line-number -> JSON/diff, `<think>` -> JSON/diff self-copies, >32K (48K) long-prompt edits, multi-hunk cursor re-lock, zero-padded IDs
 - **Stage 3B gap probes:** `+8` indentation delta, XML entity escaping, double-escaped nested JSON

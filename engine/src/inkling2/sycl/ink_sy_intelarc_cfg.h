@@ -1,9 +1,9 @@
-// ink_sy_intelarc_cfg.h - Opt-in Intel Arc Battlemage/Alchemist/Core Ultra specialization gate (STRATA_INK_INTELARC)
-// Default OFF (STRATA_INK_INTELARC=0): zero default-path drift on any device!
+// ink_sy_intelarc_cfg.h - Opt-in Intel Arc Battlemage/Alchemist/Core Ultra specialization gate (QUASAR_INK_INTELARC)
+// Default OFF (QUASAR_INK_INTELARC=0): zero default-path drift on any device!
 // Per-ordinal 0..15 real-card gate matching Intel Arc Battlemage (B70/B65/B60/B580/B570), Alchemist (A770/A750/A580),
 // and Core Ultra UMA (Arc B390/140V/130V). Non-matching SYCL devices log a 1-line refusal warning and stay on default path.
-// STRATA_INK_INTELARC_EXACT=1 forces 100% lossless exact math (greedy temp=0 bit-identical to OFF, Mean KLD = 0.000000).
-// MIT License - Copyright (c) 2026 Strata contributors
+// QUASAR_INK_INTELARC_EXACT=1 forces 100% lossless exact math (greedy temp=0 bit-identical to OFF, Mean KLD = 0.000000).
+// MIT License - Copyright (c) 2026 Quasar contributors
 #pragma once
 
 #include <sycl/sycl.hpp>
@@ -34,9 +34,9 @@ enum class IntelArcSku : int {
 };
 
 struct IntelArcCfg {
-    bool requested = false;       // STRATA_INK_INTELARC=1
+    bool requested = false;       // QUASAR_INK_INTELARC=1
     bool active = false;          // requested && matched real Intel Arc GPU
-    bool exact = false;           // active && STRATA_INK_INTELARC_EXACT=1 (100% greedy bit-identical to OFF)
+    bool exact = false;           // active && QUASAR_INK_INTELARC_EXACT=1 (100% greedy bit-identical to OFF)
     bool fast = false;            // active && !exact (allows itemized lossy optimizations)
     IntelArcSku sku = IntelArcSku::None;
     std::string sku_name = "none";
@@ -71,19 +71,19 @@ inline bool env_truthy_arc(const char* name) noexcept {
 }
 
 inline bool b70_turbo_env_requested() noexcept {
-    if (env_truthy_arc("STRATA_INK_B70_TURBO") || env_truthy_arc("STRATA_INK_INTELARC_BMG_FAST")) return true;
-    const char* ts = std::getenv("STRATA_INK_TAIL_SKIP");
+    if (env_truthy_arc("QUASAR_INK_B70_TURBO") || env_truthy_arc("QUASAR_INK_INTELARC_BMG_FAST")) return true;
+    const char* ts = std::getenv("QUASAR_INK_TAIL_SKIP");
     if (!ts || !ts[0]) return false;
-    // --turbo / --turbo-max in ink_main.cpp sets STRATA_INK_TAIL_SKIP=turbo / turbo-max before backend init
+    // --turbo / --turbo-max in ink_main.cpp sets QUASAR_INK_TAIL_SKIP=turbo / turbo-max before backend init
     return (std::strcmp(ts, "turbo") == 0 || std::strcmp(ts, "turbo-max") == 0 || std::strcmp(ts, "turbo_max") == 0);
 }
 
 inline bool intelarc_env_requested() noexcept {
-    return env_truthy_arc("STRATA_INK_INTELARC");
+    return env_truthy_arc("QUASAR_INK_INTELARC");
 }
 
 inline bool intelarc_exact_env_requested() noexcept {
-    return env_truthy_arc("STRATA_INK_INTELARC_EXACT");
+    return env_truthy_arc("QUASAR_INK_INTELARC_EXACT");
 }
 
 // Is this device a Battlemage-generation (Xe2) Intel GPU? By the device's own architecture id (the oneAPI architecture extension), not by its name. -1: the runtime cannot say.
@@ -104,8 +104,8 @@ inline int intelarc_arch_is_battlemage(const sycl::device& dev) {
 #endif
 }
 
-// In default/STRATA_INK_INTELARC=1 runs on Battlemage, keep EXACT mode unless the user explicitly opted into
-// --turbo / --turbo-max / STRATA_INK_B70_TURBO=1 / STRATA_INK_INTELARC_BMG_FAST=1 (VNNI-packed XMX + TDR-safe chunking!).
+// In default/QUASAR_INK_INTELARC=1 runs on Battlemage, keep EXACT mode unless the user explicitly opted into
+// --turbo / --turbo-max / QUASAR_INK_B70_TURBO=1 / QUASAR_INK_INTELARC_BMG_FAST=1 (VNNI-packed XMX + TDR-safe chunking!).
 inline bool intelarc_fast_refused(bool battlemage, bool exact_requested) noexcept {
     if (battlemage && b70_turbo_env_requested() && !exact_requested) return false;
     return battlemage && !exact_requested;
@@ -120,7 +120,7 @@ inline std::string to_lower_ascii(const std::string& s) {
 inline IntelArcCfg probe_intelarc_card(const sycl::device& dev, int ordinal) {
     IntelArcCfg cfg;
     cfg.requested = intelarc_env_requested();
-    // --turbo (STRATA_INK_TAIL_SKIP=turbo) and STRATA_INK_B70_TURBO=1 switch the Arc fast set on for Battlemage only; other Arc cards keep their old behaviour
+    // --turbo (QUASAR_INK_TAIL_SKIP=turbo) and QUASAR_INK_B70_TURBO=1 switch the Arc fast set on for Battlemage only; other Arc cards keep their old behaviour
     if (!cfg.requested && b70_turbo_env_requested()) cfg.requested = (intelarc_arch_is_battlemage(dev) == 1);
     cfg.dev_name = dev.get_info<sycl::info::device::name>();
     cfg.vram_bytes = dev.get_info<sycl::info::device::global_mem_size>();
@@ -154,7 +154,7 @@ inline IntelArcCfg probe_intelarc_card(const sycl::device& dev, int ordinal) {
         if (!warned[idx]) {
             warned[idx] = true;
             std::fprintf(stderr,
-                         "[ink_sycl] STRATA_INK_INTELARC=1 refused on ordinal %d (%s, vendor=%s): not a supported Intel Arc Battlemage/Alchemist/Core Ultra GPU; using default path\n",
+                         "[ink_sycl] QUASAR_INK_INTELARC=1 refused on ordinal %d (%s, vendor=%s): not a supported Intel Arc Battlemage/Alchemist/Core Ultra GPU; using default path\n",
                          ordinal, cfg.dev_name.c_str(), dev.get_info<sycl::info::device::vendor>().c_str());
         }
         return cfg;
@@ -229,15 +229,15 @@ inline IntelArcCfg probe_intelarc_card(const sycl::device& dev, int ordinal) {
 
     // Lossy optimizations strictly gated to FAST / --turbo mode (!exact):
     if (cfg.fast) {
-        cfg.use_joint_matrix_xmx = cfg.is_bmg && cfg.has_xmx && !env_truthy_arc("STRATA_SYCL_NO_XMX") && !env_truthy_arc("INK_SYCL_NO_XMX");
-        cfg.use_q8_trunk = !env_truthy_arc("STRATA_INK_INTELARC_NO_Q8_TRUNK");
+        cfg.use_joint_matrix_xmx = cfg.is_bmg && cfg.has_xmx && !env_truthy_arc("QUASAR_SYCL_NO_XMX") && !env_truthy_arc("INK_SYCL_NO_XMX");
+        cfg.use_q8_trunk = !env_truthy_arc("QUASAR_INK_INTELARC_NO_Q8_TRUNK");
         // On Battlemage B70 (31.2 GiB), enable Hybrid FP8 Global KV + FP16 SWA-1024 KV automatically at long context in --turbo!
         if (cfg.is_bmg) {
-            cfg.use_fp8_kv_auto = !env_truthy_arc("STRATA_INK_INTELARC_NO_FP8_KV");
-            cfg.use_bf16_sconv = env_truthy_arc("STRATA_INK_INTELARC_BF16_SCONV");
+            cfg.use_fp8_kv_auto = !env_truthy_arc("QUASAR_INK_INTELARC_NO_FP8_KV");
+            cfg.use_bf16_sconv = env_truthy_arc("QUASAR_INK_INTELARC_BF16_SCONV");
         } else {
-            cfg.use_fp8_kv_auto = !env_truthy_arc("STRATA_INK_INTELARC_NO_FP8_KV");
-            cfg.use_bf16_sconv = !env_truthy_arc("STRATA_INK_INTELARC_NO_BF16_SCONV");
+            cfg.use_fp8_kv_auto = !env_truthy_arc("QUASAR_INK_INTELARC_NO_FP8_KV");
+            cfg.use_bf16_sconv = !env_truthy_arc("QUASAR_INK_INTELARC_NO_BF16_SCONV");
         }
     }
 

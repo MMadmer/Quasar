@@ -1,6 +1,6 @@
-// engine/src/inkling2/ink_main.cpp - Standalone `strata-inkling` Shape-Engine Binary for Inkling-2-Mini (.strata v1.1)
+// engine/src/inkling2/ink_main.cpp - Standalone `quasar-inkling` Shape-Engine Binary for Inkling-2-Mini (.strata v1.1)
 // Supports: --version, --info, --export-tokenizer, --selfcheck, --bench (--parallel 1|4|8|32|64), --kld-eval, --serve, and direct CLI generation.
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -19,10 +19,10 @@
 #include "ink_serve.h"
 #include "ink_tail_kl.h"
 #include "ink_vision.h"
-#include "strata/core/device_error_exit.hpp"
-#include "strata/core/volta_forever.hpp"
+#include "quasar/core/device_error_exit.hpp"
+#include "quasar/core/volta_forever.hpp"
 #if defined(__linux__) && defined(INKLING_ENABLE_HIP)
-#include "strata/platform/numa_balancing.hpp"
+#include "quasar/platform/numa_balancing.hpp"
 #endif
 
 using namespace ink2;
@@ -62,7 +62,7 @@ static int cmd_info(const std::string& file, const std::string& vision, const st
     std::string err;
     // Check VisionShard (.strata) first
     if (!SafetensorsAdapter::is_safetensors_path(file) && !GgufAdapter::is_gguf_path(file)) {
-        strata::artifact::StrataFileReader rd;
+        quasar::artifact::QuasarFileReader rd;
         if (!rd.open(file, err)) {
             fprintf(stderr, "open: %s\n", err.c_str());
             return 1;
@@ -166,9 +166,9 @@ static int cmd_bench(const std::string& model_path, const BackendOpts& bopts, in
         }
         backend->hint_prompt_len(s, prompt_len);
     }
-    // Optional real-token corpus prompt (STRATA_INK_BENCH_CORPUS=<int32_tok_bin_or_space_sep_txt>)
+    // Optional real-token corpus prompt (QUASAR_INK_BENCH_CORPUS=<int32_tok_bin_or_space_sep_txt>)
     std::vector<int32_t> corpus_toks;
-    if (const char* cp = std::getenv("STRATA_INK_BENCH_CORPUS"); cp && cp[0]) {
+    if (const char* cp = std::getenv("QUASAR_INK_BENCH_CORPUS"); cp && cp[0]) {
         std::ifstream cf(cp, std::ios::binary);
         if (cf.good()) {
             std::string raw((std::istreambuf_iterator<char>(cf)), std::istreambuf_iterator<char>());
@@ -859,10 +859,10 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
         int32_t next = argmax_f32(logits.data(), V);
         out.assign(1, next);
         int pos = P;
-        static const bool dump_steps = [] { const char* e = std::getenv("STRATA_SPEC_CHECK_STEPS"); return e && e[0] == '1'; }();
-        // STRATA_SPEC_CHECK_SNAP=1: value-neutral work between the prompt and the first decode step (a ShortConv snapshot: allocations
+        static const bool dump_steps = [] { const char* e = std::getenv("QUASAR_SPEC_CHECK_STEPS"); return e && e[0] == '1'; }();
+        // QUASAR_SPEC_CHECK_SNAP=1: value-neutral work between the prompt and the first decode step (a ShortConv snapshot: allocations
         // and two read-only kernels, what a prompt checkpoint save does); the answer must not change
-        static const bool neutral_snap = [] { const char* e = std::getenv("STRATA_SPEC_CHECK_SNAP"); return e && e[0] == '1'; }();
+        static const bool neutral_snap = [] { const char* e = std::getenv("QUASAR_SPEC_CHECK_SNAP"); return e && e[0] == '1'; }();
         if (neutral_snap) backend->snapshot_slot(0);
         if (hashes && dump_steps) printf("[steps] prefill %016llx top1 %d\n", static_cast<unsigned long long>(fnv_f32(logits.data(), V)), next);
         while (static_cast<int>(out.size()) < n_gen) {
@@ -967,7 +967,7 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
         }
         printf("\n[spec-check] steps=%ld (fused %ld, draft+verify %ld, single %ld), drafted %ld, emitted %ld\n", steps, spec_steps,
                draft_steps, single_steps, drafted_sum, emitted_sum);
-        if (const char* e = std::getenv("STRATA_SPEC_CHECK_IDS"); e && e[0] == '1') {   // the generated ids, for a quality check of the answer text
+        if (const char* e = std::getenv("QUASAR_SPEC_CHECK_IDS"); e && e[0] == '1') {   // the generated ids, for a quality check of the answer text
             printf("[spec-check] IDS plain:");
             for (size_t i = 0; i < a1.size(); ++i) printf("%c%d", i ? ',' : ' ', a1[i]);
             printf("\n[spec-check] IDS drafter:");
@@ -975,7 +975,7 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
             printf("\n");
         }
         if (!same) rc = 1;
-        if (const char* q = std::getenv("STRATA_SPEC_CHECK_QUICK"); q && q[0] == '1') {   // skip the verify-window comparisons
+        if (const char* q = std::getenv("QUASAR_SPEC_CHECK_QUICK"); q && q[0] == '1') {   // skip the verify-window comparisons
             printf("[spec-check] RESULT: %s\n", rc ? "DIFFERS" : "identical");
             return rc;
         }
@@ -1050,12 +1050,12 @@ static int cmd_spec_check(const std::string& model_path, const BackendOpts& bopt
 
 int main(int argc, char** argv) {
 #if defined(__linux__) && defined(INKLING_ENABLE_HIP)
-    if (const std::string nb = strata::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
+    if (const std::string nb = quasar::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
         std::fprintf(stderr, "%s\n", nb.c_str());
     }
 #endif
 #if defined(INKLING_ENABLE_CUDA) || defined(INKLING_ENABLE_EP_CUDA)
-    if (strata::core::apply_default_cuda_module_loading()) {
+    if (quasar::core::apply_default_cuda_module_loading()) {
         std::fprintf(stderr, "[inkling] volta-forever detected: setting CUDA_MODULE_LOADING=LAZY\n");
     }
 #endif
@@ -1067,7 +1067,7 @@ int main(int argc, char** argv) {
     bool slot_cache_given = false;
     std::string info_file, export_file, export_dir, kld_ref, dump_ref, prompt_ids_str;
     std::string tkl_corpus, tkl_cfgs, tkl_out, tkl_only, tgen_in, tgen_out, tgen_stop, tkl_calib, turbo_preset;
-    bool fast_kernels_flag = false;   // --fast-kernels: the card's opt-in fast kernel set (STRATA_INK_FAST_KERNELS=1)
+    bool fast_kernels_flag = false;   // --fast-kernels: the card's opt-in fast kernel set (QUASAR_INK_FAST_KERNELS=1)
     int tkl_chunk = 2048;
     int bench_prompt = 64, bench_gen = 32, spec_check_n = 0, ring_check_stride = 0, batch_check_n = 0;
     float cli_temp = 0.0f;
@@ -1079,7 +1079,7 @@ int main(int argc, char** argv) {
             return argv[++i];
         };
         if (a == "--version") {
-            printf("strata-inkling %s\n", INKLING_VERSION);
+            printf("quasar-inkling %s\n", INKLING_VERSION);
             return 0;
         } else if (a == "--info") {
             mode_info = true; info_file = next();
@@ -1252,17 +1252,17 @@ int main(int argc, char** argv) {
         } else if (a == "--no-anti-loop") {
             cfg.anti_loop = false;
         } else if (a == "--help" || a == "-h") {
-            printf("strata-inkling %s - Unified Inkling-2-Mini (.strata v1.1 / HF safetensors / .gguf) Shape Engine\n"
+            printf("quasar-inkling %s - Unified Inkling-2-Mini (.strata v1.1 / HF safetensors / .gguf) Shape Engine\n"
                    "  --version\n"
                    "  --info PATH [--vision VISION] [--dspark PATH]\n"
                    "  --export-tokenizer PATH OUT_DIR\n"
                    "  --selfcheck [--native PATH] [--verify-hash] [--cpu] [--gpu N] [--gpus 1|2] [--kv auto|fp16|fp8|k8v8|k8v4]\n"
                    "  --bench --native PATH [--parallel 1..64] [--gpu N] [--gpus 1..4] [--layer-split auto|K1,K2,...] [--ep-split F] [--vram-experts-gb F] [--ram-experts-gb F] [--ssd-experts] [--vram-reserve-mib N] [--cpu-threads N] [--kv auto|fp16|fp8|k8v8|k8v4] [--kv-offload auto|on|off] [--draft auto|dspark|off] [--prompt-len N] [--gen N]\n"
                    "  --turbo | --turbo-max   opt-in speed presets (answers differ slightly; CUDA, HIP, Intel Arc B-series; see docs/INKLING_TURBO.md)\n"
-                   "  --fast-kernels   this GPU's opt-in fast kernel set, the faster mode (answers differ slightly; STRATA_INK_FAST_KERNELS=1). HIP Radeon AI PRO R9700: Q8 trunk, GQA4 attention, K-coalesced MoE, Q4 unembed screen, DFlash 2 fast path, candidate rows. The default keeps the 0.2.23 answers with 512-token prompt steps above 4 slots or when VRAM is short. Any other GPU: one line, nothing changes\n"
+                   "  --fast-kernels   this GPU's opt-in fast kernel set, the faster mode (answers differ slightly; QUASAR_INK_FAST_KERNELS=1). HIP Radeon AI PRO R9700: Q8 trunk, GQA4 attention, K-coalesced MoE, Q4 unembed screen, DFlash 2 fast path, candidate rows. The default keeps the 0.2.23 answers with 512-token prompt steps above 4 slots or when VRAM is short. Any other GPU: one line, nothing changes\n"
                    "  --kld-eval REF.bin --native PATH\n"
                    "  --kv auto (the default): NVIDIA fp8 (half the bytes of fp16); AMD fp16, fp8 from 16 slots on a card of 36 GiB or less; Mac fp16; Intel fp16, fp8 from 16 slots. fp8 is --kv fp8 anywhere; k8v8 (int8 K and V, the bytes of fp8) and k8v4 (4-bit V) only when asked for (NVIDIA / CPU). An explicit --kv always wins. The start-up line [kv] says what was chosen and why.\n"
-                   "  --kv-prealloc   (NVIDIA, one slot) map the K/V of the whole context the card holds (at most --max-context) at start-up so nothing grows while a request runs; the start refuses, with a message, if the mapping fails (STRATA_INK_KV_PREALLOC=1). Without it the K/V grows through virtual memory with no copy, and the context is set to what the card holds once the drafter is loaded.\n"
+                   "  --kv-prealloc   (NVIDIA, one slot) map the K/V of the whole context the card holds (at most --max-context) at start-up so nothing grows while a request runs; the start refuses, with a message, if the mapping fails (QUASAR_INK_KV_PREALLOC=1). Without it the K/V grows through virtual memory with no copy, and the context is set to what the card holds once the drafter is loaded.\n"
                    "  --serve --native PATH [--vision VISION] [--vision-reader auto|gpu|cpu] [--vision-idle-s N] [--dspark PATH] [--max-context N] [--parallel 1..64] [--gpu N] [--gpus 1..4] [--layer-split auto|K1,K2,...] [--kv auto|fp16|fp8|k8v8|k8v4] [--kv-offload auto|on|off] [--kv-prealloc] [--draft auto|dspark|off]\n",
                    INKLING_VERSION);
             return 0;
@@ -1302,71 +1302,71 @@ int main(int argc, char** argv) {
         }
     }
 
-    // --turbo / --turbo-max: the preset goes through the same environment switch as STRATA_INK_TAIL_SKIP=turbo (a value the person set wins)
+    // --turbo / --turbo-max: the preset goes through the same environment switch as QUASAR_INK_TAIL_SKIP=turbo (a value the person set wins)
     if (!turbo_preset.empty()) {
-        if (const char* have = std::getenv("STRATA_INK_TAIL_SKIP"); have && have[0]) {
-            fprintf(stderr, "[inkling] --%s ignored: STRATA_INK_TAIL_SKIP=%s is set and wins\n", turbo_preset.c_str(), have);
+        if (const char* have = std::getenv("QUASAR_INK_TAIL_SKIP"); have && have[0]) {
+            fprintf(stderr, "[inkling] --%s ignored: QUASAR_INK_TAIL_SKIP=%s is set and wins\n", turbo_preset.c_str(), have);
         } else {
 #ifdef _WIN32
-            _putenv_s("STRATA_INK_TAIL_SKIP", turbo_preset.c_str());
+            _putenv_s("QUASAR_INK_TAIL_SKIP", turbo_preset.c_str());
 #else
-            setenv("STRATA_INK_TAIL_SKIP", turbo_preset.c_str(), 1);
+            setenv("QUASAR_INK_TAIL_SKIP", turbo_preset.c_str(), 1);
 #endif
         }
     }
 
-    // --fast-kernels: the card's opt-in fast kernel set, through the same environment switch as STRATA_INK_FAST_KERNELS=1 (a value the person set wins)
-    if (fast_kernels_flag && !(std::getenv("STRATA_INK_FAST_KERNELS") && std::getenv("STRATA_INK_FAST_KERNELS")[0])) {
+    // --fast-kernels: the card's opt-in fast kernel set, through the same environment switch as QUASAR_INK_FAST_KERNELS=1 (a value the person set wins)
+    if (fast_kernels_flag && !(std::getenv("QUASAR_INK_FAST_KERNELS") && std::getenv("QUASAR_INK_FAST_KERNELS")[0])) {
 #ifdef _WIN32
-        _putenv_s("STRATA_INK_FAST_KERNELS", "1");
+        _putenv_s("QUASAR_INK_FAST_KERNELS", "1");
 #else
-        setenv("STRATA_INK_FAST_KERNELS", "1", 1);
+        setenv("QUASAR_INK_FAST_KERNELS", "1", 1);
 #endif
     }
 
-    // `--kv auto` is decided by each backend (strata/core/ink_kv_rule.hpp): CUDA FP8, HIP the 0.2.23 rule (FP16; FP8 from 16 slots on a card of 36 GiB or less), Metal FP16, SYCL see its backend;
+    // `--kv auto` is decided by each backend (quasar/core/ink_kv_rule.hpp): CUDA FP8, HIP the 0.2.23 rule (FP16; FP8 from 16 slots on a card of 36 GiB or less), Metal FP16, SYCL see its backend;
     // each prints the [kv] start-up line. (This function used to set FP8 here at 16 slots for every backend, which also made a Mac and an Intel card take FP8 by the back door.)
 
-    // The picture reader (ink_vision_policy.h): --vision-reader wins over STRATA_INK_VISION_READER; both default to "auto" (the 24 GB rule).
+    // The picture reader (ink_vision_policy.h): --vision-reader wins over QUASAR_INK_VISION_READER; both default to "auto" (the 24 GB rule).
     if (!vision_reader_given) {
-        if (const char* e = std::getenv("STRATA_INK_VISION_READER"); e && (std::string(e) == "gpu" || std::string(e) == "cpu")) cfg.bopts.vision_reader = e;
+        if (const char* e = std::getenv("QUASAR_INK_VISION_READER"); e && (std::string(e) == "gpu" || std::string(e) == "cpu")) cfg.bopts.vision_reader = e;
     }
     if (cfg.bopts.vision_idle_s < 0) {
-        if (const char* e = std::getenv("STRATA_INK_VISION_IDLE_S"); e && *e) cfg.bopts.vision_idle_s = std::max(0, std::atoi(e));
+        if (const char* e = std::getenv("QUASAR_INK_VISION_IDLE_S"); e && *e) cfg.bopts.vision_idle_s = std::max(0, std::atoi(e));
     }
-    // #7620: --slot-cache-mib wins over STRATA_INK_SLOT_CACHE_MIB (host RAM, MiB, for conversations parked instead of overwritten; 0 / unset = off)
+    // #7620: --slot-cache-mib wins over QUASAR_INK_SLOT_CACHE_MIB (host RAM, MiB, for conversations parked instead of overwritten; 0 / unset = off)
     if (!slot_cache_given) {
-        if (const char* e = std::getenv("STRATA_INK_SLOT_CACHE_MIB"); e && *e) cfg.slot_cache_bytes = std::max<long long>(0, std::atoll(e)) * 1048576LL;
+        if (const char* e = std::getenv("QUASAR_INK_SLOT_CACHE_MIB"); e && *e) cfg.slot_cache_bytes = std::max<long long>(0, std::atoll(e)) * 1048576LL;
     }
 
     if (mode_serve) {
-        strata::core::set_serve_error_line(true);
+        quasar::core::set_serve_error_line(true);
     }
 
 #ifdef INKLING_ENABLE_CUDA
     // One CUDA GPU (sm_80 or newer: the int8 tensor-core GEMM): a GGUF's Q8_0 dense matrices stay as stored (half the bytes of rounded BF16, the file's own weights).
-    // STRATA_INK_Q8_0_DENSE=0 goes back to BF16 (for A/B runs). Several GPUs and the CPU backend keep BF16.
+    // QUASAR_INK_Q8_0_DENSE=0 goes back to BF16 (for A/B runs). Several GPUs and the CPU backend keep BF16.
     if (!cfg.force_cpu && cfg.bopts.gpus == 1 && cfg.bopts.layer_split.empty() && ink2::ink_cuda_q8f_supported(cfg.bopts.gpu_index)) {
-        const char* q8e = std::getenv("STRATA_INK_Q8_0_DENSE");
+        const char* q8e = std::getenv("QUASAR_INK_Q8_0_DENSE");
         ink2::gguf_detail::keep_q8_0_dense() = !(q8e && q8e[0] == '0');
     }
-    // One CUDA GPU (sm_61 or newer: the Q8_ROW kernels): a GSQ-RCO file may compact its trunk (the loader decides per file; STRATA_INK_GGUF_COMPACT=0 / 1 overrides)
+    // One CUDA GPU (sm_61 or newer: the Q8_ROW kernels): a GSQ-RCO file may compact its trunk (the loader decides per file; QUASAR_INK_GGUF_COMPACT=0 / 1 overrides)
     if (!cfg.force_cpu && cfg.bopts.gpus == 1 && cfg.bopts.layer_split.empty() && ink2::ink_cuda_compact_trunk_supported(cfg.bopts.gpu_index)) {
         ink2::gguf_detail::compact_trunk_allowed() = true;
     }
 #endif
 #if defined(INKLING_ENABLE_HIP) && !defined(INKLING_ENABLE_CUDA)
-    // One HIP GPU: a GSQ-RCO file may compact its trunk (Q8_ROW unembed, embedding in pinned host RAM; the loader decides per file, STRATA_INK_GGUF_COMPACT=0 / 1 overrides)
+    // One HIP GPU: a GSQ-RCO file may compact its trunk (Q8_ROW unembed, embedding in pinned host RAM; the loader decides per file, QUASAR_INK_GGUF_COMPACT=0 / 1 overrides)
     if (!cfg.force_cpu && cfg.bopts.gpus == 1 && cfg.bopts.layer_split.empty()) {
         ink2::gguf_detail::compact_trunk_allowed() = true;
     }
 #endif
 #if defined(INKLING_ENABLE_SYCL) && !defined(INKLING_ENABLE_CUDA) && !defined(INKLING_ENABLE_HIP)
-    // One Intel Arc SYCL GPU: enable Q8_ROW GGUF trunk compaction in optional --turbo / STRATA_INK_B70_TURBO=1 / STRATA_INK_GGUF_COMPACT=1 mode
+    // One Intel Arc SYCL GPU: enable Q8_ROW GGUF trunk compaction in optional --turbo / QUASAR_INK_B70_TURBO=1 / QUASAR_INK_GGUF_COMPACT=1 mode
     if (!cfg.force_cpu && cfg.bopts.gpus == 1 && cfg.bopts.layer_split.empty()) {
-        const char* gc = std::getenv("STRATA_INK_GGUF_COMPACT");
-        const char* bt = std::getenv("STRATA_INK_B70_TURBO");
-        const char* ts = std::getenv("STRATA_INK_TAIL_SKIP");
+        const char* gc = std::getenv("QUASAR_INK_GGUF_COMPACT");
+        const char* bt = std::getenv("QUASAR_INK_B70_TURBO");
+        const char* ts = std::getenv("QUASAR_INK_TAIL_SKIP");
         const bool want_turbo = (bt && (bt[0] == '1' || bt[0] == 'y' || bt[0] == 'Y' || bt[0] == 't' || bt[0] == 'T')) ||
                                 (ts && (std::strcmp(ts, "turbo") == 0 || std::strcmp(ts, "turbo-max") == 0 || std::strcmp(ts, "turbo_max") == 0));
         if ((gc && gc[0] == '1') || (want_turbo && !(gc && gc[0] == '0') && ink2::ink_sycl_is_battlemage(cfg.bopts.gpu_index))) {
@@ -1440,16 +1440,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    if (const char* fk = std::getenv("STRATA_INK_FAST_KERNELS");
+    if (const char* fk = std::getenv("QUASAR_INK_FAST_KERNELS");
         fk && (fk[0] == '1' || fk[0] == 't' || fk[0] == 'T' || fk[0] == 'y' || fk[0] == 'Y') && !backend->fast_kernel_set_active()) {
         fprintf(stderr, "[inkling] --fast-kernels: no fast kernel set for this GPU\n");
     }
 
-    if (const char* ts = std::getenv("STRATA_INK_TAIL_SKIP"); ts && ts[0] && std::string(ts) != "off" && std::string(ts) != "0") {
-        // the opt-in tail skip (--turbo, STRATA_INK_TAIL_SKIP): only the CUDA and HIP backends have it; say so where it has no effect
+    if (const char* ts = std::getenv("QUASAR_INK_TAIL_SKIP"); ts && ts[0] && std::string(ts) != "off" && std::string(ts) != "0") {
+        // the opt-in tail skip (--turbo, QUASAR_INK_TAIL_SKIP): only the CUDA and HIP backends have it; say so where it has no effect
         std::string terr;
         if (backend->set_tail_skip(ts, terr)) fprintf(stderr, "[inkling] tail skip on (%s): answers differ slightly from exact\n", ts);
-        else fprintf(stderr, "[inkling] STRATA_INK_TAIL_SKIP=%s has no effect on the %s backend (%s): answers are exact\n", ts, backend->backend_name(), terr.c_str());
+        else fprintf(stderr, "[inkling] QUASAR_INK_TAIL_SKIP=%s has no effect on the %s backend (%s): answers are exact\n", ts, backend->backend_name(), terr.c_str());
     }
 
     if (mode_serve) {

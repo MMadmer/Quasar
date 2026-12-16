@@ -1,26 +1,26 @@
 # Signing and notarising the Mac builds
 
-`sign-and-notarize.sh` signs the Strata Mac app (a `.dmg` or a `.app`) and the Mac Terminal archive with the Developer ID Application
+`sign-and-notarize.sh` signs the Quasar Mac app (a `.dmg` or a `.app`) and the Mac Terminal archive with the Developer ID Application
 certificate, sends them to Apple's notary service, staples the ticket where that is possible, and checks the result. After it, macOS
 opens the app without the "damaged" / "unidentified developer" warning.
 
 It has to run on the Mac that holds the certificate. It never asks for, reads or stores a password or a key: `codesign` and
 `notarytool` take them from the Keychain. The only names in it are the certificate (`Developer ID Application: Niko Veit (79LR4R7RSC)`)
-and the notarytool profile (`strata-notary`); `SIGN_ID` and `NOTARY_PROFILE` override them.
+and the notarytool profile (`quasar-notary`); `SIGN_ID` and `NOTARY_PROFILE` override them.
 
 ## What to type (once per build)
 
 1. Put these on the Mac in one folder: `sign-and-notarize.sh`, `entitlements-node.plist` (they must stay together), and the file(s) to sign,
-   for example `Strata-tester-mac.dmg` and `Strata-Terminal-Mac.zip`.
+   for example `Quasar-tester-mac.dmg` and `Quasar-Terminal-Mac.zip`.
 2. Open Terminal and go to that folder:  `cd ~/Downloads/sign`
 3. Check the two things the script needs (both should answer without an error):
 
        security find-identity -v -p codesigning        # lists "Developer ID Application: Niko Veit (79LR4R7RSC)"
-       xcrun notarytool history --keychain-profile strata-notary
+       xcrun notarytool history --keychain-profile quasar-notary
 
 4. Run it (the app and the Terminal archive together; either part can be left out):
 
-       bash sign-and-notarize.sh Strata-tester-mac.dmg --terminal Strata-Terminal-Mac.zip
+       bash sign-and-notarize.sh Quasar-tester-mac.dmg --terminal Quasar-Terminal-Mac.zip
 
    macOS may ask once whether `codesign` may use the key in your Keychain: type your Mac login password and choose "Always Allow".
    Then wait: Apple's check takes a few minutes per file (up to about 15 minutes each; the script waits and prints when it is done).
@@ -44,24 +44,24 @@ folder with the feed key (this adds the release signature to the manifest) and b
 
 ## The in-app update file (release builds only)
 
-The app updates itself on a Mac from `Strata.app.tar.gz`, not from the dmg. The one `tauri build` makes holds the app before this script signs it, so it must
+The app updates itself on a Mac from `Quasar.app.tar.gz`, not from the dmg. The one `tauri build` makes holds the app before this script signs it, so it must
 not be published. For a release build add `--updater-archive`:
 
-       bash sign-and-notarize.sh Strata.dmg --updater-archive
+       bash sign-and-notarize.sh Quasar.dmg --updater-archive
 
-After the app is signed, notarised and stapled, the script packs it into `signed/Strata.app.tar.gz` (the `.app` folder at the root of a gzip tar, like Tauri's own),
+After the app is signed, notarised and stapled, the script packs it into `signed/Quasar.app.tar.gz` (the `.app` folder at the root of a gzip tar, like Tauri's own),
 unpacks it again in a scratch folder and runs `codesign --verify --deep --strict`, `stapler validate` and `spctl` on the unpacked copy. The archive is **not signed with the Tauri
-updater key** here: that key never goes near the Mac, and the Mac needs no node. Copy `Strata.app.tar.gz` to the release PC and, there:
+updater key** here: that key never goes near the Mac, and the Mac needs no node. Copy `Quasar.app.tar.gz` to the release PC and, there:
 
-       npx tauri signer sign -f <path to tauri-updater.key> Strata.app.tar.gz
-       python tools/packaging/feed_tool.py set-app-platform --app-json RELEASE/tauri-latest.json --target darwin-aarch64 --version V --archive Strata.app.tar.gz --sig Strata.app.tar.gz.sig
+       npx tauri signer sign -f <path to tauri-updater.key> Quasar.app.tar.gz
+       python tools/packaging/feed_tool.py set-app-platform --app-json RELEASE/tauri-latest.json --target darwin-aarch64 --version V --archive Quasar.app.tar.gz --sig Quasar.app.tar.gz.sig
 
 `set-app-platform` refuses a signature that does not verify for these exact bytes, then records the url, signature, SHA-256 and size. Full release order: `tools/packaging/UPDATES.md`, "Releasing".
 
 ## What it does
 
 1. Copies the `.app` out of the dmg into a temporary folder (the original is never changed).
-2. Signs every Mach-O inside it, deepest first (node, python, every `.dylib`, `.so` and `.node`, the engine and its picture reader `strata-vision`, `rg`, `spawn-helper`,
+2. Signs every Mach-O inside it, deepest first (node, python, every `.dylib`, `.so` and `.node`, the engine and its picture reader `quasar-vision`, `rg`, `spawn-helper`,
    the app's own program): hardened runtime and a secure timestamp. Then signs the `.app`.
 3. Rewrites `engine-component.json` for the engine it just signed. Control checks every engine file against the SHA-256 in that file, and
    signing changes the engine binary, so without this step the signed app would refuse its own engine.
@@ -82,7 +82,7 @@ by somebody else, and every library in these bundles is re-signed with the one i
 error for a library that is not in the bundle (for example an addon an MCP server installs and loads with this node), add that key to
 `entitlements-node.plist` and run the script again.
 
-The engine components the app downloads later (`strata update`) are unpacked by Control without the download mark, run as their own
+The engine components the app downloads later (`quasar update`) are unpacked by Control without the download mark, run as their own
 processes, and are not hardened by the app's runtime (a child process is not bound by its parent's hardened runtime), so unsigned
 components keep working. The engine copied out of the app's bundle keeps our signature; it needs no entitlement (Metal compiles the
 kernel sources through the system compiler service, tested under the hardened runtime).
@@ -95,8 +95,8 @@ quarantined at all, so this mainly helps zips downloaded in a browser.
 
 Signing changes the bytes of the zip and of every program inside, so:
 
-* a checksum list or signed feed (`strata-feed.json`, `*.manifest.json`) that names the old zip or archive must be rebuilt from the new one;
+* a checksum list or signed feed (`quasar-feed.json`, `*.manifest.json`) that names the old zip or archive must be rebuilt from the new one;
 * an archive that holds a *feed* (the tester Terminal zip: scripts plus `feed/*.tar.gz`) has no program at its top level. By default
   the nested `.tar.gz` files are left alone (they are unpacked by command-line tools and carry no download mark). `--sign-nested`
-  signs inside them and packs them again, but then the feed's `sha256` entries and its signature (`strata-feed.json.sig`, made with the
+  signs inside them and packs them again, but then the feed's `sha256` entries and its signature (`quasar-feed.json.sig`, made with the
   release key) no longer match and the feed has to be regenerated and re-signed.

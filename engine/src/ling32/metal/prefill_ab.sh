@@ -1,7 +1,7 @@
 #!/bin/bash
 # prefill_ab.sh PAIRS BIN_A BIN_B [extra engine args for both]: prompt reading through the serve path WITH the MTP sidecar (--mtp FILE --spec mtp, ctx 131072, chunk 4096), two binaries interleaved: one process per run,
 # 4 different 16K prompts each (the first is the warm-up), median of the other three.  Run through l32run.sh on m1002.
-S=$HOME/strata-mac/ling32
+S=$HOME/quasar-mac/ling32
 M=$S/models/Ling-3.2-Air-SQ-96.strata
 MT=$S/models/Ling-3.2-Air-MTP.strata
 D=$S/dec

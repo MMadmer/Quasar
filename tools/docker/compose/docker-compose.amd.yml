@@ -1,17 +1,17 @@
-# Strata on an AMD card. gfx120X image: RX 9000 series and Radeon AI PRO R9700 (RDNA4). gfx110X image: RX 7000 series (RDNA3).
+# Quasar on an AMD card. gfx120X image: RX 9000 series and Radeon AI PRO R9700 (RDNA4). gfx110X image: RX 7000 series (RDNA3).
 # Needs the amdgpu kernel driver on the host (the ROCm user-space is in the image).
 #
 #   cp .env.example .env
 #   docker compose -f docker-compose.amd.yml up -d
 #
-# Images: ghcr.io/niko1221/strata (published from 0.2.1 on). To use one you built yourself: STRATA_IMAGE=strata:0.2.20-<flavor> docker compose up -d
+# Images: ghcr.io/niko1221/strata (published from 0.2.1 on). To use one you built yourself: QUASAR_IMAGE=quasar:0.2.20-<flavor> docker compose up -d
 services:
-  strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata:0.2.20-rocm-gfx120x}
-    container_name: strata
+  quasar:
+    image: ${QUASAR_IMAGE:-ghcr.io/niko1221/strata:0.2.20-rocm-gfx120x}
+    container_name: quasar
     restart: unless-stopped
     ports:
-      - "${STRATA_BIND:-127.0.0.1}:${STRATA_PORT:-8080}:8080"
+      - "${QUASAR_BIND:-127.0.0.1}:${QUASAR_PORT:-8080}:8080"
     environment:
       FAMILY: ${FAMILY:-}                    # qwen, qwen36, hy4-flash, inkling-2-mini, unsloth, ...
       MODEL: ${MODEL:-}
@@ -22,7 +22,7 @@ services:
       TUNE: ${TUNE:-skip}
       API_KEY: ${API_KEY:-}
     volumes:
-      - strata-data:/data
+      - quasar-data:/data
       # - /srv/gguf/IQ3_XXS:/models:ro
     devices:
       - /dev/kfd:/dev/kfd
@@ -36,4 +36,4 @@ services:
     stop_grace_period: 2m
     # security_opt: [seccomp:unconfined]     # only if the log says a ROCm call was blocked (rare)
 volumes:
-  strata-data:
+  quasar-data:

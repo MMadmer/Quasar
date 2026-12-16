@@ -1,5 +1,5 @@
 // hy4_cpu_experts.h - CPU evaluation of Hy4-Flash routed experts that live in host RAM ("home PC" case: GPU holds the hot
-// experts, the rest are computed here with the AVX-512 VNNI / AVX2 / scalar S_K kernels of strata/quant/sk_codecs.hpp).
+// experts, the rest are computed here with the AVX-512 VNNI / AVX2 / scalar S_K kernels of quasar/quant/sk_codecs.hpp).
 // Plain C++17, no CUDA/HIP. Math per (token t, slot s, expert e, weight w), identical to skmoe.hip.h:
 //     gu = Wgu[e] @ z[t]                       (3072 rows, K = 1536; rows 0..1535 gate, 1536..3071 up)
 //     h  = min(silu(gate), 10) * clamp(up, -10, 10)
@@ -53,9 +53,9 @@ public:
     // Opens the .strata (header + Section 3 directory are parsed here, no zstd needed), reads every resident expert body
     // from Section 4 into one big arena (hugepage-advised, mlock best effort, runs of adjacent bodies are read with one
     // large sequential read by up to 4 reader threads) and starts n_threads pool threads (pinned to physical cores first;
-    // STRATA_CPUEXP_PIN=0 disables pinning, STRATA_CPUEXP_SPIN_US sets the idle spin time, default 300 us).
+    // QUASAR_CPUEXP_PIN=0 disables pinning, QUASAR_CPUEXP_SPIN_US sets the idle spin time, default 300 us).
     // cpu_resident[layer][expert] (41 x 512): which experts are loaded; null = all. layer = MoE layer index 0..40.
-    bool init(const std::string& strata_path, int n_threads, const std::vector<std::vector<bool>>* cpu_resident, std::string& err);
+    bool init(const std::string& quasar_path, int n_threads, const std::vector<std::vector<bool>>* cpu_resident, std::string& err);
 
     // ---- cold experts: kept in the .strata file, read on demand -----------------------------------------------------------------
     // Call after init(); replaces the current cold set. cold[layer][expert id] (41 x 512); a cold expert must not be resident.
@@ -64,8 +64,8 @@ public:
     // missed cold experts, read by reader threads with large preads (O_DIRECT by default) that were issued when the job started
     // and overlap the earlier waves' compute. A small LRU slot cache keeps recently used cold bodies in RAM. The result does not
     // depend on whether a body came from the arena, the cache or the file (bit-exact). Works on Linux (O_DIRECT pread) and Windows (FILE_FLAG_NO_BUFFERING overlapped ReadFile).
-    // Env: STRATA_CPUEXP_COLD_CACHE_MB (default 256), STRATA_CPUEXP_COLD_READERS (default 8),
-    //      STRATA_CPUEXP_COLD_IO = direct (default) | buffered (page cache kept, for warm-cache runs) | fadvise (buffered + DONTNEED).
+    // Env: QUASAR_CPUEXP_COLD_CACHE_MB (default 256), QUASAR_CPUEXP_COLD_READERS (default 8),
+    //      QUASAR_CPUEXP_COLD_IO = direct (default) | buffered (page cache kept, for warm-cache runs) | fadvise (buffered + DONTNEED).
     bool set_cold_experts(const std::vector<std::vector<bool>>& cold, std::string& err);
     bool cold_expert(int layer, int expert) const;
     /// Enqueue speculative 512 KiB chunked NVMe prefetches for predicted cold experts of a future layer (L+1, L+2).
@@ -96,12 +96,12 @@ public:
     static bool make_mask_rank_range(const std::string& path, int first_rank, int last_rank, std::vector<std::vector<bool>>& mask, std::string& err);
 
     // Kernel: AVX-512 VBMI/VNNI "fast" kernel when compiled for it (-march=native on Ice Lake / Zen 4 or newer) and all resident
-    // experts are S2..S6, else the library gemm_sk_q8_1 kernel. STRATA_CPUEXP_KERNEL=lib forces the library kernel.
+    // experts are S2..S6, else the library gemm_sk_q8_1 kernel. QUASAR_CPUEXP_KERNEL=lib forces the library kernel.
     bool fast_kernel() const;
-    // "lib", "fast(avx2)" or "fast(avx512-vbmi)": the kernel picked at init (CPUID; STRATA_CPUEXP_KERNEL=avx512|avx2|lib overrides)
+    // "lib", "fast(avx2)" or "fast(avx512-vbmi)": the kernel picked at init (CPUID; QUASAR_CPUEXP_KERNEL=avx512|avx2|lib overrides)
     const char* kernel_name() const;
     // Activation precision. Default "q8": z and h2 are quantized to one Q8_1_G64 term (rel-L2 about 1.4e-2 of the expert output vs
-    // exact fp32 activations). "hi" (env STRATA_CPUEXP_ACT=hi at init, or set_hi_activations(true) between jobs): two terms
+    // exact fp32 activations). "hi" (env QUASAR_CPUEXP_ACT=hi at init, or set_hi_activations(true) between jobs): two terms
     // x = da*qa + db*qb with qb = Q8_1 of the residual, two dpbusd passes over the same unpacked weights, summed in fp32.
     // set_hi_activations waits for a running job first.
     void set_hi_activations(bool on);
@@ -127,7 +127,7 @@ public:
     // waits for the previous one. T may be 1..any (T > 512 runs in chunks of 512 tokens).
     void submit(int layer, int T, const float* z, const int32_t* idx, const float* w, const uint8_t* use_pair, float* zout,
                 bool accumulate = false);
-    // Non-blocking next-layer CPU L3 cache prefetch (STRATA_L3_PF): wakes idle workers to stream the specified resident
+    // Non-blocking next-layer CPU L3 cache prefetch (QUASAR_L3_PF): wakes idle workers to stream the specified resident
     // experts of `layer` into CPU L2/L3 caches while the GPU computes attention; preempts immediately on next submit().
     void prefetch_experts(int layer, const int32_t* experts, int n_experts);
     void wait();          // blocks (spin, then sleep) until the last submit() has finished

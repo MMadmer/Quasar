@@ -27,7 +27,7 @@ class AsymmetricDualGpu(unittest.TestCase):
         joined = " ".join(info["reasons"])
         self.assertIn("sm_120 vs sm_89", joined)
         self.assertIn("PCIe 5.0 x16", joined)
-        self.assertTrue(any("STRATA_ROUTE_TAIL_SKIP=7" in n for n in info["optional_notes"]))
+        self.assertTrue(any("QUASAR_ROUTE_TAIL_SKIP=7" in n for n in info["optional_notes"]))
         self.assertTrue(any("--ram-keep-gib 8" in n for n in info["optional_notes"]))
 
     def test_reversed_order_identifies_stronger_primary(self):

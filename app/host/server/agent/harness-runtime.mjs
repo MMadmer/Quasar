@@ -1,8 +1,8 @@
 /**
  * Locates and runs the pinned DeepSeek Harness (`dsh`) for the web profile.
  *
- * The Harness is a separate component, not part of the host: it is found through `STRATA_HARNESS_DIR`
- * (or `<components>/harness`), checked for the files a run needs, and started with the Strata profile
+ * The Harness is a separate component, not part of the host: it is found through `QUASAR_HARNESS_DIR`
+ * (or `<components>/harness`), checked for the files a run needs, and started with the Quasar profile
  * on a loopback port the OS picks. Nothing here downloads or installs anything.
  *
  * One process, one gateway, many sessions: every chat is a Harness session inside it, and cancelling
@@ -36,7 +36,7 @@ export const proxyHasCredentials = (value) => /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@/i
 export function agentEnvironment(base = process.env, extra = {}) {
   const out = {};
   // The shell and tools the assistant runs for the person are the person's own programs: they get the environment the AppImage was
-  // started from, never Strata's bundled libraries and GTK/GIO settings (external-env.mjs). Outside an AppImage this is `base`.
+  // started from, never Quasar's bundled libraries and GTK/GIO settings (external-env.mjs). Outside an AppImage this is `base`.
   for (const [k, v] of Object.entries(externalEnvironment(base))) {
     if (v === undefined || !KEEP.test(k) || SECRET_NAME.test(k)) continue;
     if (PROXY_NAME.test(k) && proxyHasCredentials(v)) continue;
@@ -53,15 +53,15 @@ export function agentEnvironment(base = process.env, extra = {}) {
  */
 export function resolveHarness({ env = process.env, componentsDir = null, bundledDir = null } = {}) {
   // Order: an explicit folder, the folder the installer ships next to the host, the user's component folder,
-  // and (in a source/dev run with no explicit component/harness override) a per-user installed Strata copy.
-  const installedDir = componentsDir && !env.STRATA_HARNESS_DIR && !env.STRATA_COMPONENTS_DIR
+  // and (in a source/dev run with no explicit component/harness override) a per-user installed Quasar copy.
+  const installedDir = componentsDir && !env.QUASAR_HARNESS_DIR && !env.QUASAR_COMPONENTS_DIR
     ? (process.platform === 'win32' && env.LOCALAPPDATA
-      ? join(env.LOCALAPPDATA, 'Programs', 'Strata', 'harness')
+      ? join(env.LOCALAPPDATA, 'Programs', 'Quasar', 'harness')
       : process.platform === 'darwin'
-        ? '/Applications/Strata.app/Contents/Resources/harness'
+        ? '/Applications/Quasar.app/Contents/Resources/harness'
         : null)
     : null;
-  const candidates = [env.STRATA_HARNESS_DIR, bundledDir, componentsDir ? join(componentsDir, 'harness') : null, installedDir].filter(Boolean);
+  const candidates = [env.QUASAR_HARNESS_DIR, bundledDir, componentsDir ? join(componentsDir, 'harness') : null, installedDir].filter(Boolean);
   if (!candidates.length) return { ok: false, reason: 'The agent component (DeepSeek Harness) is not installed.' };
   for (const dir of candidates.map(c => resolve(c))) {
     // A source checkout keeps the CLI in apps/cli; the installer's pruned production copy IS the CLI package.

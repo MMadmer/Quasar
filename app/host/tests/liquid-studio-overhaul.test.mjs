@@ -366,7 +366,7 @@ test('Markdown file/path split coloring, nested step lists, hidden FolderChip af
 
   // New chat always opens directly to the "What do we start with?" activity screen with no alternate greeting screen
   assert.match(usageSrc, /What do we start with\?/);
-  assert.doesNotMatch(usageSrc, /first-chat-start|Hello, I\\u2019m Strata\.|Hide activity/);
+  assert.doesNotMatch(usageSrc, /first-chat-start|Hello, I\\u2019m Quasar\.|Hide activity/);
 
   // Composer order: + -> thinking effort -> mode -> spacer -> DictationControl, and conditional icon-only Send
   const addIdx = controlsSrc.indexOf('className="composer-add"');

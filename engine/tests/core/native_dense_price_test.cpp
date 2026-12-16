@@ -1,7 +1,7 @@
 // tests/core/native_dense_price_test.cpp - the layer split's pricing of a later stage's projections
 // (NativeDense::weight_bytes_for) against what NativeDense::load allocates for the same layers.
 //
-// With STRATA_HC_Q8=1 `load` also copies the GGUF's Q8_0 hyper-connection rows of its layers (and the final mixer's) to the
+// With QUASAR_HC_Q8=1 `load` also copies the GGUF's Q8_0 hyper-connection rows of its layers (and the final mixer's) to the
 // card; the search priced a stage without them (0.32 GiB of 2.2 GiB on the 48-layer UD-Q4_K_XL file, a 421 MiB WARNING on
 // every start of a two-card `--layer-split auto`).  The test builds a synthetic GGUF with two layers of projections, their
 // Q8_0 hyper-connection rows and the final mixer, and checks for each stage range that the price equals what `load` took
@@ -9,9 +9,9 @@
 // Needs a CUDA device for the arena (exits 77 without one).
 #include "gguf_fixture.hpp"
 
-#include "strata/core/geometry.hpp"
-#include "strata/core/native_dense.hpp"
-#include "strata/core/weights.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/core/native_dense.hpp"
+#include "quasar/core/weights.hpp"
 
 #include <cuda_runtime.h>
 
@@ -25,8 +25,8 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using strata::core::NativeDense;
-using strata::core::WeightTable;
+using quasar::core::NativeDense;
+using quasar::core::WeightTable;
 
 namespace {
 int g_fail = 0;
@@ -39,7 +39,7 @@ struct TempDir {
     fs::path path;
     TempDir() {
         path = fs::temp_directory_path() /
-               ("strata-dense-price-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+               ("quasar-dense-price-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path);
     }
     ~TempDir() {
@@ -52,7 +52,7 @@ constexpr uint64_t NE0 = 256, NE1 = 4;
 constexpr uint64_t Q8_BYTES = NE0 / 32 * 34 * NE1;   // 1088 B: a Q8_0 matrix of 256 x 4
 
 std::vector<fixture::Kv> arch_keys() {
-    constexpr auto& g = strata::core::kCompiledGeometry;
+    constexpr auto& g = quasar::core::kCompiledGeometry;
     return {fixture::str("general.architecture", "qwen4exp"), fixture::u32("qwen4exp.block_count", g.n_layers),
             fixture::u32("qwen4exp.embedding_length", g.n_embd), fixture::u32("qwen4exp.expert_count", g.n_expert),
             fixture::u32("qwen4exp.expert_used_count", g.n_expert_used), fixture::u32("qwen4exp.attention.head_count", g.n_head),
@@ -139,11 +139,11 @@ int main() {
         setenv(name, value, 1);
 #endif
     };
-    set_flag("STRATA_HC_Q8", "1");
-    set_flag("STRATA_NATIVE_DENSE_ARENA", "0");
-    set_flag("STRATA_Q8_PACKED", "1");
-    set_flag("STRATA_Q8_INPLACE", "0");
-    set_flag("STRATA_Q8_SM60", "0");
+    set_flag("QUASAR_HC_Q8", "1");
+    set_flag("QUASAR_NATIVE_DENSE_ARENA", "0");
+    set_flag("QUASAR_Q8_PACKED", "1");
+    set_flag("QUASAR_Q8_INPLACE", "0");
+    set_flag("QUASAR_Q8_SM60", "0");
     TempDir tmp;
     const fs::path pack = tmp.path / "pack";
     write_pack(pack);
@@ -153,7 +153,7 @@ int main() {
     for (const auto& n : names()) tensors.push_back({n, {NE0, NE1}, 8, seed++});
     fixture::write(shard, arch_keys(), tensors);
 
-    std::printf("1. STRATA_HC_Q8=1: the price of a stage's projections is what load allocates\n");
+    std::printf("1. QUASAR_HC_Q8=1: the price of a stage's projections is what load allocates\n");
     // qkv of the layer + the layer's hc rows + the final mixer and the PLE key (every stage loads both)
     const Stage s0 = run(pack, shard, 0, 1);   // blk.0: qkv + 3 hc rows; output_hc_down
     const Stage s1 = run(pack, shard, 1, 2);   // blk.1: qkv + 2 hc rows; output_hc_down
@@ -168,7 +168,7 @@ int main() {
     check(s0.weights == s0.loaded && s1.weights == s1.loaded, "weight_bytes() counts the hc rows too");
 
     // Each 2048 x 2048 Q8_0 matrix takes 4.25 MiB. Only the projection gets a second copy.
-    set_flag("STRATA_NATIVE_DENSE_ARENA", "1");
+    set_flag("QUASAR_NATIVE_DENSE_ARENA", "1");
     std::ofstream(pack / "index.txt", std::ios::binary)
         << "# align 256 pool 256 tensors 2\n"
         << "blk.1.attn_qkv.weight 0 0 0 0 0 0 2048 2048 8 0 32 0 0 0 0 0 0 0\n"

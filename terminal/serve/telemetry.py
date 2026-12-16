@@ -16,7 +16,7 @@ from __future__ import annotations
 import collections
 import ctypes
 import os
-from strata_control import sysinfo
+from quasar_control import sysinfo
 import re
 import struct
 import subprocess
@@ -923,7 +923,7 @@ class AppleSensors:
     HID service names no GPU sensor), else of the HID sensors named "GPU MTR Temp..."; readings outside 0-110 °C are
     dropped as Stats does.  A chip with neither shows no temperature.
     Power: the "GPU Energy" channel's energy since the last reading over the time since it.  Opt-in:
-    STRATA_MACOS_SENSORS=1."""
+    QUASAR_MACOS_SENSORS=1."""
     GPU_PREFIX = "GPU MTR Temp"
     JOULES = {"mJ": 1e-3, "uJ": 1e-6, "µJ": 1e-6, "nJ": 1e-9}
 
@@ -957,9 +957,9 @@ class AppleSensors:
 
 
 def apple_sensors():
-    """AppleSensors on macOS when STRATA_MACOS_SENSORS=1, else None: the sensors are private API, so they are opt-in and
+    """AppleSensors on macOS when QUASAR_MACOS_SENSORS=1, else None: the sensors are private API, so they are opt-in and
     a Mac's Monitor is what it was without the variable."""
-    if sys.platform != "darwin" or os.environ.get("STRATA_MACOS_SENSORS") != "1":
+    if sys.platform != "darwin" or os.environ.get("QUASAR_MACOS_SENSORS") != "1":
         return None
     return AppleSensors()
 
@@ -1016,7 +1016,7 @@ class _Metal:
         """AppleSensors for this reader (monitor_reader hands them over; the server's own readers never get them), or None."""
         self.sensors = sensors
         if sensors is not None and sensors.available():
-            self.note = ("GPU temperature and power from macOS's sensors without root (STRATA_MACOS_SENSORS=1 "
+            self.note = ("GPU temperature and power from macOS's sensors without root (QUASAR_MACOS_SENSORS=1 "
                          "turned them on); an Apple Silicon GPU sits on the die, so there is no PCIe link to show")
 
     def _blocks(self, text=None):
@@ -1591,12 +1591,12 @@ def gpu_reader(index=0, amd=False):
 
 def monitor_reader(index=0, amd=False):
     """The Monitor's reader (Telemetry): gpu_reader's, except that with the AMD backend on Windows, where the amdgpu sysfs reader
-    has nothing to read, the driver's ADL2 (#4884), and on a Mac the Apple Silicon temperature and power when STRATA_MACOS_SENSORS=1
+    has nothing to read, the driver's ADL2 (#4884), and on a Mac the Apple Silicon temperature and power when QUASAR_MACOS_SENSORS=1
     (AppleSensors: private calls, so only here, never in the server's VRAM checks or the drafter's sizing).  Every other caller keeps
     gpu_reader, so their decisions are unchanged."""
     g = gpu_reader(index, amd)
     if sys.platform == "darwin" and not amd and hasattr(g, "attach_sensors"):
-        sensors = apple_sensors()                    # None unless STRATA_MACOS_SENSORS=1
+        sensors = apple_sensors()                    # None unless QUASAR_MACOS_SENSORS=1
         if sensors is not None:
             g.attach_sensors(sensors)
     if amd and os.name == "nt" and not g.ok():
@@ -1889,7 +1889,7 @@ class Telemetry:
         win_amd = None
         if gpu_name is None and amd and os.name == "nt":
             # #1587: no readings for an AMD card on Windows yet, but its name (and VRAM size) are in the registry, so the
-            # dashboard and strata_bench do not call the run "CPU only".  The class order is taken as HIP's order.
+            # dashboard and quasar_bench do not call the run "CPU only".  The class order is taken as HIP's order.
             cards = windows_amd_cards()
             win_amd = [cards[i] for i in idx if 0 <= i < len(cards)] or cards[:1]
             gpu_name = " + ".join(c["name"] for c in win_amd) if win_amd else None
@@ -2015,7 +2015,7 @@ class Telemetry:
                 s = self.sample()
             except Exception as e:                    # noqa: BLE001 - a monitor must outlive its source
                 if not complained:                    # once, not once a second
-                    print(f"[strata] metrics: a sample failed ({e}); the sampler keeps trying", flush=True)
+                    print(f"[quasar] metrics: a sample failed ({e}); the sampler keeps trying", flush=True)
                     complained = True
                 self._wait_next()
                 continue

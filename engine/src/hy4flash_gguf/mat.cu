@@ -1,7 +1,7 @@
-// src/hy4flash_gguf/mat.cu - see include/strata/hy4flash_gguf/mat.hpp.
-#include "strata/hy4flash_gguf/mat.hpp"
+// src/hy4flash_gguf/mat.cu - see include/quasar/hy4flash_gguf/mat.hpp.
+#include "quasar/hy4flash_gguf/mat.hpp"
 
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include "pgemm/dense_gemm.hpp"
 #include "pgemm/prompt_gemm.hpp"
 
@@ -23,9 +23,9 @@
 #include <string>
 #include <stdexcept>
 
-namespace MMQ = strata::hy4_flash::pgemm;
+namespace MMQ = quasar::hy4_flash::pgemm;
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace { thread_local bool decode_equivalent = false; }
 bool mat_decode_equivalent() { return decode_equivalent; }
 void mat_set_decode_equivalent(bool enabled) { decode_equivalent = enabled; }
@@ -58,7 +58,7 @@ unsigned grid_for(long long n) {
 /// The definition the header keeps opaque.
 struct MatCtx {
     // Keep device workspaces when switching compute streams.
-    std::unique_ptr<strata::hy4_flash::pgemm::DenseGemm> gemm;
+    std::unique_ptr<quasar::hy4_flash::pgemm::DenseGemm> gemm;
     bool strict_router = false;
     void* cublas = nullptr;            ///< our own handle for the router's SGEMM (Gemm keeps its own private)
     void* stream = nullptr;
@@ -116,7 +116,7 @@ namespace {
 /// on the first matrix that declines MMQ when it can.
 bool build_gemm(MatCtx* mc, void* stream, std::string& err);
 
-/// STRATA_HY4_FLASH_DENSE_MMQ=0 turns it off; on by default where it is available. Read in three places now -
+/// QUASAR_HY4_FLASH_DENSE_MMQ=0 turns it off; on by default where it is available. Read in three places now -
 /// the allocation decision, the staging decision and the product itself - so it is declared here.
 bool dense_mmq_on();
 
@@ -164,7 +164,7 @@ bool build_gemm(MatCtx* mc, void* stream, std::string& err) {
         return false;
     }
     std::string gerr;
-    mc->gemm = std::make_unique<strata::hy4_flash::pgemm::DenseGemm>();
+    mc->gemm = std::make_unique<quasar::hy4_flash::pgemm::DenseGemm>();
     if (!mc->gemm->init_external(stream, mc->wscratch, mc->wscratch_elems, mc->workspace, mc->ws_bytes,
                                  gerr)) {
         err = "mat_ctx: DenseGemm::init_external: " + gerr;
@@ -199,7 +199,7 @@ MatCtx* mat_ctx(int chunk_max, std::int64_t widest_row, std::int64_t weight_elem
         // Destroy the old GEMM handle before rebinding the buffers to another stream.
         MatCtx* mc = slot.get();
         mc->gemm.reset();
-        auto g = std::make_unique<strata::hy4_flash::pgemm::DenseGemm>();
+        auto g = std::make_unique<quasar::hy4_flash::pgemm::DenseGemm>();
         std::string gerr;
         if (!g->init_external(stream, mc->wscratch, mc->wscratch_elems, mc->workspace, mc->ws_bytes, gerr)) {
             err = "mat_ctx: DenseGemm::init_external on a new stream: " + gerr;
@@ -290,7 +290,7 @@ void mat_pass_begin(MatCtx* mc) {
 
 int gemm_t() {
     static const int t = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_GEMM_T");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_GEMM_T");
         if (v == nullptr) return kGemmT;
         const int want = std::atoi(v);
         return want < 0 ? kGemmT : (want > kGemmT ? kGemmT : want);
@@ -298,10 +298,10 @@ int gemm_t() {
     return t;
 }
 
-/// STRATA_HY4_FLASH_GEMM_SITES, a hex or decimal mask over MatSite. All sites by default.
+/// QUASAR_HY4_FLASH_GEMM_SITES, a hex or decimal mask over MatSite. All sites by default.
 unsigned gemm_sites() {
     static const unsigned m = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_GEMM_SITES");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_GEMM_SITES");
         if (v == nullptr) return (unsigned) kSiteAll;
         return (unsigned) std::strtoul(v, nullptr, 0);
     }();
@@ -353,11 +353,11 @@ const std::uint16_t* prep(MatCtx* mc, const float* x, std::int64_t n, int T, voi
     return at;
 }
 
-/// STRATA_HY4_FLASH_DENSE_MMQ=0 turns it off; on by default where it is available. Read in two places, so it
+/// QUASAR_HY4_FLASH_DENSE_MMQ=0 turns it off; on by default where it is available. Read in two places, so it
 /// lives here rather than beside `dense_mmq`.
 bool dense_mmq_on() {
     static const bool v = [] {
-        const char* e = std::getenv("STRATA_HY4_FLASH_DENSE_MMQ");
+        const char* e = std::getenv("QUASAR_HY4_FLASH_DENSE_MMQ");
         return e == nullptr || *e != '0';
     }();
     return v;
@@ -438,7 +438,7 @@ bool dense_mmq(MatCtx* mc, int ggml_type, const void* w, const float* x, float* 
         const std::size_t want = MMQ::q8_bytes(T, n_in);
         if (mc->q8_used + want > mc->q8_cap) {
             dense_mmq_say("the quantised activation arena is full for this block "
-                          "(STRATA_HY4_FLASH_DENSE_MMQ=0 for the dequantise + cuBLAS path)");
+                          "(QUASAR_HY4_FLASH_DENSE_MMQ=0 for the dequantise + cuBLAS path)");
             ++mc->dense_mmq_declined;
             return false;
         }
@@ -493,7 +493,7 @@ void mat_apply(const MatIn& x, int ggml_type, const void* w, float* y, std::int6
     if (ggml_type == 0) {
         if (!x.f32) throw std::invalid_argument("F32 projection needs its F32 activation");
         static const bool reference_mix = [] {
-            const char* value = std::getenv("STRATA_HY4_FLASH_REFERENCE_MIX");
+            const char* value = std::getenv("QUASAR_HY4_FLASH_REFERENCE_MIX");
             return value && std::strcmp(value, "1") == 0;
         }();
         if (!mat_sgemm(x.mc, static_cast<const float*>(w), x.f32, y, n_in, n_out, T, stream,
@@ -587,10 +587,10 @@ static bool mat_sgemm(MatCtx* mc, const float* w, const float* x, float* y, std:
 bool mat_router_f32(MatCtx* mc, const float* w, const float* x, float* y, std::int64_t n_in,
                     std::int64_t n_out, int T, void* stream) {
     static const bool reference_router = [] {
-        const char* value = std::getenv("STRATA_HY4_FLASH_REFERENCE_ROUTER");
+        const char* value = std::getenv("QUASAR_HY4_FLASH_REFERENCE_ROUTER");
         return value && std::strcmp(value, "1") == 0;
     }();
     return mat_sgemm(mc, w, x, y, n_in, n_out, T, stream, reference_router);
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

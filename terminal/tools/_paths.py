@@ -1,12 +1,12 @@
 """tools/_paths.py - where the tools find a GGUF library.
 
-The preparation tools use Strata's own reader/writer and quantizers (tools/strata_gguf.py, tools/strata_quants.py): gguf_lib() returns it.
+The preparation tools use Quasar's own reader/writer and quantizers (tools/quasar_gguf.py, tools/quasar_quants.py): gguf_lib() returns it.
 There is no override: llama.cpp's HF converter (NVFP4-local) imports gguf-py itself and always uses the vendored copy.
 
 Where gguf-py is looked for (gguf_py(), add_gguf_py()), in order: the vendored copy
-<engine>/third_party/strata-gguf-py (frozen at the pinned llama.cpp commit, no download), then the development tree's
+<engine>/third_party/quasar-gguf-py (frozen at the pinned llama.cpp commit, no download), then the development tree's
 ../../.ref/llama.cpp/gguf-py, then (#3269) the install folders: in the Control package setup.py's per-user install folder
-($STRATA_INSTALL_DIR, else the app's folder, the Terminal's remembered installs), so a tool run by hand from the package finds it there.
+($QUASAR_INSTALL_DIR, else the app's folder, the Terminal's remembered installs), so a tool run by hand from the package finds it there.
 """
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[1]
 def _vendored() -> Path:
-    """ENGINE/third_party/strata-gguf-py (an installed Terminal, a test's tree), else the source checkout's engine/third_party (0.2.16 layout)."""
-    own = ENGINE / "third_party" / "strata-gguf-py"
-    beside = ENGINE.parent / "engine" / "third_party" / "strata-gguf-py"
+    """ENGINE/third_party/quasar-gguf-py (an installed Terminal, a test's tree), else the source checkout's engine/third_party (0.2.16 layout)."""
+    own = ENGINE / "third_party" / "quasar-gguf-py"
+    beside = ENGINE.parent / "engine" / "third_party" / "quasar-gguf-py"
     return beside if not own.is_dir() and beside.is_dir() else own
 
 
@@ -28,13 +28,13 @@ VENDORED = _vendored()       # holds gguf/ (the package) and converter/ (llama.c
 def _install_dirs() -> list[Path]:
     """The per-user install folders a Control-mode setup.py works in. Best effort: never raises."""
     out: list[Path] = []
-    raw = os.environ.get("STRATA_INSTALL_DIR")
+    raw = os.environ.get("QUASAR_INSTALL_DIR")
     if raw:
         out.append(Path(raw).expanduser())
     try:
         if str(ENGINE) not in sys.path:
             sys.path.append(str(ENGINE))
-        from strata_control import discovery
+        from quasar_control import discovery
         out.append(discovery.app_install_dir())
         out += [pl.path for pl in discovery.places(here=ENGINE)]
     except Exception:
@@ -44,22 +44,22 @@ def _install_dirs() -> list[Path]:
 
 def gguf_py() -> str:
     cands = [_vendored(),
-             ENGINE.parents[min(1, len(ENGINE.parents) - 1)] / ".ref" / "llama.cpp" / "gguf-py"]   # the dev tree; a shallow install (G:\Strata) has no grandparent
-    cands += [d / "third_party" / "strata-gguf-py" for d in _install_dirs()]
+             ENGINE.parents[min(1, len(ENGINE.parents) - 1)] / ".ref" / "llama.cpp" / "gguf-py"]   # the dev tree; a shallow install (G:\Quasar) has no grandparent
+    cands += [d / "third_party" / "quasar-gguf-py" for d in _install_dirs()]
     for c in cands:
         if c and (Path(c) / "gguf").is_dir():
             return str(c)
-    sys.exit("gguf-py was not found. It ships with Strata in third_party/strata-gguf-py (reinstall the Terminal or Control package)")
+    sys.exit("gguf-py was not found. It ships with Quasar in third_party/quasar-gguf-py (reinstall the Terminal or Control package)")
 
 
 def gguf_lib():
     """The GGUF library the preparation tools use, with gguf-py's names (GGMLQuantizationType, GGUFReader, GGUFWriter, GGUFValueType, quants):
-    tools/strata_gguf.py."""
+    tools/quasar_gguf.py."""
     here = str(Path(__file__).resolve().parent)
     if here not in sys.path:
         sys.path.insert(0, here)
-    import strata_gguf
-    return strata_gguf
+    import quasar_gguf
+    return quasar_gguf
 
 
 def add_gguf_py() -> None:
@@ -70,7 +70,7 @@ def add_gguf_py() -> None:
 
 def converter_dir() -> str:
     """llama.cpp's Hugging Face converter (convert_hf_to_gguf.py and conversion/), vendored beside gguf-py (the NVFP4-local preparation)."""
-    for c in (_vendored() / "converter", *[d / "third_party" / "strata-gguf-py" / "converter" for d in _install_dirs()]):
+    for c in (_vendored() / "converter", *[d / "third_party" / "quasar-gguf-py" / "converter" for d in _install_dirs()]):
         if (c / "convert_hf_to_gguf.py").is_file():
             return str(c)
-    sys.exit("llama.cpp's converter was not found (third_party/strata-gguf-py/converter)")
+    sys.exit("llama.cpp's converter was not found (third_party/quasar-gguf-py/converter)")

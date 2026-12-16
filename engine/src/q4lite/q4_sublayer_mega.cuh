@@ -16,8 +16,8 @@
 //
 // Switch contract (AGENT-RULES-GPU.md §§1-2):
 //   - Unset env: OFF (0.2.29 byte-identical).
-//   - STRATA_Q4_SUBLAYER_MEGA=1 (or STRATA_Q4_ARCH=1 / STRATA_Q4_ARCH_EXACT=1): ON on sm_89/90/100/120.
-//   - Exact mode (STRATA_EXACT=1 / STRATA_Q4_ARCH_EXACT=1 / STRATA_Q4_SUBLAYER_MEGA_EXACT=1):
+//   - QUASAR_Q4_SUBLAYER_MEGA=1 (or QUASAR_Q4_ARCH=1 / QUASAR_Q4_ARCH_EXACT=1): ON on sm_89/90/100/120.
+//   - Exact mode (QUASAR_EXACT=1 / QUASAR_Q4_ARCH_EXACT=1 / QUASAR_Q4_SUBLAYER_MEGA_EXACT=1):
 //     keeps FP32 GDN recurrent state (BF16_STATE=false) and exact FP32 rounding.
 #pragma once
 
@@ -28,21 +28,21 @@
 #include <cmath>
 
 #include "ling32_dev.cuh"
-#include "strata/kernels/gdn_pairing.hpp"
+#include "quasar/kernels/gdn_pairing.hpp"
 
-#if !defined(STRATA_USE_HIP) && (!defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 890)
-#define STRATA_MEGA_SM89 1
+#if !defined(QUASAR_USE_HIP) && (!defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 890)
+#define QUASAR_MEGA_SM89 1
 #else
-#define STRATA_MEGA_SM89 0
+#define QUASAR_MEGA_SM89 0
 #endif
 
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
-#define STRATA_MEGA_PDL 1
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
+#define QUASAR_MEGA_PDL 1
 #else
-#define STRATA_MEGA_PDL 0
+#define QUASAR_MEGA_PDL 0
 #endif
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 // ---- Switch & per-device guard helpers ----
 inline bool mega_env_truthy(const char* name) {
@@ -51,12 +51,12 @@ inline bool mega_env_truthy(const char* name) {
 }
 
 inline bool q4_sublayer_mega_exact() {
-    return mega_env_truthy("STRATA_EXACT") || mega_env_truthy("STRATA_Q4_ARCH_EXACT") ||
-           mega_env_truthy("STRATA_Q4_SUBLAYER_MEGA_EXACT");
+    return mega_env_truthy("QUASAR_EXACT") || mega_env_truthy("QUASAR_Q4_ARCH_EXACT") ||
+           mega_env_truthy("QUASAR_Q4_SUBLAYER_MEGA_EXACT");
 }
 
 inline bool q4_sublayer_mega_device_ok(int dev, int* out_sm_count = nullptr, bool* out_pdl = nullptr) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
     if (out_sm_count) *out_sm_count = 0;
     if (out_pdl) *out_pdl = false;
@@ -91,14 +91,14 @@ inline bool q4_sublayer_mega_device_ok(int dev, int* out_sm_count = nullptr, boo
 }
 
 inline bool q4_sublayer_mega_enabled(int dev = -1) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
     return false;
 #else
-    const char* v = std::getenv("STRATA_Q4_SUBLAYER_MEGA");
+    const char* v = std::getenv("QUASAR_Q4_SUBLAYER_MEGA");
     bool req = false;
-    if (v && v[0]) req = mega_env_truthy("STRATA_Q4_SUBLAYER_MEGA");
-    else req = mega_env_truthy("STRATA_Q4_ARCH") || mega_env_truthy("STRATA_Q4_ARCH_EXACT");
+    if (v && v[0]) req = mega_env_truthy("QUASAR_Q4_SUBLAYER_MEGA");
+    else req = mega_env_truthy("QUASAR_Q4_ARCH") || mega_env_truthy("QUASAR_Q4_ARCH_EXACT");
     if (!req) return false;
     return q4_sublayer_mega_device_ok(dev);
 #endif
@@ -128,19 +128,19 @@ __device__ __forceinline__ uint32_t mega_sanitize_sentinel(uint32_t v) {
 }
 
 __device__ __forceinline__ void mega_pdl_wait() {
-#if STRATA_MEGA_PDL
+#if QUASAR_MEGA_PDL
     asm volatile("griddepcontrol.wait;\n" ::: "memory");
 #endif
 }
 
 __device__ __forceinline__ void mega_pdl_trigger() {
-#if STRATA_MEGA_PDL
+#if QUASAR_MEGA_PDL
     asm volatile("griddepcontrol.launch_dependents;\n" ::: "memory");
 #endif
 }
 
 __device__ __forceinline__ void mega_prefetch_l2(const void* addr) {
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
     asm volatile("prefetch.global.L2 [%0];\n" :: "l"(addr));
 #else
     (void)addr;
@@ -148,7 +148,7 @@ __device__ __forceinline__ void mega_prefetch_l2(const void* addr) {
 }
 
 __device__ __forceinline__ uint4 mega_ld_relaxed_v4(const uint4* ptr) {
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
     uint4 r;
     asm volatile("ld.relaxed.gpu.global.v4.u32 {%0,%1,%2,%3}, [%4];\n"
                  : "=r"(r.x), "=r"(r.y), "=r"(r.z), "=r"(r.w)
@@ -166,7 +166,7 @@ __device__ __forceinline__ void mega_st_release_v4(uint4* ptr, uint4 v) {
     v.y = mega_sanitize_sentinel(v.y);
     v.z = mega_sanitize_sentinel(v.z);
     v.w = mega_sanitize_sentinel(v.w);
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
     asm volatile("st.release.gpu.global.v4.u32 [%0], {%1,%2,%3,%4};\n"
                  :: "l"(ptr), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w)
                  : "memory");
@@ -177,7 +177,7 @@ __device__ __forceinline__ void mega_st_release_v4(uint4* ptr, uint4 v) {
 }
 
 __device__ __forceinline__ void mega_st_relaxed_v4(uint4* ptr, uint4 v) {
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
     asm volatile("st.relaxed.gpu.global.v4.u32 [%0], {%1,%2,%3,%4};\n"
                  :: "l"(ptr), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w)
                  : "memory");
@@ -308,7 +308,7 @@ k_q4_attn_or_gdn_sublayer(Q4AttnGdnSublayerParams P) {
             const int col = warp * 16 + (lane & 15);
             const int half = lane >> 4;   // 0 = rows 0..63, 1 = rows 64..127
             const int r0 = half * kRpg;
-            const int qh = STRATA_GDN_QH(head, P.hk, P.hv);
+            const int qh = QUASAR_GDN_QH(head, P.hk, P.hv);
             const int qk = kS * P.hk;
             const int C = 2 * qk + kS * P.hv;
             const int val_dim = kS * P.hv;
@@ -517,7 +517,7 @@ k_q4_attn_or_gdn_sublayer(Q4AttnGdnSublayerParams P) {
                             h4.w * rstd * (1.0f + w4.w)
                         };
                         *reinterpret_cast<float4*>(P.next_hn + h_base + off) = make_float4(v[0], v[1], v[2], v[3]);
-                        strata::ling32::gpu::dev::fwht128_warp(v, lane);
+                        quasar::ling32::gpu::dev::fwht128_warp(v, lane);
                         *reinterpret_cast<float4*>(P.next_rot + h_base + off) = make_float4(v[0], v[1], v[2], v[3]);
                     }
                 } else {
@@ -609,7 +609,7 @@ k_q4_moe_hc_sublayer(Q4MoeHcSublayerParams P) {
                         h4.w * rstd * (1.0f + w4.w)
                     };
                     *reinterpret_cast<float4*>(P.next_hn + h_base + off) = make_float4(v[0], v[1], v[2], v[3]);
-                    strata::ling32::gpu::dev::fwht128_warp(v, lane);
+                    quasar::ling32::gpu::dev::fwht128_warp(v, lane);
                     *reinterpret_cast<float4*>(P.next_rot + h_base + off) = make_float4(v[0], v[1], v[2], v[3]);
                 }
             } else {
@@ -646,7 +646,7 @@ k_q4_moe_hc_sublayer(Q4MoeHcSublayerParams P) {
 // ---- Host Launch Wrappers with Hopper/Blackwell PDL Attribute Support ----
 template <typename KernelFn, typename ParamT>
 inline void mega_launch_pdl(KernelFn kernel, int grid_ctas, int block_threads, cudaStream_t s, bool use_pdl, const ParamT& params) {
-#if !defined(STRATA_USE_HIP) && defined(CUDART_VERSION) && CUDART_VERSION >= 12000
+#if !defined(QUASAR_USE_HIP) && defined(CUDART_VERSION) && CUDART_VERSION >= 12000
     if (use_pdl) {
         cudaLaunchAttribute attr{};
         attr.id = cudaLaunchAttributeProgrammaticStreamSerialization;
@@ -702,4 +702,4 @@ inline cudaError_t q4_sublayer_mega_arm_sentinel(void* sentinel_buf, size_t byte
     return cudaMemsetAsync(sentinel_buf, 0xFF, bytes, s);
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

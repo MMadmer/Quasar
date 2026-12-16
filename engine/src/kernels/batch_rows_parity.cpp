@@ -1,5 +1,5 @@
-// src/kernels/batch_rows_parity.cpp - the batch window's one-launch-for-all-rows kernels (#2234, STRATA_BATCH_ATTN_ROWS /
-// STRATA_BATCH_GDN_GROUPS) against the per-row launches they replace, bitwise (GPU, synthetic, no model).
+// src/kernels/batch_rows_parity.cpp - the batch window's one-launch-for-all-rows kernels (#2234, QUASAR_BATCH_ATTN_ROWS /
+// QUASAR_BATCH_GDN_GROUPS) against the per-row launches they replace, bitwise (GPU, synthetic, no model).
 //
 //   1. qsa_block_scores_rows   == qsa_block_scores, one call per row, each row with its OWN indexer keys;
 //   2. qsa_decode_attn_batch_rows == qsa_decode_attn_batch, one call per row, each row over its OWN K/V pools
@@ -7,11 +7,11 @@
 //   3. gdn_step_norm_groups    == gdn_step_norm_multi, one call per slot group, in the window (all outputs, the state
 //      untouched) and in the 1-row commit (the state written after `keep` tokens).
 // Every case compares with memcmp, not a tolerance. Usage: batch_rows_parity
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/qsa_select.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/verify_kernels.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/qsa_select.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -24,7 +24,7 @@
 #include <random>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 void ck(cudaError_t e, const char* w) {
@@ -341,13 +341,13 @@ void conv_case(const std::vector<int>& ntok, bool commit) {
     report(name, same);
 }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
 static void set_plan_fast_env(const char* val) {
 #ifdef _WIN32
-    _putenv_s("STRATA_RESIDENT_PLAN_FAST", val ? val : "");
+    _putenv_s("QUASAR_RESIDENT_PLAN_FAST", val ? val : "");
 #else
-    if (val && *val) setenv("STRATA_RESIDENT_PLAN_FAST", val, 1);
-    else unsetenv("STRATA_RESIDENT_PLAN_FAST");
+    if (val && *val) setenv("QUASAR_RESIDENT_PLAN_FAST", val, 1);
+    else unsetenv("QUASAR_RESIDENT_PLAN_FAST");
 #endif
 }
 
@@ -470,8 +470,8 @@ void indexed_plan_boundaries() {
 }  // namespace
 
 int main(int argc, char** argv) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
-    const int max_plan_entries = (k::kVerifyMaxT * (int) strata::core::kCompiledGeometry.n_expert_used > 512) ? 1024
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
+    const int max_plan_entries = (k::kVerifyMaxT * (int) quasar::core::kCompiledGeometry.n_expert_used > 512) ? 1024
         : (k::kVerifyMaxT > 16 ? 512 : (k::kVerifyMaxT > k::kVerifyNarrowT ? 256 : 128));
     if (argc == 2 && std::strcmp(argv[1], "--plan-bench") == 0) {
         for (int t : {16, 32, 64})
@@ -507,7 +507,7 @@ int main(int argc, char** argv) {
         conv_case(std::vector<int>(16, 1), false);
         conv_case(std::vector<int>(16, 1), true);
     }
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     indexed_plan_boundaries();
     for (int t : {1, 8, 32, 64}) if (t <= k::kVerifyMaxT)
         for (int k : {8, 10}) if (t * k <= max_plan_entries)

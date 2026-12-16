@@ -4,7 +4,7 @@
 #define __gfx1010__ 1
 #define __device__
 #define __forceinline__ inline __attribute__((always_inline))
-#include "strata/hip_compat/dp4a_rdna1.hpp"
+#include "quasar/hip_compat/dp4a_rdna1.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -35,20 +35,20 @@ int main() {
                     b = (b & ~(0xffu << (8 * lane))) | (xb << (8 * lane));
                     for (int c : cvals) {
                         ++cases;
-                        bad += strata::hip_compat::dp4a_rdna1((int)a, (int)b, c) != ref_dp4a((int)a, (int)b, c);
+                        bad += quasar::hip_compat::dp4a_rdna1((int)a, (int)b, c) != ref_dp4a((int)a, (int)b, c);
                     }
                 }
     // a and b the same register
     for (uint32_t i = 0; i < (1u << 22); ++i) {
         const uint32_t a = rnd();
         ++cases;
-        bad += strata::hip_compat::dp4a_rdna1((int)a, (int)a, (int)i) != ref_dp4a((int)a, (int)a, (int)i);
+        bad += quasar::hip_compat::dp4a_rdna1((int)a, (int)a, (int)i) != ref_dp4a((int)a, (int)a, (int)i);
     }
     // random words
     for (uint32_t i = 0; i < (1u << 27); ++i) {
         const int a = (int)rnd(), b = (int)rnd(), c = (int)rnd();
         ++cases;
-        bad += strata::hip_compat::dp4a_rdna1(a, b, c) != ref_dp4a(a, b, c);
+        bad += quasar::hip_compat::dp4a_rdna1(a, b, c) != ref_dp4a(a, b, c);
     }
     std::printf("dp4a_rdna1 host emulation: %llu cases, %llu mismatches\n", (unsigned long long)cases, (unsigned long long)bad);
     std::printf("%s\n", bad ? "FAILED" : "PASSED");

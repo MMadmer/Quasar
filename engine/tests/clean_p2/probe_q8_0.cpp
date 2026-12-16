@@ -10,10 +10,10 @@
 #include <string>
 #include <vector>
 
-#include "strata/quant/dot.hpp"
-#include "strata/quant/fp16.hpp"
+#include "quasar/quant/dot.hpp"
+#include "quasar/quant/fp16.hpp"
 
-using namespace strata::quant;
+using namespace quasar::quant;
 
 static void put16(uint8_t* p, uint16_t h) { p[0] = h & 255; p[1] = h >> 8; }
 typedef std::function<float(const float*)> Tree;

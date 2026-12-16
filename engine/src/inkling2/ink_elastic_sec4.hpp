@@ -1,9 +1,9 @@
 // engine/src/inkling2/ink_elastic_sec4.hpp - Elastic VMM Expert Pool & 32-Token Heat Tracker
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
-// Connects `strata::core::VmmRange` (CUDA & ROCm 6+ HIP 2 MiB virtual memory) to Inkling-2-Mini's Section 4 expert
+// Connects `quasar::core::VmmRange` (CUDA & ROCm 6+ HIP 2 MiB virtual memory) to Inkling-2-Mini's Section 4 expert
 // pool (`d_sec4`) so that:
 //   1. `d_sec4 = vmm_.base()` never moves across the lifetime of the model (all CUDA/HIP graphs stay valid).
 //   2. Experts are packed in descending `(loop_multiplicity * routing_prior) / body_bytes` order (3x-looped L6..17
@@ -15,7 +15,7 @@
 //   5. When long requests finish or reset, unmapped KV chunks return to `d_sec4` and refill asynchronously from host.
 #pragma once
 
-#include "strata/core/vmm.hpp"
+#include "quasar/core/vmm.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-namespace strata::ink {
+namespace quasar::ink {
 
 // ----------------------------------------------------------------------------
 // 32-Token Half-Life Routing Heat Tracker (Prefill-Frozen)
@@ -143,7 +143,7 @@ public:
     InkElasticSec4Pool& operator=(const InkElasticSec4Pool&) = delete;
 
     static bool env_enabled() noexcept {
-        const char* e = std::getenv("STRATA_INK_ELASTIC_EXPERTS");
+        const char* e = std::getenv("QUASAR_INK_ELASTIC_EXPERTS");
         return !(e && e[0] == '0');
     }
     // One slot only. With several slots a visit's K/V is one block [slot][position] of a fixed size per slot, which cannot grow one slot at a time inside one
@@ -151,7 +151,7 @@ public:
     static bool slots_allowed(int slots) noexcept { return slots == 1; }
 
     static uint64_t env_min_expert_bytes() noexcept {
-        if (const char* e = std::getenv("STRATA_INK_ELASTIC_MIN_EXP_MIB")) {
+        if (const char* e = std::getenv("QUASAR_INK_ELASTIC_MIN_EXP_MIB")) {
             const long mib = std::strtol(e, nullptr, 10);
             if (mib >= 256 && mib <= 32768) return static_cast<uint64_t>(mib) << 20;
         }
@@ -180,8 +180,8 @@ public:
     bool init_vmm(uint64_t total_sec4_bytes, uint64_t init_vram_bytes,
                   const std::vector<InkElasticSlot>& ordered_slots) {
         release_pool();
-        if (!env_enabled() || !strata::core::vmm_available() || total_sec4_bytes == 0) return false;
-        gran_ = strata::core::vmm_granularity();
+        if (!env_enabled() || !quasar::core::vmm_available() || total_sec4_bytes == 0) return false;
+        gran_ = quasar::core::vmm_granularity();
         if (gran_ == 0) return false;
         if (!vmm_.reserve(total_sec4_bytes)) return false;
 
@@ -209,8 +209,8 @@ public:
 
     // release_pool() frees the chunks and the address range; release() is the same (kept for the callers that mean "all of it")
     void release_pool() {
-        for (strata::core::VmmChunk h : donor_chunks_) {
-            strata::core::vmm_chunk_free(h);
+        for (quasar::core::VmmChunk h : donor_chunks_) {
+            quasar::core::vmm_chunk_free(h);
         }
         donor_chunks_.clear();
         vmm_.release();
@@ -223,13 +223,13 @@ public:
     }
     void release() { release_pool(); }
 
-    void donate_chunk(strata::core::VmmChunk h) {
+    void donate_chunk(quasar::core::VmmChunk h) {
         if (h != 0) donor_chunks_.push_back(h);
     }
 
-    strata::core::VmmChunk take_donated_chunk() {
+    quasar::core::VmmChunk take_donated_chunk() {
         if (donor_chunks_.empty()) return 0;
-        const strata::core::VmmChunk h = donor_chunks_.back();
+        const quasar::core::VmmChunk h = donor_chunks_.back();
         donor_chunks_.pop_back();
         return h;
     }
@@ -246,9 +246,9 @@ public:
         take = std::min(take, mapped_hi_ > min_chunks ? mapped_hi_ - min_chunks : 0);
         int64_t n = 0;
         for (int64_t c = mapped_hi_ - 1; n < take; --c, ++n) {
-            const strata::core::VmmChunk h = vmm_.unmap(c);
+            const quasar::core::VmmChunk h = vmm_.unmap(c);
             if (h != 0) {
-                if (release_to_os) strata::core::vmm_chunk_free(h);
+                if (release_to_os) quasar::core::vmm_chunk_free(h);
                 else donor_chunks_.push_back(h);
             }
         }
@@ -341,9 +341,9 @@ public:
 
         int64_t unmapped = 0;
         for (int64_t c = mapped_hi_ - 1; c >= new_hi; --c) {
-            const strata::core::VmmChunk h = vmm_.unmap(c);
+            const quasar::core::VmmChunk h = vmm_.unmap(c);
             if (h != 0) {
-                if (release_to_os) strata::core::vmm_chunk_free(h);
+                if (release_to_os) quasar::core::vmm_chunk_free(h);
                 else donor_chunks_.push_back(h);
                 ++unmapped;
             }
@@ -401,8 +401,8 @@ private:
         }
     }
 
-    strata::core::VmmRange vmm_;
-    std::vector<strata::core::VmmChunk> donor_chunks_;
+    quasar::core::VmmRange vmm_;
+    std::vector<quasar::core::VmmChunk> donor_chunks_;
     std::vector<InkElasticSlot> slots_;
     std::vector<int> key_to_slot_;
     InkExpertHeatTracker heat_;
@@ -414,4 +414,4 @@ private:
     bool     active_         = false;
 };
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

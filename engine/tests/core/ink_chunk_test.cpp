@@ -1,9 +1,9 @@
-// The prefill chunk strata-inkling picks without --chunk (strata/core/ink_chunk.hpp): the memory left after the experts decides, the slot count caps it.
-#include "strata/core/ink_chunk.hpp"
+// The prefill chunk quasar-inkling picks without --chunk (quasar/core/ink_chunk.hpp): the memory left after the experts decides, the slot count caps it.
+#include "quasar/core/ink_chunk.hpp"
 
 #include <cstdio>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

@@ -13,7 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace strata::kernels::cpu::q4s {
+namespace quasar::kernels::cpu::q4s {
 
 namespace {
 #include "q4s_unpack.inl"
@@ -63,7 +63,7 @@ void avx2_transpose_vec(const float* src, int K, float* dst) {
 }
 
 void avx2_dot_rows(int code, int sbb, float half, const uint8_t* wbase, int r0, int r1, int nsb, const float* const* x_t_ptrs,
-                   int nt, const strata::q4lite::cpu::Rdna23Tables& tab, const uint8_t* e8p, float* out_base, int out_stride,
+                   int nt, const quasar::q4lite::cpu::Rdna23Tables& tab, const uint8_t* e8p, float* out_base, int out_stride,
                    int out_row_base) {
     const size_t row_bytes = static_cast<size_t>(nsb) * static_cast<size_t>(sbb);
     const bool has_half = (half != 0.0f);
@@ -129,4 +129,4 @@ void avx2_dot_rows(int code, int sbb, float half, const uint8_t* wbase, int r0, 
     }
 }
 
-}  // namespace strata::kernels::cpu::q4s
+}  // namespace quasar::kernels::cpu::q4s

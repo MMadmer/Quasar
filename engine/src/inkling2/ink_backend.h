@@ -1,5 +1,5 @@
-// engine/src/inkling2/ink_backend.h - Pluggable Backend ABI for strata-inkling (CPU / CUDA / HIP / Metal / SYCL)
-// MIT License - Copyright (c) 2026 Strata contributors
+// engine/src/inkling2/ink_backend.h - Pluggable Backend ABI for quasar-inkling (CPU / CUDA / HIP / Metal / SYCL)
+// MIT License - Copyright (c) 2026 Quasar contributors
 #pragma once
 
 #include <cstdint>
@@ -17,9 +17,9 @@ struct ImageRec;  // defined in ink_vision.h
 
 // DFlash 2 is the only drafter of Inkling 2 Mini on every GPU backend (owner, 2026-11-26): a model file's embedded DSpark is not used there; the CUDA backend drafts with DFlash 2 (its sidecar file),
 // the other GPU backends run with their own DFlash 2 port or without a drafter (as --draft off). One exception (owner, 2026-11-27): the CPU-only engine (ink_cpu_backend.cpp) keeps its built-in DSpark as in 0.2.22, it has no DFlash 2 port.
-// STRATA_INK_DRAFTER=dspark asks for the dormant DSpark code by name on the others (measurements).
+// QUASAR_INK_DRAFTER=dspark asks for the dormant DSpark code by name on the others (measurements).
 inline bool dormant_dspark_allowed() {
-    const char* e = std::getenv("STRATA_INK_DRAFTER");
+    const char* e = std::getenv("QUASAR_INK_DRAFTER");
     if (!e) return false;
     std::string s(e);
     for (auto& ch : s) ch = (char)((ch >= 'A' && ch <= 'Z') ? ch - 'A' + 'a' : ch);
@@ -29,7 +29,7 @@ inline bool dormant_dspark_allowed() {
 struct BackendOpts {
     int max_ctx = 131072;    // 128K on every card (owner, 2026-12-02); the plan lowers it with a line when the card cannot hold it
     int parallel = 1;            // 1..64 concurrent slots
-    int chunk = 512;             // prompt tokens per step; the CUDA backend picks a larger one by itself while chunk_auto (see strata/core/ink_chunk.hpp)
+    int chunk = 512;             // prompt tokens per step; the CUDA backend picks a larger one by itself while chunk_auto (see quasar/core/ink_chunk.hpp)
     bool chunk_auto = true;      // false once --chunk is given; only the CUDA backend reads it, every other backend uses chunk as it is
     int gpu_index = 0;
     int gpus = 1;                // 1..4 (--gpus 2 / --gpus 0,1 / --layer-split auto)
@@ -45,10 +45,10 @@ struct BackendOpts {
     KvDtype kv_dtype = KvDtype::FP16;
     bool kv_dtype_auto = true;   // default lossless FP16; Host KV Offload handles VRAM capacity (#552)
     std::string kv_offload = "auto"; // "auto" | "on" | "off" (zero-copy mapped pinned host global KV spill)
-    bool kv_prealloc = false;    // --kv-prealloc / STRATA_INK_KV_PREALLOC=1 (CUDA, one slot): map the whole max_ctx of the global K/V at start-up, so nothing grows at run time; refuse to start if it does not fit
+    bool kv_prealloc = false;    // --kv-prealloc / QUASAR_INK_KV_PREALLOC=1 (CUDA, one slot): map the whole max_ctx of the global K/V at start-up, so nothing grows at run time; refuse to start if it does not fit
     bool enable_dspark = true;
-    bool draft_forced = false;   // --draft on (or STRATA_INK_DFLASH2_FORCE=1): load the drafter even when it would take the model out of full residency (strata/core/ink_draft_rule.hpp)
-    int spec_beam = -1;          // --draft-beam N: 1 = one linear chain (the block drafter), 4 = the beam tree (default); < 0 = STRATA_INK_SPEC_BEAM or 4
+    bool draft_forced = false;   // --draft on (or QUASAR_INK_DFLASH2_FORCE=1): load the drafter even when it would take the model out of full residency (quasar/core/ink_draft_rule.hpp)
+    int spec_beam = -1;          // --draft-beam N: 1 = one linear chain (the block drafter), 4 = the beam tree (default); < 0 = QUASAR_INK_SPEC_BEAM or 4
     double spec_cost = -1.0;     // --draft-cost R: the MoE share of a verify step in the window-size model (default 4.2)
     double spec_plain = -1.0;    // --draft-plain X: > 0 lets a step fall back to one plain token when the drafter's expected tokens do not pay for the window (1.0 = break-even)
     bool spec_adapt = false;     // --draft-adapt: per request, drafting goes off for 40 steps when its measured gain falls below 0.93 (all backends, see ink_serve.h)
@@ -190,7 +190,7 @@ public:
     // forward_batch would have copied.  A backend that cannot do it returns false from supports_candidates() (the default).
     static constexpr int kInkCandidates = 128;
     virtual bool supports_candidates() const noexcept { return false; }
-    // true when this backend runs its card's opt-in fast kernel set (--fast-kernels / STRATA_INK_FAST_KERNELS=1): today the HIP R9700 only.
+    // true when this backend runs its card's opt-in fast kernel set (--fast-kernels / QUASAR_INK_FAST_KERNELS=1): today the HIP R9700 only.
     virtual bool fast_kernel_set_active() const noexcept { return false; }
     // true when the card table asks for candidate rows in the --bench decode loop (RTX 50 fast mode); false everywhere else, so --bench is the shipped loop.
     virtual bool prefers_candidate_rows() const noexcept { return false; }
@@ -213,7 +213,7 @@ public:
         return 0;
     }
 
-    // The one drafter rule (strata/core/ink_draft_rule.hpp): true when the step at `ctx_pos` is a plain step (no drafting at all: neither the fused tree step nor the
+    // The one drafter rule (quasar/core/ink_draft_rule.hpp): true when the step at `ctx_pos` is a plain step (no drafting at all: neither the fused tree step nor the
     // dspark_draft + forward_batch path). The serve loop skips its whole single-stream drafting block on it. Default false (no rule).
     virtual bool draft_plain_now(int ctx_pos) const { (void)ctx_pos; return false; }
 

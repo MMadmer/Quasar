@@ -1,6 +1,6 @@
 // src/kernels/cpu/expert_layout.cpp - plan v0.3 P6: the per-layer expert table.  See the header.
-#include "strata/hy4flash_gguf/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/hadamard.hpp"
+#include "quasar/hy4flash_gguf/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/hadamard.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -16,8 +16,8 @@
 #include <fstream>
 #include <sstream>
 
-namespace strata::hy4_flash::cpu {
-using namespace ::strata::kernels::cpu;
+namespace quasar::hy4_flash::cpu {
+using namespace ::quasar::kernels::cpu;
 namespace {
 ExpertLayout g_layout;
 HadamardSpec rotation;
@@ -52,8 +52,8 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
         g_layout = L;
         return true;
     }
-#if !defined(STRATA_NATIVE_EXPERTS)
-    err = "this pack has native (IQ) experts but the engine was built without STRATA_NATIVE_EXPERTS";
+#if !defined(QUASAR_NATIVE_EXPERTS)
+    err = "this pack has native (IQ) experts but the engine was built without QUASAR_NATIVE_EXPERTS";
     return false;
 #else
     L.native = true;
@@ -193,7 +193,7 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
                       std::to_string(l) + "'s expert widths";
                 return false;
             }
-            // the Q2_0 rows quantize their activations with Strata's own act_quant_any, which does not rotate
+            // the Q2_0 rows quantize their activations with Quasar's own act_quant_any, which does not rotate
             if ((f.had_gu && f.gu_type == 42) || (f.had_d && f.d_type == 42)) {
                 err = "hadamard.txt: layer " + std::to_string(l) + " folds a Q2_0 expert, which this engine cannot rotate";
                 return false;
@@ -212,4 +212,4 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
 #endif
 }
 
-}  // namespace strata::hy4_flash::cpu
+}  // namespace quasar::hy4_flash::cpu

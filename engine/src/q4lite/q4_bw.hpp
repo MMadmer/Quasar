@@ -1,18 +1,18 @@
 // src/q4lite/q4_bw.hpp - Per-device multi-gen NVIDIA (Volta sm_70 / Turing sm_75 / Ampere sm_80,sm_86 /
 // Ada sm_89 / Hopper sm_90 / Blackwell sm_120,sm_120a) guard, SKU table, granular feature switches,
-// and PTX/L2 primitives for strata-q4-lite.
+// and PTX/L2 primitives for quasar-q4-lite.
 //
-// ALL optimizations are OFF by default behind STRATA_BW_Q4=1 or STRATA_NV_Q4=1:
-//   - Both STRATA_BW_Q4 and STRATA_NV_Q4 unset/0: 100% unchanged stock 0.1.75.1 code path on every card.
-//   - STRATA_BW_Q4_EXACT=1 or STRATA_NV_Q4_EXACT=1: exact/lossless mode (100% bit-identical greedy
+// ALL optimizations are OFF by default behind QUASAR_BW_Q4=1 or QUASAR_NV_Q4=1:
+//   - Both QUASAR_BW_Q4 and QUASAR_NV_Q4 unset/0: 100% unchanged stock 0.1.75.1 code path on every card.
+//   - QUASAR_BW_Q4_EXACT=1 or QUASAR_NV_Q4_EXACT=1: exact/lossless mode (100% bit-identical greedy
 //     output vs switch off on the same prompts).
-//   - STRATA_BW_Q4=1 / STRATA_NV_Q4=1 (without _EXACT=1): fast mode (lossless + approved fast paths).
-//   - Granular kill switches: STRATA_BW_Q4_<SUB>=0/1 (WAVE, ACT_Q8, S8F, VHEAD, PDL, L2,
+//   - QUASAR_BW_Q4=1 / QUASAR_NV_Q4=1 (without _EXACT=1): fast mode (lossless + approved fast paths).
+//   - Granular kill switches: QUASAR_BW_Q4_<SUB>=0/1 (WAVE, ACT_Q8, S8F, VHEAD, PDL, L2,
 //     ELASTIC, LRU, PF_I8, CUBLASLT, GDN_BF16, GDN_WY, QSA_256K, QSA_FP8, SEALKV, MTP_Q8,
 //     MTP_TREE, BATCH_GRAPH, etc.).
 //   - Per-CUDA-device matching: verifies compute capability, SKU name, SM count, and VRAM size
 //     (desktop/datacenter only, non-Laptop; strictly excludes sm_121), or
-//     STRATA_BW_Q4_ALLOW_UNPROVEN_SM120=1 for dev testing on other sm_120 SKUs.
+//     QUASAR_BW_Q4_ALLOW_UNPROVEN_SM120=1 for dev testing on other sm_120 SKUs.
 #pragma once
 
 #include <cuda_runtime.h>
@@ -26,7 +26,7 @@
 #include <cstring>
 #include <mutex>
 
-namespace strata::q4lite::bw {
+namespace quasar::q4lite::bw {
 
 constexpr uint64_t kMiB = 1024ULL * 1024ULL;
 constexpr uint64_t kGiB = 1024ULL * kMiB;
@@ -59,8 +59,8 @@ enum class BwSku : uint8_t {
 };
 
 struct BwDeviceProfile {
-    bool enabled = false;        // true iff (STRATA_BW_Q4=1 || STRATA_NV_Q4=1) AND this CUDA device passed strict guard
-    bool exact = false;          // true iff STRATA_BW_Q4_EXACT=1 || STRATA_NV_Q4_EXACT=1
+    bool enabled = false;        // true iff (QUASAR_BW_Q4=1 || QUASAR_NV_Q4=1) AND this CUDA device passed strict guard
+    bool exact = false;          // true iff QUASAR_BW_Q4_EXACT=1 || QUASAR_NV_Q4_EXACT=1
     BwSku sku = BwSku::None;
     const char* sku_name = "none";
     int device = -1;
@@ -113,7 +113,7 @@ inline bool str_icontains(const char* haystack, const char* needle) {
 // Per-CUDA-device query (cached per device id 0..63). Safe to call from multi-GPU processes.
 inline const BwDeviceProfile& device_profile(int dev) {
     static BwDeviceProfile kOff{};
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
     return kOff;
 #elif !defined(Q4LITE_BW_Q4_ENABLED)
@@ -122,8 +122,8 @@ inline const BwDeviceProfile& device_profile(int dev) {
     (void)dev;
     static std::once_flag said;
     std::call_once(said, [] {
-        if (env_flag_set("STRATA_BW_Q4", false) || env_flag_set("STRATA_NV_Q4", false))
-            std::fprintf(stderr, "q4lite nv: STRATA_NV_Q4/STRATA_BW_Q4 ignored: this strata-q4-lite was built without -DQ4LITE_BW_Q4=ON; running stock path\n");
+        if (env_flag_set("QUASAR_BW_Q4", false) || env_flag_set("QUASAR_NV_Q4", false))
+            std::fprintf(stderr, "q4lite nv: QUASAR_NV_Q4/QUASAR_BW_Q4 ignored: this quasar-q4-lite was built without -DQ4LITE_BW_Q4=ON; running stock path\n");
     });
     return kOff;
 #else
@@ -141,8 +141,8 @@ inline const BwDeviceProfile& device_profile(int dev) {
         if (!inited[dev]) {
             BwDeviceProfile p{};
             p.device = dev;
-            const bool req = env_flag_set("STRATA_BW_Q4", false) || env_flag_set("STRATA_NV_Q4", false);
-            const bool exact = env_flag_set("STRATA_BW_Q4_EXACT", false) || env_flag_set("STRATA_NV_Q4_EXACT", false);
+            const bool req = env_flag_set("QUASAR_BW_Q4", false) || env_flag_set("QUASAR_NV_Q4", false);
+            const bool exact = env_flag_set("QUASAR_BW_Q4_EXACT", false) || env_flag_set("QUASAR_NV_Q4_EXACT", false);
             p.exact = exact;
 
             if (req) {
@@ -172,10 +172,10 @@ inline const BwDeviceProfile& device_profile(int dev) {
                             matched = BwSku::Rtx5080;
                         } else if (str_icontains(dp.name, "5070 Ti") && sms >= 68 && sms <= 72 && vram >= 14ULL * kGiB && vram <= 18ULL * kGiB) {
                             matched = BwSku::Rtx5070Ti;
-                        } else if (env_flag_set("STRATA_BW_Q4_ALLOW_UNPROVEN_SM120", false)) {
+                        } else if (env_flag_set("QUASAR_BW_Q4_ALLOW_UNPROVEN_SM120", false)) {
                             matched = BwSku::UnprovenSm120;
                         }
-                    } else if (is_sm120 && env_flag_set("STRATA_BW_Q4_ALLOW_UNPROVEN_SM120", false)) {
+                    } else if (is_sm120 && env_flag_set("QUASAR_BW_Q4_ALLOW_UNPROVEN_SM120", false)) {
                         matched = BwSku::UnprovenSm120;
                     } else if (is_sm90 && !is_laptop) {
                         if ((str_icontains(dp.name, "H100") || str_icontains(dp.name, "H200")) && sms >= 110 && sms <= 136 && vram >= 72ULL * kGiB) {
@@ -393,7 +393,7 @@ inline const BwDeviceProfile& device_profile(int dev) {
                             }
                         }
                         std::fprintf(stderr,
-                            "q4lite nv: STRATA_NV_Q4/STRATA_BW_Q4=1 active (%s mode) on device %d: %s (%s, sm_%d%d, %d SMs, %.1f GiB, L2 %.0f MiB, pin %.0f MiB, tc80=%d, wave=%d CTAs)\n",
+                            "q4lite nv: QUASAR_NV_Q4/QUASAR_BW_Q4=1 active (%s mode) on device %d: %s (%s, sm_%d%d, %d SMs, %.1f GiB, L2 %.0f MiB, pin %.0f MiB, tc80=%d, wave=%d CTAs)\n",
                             exact ? "EXACT" : "FAST", dev, p.sku_name, dp.name, maj, minr, sms,
                             static_cast<double>(vram) / static_cast<double>(kGiB),
                             static_cast<double>(l2) / static_cast<double>(kMiB),
@@ -402,12 +402,12 @@ inline const BwDeviceProfile& device_profile(int dev) {
                             p.persistent_gemm_ctas);
                     } else {
                         std::fprintf(stderr,
-                            "q4lite nv: STRATA_NV_Q4/STRATA_BW_Q4=1 refused on device %d (%s, sm_%d%d, %d SMs, %.1f GiB): unsupported card, running stock path\n",
+                            "q4lite nv: QUASAR_NV_Q4/QUASAR_BW_Q4=1 refused on device %d (%s, sm_%d%d, %d SMs, %.1f GiB): unsupported card, running stock path\n",
                             dev, dp.name, maj, minr, sms, static_cast<double>(vram) / static_cast<double>(kGiB));
                     }
                 } else {
                     (void)cudaGetLastError();
-                    std::fprintf(stderr, "q4lite nv: STRATA_NV_Q4/STRATA_BW_Q4=1 refused on device %d (cudaGetDeviceProperties failed): running stock path\n", dev);
+                    std::fprintf(stderr, "q4lite nv: QUASAR_NV_Q4/QUASAR_BW_Q4=1 refused on device %d (cudaGetDeviceProperties failed): running stock path\n", dev);
                 }
             }
             profiles[dev] = p;
@@ -423,7 +423,7 @@ inline bool exact_mode(int dev = -1) { const auto& p = device_profile(dev); retu
 inline bool fast_mode(int dev = -1) { const auto& p = device_profile(dev); return p.enabled && !p.exact; }
 
 // Granular per-feature helpers:
-//   - Lossless features default ON in BOTH exact and fast modes (kill switch STRATA_BW_Q4_<SUB>=0).
+//   - Lossless features default ON in BOTH exact and fast modes (kill switch QUASAR_BW_Q4_<SUB>=0).
 //   - Fast-only features default ON in fast mode ONLY and OFF in exact mode (unless explicitly overridden).
 inline bool sub_lossless_on(int dev, const char* env_name, bool default_on = true) {
     if (!enabled(dev)) return false;
@@ -433,69 +433,69 @@ inline bool sub_lossless_on(int dev, const char* env_name, bool default_on = tru
 inline bool sub_fast_on(int dev, const char* env_name, bool default_in_fast = true) {
     const auto& p = device_profile(dev);
     if (!p.enabled) return false;
-    if (p.exact) return false;   // NEVER run non-bit-exact paths when STRATA_BW_Q4_EXACT=1 / STRATA_NV_Q4_EXACT=1!
+    if (p.exact) return false;   // NEVER run non-bit-exact paths when QUASAR_BW_Q4_EXACT=1 / QUASAR_NV_Q4_EXACT=1!
     return env_flag_set(env_name, default_in_fast);
 }
 
 // Stage 1 switches
-inline bool vhead_on(int dev = -1)     { return sub_lossless_on(dev, "STRATA_BW_Q4_VHEAD", true); }
-inline bool vhead_forced(int dev = -1) { return sub_lossless_on(dev, "STRATA_BW_Q4_VHEAD", false); }
-inline bool pdl_on(int dev = -1)       { return device_profile(dev).has_pdl_sm90 && sub_lossless_on(dev, "STRATA_BW_Q4_PDL", true); }
-inline bool l2_on(int dev = -1)        { return device_profile(dev).l2_persist_pin_bytes > 0 && sub_lossless_on(dev, "STRATA_BW_Q4_L2", true); }
-inline bool elastic_on(int dev = -1)   { return sub_lossless_on(dev, "STRATA_BW_Q4_ELASTIC", true); }
-inline bool lru_on(int dev = -1)       { return sub_fast_on(dev, "STRATA_BW_Q4_LRU", true); }         // FAST only so EXACT N=1 and N=64 stay 100% identical on partial-VRAM!
-inline bool wave_exact_on(int dev = -1){ return sub_lossless_on(dev, "STRATA_BW_Q4_WAVE", true); }   // bit-exact grid sizing (e.g. k_fused)
-inline bool wave_fast_on(int dev = -1) { return sub_fast_on(dev, "STRATA_BW_Q4_WAVE", true); }       // dense_gemm nz/tn wave sizing
-inline bool act_q8_on(int dev = -1)    { return sub_fast_on(dev, "STRATA_BW_Q4_ACT_Q8", true); }     // Q8Blk __dp4a routed MoE decode
-inline bool s8f_on(int dev = -1)       { return sub_fast_on(dev, "STRATA_BW_Q4_S8F", true); }        // remove gdn.qkv/gdn.z from s8f_skip + N=1..16 fused HC4 S8F
+inline bool vhead_on(int dev = -1)     { return sub_lossless_on(dev, "QUASAR_BW_Q4_VHEAD", true); }
+inline bool vhead_forced(int dev = -1) { return sub_lossless_on(dev, "QUASAR_BW_Q4_VHEAD", false); }
+inline bool pdl_on(int dev = -1)       { return device_profile(dev).has_pdl_sm90 && sub_lossless_on(dev, "QUASAR_BW_Q4_PDL", true); }
+inline bool l2_on(int dev = -1)        { return device_profile(dev).l2_persist_pin_bytes > 0 && sub_lossless_on(dev, "QUASAR_BW_Q4_L2", true); }
+inline bool elastic_on(int dev = -1)   { return sub_lossless_on(dev, "QUASAR_BW_Q4_ELASTIC", true); }
+inline bool lru_on(int dev = -1)       { return sub_fast_on(dev, "QUASAR_BW_Q4_LRU", true); }         // FAST only so EXACT N=1 and N=64 stay 100% identical on partial-VRAM!
+inline bool wave_exact_on(int dev = -1){ return sub_lossless_on(dev, "QUASAR_BW_Q4_WAVE", true); }   // bit-exact grid sizing (e.g. k_fused)
+inline bool wave_fast_on(int dev = -1) { return sub_fast_on(dev, "QUASAR_BW_Q4_WAVE", true); }       // dense_gemm nz/tn wave sizing
+inline bool act_q8_on(int dev = -1)    { return sub_fast_on(dev, "QUASAR_BW_Q4_ACT_Q8", true); }     // Q8Blk __dp4a routed MoE decode
+inline bool s8f_on(int dev = -1)       { return sub_fast_on(dev, "QUASAR_BW_Q4_S8F", true); }        // remove gdn.qkv/gdn.z from s8f_skip + N=1..16 fused HC4 S8F
 
 // Stage 2 switches (prefill TC, WY GDN, 256K QSA, SealKV)
 // NOTE: PF_I8 (2-stage cp.async + 0x4B400000 exact I2F + qp reuse) and GDN_WY (<=49 KiB compact SMEM
 //       with exact NP=3 FP16x3 arithmetic) are 0.0 ULP bit-identical to stock -> ON in BOTH EXACT and FAST on sm_80+!
-inline bool pf_i8_bw_on(int dev = -1)  { return device_profile(dev).has_tc_sm80 && sub_lossless_on(dev, "STRATA_BW_Q4_PF_I8", true); }  // 2-stage cp.async + exact 0x4B400000 I2F + qp reuse
-inline bool cublaslt_on(int dev = -1)  { return sub_fast_on(dev, "STRATA_BW_Q4_CUBLASLT", device_profile(dev).sku != BwSku::VoltaV100); }   // dlopen libcublasLt FP16->FP32 dense trunk prefill (FAST; opt-in on V100 so default FAST passes 4/4 Golden)
-inline bool gdn_wy_on(int dev = -1)    { return device_profile(dev).has_tc_sm80 && sub_lossless_on(dev, "STRATA_BW_Q4_GDN_WY", true); } // <=49 KiB SMEM + SM-tuned WY CTAs (NP=3 exact!)
-inline bool gdn_bf16_on(int dev = -1)  { const auto& p = device_profile(dev); return p.has_tc_sm80 && sub_fast_on(dev, "STRATA_BW_Q4_GDN_BF16", p.vram_bytes >= 14ULL * kGiB); }    // 1-pass FP16 TC GDN scan in FAST (>=14 GiB default; opt-in on <=12 GiB so Ultra FAST passes 4/4 Golden)
-inline bool qsa_256k_on(int dev = -1)  { return sub_lossless_on(dev, "STRATA_BW_Q4_QSA_256K", true); } // TK_PER_MAX=66 register top-k
-inline bool qsa_fp8_on(int dev = -1)   { return device_profile(dev).has_tc_sm80 && sub_fast_on(dev, "STRATA_BW_Q4_QSA_FP8", false); }    // opt-in FP8 E4M3 two-pass scorer (TC qsa_block_scores_tc wins <=64K!)
-inline bool sealkv_on(int dev = -1)    { return sub_fast_on(dev, "STRATA_BW_Q4_SEALKV", true); }     // Seal4 / Seal2 KV codec
+inline bool pf_i8_bw_on(int dev = -1)  { return device_profile(dev).has_tc_sm80 && sub_lossless_on(dev, "QUASAR_BW_Q4_PF_I8", true); }  // 2-stage cp.async + exact 0x4B400000 I2F + qp reuse
+inline bool cublaslt_on(int dev = -1)  { return sub_fast_on(dev, "QUASAR_BW_Q4_CUBLASLT", device_profile(dev).sku != BwSku::VoltaV100); }   // dlopen libcublasLt FP16->FP32 dense trunk prefill (FAST; opt-in on V100 so default FAST passes 4/4 Golden)
+inline bool gdn_wy_on(int dev = -1)    { return device_profile(dev).has_tc_sm80 && sub_lossless_on(dev, "QUASAR_BW_Q4_GDN_WY", true); } // <=49 KiB SMEM + SM-tuned WY CTAs (NP=3 exact!)
+inline bool gdn_bf16_on(int dev = -1)  { const auto& p = device_profile(dev); return p.has_tc_sm80 && sub_fast_on(dev, "QUASAR_BW_Q4_GDN_BF16", p.vram_bytes >= 14ULL * kGiB); }    // 1-pass FP16 TC GDN scan in FAST (>=14 GiB default; opt-in on <=12 GiB so Ultra FAST passes 4/4 Golden)
+inline bool qsa_256k_on(int dev = -1)  { return sub_lossless_on(dev, "QUASAR_BW_Q4_QSA_256K", true); } // TK_PER_MAX=66 register top-k
+inline bool qsa_fp8_on(int dev = -1)   { return device_profile(dev).has_tc_sm80 && sub_fast_on(dev, "QUASAR_BW_Q4_QSA_FP8", false); }    // opt-in FP8 E4M3 two-pass scorer (TC qsa_block_scores_tc wins <=64K!)
+inline bool sealkv_on(int dev = -1)    { return sub_fast_on(dev, "QUASAR_BW_Q4_SEALKV", true); }     // Seal4 / Seal2 KV codec
 
 // Stage 3 switches (Zero-Doorbell MTP/Tree, graphed C32/C64)
 // NOTE: Speculative drafter quantization (Q8_G64 trunk + Q4_G64 shortlist head) is 100% lossless for
 //       greedy target verification -> ON in BOTH EXACT and FAST!
-inline bool mtp_q8_on(int dev = -1)    { return sub_lossless_on(dev, "STRATA_BW_Q4_MTP_Q8", true); } // Q8_G64 MTP trunk + Q4_G64 shortlist draft head
-inline bool mtp_tree_on(int dev = -1)  { return sub_lossless_on(dev, "STRATA_BW_Q4_MTP_TREE", true); } // 1-graph verify+commit + Zero-Doorbell MTP/Tree16
-inline bool batch_graph_on(int dev = -1){ return sub_lossless_on(dev, "STRATA_BW_Q4_BATCH_GRAPH", true); } // single-stream batched GDN/QSA + bucketed C8..C64 graphs
+inline bool mtp_q8_on(int dev = -1)    { return sub_lossless_on(dev, "QUASAR_BW_Q4_MTP_Q8", true); } // Q8_G64 MTP trunk + Q4_G64 shortlist draft head
+inline bool mtp_tree_on(int dev = -1)  { return sub_lossless_on(dev, "QUASAR_BW_Q4_MTP_TREE", true); } // 1-graph verify+commit + Zero-Doorbell MTP/Tree16
+inline bool batch_graph_on(int dev = -1){ return sub_lossless_on(dev, "QUASAR_BW_Q4_BATCH_GRAPH", true); } // single-stream batched GDN/QSA + bucketed C8..C64 graphs
 
-// Stage 5B / 6 switches (100% Strata-native kernels)
-inline bool gdn_split_on(int dev = -1) { return sub_lossless_on(dev, "STRATA_BW_Q4_GDN_SPLIT", true); } // 16-way split-CTA GDN decode/verify/commit (bitwise identical)
-inline bool qsa_tc_on(int dev = -1)    { return device_profile(dev).has_tc_sm80 && sub_fast_on(dev, "STRATA_BW_Q4_QSA_TC", false); }       // Opt-in GQA-16 TC QSA prompt attention (sm_80+)
-inline bool lt_i8_on(int dev = -1)     { return sub_fast_on(dev, "STRATA_BW_Q4_LT_I8", false); }        // Opt-in global-scale cublasLt INT8 (lossless FP16 cublasLt passes KL!)
-inline bool mtp_bpe_on(int dev = -1)   { return sub_lossless_on(dev, "STRATA_BW_Q4_MTP_BPE", true); }   // 49,472-row BPE-frequency + special-token Q4_G64 MTP draft head (~51 MiB, lossless)
-inline bool pf_ns1_on(int dev = -1)    { return sub_fast_on(dev, "STRATA_BW_Q4_PF_NS1", false); }       // Opt-in 1-slice INT8 TC activations on S4_K MoE (NS=2 keeps Golden KL PASS & PAR C64 64/64!)
-inline bool win_group_on(int dev = -1) { return sub_lossless_on(dev, "STRATA_BW_Q4_WIN_GROUP", false); } // Opt-in grouped MoE for N=2..16
+// Stage 5B / 6 switches (100% Quasar-native kernels)
+inline bool gdn_split_on(int dev = -1) { return sub_lossless_on(dev, "QUASAR_BW_Q4_GDN_SPLIT", true); } // 16-way split-CTA GDN decode/verify/commit (bitwise identical)
+inline bool qsa_tc_on(int dev = -1)    { return device_profile(dev).has_tc_sm80 && sub_fast_on(dev, "QUASAR_BW_Q4_QSA_TC", false); }       // Opt-in GQA-16 TC QSA prompt attention (sm_80+)
+inline bool lt_i8_on(int dev = -1)     { return sub_fast_on(dev, "QUASAR_BW_Q4_LT_I8", false); }        // Opt-in global-scale cublasLt INT8 (lossless FP16 cublasLt passes KL!)
+inline bool mtp_bpe_on(int dev = -1)   { return sub_lossless_on(dev, "QUASAR_BW_Q4_MTP_BPE", true); }   // 49,472-row BPE-frequency + special-token Q4_G64 MTP draft head (~51 MiB, lossless)
+inline bool pf_ns1_on(int dev = -1)    { return sub_fast_on(dev, "QUASAR_BW_Q4_PF_NS1", false); }       // Opt-in 1-slice INT8 TC activations on S4_K MoE (NS=2 keeps Golden KL PASS & PAR C64 64/64!)
+inline bool win_group_on(int dev = -1) { return sub_lossless_on(dev, "QUASAR_BW_Q4_WIN_GROUP", false); } // Opt-in grouped MoE for N=2..16
 
 // Stage 7/8 switches (fused HC prefill, adaptive MTP spec boost, partial-VRAM host-expert prefill staging)
-inline bool hc_prefill_on(int dev = -1) { return sub_lossless_on(dev, "STRATA_BW_Q4_HC_PF", true); }     // Fused prefill HC4 (bit-exact norm+rot/act+rot in EXACT; zero-u/zero-hn FP16 TC in FAST on sm_80+)
-inline bool spec_boost_on(int dev = -1) { return sub_lossless_on(dev, "STRATA_BW_Q4_SPEC_BOOST", false) && !sub_lossless_on(dev, "STRATA_BW_Q4_FIXED_SPEC", false); } // Opt-in adaptive MTP K=4 (default OFF: K=2 is faster & 100% IDENTICAL)
-inline bool host_stage_on(int dev = -1) { return sub_lossless_on(dev, "STRATA_BW_Q4_HOST_STAGE", true); } // H2D DMA staging of host-overflow MoE experts during prefill (partial-VRAM cards, bitwise identical)
+inline bool hc_prefill_on(int dev = -1) { return sub_lossless_on(dev, "QUASAR_BW_Q4_HC_PF", true); }     // Fused prefill HC4 (bit-exact norm+rot/act+rot in EXACT; zero-u/zero-hn FP16 TC in FAST on sm_80+)
+inline bool spec_boost_on(int dev = -1) { return sub_lossless_on(dev, "QUASAR_BW_Q4_SPEC_BOOST", false) && !sub_lossless_on(dev, "QUASAR_BW_Q4_FIXED_SPEC", false); } // Opt-in adaptive MTP K=4 (default OFF: K=2 is faster & 100% IDENTICAL)
+inline bool host_stage_on(int dev = -1) { return sub_lossless_on(dev, "QUASAR_BW_Q4_HOST_STAGE", true); } // H2D DMA staging of host-overflow MoE experts during prefill (partial-VRAM cards, bitwise identical)
 
 // Stage 9 switches (1,000+ tok/s C1: native DFlash2, m=16 Hybrid Tree verify, m16n8k32 verify dense/MoE, Zero-Doorbell WHILE graph)
 inline bool df2_on(int dev = -1) {
     const auto& p = device_profile(dev);
     const bool arch_ok = (p.cc_major > 7) || (p.cc_major == 7 && p.cc_minor >= 5);   // sm_75+ Turing/Ampere/Ada/Hopper/Blackwell
-    return arch_ok && sub_lossless_on(dev, "STRATA_BW_Q4_DF2", true);
+    return arch_ok && sub_lossless_on(dev, "QUASAR_BW_Q4_DF2", true);
 }
-inline bool tree16_on(int dev = -1)     { return sub_lossless_on(dev, "STRATA_BW_Q4_TREE16", false); }    // Opt-in m=16 Hybrid Tree (default off, matching Engine A; --tree 16 or STRATA_BW_Q4_TREE16=1 enables)
-inline bool adapt_tree_on(int dev = -1) { return sub_lossless_on(dev, "STRATA_BW_Q4_ADAPT_TREE", true); } // Adaptive Tree width (N=8 uncertain prose vs N=16 chained/suffix)
+inline bool tree16_on(int dev = -1)     { return sub_lossless_on(dev, "QUASAR_BW_Q4_TREE16", false); }    // Opt-in m=16 Hybrid Tree (default off, matching Engine A; --tree 16 or QUASAR_BW_Q4_TREE16=1 enables)
+inline bool adapt_tree_on(int dev = -1) { return sub_lossless_on(dev, "QUASAR_BW_Q4_ADAPT_TREE", true); } // Adaptive Tree width (N=8 uncertain prose vs N=16 chained/suffix)
 inline bool win_tc_on(int dev = -1)     {
     const auto& p = device_profile(dev);
     if (!p.has_tc_sm80) return false;
     // On Blackwell sm_120 (Ultra.strata), NS=3 m16n8k32 verify stays ON in both EXACT and FAST.
     // On pre-Blackwell sm_80/86/89/90, keep m16n8k32 verify in FAST mode only so EXACT stays
     // 0.0-ULP bit-identical to Plain N=1 across Compact (S1.5/S2_E8P), Balanced, and Ultra!
-    return (p.cc_major >= 12) ? sub_lossless_on(dev, "STRATA_BW_Q4_WIN_TC", true)
-                              : sub_fast_on(dev, "STRATA_BW_Q4_WIN_TC", true);
+    return (p.cc_major >= 12) ? sub_lossless_on(dev, "QUASAR_BW_Q4_WIN_TC", true)
+                              : sub_fast_on(dev, "QUASAR_BW_Q4_WIN_TC", true);
 }
 inline int  win_tc_min_n(int dev = -1)  {
     (void)dev;
@@ -503,16 +503,16 @@ inline int  win_tc_min_n(int dev = -1)  {
     // than 16-col m16n8k32 TC verify; N >= 4 (DFlash2 N=8, Tree16, Wide-32/64) uses m16n8k32 verify.
     return 4;
 }
-inline bool cond_loop_on(int dev = -1)  { return sub_lossless_on(dev, "STRATA_BW_Q4_COND_LOOP", false); } // Opt-in fixed-N Zero-Doorbell WHILE loop (default off to allow adaptive N=8/16!)
-inline bool df2_chain_on(int dev = -1)  { return sub_lossless_on(dev, "STRATA_BW_Q4_DF2_CHAIN", false); } // Opt-in 2-block chained DFlash2 (default off: avoids unconditional 2nd block cost)
+inline bool cond_loop_on(int dev = -1)  { return sub_lossless_on(dev, "QUASAR_BW_Q4_COND_LOOP", false); } // Opt-in fixed-N Zero-Doorbell WHILE loop (default off to allow adaptive N=8/16!)
+inline bool df2_chain_on(int dev = -1)  { return sub_lossless_on(dev, "QUASAR_BW_Q4_DF2_CHAIN", false); } // Opt-in 2-block chained DFlash2 (default off: avoids unconditional 2nd block cost)
 inline bool wide_win_on(int dev = -1)   {
     const auto& p = device_profile(dev);
     if (!p.has_tc_sm80 || p.vram_bytes < 22ULL * kGiB) return false;
-    return (p.cc_major >= 12) ? sub_lossless_on(dev, "STRATA_BW_Q4_WIDE_WIN", true)
-                              : sub_fast_on(dev, "STRATA_BW_Q4_WIDE_WIN", true);
+    return (p.cc_major >= 12) ? sub_lossless_on(dev, "QUASAR_BW_Q4_WIDE_WIN", true)
+                              : sub_fast_on(dev, "QUASAR_BW_Q4_WIDE_WIN", true);
 } // Wide-32/64 linear suffix verify (>=24 GB sm_80+ cards when VRAM headroom >= 512 MiB; 0 extra VRAM on 16 GB cards)
 inline int  win_tc_ns(int dev = -1) {
-    const int ov = env_int_val("STRATA_BW_Q4_WIN_NS", 0);
+    const int ov = env_int_val("QUASAR_BW_Q4_WIN_NS", 0);
     if (ov >= 1 && ov <= 3) return ov;
     return exact_mode(dev) ? 3 : 1;   // NS=3 (23-bit exact mantissa) in EXACT=1, NS=1 in FAST
 }
@@ -521,7 +521,7 @@ inline int  win_tc_ns(int dev = -1) {
 // Blackwell sm_120 / sm_120a Host + Device Primitives
 // =====================================================================================================================
 
-#if defined(__CUDACC__) && !defined(STRATA_USE_HIP)
+#if defined(__CUDACC__) && !defined(QUASAR_USE_HIP)
 
 // Exact IEEE-754 integer-to-float conversion for all x in [-4194304, +4194304] ([-2^22, +2^22]):
 // Bypasses GeForce sm_120's quarter-rate I2F.F32.S32 with 0.0 ULP error.
@@ -625,12 +625,12 @@ __device__ __forceinline__ void sm120a_mma_mxf4nvf4_m16n8k64(
 #endif
 }
 
-#endif  // defined(__CUDACC__) && !defined(STRATA_USE_HIP)
+#endif  // defined(__CUDACC__) && !defined(QUASAR_USE_HIP)
 
 // Pin hot GDN state / KV / drafter region in Blackwell's 48/72/96 MB L2 cache via cudaAccessPolicyWindow.
 // Pure caching hint (0.0 ULP change -> safe in both EXACT and FAST modes).
 inline cudaError_t configure_blackwell_l2_window(cudaStream_t stream, void* base_ptr, size_t num_bytes, int dev = -1) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)stream; (void)base_ptr; (void)num_bytes; (void)dev;
     return cudaSuccess;
 #else
@@ -654,4 +654,4 @@ inline cudaError_t configure_blackwell_l2_window(cudaStream_t stream, void* base
 #endif
 }
 
-}  // namespace strata::q4lite::bw
+}  // namespace quasar::q4lite::bw

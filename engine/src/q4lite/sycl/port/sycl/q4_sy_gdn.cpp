@@ -1,13 +1,13 @@
 // src/q4lite/sycl/q4_sy_gdn.cpp - Self-contained SYCL GatedDeltaNet kernels for Qwen4-35B-A3B (decode, verify/commit, and
-// 64-token chunk-parallel FP32 scan), with HF grouped head pairing (STRATA_GDN_QH) and Xe2 256-GRF support.
-#ifndef STRATA_GDN_PAIR_GROUPED
-#define STRATA_GDN_PAIR_GROUPED 1
+// 64-token chunk-parallel FP32 scan), with HF grouped head pairing (QUASAR_GDN_QH) and Xe2 256-GRF support.
+#ifndef QUASAR_GDN_PAIR_GROUPED
+#define QUASAR_GDN_PAIR_GROUPED 1
 #endif
 
 #include "../q4_gdn.hpp"
 #include "../q4_stageprof.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/gdn_pairing.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/gdn_pairing.hpp"
 #include "sycl/ling32_sy.hpp"
 
 #if __has_include(<sycl/ext/intel/experimental/grf_size_properties.hpp>)
@@ -23,13 +23,13 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 int moe_is_xe2(cudaStream_t s);
 }
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
-namespace sy = strata::ling32::gpu::sy;
+namespace sy = quasar::ling32::gpu::sy;
 
 namespace {
 
@@ -56,7 +56,7 @@ bool launch_ok(std::string& err, const char* what) {
     return false;
 }
 bool shape_ok(const GdnShape& s, std::string& err) {
-    const auto& g = strata::core::kCompiledGeometry;
+    const auto& g = quasar::core::kCompiledGeometry;
     if (s.S != g.ssm_state_size || s.hk != g.ssm_k_heads || s.hv != g.ssm_v_heads || s.conv_k != 4 || s.S != S) {
         err = "gdn: the shape differs from the compiled geometry (core/geometry.hpp)";
         return false;
@@ -66,7 +66,7 @@ bool shape_ok(const GdnShape& s, std::string& err) {
 
 template <class F>
 inline void launch_grf(cudaStream_t s, int grid, int block, size_t smem, bool grf256, F f) {
-    auto& q = strata::sy::queue_of(s);
+    auto& q = quasar::sy::queue_of(s);
     q.submit([&](sycl::handler& h) {
         sycl::local_accessor<char, 1> lm(sycl::range<1>(smem ? smem : 1), h);
 #if Q4_GDN_GRF
@@ -105,7 +105,7 @@ void gates_launch(const GdnShape& s, const GdnWeights& w, const float* a, const 
 
 void set_keep_launch(GdnScratch& sc, int n, cudaStream_t st) {
     int32_t* keep = sc.keep;
-    strata::sy::queue_of(st).single_task([=] { keep[0] = n; });
+    quasar::sy::queue_of(st).single_task([=] { keep[0] = n; });
 }
 
 // Single-token decode: causal conv4 + SiLU + L2 norm (history updated in place)
@@ -191,7 +191,7 @@ void sy_gdn_conv_commit(float* history, const float* qkv, int channels, const in
 void sy_fused_gdn_step_norm(float* state, const float* q, const float* k, const float* v, const float* gate, const float* beta, const float* z,
                             const float* gamma, float eps, float* y, int h_k, int h_v, cudaStream_t st) {
     const size_t smem = (2 * S + 2 * RG * S + (S * RG / 32)) * sizeof(float);
-    const bool grf = strata::ling32::gpu::moe_is_xe2(st) != 0;
+    const bool grf = quasar::ling32::gpu::moe_is_xe2(st) != 0;
     launch_grf(st, h_v, S * RG, smem, grf, [=](sy::Blk bk, char* smemp) {
         float* sk = reinterpret_cast<float*>(smemp);
         float* sq = sk + S;
@@ -202,7 +202,7 @@ void sy_fused_gdn_step_norm(float* state, const float* q, const float* k, const 
         const int tid = bk.tid();
         const int col = tid & (S - 1);        // 0..127
         const int rg = tid >> 7;              // 0..3
-        const int qh = STRATA_GDN_QH(head, h_k, h_v);
+        const int qh = QUASAR_GDN_QH(head, h_k, h_v);
         if (tid < S) {
             sk[tid] = k[qh * S + tid];
             sq[tid] = q[qh * S + tid];
@@ -252,7 +252,7 @@ void sy_fused_gdn_step_norm(float* state, const float* q, const float* k, const 
 void sy_gdn_step_norm_multi(float* state, const float* hbuf, int C, const float* gate, const float* beta, const float* z,
                             const float* gamma, float eps, float* y, int h_k, int h_v, int T, const int32_t* n_keep, cudaStream_t st) {
     const size_t smem = (2 * S + 2 * RG * S + (S * RG / 32)) * sizeof(float);
-    const bool grf = strata::ling32::gpu::moe_is_xe2(st) != 0;
+    const bool grf = quasar::ling32::gpu::moe_is_xe2(st) != 0;
     launch_grf(st, h_v, S * RG, smem, grf, [=](sy::Blk bk, char* smemp) {
         const int n = n_keep ? *n_keep : T;
         if (n <= 0) return;
@@ -265,7 +265,7 @@ void sy_gdn_step_norm_multi(float* state, const float* hbuf, int C, const float*
         const int tid = bk.tid();
         const int col = tid & (S - 1);
         const int rg = tid >> 7;
-        const int qh = STRATA_GDN_QH(head, h_k, h_v);
+        const int qh = QUASAR_GDN_QH(head, h_k, h_v);
         const int qk = S * h_k;
         const int value_dim = S * h_v;
         float s[RPG];
@@ -365,8 +365,8 @@ void sy_gdn_chunk_recurrence(const GdnShape& gs, float* state, const float* h, c
     ChunkWs& w = chunk_ws();
     const size_t chunks_total = static_cast<size_t>(T64 / CH);
     w.ensure(chunks_total < SEG ? (chunks_total ? chunks_total : 1) : SEG, HV);
-    const bool grf = strata::ling32::gpu::moe_is_xe2(st) != 0;
-    const size_t max_slm = strata::sy::queue_of(st).get_device().get_info<sycl::info::device::local_mem_size>();
+    const bool grf = quasar::ling32::gpu::moe_is_xe2(st) != 0;
+    const size_t max_slm = quasar::sy::queue_of(st).get_device().get_info<sycl::info::device::local_mem_size>();
 
     for (int64_t t0 = 0; t0 < T64; t0 += static_cast<int64_t>(SEG) * CH) {
         const int64_t left = (T64 - t0) / CH;
@@ -406,7 +406,7 @@ void sy_gdn_chunk_recurrence(const GdnShape& gs, float* state, const float* h, c
                 float* ks = reinterpret_cast<float*>(smem);
                 float* qs = ks + CH * SP;
                 const int ch = bk.bid() % nch, hh = bk.bid() / nch;
-                const int qh = STRATA_GDN_QH(hh, HK, HV);
+                const int qh = QUASAR_GDN_QH(hh, HK, HV);
                 const size_t base = static_cast<size_t>(ch) * CH;
                 const float* kh = h0 + base * C + static_cast<size_t>(HK) * S + static_cast<size_t>(qh) * S;
                 const float* qh_ = h0 + base * C + static_cast<size_t>(qh) * S;
@@ -443,7 +443,7 @@ void sy_gdn_chunk_recurrence(const GdnShape& gs, float* state, const float* h, c
         } else {
             sy::launch(st, nch * HV, 128, 0, [=](sy::Blk bk, char*) {
                 const int ch = bk.bid() % nch, hh = bk.bid() / nch;
-                const int qh = STRATA_GDN_QH(hh, HK, HV);
+                const int qh = QUASAR_GDN_QH(hh, HK, HV);
                 const size_t base = static_cast<size_t>(ch) * CH;
                 const float* kh = h0 + base * C + static_cast<size_t>(HK) * S + static_cast<size_t>(qh) * S;
                 const float* qh_ = h0 + base * C + static_cast<size_t>(qh) * S;
@@ -482,7 +482,7 @@ void sy_gdn_chunk_recurrence(const GdnShape& gs, float* state, const float* h, c
             float* ex = Ps + CH * CH;                               // [CH][2] = 128 floats
 
             const int sl = bk.bid() % NSE, hh = bk.bid() / NSE;
-            const int j0 = sl * NS, qh = STRATA_GDN_QH(hh, HK, HV);
+            const int j0 = sl * NS, qh = QUASAR_GDN_QH(hh, HK, HV);
             const int tx = bk.tid(), w = tx >> 5, c = tx & 31, col = j0 + c;
             float W[NS];
 #pragma unroll
@@ -729,4 +729,4 @@ bool gdn_commit(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnS
     return launch_ok(err, "gdn_commit");
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

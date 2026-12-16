@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import components, engine_component as ec, signing
+from quasar_control import components, engine_component as ec, signing
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
@@ -24,7 +24,7 @@ HERE = components.host_platform()
 #: the PC the fake engine packages below are built for: a CUDA package is only read on a PC that takes CUDA, and a Mac
 #: takes Metal, so the start tests speak about a Linux PC instead of the machine running them.
 PC = "linux-x86_64" if HERE == "macos-arm64" else HERE
-EXE = "strata.exe" if WINDOWS else "strata"
+EXE = "quasar.exe" if WINDOWS else "quasar"
 LIB = "cudart64_13.dll" if WINDOWS else "libcudart.so.13"
 
 
@@ -58,7 +58,7 @@ class Manifest(unittest.TestCase):
         folder = self.package()
         data = json.loads((folder / ec.MANIFEST).read_text())
         self.assertEqual(data["schema_version"], 2)
-        self.assertEqual((data["id"], data["name"], data["version"]), ("strata-engine", "strata-engine", "0.1.45"))
+        self.assertEqual((data["id"], data["name"], data["version"]), ("quasar-engine", "quasar-engine", "0.1.45"))
         self.assertEqual((data["platform"], data["backend"]), (HERE, "cuda"))
         self.assertEqual(data["archs"], ["sm_86", "compute_89"])
         self.assertEqual(data["min_driver"], {"nvidia": "580.65"})
@@ -66,7 +66,7 @@ class Manifest(unittest.TestCase):
         self.assertIn("signature", data)
         self.assertIsNone(data["signature"])
         names = {item["path"] for item in data["files"]}
-        self.assertEqual(names, {EXE, LIB, "BUILD.json", "LICENSE.txt", "licenses/nvidia-cuda-runtime.txt", "licenses/strata-static-components.txt"})        # notes.txt and rocm/ need --include / --tree; the bundled CUDA runtime library brings its notice, every package the static-code one
+        self.assertEqual(names, {EXE, LIB, "BUILD.json", "LICENSE.txt", "licenses/nvidia-cuda-runtime.txt", "licenses/quasar-static-components.txt"})        # notes.txt and rocm/ need --include / --tree; the bundled CUDA runtime library brings its notice, every package the static-code one
         for item in data["files"]:
             body = (folder / item["path"]).read_bytes()
             self.assertEqual((item["sha256"], item["bytes"]), (hashlib.sha256(body).hexdigest(), len(body)))
@@ -97,13 +97,13 @@ class Manifest(unittest.TestCase):
         import feed_tool
         folder = self.package()
         elf = bytes([0x7f]) + b"ELF" + bytes(60)
-        for name in ("strata-split-2", "strata-vision"):                  # ELF programs without execute bits (copied over from Windows)
+        for name in ("quasar-split-2", "quasar-vision"):                  # ELF programs without execute bits (copied over from Windows)
             (folder / name).write_bytes(elf)
             os.chmod(folder / name, 0o644)
         (folder / "libx.so").write_bytes(elf)
         if WINDOWS:                                                       # a Linux package packed on Windows: the ELF header decides
-            self.assertEqual(feed_tool._mode(folder / "strata-split-2", "strata-split-2", "strata"), 0o755)
-            self.assertEqual(feed_tool._mode(folder / "strata-vision", "strata-vision", "strata"), 0o755)
+            self.assertEqual(feed_tool._mode(folder / "quasar-split-2", "quasar-split-2", "quasar"), 0o755)
+            self.assertEqual(feed_tool._mode(folder / "quasar-vision", "quasar-vision", "quasar"), 0o755)
 
     def test_a_gpu_package_without_archs_is_refused_by_the_packager(self):
         with self.assertRaises(SystemExit):
@@ -214,7 +214,7 @@ class Arch(unittest.TestCase):
 
     def test_the_packages_of_each_engine(self):
         """The Qwen engine (sm_86 + PTX 89) and the DeepSeek engine (sm_86 + sm_120 + PTX 120) on the RTX 20 to 50 families."""
-        from strata_control import feed
+        from quasar_control import feed
 
         def package(archs):
             return feed.EnginePackage(version="0.1.49.1", platform="linux-x86_64", backend="cuda", variant="cuda13", archs=tuple(archs),
@@ -262,7 +262,7 @@ class Start(unittest.TestCase):
     def start(self, **kw):
         with mock.patch.object(ec, "cuda_archs_present", return_value=kw.pop("cards", ["sm_86"])), \
                 mock.patch.object(ec, "nvidia_driver_version", return_value=kw.pop("driver", "590.00")):
-            return ec.expand("component:strata-engine", {"backend": "cuda"}, root=self.root, **kw)
+            return ec.expand("component:quasar-engine", {"backend": "cuda"}, root=self.root, **kw)
 
     def test_a_good_package_starts(self):
         self.assertEqual(Path(self.start()).resolve(), (self.folder / EXE).resolve())

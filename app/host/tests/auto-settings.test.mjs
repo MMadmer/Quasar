@@ -14,7 +14,7 @@ describe('Opt-in auto settings', () => {
     assert.match(store, /autoUpdateCheck:\s*false/);
     assert.match(store, /autoChatTitle:\s*false/);
 
-    const dir = mkdtempSync(join(tmpdir(), 'strata-autostart-'));
+    const dir = mkdtempSync(join(tmpdir(), 'quasar-autostart-'));
     try {
       const file = join(dir, 'shell-prefs.json');
       assert.equal(Boolean(readShellPrefs(file).autoStart), false);

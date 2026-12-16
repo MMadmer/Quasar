@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
-from strata_control import intel_app  # noqa: E402
+from quasar_control import intel_app  # noqa: E402
 
 A750 = {"vendor": "intel", "name": "Intel Arc A750", "vram_gb": 8.0, "usable": True, "index": 0}
 WIN = types.SimpleNamespace(platform="win32")
@@ -123,9 +123,9 @@ class ArcInstall(unittest.TestCase):
                    mock.patch.object(setup, "free_gb", lambda p: free), mock.patch.object(setup, "ram_gb", lambda: ram),
                    mock.patch.object(setup, "warn", lambda m, *a, **k: self.said.append("WARN " + m)),
                    mock.patch.object(intel_app, "arc_cards", lambda root="", platform=None: [dict(A750)]),
-                   mock.patch("strata_cli.launch.adopt.intel_driver", lambda: "xe"), mock.patch.object(intel_app, "supported_here", lambda platform=None: True)]
+                   mock.patch("quasar_cli.launch.adopt.intel_driver", lambda: "xe"), mock.patch.object(intel_app, "supported_here", lambda platform=None: True)]
         host = WIN if windows else LINUX                 # the PC the test describes, not the one it runs on (Windows only runs the gated Intel packs: intel_app.route_here)
-        patches += [mock.patch.object(intel_app, "sys", host), mock.patch("strata_cli.launch.adopt.sys", host)]
+        patches += [mock.patch.object(intel_app, "sys", host), mock.patch("quasar_cli.launch.adopt.sys", host)]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -134,13 +134,13 @@ class ArcInstall(unittest.TestCase):
     def test_a_gated_pack_without_its_files_downloads_prepares_and_writes_the_settings(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            data, home = t / "Strata-data", t / "install"
+            data, home = t / "Quasar-data", t / "install"
             data.mkdir()
             home.mkdir()
             self.assertEqual(self.run_setup(self.args(), data, home), 0)
             self.assertEqual([m for m, _n in self.fetched], ["IQ2_XS"])
             self.assertEqual(self.packed, str(data / "packs" / "iq2_xs"))
-            cfg = json.loads((home / "strata-iq2_xs.json").read_text(encoding="utf-8"))
+            cfg = json.loads((home / "quasar-iq2_xs.json").read_text(encoding="utf-8"))
         a = cfg["args"]
         self.assertEqual((cfg["backend"], a[a.index("--spec") + 1]), ("sycl", "2"))
         self.assertNotIn("--suffix-draft", a)                                    # IQ2_XS on Windows: fast mode by default (owner, 2026-12-03): the drafting rule adds DFlash2 at Load, nothing forces plain
@@ -148,7 +148,7 @@ class ArcInstall(unittest.TestCase):
     def test_a_pack_that_is_not_gated_on_windows_keeps_the_block_with_its_words(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            data, home = t / "Strata-data", t / "install"
+            data, home = t / "Quasar-data", t / "install"
             data.mkdir()
             home.mkdir()
             with self.assertRaises(SystemExit):
@@ -159,7 +159,7 @@ class ArcInstall(unittest.TestCase):
     def test_linux_downloads_every_size(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            data, home = t / "Strata-data", t / "install"
+            data, home = t / "Quasar-data", t / "install"
             data.mkdir()
             home.mkdir()
             self.assertEqual(self.run_setup(self.args(model="Q2_0"), data, home, windows=False), 0)
@@ -168,7 +168,7 @@ class ArcInstall(unittest.TestCase):
     def test_the_disk_is_checked_before_anything_downloads_and_the_ram_is_said(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            data, home = t / "Strata-data", t / "install"
+            data, home = t / "Quasar-data", t / "install"
             data.mkdir()
             home.mkdir()
             with self.assertRaises(SystemExit):
@@ -181,7 +181,7 @@ class ArcInstall(unittest.TestCase):
     def test_the_fast_drafter_ram_note(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            data, home = t / "Strata-data", t / "install"
+            data, home = t / "Quasar-data", t / "install"
             data.mkdir()
             home.mkdir()
             self.run_setup(self.args(model="IQ3_S"), data, home, ram=16.0)
@@ -194,7 +194,7 @@ class ArcInstall(unittest.TestCase):
     def test_files_that_are_there_download_nothing(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            data, home = t / "Strata-data", t / "install"
+            data, home = t / "Quasar-data", t / "install"
             fam = setup.FAMILIES["qwen"]
             folder = data / "models" / "IQ2_XS"
             folder.mkdir(parents=True)
@@ -209,8 +209,8 @@ class Terminal(unittest.TestCase):
     """The Terminal's launcher: the installer (setup --backend sycl) for a download, the prepared-files path when the files are there."""
 
     def runner(self, **kw):
-        from strata_cli.launch import runner as R
-        from strata_cli.launch import settings as S
+        from quasar_cli.launch import runner as R
+        from quasar_cli.launch import settings as S
         r = object.__new__(R.Runner)
         r.s = S.LaunchSettings(**kw)
         return R, r

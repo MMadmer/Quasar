@@ -6,11 +6,11 @@
         [--remote-url <url>] [--latest-url <url>]
 
 Stages, in order:
-  check     read-only: the upload folder against ASSETS.txt and UPLOAD-ORDER.txt (sizes, strata-feed.json last), origin/main, the tag, the release,
+  check     read-only: the upload folder against ASSETS.txt and UPLOAD-ORDER.txt (sizes, quasar-feed.json last), origin/main, the tag, the release,
             the worktree HEAD = the plan's commit, an `expected_main` commit of the plan is an ancestor of it (the push is a fast-forward)
   git       WRITES: push the release commit to main (fast-forward only), annotated tag <tag> on it (tagger Niko1221, no trailers), push the tag
   draft     WRITES: gh release create <tag> --draft with the release body (invisible to users and to releases/latest)
-  upload    WRITES: all assets into the draft in UPLOAD-ORDER.txt order (archives 4 in parallel, then the tail files strictly one by one, strata-feed.json LAST);
+  upload    WRITES: all assets into the draft in UPLOAD-ORDER.txt order (archives 4 in parallel, then the tail files strictly one by one, quasar-feed.json LAST);
             then every asset size is compared with ASSETS.txt
   flip      WRITES: gh release edit --draft=false --latest   <- from here users see the release (the point of no return)
   verify    read-only: the live feeds verified with the shipped verifier, latest.json, every url HEAD
@@ -38,7 +38,7 @@ WRITING = ("git", "draft", "upload", "flip", "docker")
 STAGES = ("check", "git", "draft", "upload", "flip", "verify", "docker")
 TAIL_STRICT = {
     "install.sh", "install.ps1", "install-manifest.txt", "latest.json", "SHA256SUMS.txt",
-    "strata-feed.json.sig", "strata-feed-linux-aarch64.json.sig", "strata-feed-linux-aarch64.json", "strata-feed.json",
+    "quasar-feed.json.sig", "quasar-feed-linux-aarch64.json.sig", "quasar-feed-linux-aarch64.json", "quasar-feed.json",
 }
 
 
@@ -69,8 +69,8 @@ class Publisher:
 
     def order_list(self):
         order = [ln.strip() for ln in (self.root / "UPLOAD-ORDER.txt").read_text(encoding="utf-8").splitlines() if ln.strip()]
-        if order[-1] != "strata-feed.json":
-            raise SystemExit("the last asset is %s, it must be strata-feed.json" % order[-1])
+        if order[-1] != "quasar-feed.json":
+            raise SystemExit("the last asset is %s, it must be quasar-feed.json" % order[-1])
         if set(order) != {p.name for p in self.up.iterdir() if p.is_file()}:
             raise SystemExit("UPLOAD-ORDER.txt and the UPLOAD folder disagree")
         return order
@@ -93,7 +93,7 @@ class Publisher:
         for n in order:
             if (self.up / n).stat().st_size != want.get(n):
                 raise SystemExit("%s: %d != ASSETS.txt %s" % (n, (self.up / n).stat().st_size, want.get(n)))
-        self.log("%d files in %s, sizes equal ASSETS.txt, strata-feed.json last" % (len(order), self.up))
+        self.log("%d files in %s, sizes equal ASSETS.txt, quasar-feed.json last" % (len(order), self.up))
         rem = self.remote_ref("refs/heads/main")
         self.log("origin/main %s (expected %s or %s)" % (rem, " / ".join(self.plan["expected_main"]) or "-", self.commit))
         if self.remote_ref("refs/tags/%s" % self.tag):
@@ -117,7 +117,7 @@ class Publisher:
         have = subprocess.run(["git", "-C", str(self.src), "rev-parse", "-q", "--verify", "refs/tags/%s" % self.tag], capture_output=True, text=True)
         if have.returncode != 0:
             self.sh(["git", "-C", str(self.src), "-c", "user.name=Niko1221", "-c", "user.email=Niko1221@users.noreply.github.com",
-                     "tag", "-a", self.tag, self.commit, "-m", "Strata %s" % self.plan["app_version"]], "create annotated tag " + self.tag)
+                     "tag", "-a", self.tag, self.commit, "-m", "Quasar %s" % self.plan["app_version"]], "create annotated tag " + self.tag)
         tagged = self.sh(["git", "-C", str(self.src), "rev-parse", "%s^{commit}" % self.tag], "tag target").strip()
         if tagged != self.commit:
             raise SystemExit("%s points at %s" % (self.tag, tagged))
@@ -128,7 +128,7 @@ class Publisher:
         if not self.notes:
             raise SystemExit("--notes <release body .md> is required for the draft stage")
         text = Path(self.notes).read_text(encoding="utf-8")
-        title = "Strata %s" % self.plan["app_version"]
+        title = "Quasar %s" % self.plan["app_version"]
         if text.splitlines()[0] != "# " + title:
             raise SystemExit("bad title line: %s (want '# %s')" % (text.splitlines()[0], title))
         if "<<" in text or "[table of files and sizes" in text:
@@ -170,7 +170,7 @@ class Publisher:
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             for fut in concurrent.futures.as_completed([pool.submit(self.upload_one, i, len(order), fn, have) for i, fn in bulk]):
                 fut.result()
-        self.log("=== %d tail files strictly one by one, strata-feed.json LAST ===" % len(tail))
+        self.log("=== %d tail files strictly one by one, quasar-feed.json LAST ===" % len(tail))
         for i, fn in tail:
             self.upload_one(i, len(order), fn, have)
         got = {x["name"]: x["size"] for x in json.loads(self.sh(self.ghc("release", "view", self.tag, "--repo", self.repo, "--json", "assets"), "verify assets"))["assets"]}
@@ -190,13 +190,13 @@ class Publisher:
         self.sh(self.ghc("release", "edit", self.tag, "--repo", self.repo, "--draft=false", "--latest"), "flip %s public + latest" % self.tag)
 
     def head(self, url):
-        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "strata-publish-check"})
+        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "quasar-publish-check"})
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.status, int(r.headers.get("Content-Length") or -1)
 
     def shipped_keys(self):
-        """The public keys Control ships with (terminal/strata_control/update_keys.json of the release worktree): what the feeds of a real release must verify against."""
-        return self.src / "terminal" / "strata_control" / "update_keys.json"
+        """The public keys Control ships with (terminal/quasar_control/update_keys.json of the release worktree): what the feeds of a real release must verify against."""
+        return self.src / "terminal" / "quasar_control" / "update_keys.json"
 
     def stage_verify(self):
         for feed_name in rp.FEEDS:
@@ -247,7 +247,7 @@ def main(argv=None) -> int:
     ap.add_argument("--confirm-stage", default=None, help="must repeat the stage name for a stage that writes (%s)" % ", ".join(WRITING))
     ap.add_argument("--notes", type=Path, default=None)
     ap.add_argument("--src", type=Path, default=rp.REPO)
-    ap.add_argument("--pub", type=Path, default=None, help="public feed key file for the verify stage (default: terminal/strata_control/update_keys.json of --src, the keys shipped with Control)")
+    ap.add_argument("--pub", type=Path, default=None, help="public feed key file for the verify stage (default: terminal/quasar_control/update_keys.json of --src, the keys shipped with Control)")
     ap.add_argument("--gh", default="gh", help="the GitHub CLI program (or a JSON list for another command)")
     ap.add_argument("--remote-url", default=None)
     ap.add_argument("--latest-url", default=None)

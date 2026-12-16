@@ -21,10 +21,10 @@ class RunScriptNewlines(unittest.TestCase):
     def test_bat_has_single_crlf(self):
         with tempfile.TemporaryDirectory() as d:
             with mock.patch.object(setup, "WIN", True), mock.patch.object(setup, "ROOT", Path(d)):
-                script = setup.write_run_script("IQ3_XXS", Path(d) / "strata-iq3_xxs.json", 8080)
+                script = setup.write_run_script("IQ3_XXS", Path(d) / "quasar-iq3_xxs.json", 8080)
             data = script.read_bytes()
         self.assertNotIn(b"\r\r\n", data)
-        self.assertTrue(data.startswith(b"@echo off\r\ntitle Strata IQ3_XXS\r\n"), data[:40])
+        self.assertTrue(data.startswith(b"@echo off\r\ntitle Quasar IQ3_XXS\r\n"), data[:40])
         self.assertTrue(data.endswith(b"if errorlevel 1 pause\r\n"))
 
 

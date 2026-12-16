@@ -1,11 +1,11 @@
-"""The one-time move of an installed Qwen4-35B-A3B .strata config from `strata-q4-lite` to the main `strata` route (owner, 2026-12-14: one engine, by itself, no download).
+"""The one-time move of an installed Qwen4-35B-A3B .strata config from `quasar-q4-lite` to the main `quasar` route (owner, 2026-12-14: one engine, by itself, no download).
 
 Verifies:
-1. qwen4_move.of_config: a q4-lite v2 config on NVIDIA whose engine declares strata_q4s_tier needs the move; an engine without the word, AMD (hip), Intel (sycl) with pictures, a fitting v3, a config that is
+1. qwen4_move.of_config: a q4-lite v2 config on NVIDIA whose engine declares quasar_q4s_tier needs the move; an engine without the word, AMD (hip), Intel (sycl) with pictures, a fitting v3, a config that is
    on the main route already, a run of several requests and the switch off do not.
 2. setup.qwen4_route_move: the conversion is made from the files on the disk (every network and pip entry of setup.py refuses while it runs: nothing is downloaded), the config is written whole with a .bak, the picture setting (reader, budget), the draft
    layer's choice, the ui_* keys and the person's own args stay; a short disk, a failed conversion, a failed write and a missing reader leave the file untouched and the next call tries again.
-3. The update step (updater._move_steps) runs after the engine steps, finds the configs when it runs, and never fails an update; the Control CLI (strata models move-to-main) and the models list row.
+3. The update step (updater._move_steps) runs after the engine steps, finds the configs when it runs, and never fails an update; the Control CLI (quasar models move-to-main) and the models list row.
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
 import setup  # noqa: E402
-from strata_cli import route_move_cmd  # noqa: E402
-from strata_control import acquisition, qwen4_family as F, qwen4_move as M, updater, user_args  # noqa: E402
+from quasar_cli import route_move_cmd  # noqa: E402
+from quasar_control import acquisition, qwen4_family as F, qwen4_move as M, updater, user_args  # noqa: E402
 
 COMPACT = "Qwen4-35B-A3B-Compact.strata"
 V2_BYTES = b"v2" * 500
@@ -39,10 +39,10 @@ REAL_ENTRIES = (setup._urlopen, setup.qwen4_download, setup.pip_install)
 
 
 def declares(*words):
-    return mock.patch("strata_control.shape_engine.installed", return_value=[SimpleNamespace(version="0.1.80", exe=Path("/eng/strata"), raw={"features": list(words)})])
+    return mock.patch("quasar_control.shape_engine.installed", return_value=[SimpleNamespace(version="0.1.80", exe=Path("/eng/quasar"), raw={"features": list(words)})])
 
 
-TIER_ENGINE = ("strata_on_main", "strata_q4s_tier")
+TIER_ENGINE = ("quasar_on_main", "quasar_q4s_tier")
 
 
 class Fixture(unittest.TestCase):
@@ -59,15 +59,15 @@ class Fixture(unittest.TestCase):
         for p in (mock.patch.dict(F.FILES, PINS_V3), mock.patch.dict(F.FILES_V2, PINS_V2)):
             p.start()
             self.addCleanup(p.stop)
-        self.strata = self.folder / COMPACT
-        self.strata.write_bytes(V2_BYTES)
+        self.quasar = self.folder / COMPACT
+        self.quasar.write_bytes(V2_BYTES)
         self.ple = self.folder / F.PLE_FILES["Q8"]
         self.ple.write_bytes(b"ple")
         self.mtp = self.folder / F.MTP_FILE
         self.mtp.write_bytes(b"mtp")
         self.vision = self.folder / F.VISION_FILE
         self.vision.write_bytes(b"vision")
-        self.reader = self.root / "engine" / ("strata-vision.exe" if os.name == "nt" else "strata-vision")
+        self.reader = self.root / "engine" / ("quasar-vision.exe" if os.name == "nt" else "quasar-vision")
         self.reader.parent.mkdir()
         self.reader.write_bytes(b"reader")
         self.runtime = self.root / "packs" / "qwen4-35b-a3b-compact" / "tokenizer"
@@ -83,14 +83,14 @@ class Fixture(unittest.TestCase):
         p = mock.patch.dict(F.TOKENIZER_FILES, self.pins)
         p.start()
         self.addCleanup(p.stop)
-        self.cfg_path = self.root / "install" / "strata-qwen4-35b-a3b-compact.json"
+        self.cfg_path = self.root / "install" / "quasar-qwen4-35b-a3b-compact.json"
         self.cfg_path.parent.mkdir()
         self.write(self.config())
         self.prepared = []
 
     def config(self, **extra):
-        args = ["--model", str(self.strata), "--ple-gguf", str(self.ple), "--max-ctx", "131072", "--kv", "int8", "--vision", str(self.vision)]
-        cfg = {"exe": "component:strata-q4-lite/strata-q4-lite", "args": args, "cwd": str(self.root), "tokenizer": str(self.runtime), "model_name": "qwen4-35b-a3b-compact",
+        args = ["--model", str(self.quasar), "--ple-gguf", str(self.ple), "--max-ctx", "131072", "--kv", "int8", "--vision", str(self.vision)]
+        cfg = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "args": args, "cwd": str(self.root), "tokenizer": str(self.runtime), "model_name": "qwen4-35b-a3b-compact",
                "arch": "qwen4exp_q4_lite", "log": str(self.root / "x.log"), "lib_dirs": [], "port": 8080, "drafting": "off", "effort": "high", "thinking": "on",
                F.MTP_CONFIG_KEY: str(self.mtp), F.MTP_MODE_KEY: "auto", "gpu": 0, "args_written": list(args), "state_epoch": 1,
                "ui_resource_profile": "work", "ui_vision_enabled": True, "ui_vision_device": "yes", "ui_vision_chosen": True}
@@ -119,15 +119,15 @@ class Fixture(unittest.TestCase):
 
     def fake_prepare(self, mtp_ok=True, vision_ok=True, ok=True, boom=None):
         """qwen4_main_prepare without the converter tools: makes the files the real one would, and says what the acquisition guard was while it ran."""
-        def prepare(paths, strata, ple, tok, mtp_strata=None, vision_strata=None, *, build=None, free_bytes=None):
-            self.prepared.append({"forbidden": self.network_refused(), "mtp": mtp_strata, "vision": vision_strata, "tok": tok, "build": build})
+        def prepare(paths, quasar, ple, tok, mtp_quasar=None, vision_quasar=None, *, build=None, free_bytes=None):
+            self.prepared.append({"forbidden": self.network_refused(), "mtp": mtp_quasar, "vision": vision_quasar, "tok": tok, "build": build})
             if boom is not None:
                 raise boom
             if not ok:
                 return {"ok": False, "reason": "disk", "message": "short", "mtp_ok": False, "vision_ok": False}
             paths["dir"].mkdir(parents=True, exist_ok=True)
             paths["gguf"].write_bytes(b"gguf")
-            return {"ok": True, "reason": None, "message": None, "mtp_ok": mtp_ok and mtp_strata is not None, "vision_ok": vision_ok and vision_strata is not None}
+            return {"ok": True, "reason": None, "message": None, "mtp_ok": mtp_ok and mtp_quasar is not None, "vision_ok": vision_ok and vision_quasar is not None}
         return mock.patch.object(setup, "qwen4_main_prepare", side_effect=prepare)
 
     def move(self, **kw):
@@ -161,8 +161,8 @@ class WhoMoves(Fixture):
                 self.assertIsNotNone(self.info(vram_gib=vram), vram)
 
     def test_an_engine_without_the_main_route_word_keeps_the_config_as_it_is_until_the_engine_is_updated(self):
-        # one engine (owner 2026-12-14): the route is main on NVIDIA whatever the card, the file or the strata_q4s_tier word; only an engine OLDER than the main route (no strata_on_main) holds the move back
-        with declares("strata_on_main"):
+        # one engine (owner 2026-12-14): the route is main on NVIDIA whatever the card, the file or the quasar_q4s_tier word; only an engine OLDER than the main route (no quasar_on_main) holds the move back
+        with declares("quasar_on_main"):
             self.assertIsNotNone(self.info())
         with declares():
             self.assertIsNone(self.info())
@@ -177,15 +177,15 @@ class WhoMoves(Fixture):
 
     def test_already_on_the_main_route_a_fitting_v3_and_the_switch_off_do_not_move(self):
         mp = F.main_paths(self.folder, "Compact")
-        main = self.config(exe="component:strata-q4-lite", args=F.main_engine_args(mp, self.ple, ctx=131072, kv="int8", vision=True, build="Compact", backend="cuda"), model_name="qwen4-35b-a3b-compact")
+        main = self.config(exe="component:quasar-q4-lite", args=F.main_engine_args(mp, self.ple, ctx=131072, kv="int8", vision=True, build="Compact", backend="cuda"), model_name="qwen4-35b-a3b-compact")
         self.assertTrue(F.is_main_converted_config(main))
         with declares(*TIER_ENGINE):
             self.assertIsNone(self.info(main))
             self.assertIsNotNone(self.info(self.config(parallel=2)))          # several requests at once run on the main route on NVIDIA (ONE-ENG/PAR): they move like one
-            self.assertIsNone(self.info(self.config(parallel=2, backend="hip")))      # AMD keeps strata-q4-lite for several
+            self.assertIsNone(self.info(self.config(parallel=2, backend="hip")))      # AMD keeps quasar-q4-lite for several
             self.assertIsNotNone(self.info(env={F.QWEN4_ON_MAIN_ENV: "0"}))     # the switch cannot keep a tier on a q4-lite that the package no longer has
             self.assertIsNone(self.info(self.config(own_gguf_dir=str(self.folder))))
-            self.strata.write_bytes(V3_BYTES)                       # a v3 file of a tier that fits the card: moves too (no fit rule any more)
+            self.quasar.write_bytes(V3_BYTES)                       # a v3 file of a tier that fits the card: moves too (no fit rule any more)
             self.assertIsNotNone(self.info(vram_gib=48.0))
 
     def test_a_missing_ple_table_or_model_file_is_nothing_to_move(self):
@@ -206,8 +206,8 @@ class WhoMoves(Fixture):
         mp = F.main_paths(self.folder, "Compact")
         mp["dir"].mkdir(parents=True)
         mp["gguf"].write_bytes(b"gguf")
-        from strata_control import prepared_files
-        prepared_files.stamp(mp["gguf"], "qwen4_main_gguf", version=1, source=prepared_files.source_identity(self.strata))
+        from quasar_control import prepared_files
+        prepared_files.stamp(mp["gguf"], "qwen4_main_gguf", version=1, source=prepared_files.source_identity(self.quasar))
         os.utime(mp["gguf"], (self.ple.stat().st_mtime + 5, self.ple.stat().st_mtime + 5))
         with declares(*TIER_ENGINE):
             got = self.info(free_bytes=1)
@@ -412,10 +412,10 @@ class TheMove(Fixture):
         self.assertIn("could not be read", res["note"])
 
     def test_the_tokenizer_files_are_found_where_the_install_left_them_and_never_downloaded(self):
-        got = setup.qwen4_move_tokenizer(self.config(), self.strata)
+        got = setup.qwen4_move_tokenizer(self.config(), self.quasar)
         self.assertEqual(got, {n: self.raw / n for n in F.TOKENIZER_FILES})
         (self.raw / "tokenizer.json").write_bytes(b"not the published bytes")             # no copy of its own ships: not found, so the move stays
-        self.assertIsNone(setup.qwen4_move_tokenizer(self.config(), self.strata))
+        self.assertIsNone(setup.qwen4_move_tokenizer(self.config(), self.quasar))
         before = self.cfg_path.read_bytes()
         with declares(*TIER_ENGINE), self.fake_prepare(), mock.patch.object(setup, "qwen4_download", side_effect=AssertionError("a download")):
             res = setup.qwen4_route_move(self.cfg_path, free_bytes=RICH, vram_gib=12.0, ram_gib=64.0, reader=self.reader, env={})
@@ -497,10 +497,10 @@ class TheUpdateStep(Fixture):
         self.assertEqual(out["exit_code"], 0)
 
     def test_the_plain_results_line_and_the_summary_know_the_row(self):
-        from strata_cli import update_cmd
-        from strata_control import engine_update
-        row = {"component": "model-move", "status": "moved", "changed": True, "note": "Moved to the faster engine: strata-qwen4-35b-a3b-compact.json."}
-        self.assertEqual(update_cmd._line("Model-move", row).strip(), "Models  Moved to the faster engine: strata-qwen4-35b-a3b-compact.json.")
+        from quasar_cli import update_cmd
+        from quasar_control import engine_update
+        row = {"component": "model-move", "status": "moved", "changed": True, "note": "Moved to the faster engine: quasar-qwen4-35b-a3b-compact.json."}
+        self.assertEqual(update_cmd._line("Model-move", row).strip(), "Models  Moved to the faster engine: quasar-qwen4-35b-a3b-compact.json.")
         self.assertIn("Moved to the faster engine", engine_update.summary({"results": [row]}))
         self.assertEqual(engine_update.summary({"results": [{"component": "model-move", "status": "not-moved", "note": "x"}]}), "Nothing needed updating.")
 
@@ -519,12 +519,12 @@ class TheControlCommand(Fixture):
                  "\n", setup.MOVE_RESULT_PREFIX + json.dumps({"needed": True, "moved": True, "failed": False, "minutes": 3}) + "\n"]
         proc = SimpleNamespace(stdout=iter(lines), wait=lambda: 0)
         events = []
-        with mock.patch.object(route_move_cmd.subprocess, "Popen", return_value=proc) as popen, mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": "1"}):
+        with mock.patch.object(route_move_cmd.subprocess, "Popen", return_value=proc) as popen, mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": "1"}):
             res = route_move_cmd.run_move(self.cfg_path, events.append)
         self.assertTrue(res["moved"])
         env = popen.call_args.kwargs["env"]
-        self.assertNotIn("STRATA_NO_ACQUIRE", env, "the app's Control runs with the switch on; the conversion tools (run() steps) would be refused; the move refuses every download itself")
-        self.assertEqual(env["STRATA_EXIT_WITH_PARENT"], "1")
+        self.assertNotIn("QUASAR_NO_ACQUIRE", env, "the app's Control runs with the switch on; the conversion tools (run() steps) would be refused; the move refuses every download itself")
+        self.assertEqual(env["QUASAR_EXIT_WITH_PARENT"], "1")
         self.assertEqual(popen.call_args.args[0][1:], [str(TERMINAL / "setup.py"), "--move-to-main", str(self.cfg_path)])
         self.assertEqual([e["event"] for e in events], ["line", "line", "progress"])
         self.assertEqual((events[2]["done"], events[2]["total"]), (1_500_000_000, 3_600_000_000))
@@ -547,7 +547,7 @@ class TheControlCommand(Fixture):
                 self.assertEqual(route_move_cmd.pending_configs([self.cfg_path.parent]), [], "a short disk starts nothing: the model stays on q4-lite")
 
     def test_the_parser_has_move_to_main_and_the_old_models_move_is_unchanged(self):
-        from strata_cli import cli
+        from quasar_cli import cli
         ap = cli.parser()
         a = ap.parse_args(["models", "move-to-main", "--config", "x.json", "--check", "--output", "json"])
         self.assertEqual((a.models_command, a.config, a.check), ("move-to-main", "x.json", True))
@@ -555,16 +555,16 @@ class TheControlCommand(Fixture):
         self.assertEqual(b.models_command, "move")
 
     def test_the_models_list_row_carries_the_move(self):
-        from tools import strata_mcp
-        row = strata_mcp.Strata.route_move_of if hasattr(strata_mcp, "Strata") else None
-        owner = next((getattr(strata_mcp, n) for n in dir(strata_mcp) if hasattr(getattr(strata_mcp, n, None), "route_move_of")), None)
-        self.assertIsNotNone(owner, "a class of strata_mcp has route_move_of")
+        from tools import quasar_mcp
+        row = quasar_mcp.Quasar.route_move_of if hasattr(quasar_mcp, "Quasar") else None
+        owner = next((getattr(quasar_mcp, n) for n in dir(quasar_mcp) if hasattr(getattr(quasar_mcp, n, None), "route_move_of")), None)
+        self.assertIsNotNone(owner, "a class of quasar_mcp has route_move_of")
         with declares(*TIER_ENGINE), mock.patch.object(M, "reader_path", return_value=self.reader), mock.patch.object(M.shutil, "disk_usage", return_value=SimpleNamespace(free=RICH)), \
                 mock.patch.object(F, "route_vram_gib", return_value=12.0), mock.patch.object(F, "route_ram_gib", return_value=64.0), mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop(F.QWEN4_ON_MAIN_ENV, None)
             got = owner.route_move_of(self.config())
             self.assertEqual((got["build"], got["ok"], got["minutes"]), ("Compact", True, M.minutes("Compact")))
-            self.assertNotIn("strata", got)
+            self.assertNotIn("quasar", got)
             self.assertIsNone(owner.route_move_of({"args": ["--model", "x.gguf"]}))
         self.assertIsNone(owner.route_move_of("not a config"))
 

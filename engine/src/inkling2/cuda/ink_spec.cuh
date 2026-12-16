@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_spec.cuh - Lossless DSpark Block-8 & Tree-16 Speculative Decoding + Exact State Commit
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Guarantees 100.000% lossless greedy parity with plain M=1 decode:
 //   - Tree/Block verify executes M <= 16 nodes in ONE 48-visit pass WITHOUT mutating committed KV or ShortConv history.
@@ -19,7 +19,7 @@
 #include <cstdio>
 #include <vector>
 
-namespace strata::ink {
+namespace quasar::ink {
 
 // Commit accepted path[0..n_acc-1] of 4 ShortConv streams across ALL 48 visits in ONE kernel launch!
 // Grid: (48 visits, 4 streams), Block: 256 threads
@@ -369,4 +369,4 @@ inline int ink_spec_step_beam_tree(
     return n_emit;
 }
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

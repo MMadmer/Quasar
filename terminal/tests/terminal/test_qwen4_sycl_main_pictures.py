@@ -1,8 +1,8 @@
-"""The main `strata` route of a Qwen4 .strata tier reads pictures on Intel Arc (SYCL) - only with an engine package that holds the picture reader (owner item 3, 0.2.32).
+"""The main `quasar` route of a Qwen4 .strata tier reads pictures on Intel Arc (SYCL) - only with an engine package that holds the picture reader (owner item 3, 0.2.32).
 
-Before: the SYCL q4_lite package held `strata` (and `strata-q4-lite`) only, so a tier that spills the card stayed on strata-q4-lite while Read pictures was on (MAIN_ROUTE_PICTURES["sycl"] was False).
-Now the package may hold `strata-vision` (the CPU reader, tools/packaging/vision_cpu.py) and declares the capability word `strata_vision` in its manifest.  ONE ENGINE (owner, 2026-12-14): every tier on Intel runs on
-the main `strata` (no SYCL q4-lite is packaged); the word decides only whether the main route reads pictures there.  The engine (installed, or the one the kept feed offers a PC that has none) that declares it
+Before: the SYCL q4_lite package held `quasar` (and `quasar-q4-lite`) only, so a tier that spills the card stayed on quasar-q4-lite while Read pictures was on (MAIN_ROUTE_PICTURES["sycl"] was False).
+Now the package may hold `quasar-vision` (the CPU reader, tools/packaging/vision_cpu.py) and declares the capability word `quasar_vision` in its manifest.  ONE ENGINE (owner, 2026-12-14): every tier on Intel runs on
+the main `quasar` (no SYCL q4-lite is packaged); the word decides only whether the main route reads pictures there.  The engine (installed, or the one the kept feed offers a PC that has none) that declares it
 gets pictures on by default; an older installed package (0.1.79 / 0.1.80) runs the tier on the main route with pictures OFF until it is updated.
 
     python -m unittest terminal.tests.terminal.test_qwen4_sycl_main_pictures -v     (or pytest)
@@ -25,15 +25,15 @@ if str(PACKAGING) not in sys.path:
     sys.path.insert(0, str(PACKAGING))
 
 import setup  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 ON, OFF = {F.QWEN4_ON_MAIN_ENV: "1"}, {F.QWEN4_ON_MAIN_ENV: "0"}
-OLD = ("strata_on_main", "strata_tiers")                       # the 0.1.79 / 0.1.80 SYCL package: serves the tiers, runs the main route, holds no reader
-NEW = ("strata_on_main", "strata_tiers", "strata_vision")     # the package with strata-vision
+OLD = ("quasar_on_main", "quasar_tiers")                       # the 0.1.79 / 0.1.80 SYCL package: serves the tiers, runs the main route, holds no reader
+NEW = ("quasar_on_main", "quasar_tiers", "quasar_vision")     # the package with quasar-vision
 
 
-def declares(*words, exe="/eng/strata.exe"):
-    return mock.patch("strata_control.shape_engine.installed", return_value=[SimpleNamespace(version="0.1.81", exe=Path(exe), raw={"features": list(words)})])
+def declares(*words, exe="/eng/quasar.exe"):
+    return mock.patch("quasar_control.shape_engine.installed", return_value=[SimpleNamespace(version="0.1.81", exe=Path(exe), raw={"features": list(words)})])
 
 
 class RuleWithAnInstalledEngine(unittest.TestCase):
@@ -65,13 +65,13 @@ class RuleWithAnInstalledEngine(unittest.TestCase):
             self.assertFalse(F.vision_ready("Compact", "sycl", env=ON))                             # no reader: no pictures
             self.assertFalse(F.vision_ready("Compact", "sycl", env={}))
             self.assertFalse(F.main_route_reads_pictures("sycl"))
-        with declares("strata_on_main"):                                                           # a package with only the main-route word: no reader either
+        with declares("quasar_on_main"):                                                           # a package with only the main-route word: no reader either
             self.assertFalse(F.main_route_reads_pictures("sycl"))
         with declares(*NEW):
             self.assertTrue(F.vision_ready("Compact", "sycl", env={}))                              # the package with the reader: pictures on by default, as everywhere else
 
     def test_the_word_is_only_needed_on_intel(self):
-        with declares("strata_on_main"):
+        with declares("quasar_on_main"):
             self.assertTrue(F.main_route_reads_pictures("cuda"))
             self.assertTrue(F.main_route_reads_pictures("hip"))
             self.assertTrue(F.main_route_reads_pictures(None))
@@ -81,7 +81,7 @@ class RuleWithAnInstalledEngine(unittest.TestCase):
     def test_the_table_and_the_word(self):
         self.assertTrue(F.MAIN_ROUTE_PICTURES["sycl"])
         self.assertEqual(F.MAIN_ROUTE_PICTURES_NEEDS_FLAG, ("sycl",))
-        self.assertEqual(F.ENGINE_CAPABILITY_FLAGS["main_pictures"], "strata_vision")
+        self.assertEqual(F.ENGINE_CAPABILITY_FLAGS["main_pictures"], "quasar_vision")
 
     def test_the_reader_of_the_main_route_runs_on_the_cpu_on_intel(self):
         self.assertEqual(F.main_reader_kind("sycl"), "cpu")
@@ -99,8 +99,8 @@ class RuleBeforeAnEngineIsInstalled(unittest.TestCase):
     """A fresh install judges the engine it is about to install: the kept feed's entry for this PC carries the package's words."""
 
     def planned(self, pkg):
-        return (mock.patch("strata_control.shape_engine.installed", return_value=[]), mock.patch("strata_control.shape_engine.planned_package", return_value=pkg),
-                mock.patch("strata_control.feed_models.cached_feed", return_value=object()))
+        return (mock.patch("quasar_control.shape_engine.installed", return_value=[]), mock.patch("quasar_control.shape_engine.planned_package", return_value=pkg),
+                mock.patch("quasar_control.feed_models.cached_feed", return_value=object()))
 
     def check(self, features, want):
         pkg = SimpleNamespace(features=features, backend="sycl", variant="port", version="0.1.81")
@@ -111,20 +111,20 @@ class RuleBeforeAnEngineIsInstalled(unittest.TestCase):
             self.assertEqual(F.vision_ready("Compact", "sycl", env={}), want, features)
 
     def test_the_feed_entry_that_names_the_word_gives_pictures(self):
-        self.check(("strata_on_main", "strata_tiers", "strata_vision"), True)
-        self.check(("strata_on_main", "strata_vision"), True)
+        self.check(("quasar_on_main", "quasar_tiers", "quasar_vision"), True)
+        self.check(("quasar_on_main", "quasar_vision"), True)
 
     def test_a_feed_entry_without_the_word_or_without_any_features_has_no_pictures(self):
-        self.check(("strata_on_main", "strata_tiers"), False)
+        self.check(("quasar_on_main", "quasar_tiers"), False)
         self.check(None, False)                                                                    # an older feed: the port variant is judged by its own two words, never the reader
 
     def test_no_kept_feed_plans_the_reader_of_this_generation(self):
-        """The Control's own per-backend defaults (PLANNED_FEATURES_BY_BACKEND) name the reader for sycl: the packages of this generation hold it (package_engine writes the word for a sycl q4_lite package that carries strata-vision)."""
-        with mock.patch("strata_control.shape_engine.installed", return_value=[]), mock.patch("strata_control.shape_engine.planned_package", return_value=None), \
-                mock.patch("strata_control.feed_models.cached_feed", return_value=None):
-            self.assertIn("strata_vision", F.planned_features(None, "sycl"))
+        """The Control's own per-backend defaults (PLANNED_FEATURES_BY_BACKEND) name the reader for sycl: the packages of this generation hold it (package_engine writes the word for a sycl q4_lite package that carries quasar-vision)."""
+        with mock.patch("quasar_control.shape_engine.installed", return_value=[]), mock.patch("quasar_control.shape_engine.planned_package", return_value=None), \
+                mock.patch("quasar_control.feed_models.cached_feed", return_value=None):
+            self.assertIn("quasar_vision", F.planned_features(None, "sycl"))
             self.assertTrue(F.main_route_reads_pictures("sycl"))
-            self.assertNotIn("strata_vision", F.planned_features(None, "cuda"))                    # (NVIDIA needs no word: the table says it)
+            self.assertNotIn("quasar_vision", F.planned_features(None, "cuda"))                    # (NVIDIA needs no word: the table says it)
 
 
 class MovedConfigGetsTheReader(unittest.TestCase):
@@ -133,39 +133,39 @@ class MovedConfigGetsTheReader(unittest.TestCase):
     def run_prepare(self, words, *, with_reader=True, vision_section=None):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            strata, ple, mtp, vis = (root / n for n in ("Qwen4-35B-A3B-Compact.strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "Qwen4-35B-A3B-MTP.strata", "Qwen4-35B-A3B-Vision.strata"))
-            for p in (strata, ple, mtp, vis):
+            quasar, ple, mtp, vis = (root / n for n in ("Qwen4-35B-A3B-Compact.strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "Qwen4-35B-A3B-MTP.strata", "Qwen4-35B-A3B-Vision.strata"))
+            for p in (quasar, ple, mtp, vis):
                 p.write_bytes(b"x")
             eng = root / "engine"
             eng.mkdir()
-            (eng / "strata.exe").write_bytes(b"x")
+            (eng / "quasar.exe").write_bytes(b"x")
             if with_reader:
-                (eng / "strata-vision.exe").write_bytes(b"x")
+                (eng / "quasar-vision.exe").write_bytes(b"x")
             tok = {n: root / n for n in F.TOKENIZER_FILES}
             for p in tok.values():
                 p.write_text("{}", encoding="utf-8")
-            cfg = {"exe": "component:strata-q4-lite/strata-q4-lite", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-compact", "backend": "sycl",
-                   "args": ["--model", str(strata), "--ple-gguf", str(ple), "--max-ctx", "65536", "--vision", str(vis)], F.MTP_CONFIG_KEY: str(mtp), F.MTP_MODE_KEY: "auto"}
+            cfg = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-compact", "backend": "sycl",
+                   "args": ["--model", str(quasar), "--ple-gguf", str(ple), "--max-ctx", "65536", "--vision", str(vis)], F.MTP_CONFIG_KEY: str(mtp), F.MTP_MODE_KEY: "auto"}
             if vision_section is not None:
                 cfg["vision"] = vision_section
 
             def fake_run(cmd, cwd=None, env=None, check=True, quiet=False):
                 tool = Path(cmd[1]).name
-                if tool == "qwen4_strata_to_gguf.py":
+                if tool == "qwen4_quasar_to_gguf.py":
                     out = Path(cmd[cmd.index("--out") + 1]); out.parent.mkdir(parents=True, exist_ok=True); out.write_bytes(b"GGUF")
                 elif tool == "iq_pack.py":
                     out = Path(cmd[cmd.index("--out") + 1]); (out / "tokenizer").mkdir(parents=True, exist_ok=True); (out / "tokenizer" / "vocab.json").write_text("{}", encoding="utf-8")
                     (out / "native_experts.txt").write_text("# v4\n", encoding="utf-8")
-                elif tool == "qwen4_strata_pack_fix.py":
+                elif tool == "qwen4_quasar_pack_fix.py":
                     (Path(cmd[2]) / "native_experts.txt").write_text("# strata native experts v6 (n_expert 256)\n", encoding="utf-8")
-                elif tool == "qwen4_mtp_strata_rt.py":
+                elif tool == "qwen4_mtp_quasar_rt.py":
                     out = Path(cmd[cmd.index("--out") + 1]); out.mkdir(parents=True, exist_ok=True)
                     (out / "dense.bin").write_bytes(b"d"); (out / "dense.txt").write_text("t f32 1 1 0 4\n", encoding="utf-8")
-                    (out / "experts.txt").write_text(f"format q4s\nstrata_file {mtp}\n", encoding="utf-8")
-                elif tool == "qwen4_vision_strata_to_gguf.py":
+                    (out / "experts.txt").write_text(f"format q4s\nquasar_file {mtp}\n", encoding="utf-8")
+                elif tool == "qwen4_vision_quasar_to_gguf.py":
                     out = Path(cmd[cmd.index("--out") + 1]); out.parent.mkdir(parents=True, exist_ok=True); out.write_bytes(b"MMPROJ")
 
-            with declares(*words, exe=str(eng / "strata.exe")), mock.patch.object(setup, "run", side_effect=fake_run), mock.patch.object(setup, "qwen4_ensure_zstd"):
+            with declares(*words, exe=str(eng / "quasar.exe")), mock.patch.object(setup, "run", side_effect=fake_run), mock.patch.object(setup, "qwen4_ensure_zstd"):
                 out = setup.qwen4_main_prepare_if_needed(cfg, tok=tok, free_bytes=50_000_000_000, env=ON, vram_gib=12.0)
             return cfg, out, eng
 
@@ -174,7 +174,7 @@ class MovedConfigGetsTheReader(unittest.TestCase):
         self.assertTrue(F.is_main_converted_config(out))
         self.assertIn("--vision", out["args"])
         vis = out["vision"]
-        self.assertEqual(Path(vis["exe"]), eng / "strata-vision.exe")
+        self.assertEqual(Path(vis["exe"]), eng / "quasar-vision.exe")
         self.assertFalse(vis["gpu"])                                                                # the CPU reader: no --gpu (it would exit 3 on a build without a GPU backend)
         self.assertEqual(vis["max_tokens"], setup.VISION["gpu"]["max_tokens"])                      # the Qwen4 picture budget (#9359): 1024 as q4-lite and the CUDA main route, NOT the CPU reader's 300
         self.assertEqual(vis["max_tokens"], 1024)
@@ -224,7 +224,7 @@ class UpdateFromAnIntelQ4LiteConfigWithPictures(unittest.TestCase):
         self.patches = [mock.patch.dict(F.FILES, {compact: (len(self.V3), hashlib.sha256(self.V3).hexdigest())}),
                         mock.patch.dict(F.FILES_V2, {compact: (len(self.V2), hashlib.sha256(self.V2).hexdigest())}),
                         mock.patch.object(F, "route_ram_gib", return_value=64.0),
-                        mock.patch("strata_control.qwen4_update.engine_plan", lambda cfg, components=None: None)]
+                        mock.patch("quasar_control.qwen4_update.engine_plan", lambda cfg, components=None: None)]
         for p in self.patches:
             p.start()
         self.path = self.folder / compact
@@ -232,8 +232,8 @@ class UpdateFromAnIntelQ4LiteConfigWithPictures(unittest.TestCase):
         self.path.with_name(compact + ".done").write_text(f"sha256 {hashlib.sha256(self.V2).hexdigest()}", encoding="utf-8")
         (self.folder / F.PLE_FILES["Q4"]).write_bytes(b"ple")
         (self.folder / F.VISION_FILE).write_bytes(b"vis")
-        self.cfg_path = Path(self.td.name) / "strata-qwen4-35b-a3b-compact.json"
-        self.cfg = {"model_name": F.model_key("Compact"), "exe": "component:strata-q4-lite/strata-q4-lite", "backend": "sycl",
+        self.cfg_path = Path(self.td.name) / "quasar-qwen4-35b-a3b-compact.json"
+        self.cfg = {"model_name": F.model_key("Compact"), "exe": "component:quasar-q4-lite/quasar-q4-lite", "backend": "sycl",
                     "args": ["--model", str(self.path), "--ple-gguf", str(self.folder / F.PLE_FILES["Q4"]), "--max-ctx", "32768", "--vision", str(self.folder / F.VISION_FILE)]}
         self.cfg_path.write_text(json.dumps(self.cfg), encoding="utf-8")
 
@@ -249,8 +249,8 @@ class UpdateFromAnIntelQ4LiteConfigWithPictures(unittest.TestCase):
 
         def prepare(cfg, **kw):
             mp = F.main_paths(self.folder, "Compact")
-            return {**cfg, "exe": "component:strata-q4-lite", "args": F.main_engine_args(mp, self.folder / F.PLE_FILES["Q4"], ctx=32768, kv="int8", vision=True, build="Compact", backend="sycl"),
-                    "vision": F.main_vision_section("strata-vision.exe", mp, 300, gpu=False)}
+            return {**cfg, "exe": "component:quasar-q4-lite", "args": F.main_engine_args(mp, self.folder / F.PLE_FILES["Q4"], ctx=32768, kv="int8", vision=True, build="Compact", backend="sycl"),
+                    "vision": F.main_vision_section("quasar-vision.exe", mp, 300, gpu=False)}
         with declares(*words), mock.patch.object(setup, "qwen4_main_prepare_if_needed", side_effect=prepare) as prep:
             res = setup.qwen4_update_tier(self.cfg_path, fetch=fetch, free_bytes=10 ** 12, running=lambda p: False, vram_gib=16.0, env={})
         return res, prep
@@ -269,7 +269,7 @@ class UpdateFromAnIntelQ4LiteConfigWithPictures(unittest.TestCase):
         self.assertTrue(F.is_main_converted_config(json.loads(self.cfg_path.read_text(encoding="utf-8"))))
 
     def test_a_package_with_the_reader_and_a_card_that_fits_moves_it_too(self):
-        with declares(*NEW), mock.patch.object(setup, "qwen4_main_prepare_if_needed", side_effect=lambda cfg, **kw: {**cfg, "exe": "component:strata-q4-lite", "args": ["--pack", "p", "--native", "x/main/c/Compact.gguf", "--native-dense-gguf", "x/main/c/Compact.gguf", "--kv-grow"]}) as prep:
+        with declares(*NEW), mock.patch.object(setup, "qwen4_main_prepare_if_needed", side_effect=lambda cfg, **kw: {**cfg, "exe": "component:quasar-q4-lite", "args": ["--pack", "p", "--native", "x/main/c/Compact.gguf", "--native-dense-gguf", "x/main/c/Compact.gguf", "--kv-grow"]}) as prep:
             res = setup.qwen4_update_tier(self.cfg_path, fetch=lambda new: (Path(new).parent.mkdir(parents=True, exist_ok=True), Path(new).write_bytes(self.V3)), free_bytes=10 ** 12,
                                           running=lambda p: False, vram_gib=32.0, env={})
         prep.assert_called_once()
@@ -280,21 +280,21 @@ class PackagerWord(unittest.TestCase):
     def test_package_engine_declares_the_word_for_a_sycl_q4_lite_package_with_the_reader(self):
         import package_engine
         self.assertEqual(package_engine.MAIN_PICTURES_FEATURE, F.ENGINE_CAPABILITY_FLAGS["main_pictures"])
-        self.assertEqual(package_engine.capability_words("q4_lite", "sycl", has_reader=True), ["strata_on_main", "strata_vision"])
-        self.assertEqual(package_engine.capability_words("q4_lite", "sycl", ["strata_tiers"], has_reader=True), ["strata_on_main", "strata_tiers", "strata_vision"])
-        self.assertEqual(package_engine.capability_words("q4_lite", "sycl", has_reader=False), ["strata_on_main"])           # 0.1.79 / 0.1.80 shape
+        self.assertEqual(package_engine.capability_words("q4_lite", "sycl", has_reader=True), ["quasar_on_main", "quasar_vision"])
+        self.assertEqual(package_engine.capability_words("q4_lite", "sycl", ["quasar_tiers"], has_reader=True), ["quasar_on_main", "quasar_tiers", "quasar_vision"])
+        self.assertEqual(package_engine.capability_words("q4_lite", "sycl", has_reader=False), ["quasar_on_main"])           # 0.1.79 / 0.1.80 shape
 
     def test_no_other_package_gets_the_word(self):
         import package_engine
         for shape, backend in (("q4_lite", "cuda"), ("q4_lite", "hip"), ("q4_lite", "metal"), ("", "sycl"), ("hy4", "sycl"), ("inkling2", "sycl"), ("", "cuda")):
-            self.assertNotIn("strata_vision", package_engine.capability_words(shape, backend, has_reader=True), (shape, backend))
+            self.assertNotIn("quasar_vision", package_engine.capability_words(shape, backend, has_reader=True), (shape, backend))
 
     def test_the_packagers_build_the_reader_and_keep_the_word(self):
         pack = PACKAGING
         for name in ("build_sycl_port_windows.py", "build_sycl_windows.py"):
             text = (pack / name).read_text(encoding="utf-8")
             self.assertIn("vision_cpu.build(", text, name)
-            self.assertIn('"--include", "strata-vision.exe"', text, name)
+            self.assertIn('"--include", "quasar-vision.exe"', text, name)
             self.assertIn("--no-reader", text, name)
         for name in ("build_sycl_port_linux.sh", "build_sycl_linux.sh"):
             text = (pack / name).read_text(encoding="utf-8")
@@ -306,10 +306,10 @@ class PackagerWord(unittest.TestCase):
         import vision_cpu
         for windows in (True, False):
             flags = vision_cpu.configure_flags(symbols=True, windows=windows)
-            for off in ("-DSTRATA_VISION_CUDA=OFF", "-DSTRATA_VISION_HIP=OFF", "-DSTRATA_VISION_SYCL=OFF", "-DSTRATA_PORTABLE=ON", "-DSTRATA_KEEP_SYMBOLS=ON"):
+            for off in ("-DQUASAR_VISION_CUDA=OFF", "-DQUASAR_VISION_HIP=OFF", "-DQUASAR_VISION_SYCL=OFF", "-DQUASAR_PORTABLE=ON", "-DQUASAR_KEEP_SYMBOLS=ON"):
                 self.assertIn(off, flags)
             self.assertEqual("-DCMAKE_CXX_COMPILER=cl" in flags, windows)
-        self.assertNotIn("-DSTRATA_KEEP_SYMBOLS=ON", vision_cpu.configure_flags(symbols=False, windows=False))
+        self.assertNotIn("-DQUASAR_KEEP_SYMBOLS=ON", vision_cpu.configure_flags(symbols=False, windows=False))
 
 
 if __name__ == "__main__":

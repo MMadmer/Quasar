@@ -1,4 +1,4 @@
-#include "strata/tp/mpi_runtime.hpp"
+#include "quasar/tp/mpi_runtime.hpp"
 #include <array>
 #include <cstdio>
 #include <stdexcept>
@@ -6,7 +6,7 @@
 #include <vector>
 
 int main(int argc, char** argv) try {
-    strata::tp::MpiRuntime runtime(argc, argv, std::chrono::seconds(2));
+    quasar::tp::MpiRuntime runtime(argc, argv, std::chrono::seconds(2));
     const bool mismatch = argc > 1 && std::string(argv[1]) == "mismatch";
     runtime.agree(mismatch && runtime.rank() == 1 ? "different-job" : "test-model-and-settings");
     std::array<std::byte, 128> id{};

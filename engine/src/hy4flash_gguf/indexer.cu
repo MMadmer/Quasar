@@ -1,14 +1,14 @@
-#include "strata/hy4flash_gguf/indexer.hpp"
-#include "strata/hy4flash_gguf/round_state.hpp"
+#include "quasar/hy4flash_gguf/indexer.hpp"
+#include "quasar/hy4flash_gguf/round_state.hpp"
 
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/mat.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include "own/device.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/hy4flash_gguf/own.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/pdl.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/kernels/pdl.hpp"
 
 
 
@@ -19,7 +19,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 constexpr int kBlock = 256;
@@ -39,7 +39,7 @@ inline int grid_for(long long n) { return (int) ((n + kBlock - 1) / kBlock); }
 /// This device's SM count, once. `score_k`'s grid is a multiple of it rather than of the pool count, so the
 /// launch does not move with the position - see the note in that kernel.
 inline int idx_sm_count() {
-    return strata::hy4_flash::own::sm_count();
+    return quasar::hy4_flash::own::sm_count();
 }
 
 /// Use fixed grids and device counters so the same graph can replay pooling at a new position.
@@ -648,7 +648,7 @@ bool indexer_restore_window(IndexerCache& c, const std::vector<void*>& windows, 
     }
     const int32_t pair[2] = {(int32_t) carry, (int32_t) g};
     if (cudaMemcpy(c.counters, pair, sizeof pair, cudaMemcpyHostToDevice) != cudaSuccess ||
-        strata::hy4_flash::own::device_sync() != cudaSuccess) {
+        quasar::hy4_flash::own::device_sync() != cudaSuccess) {
         cudaGetLastError();
         err = "indexer_restore_window: the device counters could not be moved";
         return false;
@@ -665,9 +665,9 @@ bool indexer_force_reset(IndexerCache& c, std::string& err) {
         return false;
     }
     const int32_t pair[2] = {0, 0};
-    if (strata::hy4_flash::own::device_sync() != cudaSuccess ||
+    if (quasar::hy4_flash::own::device_sync() != cudaSuccess ||
         cudaMemcpy(c.counters, pair, sizeof pair, cudaMemcpyHostToDevice) != cudaSuccess ||
-        strata::hy4_flash::own::device_sync() != cudaSuccess) {
+        quasar::hy4_flash::own::device_sync() != cudaSuccess) {
         cudaGetLastError();
         err = "indexer_force_reset: the device counters could not be written";
         return false;
@@ -678,4 +678,4 @@ bool indexer_force_reset(IndexerCache& c, std::string& err) {
     return true;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

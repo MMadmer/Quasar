@@ -10,36 +10,36 @@
 #include <random>
 #include <vector>
 
-#include "strata/quant/act.hpp"
-#include "strata/quant/isa.hpp"
+#include "quasar/quant/act.hpp"
+#include "quasar/quant/isa.hpp"
 
 #if defined(_MSC_VER)
-#define STRATA_RESTRICT __restrict   // MSVC mangles it into the symbol name
+#define QUASAR_RESTRICT __restrict   // MSVC mangles it into the symbol name
 #else
-#define STRATA_RESTRICT __restrict__
+#define QUASAR_RESTRICT __restrict__
 #endif
-namespace strata::quant::avx2 {
-void quantize_q8_0(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT y, int64_t k);
-void quantize_q8_1(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT y, int64_t k);
-void quantize_q8_K_avx2(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT y, int64_t k);
-}  // namespace strata::quant::avx2
-namespace strata::quant::avx512 {
-void quantize_q8_0_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT y, int64_t k);
-void quantize_q8_1_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT y, int64_t k);
-void quantize_q8_K_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT y, int64_t k);
-}  // namespace strata::quant::avx512
+namespace quasar::quant::avx2 {
+void quantize_q8_0(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT y, int64_t k);
+void quantize_q8_1(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT y, int64_t k);
+void quantize_q8_K_avx2(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT y, int64_t k);
+}  // namespace quasar::quant::avx2
+namespace quasar::quant::avx512 {
+void quantize_q8_0_avx512(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT y, int64_t k);
+void quantize_q8_1_avx512(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT y, int64_t k);
+void quantize_q8_K_avx512(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT y, int64_t k);
+}  // namespace quasar::quant::avx512
 
-using namespace strata::quant;
+using namespace quasar::quant;
 
 static float bits_to_f(uint32_t u) { float f; std::memcpy(&f, &u, 4); return f; }
 
 int main(int argc, char** argv) {
-    if (!strata::quant::caps().avx512) {
+    if (!quasar::quant::caps().avx512) {
         std::printf("skip: this CPU has no AVX-512 (F, DQ, BW, VL)\n");
         return 77;
     }
     const int blocks = argc > 1 ? atoi(argv[1]) : 20000;
-    struct K { const char* name; int blk, bytes; void (*oracle)(const float* STRATA_RESTRICT, void* STRATA_RESTRICT, int64_t); void (*ref)(const float*, void*, int64_t); void (*test)(const float* STRATA_RESTRICT, void* STRATA_RESTRICT, int64_t); } ks[] = {
+    struct K { const char* name; int blk, bytes; void (*oracle)(const float* QUASAR_RESTRICT, void* QUASAR_RESTRICT, int64_t); void (*ref)(const float*, void*, int64_t); void (*test)(const float* QUASAR_RESTRICT, void* QUASAR_RESTRICT, int64_t); } ks[] = {
         {"q8_0", 32, 34, avx2::quantize_q8_0, quantize_q8_0_ref, avx512::quantize_q8_0_avx512},
         {"q8_1", 32, 36, avx2::quantize_q8_1, quantize_q8_1_ref, avx512::quantize_q8_1_avx512},
         {"q8_K", 256, 292, avx2::quantize_q8_K_avx2, quantize_q8_K_ref, avx512::quantize_q8_K_avx512},

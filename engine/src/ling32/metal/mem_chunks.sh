@@ -1,7 +1,7 @@
 #!/bin/bash
 # mem_chunks.sh: resident memory of the engine at ctx 131072 for chunk 1024 / 2048 / 4096 (serve mode with the MTP sidecar, one warm-up forward, then QUIT).  Run through l32run.sh on m1002.
 # /usr/bin/time -l prints "maximum resident set size" (bytes) and "peak memory footprint" (bytes).
-S=$HOME/strata-mac/ling32
+S=$HOME/quasar-mac/ling32
 B=$S/bin/ling32-metal
 M=$S/models/Ling-3.2-Air-SQ-96.strata
 MT=$S/models/Ling-3.2-Air-MTP.strata

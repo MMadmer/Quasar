@@ -1,5 +1,5 @@
 /**
- * Accessibility + layout snapshotter and visual design auditor for Strata's Live Sidebar Browser.
+ * Accessibility + layout snapshotter and visual design auditor for Quasar's Live Sidebar Browser.
  *
  * Inspired by `vercel-labs/agent-desktop` / `agent-browser`: assigns compact deterministic `@e1..@eN`
  * element refs with exact viewport bounding boxes `(x, y, width, height)` for both LLM tool calls and
@@ -7,14 +7,14 @@
  * (WCAG contrast, horizontal overflow, text clipping, tap targets, typography hierarchy, and console errors).
  */
 
-/** Browser-evaluated script that tags interactive & landmark elements with `data-strata-ref="e1"..` and returns snapshot data. */
+/** Browser-evaluated script that tags interactive & landmark elements with `data-quasar-ref="e1"..` and returns snapshot data. */
 export const SNAPSHOT_EXPRESSION = `(() => {
   const clean = (s, max = 140) => String(s ?? '').replace(/\\s+/g, ' ').trim().slice(0, max);
   const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
   const vh = window.innerHeight || document.documentElement.clientHeight || 800;
 
-  for (const old of document.querySelectorAll('[data-strata-ref]')) {
-    old.removeAttribute('data-strata-ref');
+  for (const old of document.querySelectorAll('[data-quasar-ref]')) {
+    old.removeAttribute('data-quasar-ref');
   }
 
   const interactiveSelector = [
@@ -89,7 +89,7 @@ export const SNAPSHOT_EXPRESSION = `(() => {
     seen.add(el);
     const r = el.getBoundingClientRect();
     const ref = 'e' + (++seq);
-    el.setAttribute('data-strata-ref', ref);
+    el.setAttribute('data-quasar-ref', ref);
     const item = {
       ref,
       tag: el.tagName.toLowerCase(),
@@ -141,7 +141,7 @@ export const SNAPSHOT_EXPRESSION = `(() => {
 export function resolveRefExpression(ref) {
   const cleanRef = String(ref ?? '').replace(/^@/, '').replace(/[^a-zA-Z0-9_-]/g, '');
   return `(() => {
-    const el = document.querySelector('[data-strata-ref="${cleanRef}"]');
+    const el = document.querySelector('[data-quasar-ref="${cleanRef}"]');
     if (!el) return null;
     el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     const r = el.getBoundingClientRect();
@@ -212,7 +212,7 @@ export const DESIGN_AUDIT_EXPRESSION = `(() => {
       if (r.right > vw + 4 && r.width > 10) {
         culprits.push({
           tag: el.tagName.toLowerCase(),
-          ref: el.getAttribute('data-strata-ref') || null,
+          ref: el.getAttribute('data-quasar-ref') || null,
           label: clean(el.className || el.id || el.tagName),
           overflowPx: Math.round(r.right - vw),
           rect: { x: Math.max(0, Math.round(r.left)), y: Math.max(0, Math.round(r.top)), width: Math.min(vw, Math.round(r.width)), height: Math.round(r.height) },
@@ -251,7 +251,7 @@ export const DESIGN_AUDIT_EXPRESSION = `(() => {
       issues.push({
         kind: 'low-contrast',
         severity: cr < 2.5 ? 'high' : 'medium',
-        ref: el.getAttribute('data-strata-ref') || null,
+        ref: el.getAttribute('data-quasar-ref') || null,
         summary: 'Low text contrast ' + cr + ':1 (needs ' + minCr + ':1) on "' + clean(directText, 44) + '"',
         rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
       });
@@ -265,7 +265,7 @@ export const DESIGN_AUDIT_EXPRESSION = `(() => {
       issues.push({
         kind: 'tiny-target',
         severity: 'low',
-        ref: el.getAttribute('data-strata-ref') || null,
+        ref: el.getAttribute('data-quasar-ref') || null,
         summary: 'Small interactive target (' + Math.round(r.width) + 'x' + Math.round(r.height) + 'px) on "' + clean(el.innerText || el.getAttribute('aria-label') || el.tagName, 36) + '"',
         rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
       });
@@ -296,7 +296,7 @@ export const DESIGN_AUDIT_EXPRESSION = `(() => {
     if (r.width >= 12 && r.height >= 12 && r.bottom > 0 && r.top < vh) {
       regions.push({
         label,
-        ref: el.getAttribute('data-strata-ref') || null,
+        ref: el.getAttribute('data-quasar-ref') || null,
         rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(Math.min(r.width, vw - Math.max(0, r.left))), height: Math.round(Math.min(r.height, vh - Math.max(0, r.top))) },
       });
     }

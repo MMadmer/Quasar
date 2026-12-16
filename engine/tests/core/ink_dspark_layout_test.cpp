@@ -1,15 +1,15 @@
-// strata-inkling: a drafter file in a layout the runners do not read is dropped, never fatal (strata/core/ink_dspark_layout.hpp).
+// quasar-inkling: a drafter file in a layout the runners do not read is dropped, never fatal (quasar/core/ink_dspark_layout.hpp).
 // The two real files of unsloth/Inkling-2-Mini-GGUF: dspark-Inkling-2-Mini-Q8_0_Old.gguf (402,278,560 bytes, the layout the engines read) and the
 // dspark-Inkling-2-Mini-Q8_0.gguf of 2026-11-23 14:54 UTC (503,889,952 bytes, llama.cpp mainline "dflash": ctx_mix / ctx_norm / markov_w2 ...).
-#include "strata/core/ink_dspark_layout.hpp"
-#include "strata/core/ink_names.hpp"
+#include "quasar/core/ink_dspark_layout.hpp"
+#include "quasar/core/ink_names.hpp"
 
 #include <cstdio>
 #include <set>
 #include <string>
 #include <vector>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

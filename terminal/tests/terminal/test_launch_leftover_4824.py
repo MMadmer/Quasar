@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import store
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import LEFTOVER_STATES, LaunchError, Runner, _log_hint
-from strata_cli.launch.catalog import Catalog
+from quasar_cli.launch import store
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import LEFTOVER_STATES, LaunchError, Runner, _log_hint
+from quasar_cli.launch.catalog import Catalog
 from tests.terminal.launch_support import HW_12, Home, run_cli
 
 
@@ -31,14 +31,14 @@ class Leftover(unittest.TestCase):
     def test_a_failed_host_is_cleared_before_the_tuning_and_the_line_says_so(self):
         for state in ("failed", "stale"):
             r = bare_runner()
-            with mock.patch("strata_control.runtime.status", return_value={"state": state}), mock.patch("strata_control.runtime.stop") as stop:
+            with mock.patch("quasar_control.runtime.status", return_value={"state": state}), mock.patch("quasar_control.runtime.stop") as stop:
                 r.stop_own_server_for_tuning()
             stop.assert_called_once()
             self.assertEqual(r.said, ["Clearing a stopped server of this preset before measuring."])
 
     def test_a_running_server_keeps_its_own_line(self):
         r = bare_runner()
-        with mock.patch("strata_control.runtime.status", return_value={"state": "ready"}), mock.patch("strata_control.runtime.stop"):
+        with mock.patch("quasar_control.runtime.status", return_value={"state": "ready"}), mock.patch("quasar_control.runtime.stop"):
             r.stop_own_server_for_tuning()
         self.assertEqual(r.said, ["Stopping the model to measure; it starts again afterwards."])
 
@@ -52,16 +52,16 @@ class Leftover(unittest.TestCase):
         r.start_wait = lambda: 5
         r.report_drafting = lambda: None
         calls = []
-        with mock.patch("strata_control.runtime.status", return_value={"state": "failed", "error": "server_exited"}), \
-                mock.patch("strata_control.runtime.stop", side_effect=lambda *a, **k: calls.append("stop")), \
-                mock.patch("strata_control.runtime.start", side_effect=lambda *a, **k: calls.append("start") or {"ok": True}):
+        with mock.patch("quasar_control.runtime.status", return_value={"state": "failed", "error": "server_exited"}), \
+                mock.patch("quasar_control.runtime.stop", side_effect=lambda *a, **k: calls.append("stop")), \
+                mock.patch("quasar_control.runtime.start", side_effect=lambda *a, **k: calls.append("start") or {"ok": True}):
             r.start()
         self.assertEqual(calls, ["stop", "start"])
         self.assertTrue(any("stopped earlier and was never cleared" in line for line in r.said), r.said)
 
     def test_the_message_for_a_profile_that_is_still_held_names_the_cure_and_the_retune(self):
         hint = _log_hint(None, "this profile already has a live managed runtime")
-        self.assertIn("`strata launch --stop`", hint)
+        self.assertIn("`quasar launch --stop`", hint)
         self.assertIn("without --retune", hint)
         self.assertNotIn("Run the command again", hint)
 
@@ -77,13 +77,13 @@ class SavedPreset(unittest.TestCase):
     def test_a_start_that_fails_after_the_tuning_keeps_the_preset_that_was_asked_for(self):
         def fails(self_, **_):
             self_.config_path = Path("/x")                              # the settings were written: the failure came later
-            raise LaunchError("The server could not start: busy.", "Run `strata launch --stop`.", 6)
+            raise LaunchError("The server could not start: busy.", "Run `quasar launch --stop`.", 6)
         with mock.patch.object(Runner, "run", fails):
             code, out, err = run_cli(["launch", "--no-tui", "--model", "q2_0", "--save-preset", "Office"])
         self.assertEqual(code, 6, err)
         self.assertEqual([p.name for p in store.list_presets()], ["Office"])
         self.assertIn("saved as the launch preset Office", out)
-        self.assertIn("strata launch --preset Office", out)
+        self.assertIn("quasar launch --preset Office", out)
         self.assertIn("The server could not start", err)
 
     def test_a_failure_before_the_settings_were_written_saves_nothing(self):

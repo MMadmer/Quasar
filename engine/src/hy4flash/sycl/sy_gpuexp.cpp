@@ -19,7 +19,7 @@
 #include <vector>
 
 #include "hy4_io.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 namespace hy4s {
 
@@ -751,14 +751,14 @@ bool GpuExperts::init(const CpuExperts& cx, size_t stage_bytes, int max_tokens, 
 }
 #endif
 
-bool GpuExperts::init_unified(const std::string& strata_path, const hy4::CpuExperts* ucx, const SyVramExpertCache* vcache,
+bool GpuExperts::init_unified(const std::string& quasar_path, const hy4::CpuExperts* ucx, const SyVramExpertCache* vcache,
                               size_t stage_bytes, int max_tokens, std::string& err, int copy_threads) {
     Impl& I = *im_;
     I.cx = nullptr;
     I.ucx = ucx;
     I.vcache = vcache;
-    strata::artifact::StrataFileReader rd;
-    if (!rd.open(strata_path, err)) return false;
+    quasar::artifact::QuasarFileReader rd;
+    if (!rd.open(quasar_path, err)) return false;
     const auto& h = rd.header();
     const auto& dir = rd.expert_directory();
     I.umeta.assign(dir.size(), DirMeta{});
@@ -783,7 +783,7 @@ bool GpuExperts::init_unified(const std::string& strata_path, const hy4::CpuExpe
         dm.dn = d.dn_code_id;
         dm.ok = true;
     }
-    I.af_open = I.af.open(strata_path, false);
+    I.af_open = I.af.open(quasar_path, false);
     return true;
 }
 

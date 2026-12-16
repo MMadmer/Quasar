@@ -4,7 +4,7 @@ import { useNative } from './native';
 import { appVersionLabel } from './app-version';
 import { shownEngineVersion } from './engine-version';
 import { readUpdateCache, saveUpdateCache, type InstalledVersions } from './update-cache';
-import { strataUpdateWaiting } from './update-waiting';
+import { quasarUpdateWaiting } from './update-waiting';
 import type { UpdateCheckResult } from './types';
 
 /** The installed versions the cached check belongs to. Same values the Settings version rows show. */
@@ -32,7 +32,7 @@ export async function fetchUpdateCheck(signal?: AbortSignal): Promise<UpdateChec
   return data;
 }
 
-const EVENT = 'strata:update-check';
+const EVENT = 'quasar:update-check';
 
 /** Remember a finished check and tell every Settings panel that shows it. */
 export function publishUpdateCheck(result: UpdateCheckResult, now: InstalledVersions) {
@@ -40,12 +40,12 @@ export function publishUpdateCheck(result: UpdateCheckResult, now: InstalledVers
   try { window.dispatchEvent(new Event(EVENT)); } catch { /* No window, nothing to refresh. */ }
 }
 
-/** True while a new Strata (app or Control) is waiting, from what the app already knows (see strataUpdateWaiting). Never touches the network. */
-export function useStrataUpdateWaiting(): boolean {
+/** True while a new Quasar (app or Control) is waiting, from what the app already knows (see quasarUpdateWaiting). Never touches the network. */
+export function useQuasarUpdateWaiting(): boolean {
   // Narrow selector over useNative() kept state so GPU metrics ticks do not redraw SidebarUpdateCard.
   const appOffer = useNative(n => n?.engine?.updateAvailable?.app ?? '');
   const last = useLastUpdateCheck(useInstalledVersions());
-  return strataUpdateWaiting(last, appOffer ? { engine: { updateAvailable: { app: appOffer } } } : null);
+  return quasarUpdateWaiting(last, appOffer ? { engine: { updateAvailable: { app: appOffer } } } : null);
 }
 
 /** The last known check result, read from this computer. Never touches the network. */

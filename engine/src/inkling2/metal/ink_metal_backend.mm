@@ -1,8 +1,8 @@
-// engine/src/inkling2/metal/ink_metal_backend.mm - InkBackend plugin for Apple Silicon Metal (strata-inkling)
-// MIT License - Copyright (c) 2026 Strata contributors
+// engine/src/inkling2/metal/ink_metal_backend.mm - InkBackend plugin for Apple Silicon Metal (quasar-inkling)
+// MIT License - Copyright (c) 2026 Quasar contributors
 #include "../ink_backend.h"
 #include "../ink_vision.h"
-#include "strata/core/ink_kv_rule.hpp"
+#include "quasar/core/ink_kv_rule.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -181,11 +181,11 @@ public:
 
     bool dspark_ready() const override { return runner_.use_dflash2 || runner_.use_dspark; }
 
-    // The one drafter rule, principle 2 (strata/core/ink_draft_rule.hpp): on a Mac that pages its model a draft step reads more pages, so from 2048 tokens on the step is plain.
+    // The one drafter rule, principle 2 (quasar/core/ink_draft_rule.hpp): on a Mac that pages its model a draft step reads more pages, so from 2048 tokens on the step is plain.
     bool draft_plain_now(int ctx_pos) const override {
         if (!runner_.use_dflash2) return false;
         if (ctx_pos >= ink_metal::kMetalDflash2CtxCut) return true;
-        return strata::core::ink_draft_plain_step(runner_.draft_hybrid, ctx_pos, runner_.draft_user_on);
+        return quasar::core::ink_draft_plain_step(runner_.draft_hybrid, ctx_pos, runner_.draft_user_on);
     }
 
     // A long prompt never feeds the drafter (its steps are plain from kMetalDflash2CtxCut tokens on, and the prompt-speed cost of the ingest is skipped).
@@ -217,17 +217,17 @@ public:
             return false;
         }
         kv_dtype_ = opts.kv_dtype;
-        strata::ink::df2_model_path() = model.path;
-        strata::ink::df2_parallel() = std::max(1, std::min(64, opts.parallel));
+        quasar::ink::df2_model_path() = model.path;
+        quasar::ink::df2_parallel() = std::max(1, std::min(64, opts.parallel));
 
         const char* force_mf = std::getenv("INK_METAL_FORCE_MODEL_FILE");
-        if (model.kind == ModelSourceKind::Strata && !(force_mf && force_mf[0] == '1')) {
+        if (model.kind == ModelSourceKind::Quasar && !(force_mf && force_mf[0] == '1')) {
             if (!mod_.load(cx_, model.path, err)) return false;
         } else {
             if (!mod_.load_from_model_file(cx_, model, err)) return false;
         }
         const int par = std::max(1, std::min(64, opts.parallel));
-        // Probe M5 Max config early to size batch_cap for chunk=8192 when STRATA_INK_M5MAX=1
+        // Probe M5 Max config early to size batch_cap for chunk=8192 when QUASAR_INK_M5MAX=1
         const auto m5_pre = ink_metal::M5MaxCfg::detect(cx_);
         int want_chunk = opts.chunk;
         if (m5_pre.active) {
@@ -239,9 +239,9 @@ public:
         // DFlash 2 on Metal (kMetalDflash2Available): loaded only where it is validated, see the gate in ink_metal_runner.h (16 KiB-aligned SQ-20 pack, Apple M5 Max, not in the exact mode).
         // With the switch false the drafter is never loaded and plain decode is the tip's.
         const bool enable_draft = opts.enable_dspark &&
-                                  ((ink_metal::kMetalDflash2Available && strata::ink::df2_requested()) || ink2::dormant_dspark_allowed());
-        {   // asked for by name: --draft on, or STRATA_INK_DRAFTER=dflash2
-            const char* de = std::getenv("STRATA_INK_DRAFTER");
+                                  ((ink_metal::kMetalDflash2Available && quasar::ink::df2_requested()) || ink2::dormant_dspark_allowed());
+        {   // asked for by name: --draft on, or QUASAR_INK_DRAFTER=dflash2
+            const char* de = std::getenv("QUASAR_INK_DRAFTER");
             const std::string dl = de ? std::string(de) : std::string();
             runner_.draft_user_on = opts.draft_forced || dl == "dflash2" || dl == "DFLASH2" || dl == "df2";
             if (runner_.draft_user_on && !ink_metal::kMetalDflash2Available)
@@ -254,17 +254,17 @@ public:
         }
         {
             const bool m5_fp8_by_itself = runner_.kv_is_fp8 && opts.kv_dtype != KvDtype::FP8_E4M3;      // the M5 Max set picked it, nobody asked
-            // The one K/V start-up line (strata/core/ink_kv_rule.hpp). Metal stores FP8 K/V in the M5 Max fast set by itself and on any GPU when `--kv fp8` is given (#6983: the
+            // The one K/V start-up line (quasar/core/ink_kv_rule.hpp). Metal stores FP8 K/V in the M5 Max fast set by itself and on any GPU when `--kv fp8` is given (#6983: the
             // K/V halves, decode costs 10-12% at 4K-16K on an M5 Max, INK-PR measurement); K8V8 / K8V4 are refused above. `--kv auto` is therefore FP8 in the M5 Max set and FP16 elsewhere.
-            strata::core::InkKvAutoIn ai;
+            quasar::core::InkKvAutoIn ai;
             ai.has_fp8 = m5_fp8_by_itself;
             ai.no_fp8_why = "Mac default";
-            const strata::core::InkKvAutoOut ao = strata::core::ink_kv_auto_rule(ai);
-            const strata::core::InkKvKind kk = runner_.kv_is_fp8 ? strata::core::InkKvKind::FP8 : strata::core::InkKvKind::FP16;
+            const quasar::core::InkKvAutoOut ao = quasar::core::ink_kv_auto_rule(ai);
+            const quasar::core::InkKvKind kk = runner_.kv_is_fp8 ? quasar::core::InkKvKind::FP8 : quasar::core::InkKvKind::FP16;
             const std::string why = (opts.kv_dtype_auto && m5_fp8_by_itself) ? std::string("the opt-in M5 Max fast set stores FP8 K/V") : ao.why;
-            std::string line = strata::core::ink_kv_choice_line("metal", kk, !opts.kv_dtype_auto, why);
+            std::string line = quasar::core::ink_kv_choice_line("metal", kk, !opts.kv_dtype_auto, why);
             if (!opts.kv_dtype_auto && runner_.kv_is_fp8 && opts.kv_dtype == KvDtype::FP16)
-                line += " - --kv fp16 was given, but the M5 Max fast set stores FP8 K/V (STRATA_INK_M5MAX=0 turns the set off)";
+                line += " - --kv fp16 was given, but the M5 Max fast set stores FP8 K/V (QUASAR_INK_M5MAX=0 turns the set off)";
             fprintf(stderr, "%s\n", line.c_str());
         }
         snaps_.resize((size_t)par);

@@ -9,11 +9,11 @@
 #include <random>
 #include <vector>
 
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 #define DECL(N) void dot_##N(int, float*, const void*, const void*); void dot_##N##_opt(int, float*, const void*, const void*);
 DECL(q8_0_q8_0) DECL(q4_K_q8_K) DECL(q5_K_q8_K) DECL(iq4_xs_q8_K)
-}  // namespace strata::quant::neon
-using namespace strata::quant;
+}  // namespace quasar::quant::neon
+using namespace quasar::quant;
 
 struct K {
     const char* name;

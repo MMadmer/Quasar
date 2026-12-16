@@ -1,5 +1,5 @@
 """The draft layer switch: "mtp": false in a run config starts the engine without --mtp (serve/server.py engine_args), however the
-arguments got there, and strata_control/draft_layer.py is the one rule setup, the launcher and the server share.
+arguments got there, and quasar_control/draft_layer.py is the one rule setup, the launcher and the server share.
 
     python -m unittest serve.test_draft_layer
 """
@@ -9,7 +9,7 @@ import unittest
 
 from serve import runconfig
 from serve.server import engine_args
-from strata_control import draft_layer
+from quasar_control import draft_layer
 
 ARGS = ["--pack", "/p", "--spec", "4", "--spec-min-p", "0.5", "--mtp", "/m/rt", "--max-context", "32768", "--batch-mtp", "--kv", "int8"]
 
@@ -39,7 +39,7 @@ class DraftLayer(unittest.TestCase):
 
     def test_the_web_settings_page_lists_it(self):
         cfg = {"args": []}
-        self.assertTrue(any(k["key"] == "mtp" for k in runconfig.view(cfg, "strata-x.json")["keys"]))
+        self.assertTrue(any(k["key"] == "mtp" for k in runconfig.view(cfg, "quasar-x.json")["keys"]))
         new, changed = runconfig.apply(cfg, {"mtp": False})
         self.assertIs(new["mtp"], False)
         self.assertEqual(changed, ["mtp"])

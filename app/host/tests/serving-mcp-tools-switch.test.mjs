@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-const home = mkdtempSync(join(tmpdir(), 'strata-mcp-switch-'));
-process.env.STRATA_HOME = home;
+const home = mkdtempSync(join(tmpdir(), 'quasar-mcp-switch-'));
+process.env.QUASAR_HOME = home;
 const serving = await import('../server/serving.mjs');
 test.after(() => { try { rmSync(home, { recursive: true, force: true }); } catch { /* temp folder */ } });
 const built = await build({ entryPoints: [fileURLToPath(new URL('../src/lib/mcp-tools-switch.ts', import.meta.url))], bundle: true, write: false, platform: 'node', format: 'esm' });
@@ -29,7 +29,7 @@ test('without an API key the switch is off and disabled and asks for a key first
 });
 
 test('with a key it is off by default; the switch writes serving.mcpTools and turning it off removes the model', () => {
-  serving.patch({ apiKey: 'sk-strata-switch-test' });
+  serving.patch({ apiKey: 'sk-quasar-switch-test' });
   assert.deepEqual(mcpToolsSwitch(serving.state(), MODEL), { checked: false, disabled: false, hint: 'help' });
   assert.deepEqual(mcpToolsPatch(MODEL, true), { mcpTools: { model: MODEL, on: true } });
   let s = serving.patch(mcpToolsPatch(MODEL, true));

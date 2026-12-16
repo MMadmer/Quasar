@@ -25,7 +25,7 @@
 #include <mutex>
 #include <thread>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 struct NormArgs {
@@ -562,7 +562,7 @@ std::string Mtp::Impl::open(Model& mm, mtl::Context& c, int lib_, int chunk) {
     plan = cx->alloc(4 * (size_t) (2 * topk + 1 + 3 * topk + 16));
     badflag = cx->alloc(16);
     std::fprintf(stderr,
-                 "strata_hy4_flash_metal: MTP block %d: %d heads, its own MLA / indexer cache for %d rows, expert pool %d of %d "
+                 "quasar_hy4_flash_metal: MTP block %d: %d heads, its own MLA / indexer cache for %d rows, expert pool %d of %d "
                  "BF16 experts (%.2f GB, %.2f MB each, HY4_FLASH_MTP_EXPERT_GB), cache-only rows %d a command buffer\n",
                  L, H, rows_cap, slots, n_experts, (double) slots * (double) slot_bytes / 1e9,
                  (double) slot_bytes / 1e6, C);
@@ -629,7 +629,7 @@ std::string Mtp::Impl::quantize() {
             wr[i] = WRef{&qdense, at, 8};
             at += (rows_of(t[i]) * hy4q::row_bytes(8, (int) n_in) + 255) / 256 * 256;
         }
-        std::fprintf(stderr, "strata_hy4_flash_metal: MTP block's %zu dense matrices as Q8_0 (%.1f MB)\n", slots.size(), total / 1e6);
+        std::fprintf(stderr, "quasar_hy4_flash_metal: MTP block's %zu dense matrices as Q8_0 (%.1f MB)\n", slots.size(), total / 1e6);
     }
     if (head_type == 8) {
         const gguf::Tensor* o = t[OUT];
@@ -639,7 +639,7 @@ std::string Mtp::Impl::quantize() {
         bf16_to_q8((const uint16_t*) ((const uint8_t*) m->dense.ptr + o->offset), rows_of(o), n_in, qhead.as<uint8_t>(),
                    threads);
         wr[OUT] = WRef{&qhead, 0, 8};
-        std::fprintf(stderr, "strata_hy4_flash_metal: MTP head = a Q8_0 copy of output.weight (%.1f MB); the trunk's head is unchanged\n",
+        std::fprintf(stderr, "quasar_hy4_flash_metal: MTP head = a Q8_0 copy of output.weight (%.1f MB); the trunk's head is unchanged\n",
                      qhead.bytes / 1e6);
     }
     return {};
@@ -665,7 +665,7 @@ std::string Mtp::Impl::expert_file_q8(std::string& err) {
         const bool ok = std::fread(got, 8, 8, f) == 8 && std::memcmp(got, want, sizeof want) == 0;
         std::fclose(f);
         if (ok) return path;
-        std::fprintf(stderr, "strata_hy4_flash_metal: %s was made from another source; rebuilding\n", path.c_str());
+        std::fprintf(stderr, "quasar_hy4_flash_metal: %s was made from another source; rebuilding\n", path.c_str());
     }
     const ExpertSlices& es = m->experts[(size_t) m->geo.block(m->geo.trunk_blocks).expert_ordinal];
     const std::string tmp = path + ".part";
@@ -720,7 +720,7 @@ std::string Mtp::Impl::expert_file_q8(std::string& err) {
         err = "MTP: building " + path + " failed";
         return {};
     }
-    std::fprintf(stderr, "strata_hy4_flash_metal: built %s (the MTP experts as Q8_0) in %.1f s\n", path.c_str(), mtl::now_s() - t0);
+    std::fprintf(stderr, "quasar_hy4_flash_metal: built %s (the MTP experts as Q8_0) in %.1f s\n", path.c_str(), mtl::now_s() - t0);
     return path;
 }
 
@@ -1100,12 +1100,12 @@ std::string Mtp::Impl::preload_pool() {
         path = dir.substr(0, s2) + "/derived/" + dir.substr(s2 + 1) + "/mtp_pool_profile.bin";
     }
     if (path == "none") {
-        std::fprintf(stderr, "strata_hy4_flash_metal: MTP expert pool starts empty (HY4_FLASH_MTP_POOL_PROFILE=none)\n");
+        std::fprintf(stderr, "quasar_hy4_flash_metal: MTP expert pool starts empty (HY4_FLASH_MTP_POOL_PROFILE=none)\n");
         return {};
     }
     FILE* f = std::fopen(path.c_str(), "rb");
     if (f == nullptr) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: no MTP pool profile at %s: the pool starts empty\n", path.c_str());
+        std::fprintf(stderr, "quasar_hy4_flash_metal: no MTP pool profile at %s: the pool starts empty\n", path.c_str());
         return {};
     }
     uint64_t hdr[4] = {};
@@ -1122,7 +1122,7 @@ std::string Mtp::Impl::preload_pool() {
     if (!lru.preload(ranked, load)) return "MTP: " + path + " repeats an expert or names one out of range";
     const double t0 = mtl::now_s();
     if (const std::string e = read_slots(load); !e.empty()) return e;
-    std::fprintf(stderr, "strata_hy4_flash_metal: MTP expert pool pre-filled with the profile's top %zu of %zu (%s) in %.2f s\n",
+    std::fprintf(stderr, "quasar_hy4_flash_metal: MTP expert pool pre-filled with the profile's top %zu of %zu (%s) in %.2f s\n",
                  load.size(), ranked.size(), path.c_str(), mtl::now_s() - t0);
     return {};
 }
@@ -1248,7 +1248,7 @@ MtpProbe mtp_probe_from_env() {
     if (e == nullptr || *e == 0 || std::strcmp(e, "none") == 0) return MtpProbe::none;
     if (std::strcmp(e, "draft_random") == 0) return MtpProbe::draft_random;
     if (std::strcmp(e, "accept_all") == 0) return MtpProbe::accept_all;
-    std::fprintf(stderr, "strata_hy4_flash_metal: HY4_FLASH_MTP_PROBE=%s is not draft_random / accept_all\n", e);
+    std::fprintf(stderr, "quasar_hy4_flash_metal: HY4_FLASH_MTP_PROBE=%s is not draft_random / accept_all\n", e);
     std::exit(2);
 }
 
@@ -1354,4 +1354,4 @@ std::string speculative_greedy(Forward& fw, Mtp& mtp, std::vector<int32_t>& seq,
     return {};
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

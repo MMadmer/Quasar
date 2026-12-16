@@ -43,7 +43,7 @@ test('the card offers Update and Later, says the current file keeps working and 
   assert.match(out, /Your current file keeps working/);
   assert.match(out, /downloads 15 GB/);                             // (the page's own size words: whole GB above 10)
   assert.match(out, /data-later="false"/);
-  assert.doesNotMatch(out, /STRATA_|environment|slower/i);
+  assert.doesNotMatch(out, /QUASAR_|environment|slower/i);
 });
 
 test('Later hides the question and keeps the small mark; the same model asked again in this run stays hidden', () => {

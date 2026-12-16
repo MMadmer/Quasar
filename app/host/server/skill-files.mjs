@@ -109,7 +109,7 @@ export function writeCreatedSkill(root, { name, description, body }) {
 /**
  * Make `root` hold exactly the skills the agent may use: one folder each, a SKILL.md with frontmatter. A skill switched off is written
  * with `disable-model-invocation` (the agent does not offer it). Folders of skills that are gone are moved to `skills-removed` next to `root`, but only
- * folders Strata wrote (named in `.strata-skills.json`, or holding `.strata-copied.json`): a folder the person put in `root` is never removed, and a
+ * folders Quasar wrote (named in `.strata-skills.json`, or holding `.strata-copied.json`): a folder the person put in `root` is never removed, and a
  * skill whose name it shares is written under another name (#6857). Only this folder is touched.
  * A skill that comes from a folder of its own (`folders`: skill id -> that folder) brings the rest of the folder along (`copySkillExtras`).
  * @param {string} root
@@ -144,7 +144,7 @@ export function materializeSkills(root, skills, folders = {}) {
     const from = folderOf(s.id);
     if (from) { try { copySkillExtras(from, dir); } catch (e) { console.warn(`skills · could not copy the files of "${unique}":`, e.message); } }
   }
-  // Only a folder Strata wrote is ever taken away, and it is moved aside, not deleted (#6857). Everything else in this folder is the person's.
+  // Only a folder Quasar wrote is ever taken away, and it is moved aside, not deleted (#6857). Everything else in this folder is the person's.
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || keep.has(entry.name) || !isOwned(root, entry.name, manifest)) continue;
     try { moveAside(root, entry.name); } catch (e) { console.warn(`skills · could not move the folder of the removed skill "${entry.name}" aside; it stays:`, e.message); }
@@ -153,7 +153,7 @@ export function materializeSkills(root, skills, folders = {}) {
   return [...keep];
 }
 
-/** The note the agent skills folder keeps of the folders Strata wrote in it. Not a folder, so the agent's scan skips it. */
+/** The note the agent skills folder keeps of the folders Quasar wrote in it. Not a folder, so the agent's scan skips it. */
 const OWNED = '.strata-skills.json';
 /** Where a removed skill's folder goes: next to the agent skills folder, outside what the agent scans. */
 export const SKILLS_REMOVED = 'skills-removed';
@@ -175,7 +175,7 @@ function directoryBytes(root) {
   return total;
 }
 
-/** The folder names Strata wrote here the last time, or null when there is no note yet (a folder from 0.2.20 or older). */
+/** The folder names Quasar wrote here the last time, or null when there is no note yet (a folder from 0.2.20 or older). */
 function readOwned(root) {
   try {
     const note = JSON.parse(readFileSync(join(root, OWNED), 'utf8'));
@@ -190,7 +190,7 @@ function writeOwned(root, names) {
   if (!same) writeFileSync(join(root, OWNED), note);
 }
 
-/** A folder Strata made: named in the note, or holding the copy note of `copySkillExtras` (every folder 0.2.20 wrote for a skill that has a folder of its own). */
+/** A folder Quasar made: named in the note, or holding the copy note of `copySkillExtras` (every folder 0.2.20 wrote for a skill that has a folder of its own). */
 function isOwned(root, name, manifest) {
   return Boolean(manifest?.has(name)) || existsSync(join(root, name, COPIED));
 }
@@ -203,7 +203,7 @@ function looksWritten(root, name) {
   } catch { return false; }
 }
 
-/** A folder at `name` that Strata did not make. Folders from before the note existed that look like what Strata writes are taken for its own once, so an upgrade does not leave a twin. */
+/** A folder at `name` that Quasar did not make. Folders from before the note existed that look like what Quasar writes are taken for its own once, so an upgrade does not leave a twin. */
 function isForeign(root, name, manifest) {
   if (!existsSync(join(root, name))) return false;
   if (isOwned(root, name, manifest)) return false;
@@ -246,7 +246,7 @@ export function archiveSkillFolder(sourceDir, removedRoot, { maxCount = KEEP_REM
   return to;
 }
 
-/** Move a folder Strata wrote out of the scanned folder into `skills-removed/<name>-<time>`, so a skill whose source went missing for a moment can be put back. */
+/** Move a folder Quasar wrote out of the scanned folder into `skills-removed/<name>-<time>`, so a skill whose source went missing for a moment can be put back. */
 function moveAside(root, name) {
   archiveSkillFolder(join(root, name), join(dirname(root), SKILLS_REMOVED));
 }

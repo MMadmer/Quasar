@@ -1,13 +1,13 @@
 // vram_guard_test: the policy (shed / reclaim / hysteresis), the guard's throttle and its sources, with made-up memory and a made-up clock. No GPU.
-// MIT, Copyright (c) 2026 Niko1221 and the Strata contributors.
-#include "strata/platform/vram_guard.hpp"
+// MIT, Copyright (c) 2026 Niko1221 and the Quasar contributors.
+#include "quasar/platform/vram_guard.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 
-using namespace strata::platform;
+using namespace quasar::platform;
 
 static int g_bad = 0;
 #define CHECK(c)                                                                  \
@@ -253,9 +253,9 @@ static void guard_throttle_and_sources() {
 
 static void guard_env() {
 #if defined(_WIN32)
-    _putenv_s("STRATA_INK_VRAM_GUARD", "0");
+    _putenv_s("QUASAR_INK_VRAM_GUARD", "0");
 #else
-    setenv("STRATA_INK_VRAM_GUARD", "0", 1);
+    setenv("QUASAR_INK_VRAM_GUARD", "0", 1);
 #endif
     FakeCard k;
     VramGuardConfig c = fake_cfg(&k);
@@ -265,23 +265,23 @@ static void guard_env() {
     CHECK(!g.enabled());
     CHECK(g.poll().kind == VramAdvice::None);
 #if defined(_WIN32)
-    _putenv_s("STRATA_INK_VRAM_GUARD", "");
-    _putenv_s("STRATA_INK_VRAM_LOW_MIB", "256");
-    _putenv_s("STRATA_INK_VRAM_HIGH_MIB", "9999999");        // out of range: ignored
+    _putenv_s("QUASAR_INK_VRAM_GUARD", "");
+    _putenv_s("QUASAR_INK_VRAM_LOW_MIB", "256");
+    _putenv_s("QUASAR_INK_VRAM_HIGH_MIB", "9999999");        // out of range: ignored
 #else
-    unsetenv("STRATA_INK_VRAM_GUARD");
-    setenv("STRATA_INK_VRAM_LOW_MIB", "256", 1);
-    setenv("STRATA_INK_VRAM_HIGH_MIB", "9999999", 1);
+    unsetenv("QUASAR_INK_VRAM_GUARD");
+    setenv("QUASAR_INK_VRAM_LOW_MIB", "256", 1);
+    setenv("QUASAR_INK_VRAM_HIGH_MIB", "9999999", 1);
 #endif
     VramGuard g2;
     CHECK(g2.init(c));
     CHECK(g2.low_bytes() == 256 * MiB && g2.high_bytes() == 512 * MiB && g2.target_bytes() == 352 * MiB);
 #if defined(_WIN32)
-    _putenv_s("STRATA_INK_VRAM_LOW_MIB", "");
-    _putenv_s("STRATA_INK_VRAM_HIGH_MIB", "");
+    _putenv_s("QUASAR_INK_VRAM_LOW_MIB", "");
+    _putenv_s("QUASAR_INK_VRAM_HIGH_MIB", "");
 #else
-    unsetenv("STRATA_INK_VRAM_LOW_MIB");
-    unsetenv("STRATA_INK_VRAM_HIGH_MIB");
+    unsetenv("QUASAR_INK_VRAM_LOW_MIB");
+    unsetenv("QUASAR_INK_VRAM_HIGH_MIB");
 #endif
 }
 

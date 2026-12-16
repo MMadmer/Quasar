@@ -2,12 +2,12 @@
 // aligned packed S8_K/S6_K SG32 dp4a + 1-pass Xe2 XMX trunk GEMM, BF16 MTP GEMV, and GPU 27L ViT encoder.
 #pragma once
 
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <cuda_runtime.h>
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 void hc_norm(const float* h, const float* w, int N, int hc, int D, float eps, float* hn, cudaStream_t s);
 void hc_norm_rot(const float* h, const float* w, int N, int hc, int D, float eps, float* hn,
@@ -67,10 +67,10 @@ struct Q4VisionGpuArena {
     };
     std::vector<Blk> blk;
 };
-bool vision_gpu_upload(const strata::ling32::VisionWeights& w, const std::vector<float>& fc1_w, const std::vector<float>& fc1_b,
+bool vision_gpu_upload(const quasar::ling32::VisionWeights& w, const std::vector<float>& fc1_w, const std::vector<float>& fc1_b,
                        const std::vector<float>& fc2_w, const std::vector<float>& fc2_b, int device, Q4VisionGpuArena& out, std::string& err);
 void vision_gpu_free(Q4VisionGpuArena& a, int device);
-bool vision_gpu_encode(const strata::ling32::VisionCfg& c, const Q4VisionGpuArena& a, const strata::ling32::PreparedImage& img,
+bool vision_gpu_encode(const quasar::ling32::VisionCfg& c, const Q4VisionGpuArena& a, const quasar::ling32::PreparedImage& img,
                        int device, std::vector<float>& out_embeds, std::string& err);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

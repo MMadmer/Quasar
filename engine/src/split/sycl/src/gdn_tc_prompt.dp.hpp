@@ -3,7 +3,7 @@
 #include <dpct/dpct.hpp>
 #include "sycl_port.hpp"
 #include <cmath>
-// src/split/src/gdn_tc_prompt.cuh - Strata's tensor-core chunk scan for the
+// src/split/src/gdn_tc_prompt.cuh - Quasar's tensor-core chunk scan for the
 // delta rule (src/prefill/gdn_tc.cuh) in the split's prompt GDN
 // (FNX_PFX_GDN_TC=1, sm_80+ CUDA only; the HIP build and every card the scan
 // does not fit keep k_gdn_ch_prep / k_gdn_ch_rec).
@@ -11,24 +11,24 @@
 // Included by kernels.cu inside the anonymous namespace, after gdn_prompt.cuh
 // (it uses HS, GCH and k_gdn_pf_norm_own from there). The algebra, the f16 hi /
 // lo split products, the scaling by powers of two and the register-resident
-// state are Strata's, unchanged; what changes is the geometry: the card's slice
+// state are Quasar's, unchanged; what changes is the geometry: the card's slice
 // has nv local value heads (vmap: local key head | first-of-its-key-head << 8),
 // the state is [local value head][key row][value column] (the split's S), the
 // conv output xc has the row stride (2 nk + nv) HS, and the gate and beta come
 // from ab (the alpha / beta logits) as k_gdn_ch_prep makes them.  The scan runs
 // NTL column tiles a head so that a card with 24 heads fills its SMs.
-// Tolerances: the harness of Strata holds this scan within 1e-4 of the fp32
+// Tolerances: the harness of Quasar holds this scan within 1e-4 of the fp32
 // chunk kernel.
 #pragma once
 // compiled in the part that holds gdn_prompt() only (kernels.cu is built in nine parts)
 #if FNX_KPART == 4 && !FNX_HIP && !FNX_SYCL && FNX_ARCH >= 80
 #define FNX_GDN_TC_ON 1
 #if !defined(DPCT_COMPATIBILITY_TEMP) || DPCT_COMPATIBILITY_TEMP >= 800
-#define STRATA_GDN_TC_SM80 1
-#define STRATA_GDN_CP_ASYNC 1
+#define QUASAR_GDN_TC_SM80 1
+#define QUASAR_GDN_CP_ASYNC 1
 #else
-#define STRATA_GDN_TC_SM80 0   // device code for older cards: the wrappers trap (the scan never launches there)
-#define STRATA_GDN_CP_ASYNC 0
+#define QUASAR_GDN_TC_SM80 0   // device code for older cards: the wrappers trap (the scan never launches there)
+#define QUASAR_GDN_CP_ASYNC 0
 #endif
 
 constexpr int GTS = HS;            // head size
@@ -37,7 +37,7 @@ constexpr int GTC_GSB = 2048;      // tokens a super-block: the prep's scratch i
 static_assert(GCH == 32, "gdn_tc_prompt.cuh: a lane per token of the chunk");
 
 __dpct_inline__ void gdn_cp4(float *smem, const float *gmem) {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     
     asm volatile("cp.async.ca.shared.global [%0], [%1], 4;\n" ::"r"(
                      (unsigned)__cvta_generic_to_shared(smem)),
@@ -47,7 +47,7 @@ __dpct_inline__ void gdn_cp4(float *smem, const float *gmem) {
 #endif
 }
 __dpct_inline__ void gdn_cp16(float *smem, const float *gmem) {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     
     *(((uint32_t *)(uintptr_t)(unsigned)__cvta_generic_to_shared(smem))) =
         *(((uint32_t *)(uintptr_t)gmem));
@@ -65,13 +65,13 @@ __dpct_inline__ void gdn_cp16(float *smem, const float *gmem) {
 #endif
 }
 __dpct_inline__ void gdn_cp_commit() {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     
 
 #endif
 }
 __dpct_inline__ void gdn_cp_wait_all() {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     
 
 #endif
@@ -162,7 +162,7 @@ catch (sycl::exception const &exc) {
 // happened to close that branch (BSYNC) before the REDUX.MAX; the engine's build is a separate compile that nothing
 // checks.  The kernel has no early return, so the full mask costs no reconvergence code.
 __dpct_inline__ float gtc_warp_max(float v) {
-#if STRATA_GDN_TC_SM80
+#if QUASAR_GDN_TC_SM80
     
     return sycl::bit_cast<float>(sycl::reduce_over_group(
         sycl::ext::oneapi::this_work_item::get_sub_group(),
@@ -191,7 +191,7 @@ __dpct_inline__ int gtc_scale_exp(float m) {
 //   ldmatrix m8n8.x4.b16: lanes 8m..8m+7 give the row addresses of matrix m; a lane gets (row gid, cols 2tig, 2tig+1)
 //                 of each matrix (the lower column in the low half), or with .trans (rows 2tig, 2tig+1; col gid)
 __dpct_inline__ void gtc_ldsm_x4(uint32_t (&r)[4], const void *smem) {
-#if STRATA_GDN_TC_SM80
+#if QUASAR_GDN_TC_SM80
     dpct::experimental::matrix::ldmatrix(
         (uintptr_t)(unsigned)__cvta_generic_to_shared(smem), &r[0], &r[1],
         &r[2], &r[3]);
@@ -200,7 +200,7 @@ __dpct_inline__ void gtc_ldsm_x4(uint32_t (&r)[4], const void *smem) {
 #endif
 }
 __dpct_inline__ void gtc_ldsm_x4_trans(uint32_t (&r)[4], const void *smem) {
-#if STRATA_GDN_TC_SM80
+#if QUASAR_GDN_TC_SM80
     dpct::experimental::matrix::ldmatrix(
         (uintptr_t)(unsigned)__cvta_generic_to_shared(smem), &r[0], &r[1],
         &r[2], &r[3], true);
@@ -210,7 +210,7 @@ __dpct_inline__ void gtc_ldsm_x4_trans(uint32_t (&r)[4], const void *smem) {
 }
 __dpct_inline__ void gtc_mma_f16(float (&c)[4], const uint32_t (&a)[4],
                                  uint32_t b0, uint32_t b1) {
-#if STRATA_GDN_TC_SM80
+#if QUASAR_GDN_TC_SM80
     {
         volatile void *d_mat_frag_ct1[4] = {&c[0], &c[1], &c[2], &c[3]};
         sycl::vec<uint32_t, 4> a_mat_frag_ct1(a[0], a[1], a[2], a[3]);
@@ -232,7 +232,7 @@ __dpct_inline__ void gtc_mma3_f16(float (&c)[4], const uint32_t (&ah)[4],
     gtc_mma_f16(c, ah, bl0, bl1);
     gtc_mma_f16(c, ah, bh0, bh1);
 }
-// NP (experiment, STRATA_GDN_TC split kernels only): 3 = every product on the three passes above (the default); 2 = only the products
+// NP (experiment, QUASAR_GDN_TC split kernels only): 3 = every product on the three passes above (the default); 2 = only the products
 // that reach the OUTPUT alone (q.GTS and D.P) on one pass, the state's products (k.GTS, Y.T, the update) on three; 1 = every product on one pass
 // (hi.hi, plain f16 operands as the gfx11 WMMA path).  A single-pass product does not read its B operand's lo image.
 template <int NP>
@@ -272,7 +272,7 @@ __dpct_inline__ void gtc_split_store4(uint16_t *hi, uint16_t *lo,
 // a component each, and kept across them they cost 24 registers a thread
 __dpct_inline__ sycl::float4 gtc_lds128(const sycl::float4 *p) {
     sycl::float4 v;
-#if STRATA_GDN_TC_SM80
+#if QUASAR_GDN_TC_SM80
     {v.x(), v.y(), v.z(), v.w()} =
         *((float *)(uintptr_t)(unsigned)__cvta_generic_to_shared(p));
 #else
@@ -389,7 +389,7 @@ __dpct_inline__ void gtc_update_state(float (&s)[16][4],
 constexpr size_t kTcPrepSmem = (size_t) 4 * GCH * GTC_KP * 2 + 2 * GCH * GTP * 4;   // the images, then k_t.k_i and q_t.k_i
 static_assert(1 * GCH * GTP * 4 <= 4 * GCH * GTC_KP * 2, "gdn_tc_prep_kernel: A fits where the images were");
 // A block per (chunk, LOCAL value head): the split's card holds nv value heads, vmap[lv] = local key head | first-of-its-key-head << 8.  The Gram of
-// the key head is done by each of its value heads' blocks (Strata's block did it once for its VPK heads); the k / q images in the scratch are written by
+// the key head is done by each of its value heads' blocks (Quasar's block did it once for its VPK heads); the k / q images in the scratch are written by
 // the first one.  The gate and beta come from ab (nv alpha then nv beta logits a row) as k_gdn_ch_prep makes them.
 
 void gdn_tc_prep_kernel(const float *__restrict__ h,

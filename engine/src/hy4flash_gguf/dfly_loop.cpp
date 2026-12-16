@@ -1,17 +1,17 @@
-// src/hy4flash_gguf/dfly_loop.cpp - the one Dfly request loop. See include/strata/hy4flash_gguf/dfly_loop.hpp.
-#include "strata/hy4flash_gguf/dfly_loop.hpp"
+// src/hy4flash_gguf/dfly_loop.cpp - the one Dfly request loop. See include/quasar/hy4flash_gguf/dfly_loop.hpp.
+#include "quasar/hy4flash_gguf/dfly_loop.hpp"
 
-#include "strata/hy4flash_gguf/geometry.hpp"
-#include "strata/hy4flash_gguf/indexer.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/hy4flash_gguf/mat.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/indexer.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 namespace {
 
@@ -21,7 +21,7 @@ double ms_since(std::chrono::steady_clock::time_point t0) {
 
 bool log_on() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_DFLY_LOG");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_DFLY_LOG");
         return v != nullptr && std::atoi(v) != 0;
     }();
     return on;
@@ -50,8 +50,8 @@ KSeq parse_k_seq(const char* name) {
     }
     return r;
 }
-const KSeq& forced_k_seq() { static const KSeq s = parse_k_seq("STRATA_HY4_FLASH_DFLY_K_SEQ"); return s; }
-const KSeq& forced_kv_seq() { static const KSeq s = parse_k_seq("STRATA_HY4_FLASH_DFLY_KV_SEQ"); return s; }
+const KSeq& forced_k_seq() { static const KSeq s = parse_k_seq("QUASAR_HY4_FLASH_DFLY_K_SEQ"); return s; }
+const KSeq& forced_kv_seq() { static const KSeq s = parse_k_seq("QUASAR_HY4_FLASH_DFLY_KV_SEQ"); return s; }
 
 }  // namespace
 
@@ -112,16 +112,16 @@ DflyFinish dfly_generate(const std::string& gguf, const Geometry& g, const std::
     const KSeq& kseq = forced_k_seq();
     const KSeq& kvseq = forced_kv_seq();
     if (!kseq.ok || !kvseq.ok) {
-        err = "dfly: STRATA_HY4_FLASH_DFLY_K_SEQ / _KV_SEQ must be a comma list of 0.." + std::to_string(DflyDrafter::kMaxK);
+        err = "dfly: QUASAR_HY4_FLASH_DFLY_K_SEQ / _KV_SEQ must be a comma list of 0.." + std::to_string(DflyDrafter::kMaxK);
         return DflyFinish::error;
     }
     // The confidence window's experiment overrides, read only when it is on.
     DflyGateConfig gcfg;
     if (req.window == DflyWindow::confidence) {
         std::string perr;
-        const char* gv = std::getenv("STRATA_HY4_FLASH_DFLY_GATE");
+        const char* gv = std::getenv("QUASAR_HY4_FLASH_DFLY_GATE");
         if (gv != nullptr && !dfly_gate_config_parse(gv, gcfg, perr)) {
-            err = "dfly: STRATA_HY4_FLASH_DFLY_GATE: " + perr;
+            err = "dfly: QUASAR_HY4_FLASH_DFLY_GATE: " + perr;
             return DflyFinish::error;
         }
     }
@@ -203,7 +203,7 @@ DflyFinish dfly_generate(const std::string& gguf, const Geometry& g, const std::
     const bool offload_verify = !dense_experts_complete(dense);
     if (offload_verify && !expert_window_enabled()) {
         err = "dfly: a partial expert tier requires the offload verification window "
-              "(STRATA_HY4_FLASH_WINDOW=1, STRATA_HY4_FLASH_ASYNC_MOE=1, STRATA_DF_PDL=0)";
+              "(QUASAR_HY4_FLASH_WINDOW=1, QUASAR_HY4_FLASH_ASYNC_MOE=1, QUASAR_DF_PDL=0)";
         return DflyFinish::error;
     }
     if (!rt.drafter.loaded() && !rt.drafter.load(req.draft_path, g, err)) return DflyFinish::error;
@@ -379,4 +379,4 @@ DflyFinish dfly_generate(const std::string& gguf, const Geometry& g, const std::
     }
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

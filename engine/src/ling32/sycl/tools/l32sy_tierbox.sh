@@ -41,7 +41,7 @@ case "$mode" in
     exec "$bld/ling32_sy_tier_check" "$@"
     ;;
   tiercheck-all)
-    # every tier shape on the fixture (E = 64 experts, 4 MoE layers): one line per run, then the totals.  Extra env of the caller passes through (STRATA_L32_PIN_FAIL=1 ...).
+    # every tier shape on the fixture (E = 64 experts, 4 MoE layers): one line per run, then the totals.  Extra env of the caller passes through (QUASAR_L32_PIN_FAIL=1 ...).
     file=${2:-$fix/ling32_fixture.strata}
     npass=0; nfail=0
     for shape in "--vr 16 --rr 48 --dyn 24 --zc 0" "--vr 16 --rr 48 --dyn 24 --zc 1" "--vr 0 --rr 64 --dyn 24 --zc 0" "--vr 0 --rr 64 --dyn 24 --zc 1" "--vr 0 --rr 64 --dyn 8 --zc 0 --pf 0" \
@@ -49,7 +49,7 @@ case "$mode" in
                  "--vr 4 --rr 0 --dyn 24 --ring 16 --zc 1 --pf 0" "--vr 4 --rr 12 --dyn 10 --ring 10 --zc 1 --noisy 0"; do
       out=$(timeout "${L32SY_RUN_TIMEOUT:-300}" "$bld/ling32_sy_tier_check" "$file" $shape --fwds "${L32SY_FWDS:-12}" 2>&1)
       rc=$?
-      host=$(echo "$out" | grep "STRATA_L32_TIER_CHECK compared" | sed 's/.*compared/compared/')
+      host=$(echo "$out" | grep "QUASAR_L32_TIER_CHECK compared" | sed 's/.*compared/compared/')
       dev=$(echo "$out" | grep "device-side check")
       if [ $rc -eq 0 ] && echo "$host" | grep -q " 0 wrong"; then r=PASS; npass=$((npass+1)); else r=FAIL; nfail=$((nfail+1)); fi
       echo "$r rc=$rc [$shape] | $host | $dev"

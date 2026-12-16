@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the Strata CUDA engine for an NVIDIA DGX Spark (GB10, sm_121, arm64 Linux) into a ready-made engine folder.
+# Build the Quasar CUDA engine for an NVIDIA DGX Spark (GB10, sm_121, arm64 Linux) into a ready-made engine folder.
 #
 # Runs on arm64 Linux with a CUDA 13 toolkit (13.0 is the release toolkit), on the Spark itself.
 #
@@ -7,12 +7,12 @@
 #   BUILD_VISION=0 engine/spark/build_engine.sh     # text only (faster)
 #   ARCHS="121" OUT=/tmp/eng JOBS=8 engine/spark/build_engine.sh
 #   SHAPE=q4_lite engine/spark/build_engine.sh      # the engine of a model shape (tools/packaging/shape_build.sh)
-#   STRATA_CMAKE_EXTRA="-DSTRATA_GEOMETRY_FILE=/abs/path/geometry.hpp"   more configure arguments for the engine build
+#   QUASAR_CMAKE_EXTRA="-DQUASAR_GEOMETRY_FILE=/abs/path/geometry.hpp"   more configure arguments for the engine build
 #
-# The result is the folder setup.py keeps a ready-made engine in: copy it to Strata/engine on the Spark and run
+# The result is the folder setup.py keeps a ready-made engine in: copy it to Quasar/engine on the Spark and run
 # ./setup.sh there (docs/DGX_SPARK_LINUX.md).  tools/packaging/build_cuda_linux_aarch64.sh runs this and then makes the engine
 # package for the signed feed.  The flags are tools/packaging/build_cuda_linux.sh's (the release build), for arm64:
-# STRATA_PORTABLE makes ggml-cpu a baseline Armv8.2 build (dotprod + fp16 + i8mm, what a Grace CPU has) instead of the build
+# QUASAR_PORTABLE makes ggml-cpu a baseline Armv8.2 build (dotprod + fp16 + i8mm, what a Grace CPU has) instead of the build
 # host's, and both programs find the CUDA libraries beside themselves ($ORIGIN), never the toolkit they were built with.
 set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P)
@@ -42,17 +42,17 @@ case "$cudafull" in
   *) echo "build_engine.sh: needs the CUDA 13 toolkit (nvcc here: ${cudafull:-missing})" >&2; exit 2 ;;
 esac
 . "$repo/tools/packaging/shape_build.sh"; shape_setup "$repo"
-. "$repo/tools/packaging/symbols_build.sh"   # sym_cmake: -DSTRATA_KEEP_SYMBOLS=ON (the symbol files are split off by the package script, tools/packaging/build_cuda_linux_aarch64.sh)
+. "$repo/tools/packaging/symbols_build.sh"   # sym_cmake: -DQUASAR_KEEP_SYMBOLS=ON (the symbol files are split off by the package script, tools/packaging/build_cuda_linux_aarch64.sh)
 
 real=""; for a in $(echo "$archs" | tr ';,' '  '); do real="$real;${a}-real"; done; real=${real#;}
 last=$(echo "$archs" | tr ';,' '  ' | awk '{print $NF}')
 cd "$repo"
-"$cmake" -G Ninja -S engine -B "$build" -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_TESTS=OFF \
-    -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_PORTABLE=ON -DSTRATA_Q6K_EXPERTS=ON \
+"$cmake" -G Ninja -S engine -B "$build" -DCMAKE_BUILD_TYPE=Release -DQUASAR_ENABLE_CUDA=ON -DQUASAR_BUILD_TESTS=OFF \
+    -DQUASAR_NATIVE_EXPERTS=ON -DQUASAR_PORTABLE=ON -DQUASAR_Q6K_EXPERTS=ON \
     -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_SKIP_BUILD_RPATH=OFF '-DCMAKE_INSTALL_RPATH=$ORIGIN' \
-    "-DCMAKE_CUDA_ARCHITECTURES=${real};${last}-virtual" ${STRATA_CMAKE_EXTRA:-} $shape_cmake $sym_cmake
+    "-DCMAKE_CUDA_ARCHITECTURES=${real};${last}-virtual" ${QUASAR_CMAKE_EXTRA:-} $shape_cmake $sym_cmake
 # without llama.cpp's MMQ, as the x86 release builds since 0.2.14 (the MMQ build path left the tree in 0.2.16).
-# Such a build turns Strata's fused prompt kernels on for every layer they cover (engine/src/prefill/prefill.cpp, own_only_switches.hpp), on the
+# Such a build turns Quasar's fused prompt kernels on for every layer they cover (engine/src/prefill/prefill.cpp, own_only_switches.hpp), on the
 # GB10 too: IQ3_S, UD-IQ4_XS and UD-Q4_K_XL ran 48 of 48 layers on them on a GB10 (par/RESULTS-SPARK-R1.md, 11-14 / 11-15), the rest
 # takes the FP16 path.  On a GB10 (11-16, users' launch lines) this build gave the same tokens as the same source built with MMQ (IQ3_S and
 # UD-Q4_K_XL, 125 of 125 requests each) and the same forced-token KL against the FP16 prompt path at 8,192 tokens (IQ3_S, bit-identical);
@@ -63,10 +63,10 @@ targets=$(engine_targets "$cmake" "$build")
 # shellcheck disable=SC2086
 "$cmake" --build "$build" --target $targets -j "$jobs"
 
-# SHAPE=q4_lite: the package carries TWO programs, `strata` (the GGUF engine above) and `strata-q4-lite` (the standalone host of the owner's .strata
+# SHAPE=q4_lite: the package carries TWO programs, `quasar` (the GGUF engine above) and `quasar-q4-lite` (the standalone host of the owner's .strata
 # files, engine/src/q4lite: its own CMake project, the main engine CMake does not build it); as tools/packaging/build_cuda_linux.sh does on x86.
 # Without SHAPE nothing here changes.
-# One engine (owner decision 2026-12-14, release 0.2.32): a cuda package carries no strata-q4-lite (tools/packaging/package_engine.py Q4LITE_PACKAGE_BACKENDS refuses it), so the
+# One engine (owner decision 2026-12-14, release 0.2.32): a cuda package carries no quasar-q4-lite (tools/packaging/package_engine.py Q4LITE_PACKAGE_BACKENDS refuses it), so the
 # program is built only for a lab build with Q4LITE_IN_CUDA_PACKAGE=1, as tools/packaging/build_cuda_linux.sh does on x86.
 q4lite_in_cuda_package=${Q4LITE_IN_CUDA_PACKAGE:-0}
 q4lite_bin=""
@@ -75,37 +75,37 @@ if [ "${SHAPE:-}" = q4_lite ] && [ "$q4lite_in_cuda_package" = 1 ] && [ -f engin
   q4build=${Q4LITE_BUILD:-$repo/build-q4lite-spark}
   "$cmake" -G Ninja -S engine/src/q4lite -B "$q4build" -DCMAKE_BUILD_TYPE=Release "-DQ4LITE_CUDA_ARCH=$q4a" -DQ4LITE_VENDORED_ZSTD=ON \
       -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_SKIP_BUILD_RPATH=OFF '-DCMAKE_INSTALL_RPATH=$ORIGIN'
-  "$cmake" --build "$q4build" --target strata-q4-lite -j "$jobs"
-  q4lite_bin="$q4build/strata-q4-lite"
+  "$cmake" --build "$q4build" --target quasar-q4-lite -j "$jobs"
+  q4lite_bin="$q4build/quasar-q4-lite"
 fi
 
 if [ "${BUILD_VISION:-1}" = 1 ]; then
-  # strata-vision is Strata's own reader (terminal/tools/vision/own): no llama.cpp source
+  # quasar-vision is Quasar's own reader (terminal/tools/vision/own): no llama.cpp source
   "$cmake" -G Ninja -S terminal/tools/vision -B "$vision_dir" -DCMAKE_BUILD_TYPE=Release \
-      -DSTRATA_VISION_CUDA=ON -DSTRATA_PORTABLE=ON \
+      -DQUASAR_VISION_CUDA=ON -DQUASAR_PORTABLE=ON \
       "-DCMAKE_CUDA_ARCHITECTURES=${real};${last}-virtual" $sym_cmake
-  "$cmake" --build "$vision_dir" --target strata-vision -j "$jobs"
+  "$cmake" --build "$vision_dir" --target quasar-vision -j "$jobs"
 fi
 
 ver=$(sed -n 's/^[[:space:]]*project([^)]*VERSION[[:space:]]*\([0-9][0-9.]*\).*/\1/p' engine/CMakeLists.txt | head -1)
 rm -rf "$out"
 mkdir -p "$out"
-cp "$build/strata" "$out/"
-[ -n "$q4lite_bin" ] && cp "$q4lite_bin" "$out/strata-q4-lite"
-[ -f "$build/libstrata_kq.so" ] && cp "$build/libstrata_kq.so" "$out/"
+cp "$build/quasar" "$out/"
+[ -n "$q4lite_bin" ] && cp "$q4lite_bin" "$out/quasar-q4-lite"
+[ -f "$build/libquasar_kq.so" ] && cp "$build/libquasar_kq.so" "$out/"
 vision_json=""
-if [ "${BUILD_VISION:-1}" = 1 ] && [ -f "$vision_dir/bin/strata-vision" ]; then
-  cp "$vision_dir/bin/strata-vision" "$out/"
+if [ "${BUILD_VISION:-1}" = 1 ] && [ -f "$vision_dir/bin/quasar-vision" ]; then
+  cp "$vision_dir/bin/quasar-vision" "$out/"
   vision_json=", \"vision_archs\": \"$archs\""
 fi
 # the CUDA libraries the engine loads (cuBLAS, cuBLASLt, cudart) go beside it: the Spark needs only its driver
-"$py" tools/packaging/collect_libs.py --binary "$build/strata" --search /usr/local/cuda/lib64 --out "$out" --also 'libcublasLt.so*'
+"$py" tools/packaging/collect_libs.py --binary "$build/quasar" --search /usr/local/cuda/lib64 --out "$out" --also 'libcublasLt.so*'
 if [ -n "$q4lite_bin" ]; then      # the second program: its libraries beside it too, and its own version check
   "$py" tools/packaging/collect_libs.py --binary "$q4lite_bin" --search /usr/local/cuda/lib64 --out "$out"
-  said=$(env LD_LIBRARY_PATH="$out" "$out/strata-q4-lite" --version | head -n 1)
-  [ "$said" = "strata-q4-lite $ver" ] || { echo "build_engine.sh: strata-q4-lite --version says '$said', not 'strata-q4-lite $ver'" >&2; exit 1; }
+  said=$(env LD_LIBRARY_PATH="$out" "$out/quasar-q4-lite" --version | head -n 1)
+  [ "$said" = "quasar-q4-lite $ver" ] || { echo "build_engine.sh: quasar-q4-lite --version says '$said', not 'quasar-q4-lite $ver'" >&2; exit 1; }
   echo "build_engine.sh: $said"
 fi
 echo "{\"version\": \"$ver\", \"source\": \"engine/spark/build_engine.sh\", \"platform\": \"linux-aarch64\", \"archs\": \"$archs\", \"ptx\": true, \"cuda\": \"$cudafull\", \"portable\": true$vision_json}" > "$out/BUILD.json"
-"$out/strata" --version 2>/dev/null || true
+"$out/quasar" --version 2>/dev/null || true
 echo "built: $out"

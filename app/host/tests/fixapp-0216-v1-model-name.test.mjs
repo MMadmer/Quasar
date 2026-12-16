@@ -1,6 +1,6 @@
 // FIX-APP-0216 A4: the app host's local /v1 answered HTTP 400 to the 0.2.16 test harness's chat3 and agent1 checks (AppImage cell on p1004, 11-18 08:21; the 0.2.15 cell the same).
 // Cause: the harness (rel0216/relnotes/app/t16_scen.py) sends "model": "x"; with a model loaded the host's gateway resolved the name exactly and answered
-// 400 {"error":{"message":"Choose a loaded model ID.","type":"invalid_request_error","param":"model","code":null}}. `strata serve` serves any name with its one model, and the host's own
+// 400 {"error":{"message":"Choose a loaded model ID.","type":"invalid_request_error","param":"model","code":null}}. `quasar serve` serves any name with its one model, and the host's own
 // /v1/messages route already did (#5312), so other apps that send a model name of their own (gpt-4o, default, x) worked against the Terminal's server but not the app.
 // This test runs the host's real native control (fixture) and the real gateway with the exact request bodies of chat3 turn 1 and agent1, and prints the request and response bodies
 // ("A4-REPRO" lines) so the failure before the fix and the answer after it can be read from the log.

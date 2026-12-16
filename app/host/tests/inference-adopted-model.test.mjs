@@ -1,11 +1,11 @@
-// #5574: with nothing on Strata's 8095 and Ollama on 11434, the host adopted Ollama (its /v1/models answered with 12 ids) and then asked it
+// #5574: with nothing on Quasar's 8095 and Ollama on 11434, the host adopted Ollama (its /v1/models answered with 12 ids) and then asked it
 // for the placeholder model "local": every chat failed with 404 "model 'local' not found". The chat now names a model the server listed
 // (the first chat model: not an embedding, reranker or speech model), and a server that lists none is not adopted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-process.env.STRATA_REAL_ENGINE = '1';
-process.env.STRATA_SERVER_URL = 'http://127.0.0.1:8095/v1';
+process.env.QUASAR_REAL_ENGINE = '1';
+process.env.QUASAR_SERVER_URL = 'http://127.0.0.1:8095/v1';
 const { chatModelId, detectBackend, streamChat } = await import('../server/inference.mjs');
 
 const OLLAMA = ['qwen3-embedding:8b', 'nimble-v3:latest', 'dengcao/Qwen3-Reranker-8B:Q8_0', 'bge-m3:latest', 'gemma4:31b'];

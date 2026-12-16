@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""usage_suite.py: what people really do with a Strata server, as a standalone runner against any OpenAI-compatible endpoint.
+"""usage_suite.py: what people really do with a Quasar server, as a standalone runner against any OpenAI-compatible endpoint.
 
     python3 usage_suite.py --url http://127.0.0.1:8080 [--model ID] [--cases coding,agent,vision,longdoc,chat,parallel]
                            [--long 30000,60000] [--agent-turns 20] [--parallel-levels 1,2,4,8] [--out result.json] [--md table.md]
-                           [--key-env STRATA_API_KEY] [--timeout 1800]
+                           [--key-env QUASAR_API_KEY] [--timeout 1800]
 
 Every case goes through the server's HTTP API (`/v1/chat/completions`, streamed so the time to first token is real); nothing here calls an engine or `--bench`.
 Standard library only (Python 3.8+); the pictures are drawn by this file (no personal or downloaded images); code a model writes is run with `python3 -I`
@@ -769,7 +769,7 @@ def main(argv=None):
     ap.add_argument("--long", default="30000,60000", help="document sizes in tokens (the 32K and 64K classes; the server needs a context of 32K / 64K or more)")
     ap.add_argument("--agent-turns", type=int, default=20)
     ap.add_argument("--parallel-levels", default="1,2,4,8")
-    ap.add_argument("--key-env", default="STRATA_API_KEY")
+    ap.add_argument("--key-env", default="QUASAR_API_KEY")
     ap.add_argument("--timeout", type=int, default=1800)
     ap.add_argument("--out")
     ap.add_argument("--md")

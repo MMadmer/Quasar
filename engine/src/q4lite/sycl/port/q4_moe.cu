@@ -14,13 +14,13 @@
 
 #include "ling32_dev.cuh"
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 namespace {
 
-namespace dk = strata::ling32::gpu::dev;
+namespace dk = quasar::ling32::gpu::dev;
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #define Q4_LDCG(p) (*reinterpret_cast<const volatile float*>(p))   // data of other blocks, read after their fence
 #else
 #define Q4_LDCG(p) __ldcg(p)
@@ -32,7 +32,7 @@ constexpr int kGNT = 16;     // pairs per tile in the grouped kernels
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------- small helpers
 __device__ __forceinline__ int q4_dp4a(int a, int b, int c) {
-#if defined(STRATA_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
+#if defined(QUASAR_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
     return __dp4a(a, b, c);
 #else
     int r = c;   // sm_60 and the host pass: four signed byte products in plain integer arithmetic (no asm)
@@ -328,7 +328,7 @@ __global__ void __launch_bounds__(256) k_fused(const uint8_t* __restrict__ sec4,
             if (!slab) continue;
             if (cur != p) {   // the activation vector of this expert: wait for its gate/up rows, then the arithmetic of k_act
                 if (tid == 0) {
-#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 700 || defined(STRATA_USE_HIP)
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 700 || defined(QUASAR_USE_HIP)
                     while (ld_volatile_int(&ctr[2 + p]) < u1) __nanosleep(64);
 #else
                     while (ld_volatile_int(&ctr[2 + p]) < u1) {}   // __nanosleep is sm_70+ (Pascal: plain spin on the volatile counter)
@@ -673,4 +673,4 @@ void dot_rows(int code, const uint8_t* W, int rows, int K, const float* x, const
 }
 }  // namespace debug
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

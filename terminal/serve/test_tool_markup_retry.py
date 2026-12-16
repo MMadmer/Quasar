@@ -1,6 +1,6 @@
 """serve/test_tool_markup_retry.py - (a): a reply to a request with tools that ends in tool-call markup that is no call (a
 name the request did not declare, a call cut before its end, a block that reads as no call) is written again once, inside
-the same request; strata_unread_tool_markup marks a reply that still ends in such markup.  The 43 forms are the shapes of a
+the same request; quasar_unread_tool_markup marks a reply that still ends in such markup.  The 43 forms are the shapes of a
 user's report of agent turns that stopped (499 turns, 63 sessions): its 30 undeclared names and 13 cut or unreadable blocks,
 rewritten with neutral text.  Against a scripted engine (no GPU, no pack).
 
@@ -204,8 +204,8 @@ class ServerRetry(unittest.TestCase):
         self.assertEqual([c["function"]["name"] for c in msg["tool_calls"]], ["pwsh"])
         self.assertNotIn("exec", msg.get("content") or "")
         self.assertEqual((msg.get("content") or "").strip(), "Checking.")
-        self.assertNotIn("strata_rejected_tool_calls", b)
-        self.assertNotIn("strata_unread_tool_markup", b)
+        self.assertNotIn("quasar_rejected_tool_calls", b)
+        self.assertNotIn("quasar_unread_tool_markup", b)
         self.assertEqual(len(self.engine.prompts), 2)
         retry = self.tok.decode(self.engine.prompts[1])
         note = retry[len(self.tok.decode(self.engine.prompts[0])):]
@@ -213,7 +213,7 @@ class ServerRetry(unittest.TestCase):
         for n in DECLARED:
             self.assertIn(n, note)
         self.assertTrue(note.endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n"))
-        self.assertEqual(self.metric("strata:tool_markup_retries_total"), 1)
+        self.assertEqual(self.metric("quasar:tool_markup_retries_total"), 1)
 
     def test_the_hint_names_the_closest_declared_tool(self):
         self.start(["</think>\n\n" + call("read_file", file_path="a.txt"), call("read", file_path="a.txt")])
@@ -232,11 +232,11 @@ class ServerRetry(unittest.TestCase):
 
     def test_one_retry_only_then_the_text_and_the_markers(self):
         for first, again, field, want in [
-                (call("exec", command="ls"), call("exec", command="ls"), "strata_rejected_tool_calls",
+                (call("exec", command="ls"), call("exec", command="ls"), "quasar_rejected_tool_calls",
                  [{"name": "exec", "reason": "undeclared"}]),
-                ("<tool_call>", "<tool_call>\n<=>\n</function>\n</tool_call>", "strata_unread_tool_markup",
+                ("<tool_call>", "<tool_call>\n<=>\n</function>\n</tool_call>", "quasar_unread_tool_markup",
                  {"reason": "unreadable", "chars": len("<tool_call>\n<=>\n</function>\n</tool_call>")}),
-                ("<tool_call>\n</function>\n</tool_call>", "Sure.\n<tool_call>", "strata_unread_tool_markup",
+                ("<tool_call>\n</function>\n</tool_call>", "Sure.\n<tool_call>", "quasar_unread_tool_markup",
                  {"reason": "cut_off", "chars": len("<tool_call>")})]:
             with self.subTest(first=first):
                 self.start(["</think>\n\n" + first, again])
@@ -255,18 +255,18 @@ class ServerRetry(unittest.TestCase):
                         got = b.get(field)
                     self.assertEqual(text.strip(), again.strip())
                     self.assertEqual(got, want)
-                    if field == "strata_unread_tool_markup":
+                    if field == "quasar_unread_tool_markup":
                         self.assertEqual(text[len(text) - got["chars"]:].strip(), text[text.index("<tool_call>"):].strip())
 
     def test_the_rollback_switch_sends_the_text_as_before(self):
         dead = "<tool_call>\n<=>\n</function>\n</tool_call>"
         self.start(["</think>\n\nOne moment.\n" + dead, call("pwsh", command="ls")],
-                   env={"STRATA_TOOL_MARKUP_RETRY": "0"})
+                   env={"QUASAR_TOOL_MARKUP_RETRY": "0"})
         b = self.chat()
         self.assertEqual(len(self.engine.prompts), 1)
         self.assertEqual(b["choices"][0]["message"]["content"], "One moment.\n" + dead)
-        self.assertEqual(b["strata_unread_tool_markup"], {"reason": "unreadable", "chars": len(dead)})
-        self.assertEqual(self.metric("strata:tool_markup_retries_total"), 0)
+        self.assertEqual(b["quasar_unread_tool_markup"], {"reason": "unreadable", "chars": len(dead)})
+        self.assertEqual(self.metric("quasar:tool_markup_retries_total"), 0)
 
     def test_no_room_left_no_retry(self):
         """The note is prompt: with too few output tokens left after it, the reply goes out as written."""
@@ -274,14 +274,14 @@ class ServerRetry(unittest.TestCase):
         self.start(["</think>\n\n" + dead, call("pwsh", command="ls")])
         b = self.chat(max_tokens=400)               # one token per byte here: the note alone is longer
         self.assertEqual(len(self.engine.prompts), 1)
-        self.assertEqual(b["strata_unread_tool_markup"], {"reason": "unreadable", "chars": len(dead)})
+        self.assertEqual(b["quasar_unread_tool_markup"], {"reason": "unreadable", "chars": len(dead)})
 
     def test_no_tools_no_retry_and_no_marker(self):
         self.start(["</think>\n\nHere: <tool_call>", call("pwsh", command="ls")])
         b = self.post("/v1/chat/completions", {"model": "m", "max_tokens": 300,
                                                "messages": [{"role": "user", "content": "hi"}]})
         self.assertEqual(len(self.engine.prompts), 1)
-        self.assertNotIn("strata_unread_tool_markup", b)
+        self.assertNotIn("quasar_unread_tool_markup", b)
 
     def test_streamed_markup_never_reaches_the_client_when_the_retry_calls(self):
         self.start(["</think>\n\nChecking.\n" + call("Bash", command="ls"), call("pwsh", command="ls")])
@@ -295,19 +295,19 @@ class ServerRetry(unittest.TestCase):
         self.start(["</think>\n\n" + dead])
         a = self.post("/v1/messages", {"model": "m", "max_tokens": 4000, "messages": [{"role": "user", "content": "x"}],
                                        "tools": [{"name": n, "input_schema": P} for n in DECLARED]})
-        self.assertEqual(a.get("strata_unread_tool_markup"), want)
+        self.assertEqual(a.get("quasar_unread_tool_markup"), want)
         s = self.post("/v1/messages", {"model": "m", "max_tokens": 4000, "stream": True,
                                        "messages": [{"role": "user", "content": "x"}],
                                        "tools": [{"name": n, "input_schema": P} for n in DECLARED]})
         deltas = [json.loads(x[6:]) for x in s.splitlines() if x.startswith("data: {") and "message_delta" in x]
-        self.assertEqual(deltas[-1].get("strata_unread_tool_markup"), want)
+        self.assertEqual(deltas[-1].get("quasar_unread_tool_markup"), want)
         r = self.post("/v1/responses", {"model": "m", "max_output_tokens": 4000, "input": "x",
                                         "tools": [{"type": "function", "name": n, "parameters": P} for n in DECLARED]})
-        self.assertEqual(r.get("strata_unread_tool_markup"), want)
+        self.assertEqual(r.get("quasar_unread_tool_markup"), want)
 
 
 class JsonAndInklingHoldAndMinFloor(unittest.TestCase):
-    """P0: JSON markup_names, JsonOutputParser/InklingOutputParser ToolMarkupHold, and strata_min_completion_tokens."""
+    """P0: JSON markup_names, JsonOutputParser/InklingOutputParser ToolMarkupHold, and quasar_min_completion_tokens."""
 
     def test_json_markup_names_extracted(self):
         raw = 'Checking.\n<tool_call>\n{"name": "psh", "arguments": {"command": "ls"}}\n</tool_call>'
@@ -334,19 +334,19 @@ class JsonAndInklingHoldAndMinFloor(unittest.TestCase):
         self.assertIsNotNone(done.get("tool_markup_retry"))
         self.assertEqual(done["tool_markup_retry"]["reason"], "rejected")
 
-    def test_strata_min_completion_tokens_triggers_overflow_for_compaction(self):
+    def test_quasar_min_completion_tokens_triggers_overflow_for_compaction(self):
         from serve.server import ContextOverflow
         tok = ByteTokenizer()
         eng = MockEngine(tok, "ok", max_context=16384)
         svc = Service(eng, tok, ChatTemplate(ROOT / "serve/chat_template.jinja"))
         svc.fit_max_tokens = True
         big_msg = [{"role": "user", "content": "x" * 14500}]
-        # Without strata_min_completion_tokens, fit_floor(16384) is 1024 so ~1600 remaining room fits:
+        # Without quasar_min_completion_tokens, fit_floor(16384) is 1024 so ~1600 remaining room fits:
         _, _, max_new = svc.prepare(big_msg, None, {}, 4096, req={})
         self.assertGreater(max_new, 1024)
-        # With strata_min_completion_tokens=2048, ~1600 remaining room < 2048 raises ContextOverflow so Harness compacts:
+        # With quasar_min_completion_tokens=2048, ~1600 remaining room < 2048 raises ContextOverflow so Harness compacts:
         with self.assertRaises(ContextOverflow):
-            svc.prepare(big_msg, None, {}, 4096, req={"strata_min_completion_tokens": 2048})
+            svc.prepare(big_msg, None, {}, 4096, req={"quasar_min_completion_tokens": 2048})
 
 
 if __name__ == "__main__":

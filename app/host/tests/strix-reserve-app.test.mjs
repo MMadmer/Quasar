@@ -1,6 +1,6 @@
 /**
  * QAGUI-STRIX 11-09 (APP-WIN item 3): on a chip that shares the PC's memory the app's Load keeps the reserve setup wrote (Windows Strix Halo: 700, pictures on
- * or off), so it starts the engine as `strata launch` does; with none of setup's in the run config it takes the one Control says setup would write for this
+ * or off), so it starts the engine as `quasar launch` does; with none of setup's in the run config it takes the one Control says setup would write for this
  * chip (hardware report `setup_reserve_mib`, Windows gfx1151, one card); without that it keeps the floor of before (1024, 2048 with pictures), so an old
  * Windows config never falls to the engine's own 2560 MiB floor (G16). A card with its own memory is unchanged.
  */
@@ -13,7 +13,7 @@ const strixWin = { cpu: { cores: 16 }, ram_gb: 63.6, gpus: [{ index: 0, name: 'A
 const strixLinux = { cpu: { cores: 16 }, ram_gb: 63.6, gpus: [{ index: 0, name: 'AMD Radeon 8060S', vram_gb: 95.8, uma: true, dedicated_gb: 64 }] };
 const setupArgs = ['--max-context', '131072', '--kv', 'int8', '--resident-budget-gib', '38', '--vram-reserve-mib', '700'];
 const noReserveArgs = ['--max-context', '131072', '--kv', 'int8', '--resident-budget-gib', '38'];
-const pictures = { gpu: true, exe: 'strata-vision-hip.exe' };
+const pictures = { gpu: true, exe: 'quasar-vision-hip.exe' };
 
 test('Windows Strix Halo, setup wrote 700: both profiles, pictures on or off, keep 700 (it was 1024 / 2048)', () => {
   for (const profile of ['work', 'performance']) for (const vision of [undefined, pictures]) {

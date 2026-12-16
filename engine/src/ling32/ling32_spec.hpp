@@ -12,10 +12,10 @@
 #include <utility>
 #include <vector>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 struct SpecParams {
-    // the target's sampling (the baseline sampler of strata-ling32: top-k, then temperature softmax, then top-p, renormalised); temp <= 0 is greedy
+    // the target's sampling (the baseline sampler of quasar-ling32: top-k, then temperature softmax, then top-p, renormalised); temp <= 0 is greedy
     float temp = 0.0f, top_p = 1.0f;
     int top_k = 0;                 // 1..64 when temp > 0
     uint64_t seed = 1;
@@ -63,16 +63,16 @@ struct SpecCfgDev {
     unsigned long long seed;
 };
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 
 // top-K of rows of x (row r starts at x + r * stride), sorted by (value desc, index asc): ov[r][K], oi[r][K].  K <= 64.
 void topk_rows(const float* x, int rows, int V, long stride, int K, float* ov, int* oi, cudaStream_t s);
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 // The device-side record of a speculative run: result record, sampling config, the draft distributions q of the last block.
 class SpecState {
@@ -103,9 +103,9 @@ private:
     int* q_n_ = nullptr;
 };
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 
 // The accept / sample step of a verify batch of N rows (ids[0] = x_c, ids[1..N-1] drafts).  Reads the top-K of every target row (tv, ti: [N][K], K = max(1, top_k)),
 // the draft records, writes the result record, ids[0] = the bonus token (the next anchor), nacc / hrow / grow and advances the cycle counter.
@@ -137,4 +137,4 @@ void mtp_setk(SpecDevState* st, int K, cudaStream_t s);
 // the same pick when the candidates come from a low-bit copy of the head: their logits are recomputed with the exact S8_K head rows (head [V, D] superblocks) against the hidden hout, then sorted and drawn
 void mtp_pick_rr(const SpecCfgDev* cfg, SpecDevState* st, int slot, const float* cv, const int* ci, const uint8_t* head, int D, const float* hout, int* ids, int* q_tok, float* q_p, int* q_n, cudaStream_t s);
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

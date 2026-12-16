@@ -31,7 +31,7 @@ const built = await build({
   logLevel: 'silent',
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
 });
-const tmp = mkdtempSync(join(tmpdir(), 'strata-live-ux-test-'));
+const tmp = mkdtempSync(join(tmpdir(), 'quasar-live-ux-test-'));
 writeFileSync(join(tmp, 'mod.mjs'), built.outputFiles[0].text);
 const { compactDirLabel, polishEnglishActivity, activeStatusWords, lastReasoningLine, splitExpiredArchivedSessions, ARCHIVED_CHAT_RETENTION_MS, setTranslationLanguage } =
   await import(pathToFileURL(join(tmp, 'mod.mjs')).href);
@@ -95,14 +95,14 @@ test('activity phrasing avoids "searched N searches" and distinguishes multi-edi
   const groups = new ActivityGroups({ emit: f => emitted.push(f) });
   groups.card({ id: 'u1', name: 'read', state: 'done', args: { file_path: 'C:/tmp/chat-uploads/photo.png' } });
   assert.equal(emitted.length, 0, 'internal chat-upload image reads do not create noisy activity rows');
-  groups.card({ id: 'm1', name: 'mcp__strata-memory__memory_recall', state: 'done' });
+  groups.card({ id: 'm1', name: 'mcp__quasar-memory__memory_recall', state: 'done' });
   assert.deepEqual(emitted.at(-1).counts, { search: 1 });
 });
 
 test('compactDirLabel shortens deep absolute paths while preserving short relative paths', () => {
   assert.equal(compactDirLabel('src/components/'), 'src/components/');
   assert.equal(
-    compactDirLabel('C:\\Users\\AI-Server\\Desktop\\Strata\\owner\\sandbox\\workspace\\'),
+    compactDirLabel('C:\\Users\\AI-Server\\Desktop\\Quasar\\owner\\sandbox\\workspace\\'),
     '…\\sandbox\\workspace\\',
   );
 });

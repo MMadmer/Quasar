@@ -1,5 +1,5 @@
 // 0.2.28: the Computer use choice does something for Qwen4 and Ling.  Leave room for my work = a video-memory reserve and a RAM reserve (Ling: budgets) passed to the engine; Full performance = today's defaults.
-// The numbers are pinned to terminal/strata_control/qwen4_family.py; the flags are the engines' own (strata-q4-lite --vram-reserve / --ram-reserve-mib, the qwen4exp strata --vram-reserve-mib, strata-ling32 --vram-budget-gib / --ram-budget-gib).
+// The numbers are pinned to terminal/quasar_control/qwen4_family.py; the flags are the engines' own (quasar-q4-lite --vram-reserve / --ram-reserve-mib, the qwen4exp quasar --vram-reserve-mib, quasar-ling32 --vram-budget-gib / --ram-budget-gib).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,9 +9,9 @@ import { LING32_VRAM_RESERVE_WORK_GIB, LING32_RAM_BUDGET_WORK_FRACTION, LING32_B
 
 const root = join(import.meta.dirname, '..');
 const read = path => readFileSync(join(root, path), 'utf8');
-const py = readFileSync(join(root, '..', '..', 'terminal', 'strata_control', 'qwen4_family.py'), 'utf8');
+const py = readFileSync(join(root, '..', '..', 'terminal', 'quasar_control', 'qwen4_family.py'), 'utf8');
 
-const strata = { arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-compact', backend: 'cuda', args: ['--model', '/m/Qwen4-35B-A3B-Compact.strata', '--ple-gguf', '/m/ple.gguf', '--max-ctx', '32768'] };
+const quasar = { arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-compact', backend: 'cuda', args: ['--model', '/m/Qwen4-35B-A3B-Compact.strata', '--ple-gguf', '/m/ple.gguf', '--max-ctx', '32768'] };
 const gguf = { arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-ud-q4_k_xl', backend: 'cuda', args: ['--native', '/m/trunk40.gguf', '--ple-gguf', '/m/shard2.gguf', '--expert-cache', 'auto', '--vram-reserve-mib', '512', '--max-context', '32768'] };
 const mac = { ...strata, backend: 'metal' };
 const ling = { arch: 'ling32', model_name: 'ling-3.2-air-sq-96', backend: 'cuda', args: ['--model', '/m/Ling.strata', '--ctx', '32768', '--tier', 'auto'] };
@@ -29,20 +29,20 @@ test('the Qwen4 video-memory reserve: 2048 MiB for Leave room for my work, nothi
 });
 
 test('Qwen4 .strata build on cuda / hip: Work adds --vram-reserve, Full performance adds nothing, a Mac and an unknown build get nothing', () => {
-  const work = qwen4VramReserveArgs(strata, 'work');
+  const work = qwen4VramReserveArgs(quasar, 'work');
   assert.equal(value(work, QWEN4_VRAM_RESERVE_FLAGS.strata), '2048');
-  assert.deepEqual(work.slice(0, strata.args.length), strata.args, 'the rest of the start is untouched');
-  assert.deepEqual(qwen4VramReserveArgs(strata, 'performance'), strata.args, 'today\'s defaults');
+  assert.deepEqual(work.slice(0, quasar.args.length), quasar.args, 'the rest of the start is untouched');
+  assert.deepEqual(qwen4VramReserveArgs(quasar, 'performance'), quasar.args, 'today\'s defaults');
   assert.deepEqual(qwen4VramReserveArgs(mac, 'work'), mac.args, 'a Mac has no such flag');
   assert.deepEqual(qwen4VramReserveArgs({ ...strata, backend: 'hip' }, 'work').slice(-2), ['--vram-reserve', '2048']);
-  const mine = { ...strata, args: [...strata.args, '--vram-reserve', '4096'] };
+  const mine = { ...strata, args: [...quasar.args, '--vram-reserve', '4096'] };
   assert.equal(value(qwen4VramReserveArgs(mine, 'work'), '--vram-reserve'), '4096', 'a larger reserve already in the start stays');
   assert.equal(qwen4VramReserveArgs(mine, 'work').filter(a => a === '--vram-reserve').length, 1);
-  assert.equal(value(qwen4VramReserveArgs({ ...strata, args: [...strata.args, '--vram-reserve', '640'] }, 'work'), '--vram-reserve'), '2048', 'a smaller one is raised');
+  assert.equal(value(qwen4VramReserveArgs({ ...strata, args: [...quasar.args, '--vram-reserve', '640'] }, 'work'), '--vram-reserve'), '2048', 'a smaller one is raised');
   assert.equal(value(qwen4VramReserveArgs(mine, 'work', 1536), '--vram-reserve'), '1536', 'the person\'s own number replaces what is there');
 });
 
-test('Qwen4 UD GGUF builds (the qwen4exp strata): Work raises its --vram-reserve-mib, Full performance leaves it', () => {
+test('Qwen4 UD GGUF builds (the qwen4exp quasar): Work raises its --vram-reserve-mib, Full performance leaves it', () => {
   const work = qwen4VramReserveArgs(gguf, 'work');
   assert.equal(value(work, QWEN4_VRAM_RESERVE_FLAGS.gguf), '2048');
   assert.equal(work.filter(a => a === '--vram-reserve-mib').length, 1);
@@ -51,10 +51,10 @@ test('Qwen4 UD GGUF builds (the qwen4exp strata): Work raises its --vram-reserve
 });
 
 test('Qwen4 Work passes both halves of the reserve: the RAM flag (20 % of the RAM) and the video-memory flag', () => {
-  const both = qwen4VramReserveArgs({ ...strata, args: qwen4RamReserveArgs(strata, 'work', 32, null, { strata: true }) }, 'work');
+  const both = qwen4VramReserveArgs({ ...strata, args: qwen4RamReserveArgs(quasar, 'work', 32, null, { quasar: true }) }, 'work');
   assert.equal(value(both, '--ram-reserve-mib'), '6554');
   assert.equal(value(both, '--vram-reserve'), '2048');
-  const full = qwen4VramReserveArgs({ ...strata, args: qwen4RamReserveArgs(strata, 'performance', 32, null, { strata: true }) }, 'performance');
+  const full = qwen4VramReserveArgs({ ...strata, args: qwen4RamReserveArgs(quasar, 'performance', 32, null, { quasar: true }) }, 'performance');
   assert.equal(value(full, '--ram-reserve-mib'), '2048', 'Full performance: the engine\'s own 2 GiB');
   assert.ok(!full.includes('--vram-reserve'));
 });
@@ -82,9 +82,9 @@ test('the Load applies them to the launch copy of the run config only', () => {
   assert.match(control, /qwen4RamReserveArgs\(launch,args\.resourceProfile/);
 });
 
-test('every flag is one the engine takes: strata-q4-lite\'s serve table lists --vram-reserve and --ram-reserve-mib, Ling\'s planner the two budgets', () => {
+test('every flag is one the engine takes: quasar-q4-lite\'s serve table lists --vram-reserve and --ram-reserve-mib, Ling\'s planner the two budgets', () => {
   assert.match(py, /"--vram-reserve": 1/);
-  assert.match(py, /STRATA_SERVE_FLAGS\["--ram-reserve-mib"\] = 1/);
+  assert.match(py, /QUASAR_SERVE_FLAGS\["--ram-reserve-mib"\] = 1/);
   const ling32 = readFileSync(join(root, '..', '..', 'engine', 'src', 'ling32', 'ling32_main.cpp'), 'utf8');
   assert.ok(ling32.includes('a == "--vram-budget-gib"') && ling32.includes('a == "--ram-budget-gib"'));
 });

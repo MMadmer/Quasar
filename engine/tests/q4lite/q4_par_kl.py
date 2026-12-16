@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""KL and top-1 agreement between two teacher-forced golden runs of strata-q4-lite (the DIR/<id>.tf.bin files: int32 rows, K; ids [rows, K]; logits [rows, K]; lse [rows]).
+"""KL and top-1 agreement between two teacher-forced golden runs of quasar-q4-lite (the DIR/<id>.tf.bin files: int32 rows, K; ids [rows, K]; logits [rows, K]; lse [rows]).
 
   python3 q4_par_kl.py DIR_A DIR_B      A = the reference run (e.g. the lone run), B = the run under test (e.g. batched slots)
 

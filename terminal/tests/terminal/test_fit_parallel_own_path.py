@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import unittest
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import fit_parallel_for
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import fit_parallel_for
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 
@@ -25,7 +25,7 @@ class FitToCard(unittest.TestCase):
     def test_qwen36_follows_setups_rule(self):
         with Home():
             cat = catalog(HW_12)
-            setup = cat.strata.setup_module()
+            setup = cat.quasar.setup_module()
             fam = setup.OWN_PATH_FAMILIES["qwen36"]
             for ctx, vram in ((8192, 12.0), (32768, 16.0), (131072, 24.0), (131072, 48.0), (32768, 48.0)):
                 rec = setup.own_path_parallel_recommend(fam, "UD-Q4_K_XL", vram, ctx)

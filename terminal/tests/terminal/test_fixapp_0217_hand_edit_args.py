@@ -1,4 +1,4 @@
-"""#6203: `strata serve` ignored an option edited by hand in "args" (a value that differs from "args_written", with nothing in "user_args"), although
+"""#6203: `quasar serve` ignored an option edited by hand in "args" (a value that differs from "args_written", with nothing in "user_args"), although
 docs/TERMINAL_LAUNCH.md says such edits count as the person's own: drafting.apply read only "user_args" and reset --spec and --draft-conf to the backend policy.
 engine_args now hands drafting.apply the person's options as user_args.capture finds them."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import drafting
+from quasar_control import drafting
 
 GYRO = "qwen3.8-flash-next-gyro-gyro-s"
 _HARDWARE = mock.patch.object(drafting, "detect_hardware", return_value=("cuda", ["sm_120"]))

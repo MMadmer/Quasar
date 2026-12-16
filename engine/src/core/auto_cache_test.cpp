@@ -1,9 +1,9 @@
-#include "strata/core/auto_cache.hpp"
+#include "quasar/core/auto_cache.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 
-using namespace strata::core;
+using namespace quasar::core;
 namespace {
 int checks = 0;
 void check(bool ok, const char* label) {

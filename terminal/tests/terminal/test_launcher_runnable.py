@@ -1,4 +1,4 @@
-"""#4312 / #4309: bin/strata and docker/entrypoint.sh ask the interpreter itself when `test -x` says no (a container runtime's seccomp profile
+"""#4312 / #4309: bin/quasar and docker/entrypoint.sh ask the interpreter itself when `test -x` says no (a container runtime's seccomp profile
 can deny access(X_OK) for a file the shell still runs: Docker 19.03.15's default profile in the reporter's case). The helper is taken out of
 each script and run on its own: a directory and a file that does not run are refused, a runnable interpreter is taken. (The seccomp case
 itself needs that Docker; not reproduced here.)"""
@@ -31,7 +31,7 @@ class Runnable(unittest.TestCase):
         return subprocess.run(["sh", "-c", code, "sh", path], capture_output=True).returncode == 0
 
     def test_both_scripts(self):
-        for script, name in (("bin/strata", "is_runnable"), ("../tools/docker/entrypoint.sh", "python_usable")):
+        for script, name in (("bin/quasar", "is_runnable"), ("../tools/docker/entrypoint.sh", "python_usable")):
             with self.subTest(script=script), tempfile.TemporaryDirectory() as d:
                 folder = Path(d)
                 self.assertFalse(self.check(script, name, str(folder)))                       # a directory is never a Python

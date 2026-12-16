@@ -1,28 +1,28 @@
-// src/core/dflash2.cpp - see include/strata/core/dflash2.hpp.
-#include "strata/core/dflash2.hpp"
-#include "strata/kernels/window_limits.hpp"
-#include "strata/core/dflash2_attention_mode.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/core/r9700_q4_draft.hpp"
-#if defined(STRATA_OWN_CPU_QUANT)
-#include "strata/quant/act.hpp"
-#include "strata/quant/dequant.hpp"
-#define STRATA_DF2_Q4_HEAD 1
-#elif defined(STRATA_NATIVE_EXPERTS)
+// src/core/dflash2.cpp - see include/quasar/core/dflash2.hpp.
+#include "quasar/core/dflash2.hpp"
+#include "quasar/kernels/window_limits.hpp"
+#include "quasar/core/dflash2_attention_mode.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/core/r9700_q4_draft.hpp"
+#if defined(QUASAR_OWN_CPU_QUANT)
+#include "quasar/quant/act.hpp"
+#include "quasar/quant/dequant.hpp"
+#define QUASAR_DF2_Q4_HEAD 1
+#elif defined(QUASAR_NATIVE_EXPERTS)
 #include "ggml.h"
-#define STRATA_DF2_Q4_HEAD 1
+#define QUASAR_DF2_Q4_HEAD 1
 #endif
 
-#include "strata/core/native_head.hpp"
-#include "strata/core/on_device.hpp"
-#include "strata/core/weights.hpp"
-#include "strata/kernels/dflash2.hpp"
-#include "strata/kernels/tree_verify_kernels.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/kernels/verify_kernels.hpp"
+#include "quasar/core/native_head.hpp"
+#include "quasar/core/on_device.hpp"
+#include "quasar/core/weights.hpp"
+#include "quasar/kernels/dflash2.hpp"
+#include "quasar/kernels/tree_verify_kernels.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/native_qsa.hpp"
+#include "quasar/kernels/pdl.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -36,7 +36,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace strata::core {
+namespace quasar::core {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -51,12 +51,12 @@ bool mapped(size_t bytes, void** h, void** d) {
 constexpr int GGML_Q4_0 = 2;
 constexpr int GGML_Q8_0 = 8;
 
-#ifdef STRATA_DF2_Q4_HEAD
-#if defined(STRATA_OWN_CPU_QUANT)
+#ifdef QUASAR_DF2_Q4_HEAD
+#if defined(QUASAR_OWN_CPU_QUANT)
 bool df2_to_float(int type, const void* src, float* dst, int64_t n) {
-    return strata::quant::dequant_row((strata::quant::Type) type, src, dst, n);
+    return quasar::quant::dequant_row((quasar::quant::Type) type, src, dst, n);
 }
-void df2_quant_q4_0(const float* x, void* dst, int64_t n) { strata::quant::quantize_q4_0_ref(x, dst, n); }
+void df2_quant_q4_0(const float* x, void* dst, int64_t n) { quasar::quant::quantize_q4_0_ref(x, dst, n); }
 #else
 bool df2_to_float(int type, const void* src, float* dst, int64_t n) {
     const auto* t = ggml_get_type_traits((ggml_type) type);
@@ -75,7 +75,7 @@ Dflash2Drafter::~Dflash2Drafter() {
     prof_report();
     prof_free();
     const OnDevice on_device(device_);
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     spec_ctx_cancel();
     if (cs2_ && !spec_ctx_timed_out_) cudaStreamSynchronize(cs2_);
     for (cudaGraphExec_t& e : ctx_exec_)
@@ -91,7 +91,7 @@ Dflash2Drafter::~Dflash2Drafter() {
         if (e) cudaGraphExecDestroy(e);
     if (timing_ && (rounds > 0 || rounds_2br > 0)) {
         const double denom = (double) std::max<int64_t>(1, rounds + (rounds == 0 ? rounds_2br : 0));
-        std::fprintf(stderr, "strata dflash2: timing b1=%lld rds %.3f ms_gpu/rd (wall %.3f ms/rd), eagle_b2=%d rds %.3f ms_gpu/call, 2br=%d rds %.3f ms_gpu/call (total_gpu %.3f ms/rd)\n",
+        std::fprintf(stderr, "quasar dflash2: timing b1=%lld rds %.3f ms_gpu/rd (wall %.3f ms/rd), eagle_b2=%d rds %.3f ms_gpu/call, 2br=%d rds %.3f ms_gpu/call (total_gpu %.3f ms/rd)\n",
                      (long long) rounds, rounds > 0 ? ms_gpu / rounds : 0.0, rounds > 0 ? ms_draft / rounds : 0.0,
                      eagle_rounds, eagle_rounds > 0 ? ms_eagle_gpu / eagle_rounds : 0.0,
                      rounds_2br, rounds_2br > 0 ? ms_2br_gpu / rounds_2br : 0.0,
@@ -194,7 +194,7 @@ bool Dflash2Drafter::ensure_ctx_batch(std::string& err) {
     return false;
 }
 
-// STRATA_DF2_PROFILE=1 (measurement only): the round runs without its graph and an event follows every stage; the per-stage averages print at exit
+// QUASAR_DF2_PROFILE=1 (measurement only): the round runs without its graph and an event follows every stage; the per-stage averages print at exit
 struct Dflash2Drafter::Prof {
     std::vector<cudaEvent_t> ev;
     std::vector<std::string> name;
@@ -207,9 +207,9 @@ void Dflash2Drafter::prof_free() {
     prof_ = nullptr;
 }
 
-// STRATA_DF2_SKIP=attn,head,ctx,mlp,qkvo (measurement only): leaves those parts out of the round, so the graph's GPU time without them can be read
+// QUASAR_DF2_SKIP=attn,head,ctx,mlp,qkvo (measurement only): leaves those parts out of the round, so the graph's GPU time without them can be read
 static bool skip_part(const char* what) {
-    static const std::string list = [] { const char* e = std::getenv("STRATA_DF2_SKIP"); return std::string(e ? e : ""); }();
+    static const std::string list = [] { const char* e = std::getenv("QUASAR_DF2_SKIP"); return std::string(e ? e : ""); }();
     return !list.empty() && list.find(what) != std::string::npos;
 }
 
@@ -241,7 +241,7 @@ void Dflash2Drafter::prof_report() const {
     if (!prof_ || prof_->rounds == 0) return;
     double sum = 0;
     for (const auto& t : prof_->total) sum += t.second;
-    std::fprintf(stderr, "strata dflash2 profile (%lld rounds, ms per round, total %.3f):", (long long) prof_->rounds, sum / (double) prof_->rounds);
+    std::fprintf(stderr, "quasar dflash2 profile (%lld rounds, ms per round, total %.3f):", (long long) prof_->rounds, sum / (double) prof_->rounds);
     for (const auto& t : prof_->total) std::fprintf(stderr, " %s %.3f", t.first.c_str(), t.second / (double) prof_->rounds);
     std::fputc(10, stderr);
 }
@@ -424,15 +424,15 @@ bool Dflash2Drafter::load(const std::string& path, int device, std::string& err)
 
 bool Dflash2Drafter::make_streams(std::string& err) {
     // the draft round runs while the verifier's async commit still has work on the card: a high-priority stream keeps it from queueing behind that
-    // (CUDA by default; on HIP only with STRATA_DF2_PRIO=1, where the engine's other streams keep the default priority)
+    // (CUDA by default; on HIP only with QUASAR_DF2_PRIO=1, where the engine's other streams keep the default priority)
     int prio_lo = 0, prio_hi = 0;
-#if defined(STRATA_USE_HIP)
-    static const bool hi_prio = [] { const char* e = std::getenv("STRATA_DF2_PRIO"); return e && e[0] == '1'; }();
+#if defined(QUASAR_USE_HIP)
+    static const bool hi_prio = [] { const char* e = std::getenv("QUASAR_DF2_PRIO"); return e && e[0] == '1'; }();
     if (hi_prio) hipDeviceGetStreamPriorityRange(&prio_lo, &prio_hi);
     if (hipStreamCreateWithPriority(&cs_, hipStreamNonBlocking, hi_prio ? prio_hi : 0) != cudaSuccess ||
         hipStreamCreateWithPriority(&cs2_, hipStreamNonBlocking, hi_prio ? prio_hi : 0) != cudaSuccess) {
 #else
-    static const bool hi_prio = [] { const char* e = std::getenv("STRATA_DF2_PRIO"); return !(e && e[0] == '0'); }();
+    static const bool hi_prio = [] { const char* e = std::getenv("QUASAR_DF2_PRIO"); return !(e && e[0] == '0'); }();
     cudaDeviceGetStreamPriorityRange(&prio_lo, &prio_hi);
     const int dprio = hi_prio ? prio_hi : 0;
     bool made_green = false;
@@ -459,8 +459,8 @@ bool Dflash2Drafter::make_streams(std::string& err) {
     }
     for (int l = 0; l < L_; ++l)
         if (cudaEventCreateWithFlags(&ev_ctx_[l], cudaEventDisableTiming) != cudaSuccess) { err = "dflash2: events"; return false; }
-    if (const char* e = std::getenv("STRATA_DF2_PROFILE"); e && e[0] == '1') prof_ = new Prof();
-    if (const char* e = std::getenv("STRATA_DF2_TIMING"); e && e[0] == '1') {
+    if (const char* e = std::getenv("QUASAR_DF2_PROFILE"); e && e[0] == '1') prof_ = new Prof();
+    if (const char* e = std::getenv("QUASAR_DF2_TIMING"); e && e[0] == '1') {
         timing_ = true;
         cudaEventCreate(&ev_a_);
         cudaEventCreate(&ev_b_);
@@ -491,8 +491,8 @@ bool Dflash2Drafter::alloc(std::string& err) {
               dev(&part_, (size_t) (r97_2br ? 2u : 1u) * (size_t) attn_chunks_ * (NH_ / 4) * 32 * 130) && dev(&fn_, B_blk * N_) && dev(&topval_, D_blk * 16) && dev(&toptok_, D_blk * 16) &&
               dev(&hsel_, D_blk * rank_) && dev(&topscratch_, D_blk * kernels::kDf2TopBlocks * kernels::kDf2TopK * 2);
     if (ok && r97_2br) ok = dev(&fn_2br_, D_blk * N_);
-    ok = ok && dev(&landing_, (size_t) std::max<int>(kRows, strata::kernels::kVerifyLongT) * std::max<size_t>(taps_.size(), 1) * (size_t) N_);
-    ring_bf16_ = kernels::df2_bf16_ring_supported() || r9700_q4_draft_part("STRATA_R9700_Q4_DF2_SPARSE_KV", true);
+    ok = ok && dev(&landing_, (size_t) std::max<int>(kRows, quasar::kernels::kVerifyLongT) * std::max<size_t>(taps_.size(), 1) * (size_t) N_);
+    ring_bf16_ = kernels::df2_bf16_ring_supported() || r9700_q4_draft_part("QUASAR_R9700_Q4_DF2_SPARSE_KV", true);
     const size_t ring_bytes = (size_t) kRing * (size_t) NKV_ * (size_t) HD_ * (ring_bf16_ ? sizeof(uint16_t) : sizeof(float));
     for (int l = 0; ok && l < L_; ++l) {
         ok = cudaMalloc(&kring_[l], ring_bytes) == cudaSuccess && cudaMalloc(&vring_[l], ring_bytes) == cudaSuccess;
@@ -521,7 +521,7 @@ bool Dflash2Drafter::alloc(std::string& err) {
     cudaMemset(xqc_, 0, B * context_width + 4096);
     cudaMemset(xdc_, 0, (B * context_width / 32 + 64) * 4);
     for (int l = 0; l < L_; ++l) { cudaMemset(kring_[l], 0, ring_bytes); cudaMemset(vring_[l], 0, ring_bytes); }
-    // Opt-in STRATA_DF2_KV_FUSE=1: build device descriptor table for all-layer 2-launch fused INT8 TC record_kv.
+    // Opt-in QUASAR_DF2_KV_FUSE=1: build device descriptor table for all-layer 2-launch fused INT8 TC record_kv.
     if (kernels::df2_kv_fuse_supported() && N_ % 512 == 0) {
         float* kc_tmp = nullptr;
         float* vc_tmp = nullptr;
@@ -579,14 +579,14 @@ bool Dflash2Drafter::alloc(std::string& err) {
             (void) cudaGetLastError();
         }
     }
-    // R9700 Addition 1: 128K QSA-sparse BF16 drafter KV pool (strictly gated on STRATA_R9700_Q4=1)
-    sparse_kv_on_ = ring_bf16_ && r9700_q4_draft_part("STRATA_R9700_Q4_DF2_SPARSE_KV", true);
+    // R9700 Addition 1: 128K QSA-sparse BF16 drafter KV pool (strictly gated on QUASAR_R9700_Q4=1)
+    sparse_kv_on_ = ring_bf16_ && r9700_q4_draft_part("QUASAR_R9700_Q4_DF2_SPARSE_KV", true);
     if (sparse_kv_on_) {
-        const char* ce = std::getenv("STRATA_R9700_Q4_DF2_LONG_CAP");
+        const char* ce = std::getenv("QUASAR_R9700_Q4_DF2_LONG_CAP");
         long_cap_ = (ce && ce[0]) ? std::clamp(std::atoi(ce), 4096, 65536) : 24576;
-        const char* le = std::getenv("STRATA_R9700_Q4_DF2_LOCAL_KEEP");
+        const char* le = std::getenv("QUASAR_R9700_Q4_DF2_LOCAL_KEEP");
         local_keep_ = (le && le[0]) ? std::clamp(std::atoi(le), 256, 2048) : 1912;
-        const char* me = std::getenv("STRATA_R9700_Q4_DF2_MAX_LONG");
+        const char* me = std::getenv("QUASAR_R9700_Q4_DF2_MAX_LONG");
         max_long_keys_ = (me && me[0]) ? std::clamp(std::atoi(me), 32, 1024) : 128;
         const size_t pool_bytes = (size_t) long_cap_ * (size_t) NKV_ * (size_t) HD_ * sizeof(uint16_t);
         const size_t sp_elems = (size_t) L_ * (size_t) NKV_ * (size_t) max_long_keys_ * (size_t) HD_;
@@ -602,7 +602,7 @@ bool Dflash2Drafter::alloc(std::string& err) {
         if (pok) {
             cudaMemset(pos_to_slot_, 0xff, (size_t) kPosMapCap * sizeof(int32_t));
             cudaMemset(d_nlong_, 0, sizeof(int32_t));
-            std::fprintf(stderr, "strata dflash2: R9700 128K QSA-sparse KV pool active (%d BF16 slots, %.1f MiB, local=%d + long<=%d)\n",
+            std::fprintf(stderr, "quasar dflash2: R9700 128K QSA-sparse KV pool active (%d BF16 slots, %.1f MiB, local=%d + long<=%d)\n",
                          long_cap_, (double) (2 * (uint64_t) L_ * pool_bytes) / 1048576.0, local_keep_, max_long_keys_);
         } else {
             (void) cudaGetLastError();
@@ -623,7 +623,7 @@ bool Dflash2Drafter::alloc(std::string& err) {
             eok = dev(&kdraft_[l], B * (size_t) NKV_ * (size_t) HD_) && dev(&vdraft_[l], B * (size_t) NKV_ * (size_t) HD_);
         }
         if (eok) {
-            std::fprintf(stderr, "strata dflash2: R9700 Eagle-3 feature-conditioned adapter active (eagle_proj.weight + drafted KV)\n");
+            std::fprintf(stderr, "quasar dflash2: R9700 Eagle-3 feature-conditioned adapter active (eagle_proj.weight + drafted KV)\n");
         } else {
             (void) cudaGetLastError();
             has_eagle_proj_ = false;
@@ -656,7 +656,7 @@ bool Dflash2Drafter::bind_raw(EmbedFn embed, const void* head_w, int head_type, 
     return true;
 }
 
-#ifndef STRATA_DF2_NO_BIND   // the split engine (src/split) binds through bind_raw only: bind() copies head rows between cards with the peer API
+#ifndef QUASAR_DF2_NO_BIND   // the split engine (src/split) binds through bind_raw only: bind() copies head rows between cards with the peer API
 bool Dflash2Drafter::bind(const WeightTable& wt, const NativeHead* head, const std::string& vocab_file, std::string& err, int head_device) {
     const OnDevice on_device(device_);
     if (head == nullptr || !head->loaded()) { err = "dflash2: the drafter needs the native head (--native)"; return false; }
@@ -674,7 +674,7 @@ bool Dflash2Drafter::bind(const WeightTable& wt, const NativeHead* head, const s
         }
     };
     std::vector<int32_t> vocab;
-    // STRATA_DF2_HEAD=native: the drafter runs its head on the target's own resident head (every vocabulary row, no 213 MiB pruned copy, no vocabulary file read)
+    // QUASAR_DF2_HEAD=native: the drafter runs its head on the target's own resident head (every vocabulary row, no 213 MiB pruned copy, no vocabulary file read)
     // (a head on another card, a layer split's last stage, is not read in place: the pruned copy is gathered there and copied over, as before)
     const bool head_native = Dflash2Drafter::head_native() && (head_device < 0 || head_device == device_);
     if (!vocab_file.empty() && !head_native) {
@@ -691,7 +691,7 @@ bool Dflash2Drafter::bind(const WeightTable& wt, const NativeHead* head, const s
         // R9700 L3-resident Q4_0 draft head vocab cap (default 49152 + specials ~= 55.1 MiB fits in 64 MiB L3,
         // halving native_mmvq 0.340->0.169ms and accelerating all 4 classes incl. multilingual; set =0 for full vocab).
         if (!vocab.empty() && r9700_q4_draft_active()) {
-            const char* ve = std::getenv("STRATA_R9700_Q4_DF2_VOCAB");
+            const char* ve = std::getenv("QUASAR_R9700_Q4_DF2_VOCAB");
             const int cap = (ve && ve[0]) ? std::atoi(ve) : 49152;
             if (cap >= 8192 && (size_t) cap < vocab.size()) {
                 std::vector<int32_t> pruned;
@@ -714,7 +714,7 @@ bool Dflash2Drafter::bind(const WeightTable& wt, const NativeHead* head, const s
         err = "dflash2: token outside the target vocabulary in the draft subset";
         return false;
     }
-    if (!vocab.empty() && shared_.rows != nullptr && !std::getenv("STRATA_DF2_SHARE_HEAD_OFF") && shared_.type == head->type() &&
+    if (!vocab.empty() && shared_.rows != nullptr && !std::getenv("QUASAR_DF2_SHARE_HEAD_OFF") && shared_.type == head->type() &&
         shared_.n == (int64_t) vocab.size() && shared_.vocab_host != nullptr && *shared_.vocab_host == vocab && shared_.vocab_dev != nullptr) {
         // DF-05: the MTP drafter gathered these very rows (same vocabulary ids in the same order, the main head's own layout and type): use them
         dhead_ = const_cast<uint8_t*>(shared_.rows);
@@ -780,9 +780,9 @@ bool Dflash2Drafter::bind(const WeightTable& wt, const NativeHead* head, const s
     }
     int eff_head_type = head->type();
     int64_t eff_row_bytes = row_bytes;
-#ifdef STRATA_DF2_Q4_HEAD
+#ifdef QUASAR_DF2_Q4_HEAD
     if (!vocab.empty() && dhead_ != nullptr && !dhead_shared_ && eff_head_type != GGML_Q4_0 && (N_ % 32) == 0 &&
-        r9700_q4_draft_part("STRATA_R9700_Q4_DF2_HEAD_Q4", true)) {
+        r9700_q4_draft_part("QUASAR_R9700_Q4_DF2_HEAD_Q4", true)) {
         const size_t in_rb = (size_t) row_bytes;
         const size_t out_rb = (size_t) (N_ / 32) * 18;
         if (out_rb < in_rb) {
@@ -806,7 +806,7 @@ bool Dflash2Drafter::bind(const WeightTable& wt, const NativeHead* head, const s
                         hw = dhead_;
                         eff_head_type = GGML_Q4_0;
                         eff_row_bytes = (int64_t) out_rb;
-                        std::fprintf(stderr, "strata dflash2: R9700 Q4_0 draft head over %lld tokens (%.1f MiB read/pass, was %.1f MiB)\n",
+                        std::fprintf(stderr, "quasar dflash2: R9700 Q4_0 draft head over %lld tokens (%.1f MiB read/pass, was %.1f MiB)\n",
                                      (long long) head_rows, (double) hdst.size() / 1048576.0, (double) hsrc.size() / 1048576.0);
                     } else if (q4_dev != nullptr) {
                         cudaFree(q4_dev);
@@ -817,15 +817,15 @@ bool Dflash2Drafter::bind(const WeightTable& wt, const NativeHead* head, const s
     }
 #endif
     if (!bind_raw(embed, hw, eff_head_type, head_rows, vocab, err)) return false;
-    std::fprintf(stderr, "strata dflash2: %lld-token draft head (%.1f MiB%s), drafter %.0f MiB of VRAM (%s weights)\n", (long long) n_dvocab_,
+    std::fprintf(stderr, "quasar dflash2: %lld-token draft head (%.1f MiB%s), drafter %.0f MiB of VRAM (%s weights)\n", (long long) n_dvocab_,
                  (double) (n_dvocab_ * eff_row_bytes) / 1048576.0, dhead_shared_ ? ", the MTP drafter's copy, no second one" : "", (double) vram_ / 1048576.0, q4_ ? "Q4_0" : "Q8_0");
-    // the pack's selector codebooks as Q4_0 rows (tools/dflash2_pack.py --q4_0-selector; strata_control/drafting.py reads this text from the program to know it can use that pack)
+    // the pack's selector codebooks as Q4_0 rows (tools/dflash2_pack.py --q4_0-selector; quasar_control/drafting.py reads this text from the program to know it can use that pack)
     if (find("candidate_selector.predecessor_codebook").dtype == "q4_0")
-        std::fprintf(stderr, "strata dflash2: selector codebooks: Q4_0 rows (about 174 MiB less than bf16)\n");
+        std::fprintf(stderr, "quasar dflash2: selector codebooks: Q4_0 rows (about 174 MiB less than bf16)\n");
     return true;
 }
 
-#endif  // STRATA_DF2_NO_BIND
+#endif  // QUASAR_DF2_NO_BIND
 void Dflash2Drafter::gemm(std::initializer_list<const char*> names, std::initializer_list<float*> outs, int ncols, cudaStream_t cs, const uint8_t* xq, const float* xd, bool prefer_tc) {
     kernels::Df2Mat mats[3];
     int n = 0, n_in = 0;
@@ -910,7 +910,7 @@ bool Dflash2Drafter::record_block(cudaStream_t cs, std::string& err, bool rope) 
     using namespace kernels;
     try {
         static const bool causal = [] {
-            const char* mode = std::getenv("STRATA_DF2_ATTN_MODE");
+            const char* mode = std::getenv("QUASAR_DF2_ATTN_MODE");
             return dflash2_causal_attention(mode ? mode : "", kGeometryName);
         }();
         const int B = kRows;
@@ -978,7 +978,7 @@ bool Dflash2Drafter::record_block(cudaStream_t cs, std::string& err, bool rope) 
         if (has_eagle_proj_ && fn_save_ != nullptr)
             cudaMemcpyAsync(fn_save_, fn_, (size_t) B * (size_t) N_ * sizeof(float), cudaMemcpyDeviceToDevice, cs);
         native_quantize_q8_1(fn_ + N_, xq_, N_, ndraft_, cs);   // rows 1..7, the head's format
-        // Opt-in STRATA_DF2_KV_FUSE=1: layer L_-1's df2_conv_rms_quant already planar-quantized rows 0..7 of fn_
+        // Opt-in QUASAR_DF2_KV_FUSE=1: layer L_-1's df2_conv_rms_quant already planar-quantized rows 0..7 of fn_
         // into xqp_/xdp_ bit-identically; reuse rows 1..ndraft_ at +N_ / +(N_/32) when xdp_ has >= 9 rows capacity.
         const size_t block_width_q = std::max({(size_t) N_, (size_t) NH_ * (size_t) HD_, (size_t) I_});
         const bool reuse_fn_q = kv_fuse_ && !skip_part("small") &&
@@ -995,7 +995,7 @@ bool Dflash2Drafter::record_block(cudaStream_t cs, std::string& err, bool rope) 
         }
         if (!skip_part("head")) {
             // the verify window's head kernel (interleaved activations, rows a warp by the card's table): bitwise native_mmvq's output, so the drafts are the same
-            static const bool il_on = [] { const char* e = std::getenv("STRATA_DF2_HEAD_IL"); return !(e && e[0] == '0'); }();
+            static const bool il_on = [] { const char* e = std::getenv("QUASAR_DF2_HEAD_IL"); return !(e && e[0] == '0'); }();
             if (il_on && native_mmvq_il_supported(head_type_, ndraft_, (int) n_dvocab_)) {
                 native_q8_1_interleave(xq_, xil_, N_, ndraft_, cs);
                 native_mmvq_il(head_type_, head_w_, xq_, xil_, logits_, N_, (int) n_dvocab_, ndraft_, cs);
@@ -1035,7 +1035,7 @@ bool Dflash2Drafter::record_block(cudaStream_t cs, std::string& err, bool rope) 
                 df2_select_tree16(hsel_, topval_, toptok_,
                                   reinterpret_cast<const uint16_t*>(blob_ + pred_t.off),
                                   reinterpret_cast<const uint16_t*>(blob_ + succ_t.off),
-                                  rank_, ndraft_, std::min<int>(strata::spec::TreePlan16::kMaxT, strata::kernels::kWindowMaxT), d_meta_ + 16,
+                                  rank_, ndraft_, std::min<int>(quasar::spec::TreePlan16::kMaxT, quasar::kernels::kWindowMaxT), d_meta_ + 16,
                                   out_tok_ + 128, out_tok_ + 160, out_tok_ + 192,
                                   reinterpret_cast<uint32_t*>(out_tok_ + 224),
                                   reinterpret_cast<float*>(out_tok_ + 256),
@@ -1082,13 +1082,13 @@ bool Dflash2Drafter::capture(int n, const float* taps, std::string& err) {
     } else {
         kernels::df2_rope_table_inv(d_meta_, 16, rope_inv_, rt_ctx_, cs_);   // the context rows' and the block rows' tables in one launch, before the branches split
         // the context update (fc, the keys and values) and the block's front run side by side: they meet before each layer's attention
-        // measured: -0.3 ms a round on an RTX 3060, +0.0..0.7 on a Strix Halo (gfx1151), so the HIP builds keep one stream (STRATA_DF2_FORK=1 / 0 overrides)
-#if defined(STRATA_USE_HIP)
+        // measured: -0.3 ms a round on an RTX 3060, +0.0..0.7 on a Strix Halo (gfx1151), so the HIP builds keep one stream (QUASAR_DF2_FORK=1 / 0 overrides)
+#if defined(QUASAR_USE_HIP)
         static const bool fork_default = false;
 #else
         static const bool fork_default = true;
 #endif
-        static const bool fork_on = [] { const char* e = std::getenv("STRATA_DF2_FORK"); return e && e[0] ? e[0] == '1' : fork_default; }();
+        static const bool fork_on = [] { const char* e = std::getenv("QUASAR_DF2_FORK"); return e && e[0] ? e[0] == '1' : fork_default; }();
         fork_ = fork_on && prof_ == nullptr && cs2_ != nullptr;
         if (fork_) {
             cudaEventRecord(ev_fork_, cs_);
@@ -1141,7 +1141,7 @@ bool Dflash2Drafter::clone_bind(const Dflash2Drafter& parent, std::string& err) 
 
 bool Dflash2Drafter::copy_state_from(Dflash2Drafter& src, std::string& err) {
     if (src.device_ != device_ || src.L_ != L_ || src.N_ != N_ || src.NKV_ != NKV_ || src.taps_ != taps_ || src.ring_bf16_ != ring_bf16_) { err = "dflash2: the two drafters are not alike"; return false; }
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     src.spec_ctx_cancel();
     spec_ctx_cancel();
 #endif
@@ -1160,7 +1160,7 @@ bool Dflash2Drafter::copy_state_from(Dflash2Drafter& src, std::string& err) {
 }
 
 float* Dflash2Drafter::defer_rows(int64_t pos0, int n, std::string& err) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     spec_ctx_cancel();
 #endif
     if (dpend_ == nullptr) {
@@ -1180,7 +1180,7 @@ float* Dflash2Drafter::defer_rows(int64_t pos0, int n, std::string& err) {
 }
 
 bool Dflash2Drafter::catch_up(int64_t upto, std::string& err) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     spec_ctx_cancel();
 #endif
     if (!has_deferred()) return true;
@@ -1190,7 +1190,7 @@ bool Dflash2Drafter::catch_up(int64_t upto, std::string& err) {
     int64_t from = std::max<int64_t>(dpend_lo_, upto - (window_ - 1));
     upto = std::min<int64_t>(upto, dpend_hi_);
     int64_t replayed = 0;
-    const int chunk_cap = std::max<int>(kRows, std::min<int>(strata::kernels::kVerifyLongT, CtxBatch::kB));
+    const int chunk_cap = std::max<int>(kRows, std::min<int>(quasar::kernels::kVerifyLongT, CtxBatch::kB));
     while (from < upto) {
         const int m = (int) std::min<int64_t>(chunk_cap, upto - from);
         if (!context_wait(err)) return false;
@@ -1220,7 +1220,7 @@ bool Dflash2Drafter::catch_up(int64_t upto, std::string& err) {
 void Dflash2Drafter::set_max_drafts(int n) {
     n = std::max(1, std::min(n, (int) kDrafts));
     if (n == ndraft_) return;
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     spec_ctx_cancel();
     spec_ctx_ready_ = false;
 #endif
@@ -1235,7 +1235,7 @@ void Dflash2Drafter::set_max_drafts(int n) {
 }
 
 void Dflash2Drafter::set_tree_mode(bool on, bool tail_sink) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     if (on) spec_ctx_cancel();
 #endif
     if (on == tree_mode_ && tail_sink == tree_sink_) return;
@@ -1262,10 +1262,10 @@ void Dflash2Drafter::set_tree16_mode(bool on, bool tail_sink) {
     tree_sink_ = tail_sink;
 }
 
-void Dflash2Drafter::last_tree(strata::spec::TreePlan& plan) const {
+void Dflash2Drafter::last_tree(quasar::spec::TreePlan& plan) const {
     plan = {};
     if (!tree_mode_ || h_out_ == nullptr) return;
-    const int n_nodes = std::min(ndraft_ + 1, strata::spec::TreePlan::kMaxT);
+    const int n_nodes = std::min(ndraft_ + 1, quasar::spec::TreePlan::kMaxT);
     plan.T = n_nodes;
     const volatile int32_t* pi = h_out_;
     const volatile uint32_t* pu = reinterpret_cast<const volatile uint32_t*>(h_out_);
@@ -1289,10 +1289,10 @@ void Dflash2Drafter::last_tree(strata::spec::TreePlan& plan) const {
     }
 }
 
-void Dflash2Drafter::last_tree16(strata::spec::TreePlan16& plan) const {
+void Dflash2Drafter::last_tree16(quasar::spec::TreePlan16& plan) const {
     plan = {};
     if (!tree16_mode_ || h_out_ == nullptr) return;
-    const int kN = std::min<int>(strata::spec::TreePlan16::kMaxT, strata::kernels::kWindowMaxT);
+    const int kN = std::min<int>(quasar::spec::TreePlan16::kMaxT, quasar::kernels::kWindowMaxT);
     plan.T = kN;
     const volatile int32_t* pi = h_out_;
     const volatile uint32_t* pu = reinterpret_cast<const volatile uint32_t*>(h_out_);
@@ -1319,7 +1319,7 @@ bool Dflash2Drafter::prepare(const float* taps, std::string& err) {
     return true;
 }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
 bool Dflash2Drafter::capture_spec_ctx(int n, const float* taps, std::string& err) {
     if (n < 1 || n > kRows) { err = "dflash2: spec_ctx n out of range"; return false; }
     cudaGraphExec_t& slot = ctx_exec_[n];
@@ -1560,20 +1560,20 @@ uint64_t Dflash2Drafter::ring_stash_bytes() const {
 void Dflash2Drafter::init_ring_log() {
     const OnDevice on_device(device_);
     for (int64_t& t : slot_pos_) t = -1;
-    const char* off = std::getenv("STRATA_DF2_RING_LOG");
+    const char* off = std::getenv("QUASAR_DF2_RING_LOG");
     if (off && off[0] == '0') { log_on_ = false; return; }
-    if (const char* e = std::getenv("STRATA_DF2_LOG_MIB"); e && e[0]) stash_budget_ = (uint64_t) std::max(0, std::atoi(e)) << 20;
+    if (const char* e = std::getenv("QUASAR_DF2_LOG_MIB"); e && e[0]) stash_budget_ = (uint64_t) std::max(0, std::atoi(e)) << 20;
     if (h_logq_ == nullptr && cudaHostAlloc((void**) &h_logq_, (size_t) kRows * N_, cudaHostAllocDefault) != cudaSuccess) h_logq_ = nullptr;
     if (h_logd_ == nullptr && cudaHostAlloc((void**) &h_logd_, (size_t) kRows * (N_ / 32) * 4, cudaHostAllocDefault) != cudaSuccess) h_logd_ = nullptr;
     log_on_ = h_logq_ != nullptr && h_logd_ != nullptr;
     if (!log_on_) {
         (void) cudaGetLastError();
-        std::fprintf(stderr, "strata dflash2: the ring log's staging does not fit in pinned memory: the log is off\n");
+        std::fprintf(stderr, "quasar dflash2: the ring log's staging does not fit in pinned memory: the log is off\n");
     }
 }
 
 void Dflash2Drafter::reset() {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     spec_ctx_cancel();
 #endif
     clear_deferred();
@@ -1692,7 +1692,7 @@ bool Dflash2Drafter::rebuild(int64_t lo, int64_t hi, int64_t* rebuilt, int64_t* 
         if (slot_pos_[(size_t) (p % kRing)] == (((int64_t) epoch_ << 32) | p)) continue;   // the ring already holds this row
         if (cur_.logged(p)) pos.push_back((int32_t) p);
         else {
-            if (++*missing <= 8 && std::getenv("STRATA_DF2_RING_STATS") != nullptr) std::fprintf(stderr, "strata dflash2 ring: position %lld was never logged (hist %zu)\n", (long long) p, cur_.hist.size());
+            if (++*missing <= 8 && std::getenv("QUASAR_DF2_RING_STATS") != nullptr) std::fprintf(stderr, "quasar dflash2 ring: position %lld was never logged (hist %zu)\n", (long long) p, cur_.hist.size());
         }
     }
     if (pos.empty()) return true;
@@ -1733,7 +1733,7 @@ bool Dflash2Drafter::rebuild(int64_t lo, int64_t hi, int64_t* rebuilt, int64_t* 
     // (the host vectors die with this scope: wait for the copies)
     if (cudaStreamSynchronize(cs_) != cudaSuccess) { err = std::string("dflash2: ring rebuild: ") + cudaGetErrorString(cudaGetLastError()); return false; }
     static const bool batch_on = [] {
-        const char* e = std::getenv("STRATA_DF2_CTX_BATCH");
+        const char* e = std::getenv("QUASAR_DF2_CTX_BATCH");
         return !(e && e[0] == '0');
     }();
     const bool was_fork = fork_;
@@ -1788,7 +1788,7 @@ bool Dflash2Drafter::begin_request(const int32_t* ids, int64_t n, int64_t resume
     last_ms = 0;
     last_swapped = false;
     std::string err;
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     spec_ctx_cancel();
 #endif
     (void) context_wait(err);
@@ -1841,15 +1841,15 @@ bool Dflash2Drafter::begin_request(const int32_t* ids, int64_t n, int64_t resume
     const int64_t lo = std::max<int64_t>(0, n - (window_ - 1)), hi = resume;
     if (hi > lo) {
         if (!rebuild(lo, hi, &rebuilt, &missing, err)) {
-            std::fprintf(stderr, "strata dflash2: %s: the ring starts over for this request\n", err.c_str());
+            std::fprintf(stderr, "quasar dflash2: %s: the ring starts over for this request\n", err.c_str());
             invalidate_ring();
             missing = hi - lo;
             rebuilt = 0;
         }
     }
-    static const bool verbose = std::getenv("STRATA_DF2_RING_STATS") != nullptr;
+    static const bool verbose = std::getenv("QUASAR_DF2_RING_STATS") != nullptr;
     if (verbose)
-        std::fprintf(stderr, "strata dflash2 ring: request %lld resume %lld of %lld: live log %.1f MiB (%lld positions), parked %zu lineages %.1f MiB, rebuilt %lld rows (missing %lld) in %.2f ms%s\n",
+        std::fprintf(stderr, "quasar dflash2 ring: request %lld resume %lld of %lld: live log %.1f MiB (%lld positions), parked %zu lineages %.1f MiB, rebuilt %lld rows (missing %lld) in %.2f ms%s\n",
                      (long long) ring_stats.requests, (long long) resume, (long long) n, (double) cur_.bytes() / 1048576.0, (long long) cur_.hist.size(), stash_.size(),
                      (double) ring_stash_bytes() / 1048576.0, (long long) rebuilt, (long long) missing, ms_since(t0), swapped ? " (swapped in)" : "");
     ring_stats.rows_rebuilt += rebuilt;
@@ -1874,7 +1874,7 @@ void Dflash2Drafter::note_rows(const int32_t* toks, int64_t n, int64_t pos0) {
 }
 
 bool Dflash2Drafter::context(const float* taps, int64_t n, int64_t pos0, std::string& err) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     if (spec_ctx_in_flight_) {
         if (spec_ctx_ev_valid_ && taps == spec_ctx_taps_ && pos0 == spec_ctx_pos0_ && pos0 >= 0 &&
             n >= 1 && n <= spec_ctx_n_ && epoch_ == spec_ctx_epoch_) {
@@ -1912,7 +1912,7 @@ bool Dflash2Drafter::context(const float* taps, int64_t n, int64_t pos0, std::st
     const OnDevice on_device(device_);
     const int tap_n = (int) taps_.size() * N_;
     static const bool batch_on = [] {
-        const char* e = std::getenv("STRATA_DF2_CTX_BATCH");
+        const char* e = std::getenv("QUASAR_DF2_CTX_BATCH");
         return !(e && e[0] == '0');
     }();
     if (batch_on && n > kRows && prof_ == nullptr && ensure_ctx_batch(err)) {
@@ -2017,7 +2017,7 @@ bool Dflash2Drafter::context(const float* taps, int64_t n, int64_t pos0, std::st
 }
 
 bool Dflash2Drafter::context_async(const float* taps, int64_t n, int64_t pos0, std::string& err) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     spec_ctx_cancel();
 #endif
     if (n < 1) { err = "dflash2: context_async rows out of range"; return false; }
@@ -2149,7 +2149,7 @@ bool Dflash2Drafter::draft_launch(const float* taps, int n_new, int64_t pos0, in
     const Clock::time_point t0 = Clock::now();
     const bool wide = n_new > kRows;
     bool spec_ctx_hit = false;
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     int spec_ctx_n_hit = 0;
     if (spec_ctx_in_flight_) {
         const bool taps_ok = (graph_taps_ == nullptr || graph_taps_ == taps);
@@ -2212,7 +2212,7 @@ bool Dflash2Drafter::draft_launch(const float* taps, int n_new, int64_t pos0, in
         if ((!wide && !record_context(taps, n_new, cs_, err)) || !record_block(cs_, err)) return false;
         prof_collect();
     } else {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
         if (spec_ctx_hit) {
             bool cleared_on_cs = false;
             auto fail_spec = [&](const char* stage, cudaError_t ce) -> bool {
@@ -2283,7 +2283,7 @@ bool Dflash2Drafter::draft_finish(int32_t* drafts, float* probs, std::string& er
 
 bool Dflash2Drafter::debug_ring(std::vector<float>& kv, std::vector<int64_t>& tags, std::string& err) {
     const OnDevice on_device(device_);
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL) && !defined(QUASAR_USE_SYCL) && defined(CUDART_VERSION) && CUDART_VERSION >= 11010
     spec_ctx_cancel();
 #endif
     if (!context_wait(err)) return false;
@@ -2319,7 +2319,7 @@ bool Dflash2Drafter::record_block_eagle(cudaStream_t cs, int n_prefix, std::stri
     using namespace kernels;
     try {
         static const bool causal = [] {
-            const char* mode = std::getenv("STRATA_DF2_ATTN_MODE");
+            const char* mode = std::getenv("QUASAR_DF2_ATTN_MODE");
             return dflash2_causal_attention(mode ? mode : "", kGeometryName);
         }();
         const int B = kRows;
@@ -2371,7 +2371,7 @@ bool Dflash2Drafter::record_block_eagle(cudaStream_t cs, int n_prefix, std::stri
             gemm({"candidate_selector.hidden_projection.weight"}, {hsel_}, n_out_rows, cs2_, xqp_, xdp_);
             cudaEventRecord(ev_hs_[1], cs2_);
         }
-        static const bool il_on = [] { const char* e = std::getenv("STRATA_DF2_HEAD_IL"); return !(e && e[0] == '0'); }();
+        static const bool il_on = [] { const char* e = std::getenv("QUASAR_DF2_HEAD_IL"); return !(e && e[0] == '0'); }();
         if (il_on && native_mmvq_il_supported(head_type_, n_out_rows, (int) n_dvocab_)) {
             native_q8_1_interleave(xq_, xil_, N_, n_out_rows, cs);
             native_mmvq_il(head_type_, head_w_, xq_, xil_, logits_, N_, (int) n_dvocab_, n_out_rows, cs);
@@ -2467,7 +2467,7 @@ bool Dflash2Drafter::record_block_2branch(cudaStream_t cs, int n_prefix, bool us
     using namespace kernels;
     try {
         static const bool causal = [] {
-            const char* mode = std::getenv("STRATA_DF2_ATTN_MODE");
+            const char* mode = std::getenv("QUASAR_DF2_ATTN_MODE");
             return dflash2_causal_attention(mode ? mode : "", kGeometryName);
         }();
         const int B2 = 2 * kRows;
@@ -2544,7 +2544,7 @@ bool Dflash2Drafter::record_block_2branch(cudaStream_t cs, int n_prefix, bool us
             df2_logits_tail_sink(logits_ + (size_t) m * (size_t) n_dvocab_, (int) n_dvocab_, topval_ + (size_t) m * 16u,
                                  m, d_lzt1, cs, reinterpret_cast<float*>(topscratch_));
         }
-        const int tree_budget = std::min<int>(16, std::min<int>(strata::spec::TreePlan16::kMaxT, strata::kernels::kWindowMaxT));
+        const int tree_budget = std::min<int>(16, std::min<int>(quasar::spec::TreePlan16::kMaxT, quasar::kernels::kWindowMaxT));
         df2_select_tree16(hsel_, topval_, toptok_,
                           reinterpret_cast<const uint16_t*>(blob_ + pred_t.off),
                           reinterpret_cast<const uint16_t*>(blob_ + succ_t.off),
@@ -2587,7 +2587,7 @@ bool Dflash2Drafter::capture_2branch(int n_prefix, bool use_eagle, std::string& 
 }
 
 bool Dflash2Drafter::draft_block_2branch(int64_t s0, const int32_t* pfx0, int64_t s1, const int32_t* pfx1, int n_prefix,
-                                         strata::spec::TreePlan16& out0, strata::spec::TreePlan16& out1, std::string& err,
+                                         quasar::spec::TreePlan16& out0, quasar::spec::TreePlan16& out1, std::string& err,
                                          bool refresh_sparse_kv, bool use_eagle, int src_row0, int n_draft_kv) {
     out0 = {}; out1 = {};
     if (!bound_ || fn_2br_ == nullptr || !r9700_q4_draft_active()) { err = "dflash2: 2br not enabled"; return false; }
@@ -2639,13 +2639,13 @@ bool Dflash2Drafter::draft_block_2branch(int64_t s0, const int32_t* pfx0, int64_
         float ms = 0;
         if (cudaEventElapsedTime(&ms, ev_a_, ev_b_) == cudaSuccess) { ms_2br_gpu += ms; ++rounds_2br; }
     }
-    auto read_tree = [&](int base_off, strata::spec::TreePlan16& dst) {
+    auto read_tree = [&](int base_off, quasar::spec::TreePlan16& dst) {
         const volatile int32_t* it = h_out_ + base_off;
         const volatile int32_t* ip = h_out_ + base_off + 32;
         const volatile int32_t* id = h_out_ + base_off + 64;
         const volatile uint32_t* ia = reinterpret_cast<const volatile uint32_t*>(h_out_ + base_off + 96);
         const volatile float* ir = reinterpret_cast<const volatile float*>(h_out_ + base_off + 128);
-        const int lim = std::min<int>(16, strata::spec::TreePlan16::kMaxT);
+        const int lim = std::min<int>(16, quasar::spec::TreePlan16::kMaxT);
         int cnt = 0;
         for (int u = 0; u < lim; ++u) {
             const float r = ir[u];
@@ -2666,4 +2666,4 @@ bool Dflash2Drafter::debug_rows(std::vector<float>& rows, std::string& err) {
     return true;
 }
 
-}  // namespace strata::core
+}  // namespace quasar::core

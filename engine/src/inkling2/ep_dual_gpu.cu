@@ -3,7 +3,7 @@
 //
 // MIT License
 // Copyright (c) 2026 Peasant Smith, OscarSheng, alesha-pro, cobra91 and the Project Maya contributors
-// Copyright (c) 2026 Baptiste Rajaut, merbanan, and the Strata contributors
+// Copyright (c) 2026 Baptiste Rajaut, merbanan, and the Quasar contributors
 #include "ep_dual_gpu.h"
 #include "hybrid_doorbell.h"
 
@@ -22,9 +22,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/inkling2/inkling2_loop.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #define EP_CK(call)                                                                                                  \
     do {                                                                                                             \
@@ -48,8 +48,8 @@
 namespace ink2 {
 namespace {
 
-using namespace strata::inkling2;
-using namespace strata::quant::sk;
+using namespace quasar::inkling2;
+using namespace quasar::quant::sk;
 
 // ---- Device math helpers (portable sm_70 .. sm_121a) ----
 __device__ __forceinline__ float d_warp_sum(float v) {

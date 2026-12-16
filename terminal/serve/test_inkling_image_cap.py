@@ -1,6 +1,6 @@
 """#7043: pictures for Inkling's CPU picture reader are scaled down before the engine sees them, and only there.
 
-strata-inkling reads a picture with its GPU encoder where it has one (HIP, SYCL, Metal); CUDA has none, so a 4535 x 3004 photo took minutes
+quasar-inkling reads a picture with its GPU encoder where it has one (HIP, SYCL, Metal); CUDA has none, so a 4535 x 3004 photo took minutes
 on the CPU.  The engine has no option for the size, so serve scales the picture it writes for the engine: at most 0.8 MP (inkling_kind.DEFAULT_MAX_PIXELS: about a minute of the measured CPU reader) on
 the CPU backends (a normal screenshot is not touched, byte for byte), the config's `inkling_image_max_mp` (megapixels, 0 = off) otherwise.
 
@@ -45,8 +45,8 @@ class Setting(unittest.TestCase):
         self.assertEqual(K.image_cap_pixels({"backend": "cuda", "inkling_image_max_mp": 0}, {}), 0)
         self.assertEqual(K.image_cap_pixels({"backend": "cuda", "inkling_image_max_mp": 4}, {}), 4_000_000)
         self.assertEqual(K.image_cap_pixels({"backend": "hip", "inkling_image_max_mp": 2.5}, {}), 2_500_000)
-        self.assertEqual(K.image_cap_pixels({"backend": "cuda"}, {"STRATA_INKLING_IMAGE_MAX_MP": "0"}), 0)
-        self.assertEqual(K.image_cap_pixels({"backend": "cuda", "inkling_image_max_mp": 6}, {"STRATA_INKLING_IMAGE_MAX_MP": "0"}), 6_000_000)   # the config first
+        self.assertEqual(K.image_cap_pixels({"backend": "cuda"}, {"QUASAR_INKLING_IMAGE_MAX_MP": "0"}), 0)
+        self.assertEqual(K.image_cap_pixels({"backend": "cuda", "inkling_image_max_mp": 6}, {"QUASAR_INKLING_IMAGE_MAX_MP": "0"}), 6_000_000)   # the config first
 
     def test_a_bad_value_is_named(self):
         for bad in (-1, "big", True, float("nan")):
@@ -183,7 +183,7 @@ class SilenceWatchdog(unittest.TestCase):
                 return real([sys.executable, str(script), *cmd[2:]], **kw)
             with mock.patch.object(server.subprocess, "Popen", popen), mock.patch.object(server, "narrate_start", lambda *a, **k: None), \
                     mock.patch.object(server, "end_leftover_engines", lambda *a, **k: None):
-                eng = server.StrataEngine("strata", [])
+                eng = server.QuasarEngine("quasar", [])
                 self.addCleanup(eng.close)
                 eng.silence_s = silence
                 eng.picture_allow_s = picture_allow

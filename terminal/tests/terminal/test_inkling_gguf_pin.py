@@ -1,6 +1,6 @@
 """The Unsloth Inkling GGUF downloads are pinned to a commit (0221-DSPARK, release blocker found 2026-11-23).
 
-setup verifies every downloaded GGUF against the byte size and SHA-256 table in strata_control/inkling_family.py. On 2026-11-23 14:54 UTC
+setup verifies every downloaded GGUF against the byte size and SHA-256 table in quasar_control/inkling_family.py. On 2026-11-23 14:54 UTC
 (commit 19bf97a66719d0165f6f8082a9d59581912a3863 "Support mainline llama.cpp") unsloth/Inkling-2-Mini-GGUF replaced every main GGUF (+1,280 bytes
 each) and the drafter (402,278,560 -> 503,889,952 bytes, another tensor layout) under the same file names, so resolve/main no longer matches the
 table and every install of a GGUF would fail its check. The shipped source is the commit whose bytes the table describes."""
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from strata_control import inkling_family as F  # noqa: E402
+from quasar_control import inkling_family as F  # noqa: E402
 
 PINNED = "8078d149286eec7193795413b9e0643da6d11fa1"            # 0.2.23: the refreshed head (UD-Q4_K_XL is the one Unsloth file offered)
 OLD_PINNED = "800c946d7b9c830c86290df49afbbe91db8455f5"        # what 0.2.22 pinned: the other quants and the old files are still recognised at it
@@ -98,7 +98,7 @@ class GgufPin(unittest.TestCase):
     def test_the_dflash2_drafter_is_pinned_by_commit(self):
         # incoai/Inkling-2-Mini-DFlash2 (Apache-2.0, not gated), stored beside the model as dflash2.safetensors; the repository calls it model.safetensors
         self.assertEqual(F.DRAFTER_FILES[F.DFLASH2_FILE], (989_975_616, "217980ab00d116693fa5946df7bbfd967caf5fac1f529afd541fbd470ddb54ee"))
-        self.assertEqual(F.pins_for(F.DFLASH2_FILE), [F.DRAFTER_FILES[F.DFLASH2_FILE], F.DFLASH2_Q_PIN])     # the original, then Strata's pre-quantized copy
+        self.assertEqual(F.pins_for(F.DFLASH2_FILE), [F.DRAFTER_FILES[F.DFLASH2_FILE], F.DFLASH2_Q_PIN])     # the original, then Quasar's pre-quantized copy
         src = F.sources_for(F.DFLASH2_FILE, env={})
         self.assertEqual(F.urls_for(F.DFLASH2_FILE, src[0]),      # ours first (the mix, pinned by commit), the original repository last
                          ["https://huggingface.co/strata-engine/Inkling-2-Mini-DFlash2/resolve/04ecd36faef74e696f0a7b6b3c119264442a6234/Inkling-2-Mini-DFlash2-mix.safetensors"])
@@ -144,7 +144,7 @@ class GgufPin(unittest.TestCase):
             cfg = {"args": ["--native", str(td / "m.gguf"), "--dspark", str(td / "mtp.safetensors")], "drafting": "dspark", "backend": "cuda"}
             for flag, want in (({}, F.DSPARK_GGUF_FILE), ({"dspark_f32_widen": "1"}, "mtp.safetensors")):
                 with mock.patch.object(inkling_kind, "probe", return_value={"arch": "x", "drafter": "dspark", **flag}):
-                    args = inkling_kind.engine_args(dict(cfg), "/e/strata-inkling", announce=False)
+                    args = inkling_kind.engine_args(dict(cfg), "/e/quasar-inkling", announce=False)
                 self.assertEqual(Path(args[args.index("--dspark") + 1]).name, want, flag)       # an old config's file is still fitted to the engine
                 self.assertEqual(args[args.index("--draft") + 1], "off", "no DFlash 2 file beside the model: no drafter (0.2.23)")
 

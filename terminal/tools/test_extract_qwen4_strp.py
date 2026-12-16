@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools import extract_qwen4_strp as ext
-from strata_control import qwen4_family as F
+from quasar_control import qwen4_family as F
 
 
 def _compress_zstd(data: bytes) -> bytes:
@@ -25,7 +25,7 @@ def _compress_zstd(data: bytes) -> bytes:
         return zstd.compress(data)
 
 
-def _write_fake_strata(path: Path, recs: list[tuple[int, int, float, float, int]]) -> None:
+def _write_fake_quasar(path: Path, recs: list[tuple[int, int, float, float, int]]) -> None:
     """Build a minimal valid `.strata` v1.1 container with Section 0 (zstd manifest) and Section 1 (`sq.expert_profile_strp`)."""
     payload = bytearray(struct.pack("<4sI", b"STRP", len(recs)))
     for l, e, p, pb, b in recs:
@@ -63,14 +63,14 @@ class ExtractQwen4StrpTests(unittest.TestCase):
                 recs.append((l, e, p, p / float(slab), slab))
 
         with tempfile.TemporaryDirectory() as td:
-            strata_p = Path(td) / "fixture.strata"
+            quasar_p = Path(td) / "fixture.strata"
             out_p = Path(td) / "ranks.bin"
-            _write_fake_strata(strata_p, recs)
+            _write_fake_quasar(quasar_p, recs)
 
-            got_recs = ext.extract_records(strata_p)
+            got_recs = ext.extract_records(quasar_p)
             self.assertEqual(len(got_recs), ext.N_TOTAL)
 
-            rc = ext.main(["--strata", str(strata_p), "--out", str(out_p)])
+            rc = ext.main(["--quasar", str(quasar_p), "--out", str(out_p)])
             self.assertEqual(rc, 0)
             raw = out_p.read_bytes()
             self.assertEqual(len(raw), ext.STRP_V1_BYTES)
@@ -85,12 +85,12 @@ class ExtractQwen4StrpTests(unittest.TestCase):
             ranked_pb = ext.verify_strp_v1(raw_pb)
             self.assertEqual(ranked_pb[0], (0, 1))
 
-    def test_missing_or_invalid_strata_fails_without_synthetic_fallback(self):
+    def test_missing_or_invalid_quasar_fails_without_synthetic_fallback(self):
         with tempfile.TemporaryDirectory() as td:
             with self.assertRaises(FileNotFoundError):
                 ext.extract_records(Path(td) / "missing.strata")
             bad = Path(td) / "bad.strata"
-            bad.write_bytes(b"not a strata file" * 32)
+            bad.write_bytes(b"not a quasar file" * 32)
             with self.assertRaises(ValueError):
                 ext.extract_records(bad)
 

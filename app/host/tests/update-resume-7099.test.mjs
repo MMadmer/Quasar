@@ -1,4 +1,4 @@
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
@@ -9,12 +9,12 @@ import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { CONTROL_UPDATED } from '../server/update-messages.mjs';
 
 /**
- * #7099: "Update Strata" paused the chat agent (agent.prepareForUpdate) and only a host restart cleared the pause. A Control-only update installs no app, so the app
- * never restarted and every chat turn failed with "Agent work is paused for the Strata update. Restart Strata to resume."
+ * #7099: "Update Quasar" paused the chat agent (agent.prepareForUpdate) and only a host restart cleared the pause. A Control-only update installs no app, so the app
+ * never restarted and every chat turn failed with "Agent work is paused for the Quasar update. Restart Quasar to resume."
  * The pause now ends when the update job ends without an app install (Control-only, nothing new, failed, cancelled) and stays only once the app installer took over.
  */
 
-const ROOT = mkdtempSync(join(tmpdir(), 'strata-a7099-'));
+const ROOT = mkdtempSync(join(tmpdir(), 'quasar-a7099-'));
 process.on('exit', () => { try { rmSync(ROOT, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 /** `update`: what Control's update step does (default: installs a new Control); `appInstall`: the shell's installer. */
@@ -22,7 +22,7 @@ function fixture({ update, appVerdict = { available: false }, appInstall, before
   const root = mkdtempSync(join(ROOT, 'n-'));
   const install = join(root, 'install'), data = join(root, 'data');
   mkdirSync(install, { recursive: true });
-  process.env.STRATA_INSTALL_DIR = install;
+  process.env.QUASAR_INSTALL_DIR = install;
   const events = [];
   const control = {
     control: { dir: join(root, 'control') }, version: '0.1.67',
@@ -48,7 +48,7 @@ function fixture({ update, appVerdict = { available: false }, appInstall, before
   return { native, events };
 }
 const finish = async (native, id) => { for (let i = 0; i < 400; i++) { const job = native.state().jobs.find(j => j.id === id); if (job.state !== 'running') return job; await new Promise(r => setTimeout(r, 10)); } throw new Error('job did not finish'); };
-const run = async f => { await f.native.refresh(true); return finish(f.native, f.native.operation('update-strata', {}).id); };
+const run = async f => { await f.native.refresh(true); return finish(f.native, f.native.operation('update-quasar', {}).id); };
 
 test('a Control-only update ends without an app install: the agent is resumed, and the summary says how the new Control is used', async () => {
   const f = fixture();
@@ -57,8 +57,8 @@ test('a Control-only update ends without an app install: the agent is resumed, a
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.events, ['pause', 'control-update', 'resume']);
     assert.equal(job.summary, CONTROL_UPDATED);
-    assert.match(job.summary, /quit Strata completely/, 'the host keeps running the Control it started with, so the message says to quit and open Strata again');
-    assert.match(job.summary, /next time Strata starts/);
+    assert.match(job.summary, /quit Quasar completely/, 'the host keeps running the Control it started with, so the message says to quit and open Quasar again');
+    assert.match(job.summary, /next time Quasar starts/);
   } finally { await f.native.close(); }
 });
 
@@ -95,7 +95,7 @@ test('a cancelled update resumes the agent', async () => {
   const f = fixture({ update: ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))) });
   try {
     await f.native.refresh(true);
-    const started = f.native.operation('update-strata', {});
+    const started = f.native.operation('update-quasar', {});
     for (let i = 0; i < 200 && !f.events.includes('control-update'); i++) await new Promise(r => setTimeout(r, 10));
     assert.deepEqual(f.events, ['pause', 'control-update']);
     await f.native.cancel(started.id);
@@ -106,14 +106,14 @@ test('a cancelled update resumes the agent', async () => {
   } finally { await f.native.close(); }
 });
 
-test('a new app is installed: the pause stays, the installer restarts Strata', async () => {
+test('a new app is installed: the pause stays, the installer restarts Quasar', async () => {
   const f = fixture({ appVerdict: { available: true, version: '0.2.22' } });
   try {
     const job = await run(f);
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.events, ['pause', 'control-update', 'app-install'], 'no resume after the app installer took over');
-    assert.match(job.summary, /Strata will restart/);
-    assert.doesNotMatch(job.summary, /quit Strata/, 'the app restarts by itself: no instruction to quit');
+    assert.match(job.summary, /Quasar will restart/);
+    assert.doesNotMatch(job.summary, /quit Quasar/, 'the app restarts by itself: no instruction to quit');
   } finally { await f.native.close(); }
 });
 
@@ -121,7 +121,7 @@ test('the app installer ends the app before it returns: the pause stays', async 
   const f = fixture({ appVerdict: { available: true, version: '0.2.22' }, appInstall: () => new Promise(() => {}) });
   try {
     await f.native.refresh(true);
-    const started = f.native.operation('update-strata', {});
+    const started = f.native.operation('update-quasar', {});
     await new Promise(r => setTimeout(r, 100));
     assert.equal(f.native.state().jobs.find(j => j.id === started.id).state, 'running');
     assert.deepEqual(f.events, ['pause', 'control-update']);
@@ -179,14 +179,14 @@ test('the bridge: resuming when nothing is paused does nothing', async () => {
   try { assert.deepEqual(await b.resumeAfterUpdate(), { resumed: false }); } finally { await b.close(); }
 });
 
-test('end to end: a Control-only "Update Strata" through the real bridge leaves chat working', async () => {
+test('end to end: a Control-only "Update Quasar" through the real bridge leaves chat working', async () => {
   const b = bridge();
   let sawPause = false;
   // the native control with the real bridge wired as server/index.mjs does
   const root = mkdtempSync(join(ROOT, 'e-'));
   const install = join(root, 'install');
   mkdirSync(install, { recursive: true });
-  process.env.STRATA_INSTALL_DIR = install;
+  process.env.QUASAR_INSTALL_DIR = install;
   const control = {
     control: { dir: join(root, 'control') }, version: '0.1.67',
     async installedModels() { return { install_dir: install, models: [] }; },

@@ -1,6 +1,6 @@
 """#7134: Ornith-1.5-35B-A3B in the shared catalog (setup.OWN_PATH_FAMILIES["ornith"], the Qwen3.6 engine path).  test_ornith_types.py
 (eSPiYa, PR #7140) pins the table, the importer and the fit figures; these tests pin the places that read the table: the model list the
-app and `strata launch` show (its own group, its own figures), the run config name setup writes and reads back, the picture step, and
+app and `quasar launch` show (its own group, its own figures), the run config name setup writes and reads back, the picture step, and
 the model ids a client may send."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 import setup
-from strata_control import own_path_fit, pictures
+from quasar_control import own_path_fit, pictures
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 SIZES = ["Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"]
@@ -21,7 +21,7 @@ class ModelList(unittest.TestCase):
     def table(self):
         with Home():
             cat = catalog(HW_12)
-            return cat, cat.strata.model_table(cat.hardware())
+            return cat, cat.quasar.model_table(cat.hardware())
 
     def test_ornith_is_a_group_of_its_own_after_qwen36(self):
         cat, table = self.table()
@@ -48,7 +48,7 @@ class ModelList(unittest.TestCase):
             self.assertEqual(fit, own_path_fit.inputs("ornith-1.5-35b-a3b", s["model"]), s["model"])
             self.assertEqual(fit["bytes_per_token"], own_path_fit.BYTES_PER_TOKEN)
 
-    def test_the_rows_of_strata_launch_list_ornith_under_its_own_title(self):
+    def test_the_rows_of_quasar_launch_list_ornith_under_its_own_title(self):
         with Home():
             cat = catalog(HW_12)
             rows = [r for r in cat.rows(cat.computer().raw) if r.family == "ornith"]
@@ -66,7 +66,7 @@ class RunConfig(unittest.TestCase):
     def test_a_run_config_named_for_an_ornith_size_is_read_back_as_that_size(self):
         with tempfile.TemporaryDirectory() as tmp:
             for q in SIZES:
-                cfg = Path(tmp) / f"strata-ornith-1.5-35b-a3b-{q.lower()}.json"
+                cfg = Path(tmp) / f"quasar-ornith-1.5-35b-a3b-{q.lower()}.json"
                 cfg.write_text(json.dumps({"arch": "qwen35moe", "args": ["--max-context", "65536", "--mtp", "2"],
                                            "model_name": f"ornith-1.5-35b-a3b-{q.lower()}"}), encoding="utf-8")
                 got = setup.choices_from_config(cfg)
@@ -74,12 +74,12 @@ class RunConfig(unittest.TestCase):
 
     def test_a_qwen36_config_is_still_qwen36(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cfg = Path(tmp) / "strata-qwen36-ud-q4_k_xl.json"
+            cfg = Path(tmp) / "quasar-qwen36-ud-q4_k_xl.json"
             cfg.write_text(json.dumps({"arch": "qwen35moe", "args": ["--max-context", "32768"]}), encoding="utf-8")
             self.assertEqual(setup.choices_from_config(cfg)["family"], "qwen36")
 
     def test_the_base_figure_is_per_size_from_the_dense_weights_the_engine_printed(self):
-        # measured on an RTX 3090 with engine 0.1.69, `strata launch --family ornith`, 32K ("N GiB on the GPU" of the start): the dense
+        # measured on an RTX 3090 with engine 0.1.69, `quasar launch --family ornith`, 32K ("N GiB on the GPU" of the start): the dense
         # part grows with the size, so a Q8_0 start holds about 2.5 GiB more than the Q5_K_M start the base figure was first taken from
         measured = {"Q4_K_M": 1.65, "Q5_K_M": 1.85, "Q6_K": 2.06, "Q8_0": 4.40}
         self.assertEqual(own_path_fit.DENSE_GPU_GIB_ORNITH, measured)
@@ -107,11 +107,11 @@ class PicturesAndNames(unittest.TestCase):
         self.assertIsNone(pictures.family_of(cfg, None))
         self.assertIsNone(pictures.family_of({"model_name": "qwen3.6-35b-a3b-ud-q4_k_xl"}, None))
 
-    def test_the_server_knows_ornith_ids_as_strata_ids(self):
+    def test_the_server_knows_ornith_ids_as_quasar_ids(self):
         from serve.server import Service
         for name in ("ornith-1.5-35b-a3b-q4_k_m", "ornith-1.5-35b-a3b-q8_0"):
-            self.assertTrue(Service.is_strata_model_id(name), name)
-        self.assertFalse(Service.is_strata_model_id("gpt-4o"))
+            self.assertTrue(Service.is_quasar_model_id(name), name)
+        self.assertFalse(Service.is_quasar_model_id("gpt-4o"))
         self.assertTrue(Service._FAMILY_PREFIX.match("ornith-1.5-35b-a3b-q4_k_m"))
         self.assertFalse(Service._FAMILY_PREFIX.match("ornith-1x5-35b-a3b-q4_k_m"))
 

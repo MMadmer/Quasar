@@ -1,10 +1,10 @@
-// src/core/slot_kv_vmm_test.cpp - STRATA_SLOT_KV_ELASTIC 2 MiB VMM chunk sizing & cache-borrow planning (CPU).
-#include "strata/core/slot_kv_vmm.hpp"
-#include "strata/core/co_read.hpp"
+// src/core/slot_kv_vmm_test.cpp - QUASAR_SLOT_KV_ELASTIC 2 MiB VMM chunk sizing & cache-borrow planning (CPU).
+#include "quasar/core/slot_kv_vmm.hpp"
+#include "quasar/core/co_read.hpp"
 
 #include <cstdio>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int g_fail = 0;

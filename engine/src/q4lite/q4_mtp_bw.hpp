@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 struct BwMtpQ8Mat {
     int8_t*   q = nullptr;     // [rows][cols] signed int8
@@ -59,4 +59,4 @@ void bw_mtp_shortlist_gemv_q4(const BwMtpShortlistQ4& sl, const float* x, float*
 // Extract top-2 token indices and top-1 probability (for confidence forks in Hybrid Tree16).
 void bw_mtp_top2_and_conf(const float* logits, int V, int* out_top1, int* out_top2, float* out_conf, cudaStream_t s);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

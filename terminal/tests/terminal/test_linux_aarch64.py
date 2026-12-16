@@ -13,16 +13,16 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
 
-from strata_control import engine_component as ec  # noqa: E402
-from strata_control import feed as feedmod  # noqa: E402
-from strata_control import targets  # noqa: E402
+from quasar_control import engine_component as ec  # noqa: E402
+from quasar_control import feed as feedmod  # noqa: E402
+from quasar_control import targets  # noqa: E402
 import feed_tool  # noqa: E402
 import lock_wheels  # noqa: E402
 import package_terminal  # noqa: E402
 
 
 def host(system: str, machine: str) -> str:
-    # the name and the architecture come from strata_control.sysinfo: on Windows from sys.platform and the environment (no WMI, #4975),
+    # the name and the architecture come from quasar_control.sysinfo: on Windows from sys.platform and the environment (no WMI, #4975),
     # elsewhere from the platform module
     win = system == "Windows"
     env = {"PROCESSOR_ARCHITECTURE": machine, "PROCESSOR_ARCHITEW6432": ""} if win else {}
@@ -112,15 +112,15 @@ class ReleaseTools(unittest.TestCase):
         raw = (ROOT.parent / "engine" / "spark" / "build_engine.sh").read_bytes()
         self.assertNotIn(b"\r", raw)
         self.assertIn(b'linux-aarch64', raw)
-        self.assertIn(b"-DSTRATA_PORTABLE=ON", raw)
+        self.assertIn(b"-DQUASAR_PORTABLE=ON", raw)
 
     def test_the_spark_engine_is_built_without_mmq(self):
         # 0.2.15: the Spark's engine has no llama.cpp MMQ, as the x86 release builds; 0.2.16: the MMQ build path is gone, so no line names it
         raw = (ROOT.parent / "engine" / "spark" / "build_engine.sh").read_bytes()
-        self.assertNotIn(b"-DSTRATA_MMQ=", raw)
-        self.assertNotIn(b"option(STRATA_MMQ ", (ROOT.parent / "engine" / "CMakeLists.txt").read_bytes())
+        self.assertNotIn(b"-DQUASAR_MMQ=", raw)
+        self.assertNotIn(b"option(QUASAR_MMQ ", (ROOT.parent / "engine" / "CMakeLists.txt").read_bytes())
         setup_text = (ROOT / "setup.py").read_text(encoding="utf-8")
-        self.assertNotIn('"-DSTRATA_MMQ=', setup_text)
+        self.assertNotIn('"-DQUASAR_MMQ=', setup_text)
         self.assertNotIn('("ON" if is_arm64() else "OFF")', setup_text)
 
 
@@ -129,7 +129,7 @@ class GB10Probes(unittest.TestCase):
     LINE = "0, NVIDIA GB10, GPU-0a1b2c3d-0000-1111-2222-333344445555, [N/A], 580.173.02\n"
 
     def cards(self, machine):
-        from strata_control import doctor
+        from quasar_control import doctor
         done = mock.Mock(returncode=0, stdout=self.LINE)
         with mock.patch.object(doctor.shutil, "which", return_value="/usr/bin/nvidia-smi"), \
                 mock.patch.object(doctor.subprocess, "run", return_value=done), \
@@ -149,20 +149,20 @@ class GB10Probes(unittest.TestCase):
 
     def test_the_launch_probe_counts_a_gb10_as_unified_memory(self):
         sys.path.insert(0, str(ROOT / "tools"))
-        import strata_mcp
+        import quasar_mcp
         smi = "0, NVIDIA GB10, [N/A], 12.1, 580.173.02\n"
-        with mock.patch.object(strata_mcp, "run_quiet", return_value=smi), \
-                mock.patch.object(strata_mcp, "own_ram_gb", return_value=121.6), \
-                mock.patch.object(strata_mcp.platform, "machine", return_value="aarch64"):
-            found = strata_mcp.own_nvidia_gpus()
+        with mock.patch.object(quasar_mcp, "run_quiet", return_value=smi), \
+                mock.patch.object(quasar_mcp, "own_ram_gb", return_value=121.6), \
+                mock.patch.object(quasar_mcp.platform, "machine", return_value="aarch64"):
+            found = quasar_mcp.own_nvidia_gpus()
         self.assertEqual(len(found), 1)
         self.assertTrue(found[0]["uma"])
         self.assertEqual(found[0]["arch"], "121")
         self.assertAlmostEqual(found[0]["vram_gb"], 115.6, places=1)
         self.assertEqual(found[0]["dedicated_gb"], 0.0)
-        with mock.patch.object(strata_mcp, "run_quiet", return_value=smi), \
-                mock.patch.object(strata_mcp.platform, "machine", return_value="x86_64"):
-            self.assertEqual(strata_mcp.own_nvidia_gpus(), [])
+        with mock.patch.object(quasar_mcp, "run_quiet", return_value=smi), \
+                mock.patch.object(quasar_mcp.platform, "machine", return_value="x86_64"):
+            self.assertEqual(quasar_mcp.own_nvidia_gpus(), [])
 
 
 if __name__ == "__main__":

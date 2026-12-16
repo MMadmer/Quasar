@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Picture requests against `strata-q4-lite --serve --vision` (the Ling line protocol with `image=<path>` keys).  Needs `tokenizers` and the model's tokenizer.json (the tokenizer-hf folder).
+"""Picture requests against `quasar-q4-lite --serve --vision` (the Ling line protocol with `image=<path>` keys).  Needs `tokenizers` and the model's tokenizer.json (the tokenizer-hf folder).
 
-  python3 q4_vision_client.py --tok tokenizer.json --image pic.png [--image pic2.png] [--ask "Describe the picture."] [--tokens-out FILE] -- /path/strata-q4-lite --serve --model X.strata --ple-gguf P.gguf
+  python3 q4_vision_client.py --tok tokenizer.json --image pic.png [--image pic2.png] [--ask "Describe the picture."] [--tokens-out FILE] -- /path/quasar-q4-lite --serve --model X.strata --ple-gguf P.gguf
          --vision Vision.strata --max-ctx 8192
 
 Checks (GATE-Q4-VISION lines): INFO says images=1; the picture request answers (IMG lines, T lines, DONE, no ERR) and prints the text; the same request again gives the same greedy tokens; a text request after it
@@ -95,7 +95,7 @@ def main():
     ap.add_argument("--image", action="append", default=[])
     ap.add_argument("--ask", default="Describe the picture in one sentence.")
     ap.add_argument("--n", type=int, default=48)
-    ap.add_argument("--sve", action="append", default=[], help="strata-vision records of the same pictures (the reference reader's rows through the same engine path)")
+    ap.add_argument("--sve", action="append", default=[], help="quasar-vision records of the same pictures (the reference reader's rows through the same engine path)")
     ap.add_argument("--expect-off", action="store_true", help="the picture reader must be OFF (a bad Vision file): INFO images=0, text works, a picture request is answered ERR image")
     ap.add_argument("--tokens-out")
     ap.add_argument("--log", default="vision_serve_stderr.log")

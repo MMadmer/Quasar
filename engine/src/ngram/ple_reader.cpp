@@ -1,7 +1,7 @@
-// src/ngram/ple_reader.cpp - see include/strata/ngram/ple_reader.hpp.
-#include "strata/ngram/ple_reader.hpp"
-#include "strata/platform/aux_cpus.hpp"
-#include "strata/core/progress.hpp"   // #4682: a completed table read is progress for the serve watchdog
+// src/ngram/ple_reader.cpp - see include/quasar/ngram/ple_reader.hpp.
+#include "quasar/ngram/ple_reader.hpp"
+#include "quasar/platform/aux_cpus.hpp"
+#include "quasar/core/progress.hpp"   // #4682: a completed table read is progress for the serve watchdog
 
 #include <algorithm>
 #include <chrono>
@@ -13,7 +13,7 @@
 #include <thread>
 #include <unordered_map>
 
-namespace strata::ngram {
+namespace quasar::ngram {
 
 using platform::Completion;
 using platform::DirectFile;
@@ -235,7 +235,7 @@ struct PleReader::Impl {
             free_slots.push_back(s);
             return false;
         }
-        strata::core::progress_beat();   // #4682: a slow drive that still returns rows is not a stopped engine (--ple-io direct: random 4 KiB reads, 16 a token)
+        quasar::core::progress_beat();   // #4682: a slow drive that still returns rows is not a stopped engine (--ple-io direct: random 4 KiB reads, 16 a token)
         record_latency(now_us() - j.issued_us);
         stats.bytes += c.bytes;
         const uint8_t* buf = slot_buf(s);
@@ -375,7 +375,7 @@ bool PleReader::open(const std::string& path, uint64_t table_offset, uint64_t n_
     impl_->threaded = io_thread;
     if (io_thread) {
         try {
-            impl_->worker = std::thread([this] { strata::aux_cpus::pin_current_thread(); impl_->worker_loop(); });
+            impl_->worker = std::thread([this] { quasar::aux_cpus::pin_current_thread(); impl_->worker_loop(); });
         } catch (const std::exception& e) {
             err = std::string("PleReader: cannot create I/O worker: ") + e.what();
             close();
@@ -458,9 +458,9 @@ PleReader::Ticket PleReader::issue(const uint32_t* rows, size_t n, uint8_t* out_
         ts.pending = 0;
         return Ticket{id};
     }
-#if defined(STRATA_Q4_PLE_BATCH_BUILD)
+#if defined(QUASAR_Q4_PLE_BATCH_BUILD)
     // SpecMoEOff++: up to 16 * 16 = 256 speculative verify rows fold in the zero-alloc stack path (dedup + sort -> 1 QD64 Direct-IO scatter batch).
-    // The q4_lite shape only (cmake/strata_geometry.cmake); every other build keeps the 64 below (Flash-Next, Hy4-Flash, ...).
+    // The q4_lite shape only (cmake/quasar_geometry.cmake); every other build keeps the 64 below (Flash-Next, Hy4-Flash, ...).
     constexpr size_t kStackMisses = 256;
 #else
     constexpr size_t kStackMisses = 64;
@@ -630,4 +630,4 @@ void PleReader::reset_stats() {
 uint64_t PleReader::cache_capacity() const { return impl_->cache.sets * WAYS; }
 uint64_t PleReader::cache_size() const { return impl_->cache.used; }
 
-}  // namespace strata::ngram
+}  // namespace quasar::ngram

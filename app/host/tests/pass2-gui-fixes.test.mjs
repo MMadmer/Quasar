@@ -59,15 +59,15 @@ test('#6680 Hy4-Flash effort clamping never emits xhigh and Inkling-2-Mini think
   });
   const rows = JSON.parse(built.patch.slice(built.patch.indexOf('[')));
   const providers = rows.find(e => e.id === 'llm-pi-ai').config.providers;
-  assert.deepEqual(providers['strata-local'].models[0].reasoningEfforts, HY4_LOCAL_EFFORTS);
-  assert.equal(providers['strata-local-ink-renamed'].models[0].reasoning, true);
-  assert.deepEqual(providers['strata-local-ink-renamed'].models[0].reasoningEfforts, INKLING_LOCAL_EFFORTS);
+  assert.deepEqual(providers['quasar-local'].models[0].reasoningEfforts, HY4_LOCAL_EFFORTS);
+  assert.equal(providers['quasar-local-ink-renamed'].models[0].reasoning, true);
+  assert.deepEqual(providers['quasar-local-ink-renamed'].models[0].reasoningEfforts, INKLING_LOCAL_EFFORTS);
   assert.equal(INKLING_LOCAL_EFFORTS.max, 'max');
   assert.equal(INKLING_LOCAL_EFFORTS.off, null);
-  assert.equal(providers['strata-local-ink-renamed'].compat.thinkingFormat, 'chat-template');
+  assert.equal(providers['quasar-local-ink-renamed'].compat.thinkingFormat, 'chat-template');
 
-  assert.deepEqual(connectionReasoningEfforts({ protocol: 'openai-chat', reasoningFormat: 'strata' }, { id: 'hy4-flash-sq-64', reasoning: true }), HY4_LOCAL_EFFORTS);
-  assert.equal(connectionReasoningEfforts({ protocol: 'openai-chat', reasoningFormat: 'strata' }, { id: 'inkling-2-mini-sq-20', reasoning: true }), LOCAL_EFFORTS);
+  assert.deepEqual(connectionReasoningEfforts({ protocol: 'openai-chat', reasoningFormat: 'quasar' }, { id: 'hy4-flash-sq-64', reasoning: true }), HY4_LOCAL_EFFORTS);
+  assert.equal(connectionReasoningEfforts({ protocol: 'openai-chat', reasoningFormat: 'quasar' }, { id: 'inkling-2-mini-sq-20', reasoning: true }), LOCAL_EFFORTS);
 });
 
 test('#6668 QuestionCard data layer supports >4 questions, string/numeric multiSelect, duplicate ids/labels, and combined option+note', async () => {
@@ -111,7 +111,7 @@ test('#6668 QuestionCard data layer supports >4 questions, string/numeric multiS
 });
 
 test('#6661 drainChatStore waits for queued and in-flight chat saves and bounds hangs', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'strata-drain-unit-'));
+  const dir = await mkdtemp(join(tmpdir(), 'quasar-drain-unit-'));
   try {
     let writeDone = false;
     const store = createChatStore({
@@ -155,21 +155,21 @@ test('#6661 drainChatStore waits for queued and in-flight chat saves and bounds 
 });
 
 test('#6661 real host shutdown drains an in-flight chat save before exiting', { timeout: 30000 }, async () => {
-  const home = await mkdtemp(join(tmpdir(), 'strata-drain-host-'));
+  const home = await mkdtemp(join(tmpdir(), 'quasar-drain-host-'));
   const port = await freePort();
   const token = 'a'.repeat(40);
   const env = {
     ...process.env,
-    STRATA_HOME: home,
-    STRATA_MODELS_DIR: join(home, 'models'),
-    STRATA_PORT: String(port),
-    STRATA_SHARE_PORT: String(await freePort()),
-    STRATA_TUNNEL_PORT: String(await freePort()),
-    STRATA_REAL_ENGINE: '1',
-    STRATA_SHUTDOWN_TOKEN: token,
-    STRATA_SHUTDOWN_CHAT_DRAIN_MS: '4000',
-    STRATA_SETTINGS_FILE: join(home, 'app-settings.json'),
-    STRATA_COMPONENTS_DIR: join(home, 'components'),
+    QUASAR_HOME: home,
+    QUASAR_MODELS_DIR: join(home, 'models'),
+    QUASAR_PORT: String(port),
+    QUASAR_SHARE_PORT: String(await freePort()),
+    QUASAR_TUNNEL_PORT: String(await freePort()),
+    QUASAR_REAL_ENGINE: '1',
+    QUASAR_SHUTDOWN_TOKEN: token,
+    QUASAR_SHUTDOWN_CHAT_DRAIN_MS: '4000',
+    QUASAR_SETTINGS_FILE: join(home, 'app-settings.json'),
+    QUASAR_COMPONENTS_DIR: join(home, 'components'),
     LOCALAPPDATA: join(home, 'Local'),
     APPDATA: join(home, 'Roaming'),
     XDG_DATA_HOME: join(home, 'xdg-data'),
@@ -204,8 +204,8 @@ test('#6661 real host shutdown drains an in-flight chat save before exiting', { 
         path: '/api/chats/s_drain',
         method: 'PUT',
         headers: {
-          'x-strata-client': 'ui',
-          'x-strata-window': 'w1',
+          'x-quasar-client': 'ui',
+          'x-quasar-window': 'w1',
           'content-type': 'application/json',
           'content-length': Buffer.byteLength(payload),
         },
@@ -222,7 +222,7 @@ test('#6661 real host shutdown drains an in-flight chat save before exiting', { 
     await delay(30);
     const stopRes = await fetch(`${base}/api/control/shutdown`, {
       method: 'POST',
-      headers: { 'x-strata-shutdown': token },
+      headers: { 'x-quasar-shutdown': token },
     });
     const saveRes = await savePromise;
     assert.equal(stopRes.status, 202);

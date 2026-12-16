@@ -189,7 +189,7 @@ void dir_nq(int nq, const int8_t* qp, const float* ep, int rows, int K, int N, c
     else dir_run<1, NS>(qp, ep, rows, K, N, g, out, out_stride, zstride, nz, s);
 }
 
-// STRATA_RDNA23: direct wire-format S8_K dense GEMM (reads raw int8_t[256] payload and eff from 262-byte superblocks in registers via aligned dword loads + __builtin_amdgcn_alignbyte; 0 extra VRAM)
+// QUASAR_RDNA23: direct wire-format S8_K dense GEMM (reads raw int8_t[256] payload and eff from 262-byte superblocks in registers via aligned dword loads + __builtin_amdgcn_alignbyte; 0 extra VRAM)
 template <int NQ, int NS>
 __global__ void __launch_bounds__(128) k_i8_dir_s8(const uint8_t* __restrict__ W, int rows, int K, int N, const int8_t* __restrict__ x1, const int8_t* __restrict__ x2,
                                                    const float* __restrict__ xs, float* __restrict__ out, int out_stride, size_t zstride) {
@@ -499,7 +499,7 @@ __global__ void __launch_bounds__(128) k_i8_dirx(const uint8_t* __restrict__ sec
     dirx_body<C, DN, NS, NQ, L>(sec4, desc, layer_base, slab_ptrs, perm, tile_e[tile], tile_j[tile], exp_start, exp_cnt, top_k, rows, K, I, x1, x2, xs, out, e8p);
 }
 
-// STRATA_RDNA23: compacted per-code tile launch (zero wasted empty blocks for non-matching codes)
+// QUASAR_RDNA23: compacted per-code tile launch (zero wasted empty blocks for non-matching codes)
 template <int C, bool DN, int NS, int NQ, int L = 0>
 __global__ void __launch_bounds__(128) k_i8_dirx_c(const uint8_t* __restrict__ sec4, const ExpertDesc* __restrict__ desc, int layer_base, const uint8_t* const* __restrict__ slab_ptrs,
                                                    const int* __restrict__ perm, const int* __restrict__ code_tile_e, const int* __restrict__ code_tile_j, int code_stride,

@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 static int g_fail = 0;
 static void check(bool ok, const std::string& what) {

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 // prefill ids into the CURRENT slot from an empty state, chunk by chunk; the greedy token after the last id goes to *first
 inline bool slot_prefill(Q4Engine& E, const std::vector<int>& ids, int chunk, int* first, std::string& err) {
@@ -111,4 +111,4 @@ inline int par_selftest(Q4Engine& E, const std::vector<std::vector<int>>& plist,
     return n_same == n_all ? 0 : 3;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

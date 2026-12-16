@@ -1,6 +1,6 @@
 // src/q4lite/q4_moe_i8_host.inc - host side of the int8 tensor-core grouped experts (see q4_moe_i8_dev.inc).  Included by q4_moe.cu inside the anonymous namespace of the tensor-core host code,
 // after tc_split and before tc_go.  CUDA only.
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 bool tc8_available(int dev) { return grouped_tc_available(dev); }   // wave32 WMMA: gfx11 / gfx12
 #else
 bool tc8_available(int dev) {
@@ -32,8 +32,8 @@ bool tc8_split(GroupWork& w, const float* x, size_t n_rows, int K, int ns, cudaS
 
 template <bool DN, int NS, int TN, int C>
 void tc8_run(const TcArgs& a, int min_nt = 0) {
-#if defined(STRATA_USE_HIP)
-    static const int use_dx = std::getenv("STRATA_Q4_PF_I8_DIRX") ? std::atoi(std::getenv("STRATA_Q4_PF_I8_DIRX")) : 1;   // 0: the LDS tile instead of the register-direct kernel
+#if defined(QUASAR_USE_HIP)
+    static const int use_dx = std::getenv("QUASAR_Q4_PF_I8_DIRX") ? std::atoi(std::getenv("QUASAR_Q4_PF_I8_DIRX")) : 1;   // 0: the LDS tile instead of the register-direct kernel
     if (use_dx) {
         const GroupWork& wd = *a.w;
         const int c_off = DN ? 9 : 0;
@@ -42,7 +42,7 @@ void tc8_run(const TcArgs& a, int min_nt = 0) {
             const int max_tiles_d = h_cnt >= 0 ? h_cnt : std::min(wd.max_tiles, a.P / TN + wd.n_exp + 1);
             if (max_tiles_d > 0) {
                 const dim3 grid_d((a.rows + 127) / 128, max_tiles_d);
-                static const bool r9700_dx = r9700_pf_env_sub("STRATA_R9700_Q4_PF_DIRX", true);
+                static const bool r9700_dx = r9700_pf_env_sub("QUASAR_R9700_Q4_PF_DIRX", true);
                 auto kc = (r9700_dx && r9700_pf_on()) ? k_i8_dirx_r9700_c<C, DN, NS, TN / 16, 0> : k_i8_dirx_c<C, DN, NS, TN / 16, 0>;
                 if constexpr (C == 1 || C == 7) {
                     if (lut_mode() != 0) kc = (r9700_dx && r9700_pf_on()) ? k_i8_dirx_r9700_c<C, DN, NS, TN / 16, 1> : k_i8_dirx_c<C, DN, NS, TN / 16, 1>;
@@ -57,7 +57,7 @@ void tc8_run(const TcArgs& a, int min_nt = 0) {
         }
         const int max_tiles_d = std::min(wd.max_tiles, a.P / TN + wd.n_exp + 1);
         const dim3 grid_d((a.rows + 127) / 128, max_tiles_d);
-        static const bool halo_dx = halo_q4_env_sub("STRATA_HALO_Q4_DIRX", true);
+        static const bool halo_dx = halo_q4_env_sub("QUASAR_HALO_Q4_DIRX", true);
         if (halo_dx && halo_q4_on()) {
             auto kh = k_i8_dirx_halo<C, DN, NS, TN / 16, 0>;
             if constexpr (C == 1 || C == 7) {
@@ -78,7 +78,7 @@ void tc8_run(const TcArgs& a, int min_nt = 0) {
 #else
     (void) min_nt;
 #endif
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     if constexpr (C == 4 || ((C == 1 || C == 3 || C == 7) && TN == 64)) {
         int dev = 0;
         if (cudaGetDevice(&dev) == cudaSuccess && bw::pf_i8_bw_on(dev)) {
@@ -102,7 +102,7 @@ void tc8_run(const TcArgs& a, int min_nt = 0) {
     if constexpr (C == 1 || C == 7) {
         if (lut_mode() != 0) kern = k_tc8<C, DN, NS, TN, Q4I8_NST, false, 1>;
     }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     cudaFuncSetAttribute(kern, cudaFuncAttributeMaxDynamicSharedMemorySize, static_cast<int>(smem));
 #endif
     const GroupWork& w = *a.w;
@@ -140,17 +140,17 @@ bool tc8_go(bool dn, GroupWork& w, const uint8_t* sec4, const ExpertDesc* desc, 
             unsigned mask, cudaStream_t s) {
     const int K = dn ? I : D;
     const size_t n_rows = dn ? static_cast<size_t>(P) : static_cast<size_t>(P / top_k);
-#if defined(STRATA_USE_HIP)
-    static const int halo_ns = halo_q4_env_sub_int("STRATA_HALO_Q4_PF_I8_NS", 1);   // FAST default: 1-slice INT8 WMMA (36/36 golden PASS; =2 restores 2-slice)
+#if defined(QUASAR_USE_HIP)
+    static const int halo_ns = halo_q4_env_sub_int("QUASAR_HALO_Q4_PF_I8_NS", 1);   // FAST default: 1-slice INT8 WMMA (36/36 golden PASS; =2 restores 2-slice)
     if ((halo_ns == 1 || halo_ns == 2) && halo_q4_fast()) ns = halo_ns;
-    static const int r9700_ns = r9700_pf_env_sub_int("STRATA_R9700_Q4_PF_I8_NS", 2);
+    static const int r9700_ns = r9700_pf_env_sub_int("QUASAR_R9700_Q4_PF_I8_NS", 2);
     if ((r9700_ns == 1 || r9700_ns == 2) && r9700_pf_fast()) ns = r9700_ns;
-    // STRATA_HALO_Q4 (fast form): hybrid bucketed MoE for sparse TN=16 batches (C64 decode & C32/C64 MTP windows):
+    // QUASAR_HALO_Q4 (fast form): hybrid bucketed MoE for sparse TN=16 batches (C64 decode & C32/C64 MTP windows):
     //   cnt in 1..7  -> k_halo_bucketed_moe_vdot4 (Wave32 v_dot4, 0 WMMA padding waste, 1 launch for all codes)
     //   cnt in 8..16 -> k_i8_dirx_halo(..., min_nt=8) (Wave32 INT8 WMMA on dense experts only)
-    static const bool bucket_moe = halo_q4_env_sub("STRATA_HALO_Q4_BUCKET_MOE", true);
-    static const int use_dx_b = std::getenv("STRATA_Q4_PF_I8_DIRX") ? std::atoi(std::getenv("STRATA_Q4_PF_I8_DIRX")) : 1;
-    static const bool halo_dx_b = halo_q4_env_sub("STRATA_HALO_Q4_DIRX", true);
+    static const bool bucket_moe = halo_q4_env_sub("QUASAR_HALO_Q4_BUCKET_MOE", true);
+    static const int use_dx_b = std::getenv("QUASAR_Q4_PF_I8_DIRX") ? std::atoi(std::getenv("QUASAR_Q4_PF_I8_DIRX")) : 1;
+    static const bool halo_dx_b = halo_q4_env_sub("QUASAR_HALO_Q4_DIRX", true);
     if (bucket_moe && use_dx_b && halo_dx_b && halo_q4_fast() && w.tn == 16 && P <= 2048) {
         if (Q8Blk* q8 = halo_q8_quant(x, n_rows, K, s)) {
             if (!tc8_split(w, x, n_rows, K, ns, s)) return false;
@@ -171,8 +171,8 @@ bool tc8_go(bool dn, GroupWork& w, const uint8_t* sec4, const ExpertDesc* desc, 
         }
     }
 #endif
-#if defined(STRATA_USE_HIP)
-    static const bool r9700_f16_moe = r9700_pf_env_sub("STRATA_R9700_Q4_PF_F16_WMMA", true);
+#if defined(QUASAR_USE_HIP)
+    static const bool r9700_f16_moe = r9700_pf_env_sub("QUASAR_R9700_Q4_PF_F16_WMMA", true);
     if (r9700_pf_fast() && r9700_f16_moe && w.use_code_lists && w.code_tile_e && w.code_ntiles && (w.tn == 128 || w.tn == 64 || w.tn == 32)) {
         if (r9700_f16_prep(w, x, n_rows, K, s)) {
             const int rows = dn ? D : 2 * I;

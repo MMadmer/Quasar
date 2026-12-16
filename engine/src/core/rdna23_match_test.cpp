@@ -1,16 +1,16 @@
-// src/core/rdna23_match_test.cpp - which cards STRATA_RDNA23 takes (rdna23_match_props, header only, no GPU): the RX 7900 XT and the RX 6700 XT, by
+// src/core/rdna23_match_test.cpp - which cards QUASAR_RDNA23 takes (rdna23_match_props, header only, no GPU): the RX 7900 XT and the RX 6700 XT, by
 // name; the PCI ID only when the runtime gives no model name.  The other parts that share the PCI IDs (0x73DF: RX 6750 XT, RX 6800M, RX 6850M XT;
 // 0x744C: RX 7900 XTX, RX 7900 GRE) are refused.
-#include "strata/core/rdna23_opt.hpp"
+#include "quasar/core/rdna23_opt.hpp"
 
 #include <cstdio>
 
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 
-using strata::core::Rdna23Card;
-using strata::core::Rdna23Props;
-using strata::core::rdna23_match_props;
+using quasar::core::Rdna23Card;
+using quasar::core::Rdna23Props;
+using quasar::core::rdna23_match_props;
 
 static Rdna23Props navi22(const char* name, uint16_t pci, int cus = 40, unsigned long long gib = 12) {
     Rdna23Props p{};

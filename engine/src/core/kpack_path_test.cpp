@@ -1,5 +1,5 @@
-// #5060: the ROCM_KPACK_PATH value the engine sets for a package that carries kpack archives (include/strata/core/kpack_path.hpp).
-#include "strata/core/kpack_path.hpp"
+// #5060: the ROCM_KPACK_PATH value the engine sets for a package that carries kpack archives (include/quasar/core/kpack_path.hpp).
+#include "quasar/core/kpack_path.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -21,10 +21,10 @@ static void touch(const std::string& p) {
 
 int main() {
 #if defined(_WIN32)
-    CHECK(strata::core::kpack_path::list_for("C:\\nothing").empty());
-    CHECK(strata::core::kpack_path::apply("C:\\nothing").empty());
+    CHECK(quasar::core::kpack_path::list_for("C:\\nothing").empty());
+    CHECK(quasar::core::kpack_path::apply("C:\\nothing").empty());
 #else
-    namespace kp = strata::core::kpack_path;
+    namespace kp = quasar::core::kpack_path;
     char tmpl[] = "/tmp/kpack_path_test_XXXXXX";
     const char* made = mkdtemp(tmpl);
     CHECK(made != nullptr);

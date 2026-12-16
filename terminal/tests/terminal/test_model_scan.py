@@ -1,4 +1,4 @@
-"""strata_control/model_scan.py: what a folder or file of the person's own model files holds, by content, and what is missing.
+"""quasar_control/model_scan.py: what a folder or file of the person's own model files holds, by content, and what is missing.
 
 Synthetic files only (tiny GGUF headers and .strata stubs); the pinned tables are the real ones with their sizes and hashes replaced by the synthetic
 files' own, so the structure (builds, slots, companions) is the product's and the sizes are small. No model, no download, no GPU.
@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
-from strata_control import model_scan, qwen4_family as q4    # noqa: E402
+from quasar_control import model_scan, qwen4_family as q4    # noqa: E402
 
 
 def _s(text: str) -> bytes:
@@ -46,7 +46,7 @@ def gguf_bytes(arch="qwen4exp", tensors=(("blk.0.attn_q.weight", 0),), split=Non
     return out + b"\0" * 64 + extra
 
 
-def strata_bytes(extra=b"x") -> bytes:
+def quasar_bytes(extra=b"x") -> bytes:
     return b"STRATA\x00\x01" + b"\0" * 24 + extra
 
 
@@ -102,7 +102,7 @@ class BalancedFolder(Base):
 
     def files(self):
         ple = gguf_bytes(tensors=(("per_layer_token_embd.weight", 0),), name="ple")
-        return {q4.MODEL_FILES["Balanced"]: strata_bytes(b"balanced"), q4.PLE_FILES["Q8"]: ple, q4.MTP_FILE: strata_bytes(b"mtp sidecar")}
+        return {q4.MODEL_FILES["Balanced"]: quasar_bytes(b"balanced"), q4.PLE_FILES["Q8"]: ple, q4.MTP_FILE: quasar_bytes(b"mtp sidecar")}
 
     def test_companions_are_not_models(self):
         contents = self.files()
@@ -377,19 +377,19 @@ class Odd(Base):
 
 
 class OldCheckerSeesTheSameFolder(Base):
-    """`strata models import --plan` (the check the app used before the scan) judged the PLE table to be "the model" in APP-QA's folder."""
+    """`quasar models import --plan` (the check the app used before the scan) judged the PLE table to be "the model" in APP-QA's folder."""
 
     def test_the_ple_gguf_is_not_a_model_candidate(self):
-        from strata_control import models
-        from tests.terminal.strata_fixtures import synthetic_strata
-        manifest = {"format": "strata-v1.1", "arch": "qwen4exp_q4_lite", "config": {"model_type": "qwen4_moe"}}
-        self.put(q4.MODEL_FILES["Balanced"], synthetic_strata(manifest))
+        from quasar_control import models
+        from tests.terminal.quasar_fixtures import synthetic_quasar
+        manifest = {"format": "quasar-v1.1", "arch": "qwen4exp_q4_lite", "config": {"model_type": "qwen4_moe"}}
+        self.put(q4.MODEL_FILES["Balanced"], synthetic_quasar(manifest))
         self.put(q4.PLE_FILES["Q8"], gguf_bytes(tensors=(("per_layer_token_embd.weight", 0),)))
-        self.put(q4.MTP_FILE, synthetic_strata(manifest))
+        self.put(q4.MTP_FILE, synthetic_quasar(manifest))
         shards, _readers, _cut = models._list_gguf(self.folder)
         self.assertEqual(shards, [])                                         # the PLE table is not listed as a model file
         plan = models.plan_import(str(self.folder))
-        self.assertEqual(plan["file_kind"], "strata")
+        self.assertEqual(plan["file_kind"], "quasar")
         self.assertNotIn("unsupported_or_missing_architecture", plan["issues"])
         with self.assertRaises(Exception) as caught:
             models.plan_import(str(self.folder / q4.PLE_FILES["Q8"]))
@@ -397,10 +397,10 @@ class OldCheckerSeesTheSameFolder(Base):
 
 
 class Cli(Base):
-    def test_strata_scan_json_and_words(self):
+    def test_quasar_scan_json_and_words(self):
         import io
         from contextlib import redirect_stdout
-        from strata_cli import cli, scan_cmd
+        from quasar_cli import cli, scan_cmd
         self.put("renamed.gguf", gguf_bytes(arch="llama", tensors=(("token_embd.weight", 0),), extra=b"?"))
         before = self.snapshot()
         buf = io.StringIO()
@@ -416,10 +416,10 @@ class Cli(Base):
         self.assertIn("Your files are not changed.", text)
         self.assertEqual(self.snapshot(), before)
 
-    def test_strata_scan_missing_folder_exits_5(self):
+    def test_quasar_scan_missing_folder_exits_5(self):
         import io
         from contextlib import redirect_stdout
-        from strata_cli import cli
+        from quasar_cli import cli
         with redirect_stdout(io.StringIO()):
             self.assertEqual(cli.main(["scan", str(self.root / "nope"), "--output", "json"]), 5)
 

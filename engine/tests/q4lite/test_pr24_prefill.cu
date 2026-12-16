@@ -1,5 +1,5 @@
 // engine/tests/q4lite/test_pr24_prefill.cu - Phase 2 PR 2.4 numerical parity tests:
-//   1. Unified Single-Grid Multi-Codec MoE Prefill (STRATA_Q4_MOE_UNIFIED=1 vs 0) bit-exactness across codes {1,3,4,5,6,7,8}.
+//   1. Unified Single-Grid Multi-Codec MoE Prefill (QUASAR_Q4_MOE_UNIFIED=1 vs 0) bit-exactness across codes {1,3,4,5,6,7,8}.
 //   2. Fused [12352, 2048] GDN Input GEMM (dense_gemm_gdn_in_fused vs separate dense_gemm + FP32 a/b).
 //   3. BF16 4-Stream HC Residual Prefill (q4_hc_bf16_prefill.cuh vs FP32 hc_inject + hc_norm + fwht128 + hc_mix).
 #include "../../src/q4lite/q4_codec.hpp"
@@ -19,8 +19,8 @@
 #include <random>
 #include <vector>
 
-using namespace strata::q4lite;
-using namespace strata::q4lite::gpu;
+using namespace quasar::q4lite;
+using namespace quasar::q4lite::gpu;
 
 namespace {
 
@@ -372,7 +372,7 @@ bool test_hc_bf16_prefill(cudaStream_t stream) {
     hc_f32_to_bf16(d_h_ref, d_h_bf16, h_h.size(), stream);
     hc_inject(d_h_ref, d_y, d_raw, N, hc, D, stream);
     hc_norm(d_h_ref, d_nw, N, hc, D, eps, d_hn_ref, stream);
-    strata::ling32::gpu::fwht128(d_hn_ref, d_rot_ref, N, HD, stream);
+    quasar::ling32::gpu::fwht128(d_hn_ref, d_rot_ref, N, HD, stream);
     hc_mix(d_u, d_hn_ref, N, hc, D, d_x_ref, stream);
 
     // BF16 fused sequence

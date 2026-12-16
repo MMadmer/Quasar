@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 int moe_is_xe2(cudaStream_t s);   // ling32_sy_k_moe_xmx.cpp: a Battlemage / PVC / Lunar Lake class device
 namespace {
 
@@ -112,7 +112,7 @@ inline float rowdot_code(int code, const uint8_t* rowp, int K, const void* act, 
     return a[0];
 }
 
-// the float-activation decode path: R consecutive weight rows per warp share one read of the activation row (STRATA_L32_MOE_DEC = 1 / 2 / 4 rows per warp, 0 = launch_moe_gemv below)
+// the float-activation decode path: R consecutive weight rows per warp share one read of the activation row (QUASAR_L32_MOE_DEC = 1 / 2 / 4 rows per warp, 0 = launch_moe_gemv below)
 template <bool DN, int R>
 void launch_moe_gemv_f(const uint8_t* sec4, const ExpertDesc* desc, int layer_base, const int* idx, int P, int top_k, int rows, int K, const float* act, float* out,
                        const uint8_t* const* slab_ptrs, cudaStream_t s, bool old8) {
@@ -173,11 +173,11 @@ void launch_moe_gemv(const uint8_t* sec4, const ExpertDesc* desc, int layer_base
 
 // float activations (the decode default).  Rows per warp that share one read of the activation row, by device (measured): Xe2 / Battlemage-class (B70): 2 for one token, 4 for several (N >= 2), and the
 // generic row dot for S8 slabs (0.070 vs 0.089 ms at N = 1); other devices (Alchemist, 8-wide XMX, 32-wide work-items spill registers with more rows in flight): 1 row per warp.
-// STRATA_L32_MOE_DEC overrides: 0 the generic row dot, 1 / 2 / 4 rows per warp (S8 with the new row dot).
+// QUASAR_L32_MOE_DEC overrides: 0 the generic row dot, 1 / 2 / 4 rows per warp (S8 with the new row dot).
 template <bool DN>
 void launch_moe_gemv_float(const uint8_t* sec4, const ExpertDesc* desc, int layer_base, const int* idx, int P, int top_k, int rows, int K, const float* act, float* out,
                            const uint8_t* const* slab_ptrs, cudaStream_t s) {
-    static const int env = std::getenv("STRATA_L32_MOE_DEC") ? std::atoi(std::getenv("STRATA_L32_MOE_DEC")) : -1;
+    static const int env = std::getenv("QUASAR_L32_MOE_DEC") ? std::atoi(std::getenv("QUASAR_L32_MOE_DEC")) : -1;
     const bool xe2 = moe_is_xe2(s) != 0;
     const int mode = env >= 0 ? env : (xe2 ? (P <= top_k ? 2 : 4) : 1);
     const bool old8 = env < 0 && xe2;
@@ -475,4 +475,4 @@ void moe_experts_fused(const uint8_t*, const ExpertDesc*, int, const int*, int, 
     std::abort();
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

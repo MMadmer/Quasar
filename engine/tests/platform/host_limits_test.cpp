@@ -4,10 +4,10 @@
 #include <cstdint>
 #include <cstdio>
 
-#include "strata/platform/commit.hpp"
-#include "strata/platform/host_limits.hpp"
+#include "quasar/platform/commit.hpp"
+#include "quasar/platform/host_limits.hpp"
 
-using namespace strata::platform::host_limits;
+using namespace quasar::platform::host_limits;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)
@@ -17,7 +17,7 @@ int main() {
     CHECK(auto_chunk_cap(true, true) == 6144);
     CHECK(auto_chunk_cap(true, true) < 8192);
     CHECK(auto_chunk_cap(false, true) == 0);
-    CHECK(auto_chunk_cap(true, false) == 0);    // auto:N / STRATA_PREFILL_AUTO_MAX: the operator's pick
+    CHECK(auto_chunk_cap(true, false) == 0);    // auto:N / QUASAR_PREFILL_AUTO_MAX: the operator's pick
     CHECK(auto_chunk_cap(false, false) == 0);
     // a chunk the user names stays, with a warning from 8192 up (7500 was stable)
     CHECK(warn_user_chunk(true, false, 8192));
@@ -36,9 +36,9 @@ int main() {
     // #5742: the commit left plus the room the page files may still grow by.  The reporter: 21.67 GiB left of a
     // 47.9 GiB limit with a page file at 8 of its 32 GB (24 GB of room), 32.25 GiB of RAM free
     {
-        using strata::platform::commit_available;
+        using quasar::platform::commit_available;
         const uint64_t left = 21670ull * G / 1000, room = 24 * G, phys = 32250ull * G / 1000;
-        CHECK(commit_available(left, 0) == left);                       // no room (STRATA_COMMIT_GROWTH=0, off Windows)
+        CHECK(commit_available(left, 0) == left);                       // no room (QUASAR_COMMIT_GROWTH=0, off Windows)
         CHECK(commit_available(left, room) == left + room);
         CHECK(std::min(phys, commit_available(left, room)) == phys);    // RAM, no longer the page file's size now, bounds it
         CHECK(std::min(phys, commit_available(left, 0)) == left);       // as before: the 21.67 GiB
@@ -50,7 +50,7 @@ int main() {
     }
     // #6748: 16.16 GiB of RAM free, 9.27 GiB of commit left: the expert pool's host budget is the commit (before: the RAM, then "host malloc failed")
     {
-        using strata::platform::host_ram_budget;
+        using quasar::platform::host_ram_budget;
         CHECK(host_ram_budget(16160ull * G / 1000, 9270ull * G / 1000) == 9270ull * G / 1000);
         CHECK(host_ram_budget(9 * G, 40 * G) == 9 * G);          // the commit has room: the RAM bounds it, as before
         CHECK(host_ram_budget(9 * G, 0) == 9 * G);               // commit unknown (not Windows): the RAM
@@ -62,8 +62,8 @@ int main() {
         MEMORYSTATUSEX s{};
         s.dwLength = sizeof s;
         CHECK(GlobalMemoryStatusEx(&s) != 0);
-        const uint64_t grow = strata::platform::commit_growth((uint64_t) s.ullTotalPhys);
-        CHECK(strata::platform::commit_available((uint64_t) s.ullAvailPageFile, grow) >= (uint64_t) s.ullAvailPageFile);
+        const uint64_t grow = quasar::platform::commit_growth((uint64_t) s.ullTotalPhys);
+        CHECK(quasar::platform::commit_available((uint64_t) s.ullAvailPageFile, grow) >= (uint64_t) s.ullAvailPageFile);
         std::printf("host_limits_test: this machine: %.1f GiB of commit left of %.1f, the page files may grow by %.1f GiB\n",
                     (double) s.ullAvailPageFile / G, (double) s.ullTotalPageFile / G, (double) grow / G);
     }

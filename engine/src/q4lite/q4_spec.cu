@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <vector>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 namespace {
 __global__ void accept_kernel(const int* __restrict__ am, const int* __restrict__ ids, int N, int* __restrict__ keep) {
@@ -144,7 +144,7 @@ __global__ void tail_prep_kernel(const int* __restrict__ win, const int* __restr
     }
 }
 
-// ---- STRATA_HALO_Q4 Stage 2: single-launch Wave32 screen-head Top-1 + Top-2 + min_p confidence gate (0 CPU syncs)
+// ---- QUASAR_HALO_Q4 Stage 2: single-launch Wave32 screen-head Top-1 + Top-2 + min_p confidence gate (0 CPU syncs)
 __global__ void __launch_bounds__(256) k_halo_screen_top2_minp_gate(
     const float* __restrict__ screen_logits, const int* __restrict__ screen_ids, int n_screen, float min_p_thresh,
     int* __restrict__ out_top1_id, int* __restrict__ out_top2_id, float* __restrict__ out_top1_prob, int* __restrict__ out_continue) {
@@ -227,7 +227,7 @@ __global__ void __launch_bounds__(256) k_halo_screen_top2_minp_gate(
     }
 }
 
-// ---- STRATA_HALO_Q4 Stage 2: 0.0-ULP Eagle-2 tree PLE conv, history commit and on-GPU tree accept
+// ---- QUASAR_HALO_Q4 Stage 2: 0.0-ULP Eagle-2 tree PLE conv, history commit and on-GPU tree accept
 __global__ void ple_conv_tree_only_kernel(float* __restrict__ h, const float* __restrict__ gv, const float* __restrict__ gvn, const float* __restrict__ w, const float* __restrict__ hist,
                                           const int* __restrict__ ple_taps, int N, int ch, int K, int dil) {
     const int c = blockIdx.x * blockDim.x + threadIdx.x, t = blockIdx.y;
@@ -366,4 +366,4 @@ void spec_accept_tree(const int* am, const int* ids, const int* d_primary, const
     accept_tree_kernel<<<1, 32, 0, s>>>(am, ids, d_primary, d_secondary, N, d_path_slots, d_keep, d_bonus_tok);
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

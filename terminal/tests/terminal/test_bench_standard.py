@@ -19,9 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import bench, bench_facts, bench_standard as bs
-from strata_cli.cli import main
-from strata_control.profiles import ProfileError
+from quasar_cli import bench, bench_facts, bench_standard as bs
+from quasar_cli.cli import main
+from quasar_control.profiles import ProfileError
 
 COMMIT = "a" * 40
 TEMPLATE = "{{ messages }} mock chat template"
@@ -31,8 +31,8 @@ def corpus_specs() -> dict[str, dict]:
     return {spec["id"]: spec for spec in bs.load_corpus().specs}
 
 
-class MockStrata:
-    """A server that speaks enough of Strata's API: /health, /props, /v1/status, /metrics and streamed chat completions."""
+class MockQuasar:
+    """A server that speaks enough of Quasar's API: /health, /props, /v1/status, /metrics and streamed chat completions."""
 
     def __init__(self, model_file: Path):
         self.specs = corpus_specs()
@@ -65,14 +65,14 @@ class MockStrata:
                 if owner.dead and self.path == "/health":
                     return self._json(503, {"error": "down"})
                 if self.path == "/health":
-                    return self._json(200, {"service": "strata", "loaded": True})
+                    return self._json(200, {"service": "quasar", "loaded": True})
                 if self.path == "/props":
                     return self._json(200, {"model_alias": "qwen3.8-flash-next", "chat_template": TEMPLATE,
                                             "default_generation_settings": {"n_ctx": 131072, "params": {"temperature": 0.7}},
-                                            "total_slots": 1, "build_info": "Strata 0.1.45.3",
+                                            "total_slots": 1, "build_info": "Quasar 0.1.45.3",
                                             "model_path": str(owner.model_file), "is_sleeping": False})
                 if self.path == "/v1/status":
-                    return self._json(200, {"service": "strata", "model": "qwen3.8-flash-next", "engine": "0.1.45.3",
+                    return self._json(200, {"service": "quasar", "model": "qwen3.8-flash-next", "engine": "0.1.45.3",
                                             "machine": {"gpu": {"name": owner.gpu_name}},
                                             "activity": {"requests": owner.requests_before}})
                 if self.path == "/metrics":
@@ -184,7 +184,7 @@ class StandardBase(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.model = self.root / "Qwen3.8-Flash-Next-IQ2_XS-00001-of-00001.gguf"
         self.model.write_bytes(b"model bytes")
-        self.server = MockStrata(self.model)
+        self.server = MockQuasar(self.model)
         self.addCleanup(self.server.close)
         for name, value in (("nvidia_gpus", ([], None, None)), ("other_gpus", ([], None)), ("cpu_name", lambda: "Mock CPU"),
                             ("ram_bytes", lambda: 64 * 2 ** 30), ("storage_of", lambda path: [{"kind": "nvme", "model": "Mock SSD", "bus": "nvme"}]),
@@ -304,7 +304,7 @@ class DocsAndPackagingTests(unittest.TestCase):
 
     def test_the_launchers_point_at_the_standard_benchmark(self):
         for name in ("BENCH.bat", "bench.sh"):
-            self.assertIn("strata.py bench run", (self.ROOT.parent / "tools" / name).read_text(encoding="utf-8"))
+            self.assertIn("quasar.py bench run", (self.ROOT.parent / "tools" / name).read_text(encoding="utf-8"))
 
 
 class ScoringTests(unittest.TestCase):
@@ -346,8 +346,8 @@ class RunTests(StandardBase):
         doc, out = self.run_standard()
         self.assertEqual(bs.validate(doc), [])
         run = doc["run"]
-        self.assertEqual((doc["format"], doc["schema_version"], run["status"]), ("strata-standard-benchmark", 1, "complete"))
-        self.assertEqual(doc["protocol"]["id"], "strata-qwen38-thinking-v1-draft.1")
+        self.assertEqual((doc["format"], doc["schema_version"], run["status"]), ("quasar-standard-benchmark", 1, "complete"))
+        self.assertEqual(doc["protocol"]["id"], "quasar-qwen38-thinking-v1-draft.1")
         self.assertEqual(doc["protocol"]["corpus_sha256"], bs.load_corpus().sha256)
         self.assertEqual(doc["protocol"]["git_commit"], COMMIT)
         self.assertEqual(len(doc["requests"]), 22)
@@ -616,7 +616,7 @@ class RunTests(StandardBase):
         with mock.patch.object(bench_facts, "git_commit", return_value=None):
             doc, _ = self.run_standard("nocommit")
         self.assertEqual(doc["run"]["status"], "nonconforming")
-        self.assertIn("/software/strata_commit", doc["missing"])
+        self.assertIn("/software/quasar_commit", doc["missing"])
         self.assertIsNone(doc["protocol"]["git_commit"])
         doc2, _ = self.run_standard("nohash", hash_model=False)
         self.assertEqual(doc2["run"]["status"], "nonconforming")
@@ -766,7 +766,7 @@ class ValidatorTests(StandardBase):
         self.assertEqual(bs.load(out)["run"]["id"], doc["run"]["id"])
         self.assertIsNone(bs.load_if_standard(self.root / "nothing"))
         other = self.root / "other.json"
-        other.write_text(json.dumps({"kind": "strata.serving.benchmark"}), encoding="utf-8")
+        other.write_text(json.dumps({"kind": "quasar.serving.benchmark"}), encoding="utf-8")
         self.assertIsNone(bs.load_if_standard(other))
         bad = json.loads((out / "results.json").read_text(encoding="utf-8"))
         bad["schema_version"] = 9
@@ -786,7 +786,7 @@ class CommandLineTests(StandardBase):
         out = self.root / "cli"
         code, text, errors = self.invoke("--url", self.server.url, "--out", str(out))
         self.assertEqual(code, 0, errors)
-        self.assertIn("Strata standard benchmark (strata-qwen38-thinking-v1-draft.1)", text)
+        self.assertIn("Quasar standard benchmark (quasar-qwen38-thinking-v1-draft.1)", text)
         self.assertIn("Sanity checks: 12 of 12 passed", text)
         self.assertIn("Report:", text)
         self.assertEqual(bs.load(out)["run"]["status"], "complete")
@@ -846,7 +846,7 @@ class CommandLineTests(StandardBase):
         self.assertEqual(doc["software"]["build_options"], ["cuda", "sm86"])
         self.assertTrue(doc["run"]["optional_concurrency"])
         self.assertIn("--track default", doc["run"]["command"])
-        self.assertTrue(doc["run"]["command"].startswith("strata bench run"))
+        self.assertTrue(doc["run"]["command"].startswith("quasar bench run"))
 
     def test_results_json_is_redacted_like_the_other_files(self):
         """#4484: free text from the operator reached results.json as typed while the README and the other files were redacted."""
@@ -887,10 +887,10 @@ class CommandLineTests(StandardBase):
         self.assertIn('"summaries"', text)                      # a field name that equals the host name stays a field name
 
     def test_a_credential_of_none_is_no_key_and_the_word_is_left_alone(self):
-        """#4483: STRATA_KEY=none was sent as "Bearer none" and the word was replaced wherever it occurred."""
+        """#4483: QUASAR_KEY=none was sent as "Bearer none" and the word was replaced wherever it occurred."""
         out = self.root / "nonekey"
-        code, _, errors = self.invoke("--url", self.server.url, "--out", str(out), "--credential-env", "STRATA_TEST_KEY",
-                                      "--track-notes", "nonempty reasoning, none of the nodes", env={"STRATA_TEST_KEY": " None "})
+        code, _, errors = self.invoke("--url", self.server.url, "--out", str(out), "--credential-env", "QUASAR_TEST_KEY",
+                                      "--track-notes", "nonempty reasoning, none of the nodes", env={"QUASAR_TEST_KEY": " None "})
         self.assertEqual(code, 0, errors)
         doc = bs.load(out)
         self.assertFalse(doc["extensions"]["api_key_sent"])
@@ -907,7 +907,7 @@ class CommandLineTests(StandardBase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             self.assertEqual(main(["bench", "report", str(out), "--output", "markdown"]), 0)
-        self.assertIn("# Strata standard benchmark", output.getvalue())
+        self.assertIn("# Quasar standard benchmark", output.getvalue())
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             self.assertEqual(main(["bench", "report", str(out), "--output", "json"]), 0)
@@ -926,8 +926,8 @@ class CommandLineTests(StandardBase):
                 return None                  # nothing answers before the engine is started
             return real_get(target, path, timeout)
         started = []
-        with mock.patch("strata_cli.cli._source", return_value=(Path("p.json"), None, None, cfg)), \
-                mock.patch("strata_cli.cli._launch_plan", return_value=(plan, [])), \
+        with mock.patch("quasar_cli.cli._source", return_value=(Path("p.json"), None, None, cfg)), \
+                mock.patch("quasar_cli.cli._launch_plan", return_value=(plan, [])), \
                 mock.patch.object(bs.Target, "get", get), \
                 mock.patch.object(bs, "start_engine", side_effect=lambda ref, target, log, say, wait: started.append(ref) or "proc") as start, \
                 mock.patch.object(bs, "stop_engine") as stop:
@@ -943,8 +943,8 @@ class CommandLineTests(StandardBase):
 
     def test_a_running_profile_is_used_and_left_running(self):
         plan = {"effective": {"host": "127.0.0.1", "port": int(self.server.url.rsplit(":", 1)[1])}, "engine_argv": []}
-        with mock.patch("strata_cli.cli._source", return_value=(Path("p.json"), None, None, {})), \
-                mock.patch("strata_cli.cli._launch_plan", return_value=(plan, [])), \
+        with mock.patch("quasar_cli.cli._source", return_value=(Path("p.json"), None, None, {})), \
+                mock.patch("quasar_cli.cli._launch_plan", return_value=(plan, [])), \
                 mock.patch.object(bs, "start_engine") as start, mock.patch.object(bs, "stop_engine") as stop:
             code, text, errors = self.invoke("--profile", "p.json", "--out", str(self.root / "run"))
         self.assertEqual(code, 0, errors)
@@ -956,8 +956,8 @@ class CommandLineTests(StandardBase):
     def test_no_start_refuses_to_launch(self):
         self.server.close()
         plan = {"effective": {"host": "127.0.0.1", "port": int(self.server.url.rsplit(":", 1)[1])}, "engine_argv": []}
-        with mock.patch("strata_cli.cli._source", return_value=(Path("p.json"), None, None, {})), \
-                mock.patch("strata_cli.cli._launch_plan", return_value=(plan, [])), \
+        with mock.patch("quasar_cli.cli._source", return_value=(Path("p.json"), None, None, {})), \
+                mock.patch("quasar_cli.cli._launch_plan", return_value=(plan, [])), \
                 mock.patch.object(bs, "start_engine") as start:
             code, text, _ = self.invoke("--profile", "p.json", "--out", str(self.root / "ns"), "--no-start", "--output", "json")
         self.assertEqual(code, 5)
@@ -983,10 +983,10 @@ class EngineProcessTests(unittest.TestCase):
             seen["command"] = command
             return Fake()
         target = mock.Mock()
-        target.get.return_value = {"service": "strata", "loaded": True}
+        target.get.return_value = {"service": "quasar", "loaded": True}
         with tempfile.TemporaryDirectory() as temp, mock.patch("subprocess.Popen", popen):
             proc = bs.start_engine("run.json", target, Path(temp) / "engine.log", lambda m: None, 5)
-            self.assertEqual(seen["command"][1].replace("\\", "/").rsplit("/", 1)[-1], "strata.py")
+            self.assertEqual(seen["command"][1].replace("\\", "/").rsplit("/", 1)[-1], "quasar.py")
             self.assertEqual(seen["command"][2:5], ["serve", "--profile", "run.json"])
             with mock.patch("subprocess.run") as run, mock.patch("os.killpg", create=True) as killpg:
                 bs.stop_engine(proc)
@@ -1068,12 +1068,12 @@ class EngineProcessTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, out_dir, True)
         (out_dir / "results.json").write_text("{}", encoding="utf-8")
         (out_dir / "README.md").write_text("x", encoding="utf-8")
-        with mock.patch("strata_cli.cli._source", return_value=(Path("p.json"), None, None, {})), \
-                mock.patch("strata_cli.cli._launch_plan", return_value=(plan, [])), \
+        with mock.patch("quasar_cli.cli._source", return_value=(Path("p.json"), None, None, {})), \
+                mock.patch("quasar_cli.cli._launch_plan", return_value=(plan, [])), \
                 mock.patch.object(bs, "start_engine", return_value=object()), \
                 mock.patch.object(bs, "run", return_value=(fake_doc, out_dir)), \
                 mock.patch.object(bs, "stop_engine", return_value="process 9 is still running 30 s after it was told to stop"), \
-                mock.patch("strata_cli.client.server_url", side_effect=lambda u: u):
+                mock.patch("quasar_cli.client.server_url", side_effect=lambda u: u):
             err = io.StringIO()
             out = io.StringIO()
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
@@ -1156,7 +1156,7 @@ class RealRunFindingsTests(StandardBase):
     def test_the_runtime_is_the_one_the_engine_was_built_with(self):
         engine = self.root / "engine"
         engine.mkdir()
-        exe = engine / "strata"
+        exe = engine / "quasar"
         exe.write_bytes(b"")
         self.assertIsNone(bench_facts.engine_build_runtime(str(exe)))
         (engine / "engine-component.json").write_text(json.dumps({"build_id": "a7bdbfdabc9a+cuda12.9"}), encoding="utf-8")
@@ -1171,13 +1171,13 @@ class RealRunFindingsTests(StandardBase):
     def test_the_engine_log_comes_from_the_run_configs_log_file(self):
         console = self.root / "engine.log"
         console.write_bytes(b"")
-        run_log = self.root / "strata-model.log"
+        run_log = self.root / "quasar-model.log"
         run_log.write_bytes(b"old line from an earlier start\n")
         offset = run_log.stat().st_size
         with run_log.open("ab") as stream:
-            stream.write(b"strata serve: expert cache 1500 slots\n")
+            stream.write(b"quasar serve: expert cache 1500 slots\n")
         kept = bs.engine_log_since(console, run_log, offset)
-        self.assertEqual(kept.read_bytes(), b"strata serve: expert cache 1500 slots\n")
+        self.assertEqual(kept.read_bytes(), b"quasar serve: expert cache 1500 slots\n")
         self.assertEqual(bs.engine_log_since(console, None, 0), console)
         self.assertEqual(bs.engine_log_since(console, self.root / "missing.log", 0), console)
         self.assertEqual(bs.engine_log_since(console, run_log, run_log.stat().st_size), console)
@@ -1219,12 +1219,12 @@ class ArchiveCommitTests(unittest.TestCase):
     def test_an_explicit_commit_or_the_variable_wins_over_git(self):
         sha = "ab" * 20
         self.assertEqual(self.pt.build_commit(sha.upper()), sha)
-        with mock.patch.dict(os.environ, {"STRATA_COMMIT": "cd" * 20}):
+        with mock.patch.dict(os.environ, {"QUASAR_COMMIT": "cd" * 20}):
             self.assertEqual(self.pt.build_commit(None), "cd" * 20)
 
     def test_a_tree_copy_without_git_has_no_commit(self):
         with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(self.pt.subprocess, "run") as run:
-            os.environ.pop("STRATA_COMMIT", None)
+            os.environ.pop("QUASAR_COMMIT", None)
             run.return_value = mock.Mock(stdout="fatal: not a git repository\n")
             self.assertIsNone(self.pt.build_commit("not a sha"))
 

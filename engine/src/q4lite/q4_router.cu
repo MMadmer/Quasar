@@ -7,18 +7,18 @@
 #include <cstdint>
 #include <cstdlib>
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 __device__ __forceinline__ float __ldcg(const float* p) { return __builtin_nontemporal_load(p); }   // HIP has no __ldcg: a cache-global load
 #endif
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 namespace {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 using rt_b8 = short __attribute__((ext_vector_type(8)));
 using rt_f8 = float __attribute__((ext_vector_type(8)));
 
-// STRATA_R9700_Q4 (gfx1201): 128-token x 32-row BF16 WMMA GEMM for router (256x2048) & GDN a/b (32x2048)!
+// QUASAR_R9700_Q4 (gfx1201): 128-token x 32-row BF16 WMMA GEMM for router (256x2048) & GDN a/b (32x2048)!
 // Replaces scalar k_gemv_bf16 / k_gemv_bf16_pair (-45 ms/4K on Ultra.strata!).
 // 128 threads = 4 waves (2 M-waves x 2 N-waves), BM=128 (4 tiles/M-wave? No: 256 threads = 8 waves = 4 M-waves x 2 N-waves!)
 // sA[128][64] (16 KiB) + sB[32][64] (4 KiB) = 20 KiB LDS -> 3 CTAs/CU, 0 bank conflicts, 0 spills!
@@ -118,7 +118,7 @@ __device__ __forceinline__ float warp_sum(float v) {
 // dot of an fp32 row (D % 128 == 0) with x: lane l reads float4 chunks l, l + 32, ...
 __device__ __forceinline__ float row_dot_f32(const float* __restrict__ w, const float* __restrict__ x, int D, int lane, bool fast) {
     float acc = 0.0f;
-    if (fast && D == 2048) {   // STRATA_Q4_D_ROUTER (default on, =0 off): all 16 weight and 16 activation float4 loads in flight before the first use; the same arithmetic in the same order
+    if (fast && D == 2048) {   // QUASAR_Q4_D_ROUTER (default on, =0 off): all 16 weight and 16 activation float4 loads in flight before the first use; the same arithmetic in the same order
         float4 a[16], b[16];
 #pragma unroll
         for (int k = 0; k < 16; ++k) { a[k] = reinterpret_cast<const float4*>(w)[lane + 32 * k]; b[k] = reinterpret_cast<const float4*>(x)[lane + 32 * k]; }
@@ -403,12 +403,12 @@ bool router_fused_ok(int E, int D, int top_k, int N) { return E % 8 == 0 && E <=
 bool router_fused_ok_halo(int E, int D, int top_k, int N) { return E % 8 == 0 && E <= 256 && D % 128 == 0 && top_k <= 16 && N >= 1 && N <= 256; }
 
 void router_fused(const float* gate, const float* x, const float* sgw, int E, int D, int top_k, bool norm_topk, int N, float* logits, float* sg, int* idx, float* w, unsigned int* ctr, cudaStream_t s) {
-    static const bool fast = [] { const char* e = std::getenv("STRATA_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
+    static const bool fast = [] { const char* e = std::getenv("QUASAR_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
     k_router<<<dim3(E / 8 + 1, N), 256, 0, s>>>(gate, x, sgw, E, D, top_k, norm_topk ? 1 : 0, logits, sg, idx, w, ctr, fast);
 }
 
 void router_fused_bf16(const uint16_t* gate, const float* x, const float* sgw, int E, int D, int top_k, bool norm_topk, int N, float* logits, float* sg, int* idx, float* w, unsigned int* ctr, cudaStream_t s) {
-    static const bool fast = [] { const char* e = std::getenv("STRATA_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
+    static const bool fast = [] { const char* e = std::getenv("QUASAR_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
     if (N == 1) k_router_bf16<1><<<dim3(E / 8 + 1, 1), 256, 0, s>>>(gate, x, sgw, E, D, top_k, norm_topk ? 1 : 0, N, logits, sg, idx, w, ctr, fast);
     else if (N == 2) k_router_bf16<2><<<dim3(E / 8 + 1, 1), 256, 0, s>>>(gate, x, sgw, E, D, top_k, norm_topk ? 1 : 0, N, logits, sg, idx, w, ctr, fast);
     else if (N == 3) k_router_bf16<3><<<dim3(E / 8 + 1, 1), 256, 0, s>>>(gate, x, sgw, E, D, top_k, norm_topk ? 1 : 0, N, logits, sg, idx, w, ctr, fast);
@@ -416,42 +416,42 @@ void router_fused_bf16(const uint16_t* gate, const float* x, const float* sgw, i
 }
 
 void gemv_bf16(const uint16_t* W, int rows, int D, const float* x, int N, float* out, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (N >= 64 && (rows & 31) == 0 && (D & 63) == 0 && r9700_pf_fast() &&
-        r9700_pf_env_sub("STRATA_R9700_Q4_PF_ROUTER_WMMA", true)) {
+        r9700_pf_env_sub("QUASAR_R9700_Q4_PF_ROUTER_WMMA", true)) {
         k_gemm_bf16_r9700<false><<<dim3((unsigned) (rows / 32), (unsigned) ((N + 127) / 128)), 256, 0, s>>>(W, rows, D, N, x, out);
         return;
     }
 #endif
-    static const bool fast = [] { const char* e = std::getenv("STRATA_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
+    static const bool fast = [] { const char* e = std::getenv("QUASAR_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
     if (N == 1) k_gemv_bf16<1><<<dim3((rows + 7) / 8, 1), 256, 0, s>>>(W, rows, D, N, x, out, fast);
     else k_gemv_bf16<4><<<dim3((rows + 7) / 8, (N + 3) / 4), 256, 0, s>>>(W, rows, D, N, x, out, fast);
 }
 
 void gemv_bf16_pair(const uint16_t* A, const uint16_t* B, int rows_each, int D, const float* x, int N, float* out_a, float* out_b, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (N >= 64 && (rows_each & 31) == 0 && (D & 63) == 0 && r9700_pf_fast() &&
-        r9700_pf_env_sub("STRATA_R9700_Q4_PF_ROUTER_WMMA", true)) {
+        r9700_pf_env_sub("QUASAR_R9700_Q4_PF_ROUTER_WMMA", true)) {
         const dim3 gr((unsigned) (rows_each / 32), (unsigned) ((N + 127) / 128));
         k_gemm_bf16_r9700<false><<<gr, 256, 0, s>>>(A, rows_each, D, N, x, out_a);
         k_gemm_bf16_r9700<false><<<gr, 256, 0, s>>>(B, rows_each, D, N, x, out_b);
         return;
     }
 #endif
-    static const bool fast = [] { const char* e = std::getenv("STRATA_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
+    static const bool fast = [] { const char* e = std::getenv("QUASAR_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
     if (N == 1) k_gemv_bf16_pair<1><<<dim3((2 * rows_each + 7) / 8, 1), 256, 0, s>>>(A, B, rows_each, D, N, x, out_a, out_b, fast);
     else k_gemv_bf16_pair<4><<<dim3((2 * rows_each + 7) / 8, (N + 3) / 4), 256, 0, s>>>(A, B, rows_each, D, N, x, out_a, out_b, fast);
 }
 
 void gemv_f32_pair(const float* A, const float* B, int rows_each, int D, const float* x, int N, float* out_a, float* out_b, cudaStream_t s) {
-    static const bool fast = [] { const char* e = std::getenv("STRATA_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
+    static const bool fast = [] { const char* e = std::getenv("QUASAR_Q4_D_ROUTER"); return !(e && e[0] == '0'); }();
     k_gemv_pair<<<dim3((2 * rows_each + 7) / 8, N), 256, 0, s>>>(A, B, rows_each, D, x, out_a, out_b, fast);
 }
 
 bool gemv_f32_r9700(const float* W, int rows, int D, const float* x, int N, float* out, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (N >= 64 && (rows & 31) == 0 && (D & 63) == 0 && r9700_pf_fast() &&
-        r9700_pf_env_sub("STRATA_R9700_Q4_PF_ROUTER_WMMA", true)) {
+        r9700_pf_env_sub("QUASAR_R9700_Q4_PF_ROUTER_WMMA", true)) {
         k_gemm_bf16_r9700<true><<<dim3((unsigned) (rows / 32), (unsigned) ((N + 127) / 128)), 256, 0, s>>>(W, rows, D, N, x, out);
         return true;
     }
@@ -461,4 +461,4 @@ bool gemv_f32_r9700(const float* W, int rows, int D, const float* x, int N, floa
     return false;
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

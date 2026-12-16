@@ -1,7 +1,7 @@
 """Tests for tools/ling32_tokenizer.py: Ling-3.2-Air's chat template (tests/data/ling32/chat_template.jinja = Section 0 `chat_template` of
 Ling-3.2-Air-SQ-96.strata = upstream inclusionAI/Ling-3.2-air @ ff099487) rendered for thinking off (the default) and on, a system message, a tool
 declaration and a tool-call turn, each compared with a string written out by hand from the template, by both this module's ChatCodec and serve's
-ChatTemplate (the renderer `strata serve` uses).  With LING32_STRATA=<file> the file's embedded template must equal the copy and the
+ChatTemplate (the renderer `quasar serve` uses).  With LING32_QUASAR=<file> the file's embedded template must equal the copy and the
 manifest's tokenizer must round-trip the special tokens.
 
     python -m unittest tools.test_ling32_tokenizer -v
@@ -117,10 +117,10 @@ class ChatTemplateTest(unittest.TestCase):
             self.codec.render([])
 
 
-@unittest.skipUnless(os.environ.get("LING32_STRATA"), "set LING32_STRATA=<Ling-3.2-Air-SQ-96.strata> to check the embedded template and tokenizer")
+@unittest.skipUnless(os.environ.get("LING32_QUASAR"), "set LING32_QUASAR=<Ling-3.2-Air-SQ-96.strata> to check the embedded template and tokenizer")
 class EmbeddedTest(unittest.TestCase):
     def test_embedded_template_and_tokenizer(self):
-        man = L.read_manifest(os.environ["LING32_STRATA"])
+        man = L.read_manifest(os.environ["LING32_QUASAR"])
         self.assertEqual(man["chat_template"], TEMPLATE.read_text(encoding="utf-8"))
         codec = L.ChatCodec.from_manifest(man)
         ids = codec.encode("<role>HUMAN</role>hello<|role_end|><role>ASSISTANT</role>\n<think></think>")

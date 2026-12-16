@@ -11,12 +11,12 @@
 #include <string>
 #include <vector>
 
-#include "strata/quant/act.hpp"
-#include "strata/quant/dot.hpp"
-#include "strata/quant/isa.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/quant/act.hpp"
+#include "quasar/quant/dot.hpp"
+#include "quasar/quant/isa.hpp"
+#include "quasar/quant/types.hpp"
 
-namespace sq = strata::quant;
+namespace sq = quasar::quant;
 
 namespace {
 uint64_t g_s = 88172645463325252ull;

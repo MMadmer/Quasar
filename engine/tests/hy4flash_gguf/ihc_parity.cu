@@ -1,6 +1,6 @@
 // Check hyper-connection kernels against CPU arithmetic and the unfused CUDA path.
-#include "strata/hy4flash_gguf/ihc.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/ihc.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <vector>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #else
 #include <cuda_runtime.h>
@@ -100,8 +100,8 @@ void synthetic_reduce_and_post() {
     Buf dx = upload(x.data(), x.size() * 4), dw = upload(w.data(), w.size() * 4),
         dy = upload(y.data(), y.size() * 4);
     Buf dred((size_t) hidden * nt * 4), dout(x.size() * 4);
-    strata::hy4_flash::hc_reduce(dx.as<float>(), dw.as<float>(), hidden, hc, nt, dred.as<float>(), g_stream);
-    strata::hy4_flash::hc_post(dy.as<float>(), dx.as<float>(), dw.as<float>(), hidden, hc, nt, dout.as<float>(),
+    quasar::hy4_flash::hc_reduce(dx.as<float>(), dw.as<float>(), hidden, hc, nt, dred.as<float>(), g_stream);
+    quasar::hy4_flash::hc_post(dy.as<float>(), dx.as<float>(), dw.as<float>(), hidden, hc, nt, dout.as<float>(),
                              g_stream);
     cudaStreamSynchronize(g_stream);
 
@@ -119,14 +119,14 @@ void synthetic_reduce_and_post() {
 void guards() {
     bool threw = false;
     try {
-        strata::hy4_flash::hc_flat_rms(nullptr, nullptr, 12288, 1, 1e-5f, g_stream);
+        quasar::hy4_flash::hc_flat_rms(nullptr, nullptr, 12288, 1, 1e-5f, g_stream);
     } catch (const std::exception&) { threw = true; }
     check(threw, "hc_flat_rms refuses null buffers rather than launching on them");
 
     threw = false;
     try {   // n_out must be 2*hc with a post gate; hc alone is the output-reduce shape
         float dummy = 0.f;
-        strata::hy4_flash::hc_gates(&dummy, &dummy, &dummy, 4, 1, 4, 1e-6f, 2.f, &dummy, &dummy, g_stream);
+        quasar::hy4_flash::hc_gates(&dummy, &dummy, &dummy, 4, 1, 4, 1e-6f, 2.f, &dummy, &dummy, g_stream);
     } catch (const std::exception&) { threw = true; }
     check(threw, "hc_gates refuses n_out == hc when a post gate was asked for");
 }
@@ -140,19 +140,19 @@ void hc_pre_unfused_is_the_reference(int nt) {
     std::normal_distribution<float> nd(0.f, 2.f);
     std::vector<float> x((size_t) hc_width * nt);
     for (float& v : x) v = nd(rng);
-    std::vector<uint8_t> fn(strata::hy4_flash::own::mmvq_weight_bytes(12, hc_width, 2 * hc), 0);
+    std::vector<uint8_t> fn(quasar::hy4_flash::own::mmvq_weight_bytes(12, hc_width, 2 * hc), 0);
     const std::vector<float> scale = {0.5f, -0.4f}, base((size_t) 2 * hc, 0.1f);
-    const size_t qb = strata::hy4_flash::own::act_size(hc_width, nt);
+    const size_t qb = quasar::hy4_flash::own::act_size(hc_width, nt);
     Buf dx = upload(x.data(), x.size() * 4), dfn = upload(fn.data(), fn.size()),
         dsc = upload(scale.data(), scale.size() * 4), dba = upload(base.data(), base.size() * 4);
-    Buf scratch(strata::hy4_flash::hc_scratch_bytes(hc_width, nt)), norm((size_t) hc_width * nt * 4), ref(qb);
+    Buf scratch(quasar::hy4_flash::hc_scratch_bytes(hc_width, nt)), norm((size_t) hc_width * nt * 4), ref(qb);
     Buf dmix((size_t) 2 * hc * nt * 4), dpre((size_t) hc * nt * 4), dpost((size_t) hc * nt * 4),
         dred((size_t) hidden * nt * 4);
-    strata::hy4_flash::hc_pre(dx.as<float>(), dfn.p, dsc.as<float>(), dba.as<float>(), hidden, hc, nt, 2 * hc,
+    quasar::hy4_flash::hc_pre(dx.as<float>(), dfn.p, dsc.as<float>(), dba.as<float>(), hidden, hc, nt, 2 * hc,
                             1e-5f, 1e-6f, 2.0f, scratch.p, dmix.as<float>(), dpre.as<float>(), dpost.as<float>(),
                             dred.as<float>(), g_stream);
-    strata::hy4_flash::hc_flat_rms(dx.as<float>(), norm.as<float>(), hc_width, nt, 1e-5f, g_stream);
-    strata::hy4_flash::own::quantize_act(norm.as<float>(), ref.p, hc_width, nt, g_stream);
+    quasar::hy4_flash::hc_flat_rms(dx.as<float>(), norm.as<float>(), hc_width, nt, 1e-5f, g_stream);
+    quasar::hy4_flash::own::quantize_act(norm.as<float>(), ref.p, hc_width, nt, g_stream);
     const bool ran = cudaStreamSynchronize(g_stream) == cudaSuccess;
     std::vector<uint8_t> a(qb), b(qb);
     cudaMemcpy(a.data(), static_cast<const char*>(scratch.p) + (size_t) hc_width * nt * 4, qb,

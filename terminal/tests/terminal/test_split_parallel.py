@@ -1,7 +1,7 @@
 """The all-cards split engine and the parallel setting: no collision, and the number means the split's lanes.
 
-The split's run config (strata_control/split_engine.split_config) always carries `--batch N`.  The launcher used to write a launch-profile override
-`parallel=<card fit>` beside it even when nobody asked, and `strata serve --profile` (strata_cli/cli.py _effective) refuses a parallel override next to
+The split's run config (quasar_control/split_engine.split_config) always carries `--batch N`.  The launcher used to write a launch-profile override
+`parallel=<card fit>` beside it even when nobody asked, and `quasar serve --profile` (quasar_cli/cli.py _effective) refuses a parallel override next to
 --batch: every 2-card NVIDIA start with the split on Auto stopped with "parallel override conflicts with --batch/--slots in run config args".
 Now: the launcher writes no parallel override when the run config holds the slots; `--parallel N` is the split's lanes; the app's Concurrent requests
 (a profile override on the saved run config) is accepted for a split config and sets --batch in the engine's arguments.  Nothing is started.
@@ -18,10 +18,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import cli
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
-from strata_control import profiles, split_engine as SE
+from quasar_cli import cli
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
+from quasar_control import profiles, split_engine as SE
 from tests.terminal.launch_support import HW_12, Home, catalog
 import serve.server  # noqa: F401  imported before any test patches sys.platform: serve/lifeline.py runs Linux-only libc code when it is imported as Linux
 
@@ -38,12 +38,12 @@ LAYER_ARGS = ["--pack", "/m/packs/x", "--native", "/m/x-00001.gguf", "--spec", "
 def split_cfg(lanes: int = 6, **more) -> dict:
     args = list(SPLIT_ARGS)
     args[args.index("--batch") + 1] = str(lanes)
-    return {"exe": "/e/strata-split-2-sm120", "args": args, "tokenizer": "/m/tokenizer", "model_name": "m", "port": 8080,
+    return {"exe": "/e/quasar-split-2-sm120", "args": args, "tokenizer": "/m/tokenizer", "model_name": "m", "port": 8080,
             "split_engine_note": "Using the all-cards split engine on 2 cards.", "drafting": "mtp", **more}
 
 
 def layer_cfg(**more) -> dict:
-    return {"exe": "/e/strata", "args": list(LAYER_ARGS), "tokenizer": "/m/tokenizer", "model_name": "m", "port": 8080, **more}
+    return {"exe": "/e/quasar", "args": list(LAYER_ARGS), "tokenizer": "/m/tokenizer", "model_name": "m", "port": 8080, **more}
 
 
 class Base(unittest.TestCase):
@@ -52,7 +52,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.home = Home().__enter__()
         self.addCleanup(self.home.__exit__, None, None, None)
-        # the all-cards split rule asks the host OS and is Linux only (strata_control/split_engine.expected): these fake cards are a Linux PC
+        # the all-cards split rule asks the host OS and is Linux only (quasar_control/split_engine.expected): these fake cards are a Linux PC
         plat = mock.patch("sys.platform", "linux")
         plat.start()
         self.addCleanup(plat.stop)
@@ -94,7 +94,7 @@ class TerminalPath(Base):
 
     def test_the_amd_four_card_default_does_not_collide_with_the_split(self):
         """AMD gfx1201 x4 starts the split by itself too; amd_four_card.apply put parallel=8 in the run config and the launcher mirrored it into the profile."""
-        cfg = split_cfg(lanes=8, parallel=8, exe="/e/strata-split-4-amd")
+        cfg = split_cfg(lanes=8, parallel=8, exe="/e/quasar-split-4-amd")
         ov = self.profile_for(cfg, hw=HW_4XR9700, four_card=8)
         self.assertNotIn("parallel", ov)
         values, origins = cli._effective(cfg, {"overrides": ov}, None)
@@ -202,7 +202,7 @@ class AutoFetchesTheDraftLayer(Base):
     def runner(self, probe, **kw):
         r = Runner(self.settings(**kw), catalog=catalog(self.hw))
         self.patches = [mock.patch.object(SE, "probe_cards", lambda idx=None: probe), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)),
-                        mock.patch("strata_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"]))]
+                        mock.patch("quasar_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"]))]
         for p in self.patches:
             p.start()
             self.addCleanup(p.stop)
@@ -218,8 +218,8 @@ class AutoFetchesTheDraftLayer(Base):
 
     def test_the_size_in_the_plan_is_the_size_setup_fetches(self):
         """tools/mtp_fetch.py reads the same 31 pinned tensors of the checkpoint for every set (5.214 GB) and packs them into the 0.9 GB layer the engine loads; the plan, the
-        plan line, `strata drafting plan` and setup's own disk check all use that one number."""
-        from strata_control.discovery import MTP_FETCH_GB
+        plan line, `quasar drafting plan` and setup's own disk check all use that one number."""
+        from quasar_control.discovery import MTP_FETCH_GB
         r = self.runner(cards(2), gpus=[0, 1])
         part = next(p for p in r.download_plan()["parts"] if p["kind"] == "mtp")
         self.assertEqual(part["gb"], MTP_FETCH_GB)
@@ -229,7 +229,7 @@ class AutoFetchesTheDraftLayer(Base):
         self.assertEqual(MTP_FETCH_GB, 5.2)
 
     def test_the_inputs_of_the_fetch_are_the_mtp_so_the_dflash2_drafter_is_not_fetched(self):
-        from strata_control import drafting
+        from quasar_control import drafting
         r = self.runner(cards(2), gpus=[0, 1])
         want = r.drafting_inputs({"model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl", "args": []})
         self.assertEqual(want["mode"], "mtp")
@@ -281,7 +281,7 @@ class AutoFetchesTheDraftLayer(Base):
         self.assertFalse(SE.expected({}, probe=lambda i: cards(2), ram=lambda: (500.0, 4.0), system="linux"), "not enough RAM for the locked tables")
 
     def test_the_apps_drafting_plan_follows_the_same_rule(self):
-        from strata_cli import drafting_cmd
+        from quasar_cli import drafting_cmd
         cfg = {"gpu": [0, 1], "args": ["--native", "/nowhere/x-00001.gguf", "--max-context", "131072"]}
         self.runner(cards(2))
         self.assertTrue(drafting_cmd._split_expected(cfg, cfg["args"]))
@@ -299,7 +299,7 @@ class SummaryTellsWhatRuns(Base):
         cfgfile.write_text(json.dumps({"log": str(log), "args": []}), encoding="utf-8")
         r = Runner(S.LaunchSettings(family="qwen", model="UD-Q4_K_XL", context=131072, tune="skip", port=18999), catalog=catalog(self.hw))
         r.config_path = cfgfile
-        r.notices.append("Using the all-cards split engine on 2 cards. Turn it off with: strata launch --split-engine off.")
+        r.notices.append("Using the all-cards split engine on 2 cards. Turn it off with: quasar launch --split-engine off.")
         return r, log
 
     def metrics(self, engine):
@@ -310,7 +310,7 @@ class SummaryTellsWhatRuns(Base):
 
     def test_a_fallback_replaces_the_line_and_gives_the_engines_reason(self):
         r, log = self.runner()
-        Path(str(log) + ".split-engine").write_text("[strata] engine started: x\nsfnx: --native and --mtp are required\n", encoding="utf-8")
+        Path(str(log) + ".split-engine").write_text("[quasar] engine started: x\nsfnx: --native and --mtp are required\n", encoding="utf-8")
         with self.metrics({"split_fallback": True}), contextlib.redirect_stdout(io.StringIO()):
             r.report_drafting()
         self.assertEqual(r.notices, ["The all-cards split engine could not start (sfnx: --native and --mtp are required); running the normal layer split."])
@@ -330,13 +330,13 @@ class SummaryTellsWhatRuns(Base):
 
 
 class PlanTellsTheApp(Base):
-    """`strata drafting plan` is what the app reads (native-control.mjs): with the split taking the start it says choice mtp and split true."""
+    """`quasar drafting plan` is what the app reads (native-control.mjs): with the split taking the start it says choice mtp and split true."""
 
     def plan(self, probe, *extra):
         from tests.terminal.launch_support import run_cli
         data = Path(self.home.base) / "d"
         data.mkdir(exist_ok=True)
-        with mock.patch.object(SE, "probe_cards", lambda idx=None: probe), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)),                 mock.patch("strata_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])):
+        with mock.patch.object(SE, "probe_cards", lambda idx=None: probe), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)),                 mock.patch("quasar_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])):
             code, out, err = run_cli(["drafting", "plan", "--family", "qwen", "--data-dir", str(data), "--output", "json", *extra])
         self.assertEqual(code, 0, err)
         return json.loads(out)
@@ -367,7 +367,7 @@ def app_cfg(tmp: str, **more) -> dict:
     mtp = root / "mtp" / "rt"
     mtp.mkdir(parents=True, exist_ok=True)
     (mtp / "dense.bin").write_bytes(b"x")
-    cfg = {"exe": "/e/strata", "args": ["--pack", "/m/packs/x", "--native", "/m/x-00001.gguf", "--spec", "4", "--mtp", str(mtp), "--max-context", "131072",
+    cfg = {"exe": "/e/quasar", "args": ["--pack", "/m/packs/x", "--native", "/m/x-00001.gguf", "--spec", "4", "--mtp", str(mtp), "--max-context", "131072",
                                         "--kv", "int8", "--vram-reserve-mib", "1536"],
            "cwd": tmp, "tokenizer": "/m/tokenizer", "model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl", "host": "127.0.0.1", "port": 18500, "api_key": "k", "gpu": [0, 1], "layer_split": "auto",
            "open_browser": False, "parallel": 4, "fit_max_tokens": True, "env": {}}
@@ -384,7 +384,7 @@ def flag_of(cfg: dict, flag: str) -> str:
 
 
 class AppPlanEqualsTerminalPlan(Base):
-    """0.2.10.1: the app asks `strata drafting plan` / `fetch` WITHOUT --no-split, so its plan is the Terminal's: where the split rule says yes, Auto is the split with the MTP draft
+    """0.2.10.1: the app asks `quasar drafting plan` / `fetch` WITHOUT --no-split, so its plan is the Terminal's: where the split rule says yes, Auto is the split with the MTP draft
     layer (fetched through the app's existing MTP step), and a person's DFlash2 or Off keeps the layer split."""
 
     def plan(self, probe, *extra, config=None):
@@ -399,7 +399,7 @@ class AppPlanEqualsTerminalPlan(Base):
         else:
             argv += ["--family", "qwen"]
         with mock.patch.object(SE, "probe_cards", lambda idx=None: probe), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)), \
-                mock.patch("strata_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])):
+                mock.patch("quasar_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])):
             code, out, err = run_cli(argv)
         self.assertEqual(code, 0, err)
         return json.loads(out)
@@ -409,7 +409,7 @@ class AppPlanEqualsTerminalPlan(Base):
         s = S.LaunchSettings(**{"family": "qwen", "model": "UD-Q4_K_XL", "context": 131072, "tune": "skip", "vision": "off", **kw})
         r = Runner(s, catalog=catalog(self.hw))
         with mock.patch.object(SE, "probe_cards", lambda idx=None: probe), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)), \
-                mock.patch("strata_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])):
+                mock.patch("quasar_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])):
             return r.resolved_drafting("qwen"), r.split_expected(), [p["kind"] for p in r.download_plan()["parts"]]
 
     def test_the_apps_plan_on_two_cards_is_the_terminals_split_and_the_mtp(self):
@@ -422,7 +422,7 @@ class AppPlanEqualsTerminalPlan(Base):
 
     def test_without_the_mtp_layer_the_plan_asks_for_it(self):
         """The draft layer is not on disk (a DFlash2 install leaves it out): mtp_needed with its size, and nothing for DFlash2."""
-        from strata_control.discovery import MTP_FETCH_GB
+        from quasar_control.discovery import MTP_FETCH_GB
         with tempdir() as tmp:
             cfg = app_cfg(tmp)
             set_arg(cfg, "--mtp", str(Path(tmp) / "nowhere" / "rt"))
@@ -432,7 +432,7 @@ class AppPlanEqualsTerminalPlan(Base):
         self.assertIn(f"{MTP_FETCH_GB:g} GB", p["line"])
 
     def test_the_plan_line_is_the_terminals_line(self):
-        from strata_control.discovery import MTP_FETCH_GB
+        from quasar_control.discovery import MTP_FETCH_GB
         self.assertEqual(SE.split_plan_line(MTP_FETCH_GB), f"Drafting: MTP (the all-cards split engine uses the MTP draft layer, {MTP_FETCH_GB:g} GB)")
         self.assertEqual(SE.split_plan_line(), "Drafting: MTP (the all-cards split engine uses the MTP draft layer)")
 
@@ -497,14 +497,14 @@ class AppPlanEqualsTerminalPlan(Base):
 
 class AppStartsTheSplit(Base):
     """The app's engine start (app/host: buildConfig, then `profile` + `runtime start`) never went through the Terminal's apply_split_engine; Control now answers it
-    (`strata split-engine apply`, strata_control/split_engine.apply_run_config) from the same rule, engine package and draft layer."""
+    (`quasar split-engine apply`, quasar_control/split_engine.apply_run_config) from the same rule, engine package and draft layer."""
 
     @staticmethod
     def model():
         return SE.ModelFacts(routed_types={"Q4_K": 97, "Q5_K": 2, "Q5_1": 43, "Q8_0": 5}, routed_bytes=int(71.7 * (1 << 30)), embd_type="Q8_0", shexp_types={"Q8_0": 144},
                              embd_ram_bytes=int(27.5 * (1 << 30)), layers=48, experts=512)
 
-    def apply(self, cfg, *, probe=None, avail=400.0, exe="/e/strata-split-2-sm120", system="linux"):
+    def apply(self, cfg, *, probe=None, avail=400.0, exe="/e/quasar-split-2-sm120", system="linux"):
         probe = probe or cards(2)
         return SE.apply_run_config(cfg, exe_for_cards=lambda n, cc=None, arch=None: exe, system=system, probe=lambda idx: probe, ram=lambda: (500.0, avail),
                                    scan=lambda path: self.model())
@@ -515,14 +515,14 @@ class AppStartsTheSplit(Base):
             d, line, warn = self.apply(cfg)
             self.assertTrue(d.use_split, d.reasons)
             self.assertEqual(flag_of(cfg, "--batch"), "4")
-            self.assertEqual(cfg["exe"], "/e/strata-split-2-sm120")
+            self.assertEqual(cfg["exe"], "/e/quasar-split-2-sm120")
             self.assertEqual(cfg["drafting"], "mtp")
             self.assertIn("all-cards split engine on 2 cards", line)
             self.assertFalse(warn)
             # the app's own keys ride along, and the normal layer split is kept whole for the server's fallback
             for key in ("host", "port", "api_key", "tokenizer", "model_name", "fit_max_tokens", "parallel"):
                 self.assertIn(key, cfg, key)
-            self.assertEqual(cfg["split_fallback"]["exe"], "/e/strata")
+            self.assertEqual(cfg["split_fallback"]["exe"], "/e/quasar")
             self.assertIn("--vram-reserve-mib", cfg["split_fallback"]["args"])
             self.assertNotIn("--vram-reserve-mib", cfg["args"], "the layer split's own flags are not given to the split engine")
 
@@ -543,7 +543,7 @@ class AppStartsTheSplit(Base):
 
     def test_vision_is_passed_when_the_app_reads_pictures(self):
         with tempdir() as tmp:
-            cfg = app_cfg(tmp, vision={"exe": "/e/strata-vision", "mmproj": "/m/mm.gguf"})
+            cfg = app_cfg(tmp, vision={"exe": "/e/quasar-vision", "mmproj": "/m/mm.gguf"})
             self.apply(cfg)
             self.assertIn("--vision", cfg["args"])
         with tempdir() as tmp:
@@ -597,7 +597,7 @@ class AppStartsTheSplit(Base):
             before = src.read_text(encoding="utf-8")
             with mock.patch.object(SE, "probe_cards", lambda idx=None: cards(2)), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)), \
                     mock.patch.object(SE, "scan_model", lambda path: self.model()), \
-                    mock.patch.object(SE, "exe_finder", lambda c: (lambda n, cc=None, arch=None: "/e/strata-split-2-sm120")), \
+                    mock.patch.object(SE, "exe_finder", lambda c: (lambda n, cc=None, arch=None: "/e/quasar-split-2-sm120")), \
                     mock.patch("sys.platform", "linux"):
                 code, text, err = run_cli(["split-engine", "apply", "--config", str(src), "--out", str(out), "--output", "json"])
                 self.assertEqual(code, 0, err)
@@ -627,7 +627,7 @@ class AppStartsTheSplit(Base):
             cfg2 = {k: v for k, v in cfg.items() if k not in SPLIT_KEYS + ("exe", "args", "env", "layer_split", "replicas", "user_args", "drafting")}
             cfg2.update(cfg["split_fallback"])
             self.assertEqual(cfg2["parallel"], 4)
-            self.assertEqual(cfg2["exe"], "/e/strata")
+            self.assertEqual(cfg2["exe"], "/e/quasar")
             self.assertNotIn("drafting", cfg2)
 
 
@@ -637,7 +637,7 @@ class LaneClamp(Base):
 
     def split_args(self, lanes):
         d = SE.Decision(True, [], 2)
-        cfg = SE.split_config({"tokenizer": "/t", "port": 1}, d, exe="/e/strata-split-2-sm86", native="/m/x-00001.gguf", mtp_dir="/m/mtp/rt", draft_vocab="/e/v.bin",
+        cfg = SE.split_config({"tokenizer": "/t", "port": 1}, d, exe="/e/quasar-split-2-sm86", native="/m/x-00001.gguf", mtp_dir="/m/mtp/rt", draft_vocab="/e/v.bin",
                               context=131072, lanes=lanes)
         return cfg["args"]
 
@@ -646,7 +646,7 @@ class LaneClamp(Base):
             a = self.split_args(lanes)
             self.assertEqual(a[a.index("--batch") + 1], want, lanes)
 
-    def stubbed(self, cfg, probe, mode_="on", exe="/e/strata-split-2-sm86"):
+    def stubbed(self, cfg, probe, mode_="on", exe="/e/quasar-split-2-sm86"):
         data = Path(self.home.base) / "vocab"
         data.mkdir(exist_ok=True)
         (data / "draft_vocab_en.bin").write_bytes(b"v")
@@ -665,7 +665,7 @@ class LaneClamp(Base):
         native = Path(self.home.base) / "x-00001.gguf"
         native.write_bytes(b"g")
         cfg = {"gpu": [0, 1, 2, 3], "parallel": 32, "args": ["--pack", "/p", "--native", str(native), "--mtp", "/m/mtp/rt", "--max-context", "131072"]}
-        d = self.stubbed(cfg, cards(4, vendor="amd", arch="gfx1201"), mode_="auto", exe="/e/strata-split-4-amd")
+        d = self.stubbed(cfg, cards(4, vendor="amd", arch="gfx1201"), mode_="auto", exe="/e/quasar-split-4-amd")
         self.assertTrue(d.use_split, d.reasons)
         self.assertEqual(cfg["args"][cfg["args"].index("--batch") + 1], "8")
 
@@ -678,7 +678,7 @@ class LaneClamp(Base):
 
 
 class AppPath(Base):
-    """The app's Settings 'Concurrent requests = N' is a profile override on the saved run config (strata_control/profiles); `strata serve --profile` reads it."""
+    """The app's Settings 'Concurrent requests = N' is a profile override on the saved run config (quasar_control/profiles); `quasar serve --profile` reads it."""
 
     def engine_argv(self, cfg: dict, overrides: dict) -> list[str]:
         from serve.server import engine_args
@@ -699,7 +699,7 @@ class AppPath(Base):
         self.assertEqual(argv[argv.index("--batch") + 1], "5")
 
     def test_the_servers_parallel_flag_is_accepted_for_the_split_and_still_refused_beside_another_batch(self):
-        """`strata serve --profile` hands the profile's parallel to the server as --parallel N; the server refused it next to any --batch in the saved args."""
+        """`quasar serve --profile` hands the profile's parallel to the server as --parallel N; the server refused it next to any --batch in the saved args."""
         from serve.server import parallel_flag_conflicts
         self.assertFalse(parallel_flag_conflicts(split_cfg()))
         self.assertFalse(parallel_flag_conflicts(layer_cfg()))

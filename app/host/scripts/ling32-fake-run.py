@@ -46,13 +46,13 @@ def free_port():
 for sub in ("home", "host", "data", "comp", "Models", "xdg-config", "xdg-data", "Workspace", "Documents", "dist", "tmp"):
     (SB / sub).mkdir(parents=True, exist_ok=True)
 env = dict(os.environ)
-env.update({"HOME": str(SB / "home"), "USERPROFILE": str(SB / "home"), "STRATA_HOME": str(SB / "host"), "STRATA_INSTALL_DIR": str(SB / "install"), "STRATA_DATA_DIR": str(SB / "data"), "STRATA_COMPONENTS_DIR": str(SB / "comp"),
-            "STRATA_MODELS_DIR": str(SB / "Models"), "STRATA_SETTINGS_FILE": str(SB / "app-settings.json"), "STRATA_SANDBOX": "1", "XDG_CONFIG_HOME": str(SB / "xdg-config"),
-            "XDG_DATA_HOME": str(SB / "xdg-data"), "TMPDIR": str(SB / "tmp"), "TEMP": str(SB / "tmp"), "TMP": str(SB / "tmp"), "STRATA_WORKSPACE": str(SB / "Workspace"),
-            "STRATA_DOCUMENTS_DIR": str(SB / "Documents"), "STRATA_PACKAGED": "1", "STRATA_REAL_ENGINE": "1", "STRATA_NO_ACQUIRE": "1", "STRATA_CONTROL_DIR": str(TERMINAL),
-            "STRATA_BIND": "127.0.0.1", "STRATA_DIST": str(SB / "dist"), "STRATA_LING32_SHOW": "1", "PYTHONPATH": str(TERMINAL), "PYTHONUNBUFFERED": "1",
+env.update({"HOME": str(SB / "home"), "USERPROFILE": str(SB / "home"), "QUASAR_HOME": str(SB / "host"), "QUASAR_INSTALL_DIR": str(SB / "install"), "QUASAR_DATA_DIR": str(SB / "data"), "QUASAR_COMPONENTS_DIR": str(SB / "comp"),
+            "QUASAR_MODELS_DIR": str(SB / "Models"), "QUASAR_SETTINGS_FILE": str(SB / "app-settings.json"), "QUASAR_SANDBOX": "1", "XDG_CONFIG_HOME": str(SB / "xdg-config"),
+            "XDG_DATA_HOME": str(SB / "xdg-data"), "TMPDIR": str(SB / "tmp"), "TEMP": str(SB / "tmp"), "TMP": str(SB / "tmp"), "QUASAR_WORKSPACE": str(SB / "Workspace"),
+            "QUASAR_DOCUMENTS_DIR": str(SB / "Documents"), "QUASAR_PACKAGED": "1", "QUASAR_REAL_ENGINE": "1", "QUASAR_NO_ACQUIRE": "1", "QUASAR_CONTROL_DIR": str(TERMINAL),
+            "QUASAR_BIND": "127.0.0.1", "QUASAR_DIST": str(SB / "dist"), "QUASAR_LING32_SHOW": "1", "PYTHONPATH": str(TERMINAL), "PYTHONUNBUFFERED": "1",
             "PATH": str(NODE) + os.pathsep + env.get("PATH", "")})
-# the Control component the desktop shell bundles: a folder with python/bin/python3, strata.py and strata_control (here: this tree's terminal folder, linked, and the running python)
+# the Control component the desktop shell bundles: a folder with python/bin/python3, quasar.py and quasar_control (here: this tree's terminal folder, linked, and the running python)
 control = SB / "control"
 (control / "python" / "bin").mkdir(parents=True, exist_ok=True)
 for item in TERMINAL.iterdir():
@@ -61,12 +61,12 @@ for item in TERMINAL.iterdir():
 wrapper = control / "python" / "bin" / "python3"
 wrapper.write_text("#!/bin/sh\nexec \"" + sys.executable + "\" \"$@\"\n", encoding="utf-8")
 wrapper.chmod(0o755)
-env["STRATA_CONTROL_DIR"] = str(control)
-(SB / "dist" / "index.html").write_text("<!doctype html><title>Strata</title>", encoding="utf-8")
+env["QUASAR_CONTROL_DIR"] = str(control)
+(SB / "dist" / "index.html").write_text("<!doctype html><title>Quasar</title>", encoding="utf-8")
 port = free_port()
-env["STRATA_PORT"] = str(port)
+env["QUASAR_PORT"] = str(port)
 
-# ---- a fake Ling install: the files, a tokenizer, the mock engine as strata-ling32, and the run config the installer would write
+# ---- a fake Ling install: the files, a tokenizer, the mock engine as quasar-ling32, and the run config the installer would write
 models = SB / "data" / "models" / "ling-3.2-air"
 models.mkdir(parents=True, exist_ok=True)
 model_file, vision_file, mtp_file = (models / n for n in ("Ling-3.2-Air-SQ-96.strata", "Ling-3.2-Air-Vision.strata", "Ling-3.2-Air-MTP.strata"))
@@ -79,15 +79,15 @@ answers = ["Four." + ROLE_END] * 4          # the engine replays these in turn (
 script.write_text(json.dumps([tok.encode(a, parse_special=True) for a in answers]), encoding="utf-8")
 record = SB / "gens.log"
 mock = TERMINAL / "tools" / "ling32_mock_engine.py"
-exe = SB / "engine" / "strata-ling32"
+exe = SB / "engine" / "quasar-ling32"
 exe.parent.mkdir(exist_ok=True)
 exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{mock}" "$@"\n', encoding="utf-8")
 exe.chmod(0o755)
 cfg = {"exe": str(exe), "arch": "ling32", "tokenizer": str(tok_dir), "model_name": "ling-3.2-air-sq-96", "port": 8080, "drafting": "off", "thinking": "off", "lib_dirs": [], "cwd": str(TERMINAL),
-       "log": str(SB / "host" / "strata-ling-3.2-air-sq-96.log"), "ling32_mtp": str(mtp_file),
+       "log": str(SB / "host" / "quasar-ling-3.2-air-sq-96.log"), "ling32_mtp": str(mtp_file),
        "args": ["--model", str(model_file), "--ctx", "131072", "--tier", "hybrid", "--vision", str(vision_file), "--script", str(script), "--record", str(record)]}
 (SB / "install").mkdir(exist_ok=True)
-cfg_file = SB / "install" / "strata-ling-3.2-air-sq-96.json"
+cfg_file = SB / "install" / "quasar-ling-3.2-air-sq-96.json"
 cfg_file.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
 env["LING32_MOCK_END_IDS"] = f"{ids[ROLE_END]},{ids['<|endoftext|>']}"
 env["LING32_MOCK_PAD_ID"] = str(ids["<|image_pad|>"])
@@ -105,10 +105,10 @@ def call(method, path, body=None, timeout=120):
     global TOKEN
     if TOKEN is None:
         with urllib.request.urlopen(BASE + "/", timeout=30) as r:
-            m = re.search(r'name="strata-token" content="([^"]+)"', r.read().decode())
+            m = re.search(r'name="quasar-token" content="([^"]+)"', r.read().decode())
             TOKEN = m.group(1) if m else ""
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json", "Origin": BASE, "Host": f"127.0.0.1:{port}", "x-strata-token": TOKEN})
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json", "Origin": BASE, "Host": f"127.0.0.1:{port}", "x-quasar-token": TOKEN})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read() or b"null")

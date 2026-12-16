@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 // host mirrors of the kernels' argument structs (hy4_flash_attn.metal, hy4_flash_norm.metal, hy4_flash_vision.metal)
@@ -202,7 +202,7 @@ std::string VisionTower::encode(mtl::Context& cx, const VisionShard& s, const ui
     // batching would be measuring a different tower than the one it is there to localise.
     //
     // run_graph rather than the deferred queue because this file is compiled into the engine AND into the
-    // test tree, and mtl_rt's flush_runs / mark / split_runs exist only under STRATA_DS4_RUNTIME.
+    // test tree, and mtl_rt's flush_runs / mark / split_runs exist only under QUASAR_DS4_RUNTIME.
     std::vector<mtl::Dispatch> ds;
     auto stage = [&](const char* name, const mtl::Buffer& b, int64_t rows, int64_t cols) {
         if (!ds.empty()) cx.run_graph(ds);
@@ -355,4 +355,4 @@ std::string VisionTower::encode(mtl::Context& cx, const VisionShard& s, const ui
     return {};
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

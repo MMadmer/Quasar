@@ -1,7 +1,7 @@
-"""#5869: "use my own files" (and the app's local-GGUF import: `strata models import PATH --plan`, the same shared importer) accepts a
+"""#5869: "use my own files" (and the app's local-GGUF import: `quasar models import PATH --plan`, the same shared importer) accepts a
 Qwen3.6-35B-A3B (qwen35moe) file the Qwen3.6 engine loads and refuses one it does not, with the existing words; qwen4exp is unchanged.
 
-The accepted types mirror the engine loader's three checks (strata_control/q36_types.py); these tests keep the mirror equal to the CUDA
+The accepted types mirror the engine loader's three checks (quasar_control/q36_types.py); these tests keep the mirror equal to the CUDA
 source text, check that every tensor name the loader reads is classified, and that the catalog's three published sets (their real tensor
 type tables, read from the GGUF headers at the pinned revision: tests/data/q36_types/*.types.json) are all accepted."""
 
@@ -16,7 +16,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from strata_control import models, q36_types
+from quasar_control import models, q36_types
 from tests.terminal.test_own_files import gguf_bytes, string
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,13 +51,13 @@ def q36_gguf(types: dict[str, int]) -> bytes:
 class MirrorEqualsTheEngine(unittest.TestCase):
     def test_the_type_sets_are_the_cuda_sources(self):
         iq = (ROOT.parent / "engine" / "src" / "kernels" / "cuda" / "iq_kernels.cu").read_text(encoding="utf-8", errors="replace")
-        # each list is defined twice: first under #ifdef STRATA_Q6K_EXPERTS (the release build), then without the Q6_K kernels
-        gu = re.findall(r"^#define STRATA_GU_FMTS\(X\)(.*)$", iq, re.M)
-        dn = re.findall(r"^#define STRATA_D_FMTS\(X\)(.*)$", iq, re.M)
+        # each list is defined twice: first under #ifdef QUASAR_Q6K_EXPERTS (the release build), then without the Q6_K kernels
+        gu = re.findall(r"^#define QUASAR_GU_FMTS\(X\)(.*)$", iq, re.M)
+        dn = re.findall(r"^#define QUASAR_D_FMTS\(X\)(.*)$", iq, re.M)
         self.assertEqual((len(gu), len(dn)), (2, 2))
         self.assertEqual(numbers(gu[0]), set(q36_types.EXPERT_GATE_UP))
         self.assertEqual(numbers(dn[0]), set(q36_types.EXPERT_DOWN))
-        self.assertLess(iq.index("#ifdef STRATA_Q6K_EXPERTS"), iq.index("#define STRATA_GU_FMTS"))
+        self.assertLess(iq.index("#ifdef QUASAR_Q6K_EXPERTS"), iq.index("#define QUASAR_GU_FMTS"))
         mm = (ROOT.parent / "engine" / "src" / "kernels" / "cuda" / "native_mmvq.cu").read_text(encoding="utf-8", errors="replace")
         body = mm[mm.index("bool native_mmvq_supported(int ggml_type) noexcept {"):]
         body = body[:body.index("}")]
@@ -69,7 +69,7 @@ class MirrorEqualsTheEngine(unittest.TestCase):
         for lo, hi in re.findall(r"t\.type >= (\d+) && t\.type <= (\d+)", up):      # #3925: Q3_K..Q6_K are a range in the source
             seen |= set(range(int(lo), int(hi) + 1))
         self.assertEqual(seen, set(q36_types.VECTOR))
-        self.assertIn('-DSTRATA_Q6K_EXPERTS=ON', (ROOT.parent / "tools" / "packaging" / "build_cuda_linux.sh").read_text(encoding="utf-8"))
+        self.assertIn('-DQUASAR_Q6K_EXPERTS=ON', (ROOT.parent / "tools" / "packaging" / "build_cuda_linux.sh").read_text(encoding="utf-8"))
 
     def test_every_name_the_loader_reads_is_classified(self):
         eng = (ROOT.parent / "engine" / "src" / "qwen35" / "q36_engine.cu").read_text(encoding="utf-8", errors="replace")
@@ -108,7 +108,7 @@ class CatalogSets(unittest.TestCase):
 
 class Importer(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="strata-q36-import-")
+        temp = tempfile.TemporaryDirectory(prefix="quasar-q36-import-")
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
 
@@ -132,7 +132,7 @@ class Importer(unittest.TestCase):
         plan = models.plan_import(str(self.put("my-qwen36.gguf", self.small_table())))
         self.assertEqual(plan["issues"], [])
         self.assertEqual(plan["candidate_selection"]["model"], "UD-Q4_K_XL")
-        self.assertTrue(any("not exactly a build Strata has tested" in m for m in plan["messages"]))
+        self.assertTrue(any("not exactly a build Quasar has tested" in m for m in plan["messages"]))
 
     def test_an_unsupported_quant_is_refused_with_the_existing_words(self):
         types = self.small_table()
@@ -143,7 +143,7 @@ class Importer(unittest.TestCase):
         self.assertIn(models.UNSUPPORTED_MODEL_TYPE, plan["messages"])
 
     def test_the_cli_the_app_calls_gives_the_same_plan(self):
-        from strata_cli.cli import main
+        from quasar_cli.cli import main
         folder = self.put("Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", self.small_table())
         out = io.StringIO()
         with redirect_stdout(out):

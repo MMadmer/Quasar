@@ -1,5 +1,5 @@
 """#4652: the tune's call sites ask engine_flag_inventory(wanted=tuning.dimension_flags() | tune_knobs.arm_flags()). Every function of
-strata_cli/tune_commands.py that names tune_knobs imports it (the PR's base had the import; this tree's `auto` and `_recheck` did not, a NameError at
+quasar_cli/tune_commands.py that names tune_knobs imports it (the PR's base had the import; this tree's `auto` and `_recheck` did not, a NameError at
 the first tune)."""
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ import ast
 import unittest
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[2] / "strata_cli" / "tune_commands.py"
+SRC = Path(__file__).resolve().parents[2] / "quasar_cli" / "tune_commands.py"
 
 
 class Imports(unittest.TestCase):

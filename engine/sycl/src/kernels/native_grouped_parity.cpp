@@ -15,8 +15,8 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/core/geometry.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/core/geometry.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,14 +28,14 @@
 #include <string>
 #include <vector>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 // SYCL port only (iq_kernels.dp.cpp): the K-quant / Q5_1 / Q8_0 lane kernels with (true, the default) or without the
-// multi-entry split; STRATA_KQ_SPLIT=0 at startup is false
+// multi-entry split; QUASAR_KQ_SPLIT=0 at startup is false
 void native_expert_set_kq_split(bool on);
-// SYCL port only: the STRATA_IQ_DECODE_FAST expert kernels on (1) or off (0) whatever the environment says, -1 the environment's
+// SYCL port only: the QUASAR_IQ_DECODE_FAST expert kernels on (1) or off (0) whatever the environment says, -1 the environment's
 void native_expert_set_iq_decode_fast(int on);
 }
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 
@@ -512,7 +512,7 @@ void check_kq(int gu, int dt, int64_t H, int64_t FF, dpct::queue_ptr s, std::mt1
 }
 
 // ------------------------------------------------------------------------------------------------ --iq
-// SYCL port: the STRATA_IQ_DECODE_FAST expert kernels (native_expert_set_iq_decode_fast) against the current ones,
+// SYCL port: the QUASAR_IQ_DECODE_FAST expert kernels (native_expert_set_iq_decode_fast) against the current ones,
 // bitwise: every IQ gate/up format with both IQ down formats, groups of 1..6 entries (the chunks of 4 and 2 and the
 // single tail), entries from 0 and from past 0, scattered destinations, stale scratch; the rows the call must not
 // write included (both start from the same NaN pattern).  The fast kernels take 8 lanes a row (the default split).
@@ -689,10 +689,10 @@ void bench(dpct::queue_ptr s, std::mt19937 &rng) {
 // expert bytes it reads per microsecond.  NL layers (default 16), each with its own experts, so the weights stream from
 // DRAM; a call reads each of its groups' whole blobs (gate + up + down) once.  Shapes: one token (10 groups of 1), a
 // window of 2 tokens (16 groups, 20 entries) and of 4 (28 groups, 40 entries; native_grouped_parity's --bench).
-// STRATA_GU_LANES / STRATA_DOWN_LANES pick the lane split as in the engine.
+// QUASAR_GU_LANES / QUASAR_DOWN_LANES pick the lane split as in the engine.
 void kq_bench(dpct::queue_ptr s, std::mt19937& rng, int nl, bool host) {
     const int pairs[][2] = {{21, 20}, {23, 20}, {18, 42}, {12, 7}, {12, 8}, {13, 8},
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
                             {14, 8},
 #endif
                             {8, 8}, {40, 40}, {40, 8}, {12, 40}};
@@ -761,9 +761,9 @@ int main(int argc, char** argv) {
         dpct::get_current_device().destroy_queue(s);
         return 0;
     }
-    if (argc > 1 && std::string(argv[1]) == "--iq") {   // the STRATA_IQ_DECODE_FAST kernels against the current ones
-        if (std::getenv("STRATA_GU_LANES") || std::getenv("STRATA_DOWN_LANES")) {
-            std::fprintf(stderr, "--iq: unset STRATA_GU_LANES / STRATA_DOWN_LANES (the fast decodes take 8 lanes a row)\n");
+    if (argc > 1 && std::string(argv[1]) == "--iq") {   // the QUASAR_IQ_DECODE_FAST kernels against the current ones
+        if (std::getenv("QUASAR_GU_LANES") || std::getenv("QUASAR_DOWN_LANES")) {
+            std::fprintf(stderr, "--iq: unset QUASAR_GU_LANES / QUASAR_DOWN_LANES (the fast decodes take 8 lanes a row)\n");
             return 2;
         }
         for (int gu : {16, 17, 18, 21, 22})
@@ -779,11 +779,11 @@ int main(int argc, char** argv) {
     auto kq_down = [&] {
         // Q4-SYCL: and the hidden width the build is compiled for (3072 in q4_mid, 4096 in q4_big; the pools' buffers follow it)
         std::vector<int64_t> Hs = {2048, 2560};
-        if (std::find(Hs.begin(), Hs.end(), (int64_t) strata::core::kCompiledGeometry.n_embd) == Hs.end()) Hs.push_back(strata::core::kCompiledGeometry.n_embd);
+        if (std::find(Hs.begin(), Hs.end(), (int64_t) quasar::core::kCompiledGeometry.n_embd) == Hs.end()) Hs.push_back(quasar::core::kCompiledGeometry.n_embd);
         const int gus[] = {12, 13};
         for (const int gu : gus)
             for (const int dt : {13
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
                                  , 14
 #endif
                                 })
@@ -881,13 +881,13 @@ int main(int argc, char** argv) {
         return g_fail ? 1 : 0;
     }
     for (int gu : {16, 17, 18, 21, 22, 23, 29, 42, 12, 13,
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
                    14,
 #endif
-                   8, 40})        // STRATA_GU_FMTS
-        for (int dt : {20, 23, 42, 7, 8, 6, 13, 40}) check(gu, dt, 512, 256, s, rng);   // STRATA_D_FMTS (6 = Q5_0: UD-IQ4_XS / Q3_K_XL); IQ4_XS: n_ff % 256
+                   8, 40})        // QUASAR_GU_FMTS
+        for (int dt : {20, 23, 42, 7, 8, 6, 13, 40}) check(gu, dt, 512, 256, s, rng);   // QUASAR_D_FMTS (6 = Q5_0: UD-IQ4_XS / Q3_K_XL); IQ4_XS: n_ff % 256
     for (const auto& pr : std::vector<std::pair<int, int>>{{40, 40}, {40, 8}, {12, 40}, {12, 8}, {13, 8},
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
                                                            {14, 8},
 #endif
                                                            {8, 8}, {23, 20}, {18, 42}})
@@ -901,12 +901,12 @@ int main(int argc, char** argv) {
     check(21, 23, 2560, 768, s, rng);
     // Q4-SYCL: the build's own expert shape (q4_lite 2048 x 512, q4_mid 3072 x 1024, q4_big 4096 x 1024): the UD mix's pairs (Q4_K / Q5_K gate/up;
     // Q5_K, Q6_K, Q5_1, IQ4_NL, Q8_0 downs) against the CPU reference and split vs per-entry
-    if (strata::core::kCompiledGeometry.n_embd != 2560 || strata::core::kCompiledGeometry.n_ff != 640) {
-        const int64_t KH = strata::core::kCompiledGeometry.n_embd, KF = strata::core::kCompiledGeometry.n_ff;
+    if (quasar::core::kCompiledGeometry.n_embd != 2560 || quasar::core::kCompiledGeometry.n_ff != 640) {
+        const int64_t KH = quasar::core::kCompiledGeometry.n_embd, KF = quasar::core::kCompiledGeometry.n_ff;
         std::printf("compiled shape %lld x %lld\n", (long long) KH, (long long) KF);
         for (int gu : {12, 13})
             for (int dt : {13,
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
                            14,
 #endif
                            7, 8})   // (check_kq's reference has no IQ4_NL down: those pairs are in the loop below)

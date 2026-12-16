@@ -1,7 +1,7 @@
 {
  "dmg01": "Unlesbare Chats",
- "dmg02": "Strata konnte diese Chat-Dateien nicht lesen. Sie können sie hier löschen.",
- "dmg03": "Strata konnte diese Chat-Datei nicht lesen, daher werden ihre Nachrichten nicht angezeigt.",
+ "dmg02": "Quasar konnte diese Chat-Dateien nicht lesen. Sie können sie hier löschen.",
+ "dmg03": "Quasar konnte diese Chat-Datei nicht lesen, daher werden ihre Nachrichten nicht angezeigt.",
  "dmg04": "Chat-Datei löschen",
  "dmg05": "{0}.json löschen",
  "dmg06": "Diese Chat-Datei löschen?",
@@ -9,5 +9,5 @@
  "dmg08": "Datei löschen",
  "dmg09": "{0} wurde gelöscht. Ihre anderen Chats sind nicht betroffen.",
  "dmg10": "Die Chat-Datei konnte nicht gelöscht werden",
- "dmg11": "Dieser Chat wurde mit einer neueren Version von Strata gespeichert. Aktualisieren Sie Strata, um ihn zu öffnen."
+ "dmg11": "Dieser Chat wurde mit einer neueren Version von Quasar gespeichert. Aktualisieren Sie Quasar, um ihn zu öffnen."
 }

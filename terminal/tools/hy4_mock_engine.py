@@ -1,4 +1,4 @@
-"""A stand-in for `strata-hy4 --serve` that speaks the engine line protocol (phaseA-tests/hy4/HY4-INTEGRATION-DESIGN.md section 1) and answers with canned token ids.
+"""A stand-in for `quasar-hy4 --serve` that speaks the engine line protocol (phaseA-tests/hy4/HY4-INTEGRATION-DESIGN.md section 1) and answers with canned token ids.
 
 For tests of serve, Control and the app against this engine's protocol before (and beside) the real runner: it checks the request lines the way the runner must (a
 bad flag or key is an ERR), records every GEN line it got in --record FILE, and replays the token ids of --script FILE (a JSON list of ids, or a list of such lists, one per

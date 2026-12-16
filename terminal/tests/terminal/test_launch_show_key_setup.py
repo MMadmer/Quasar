@@ -1,5 +1,5 @@
-"""#3570: `strata launch --show-key` printed a key only for a launch (a running one or a preset). A model set up by setup.py keeps its key in
-strata-<model>.json, so there the command said "no key" and people read the JSON by hand. It now reads that file when no launch has one."""
+"""#3570: `quasar launch --show-key` printed a key only for a launch (a running one or a preset). A model set up by setup.py keeps its key in
+quasar-<model>.json, so there the command said "no key" and people read the JSON by hand. It now reads that file when no launch has one."""
 from __future__ import annotations
 
 import contextlib
@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import cli
-from strata_cli.launch import cmd as launch_cmd
+from quasar_cli import cli
+from quasar_cli.launch import cmd as launch_cmd
 
 
 class ShowKeyOfSetupConfigs(unittest.TestCase):
@@ -21,7 +21,7 @@ class ShowKeyOfSetupConfigs(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def config(self, model_id, key="__none__", **extra):
-        path = self.root / f"strata-{model_id}.json"
+        path = self.root / f"quasar-{model_id}.json"
         body = {"exe": "x", "args": [], **extra}
         if key != "__none__":
             body["api_key"] = key
@@ -32,7 +32,7 @@ class ShowKeyOfSetupConfigs(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch.object(launch_cmd, "launch_info", return_value=launch), \
-                mock.patch("strata_control.models.list_installed", return_value={"models": entries}):
+                mock.patch("quasar_control.models.list_installed", return_value={"models": entries}):
             code = cli.main(["launch", "--show-key", *argv])
         return code, out.getvalue().strip(), err.getvalue()
 

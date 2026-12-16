@@ -9,7 +9,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_control import inkling_family  # noqa: E402
+from quasar_control import inkling_family  # noqa: E402
 from serve import inkling_kind  # noqa: E402
 
 
@@ -32,7 +32,7 @@ class DraftingDefault(unittest.TestCase):
     def test_the_window_shape_goes_to_an_engine_that_takes_it(self):
         # 0.2.23: drafting is DFlash 2 and nothing else, on when dflash2.safetensors is beside the model (a 1-byte file stands in for it under a patched pin)
         with tempfile.TemporaryDirectory() as td, mock.patch.object(inkling_family, "DRAFTER_FILES", {**inkling_family.DRAFTER_FILES, inkling_family.DFLASH2_FILE: (1, "0" * 64)}), \
-                mock.patch.dict("os.environ", {"STRATA_INK_DFLASH2": ""}):
+                mock.patch.dict("os.environ", {"QUASAR_INK_DFLASH2": ""}):
             (Path(td) / inkling_family.DFLASH2_FILE).write_bytes(b"x")
             cfg = {"arch": "inkling2_loop", "drafting": "dflash2", "args": ["--native", str(Path(td) / "m.strata")]}
             self.assertEqual(inkling_kind.drafter_args(cfg, {"drafter": "dspark", "spec_opts": "1"}), ["--draft", "dflash2", "--draft-beam", "1", "--draft-adapt"])

@@ -3,7 +3,7 @@
 
 #include "q4_glue.hpp"
 #include "ling32_kernels.hpp"
-#include "strata/ling32/ling32_json.hpp"
+#include "quasar/ling32/ling32_json.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,9 +13,9 @@
 #include <fstream>
 #include <map>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
-namespace L = strata::ling32::gpu;
+namespace L = quasar::ling32::gpu;
 
 namespace {
 
@@ -74,7 +74,7 @@ bool LoopAdapter::load(const std::string& path, const std::string& model_tier, c
 
     std::map<std::string, StEntry> T;
     try {
-        const auto root = strata::ling32::json::json_parse(hdr_str);
+        const auto root = quasar::ling32::json::json_parse(hdr_str);
         for (const auto& kv : root.o) {
             if (kv.first == "__metadata__") continue;
             const auto& v = kv.second;
@@ -238,4 +238,4 @@ void LoopAdapter::apply_lora_mlp(const LoopLoraPair& lp, const float* x, const f
     gpu::loop_scale_add(y, scratch_dy, d_omega, kLoraScale, N, D, s);
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

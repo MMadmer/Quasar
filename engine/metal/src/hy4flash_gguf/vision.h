@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// The geometry the mmproj declares, after validation. Every field is read from the file; none is a
 /// constant here, so a shard that disagrees is refused rather than reinterpreted.
@@ -109,4 +109,4 @@ void close_vision(VisionShard& s, mtl::Context& cx);
 /// One line for the startup block.
 std::string describe_vision(const VisionShard& s);
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

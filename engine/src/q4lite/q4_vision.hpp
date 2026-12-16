@@ -1,4 +1,4 @@
-// src/q4lite/q4_vision.hpp - pictures for strata-q4-lite (--vision Qwen4-35B-A3B-Vision.strata).
+// src/q4lite/q4_vision.hpp - pictures for quasar-q4-lite (--vision Qwen4-35B-A3B-Vision.strata).
 //
 // The picture reader is Ling's in-engine encoder (src/ling32/ling32_vision.cpp on the CPU, ling32_vision_gpu.cu on the card: the same 27-block Qwen vision tower, float32 kernels) generalised for the
 // Qwen4 file (VisionCfg::qwen: the file's tensor table, the merger fc1 / fc2 shapes, mean / std 0.5, the model processor's M-RoPE layout).  What this header adds is the engine side:
@@ -9,7 +9,7 @@
 #pragma once
 
 #include "ling32_vision_gpu.hpp"
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct VisionOpts {
     std::string file;
@@ -76,7 +76,7 @@ public:
         std::vector<int> tok;
         std::vector<std::pair<int, int>> grids;
         for (size_t i = 0; i < files.size(); ++i) {
-            if (files[i].size() > 4 && files[i].compare(files[i].size() - 4, 4, ".sve") == 0) {   // test hook: a finished picture record (strata-vision's own output) instead of a picture: the same engine path with the reference reader's rows
+            if (files[i].size() > 4 && files[i].compare(files[i].size() - 4, 4, ".sve") == 0) {   // test hook: a finished picture record (quasar-vision's own output) instead of a picture: the same engine path with the reference reader's rows
                 if (!load_sve(files[i], pre[i], ims[i], err)) return false;
             } else if (!ling32::vision_prepare_file(c, files[i], ims[i], err)) {
                 return false;
@@ -143,7 +143,7 @@ public:
     const ling32::VisionGpuStats& gpu_stats() const { return gpu_stats_; }
 
 private:
-    // strata-vision's record: int32 'SVE1', n, nx, ny, n_embd, then float32 [n][n_embd] (the grid is ny x nx merged tokens = a 2ny x 2nx patch grid)
+    // quasar-vision's record: int32 'SVE1', n, nx, ny, n_embd, then float32 [n][n_embd] (the grid is ny x nx merged tokens = a 2ny x 2nx patch grid)
     static bool load_sve(const std::string& path, std::vector<float>& rows, ling32::PreparedImage& im, std::string& err) {
         std::FILE* f = std::fopen(path.c_str(), "rb");
         if (!f) { err = "cannot read " + path; return false; }
@@ -186,4 +186,4 @@ private:
     ling32::VisionGpuStats gpu_stats_;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

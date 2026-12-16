@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import feed as feedmod
+from quasar_control import feed as feedmod
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2].parent / "tools" / "packaging"))
 import feed_tool  # noqa: E402
@@ -23,7 +23,7 @@ SM_OLD = ("sm_60", "sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_89", "comput
 def pkg(platform, backend, variant, archs, driver=None):
     return {"version": V, "platform": platform, "backend": backend, "variant": variant, "archs": list(archs),
             "min_driver": {"nvidia": driver} if driver else {}, "min_runtime": None,
-            "build_id": f"rel-{platform}-{backend}-{variant}", "format": "tar.gz", "url": f"strata-engine-{platform}-{variant}.tar.gz",
+            "build_id": f"rel-{platform}-{backend}-{variant}", "format": "tar.gz", "url": f"quasar-engine-{platform}-{variant}.tar.gz",
             "size": 1000, "sha256": "a" * 64, "manifest_sha256": "b" * 64, "installed_bytes": 2000, "notes": ""}
 
 
@@ -130,20 +130,20 @@ class ReleaseSelection(unittest.TestCase):
                         seen[arch] = p["variant"]
 
     def test_other_unified_memory_radeons_get_no_engine_and_the_plain_family_line(self):
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         for platform in ("windows-x86_64", "linux-x86_64"):
             for gfx in ("gfx1103", "gfx1150", "gfx1152", "gfx1034"):   # (gfx1032 has the RX 6000 package from 0.2.16, #5174)
                 got, why = self.pick(pc(platform, "hip", gfx=[gfx]))
                 self.assertIsNone(got, f"{gfx} on {platform}")
                 self.assertTrue(any(gfx in r for r in why))
         self.assertEqual(ec.arch_notice(("gfx1100", "gfx1151"), ["gfx1201"]),
-                         "This build of Strata is for AMD RX 7000 and Ryzen AI Max cards. This computer has an AMD RX 9000 card (gfx1201). Ask for the RX 9000 build.")
+                         "This build of Quasar is for AMD RX 7000 and Ryzen AI Max cards. This computer has an AMD RX 9000 card (gfx1201). Ask for the RX 9000 build.")
         self.assertEqual(ec.arch_notice(("gfx1151",), ["gfx1201"]),
-                         "This build of Strata is for AMD Ryzen AI Max cards. This computer has an AMD RX 9000 card (gfx1201). Ask for the RX 9000 build.")
+                         "This build of Quasar is for AMD Ryzen AI Max cards. This computer has an AMD RX 9000 card (gfx1201). Ask for the RX 9000 build.")
 
     def test_rx6000_has_its_own_package_and_only_gfx103x_cards_get_it(self):
         """0.2.2: gfx1030 / gfx1031 are in the RX 6000 package (Linux rx6000, Windows rdna2) and in no other; no RX 7000 / 9000 card gets it."""
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         want = {"windows-x86_64": "rdna2", "linux-x86_64": "rx6000"}
         for platform, variant in want.items():
             for gfx in ("gfx1030", "gfx1031", "gfx1032"):   # gfx1032 (RX 6600 / 6650 XT) from 0.2.16, #5174
@@ -173,7 +173,7 @@ class ReleaseSelection(unittest.TestCase):
                 self.assertEqual(best.variant, "rx9070")
 
     def test_installed_packages_are_chosen_the_same_way(self):
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         self.assertEqual(ec.hip_preference(("gfx1030", "gfx1031")), 0)
         self.assertEqual(ec.hip_preference(("gfx1100", "gfx1101", "gfx1102")), 1)
         self.assertEqual(ec.hip_preference(("gfx1030", "gfx1100")), 1)
@@ -188,19 +188,19 @@ class PackedOnWindows(unittest.TestCase):
     def test_programs_are_recognised_by_their_header_so_a_linux_package_packed_on_windows_keeps_them_executable(self):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
-            (root / "strata-vision").write_bytes(b"\x7fELF\x02\x01" + bytes(20))
+            (root / "quasar-vision").write_bytes(b"\x7fELF\x02\x01" + bytes(20))
             (root / "libx.dylib").write_bytes(b"\xcf\xfa\xed\xfe" + bytes(20))
             (root / "run.sh").write_bytes(b"#!/bin/sh\n")
             (root / "BUILD.json").write_text("{}")
             (root / "kernel.hsaco").write_bytes(b"\x00\x01\x02\x03")
-            names = ("strata-vision", "libx.dylib", "run.sh", "BUILD.json", "kernel.hsaco")
+            names = ("quasar-vision", "libx.dylib", "run.sh", "BUILD.json", "kernel.hsaco")
             self.assertEqual([feed_tool._is_native_executable(root / n) for n in names], [True, True, True, False, False])
             if os.name == "nt":                     # the owner's release PC: the archive is what matters
                 archive = root / "a.tar.gz"
-                feed_tool._write_archive([(n, root / n) for n in ("strata-vision", "BUILD.json")], archive, "tar.gz", None)
+                feed_tool._write_archive([(n, root / n) for n in ("quasar-vision", "BUILD.json")], archive, "tar.gz", None)
                 with tarfile.open(archive) as tar:
                     modes = {m.name: m.mode for m in tar.getmembers()}
-                self.assertEqual(modes, {"strata-vision": 0o755, "BUILD.json": 0o644})
+                self.assertEqual(modes, {"quasar-vision": 0o755, "BUILD.json": 0o644})
 
 
 if __name__ == "__main__":

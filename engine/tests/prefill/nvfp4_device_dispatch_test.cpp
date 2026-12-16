@@ -1,5 +1,5 @@
 // Host policy test: alternating heterogeneous device capabilities must not change the resolved path.
-#include "strata/prefill/nvfp4_prefill_mode.hpp"
+#include "quasar/prefill/nvfp4_prefill_mode.hpp"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -7,8 +7,8 @@
 #include <cstdio>
 
 int main() {
-    using strata::prefill::Nvfp4PrefillPath;
-    using strata::prefill::resolve_nvfp4_prefill_path;
+    using quasar::prefill::Nvfp4PrefillPath;
+    using quasar::prefill::resolve_nvfp4_prefill_path;
     for (int first = 0; first < 2; ++first) {
         for (int i = 0; i < 10; ++i) {
             const bool blackwell = ((i + first) & 1) != 0;

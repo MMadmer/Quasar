@@ -20,7 +20,7 @@ from serve.server import (  # noqa: E402
     ByteTokenizer,
     MockEngine,
     Service,
-    StrataEngine,
+    QuasarEngine,
     asks_greedy,
     model_card_sampling,
     request_asks_sampling,
@@ -66,7 +66,7 @@ class ModelCardSampling(unittest.TestCase):
         req = urllib.request.Request(self.base + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=10).read()
-        return StrataEngine.sampling_keys(self.engine.sampling)
+        return QuasarEngine.sampling_keys(self.engine.sampling)
 
     def test_tables(self):
         self.assertEqual(model_card_sampling("qwen4exp", True), {"temperature": 1.0, "top_p": 0.95, "top_k": 20})

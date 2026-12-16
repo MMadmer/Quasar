@@ -1,5 +1,5 @@
 """A start never hands the engine a path that is not there.  setup marks a step done once; the start used to trust the run config, so a deleted derived file (cleaned disk, an
-interrupted move, a harness that removed the .gguf files and left the .done marks) ended the start with "strata serve: cannot open .../mtp-q2_0.gguf".  Now an OPTIONAL part (the draft
+interrupted move, a harness that removed the .gguf files and left the .done marks) ended the start with "quasar serve: cannot open .../mtp-q2_0.gguf".  Now an OPTIONAL part (the draft
 layer, the picture reader) that is not whole is left out with one plain line and the model starts; a REQUIRED part (trunk view, PLE shard, pack, profile) is named in one plain sentence."""
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from serve import qwen4_kind as K  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 
 def run(cfg, args):
@@ -30,7 +30,7 @@ class Gguf:
 
     def __init__(self, root: Path, *, mtp=True, vision=True):
         self.trunk, self.shard2, self.pack, self.rt = root / "trunk40.gguf", root / "shard2.gguf", root / "pack", root / "mtp-rt"
-        self.mmproj, self.reader, self.profile = root / "mmproj.gguf", root / "strata-vision", root / "profile.json"
+        self.mmproj, self.reader, self.profile = root / "mmproj.gguf", root / "quasar-vision", root / "profile.json"
         for f in (self.trunk, self.shard2, self.mmproj, self.reader, self.profile):
             f.write_bytes(b"x")
         self.pack.mkdir()
@@ -70,7 +70,7 @@ class DraftLayer(unittest.TestCase):
             cfg = {"model_name": F.model_key("Compact"), "backend": "metal", "args": ["--native", str(trunk), "--spec", "2"], F.MTP_CONFIG_KEY: str(root / "mtp" / "rt"), F.MTP_MODE_KEY: "auto"}
             out, said = run(cfg, cfg["args"])
             self.assertEqual(out[out.index("--mtp") + 1], str(root / "mtp" / "rt"))
-            gguf.unlink()                                                     # REL's real start: "strata serve: cannot open .../mtp-q2_0.gguf"
+            gguf.unlink()                                                     # REL's real start: "quasar serve: cannot open .../mtp-q2_0.gguf"
             out, said = run(cfg, cfg["args"])
             self.assertNotIn("--mtp", out)
             self.assertIn("Drafting is not available for this build on a Mac yet; the model runs without it.", said)

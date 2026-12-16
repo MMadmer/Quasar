@@ -1,43 +1,43 @@
 
 // src/core/layer.cpp - the GDN layer, composed.  See the header for the operation order and its traps.
-#include "strata/core/layer.hpp"
-#include "strata/core/host_ranges.hpp"
-#include "strata/core/kv_lazy.hpp"
-#include "strata/core/slot_kv_vmm.hpp"
-#include "strata/core/pin_budget.hpp"
-#include "strata/core/rope_table_skip.hpp"
-#include "strata/core/native_dense.hpp"
-#include "strata/core/native_head.hpp"
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/gdn.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/fuse_decode.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/router_top10.hpp"
-#include "strata/kernels/s2_gemv_q8.hpp"
-#include "strata/kernels/s_gemv.hpp"
-#include "strata/kernels/shared_expert.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_moe.hpp"
-#include "strata/kernels/native_gdn.hpp"
-#include "strata/kernels/native_gdn_preprocess.hpp"
-#include "strata/kernels/native_router.hpp"
-#include "strata/core/q4_opt.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_qsa_indexer.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/native_flash_attn.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/cvec.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/fused_gdn.hpp"
-#include "strata/kernels/qsa_select.hpp"
+#include "quasar/core/layer.hpp"
+#include "quasar/core/host_ranges.hpp"
+#include "quasar/core/kv_lazy.hpp"
+#include "quasar/core/slot_kv_vmm.hpp"
+#include "quasar/core/pin_budget.hpp"
+#include "quasar/core/rope_table_skip.hpp"
+#include "quasar/core/native_dense.hpp"
+#include "quasar/core/native_head.hpp"
+#include "quasar/kernels/bf16_bits.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/kernels/gdn.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/quantize_act.hpp"
+#include "quasar/kernels/fuse_decode.hpp"
+#include "quasar/kernels/rope.hpp"
+#include "quasar/kernels/router_top10.hpp"
+#include "quasar/kernels/s2_gemv_q8.hpp"
+#include "quasar/kernels/s_gemv.hpp"
+#include "quasar/kernels/shared_expert.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/native_moe.hpp"
+#include "quasar/kernels/native_gdn.hpp"
+#include "quasar/kernels/native_gdn_preprocess.hpp"
+#include "quasar/kernels/native_router.hpp"
+#include "quasar/core/q4_opt.hpp"
+#include "quasar/kernels/native_qsa.hpp"
+#include "quasar/kernels/native_qsa_indexer.hpp"
+#include "quasar/kernels/mrope.hpp"
+#include "quasar/kernels/native_rope.hpp"
+#include "quasar/kernels/native_flash_attn.hpp"
+#include "quasar/kernels/fused_gr.hpp"
+#include "quasar/kernels/cvec.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/fused_gdn.hpp"
+#include "quasar/kernels/qsa_select.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
@@ -54,7 +54,7 @@
 #endif
 #include <memory>
 #include <vector>
-namespace strata::core {
+namespace quasar::core {
 namespace { bool g_shared_early = true; bool g_fused_gr = false; bool g_fast_attn = true; bool g_publish_kernel = true; bool g_fused_gdn = true; bool g_fast_select = true; }
 namespace {constexpr int Q8K_BYTES_PER_BLOCK = 292;
 constexpr int Q8K_ELEMS_PER_BLOCK = 256;
@@ -66,7 +66,7 @@ uint64_t q8k_bytes(int64_t n) { return (uint64_t) (n / Q8K_ELEMS_PER_BLOCK) * Q8
 /// `s_gemv_q8k` takes the canonical-form attributes; a `WeightRef` carries them, and a tensor that is NOT
 /// quantized has none.  Returns false and names the tensor rather than building a form out of zeroes - which
 /// would decode every code as `0 + bias` and produce a perfectly finite wrong answer.
-bool sform_of(const WeightRef& r, strata::kernels::SForm& f, const std::string& name, std::string& err) {    if (!r.quantized()) {        err = name + " is not a quantized tensor, so it has no S-form";        return false;    }    f.code_bits = r.code_bits;    f.code_bias = r.code_bias;    f.group_elems = r.group_elems;    f.codebook = r.codebook_iq4nl ? strata::kernels::Codebook::Iq4Nl : strata::kernels::Codebook::Affine;    f.has_offset = r.has_offset;    f.act_kind = r.act_kind;
+bool sform_of(const WeightRef& r, quasar::kernels::SForm& f, const std::string& name, std::string& err) {    if (!r.quantized()) {        err = name + " is not a quantized tensor, so it has no S-form";        return false;    }    f.code_bits = r.code_bits;    f.code_bias = r.code_bias;    f.group_elems = r.group_elems;    f.codebook = r.codebook_iq4nl ? quasar::kernels::Codebook::Iq4Nl : quasar::kernels::Codebook::Affine;    f.has_offset = r.has_offset;    f.act_kind = r.act_kind;
 // carried, not derived - see the note on `SForm::act_kind`
 return true;}
 /// The three canonical planes of a quantized tensor, located INSIDE the loaded region.
@@ -109,19 +109,19 @@ bool native_flash_attn_short = false;
 
 void project_bf16(const float* x, const uint16_t* x_bf16, const uint16_t* weights, float* out,
                   int64_t n_in, int64_t n_out, bool split, void* stream) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     if (native_bf16_projections) bf16_gemv_fp32_mmvf(x, weights, out, n_in, n_out, stream);
     else if (split) bf16_gemv_split(x_bf16, weights, out, n_in, n_out, TPR, stream);
     else bf16_gemv(x_bf16, weights, out, n_in, n_out, stream);
 }
-#if defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(QUASAR_EXPERIMENTAL_SM60)
 // TWO BF16 projections of the SAME x in ONE kernel (`ssm_alpha`/`ssm_beta`, `indexer.q`/`indexer.k`).
 // `bf16_gemv_pair` reproduces the warp-per-row accumulation, which is what `bf16_gemv_split` at TPR 32
 // always runs and what plain `bf16_gemv` runs at n_out >= 64 - below that the plain entry uses the naive
 // one-thread-per-row sum and the pair would round differently, so those shapes keep two calls.
 void project_bf16_pair(const float* x, const uint16_t* x_bf16, const uint16_t* w1, float* o1, int64_t n_out1,
                        const uint16_t* w2, float* o2, int64_t n_out2, int64_t n_in, bool split, void* stream) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     if (native_bf16_projections) {
         bf16_gemv_fp32_mmvf(x, w1, o1, n_in, n_out1, stream);
         bf16_gemv_fp32_mmvf(x, w2, o2, n_in, n_out2, stream);
@@ -172,8 +172,8 @@ void project_bf16_pair(const float* x, const uint16_t* x_bf16, const uint16_t* w
 //
 // `x80` and `xq8k` are the two quantized images of the SAME activation; a caller produces both once and this
 /// picks.  Producing only the one it thinks it needs is how the assumption gets baked in again.
-bool gemv_quantized(const WeightRef& w, const Planes& p, const strata::kernels::SForm& f, const uint8_t* x80, const uint8_t* xq8k,                    float* y, int64_t n_in, int64_t n_out, const std::string& name, void* stream,                    std::string& err, const float* x_f32 = nullptr, bool x_q8_1_ready = false) {
-    using namespace strata::kernels;
+bool gemv_quantized(const WeightRef& w, const Planes& p, const quasar::kernels::SForm& f, const uint8_t* x80, const uint8_t* xq8k,                    float* y, int64_t n_in, int64_t n_out, const std::string& name, void* stream,                    std::string& err, const float* x_f32 = nullptr, bool x_q8_1_ready = false) {
+    using namespace quasar::kernels;
     if (w.native_data) {
         if (!x_f32 || !w.native_q8_1 || !stream || n_in != w.ne0 || n_out != w.ne1) {
             err = name + ": native projection requires matching FP32 input and session scratch";
@@ -261,15 +261,15 @@ bool gdn_layer(const WeightTable& tables, const ModelGeometry& g, int64_t layer,
 const WeightRef* w_qkv = v.get("attn_qkv.weight");    const WeightRef* w_gate = v.get("attn_gate.weight");    const WeightRef* w_out = v.get("ssm_out.weight");    const WeightRef* w_alpha = v.get("ssm_alpha.weight");    const WeightRef* w_beta = v.get("ssm_beta.weight");    const WeightRef* w_conv = v.get("ssm_conv1d.weight");    const WeightRef* w_norm = v.get("ssm_norm.weight");    const WeightRef* w_dt = v.get("ssm_dt.bias");    const WeightRef* w_a = v.get("ssm_a");    const char* missing = !w_qkv ? "attn_qkv.weight" : !w_gate ? "attn_gate.weight"                          : !w_out ? "ssm_out.weight" : !w_alpha ? "ssm_alpha.weight"                          : !w_beta ? "ssm_beta.weight" : !w_conv ? "ssm_conv1d.weight"                          : !w_norm ? "ssm_norm.weight" : !w_dt ? "ssm_dt.bias"                          : !w_a ? "ssm_a" : nullptr;    if (missing) { err = v.name(missing) + " is missing"; return false; }
 // The conv kernel and the two norms are F32 source types, and the loader copied them verbatim - so their
 // device bytes ARE f32 and can be handed straight to the kernels that want `const float*`.
-const float* conv_kernel = (const float*) w_conv->data;    const float* ssm_norm = (const float*) w_norm->data;    const float* dt = (const float*) w_dt->data;    const float* ssm_a = (const float*) w_a->data;    strata::kernels::SForm f_qkv, f_gate, f_out;    if (!sform_of(*w_qkv, f_qkv, v.name("attn_qkv.weight"), err)) return false;    if (!sform_of(*w_gate, f_gate, v.name("attn_gate.weight"), err)) return false;    if (!sform_of(*w_out, f_out, v.name("ssm_out.weight"), err)) return false;    Planes p_qkv, p_gate, p_out;    if (!plane_ptrs(*w_qkv, v.name("attn_qkv.weight"), p_qkv, err)) return false;    if (!plane_ptrs(*w_gate, v.name("attn_gate.weight"), p_gate, err)) return false;    if (!plane_ptrs(*w_out, v.name("ssm_out.weight"), p_out, err)) return false;    using namespace strata::kernels;    cudaStream_t st = (cudaStream_t) stream;
+const float* conv_kernel = (const float*) w_conv->data;    const float* ssm_norm = (const float*) w_norm->data;    const float* dt = (const float*) w_dt->data;    const float* ssm_a = (const float*) w_a->data;    quasar::kernels::SForm f_qkv, f_gate, f_out;    if (!sform_of(*w_qkv, f_qkv, v.name("attn_qkv.weight"), err)) return false;    if (!sform_of(*w_gate, f_gate, v.name("attn_gate.weight"), err)) return false;    if (!sform_of(*w_out, f_out, v.name("ssm_out.weight"), err)) return false;    Planes p_qkv, p_gate, p_out;    if (!plane_ptrs(*w_qkv, v.name("attn_qkv.weight"), p_qkv, err)) return false;    if (!plane_ptrs(*w_gate, v.name("attn_gate.weight"), p_gate, err)) return false;    if (!plane_ptrs(*w_out, v.name("ssm_out.weight"), p_out, err)) return false;    using namespace quasar::kernels;    cudaStream_t st = (cudaStream_t) stream;
 // ---- 1. the activation, in EVERY format a weight on this layer might ask for.  BOTH quantized images are
 //         produced, because which one is wanted is a property of the TENSOR and the pack mixes them by
 //         layer - producing only the "right" one is how the per-role assumption gets baked back in.
 st_begin(layer, 8, stream);
     // Plan v0.3 P3: the canonical activation images only when a canonical projection reads them.
     if (!w_qkv->native_data || !w_gate->native_data) {
-#if defined(STRATA_EXPERIMENTAL_SM60)
-    if (strata::kernels::fuse_decode()) {
+#if defined(QUASAR_EXPERIMENTAL_SM60)
+    if (quasar::kernels::fuse_decode()) {
         quantize_act_images(mixed, g.n_embd, b.x_q8_0, b.x_q8k, nullptr, stream);   // ONE pass, was two kernels
     } else
 #endif
@@ -330,8 +330,8 @@ st_begin(layer, 12, stream);
                      (int) g.n_embd, (int) g.ssm_v_heads, stream);
     } else {
     if (!native_bf16_projections) f32_to_bf16_bulk(mixed, b.x_bf16, g.n_embd, stream);
-#if defined(STRATA_EXPERIMENTAL_SM60)
-    if (strata::kernels::fuse_decode()) {
+#if defined(QUASAR_EXPERIMENTAL_SM60)
+    if (quasar::kernels::fuse_decode()) {
     project_bf16_pair(mixed, b.x_bf16, (const uint16_t*) w_alpha->data, b.alpha, g.ssm_v_heads,
                       (const uint16_t*) w_beta->data, b.beta, g.ssm_v_heads, g.n_embd, true, stream);
     } else
@@ -378,8 +378,8 @@ st_end(layer, 14, stream);
 // ---- 8. out = ssm_out @ y, whose activation is whatever THIS layer's `ssm_out` asks for
 st_begin(layer, 15, stream);
     if (!w_out->native_data) {
-#if defined(STRATA_EXPERIMENTAL_SM60)
-    if (strata::kernels::fuse_decode()) {
+#if defined(QUASAR_EXPERIMENTAL_SM60)
+    if (quasar::kernels::fuse_decode()) {
         quantize_act_images(b.y, g.ssm_value_dim, b.y_q8_0, b.y_q8k, nullptr, stream);   // ONE pass, was two
     } else
 #endif
@@ -401,15 +401,15 @@ uint64_t moe_buffers_bytes(const ModelGeometry& g, int64_t k) {    const uint64_
 // weights
 (uint64_t) g.n_embd * 4,
 // shared
-strata::kernels::shared_expert_scratch_bytes(g.n_ff),
+quasar::kernels::shared_expert_scratch_bytes(g.n_ff),
 // the shared expert's own scratch
 (uint64_t) (g.n_embd / 32) * 34,
 // x_q8_0
 q8k_bytes(g.n_embd),
 // x_q8k
 };    uint64_t total = 0;    for (uint64_t v : parts) total += (v + 15) & ~(uint64_t) 15;    return total;}
-uint64_t moe_buffers_init(const ModelGeometry& g, int64_t k, void* base, MoEBuffers& b) {    const uint64_t parts[] = {        (uint64_t) g.n_embd * 2, (uint64_t) g.n_embd * 2, (uint64_t) g.n_expert * 4,        (uint64_t) k * 4, (uint64_t) k * 4, (uint64_t) g.n_embd * 4,        strata::kernels::shared_expert_scratch_bytes(g.n_ff),        (uint64_t) (g.n_embd / 32) * 34, q8k_bytes(g.n_embd),    };    uint8_t* p = (uint8_t*) base;    void* ptr[9];    uint64_t total = 0;    for (int i = 0; i < 9; ++i) {        ptr[i] = p;        const uint64_t al = (parts[i] + 15) & ~(uint64_t) 15;        p += al;        total += al;    }    b.x_bf16 = (uint16_t*) ptr[0];    b.x_f16 = (uint16_t*) ptr[1];    b.logits = (float*) ptr[2];    b.ids = (int*) ptr[3];    b.weights = (float*) ptr[4];    b.shared = (float*) ptr[5];    b.sh_scratch = (float*) ptr[6];    b.x_q8_0 = (uint8_t*) ptr[7];    b.x_q8k = (uint8_t*) ptr[8];    return total;}
-bool moe_route(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b,               const float* x, void* stream, std::string& err, const Doorbell* db) {    using namespace strata::kernels;    const LayerView v(tables, layer);    const WeightRef* w_router = v.get("ffn_gate_inp.weight");    if (w_router == nullptr) { err = v.name("ffn_gate_inp.weight") + " is missing"; return false; }    if (k < 1 || k > 64) { err = "moe_route: k must be 1..64"; return false; }
+uint64_t moe_buffers_init(const ModelGeometry& g, int64_t k, void* base, MoEBuffers& b) {    const uint64_t parts[] = {        (uint64_t) g.n_embd * 2, (uint64_t) g.n_embd * 2, (uint64_t) g.n_expert * 4,        (uint64_t) k * 4, (uint64_t) k * 4, (uint64_t) g.n_embd * 4,        quasar::kernels::shared_expert_scratch_bytes(g.n_ff),        (uint64_t) (g.n_embd / 32) * 34, q8k_bytes(g.n_embd),    };    uint8_t* p = (uint8_t*) base;    void* ptr[9];    uint64_t total = 0;    for (int i = 0; i < 9; ++i) {        ptr[i] = p;        const uint64_t al = (parts[i] + 15) & ~(uint64_t) 15;        p += al;        total += al;    }    b.x_bf16 = (uint16_t*) ptr[0];    b.x_f16 = (uint16_t*) ptr[1];    b.logits = (float*) ptr[2];    b.ids = (int*) ptr[3];    b.weights = (float*) ptr[4];    b.shared = (float*) ptr[5];    b.sh_scratch = (float*) ptr[6];    b.x_q8_0 = (uint8_t*) ptr[7];    b.x_q8k = (uint8_t*) ptr[8];    return total;}
+bool moe_route(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b,               const float* x, void* stream, std::string& err, const Doorbell* db) {    using namespace quasar::kernels;    const LayerView v(tables, layer);    const WeightRef* w_router = v.get("ffn_gate_inp.weight");    if (w_router == nullptr) { err = v.name("ffn_gate_inp.weight") + " is missing"; return false; }    if (k < 1 || k > 64) { err = "moe_route: k must be 1..64"; return false; }
 // ---- the router's activation.  The router's weight is BF16 and that is the one `ref/moe.py` singles out.
 if (!native_bf16_projections) f32_to_bf16_bulk(x, b.x_bf16, g.n_embd, stream);
 // ---- logits = ffn_gate_inp @ bf16(x).  The weight is BF16, so this is `bf16_gemv` and not `s_gemv` -
@@ -428,8 +428,8 @@ if (native_router_enabled() && g.n_expert == 512 && k == 10) {
     try { native_router_top10(b.logits, b.ids, b.weights, stream); }
     catch (const std::exception& error) { err = v.name("router") + ": " + error.what(); return false; }
 }
-#ifdef STRATA_Q4_OPT   // qwen4-opt: the q4_lite 256 x 8 router takes the native kernel too
-else if (native_router_enabled() && strata::core::q4_router_fast(g.n_expert, k)) {
+#ifdef QUASAR_Q4_OPT   // qwen4-opt: the q4_lite 256 x 8 router takes the native kernel too
+else if (native_router_enabled() && quasar::core::q4_router_fast(g.n_expert, k)) {
     try { native_router_topk_logits(b.logits, b.ids, b.weights, 1, stream); }
     catch (const std::exception& error) { err = v.name("router") + ": " + error.what(); return false; }
 }
@@ -441,7 +441,7 @@ else router_top10(b.logits, 1, (int) g.n_expert, (int) k, b.ids, b.weights, stre
 //      captured into `G[l]` like anything else - a kernel writing mapped pinned memory, which round 209
 //      measured the host seeing 0.050 ms into a 39.8 ms graph.
 if (db != nullptr && g_publish_kernel) {
-    strata::kernels::doorbell_publish(x, b.ids, b.weights, g.n_embd, k, db->d_x_f, db->d_ids, db->d_weights, db->d_seq,
+    quasar::kernels::doorbell_publish(x, b.ids, b.weights, g.n_embd, k, db->d_x_f, db->d_ids, db->d_weights, db->d_seq,
                                       stream);
 } else if (db != nullptr) {        if (cudaMemcpyAsync(db->d_x_f, x, (size_t) g.n_embd * 4, cudaMemcpyDeviceToDevice,                            (cudaStream_t) stream) != cudaSuccess ||            cudaMemcpyAsync(db->d_ids, b.ids, (size_t) k * 4, cudaMemcpyDeviceToDevice,                            (cudaStream_t) stream) != cudaSuccess ||            cudaMemcpyAsync(db->d_weights, b.weights, (size_t) k * 4, cudaMemcpyDeviceToDevice,                            (cudaStream_t) stream) != cudaSuccess) {            err = "moe_route: the doorbell handoff copy failed";            return false;        }
 // THE RING IS LAST, so a host that sees it knows every byte above is in place.  Ordering within a
@@ -450,18 +450,18 @@ if (db != nullptr && g_publish_kernel) {
 // not exist.  The sequence value is read from the HOST copy and incremented, which is what makes the
 // write idempotent across replays of the same graph - a captured literal would ring the same number
 // forever and the host would never see a change.
-strata::kernels::doorbell_ring(db->d_seq, stream);    }    return true;}
+quasar::kernels::doorbell_ring(db->d_seq, stream);    }    return true;}
 // The verify window's routing: n tokens' logits in one BF16 projection and their top-k in one launch, each token
 // bitwise what `moe_route` gives it (the projection is the same kernel per column, the top-k kernel is per token).
 // Anything else (a native router, the canonical BF16 GEMVs, a doorbell) takes the per-token `moe_route`.
 bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b,
                       const float* x, float* logits, int32_t* ids, float* weights, int n, void* stream, std::string& err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const bool batched = native_bf16_projections && !(native_router_enabled() && g.n_expert == 512 && k == 10) &&
-#ifdef STRATA_Q4_OPT
-                         !(native_router_enabled() && strata::core::q4_router_fast(g.n_expert, k)) &&
+#ifdef QUASAR_Q4_OPT
+                         !(native_router_enabled() && quasar::core::q4_router_fast(g.n_expert, k)) &&
 #endif
-                         !std::getenv("STRATA_ROUTE_PER_TOKEN");
+                         !std::getenv("QUASAR_ROUTE_PER_TOKEN");
     if (!batched || n == 1) {
         for (int t = 0; t < n; ++t) {
             MoEBuffers mb = b;
@@ -473,7 +473,7 @@ bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t
     const LayerView v(tables, layer);
     const WeightRef* w_router = v.get("ffn_gate_inp.weight");
     if (w_router == nullptr) { err = v.name("ffn_gate_inp.weight") + " is missing"; return false; }
-    if (std::getenv("STRATA_ROUTE_PROJ_PER_TOKEN"))
+    if (std::getenv("QUASAR_ROUTE_PROJ_PER_TOKEN"))
         for (int t = 0; t < n; ++t)
             bf16_gemv_fp32_mmvf(x + t * g.n_embd, (const uint16_t*) w_router->data, logits + t * g.n_expert, g.n_embd,
                                 g.n_expert, stream);
@@ -482,7 +482,7 @@ bool moe_route_window(const WeightTable& tables, const ModelGeometry& g, int64_t
     router_top10(logits, n, (int) g.n_expert, (int) k, ids, weights, stream);
     return true;
 }
-bool moe_shared(const WeightTable& tables, const ModelGeometry& g, int64_t layer, const MoEBuffers& b,                const float* x, void* stream, std::string& err) {    using namespace strata::kernels;    const LayerView v(tables, layer);    const WeightRef* w_ginp = v.get("ffn_gate_inp_shexp.weight");    const WeightRef* w_sgate = v.get("ffn_gate_shexp.weight");    const WeightRef* w_sup = v.get("ffn_up_shexp.weight");    const WeightRef* w_sdown = v.get("ffn_down_shexp.weight");    const char* missing = !w_ginp ? "ffn_gate_inp_shexp.weight" : !w_sgate ? "ffn_gate_shexp.weight"                          : !w_sup ? "ffn_up_shexp.weight" : !w_sdown ? "ffn_down_shexp.weight" : nullptr;    if (missing) { err = v.name(missing) + " is missing"; return false; }
+bool moe_shared(const WeightTable& tables, const ModelGeometry& g, int64_t layer, const MoEBuffers& b,                const float* x, void* stream, std::string& err) {    using namespace quasar::kernels;    const LayerView v(tables, layer);    const WeightRef* w_ginp = v.get("ffn_gate_inp_shexp.weight");    const WeightRef* w_sgate = v.get("ffn_gate_shexp.weight");    const WeightRef* w_sup = v.get("ffn_up_shexp.weight");    const WeightRef* w_sdown = v.get("ffn_down_shexp.weight");    const char* missing = !w_ginp ? "ffn_gate_inp_shexp.weight" : !w_sgate ? "ffn_gate_shexp.weight"                          : !w_sup ? "ffn_up_shexp.weight" : !w_sdown ? "ffn_down_shexp.weight" : nullptr;    if (missing) { err = v.name(missing) + " is missing"; return false; }
 // ---- the shared expert.  Its three weights are quantized, so they need their planes.
 SForm f_gate, f_up, f_down;    if (!sform_of(*w_sgate, f_gate, v.name("ffn_gate_shexp.weight"), err)) return false;    if (!sform_of(*w_sup, f_up, v.name("ffn_up_shexp.weight"), err)) return false;    if (!sform_of(*w_sdown, f_down, v.name("ffn_down_shexp.weight"), err)) return false;    Planes p_gate, p_up, p_down;    if (!plane_ptrs(*w_sgate, v.name("ffn_gate_shexp.weight"), p_gate, err)) return false;    if (!plane_ptrs(*w_sup, v.name("ffn_up_shexp.weight"), p_up, err)) return false;    if (!plane_ptrs(*w_sdown, v.name("ffn_down_shexp.weight"), p_down, err)) return false;
 // `ffn_gate_inp_shexp` is a 1-D BF16 vector, so THE ARENA HOLDS 2 BYTES PER ELEMENT, not 4 - the loader
@@ -497,8 +497,8 @@ if (w_ginp->kind != WeightKind::Bf16InF32) {        err = v.name("ffn_gate_inp_s
 // ONE pass over `x` produces the bf16 image and both quantized images (was three kernels): which quantized
 // one is wanted is a property of the TENSOR and the pack mixes them by layer, so both are produced.
     if (!w_sgate->native_data || !w_sup->native_data) {
-#if defined(STRATA_EXPERIMENTAL_SM60)
-    if (strata::kernels::fuse_decode()) {
+#if defined(QUASAR_EXPERIMENTAL_SM60)
+    if (quasar::kernels::fuse_decode()) {
         quantize_act_images(x, g.n_embd, b.x_q8_0, b.x_q8k, b.x_bf16, stream);   // ONE pass, was three kernels
     } else
 #endif
@@ -530,7 +530,7 @@ if (w_ginp->kind != WeightKind::Bf16InF32) {        err = v.name("ffn_gate_inp_s
 }
 bool moe_combine_parts(const ModelGeometry& g, int64_t layer, int64_t k, const MoEBuffers& b, const float* parts,
                        float* out, void* stream, std::string& err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     if (k < 1 || k > 64) { err = "moe_finish: k must be 1..64"; return false; }
     // ---- the combination: sum of w[i] * parts[i], plus the shared output ADDED PLAIN.
 //
@@ -555,10 +555,10 @@ bool layer_verify_compatible(std::string& why) {
     // Plan v0.3 P6: the verify window reproduces exactly this configuration's per-token arithmetic.
     if (!native_bf16_projections) why = "the native BF16 projections are off";
     else if (!g_fused_gr) why = "the fused hyper-connection read is off";
-    else if (!g_fused_gdn || !strata::kernels::native_gdn_enabled()) why = "the fused native GDN kernels are off";
+    else if (!g_fused_gdn || !quasar::kernels::native_gdn_enabled()) why = "the fused native GDN kernels are off";
     else if (!g_fast_attn || native_flash_attn_short) why = "the split-K decode attention is off";
     else if (!g_fast_select) why = "the block top-k selection is off";
-    else if (!strata::kernels::native_qsa_indexer_enabled()) why = "the native QSA indexer is off";
+    else if (!quasar::kernels::native_qsa_indexer_enabled()) why = "the native QSA indexer is off";
     else return true;
     return false;
 }
@@ -577,7 +577,7 @@ bool moe_layer(const WeightTable& tables, const ModelGeometry& g, int64_t layer,
 // loop uses the halves separately.
 if (!moe_route(tables, g, layer, k, b, x, stream, err, db)) return false;    return moe_finish(tables, g, layer, k, b, x, parts, out, stream, err);}
 // ================================ the QSA mixer ================================
-namespace {using strata::kernels::QsaIndexerBuffers;using strata::kernels::QsaShapes;
+namespace {using quasar::kernels::QsaIndexerBuffers;using quasar::kernels::QsaShapes;
 // `qsa_shapes(g)` (layout.hpp): the geometry the QSA kernels want, every field from the model's geometry
 uint64_t align_up16(uint64_t n) { return (n + 15) & ~15ull; }
 /// One cursor over an arena, so every region is 16-byte aligned without a list of hand-added offsets.
@@ -597,12 +597,12 @@ uint64_t g_kv_host_bytes = 0;
 // under_wddm() does (/dev/dxg, the device its GPU goes through to the Windows driver), the copy is anonymous memory
 // registered Portable|Mapped before any page is touched, which also leaves WSL's small cudaHostAlloc budget to the
 // staging buffers. Elsewhere cudaHostAlloc stays first. Either way the other method is the fallback when the first
-// is refused. STRATA_KV_HOST_REGISTER=1/0 forces registering first or cudaHostAlloc first. Like the cudaHostAlloc
+// is refused. QUASAR_KV_HOST_REGISTER=1/0 forces registering first or cudaHostAlloc first. Like the cudaHostAlloc
 // copy it lives as long as the process.
 uint8_t* kv_host_alloc(uint64_t bytes) {
     auto host_alloc = [](uint64_t n) -> uint8_t* {
         uint8_t* h = nullptr;
-        if (strata::core::host_alloc_guarded((void**) &h, n, cudaHostAllocMapped | cudaHostAllocPortable) == cudaSuccess) return h;
+        if (quasar::core::host_alloc_guarded((void**) &h, n, cudaHostAllocMapped | cudaHostAllocPortable) == cudaSuccess) return h;
         (void) cudaGetLastError();
         return nullptr;
     };
@@ -610,7 +610,7 @@ uint8_t* kv_host_alloc(uint64_t bytes) {
     return host_alloc(bytes);
 #else
     static const bool register_first = [] {
-        const char* e = std::getenv("STRATA_KV_HOST_REGISTER");
+        const char* e = std::getenv("QUASAR_KV_HOST_REGISTER");
         if (e != nullptr && (e[0] == '0' || e[0] == '1')) return e[0] == '1';
         return std::filesystem::exists("/dev/dxg");
     }();
@@ -624,7 +624,7 @@ uint8_t* kv_host_alloc(uint64_t bytes) {
         }
         static bool said = false;
         if (!said) {
-            std::fprintf(stderr, "strata: KV streaming: the host copy is pinned with cudaHostRegister\n");
+            std::fprintf(stderr, "quasar: KV streaming: the host copy is pinned with cudaHostRegister\n");
             said = true;
         }
         return (uint8_t*) m;
@@ -638,9 +638,9 @@ uint8_t* kv_host_alloc(uint64_t bytes) {
 #endif
 }
 
-// ---- lazy K/V host copy (STRATA_KV_HOST_LAZY=1, STRATA_KV_HOST_SHRINK=1; strata/core/kv_lazy.hpp)
+// ---- lazy K/V host copy (QUASAR_KV_HOST_LAZY=1, QUASAR_KV_HOST_SHRINK=1; quasar/core/kv_lazy.hpp)
 // A streamed state's host copy is reserved whole via anonymous mmap and pinned in page-aligned steps as requests grow.
-std::vector<strata::core::KvLazy> g_kv_lazy;
+std::vector<quasar::core::KvLazy> g_kv_lazy;
 uint64_t g_kv_lazy_reserved_bytes = 0;
 int64_t g_kv_lazy_min_cells = std::numeric_limits<int64_t>::max();
 
@@ -650,18 +650,18 @@ void kv_lazy_refresh_min_cells() {
         return;
     }
     int64_t m = std::numeric_limits<int64_t>::max();
-    for (const auto& l : g_kv_lazy) m = std::min(m, strata::core::kv_lazy_pinned_cells(l));
+    for (const auto& l : g_kv_lazy) m = std::min(m, quasar::core::kv_lazy_pinned_cells(l));
     g_kv_lazy_min_cells = m;
 }
 
 bool kv_host_lazy_env() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_KV_HOST_LAZY");
+        const char* e = std::getenv("QUASAR_KV_HOST_LAZY");
         if (e == nullptr || e[0] != '1') return false;
 #if defined(__linux__)
         return true;
 #else
-        std::fprintf(stderr, "strata: STRATA_KV_HOST_LAZY=1 is supported on Linux only; ignoring\n");
+        std::fprintf(stderr, "quasar: QUASAR_KV_HOST_LAZY=1 is supported on Linux only; ignoring\n");
         return false;
 #endif
     }();
@@ -681,36 +681,36 @@ bool kv_lazy_register(uint8_t* p, uint64_t n) {
         (void) cudaHostUnregister(p);
         return false;
     }
-    strata::core::note_registered_range(p, static_cast<size_t>(n));
+    quasar::core::note_registered_range(p, static_cast<size_t>(n));
     return true;
 }
 
 void kv_lazy_unregister(uint8_t* p, uint64_t) {
     if (cudaHostUnregister(p) != cudaSuccess) (void) cudaGetLastError();
-    strata::core::forget_registered_range(p);
+    quasar::core::forget_registered_range(p);
 }
 
-bool kv_lazy_pin_state(strata::core::KvLazy& l, int64_t cells) {
+bool kv_lazy_pin_state(quasar::core::KvLazy& l, int64_t cells) {
     const int64_t from = l.done;
-    if (strata::core::kv_lazy_pin(l, cells, kv_lazy_register, kv_lazy_unregister)) return true;
-    const int64_t want = strata::core::kv_lazy_blocks(l, cells);
+    if (quasar::core::kv_lazy_pin(l, cells, kv_lazy_register, kv_lazy_unregister)) return true;
+    const int64_t want = quasar::core::kv_lazy_blocks(l, cells);
     uint64_t n = 0;
     for (const auto& a : l.arrays) n += static_cast<uint64_t>(want - from) * a.second;
-    std::fprintf(stderr, "strata: KV streaming: the lazy host copy cannot pin %.1f MiB more (to %lld cells)\n",
+    std::fprintf(stderr, "quasar: KV streaming: the lazy host copy cannot pin %.1f MiB more (to %lld cells)\n",
                  static_cast<double>(n) / 1048576.0, static_cast<long long>(want * l.page_cells));
     return false;
 }
 
-// ---- the elastic K/V (--kv-grow and STRATA_SLOT_KV_ELASTIC): one VMM range per state, each pool array at a chunk boundary in it
+// ---- the elastic K/V (--kv-grow and QUASAR_SLOT_KV_ELASTIC): one VMM range per state, each pool array at a chunk boundary in it
 bool g_kv_elastic = false;
 int64_t g_kv_elastic_init = 16384;
 bool g_slot_kv_elastic = false;
 int64_t g_slot_kv_elastic_init = 0;
 struct ElasticPool {
-    strata::core::VmmRange range;
+    quasar::core::VmmRange range;
     std::vector<uint64_t> off, per_slot;   // each array's offset in the range (whole chunks) and bytes per page slot
     int64_t n_slots = 0, page_size = 0;
-    bool slot_mode = false;                // true for STRATA_SLOT_KV_ELASTIC (allows 0 idle chunks, non-VMM scales)
+    bool slot_mode = false;                // true for QUASAR_SLOT_KV_ELASTIC (allows 0 idle chunks, non-VMM scales)
     int64_t idx_array = -1;                // array index of idx_pooled in `off` (-1 when non-VMM)
     int64_t idx_block = 4, idx_dim = 0, idx_pooled_rows = 0;
     int64_t idx_guard = 0;                 // cells of the index kept mapped past the ones asked for
@@ -722,24 +722,24 @@ ElasticPool* pool_get(int32_t idx) {
     return g_pools[(size_t) idx].get();
 }
 int64_t pool_chunks(const ElasticPool& p, size_t a, int64_t slots) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = quasar::core::vmm_granularity();
     return (int64_t) (((uint64_t) slots * p.per_slot[a] + G - 1) / G);
 }
 int64_t pool_slots(const ElasticPool& p, int64_t cells) {
-    if (p.slot_mode) return strata::core::slot_kv_slots_for_cells(cells, p.page_size, p.n_slots);
+    if (p.slot_mode) return quasar::core::slot_kv_slots_for_cells(cells, p.page_size, p.n_slots);
     return std::min<int64_t>(p.n_slots, std::max<int64_t>((cells + p.page_size - 1) / p.page_size, 1));
 }
 int64_t pool_array_chunks(const ElasticPool& p, size_t a, int64_t cells) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = quasar::core::vmm_granularity();
     if ((int64_t) a == p.idx_array)
-        return strata::core::slot_kv_idx_chunks_for_cells(cells > 0 ? cells + p.idx_guard : cells, p.idx_block, p.idx_dim, p.idx_pooled_rows, G);
+        return quasar::core::slot_kv_idx_chunks_for_cells(cells > 0 ? cells + p.idx_guard : cells, p.idx_block, p.idx_dim, p.idx_pooled_rows, G);
     if (p.slot_mode) {
-        return strata::core::slot_kv_chunks_for_slots(pool_slots(p, cells), p.per_slot[a], G);
+        return quasar::core::slot_kv_chunks_for_slots(pool_slots(p, cells), p.per_slot[a], G);
     }
     return pool_chunks(p, a, pool_slots(p, cells));
 }
 int64_t pool_array_mapped_chunks(const ElasticPool& p, size_t a) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = quasar::core::vmm_granularity();
     const int64_t c0 = (int64_t) (p.off[a] / G);
     const int64_t end = a + 1 < p.off.size() ? (int64_t) (p.off[a + 1] / G) : p.range.chunks();
     int64_t c = 0;
@@ -748,7 +748,7 @@ int64_t pool_array_mapped_chunks(const ElasticPool& p, size_t a) {
 }
 /// Whole page slots every K/V array of the pool has mapped.
 int64_t pool_slots_mapped(const ElasticPool& p) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = quasar::core::vmm_granularity();
     int64_t slots = p.n_slots;
     for (size_t a = 0; a < p.off.size(); ++a) {
         if ((int64_t) a == p.idx_array) continue;
@@ -761,7 +761,7 @@ int64_t pool_slots_mapped(const ElasticPool& p) {
 int64_t pool_cells_mapped(const ElasticPool& p) {
     int64_t cells = pool_slots_mapped(p) * p.page_size;
     if (p.idx_array >= 0) {
-        const uint64_t G = strata::core::vmm_granularity();
+        const uint64_t G = quasar::core::vmm_granularity();
         const int64_t c = pool_array_mapped_chunks(p, (size_t) p.idx_array);
         if (c == 0) return 0;
         const int64_t rows = (int64_t) (((uint64_t) c * G) / ((uint64_t) p.idx_dim * sizeof(float)));
@@ -772,7 +772,7 @@ int64_t pool_cells_mapped(const ElasticPool& p) {
     return cells;
 }
 int64_t pool_need_chunks(const ElasticPool& p, int64_t cells) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = quasar::core::vmm_granularity();
     int64_t n = 0;
     for (size_t a = 0; a < p.off.size(); ++a) {
         const int64_t c0 = (int64_t) (p.off[a] / G), c1 = c0 + pool_array_chunks(p, a, cells);
@@ -780,9 +780,9 @@ int64_t pool_need_chunks(const ElasticPool& p, int64_t cells) {
     }
     return n;
 }
-bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::VmmChunk()>& take) {
-    const uint64_t G = strata::core::vmm_granularity();
-#if defined(STRATA_USE_HIP)
+bool pool_grow(ElasticPool& p, int64_t cells, const std::function<quasar::core::VmmChunk()>& take) {
+    const uint64_t G = quasar::core::vmm_granularity();
+#if defined(QUASAR_USE_HIP)
     // HIP: every array's new chunks are mapped BEFORE the first of them is written.  Zeroing an array's chunks before the next
     // array is mapped faulted on an R9700 (gfx1201, ROCm 7.10, about one start in two of the Compact main route): the fill of
     // the INT8 K/V's K-scale chunk, then the map of the V-scale chunk right next to it, and the first write there hit an
@@ -799,7 +799,7 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
             if (!p.range.mapped(c)) fresh.push_back(c);
         if (fresh.size() == had) continue;
         if (!p.range.map_range(c0, c1, take)) {
-            std::fprintf(stderr, "strata: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
+            std::fprintf(stderr, "quasar: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
                          fresh.size() - had);
             mapped_all = false;
         }
@@ -808,7 +808,7 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
     // ones a failed map left mapped, which a later grow no longer counts as new
     for (const int64_t c : fresh)
         if (p.range.mapped(c) && cudaMemset(p.range.base() + (uint64_t) c * G, 0, (size_t) G) != cudaSuccess) {
-            std::fprintf(stderr, "strata: the elastic K/V could not clear a chunk: %s\n", cudaGetErrorString(cudaGetLastError()));
+            std::fprintf(stderr, "quasar: the elastic K/V could not clear a chunk: %s\n", cudaGetErrorString(cudaGetLastError()));
             return false;
         }
     return mapped_all;
@@ -820,14 +820,14 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
             if (!p.range.mapped(c)) fresh.push_back(c);
         if (fresh.empty()) continue;
         if (!p.range.map_range(c0, c1, take)) {
-            std::fprintf(stderr, "strata: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
+            std::fprintf(stderr, "quasar: the elastic K/V could not map %zu chunks (the driver has no VRAM left)\n",
                          fresh.size());
             return false;
         }
         // what the chunk held before (another pool's cells, an expert) is not K/V: zeroed, as a new session is
         for (const int64_t c : fresh)
             if (cudaMemset(p.range.base() + (uint64_t) c * G, 0, (size_t) G) != cudaSuccess) {
-                std::fprintf(stderr, "strata: the elastic K/V could not clear a chunk: %s\n",
+                std::fprintf(stderr, "quasar: the elastic K/V could not clear a chunk: %s\n",
                              cudaGetErrorString(cudaGetLastError()));
                 return false;
             }
@@ -838,12 +838,12 @@ bool pool_grow(ElasticPool& p, int64_t cells, const std::function<strata::core::
 }  // namespace
 
 void qsa_set_kv_elastic(bool enabled, int64_t init_cells) {
-    g_kv_elastic = enabled && strata::core::vmm_available();
+    g_kv_elastic = enabled && quasar::core::vmm_available();
     if (init_cells > 0) g_kv_elastic_init = init_cells;
 }
 bool qsa_kv_elastic() { return g_kv_elastic; }
 void qsa_set_slot_kv_elastic(bool enabled, int64_t init_cells) {
-    g_slot_kv_elastic = enabled && strata::core::vmm_available();
+    g_slot_kv_elastic = enabled && quasar::core::vmm_available();
     g_slot_kv_elastic_init = init_cells > 0 ? init_cells : 0;
 }
 bool qsa_slot_kv_elastic() { return g_slot_kv_elastic; }
@@ -856,27 +856,27 @@ int64_t qsa_state_elastic_need(const QsaState& st, int64_t cells) {
     return p != nullptr ? pool_need_chunks(*p, cells) : 0;
 }
 bool qsa_state_elastic_ensure(QsaState& st, const ModelGeometry&, int64_t cells,
-                              const std::function<strata::core::VmmChunk()>& take, bool sync) {
+                              const std::function<quasar::core::VmmChunk()>& take, bool sync) {
     ElasticPool* p = pool_get(st.kv_elastic);
     if (p == nullptr) return true;
     if (pool_cells_mapped(*p) >= std::min<int64_t>(cells, st.max_cells)) return true;
-    const auto fn = take ? take : std::function<strata::core::VmmChunk()>([] { return (strata::core::VmmChunk) 0; });
+    const auto fn = take ? take : std::function<quasar::core::VmmChunk()>([] { return (quasar::core::VmmChunk) 0; });
     if (!pool_grow(*p, cells, fn)) return false;
     return !sync || cudaDeviceSynchronize() == cudaSuccess;
 }
 int64_t qsa_state_elastic_shrink(QsaState& st, const ModelGeometry&, int64_t cells,
-                                 const std::function<void(strata::core::VmmChunk)>& give) {
+                                 const std::function<void(quasar::core::VmmChunk)>& give) {
     ElasticPool* p = pool_get(st.kv_elastic);
     if (p == nullptr) return 0;
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = quasar::core::vmm_granularity();
     int64_t n = 0;
     for (size_t a = 0; a < p->off.size(); ++a) {
         const int64_t c0 = (int64_t) (p->off[a] / G), c1 = c0 + pool_array_chunks(*p, a, cells);
         const int64_t end = a + 1 < p->off.size() ? (int64_t) (p->off[a + 1] / G) : p->range.chunks();
         for (int64_t c = c1; c < end; ++c)
-            if (const strata::core::VmmChunk h = p->range.unmap(c)) {
+            if (const quasar::core::VmmChunk h = p->range.unmap(c)) {
                 if (give) give(h);
-                else strata::core::vmm_chunk_free(h);
+                else quasar::core::vmm_chunk_free(h);
                 ++n;
             }
     }
@@ -890,12 +890,12 @@ void qsa_state_elastic_release(QsaState& st) {
 }
 uint64_t qsa_state_elastic_mapped_bytes(const QsaState& st) {
     const ElasticPool* p = pool_get(st.kv_elastic);
-    return p != nullptr ? (uint64_t) p->range.mapped_count() * strata::core::vmm_granularity() : 0;
+    return p != nullptr ? (uint64_t) p->range.mapped_count() * quasar::core::vmm_granularity() : 0;
 }
 uint64_t qsa_slot_kv_elastic_mapped_bytes() {
     uint64_t n = 0;
     for (const auto& p : g_pools)
-        if (p && p->slot_mode) n += (uint64_t) p->range.mapped_count() * strata::core::vmm_granularity();
+        if (p && p->slot_mode) n += (uint64_t) p->range.mapped_count() * quasar::core::vmm_granularity();
     return n;
 }
 int64_t qsa_kv_elastic_cells() {
@@ -904,7 +904,7 @@ int64_t qsa_kv_elastic_cells() {
     return cells;
 }
 int64_t qsa_kv_elastic_need(int64_t cells) {
-    const uint64_t G = strata::core::vmm_granularity();
+    const uint64_t G = quasar::core::vmm_granularity();
     int64_t n = 0;
     for (const auto& p : g_pools) {
         if (!p || p->slot_mode) continue;
@@ -915,13 +915,13 @@ int64_t qsa_kv_elastic_need(int64_t cells) {
     }
     return n;
 }
-bool qsa_kv_elastic_grow(int64_t cells, const std::function<strata::core::VmmChunk()>& take) {
+bool qsa_kv_elastic_grow(int64_t cells, const std::function<quasar::core::VmmChunk()>& take) {
     for (auto& p : g_pools)
         if (p && !p->slot_mode && !pool_grow(*p, cells, take)) return false;
     return cudaDeviceSynchronize() == cudaSuccess;
 }
-int64_t qsa_kv_elastic_shrink(int64_t cells, const std::function<void(strata::core::VmmChunk)>& give) {
-    const uint64_t G = strata::core::vmm_granularity();
+int64_t qsa_kv_elastic_shrink(int64_t cells, const std::function<void(quasar::core::VmmChunk)>& give) {
+    const uint64_t G = quasar::core::vmm_granularity();
     int64_t n = 0;
     for (auto& p : g_pools) {
         if (!p || p->slot_mode) continue;
@@ -929,19 +929,19 @@ int64_t qsa_kv_elastic_shrink(int64_t cells, const std::function<void(strata::co
             const int64_t c0 = (int64_t) (p->off[a] / G), c1 = c0 + pool_array_chunks(*p, a, cells);
             const int64_t end = a + 1 < p->off.size() ? (int64_t) (p->off[a + 1] / G) : p->range.chunks();
             for (int64_t c = c1; c < end; ++c)
-                if (const strata::core::VmmChunk h = p->range.unmap(c)) { give(h); ++n; }
+                if (const quasar::core::VmmChunk h = p->range.unmap(c)) { give(h); ++n; }
         }
     }
     return n;
 }
 uint64_t qsa_kv_elastic_mapped_bytes() {
     uint64_t n = 0;
-    for (const auto& p : g_pools) if (p && !p->slot_mode) n += (uint64_t) p->range.mapped_count() * strata::core::vmm_granularity();
+    for (const auto& p : g_pools) if (p && !p->slot_mode) n += (uint64_t) p->range.mapped_count() * quasar::core::vmm_granularity();
     return n;
 }
 uint64_t qsa_kv_elastic_full_bytes() {
     uint64_t n = 0;
-    for (const auto& p : g_pools) if (p && !p->slot_mode) n += (uint64_t) p->range.chunks() * strata::core::vmm_granularity();
+    for (const auto& p : g_pools) if (p && !p->slot_mode) n += (uint64_t) p->range.chunks() * quasar::core::vmm_granularity();
     return n;
 }
 namespace {
@@ -957,9 +957,9 @@ KvPlan kv_plan(const QsaShapes& s, int64_t max_cells, int64_t ring_cells) {
     p.slots = p.pages;
     p.pooled_rows = max_cells / s.idx_block + 2;
     if (g_kv_resident <= 0 || ring_cells < 0) return p;   // ring_cells < 0: always fully resident
-    // A/B only: STRATA_KV_RING_OFF keeps the drafter fully resident, STRATA_KV_MAIN_OFF the main layers
-    static const bool ring_off = std::getenv("STRATA_KV_RING_OFF") != nullptr;
-    static const bool main_off = std::getenv("STRATA_KV_MAIN_OFF") != nullptr;
+    // A/B only: QUASAR_KV_RING_OFF keeps the drafter fully resident, QUASAR_KV_MAIN_OFF the main layers
+    static const bool ring_off = std::getenv("QUASAR_KV_RING_OFF") != nullptr;
+    static const bool main_off = std::getenv("QUASAR_KV_MAIN_OFF") != nullptr;
     if (ring_cells > 0 ? ring_off : main_off) return p;
     if (ring_cells > 0) {
         const int64_t r = (ring_cells + s.page_size - 1) / s.page_size;
@@ -973,11 +973,11 @@ KvPlan kv_plan(const QsaShapes& s, int64_t max_cells, int64_t ring_cells) {
 uint64_t kv_pool_bytes(const QsaShapes& s, int64_t pages, bool hybrid, bool int8) {
     if (hybrid) {   // K8V4: the INT8 K half (codes + scales) plus the Q4_0 V half (kv_q4.hpp's rotation)
         const uint64_t rows = (uint64_t) pages * s.page_size * s.n_head_kv;
-        return rows * (uint64_t) s.head_dim + rows * (uint64_t) (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2 +
-               rows * strata::kernels::kv_q4_bytes_per_head((int) s.head_dim) + 64;
+        return rows * (uint64_t) s.head_dim + rows * (uint64_t) (s.head_dim / quasar::kernels::KV_Q8_GROUP) * 2 +
+               rows * quasar::kernels::kv_q4_bytes_per_head((int) s.head_dim) + 64;
     }
-    if (g_kv_q4) return (uint64_t) pages * s.page_size * strata::kernels::kv_q4_bytes_per_cell(s) + 64;
-    return int8 ? (uint64_t) pages * s.page_size * strata::kernels::kv_q8_bytes_per_cell(s) + 64
+    if (g_kv_q4) return (uint64_t) pages * s.page_size * quasar::kernels::kv_q4_bytes_per_cell(s) + 64;
+    return int8 ? (uint64_t) pages * s.page_size * quasar::kernels::kv_q8_bytes_per_cell(s) + 64
                 : (uint64_t) pages * s.n_head_kv * s.page_size * s.head_dim * 2 * 2;
 }
 }  // namespace
@@ -985,14 +985,14 @@ uint64_t kv_pool_bytes(const QsaShapes& s, int64_t pages, bool hybrid, bool int8
 void qsa_set_kv_resident(int64_t cells) { g_kv_resident = cells > 0 ? cells : 0; }
 int64_t qsa_kv_resident() { return g_kv_resident; }
 // The least KV window a streamed session keeps in VRAM (cells): 4096 (was 20480; a window of 4096 and of 8192 gave the same tokens as 20480 with the cache fixed and route tail
-// skip off, 2 requests at 128K, 20K- and 8K-token prompts; setup still writes 32768, fit_start walks 20480 / 8192 / 4096 only on a card that is short).  STRATA_KV_RESIDENT_MIN=N overrides (the
+// skip off, 2 requests at 128K, 20K- and 8K-token prompts; setup still writes 32768, fit_start walks 20480 / 8192 / 4096 only on a card that is short).  QUASAR_KV_RESIDENT_MIN=N overrides (the
 // selection reads at most idx_top_k + idx_block - 1 cells per row, so a window of a few thousand cells holds it; the pool must hold the blocks of every row of a verify window).
 int64_t qsa_kv_resident_min() {
     static const int64_t v = [] {
-        const char* e = std::getenv("STRATA_KV_RESIDENT_MIN");
+        const char* e = std::getenv("QUASAR_KV_RESIDENT_MIN");
         const long long n = e != nullptr ? std::atoll(e) : 0;
-        #if defined(STRATA_GPU_METAL)
-        return n >= 1024 ? (int64_t) n : (int64_t) 20480;   // a Mac keeps the old floor: its pool is the host's RAM (strata/core/spill_gate.hpp)
+        #if defined(QUASAR_GPU_METAL)
+        return n >= 1024 ? (int64_t) n : (int64_t) 20480;   // a Mac keeps the old floor: its pool is the host's RAM (quasar/core/spill_gate.hpp)
 #else
         return n >= 1024 ? (int64_t) n : (int64_t) 4096;
 #endif
@@ -1004,7 +1004,7 @@ uint64_t qsa_kv_host_bytes() { return g_kv_host_bytes; }
 uint64_t qsa_kv_host_lazy_pinned_bytes() {
     uint64_t pinned = 0;
     for (const auto& l : g_kv_lazy)
-        for (const auto& a : l.arrays) pinned += strata::core::kv_lazy_reg_bytes(l, a.second, 0, l.done);
+        for (const auto& a : l.arrays) pinned += quasar::core::kv_lazy_reg_bytes(l, a.second, 0, l.done);
     return pinned;
 }
 
@@ -1019,11 +1019,11 @@ bool qsa_kv_host_ensure(int64_t cells) {
             return false;
         }
         after += l.done;
-        for (const auto& a : l.arrays) pinned += strata::core::kv_lazy_reg_bytes(l, a.second, 0, l.done);
+        for (const auto& a : l.arrays) pinned += quasar::core::kv_lazy_reg_bytes(l, a.second, 0, l.done);
     }
     kv_lazy_refresh_min_cells();
     if (after > before)
-        std::fprintf(stderr, "strata: KV streaming: the lazy host copy is pinned to %lld cells, %.2f GiB of %.2f reserved\n",
+        std::fprintf(stderr, "quasar: KV streaming: the lazy host copy is pinned to %lld cells, %.2f GiB of %.2f reserved\n",
                      static_cast<long long>(g_kv_lazy_min_cells),
                      static_cast<double>(pinned) / 1073741824.0,
                      static_cast<double>(g_kv_lazy_reserved_bytes) / 1073741824.0);
@@ -1038,7 +1038,7 @@ void qsa_kv_host_release(QsaState& st) {
     if (st.host_cpu_base == nullptr || g_kv_lazy.empty()) return;
     for (size_t i = 0; i < g_kv_lazy.size(); ++i) {
         if (g_kv_lazy[i].base != st.host_cpu_base) continue;
-        strata::core::kv_lazy_unpin_all(g_kv_lazy[i], kv_lazy_unregister);
+        quasar::core::kv_lazy_unpin_all(g_kv_lazy[i], kv_lazy_unregister);
         const size_t n = g_kv_lazy[i].alloc_bytes;
         if (g_kv_host_bytes >= n) g_kv_host_bytes -= n;
         if (g_kv_lazy_reserved_bytes >= n) g_kv_lazy_reserved_bytes -= n;
@@ -1046,7 +1046,7 @@ void qsa_kv_host_release(QsaState& st) {
         if (n > 0) (void) munmap(g_kv_lazy[i].base, n);
 #endif
         g_kv_lazy.erase(g_kv_lazy.begin() + static_cast<std::ptrdiff_t>(i));
-        st.host = strata::kernels::KvHostPools{};
+        st.host = quasar::kernels::KvHostPools{};
         st.host_cpu_base = nullptr;
         st.host_device_base = nullptr;
         st.host_allocation_bytes = 0;
@@ -1057,12 +1057,12 @@ void qsa_kv_host_release(QsaState& st) {
 
 bool qsa_kv_host_shrink_on() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_KV_HOST_SHRINK");
+        const char* e = std::getenv("QUASAR_KV_HOST_SHRINK");
         if (e == nullptr || e[0] != '1') return false;
 #if defined(__linux__)
         return true;
 #else
-        std::fprintf(stderr, "strata: STRATA_KV_HOST_SHRINK=1 is supported on Linux only; ignoring\n");
+        std::fprintf(stderr, "quasar: QUASAR_KV_HOST_SHRINK=1 is supported on Linux only; ignoring\n");
         return false;
 #endif
     }();
@@ -1072,9 +1072,9 @@ bool qsa_kv_host_shrink_on() {
 uint64_t qsa_kv_host_shrinkable(int64_t cells) {
     uint64_t n = 0;
     for (const auto& l : g_kv_lazy) {
-        const int64_t keep = strata::core::kv_lazy_keep(l, cells);
+        const int64_t keep = quasar::core::kv_lazy_keep(l, cells);
         if (keep < l.done)
-            for (const auto& a : l.arrays) n += strata::core::kv_lazy_reg_bytes(l, a.second, keep, l.done);
+            for (const auto& a : l.arrays) n += quasar::core::kv_lazy_reg_bytes(l, a.second, keep, l.done);
     }
     return n;
 }
@@ -1083,26 +1083,26 @@ int64_t qsa_kv_host_shrink(int64_t cells) {
     if (g_kv_lazy.empty()) return 0;
     uint64_t back = 0, pinned = 0;
     for (auto& l : g_kv_lazy) {
-        const int64_t was = l.done, keep = strata::core::kv_lazy_keep(l, cells);
-        const int64_t r = strata::core::kv_lazy_shrink(l, cells, kv_lazy_register, kv_lazy_unregister);
+        const int64_t was = l.done, keep = quasar::core::kv_lazy_keep(l, cells);
+        const int64_t r = quasar::core::kv_lazy_shrink(l, cells, kv_lazy_register, kv_lazy_unregister);
         if (l.drop_errno != 0)
-            std::fprintf(stderr, "strata: KV streaming: the lazy host copy keeps its RAM past %lld cells: %s\n",
+            std::fprintf(stderr, "quasar: KV streaming: the lazy host copy keeps its RAM past %lld cells: %s\n",
                          static_cast<long long>(keep * l.page_cells), std::strerror(l.drop_errno));
         if (r < 0) {
             kv_lazy_refresh_min_cells();
-            std::fprintf(stderr, "strata: KV streaming: the lazy host copy could not pin its first %lld cells again\n",
+            std::fprintf(stderr, "quasar: KV streaming: the lazy host copy could not pin its first %lld cells again\n",
                          static_cast<long long>(keep * l.page_cells));
             return -1;
         }
         for (const auto& a : l.arrays) {
-            if (l.done < was) back += strata::core::kv_lazy_reg_bytes(l, a.second, l.done, was);
-            pinned += strata::core::kv_lazy_reg_bytes(l, a.second, 0, l.done);
+            if (l.done < was) back += quasar::core::kv_lazy_reg_bytes(l, a.second, l.done, was);
+            pinned += quasar::core::kv_lazy_reg_bytes(l, a.second, 0, l.done);
         }
     }
     kv_lazy_refresh_min_cells();
     if (back > 0)
         std::fprintf(stderr,
-                     "strata: KV streaming: the lazy host copy is unpinned to %lld cells, %.2f GiB of %.2f reserved (%.2f GiB back)\n",
+                     "quasar: KV streaming: the lazy host copy is unpinned to %lld cells, %.2f GiB of %.2f reserved (%.2f GiB back)\n",
                      static_cast<long long>(g_kv_lazy_min_cells),
                      static_cast<double>(pinned) / 1073741824.0,
                      static_cast<double>(g_kv_lazy_reserved_bytes) / 1073741824.0,
@@ -1110,27 +1110,27 @@ int64_t qsa_kv_host_shrink(int64_t cells) {
     return static_cast<int64_t>(back);
 }
 
-// STRATA_ROPE_TABLE_SKIP=1 (opt-in; strata/core/rope_table_skip.hpp): omit QsaState's cos_tab/sin_tab when both
-// native rope and the native QSA indexer are enabled and STRATA_ROPE_TABLE=1 is unset.
+// QUASAR_ROPE_TABLE_SKIP=1 (opt-in; quasar/core/rope_table_skip.hpp): omit QsaState's cos_tab/sin_tab when both
+// native rope and the native QSA indexer are enabled and QUASAR_ROPE_TABLE=1 is unset.
 static bool qsa_rope_table_skip_env() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_ROPE_TABLE_SKIP");
+        const char* e = std::getenv("QUASAR_ROPE_TABLE_SKIP");
         return e != nullptr && e[0] == '1';
     }();
     return on;
 }
 
 static bool qsa_rope_table_needed() {
-    using namespace strata::kernels;
-    return strata::core::qsa_rope_table_needed(qsa_rope_table_skip_env(), native_rope_enabled(),
+    using namespace quasar::kernels;
+    return quasar::core::qsa_rope_table_needed(qsa_rope_table_skip_env(), native_rope_enabled(),
                                                native_qsa_indexer_enabled(), rope_table_opted_in());
 }
 
 
 int qsa_kv_format_configured() {
-    if (g_kv_hybrid) return strata::kernels::kKvHybrid;
-    if (g_kv_q4) return strata::kernels::kKvQ4;
-    return g_kv_int8 ? strata::kernels::kKvInt8 : strata::kernels::kKvF16;
+    if (g_kv_hybrid) return quasar::kernels::kKvHybrid;
+    if (g_kv_q4) return quasar::kernels::kKvQ4;
+    return g_kv_int8 ? quasar::kernels::kKvInt8 : quasar::kernels::kKvF16;
 }
 bool qsa_kv_rot_configured() {
     return g_kv_q4 || (g_kv_int8 && !g_kv_q4 && g_kv_int8_rot);
@@ -1140,7 +1140,7 @@ bool qsa_kv_rot_configured() {
 // with the elastic K/V on, a streamed session maps only the index rows its conversation has reached.
 static bool idx_elastic_streamed(const QsaShapes& s, const KvPlan& p, bool external_kv_pool, int64_t ring_cells) {
     return !external_kv_pool && p.mode == 1 && ring_cells <= 0 && (g_kv_elastic || g_slot_kv_elastic) &&
-           strata::core::slot_kv_idx_uses_vmm(p.pooled_rows, s.idx_dim, strata::core::vmm_granularity());
+           quasar::core::slot_kv_idx_uses_vmm(p.pooled_rows, s.idx_dim, quasar::core::vmm_granularity());
 }
 
 uint64_t qsa_state_bytes(const ModelGeometry& g, int64_t max_cells, bool with_rope, int64_t ring_cells,
@@ -1148,12 +1148,12 @@ uint64_t qsa_state_bytes(const ModelGeometry& g, int64_t max_cells, bool with_ro
     const QsaShapes s = qsa_shapes(g);
     const KvPlan p = kv_plan(s, max_cells, ring_cells);
     const bool slot_vmm = !external_kv_pool && g_slot_kv_elastic && !g_kv_elastic && p.mode == 0 && ring_cells <= 0;
-    const bool idx_vmm = slot_vmm && strata::core::slot_kv_idx_uses_vmm(p.pooled_rows, s.idx_dim, strata::core::vmm_granularity());
+    const bool idx_vmm = slot_vmm && quasar::core::slot_kv_idx_uses_vmm(p.pooled_rows, s.idx_dim, quasar::core::vmm_granularity());
     uint64_t n = 0;
     if (slot_vmm) {
-        // STRATA_SLOT_KV_ELASTIC: keep tiny INT8/K8V4 scale arrays in the arena (avoids 2 MiB per-array VMM rounding waste)
+        // QUASAR_SLOT_KV_ELASTIC: keep tiny INT8/K8V4 scale arrays in the arena (avoids 2 MiB per-array VMM rounding waste)
         const uint64_t rows = (uint64_t) p.slots * s.n_head_kv * s.page_size;
-        const uint64_t scale_bytes = rows * (uint64_t) (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2;
+        const uint64_t scale_bytes = rows * (uint64_t) (s.head_dim / quasar::kernels::KV_Q8_GROUP) * 2;
         if (g_kv_hybrid && ring_cells <= 0) n += scale_bytes + 32;
         else if (!g_kv_q4 && g_kv_int8) n += 2 * scale_bytes + 64;
     } else if (!external_kv_pool && !(g_kv_elastic && p.mode == 0)) {   // the elastic/shared K/V's pools live externally
@@ -1161,13 +1161,13 @@ uint64_t qsa_state_bytes(const ModelGeometry& g, int64_t max_cells, bool with_ro
                            g_kv_int8 || g_kv_hybrid) + 4 * 16;   // K/V pools (the VRAM slots)
     }
     if (with_page_table) n += (uint64_t) p.pages * 4;                          // page_table
-    if (p.mode == 1) n += strata::kernels::kv_stream_map_bytes(p.slots) + 6 * 16;   // the residency map
+    if (p.mode == 1) n += quasar::kernels::kv_stream_map_bytes(p.slots) + 6 * 16;   // the residency map
     n += (uint64_t) (s.idx_block - 1) * s.idx_dim * 4;                         // tail
     n += (uint64_t) s.idx_dim * 4;                                             // dead
     if (!idx_vmm && !idx_elastic_streamed(s, p, external_kv_pool, ring_cells)) n += (uint64_t) p.pooled_rows * s.idx_dim * 4;               // pooled
     n += 16;                                                                   // block_pos
     if (with_rope && qsa_rope_table_needed()) n += (uint64_t) max_cells * (s.n_rot / 2) * 4 * 2;   // cos + sin tables
-    n += strata::kernels::qsa_step_bytes() + 16;                               // counts and aligned attention status
+    n += quasar::kernels::qsa_step_bytes() + 16;                               // counts and aligned attention status
     n += (uint64_t) s.n_head * 4;                                              // pos_dev
     return align_up16(n) + 256;
 }
@@ -1196,12 +1196,12 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     st.shared_kv.reset();
     st.shared_kv_layer_idx = -1;
     const uint64_t rows = (uint64_t) p.slots * s.n_head_kv * s.page_size;   // VRAM rows: the slots
-    const uint64_t q4_row = strata::kernels::kv_q4_bytes_per_head((int) s.head_dim);
+    const uint64_t q4_row = quasar::kernels::kv_q4_bytes_per_head((int) s.head_dim);
     st.kv_elastic = -1;
     const bool use_shared = (shared_arena != nullptr && p.mode == 0 && shared_layer_idx >= 0 &&
                              shared_layer_idx < shared_arena->n_qsa_layers);
     const bool slot_vmm = !use_shared && g_slot_kv_elastic && !g_kv_elastic && p.mode == 0 && ring_cells <= 0;
-    const bool idx_vmm = slot_vmm && strata::core::slot_kv_idx_uses_vmm(p.pooled_rows, s.idx_dim, strata::core::vmm_granularity());
+    const bool idx_vmm = slot_vmm && quasar::core::slot_kv_idx_uses_vmm(p.pooled_rows, s.idx_dim, quasar::core::vmm_granularity());
     float* idx_vmm_ptr = nullptr;
     if (idx_elastic_streamed(s, p, use_shared, ring_cells)) {
         auto pool = std::make_unique<ElasticPool>();
@@ -1215,11 +1215,11 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         pool->idx_guard = 4096;
         pool->off = {0};
         pool->per_slot = {0};
-        const uint64_t G = strata::core::vmm_granularity();
+        const uint64_t G = quasar::core::vmm_granularity();
         const int64_t init = pool->slot_mode ? g_slot_kv_elastic_init : g_kv_elastic_init;
         if (!pool->range.reserve(((uint64_t) p.pooled_rows * (uint64_t) s.idx_dim * sizeof(float) + G - 1) / G * G) ||
-            (init > 0 && !pool_grow(*pool, init, [] { return (strata::core::VmmChunk) 0; }))) {
-            std::fprintf(stderr, "strata: the elastic index could not reserve or map its rows\n");
+            (init > 0 && !pool_grow(*pool, init, [] { return (quasar::core::VmmChunk) 0; }))) {
+            std::fprintf(stderr, "quasar: the elastic index could not reserve or map its rows\n");
             return 0;
         }
         idx_vmm_ptr = (float*) pool->range.base();
@@ -1247,7 +1247,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         pool->idx_block = s.idx_block;
         pool->idx_dim = s.idx_dim;
         pool->idx_pooled_rows = p.pooled_rows;
-        const uint64_t G = strata::core::vmm_granularity();
+        const uint64_t G = quasar::core::vmm_granularity();
         uint64_t at = 0;
         for (const uint64_t b : per) {
             pool->off.push_back(at);
@@ -1262,13 +1262,13 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
             at += (idx_bytes + G - 1) / G * G;
         }
         if (!pool->range.reserve(at)) {
-            std::fprintf(stderr, "strata: STRATA_SLOT_KV_ELASTIC: could not reserve %llu MiB of virtual addresses\n",
+            std::fprintf(stderr, "quasar: QUASAR_SLOT_KV_ELASTIC: could not reserve %llu MiB of virtual addresses\n",
                          (unsigned long long) (at >> 20));
             return 0;
         }
         if (g_slot_kv_elastic_init > 0 &&
-            !pool_grow(*pool, g_slot_kv_elastic_init, [] { return (strata::core::VmmChunk) 0; })) {
-            std::fprintf(stderr, "strata: STRATA_SLOT_KV_ELASTIC: could not map initial chunks\n");
+            !pool_grow(*pool, g_slot_kv_elastic_init, [] { return (quasar::core::VmmChunk) 0; })) {
+            std::fprintf(stderr, "quasar: QUASAR_SLOT_KV_ELASTIC: could not map initial chunks\n");
             return 0;
         }
         uint8_t* b = pool->range.base();
@@ -1276,15 +1276,15 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         if (st.kv_hybrid) {
             st.k_q = (int8_t*) (b + o[0]);
             st.v_q4 = b + o[1];
-            st.k_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+            st.k_scale = c.take<uint16_t>(rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
         } else if (st.kv_q4) {
             st.k_q4 = b + o[0];
             st.v_q4 = b + o[1];
         } else if (st.kv_int8) {
             st.k_q = (int8_t*) (b + o[0]);
             st.v_q = (int8_t*) (b + o[1]);
-            st.k_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
-            st.v_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+            st.k_scale = c.take<uint16_t>(rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
+            st.v_scale = c.take<uint16_t>(rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
         } else {
             st.k_pool = (uint16_t*) (b + o[0]);
             st.v_pool = (uint16_t*) (b + o[1]);
@@ -1295,14 +1295,14 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     } else if (g_kv_elastic && p.mode == 0) {
         // the elastic K/V: each array at a chunk boundary of the state's own range, the first cells mapped
         const uint64_t slot_rows = (uint64_t) s.n_head_kv * s.page_size;
-        const uint64_t scale_row = (uint64_t) (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2;
+        const uint64_t scale_row = (uint64_t) (s.head_dim / quasar::kernels::KV_Q8_GROUP) * 2;
         std::vector<uint64_t> per;   // bytes per page slot of each array, in the order they are assigned below
         if (st.kv_hybrid) per = {slot_rows * s.head_dim, slot_rows * scale_row, slot_rows * q4_row};
         else if (st.kv_q4) per = {slot_rows * q4_row, slot_rows * q4_row};
         else if (st.kv_int8) per = {slot_rows * s.head_dim, slot_rows * s.head_dim, slot_rows * scale_row, slot_rows * scale_row};
         else per = {slot_rows * s.head_dim * 2, slot_rows * s.head_dim * 2};
         auto pool = std::make_unique<ElasticPool>();
-        const uint64_t G = strata::core::vmm_granularity();
+        const uint64_t G = quasar::core::vmm_granularity();
         uint64_t at = 0;
         for (const uint64_t b : per) {
             pool->off.push_back(at);
@@ -1311,8 +1311,8 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         pool->per_slot = per;
         pool->n_slots = p.slots;
         pool->page_size = s.page_size;
-        if (!pool->range.reserve(at) || !pool_grow(*pool, g_kv_elastic_init, [] { return (strata::core::VmmChunk) 0; })) {
-            std::fprintf(stderr, "strata: the elastic K/V could not reserve or map its pools\n");
+        if (!pool->range.reserve(at) || !pool_grow(*pool, g_kv_elastic_init, [] { return (quasar::core::VmmChunk) 0; })) {
+            std::fprintf(stderr, "quasar: the elastic K/V could not reserve or map its pools\n");
             return 0;
         }
         uint8_t* b = pool->range.base();
@@ -1329,7 +1329,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         g_pools.push_back(std::move(pool));
     } else if (st.kv_hybrid) {
         st.k_q = c.take<int8_t>(rows * s.head_dim);
-        st.k_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+        st.k_scale = c.take<uint16_t>(rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
         st.v_q4 = c.take<uint8_t>(rows * q4_row);
     } else if (st.kv_q4) {
         st.k_q4 = c.take<uint8_t>(rows * q4_row);
@@ -1337,8 +1337,8 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     } else if (st.kv_int8) {   // st, not the global: the drafter's ring is INT8 under --kv k8v4 too
         st.k_q = c.take<int8_t>(rows * s.head_dim);
         st.v_q = c.take<int8_t>(rows * s.head_dim);
-        st.k_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
-        st.v_scale = c.take<uint16_t>(rows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+        st.k_scale = c.take<uint16_t>(rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
+        st.v_scale = c.take<uint16_t>(rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
     } else {
         st.k_pool = c.take<uint16_t>(rows * s.head_dim);
         st.v_pool = c.take<uint16_t>(rows * s.head_dim);
@@ -1361,7 +1361,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     }
     st.n_pages = pages;
     st.max_cells = max_cells;
-    st.map = strata::kernels::KvStreamMap{};
+    st.map = quasar::kernels::KvStreamMap{};
     st.map.page_table = st.page_table;
     st.map.n_blocks = pages;
     st.map.n_slots = st.n_slots;
@@ -1371,7 +1371,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         st.map.slot_ref = c.take<int32_t>((uint64_t) p.slots);
         st.map.miss_block = c.take<int32_t>((uint64_t) p.slots);
         st.map.miss_slot = c.take<int32_t>((uint64_t) p.slots);
-        st.map.ctl = c.take<int32_t>((uint64_t) strata::kernels::kKvCtlInts);
+        st.map.ctl = c.take<int32_t>((uint64_t) quasar::kernels::kKvCtlInts);
     }
     st.idx_tail = c.take<float>((uint64_t) (s.idx_block - 1) * s.idx_dim);
     st.idx_dead = c.take<float>((uint64_t) s.idx_dim);
@@ -1398,31 +1398,31 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         st.sin_tab = nullptr;
         static std::atomic<bool> said{false};
         if (!said.exchange(true, std::memory_order_relaxed)) {
-            std::fprintf(stderr, "strata: STRATA_ROPE_TABLE_SKIP=1: RoPE table omitted (%.1f MiB of VRAM left to the expert cache)\n",
+            std::fprintf(stderr, "quasar: QUASAR_ROPE_TABLE_SKIP=1: RoPE table omitted (%.1f MiB of VRAM left to the expert cache)\n",
                          static_cast<double>(max_cells) * static_cast<double>(s.n_rot / 2) * 8.0 / 1048576.0);
         }
     }
-    st.step = c.take<int32_t>((uint64_t) strata::kernels::kStepCount);
+    st.step = c.take<int32_t>((uint64_t) quasar::kernels::kStepCount);
     st.attention_status = c.take<int32_t>(1);
     st.pos_dev = c.take<int32_t>((uint64_t) s.n_head);
     // the pinned staging the uploads copy FROM - see the note on `host_step` in the header
-    if (strata::core::host_alloc_guarded((void**) &st.host_step, strata::kernels::qsa_step_bytes() + sizeof(int32_t),
+    if (quasar::core::host_alloc_guarded((void**) &st.host_step, quasar::kernels::qsa_step_bytes() + sizeof(int32_t),
                       cudaHostAllocMapped | cudaHostAllocPortable) != cudaSuccess ||
-        strata::core::host_alloc_guarded((void**) &st.host_pos, (size_t) s.n_head * 4, cudaHostAllocMapped | cudaHostAllocPortable) !=
+        quasar::core::host_alloc_guarded((void**) &st.host_pos, (size_t) s.n_head * 4, cudaHostAllocMapped | cudaHostAllocPortable) !=
             cudaSuccess) {
         return 0;   // the caller sees a zero byte count; a half-built state is worse than none
     }
-    st.host_step[strata::kernels::kStepCount] = 0;
+    st.host_step[quasar::kernels::kStepCount] = 0;
     // KV streaming: the authoritative K/V of every cell, pinned and device-mapped, in the identity layout
-    st.host = strata::kernels::KvHostPools{};
+    st.host = quasar::kernels::KvHostPools{};
     st.host_cpu_base = nullptr;
     st.host_device_base = nullptr;
     st.host_allocation_bytes = 0;
     if (p.mode != 0) {
         const uint64_t hrows = (uint64_t) pages * s.n_head_kv * s.page_size;
         const bool lazy = p.mode == 1 && kv_host_lazy_env();
-        const uint64_t pg = strata::core::kv_lazy_page_size();
-        const uint64_t raw_bytes = (uint64_t) pages * strata::kernels::kv_block_bytes(s, qsa_kv_format(st));
+        const uint64_t pg = quasar::core::kv_lazy_page_size();
+        const uint64_t raw_bytes = (uint64_t) pages * quasar::kernels::kv_block_bytes(s, qsa_kv_format(st));
         const uint64_t bytes = lazy ? ((raw_bytes + 4 * pg + pg - 1) / pg * pg) : (raw_bytes + 4 * 256);
         uint8_t* h = nullptr;
         uint8_t* d = nullptr;
@@ -1440,7 +1440,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         if (lazy ? h == nullptr
                  : (h = kv_host_alloc(bytes)) == nullptr || cudaHostGetDevicePointer((void**) &d, h, 0) != cudaSuccess) {
             // both cudaHostRegister and cudaHostAlloc were refused (kv_host_alloc): usually not enough free RAM
-            if (p.mode == 1) std::fprintf(stderr, "strata: KV streaming: cannot pin %.2f GiB of RAM for a layer's KV copy "
+            if (p.mode == 1) std::fprintf(stderr, "quasar: KV streaming: cannot pin %.2f GiB of RAM for a layer's KV copy "
                                  "(%.2f GiB pinned so far): RAM or the driver refused to pin it - lower the context, "
                                  "or run without --kv-resident\n", (double) bytes / 1073741824.0,
                                  (double) g_kv_host_bytes / 1073741824.0);
@@ -1452,7 +1452,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         st.host_device_base = d;
         st.host_allocation_bytes = (size_t) bytes;
         Cursor hc{d};
-        if (lazy) g_kv_lazy.push_back(strata::core::KvLazy{{}, {}, 0, pages, s.page_size, 0, h, (size_t) bytes});
+        if (lazy) g_kv_lazy.push_back(quasar::core::KvLazy{{}, {}, 0, pages, s.page_size, 0, h, (size_t) bytes});
         // A lazy copy registers each array's prefix independently, so every array starts on an OS page boundary.
         auto take = [&](auto*& dst, uint64_t count) {
             using T = std::remove_reference_t<decltype(*dst)>;
@@ -1462,7 +1462,7 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         };
         if (st.kv_hybrid) {
             take(st.host.k_q, hrows * s.head_dim);
-            take(st.host.k_scale, hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+            take(st.host.k_scale, hrows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
             take(st.host.v_q4, hrows * q4_row);
         } else if (st.kv_q4) {
             take(st.host.k_q4, hrows * q4_row);
@@ -1470,18 +1470,18 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         } else if (st.kv_int8) {
             take(st.host.k_q, hrows * s.head_dim);
             take(st.host.v_q, hrows * s.head_dim);
-            take(st.host.k_scale, hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
-            take(st.host.v_scale, hrows * (s.head_dim / strata::kernels::KV_Q8_GROUP));
+            take(st.host.k_scale, hrows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
+            take(st.host.v_scale, hrows * (s.head_dim / quasar::kernels::KV_Q8_GROUP));
         } else {
             take(st.host.k_pool, hrows * s.head_dim);
             take(st.host.v_pool, hrows * s.head_dim);
         }
         if (lazy) {
-            if (!kv_lazy_pin_state(g_kv_lazy.back(), strata::core::kKvLazyFirstCells)) {
+            if (!kv_lazy_pin_state(g_kv_lazy.back(), quasar::core::kKvLazyFirstCells)) {
                 g_kv_lazy.pop_back();
                 g_kv_host_bytes -= bytes;
                 g_kv_lazy_reserved_bytes -= bytes;
-                st.host = strata::kernels::KvHostPools{};
+                st.host = quasar::kernels::KvHostPools{};
                 st.host_cpu_base = nullptr;
                 st.host_device_base = nullptr;
                 st.host_allocation_bytes = 0;
@@ -1500,13 +1500,13 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
     // The process's rope scaling (none by default) is INSIDE the table - the rotation kernels cannot tell.
     if (share_rope == nullptr && st.cos_tab != nullptr) {
         std::vector<float> hc((size_t) max_cells * (s.n_rot / 2)), hs((size_t) max_cells * (s.n_rot / 2));
-        strata::kernels::build_rope_table((int) s.n_rot, strata::kernels::rope_scaling(), (int) max_cells,
+        quasar::kernels::build_rope_table((int) s.n_rot, quasar::kernels::rope_scaling(), (int) max_cells,
                                           hc.data(), hs.data());
         cudaMemcpy(st.cos_tab, hc.data(), hc.size() * 4, cudaMemcpyHostToDevice);
         cudaMemcpy(st.sin_tab, hs.data(), hs.size() * 4, cudaMemcpyHostToDevice);
         st.owns_rope = true;
-        if (s.n_rot == 64)   // the native and prompt-path rope kernels read it (mrope.hpp, STRATA_ROPE_TABLE=1)
-            strata::kernels::rope_table_set(st.cos_tab, st.sin_tab, (int) max_cells, strata::kernels::rope_scaling());
+        if (s.n_rot == 64)   // the native and prompt-path rope kernels read it (mrope.hpp, QUASAR_ROPE_TABLE=1)
+            quasar::kernels::rope_table_set(st.cos_tab, st.sin_tab, (int) max_cells, quasar::kernels::rope_scaling());
     }
     // the page table starts as the IDENTITY, which is the simplest legal mapping and what a caller that does
     // not page at all wants; a streamed state starts with nothing resident, a ring at `block % n_slots`.
@@ -1515,9 +1515,9 @@ uint64_t qsa_state_init(const ModelGeometry& g, int64_t max_cells, void* base, Q
         for (int64_t i = 0; i < pages; ++i) tab[(size_t) i] = (int32_t) i;
         cudaMemcpy(st.page_table, tab.data(), tab.size() * 4, cudaMemcpyHostToDevice);
     } else if (p.mode == 1) {
-        strata::kernels::kv_stream_reset(st.map, nullptr);
+        quasar::kernels::kv_stream_reset(st.map, nullptr);
     } else {
-        strata::kernels::kv_ring_table(st.page_table, pages, p.slots, nullptr);
+        quasar::kernels::kv_ring_table(st.page_table, pages, p.slots, nullptr);
     }
     cudaDeviceSynchronize();
     return c.used;
@@ -1541,13 +1541,13 @@ void qsa_state_zero(const QsaState& st, const ModelGeometry& g, void* stream) {
     if (st.kv_hybrid) {
         if (rows > 0) {
             cudaMemsetAsync(st.k_q, 0, rows * s.head_dim, cs);
-            cudaMemsetAsync(st.v_q4, 0, rows * strata::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
+            cudaMemsetAsync(st.v_q4, 0, rows * quasar::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
         }
-        if (scale_rows > 0) cudaMemsetAsync(st.k_scale, 0, scale_rows * (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2, cs);
+        if (scale_rows > 0) cudaMemsetAsync(st.k_scale, 0, scale_rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP) * 2, cs);
     } else if (st.kv_q4) {
         if (rows > 0) {
-            cudaMemsetAsync(st.k_q4, 0, rows * strata::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
-            cudaMemsetAsync(st.v_q4, 0, rows * strata::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
+            cudaMemsetAsync(st.k_q4, 0, rows * quasar::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
+            cudaMemsetAsync(st.v_q4, 0, rows * quasar::kernels::kv_q4_bytes_per_head((int) s.head_dim), cs);
         }
     } else if (st.kv_int8) {
         if (rows > 0) {
@@ -1555,8 +1555,8 @@ void qsa_state_zero(const QsaState& st, const ModelGeometry& g, void* stream) {
             cudaMemsetAsync(st.v_q, 0, rows * s.head_dim, cs);
         }
         if (scale_rows > 0) {
-            cudaMemsetAsync(st.k_scale, 0, scale_rows * (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2, cs);
-            cudaMemsetAsync(st.v_scale, 0, scale_rows * (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2, cs);
+            cudaMemsetAsync(st.k_scale, 0, scale_rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP) * 2, cs);
+            cudaMemsetAsync(st.v_scale, 0, scale_rows * (s.head_dim / quasar::kernels::KV_Q8_GROUP) * 2, cs);
         }
     } else if (rows > 0) {
         cudaMemsetAsync(st.k_pool, 0, rows * s.head_dim * 2, cs);
@@ -1565,14 +1565,14 @@ void qsa_state_zero(const QsaState& st, const ModelGeometry& g, void* stream) {
     // A streamed state starts over with nothing resident. Its host copy is not cleared (GBs over PCIe per new
     // conversation): no reader names a cell before this sequence has written it, and a block copied in whole
     // carries the unwritten cells past the end, which nothing reads.
-    if (st.kv_mode == 1) strata::kernels::kv_stream_reset(st.map, stream);
+    if (st.kv_mode == 1) quasar::kernels::kv_stream_reset(st.map, stream);
     cudaMemsetAsync(st.idx_tail, 0, (size_t) (s.idx_block - 1) * s.idx_dim * 4, cs);
     cudaMemsetAsync(st.idx_dead, 0, (size_t) s.idx_dim * 4, cs);
     if (ep != nullptr && ep->idx_array >= 0) {
         const int64_t ic = pool_array_mapped_chunks(*ep, (size_t) ep->idx_array);
         if (ic > 0) {
             const size_t full_b = (size_t) st.idx_pooled_rows * (size_t) s.idx_dim * 4;
-            const size_t mapped_b = std::min<size_t>(full_b, (size_t) ((uint64_t) ic * strata::core::vmm_granularity()));
+            const size_t mapped_b = std::min<size_t>(full_b, (size_t) ((uint64_t) ic * quasar::core::vmm_granularity()));
             cudaMemsetAsync(st.idx_pooled, 0, mapped_b, cs);
         }
     } else {
@@ -1580,8 +1580,8 @@ void qsa_state_zero(const QsaState& st, const ModelGeometry& g, void* stream) {
     }
 }
 
-strata::kernels::QsaAttnPools qsa_attn_pools(const QsaState& st) {
-    strata::kernels::QsaAttnPools pools;
+quasar::kernels::QsaAttnPools qsa_attn_pools(const QsaState& st) {
+    quasar::kernels::QsaAttnPools pools;
     pools.page_table = st.page_table;
     if (st.kv_hybrid) { pools.k_q = st.k_q; pools.k_scale = st.k_scale; pools.v_q4 = st.v_q4; }
     else if (st.kv_q4) { pools.k_q4 = st.k_q4; pools.v_q4 = st.v_q4; }
@@ -1593,11 +1593,11 @@ strata::kernels::QsaAttnPools qsa_attn_pools(const QsaState& st) {
 void qsa_kv_resolve(const QsaState& st, const ModelGeometry& g, const int32_t* ids, const int32_t* steps, int64_t n_q,
                     int64_t cap, void* stream) {
     if (st.kv_mode != 1) return;
-    strata::kernels::kv_stream_resolve(st.map, qsa_attn_pools(st), st.host, qsa_kv_format(st), ids, steps, n_q, cap,
+    quasar::kernels::kv_stream_resolve(st.map, qsa_attn_pools(st), st.host, qsa_kv_format(st), ids, steps, n_q, cap,
                                        qsa_shapes(g), stream);
 }
 
-uint64_t qsa_buffers_bytes(const ModelGeometry& g, int64_t max_cells) {    const QsaShapes s = qsa_shapes(g);    const int64_t cap = strata::kernels::qsa_selection_width(strata::kernels::kTopkMaxCells, s);    uint64_t n = 0;    n += (uint64_t) q8k_bytes(g.n_embd);    n += (uint64_t) (g.n_embd / 32) * 34;
+uint64_t qsa_buffers_bytes(const ModelGeometry& g, int64_t max_cells) {    const QsaShapes s = qsa_shapes(g);    const int64_t cap = quasar::kernels::qsa_selection_width(quasar::kernels::kTopkMaxCells, s);    uint64_t n = 0;    n += (uint64_t) q8k_bytes(g.n_embd);    n += (uint64_t) (g.n_embd / 32) * 34;
 // block_q8_0
 n += (uint64_t) g.n_embd * 2;    n += (uint64_t) g.n_head * 2 * g.head_dim * 4;    n += (uint64_t) g.n_head * g.head_dim * 4;    n += (uint64_t) g.n_head_kv * g.head_dim * 4 * 2;    n += (uint64_t) g.idx_key_dim * 4;    n += (uint64_t) g.idx_q_heads * g.idx_key_dim * 4;    n += (uint64_t) max_cells * 4;    n += (uint64_t) cap * 4;    n += (uint64_t) cap * g.n_head_kv * g.head_dim * 2 * 2;    n += (uint64_t) g.n_head * g.head_dim * 4;
 // attn
@@ -1607,10 +1607,10 @@ n += (uint64_t) g.n_head * g.head_dim * 4;
 // attn32
 n += (uint64_t) q8k_bytes(g.n_head * g.head_dim);
 // attn_q8k
-n += strata::kernels::qsa_decode_attn_scratch_floats(cap, s) * 4 + 16;
+n += quasar::kernels::qsa_decode_attn_scratch_floats(cap, s) * 4 + 16;
 // attn_scratch
 return align_up16(n) + 256;}
-uint64_t qsa_buffers_init(const ModelGeometry& g, int64_t max_cells, void* base, QsaBuffers& b) {    const QsaShapes s = qsa_shapes(g);    const int64_t cap = strata::kernels::qsa_selection_width(strata::kernels::kTopkMaxCells, s);    Cursor c{(uint8_t*) base};    b.x_q8k = c.take_bytes(q8k_bytes(g.n_embd));    b.x_q8_0 = c.take_bytes((uint64_t) (g.n_embd / 32) * 34);    b.x_bf16 = c.take<uint16_t>((uint64_t) g.n_embd);    b.q_full = c.take<float>((uint64_t) g.n_head * 2 * g.head_dim);    b.qcur = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.kcur = c.take<float>((uint64_t) g.n_head_kv * g.head_dim);    b.vcur = c.take<float>((uint64_t) g.n_head_kv * g.head_dim);    b.idx_raw = c.take<float>((uint64_t) g.idx_key_dim);    b.q_idx = c.take<float>((uint64_t) g.idx_q_heads * g.idx_key_dim);    b.cell_scores = c.take<float>((uint64_t) max_cells);    b.ids = c.take<int32_t>((uint64_t) cap);    b.k_scratch = c.take<uint16_t>((uint64_t) cap * g.n_head_kv * g.head_dim);    b.v_scratch = c.take<uint16_t>((uint64_t) cap * g.n_head_kv * g.head_dim);    b.attn = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.attn16 = c.take<uint16_t>((uint64_t) g.n_head * g.head_dim);    b.attn32 = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.attn_q8k = c.take_bytes(q8k_bytes(g.n_head * g.head_dim));    b.attn_scratch = c.take<float>(strata::kernels::qsa_decode_attn_scratch_floats(cap, s));    return c.used;}
+uint64_t qsa_buffers_init(const ModelGeometry& g, int64_t max_cells, void* base, QsaBuffers& b) {    const QsaShapes s = qsa_shapes(g);    const int64_t cap = quasar::kernels::qsa_selection_width(quasar::kernels::kTopkMaxCells, s);    Cursor c{(uint8_t*) base};    b.x_q8k = c.take_bytes(q8k_bytes(g.n_embd));    b.x_q8_0 = c.take_bytes((uint64_t) (g.n_embd / 32) * 34);    b.x_bf16 = c.take<uint16_t>((uint64_t) g.n_embd);    b.q_full = c.take<float>((uint64_t) g.n_head * 2 * g.head_dim);    b.qcur = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.kcur = c.take<float>((uint64_t) g.n_head_kv * g.head_dim);    b.vcur = c.take<float>((uint64_t) g.n_head_kv * g.head_dim);    b.idx_raw = c.take<float>((uint64_t) g.idx_key_dim);    b.q_idx = c.take<float>((uint64_t) g.idx_q_heads * g.idx_key_dim);    b.cell_scores = c.take<float>((uint64_t) max_cells);    b.ids = c.take<int32_t>((uint64_t) cap);    b.k_scratch = c.take<uint16_t>((uint64_t) cap * g.n_head_kv * g.head_dim);    b.v_scratch = c.take<uint16_t>((uint64_t) cap * g.n_head_kv * g.head_dim);    b.attn = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.attn16 = c.take<uint16_t>((uint64_t) g.n_head * g.head_dim);    b.attn32 = c.take<float>((uint64_t) g.n_head * g.head_dim);    b.attn_q8k = c.take_bytes(q8k_bytes(g.n_head * g.head_dim));    b.attn_scratch = c.take<float>(quasar::kernels::qsa_decode_attn_scratch_floats(cap, s));    return c.used;}
 // ================================ PER-STAGE TIMING, DEBUG ONLY ================================
 //
 // **THE ENGINE SPENDS 1.047 ms PER LAYER WITH THE EXPERTS OFF, AND EVERY COST MODEL IN `bench/` PREDICTS LESS
@@ -1712,7 +1712,7 @@ void stage_timing_report(int64_t n_layers) {
 // needs nothing from the layer it is called for beyond its index.
 static void dump_slot(float* dump, const ModelGeometry& g, int64_t layer, const float* src, uint64_t off,
                       uint64_t n, void* stream);
-bool qsa_layer(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t pos, int32_t pos_base,               const QsaState& st, const QsaBuffers& b, const float* x, float* out, void* stream,               std::string& err, float* dump) {    using namespace strata::kernels;    const QsaShapes s = qsa_shapes(g);    const LayerView v(tables, layer);    const int64_t n_kv = pos + 1;    /* P7 audit: RoPE reads cos/sin row pos_base + pos, and the table holds max_cells rows. */    if ((int64_t) pos_base + pos >= st.max_cells || pos_base < 0) {        err = "qsa_layer: position " + std::to_string((long long) pos_base + pos) + " is outside the RoPE table (" + std::to_string((long long) st.max_cells) + " rows)";        return false;    }    const int64_t cap = qsa_selection_width(kTopkMaxCells, s);
+bool qsa_layer(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t pos, int32_t pos_base,               const QsaState& st, const QsaBuffers& b, const float* x, float* out, void* stream,               std::string& err, float* dump) {    using namespace quasar::kernels;    const QsaShapes s = qsa_shapes(g);    const LayerView v(tables, layer);    const int64_t n_kv = pos + 1;    /* P7 audit: RoPE reads cos/sin row pos_base + pos, and the table holds max_cells rows. */    if ((int64_t) pos_base + pos >= st.max_cells || pos_base < 0) {        err = "qsa_layer: position " + std::to_string((long long) pos_base + pos) + " is outside the RoPE table (" + std::to_string((long long) st.max_cells) + " rows)";        return false;    }    const int64_t cap = qsa_selection_width(kTopkMaxCells, s);
 const auto normalize_rotate = [&](float* data, const WeightRef* norm, int rows, int cols) {
     try {
         if (native_qsa_enabled()) native_qsa_rms_norm_weighted(data, (const float*) norm->data, data, cols, rows, RMS_EPS, stream);
@@ -1720,7 +1720,7 @@ const auto normalize_rotate = [&](float* data, const WeightRef* norm, int rows, 
         if (native_rope_enabled()) native_rope_apply(data, data, rows, cols, (int) s.n_rot, rope_scaling(), st.pos_dev, stream);
         else {
             if (st.cos_tab == nullptr || st.sin_tab == nullptr) {
-                err = v.name("qsa_norm_rope") + ": RoPE table omitted (STRATA_ROPE_TABLE_SKIP=1) on non-native rope path";
+                err = v.name("qsa_norm_rope") + ": RoPE table omitted (QUASAR_ROPE_TABLE_SKIP=1) on non-native rope path";
                 return false;
             }
             rope_neox_apply(data, data, rows, cols, (int) s.n_rot, st.cos_tab, st.sin_tab, st.pos_dev, stream);
@@ -1739,8 +1739,8 @@ struct Req { const char* suf; };    const WeightRef* w_idxk = v.get("indexer.k_p
 if (w_idxk->kind != WeightKind::Bf16InF32 || w_idxq->kind != WeightKind::Bf16InF32) {        err = v.name("indexer.*_proj.weight") + " must be engine form 1 (bf16); they are " +              std::to_string((int) w_idxk->kind) + " and " + std::to_string((int) w_idxq->kind);        return false;    }
 // ---- 1. the three activation formats, once each
 bool images_fused = false;
-#if defined(STRATA_EXPERIMENTAL_SM60)
-if (strata::kernels::fuse_decode() && (!w_attnk->native_data || !w_attnv->native_data || !w_attnq->native_data)) {
+#if defined(QUASAR_EXPERIMENTAL_SM60)
+if (quasar::kernels::fuse_decode() && (!w_attnk->native_data || !w_attnv->native_data || !w_attnq->native_data)) {
     quantize_act_images(x, g.n_embd, b.x_q8_0, b.x_q8k,
                         native_bf16_projections ? nullptr : b.x_bf16, stream);   // ONE pass, was two or three
     images_fused = true;
@@ -1765,14 +1765,14 @@ if (!images_fused) {
         int32_t* m_pos = nullptr;
         if (g_publish_kernel && cudaHostGetDevicePointer((void**) &m_step, st.host_step, 0) == cudaSuccess &&
             cudaHostGetDevicePointer((void**) &m_pos, st.host_pos, 0) == cudaSuccess) {
-            strata::kernels::copy_i32_from_mapped(st.step, m_step, strata::kernels::kStepCount, stream);
-            strata::kernels::copy_i32_from_mapped(st.pos_dev, m_pos, g.n_head, stream);
+            quasar::kernels::copy_i32_from_mapped(st.step, m_step, quasar::kernels::kStepCount, stream);
+            quasar::kernels::copy_i32_from_mapped(st.pos_dev, m_pos, g.n_head, stream);
         } else
         if (cudaMemcpyAsync(st.step, st.host_step, qsa_step_bytes(), cudaMemcpyHostToDevice,                            (cudaStream_t) stream) != cudaSuccess ||            cudaMemcpyAsync(st.pos_dev, st.host_pos, (size_t) g.n_head * 4, cudaMemcpyHostToDevice,                            (cudaStream_t) stream) != cudaSuccess) {            err = "qsa_layer: the step-state upload failed";            return false;        }    }
 // ---- 3. the indexer's RAW key (and, with the V100 switch, its QUERY in the same kernel; was two launches)
 bool idx_pair = false;
-#if defined(STRATA_EXPERIMENTAL_SM60)
-if (strata::kernels::fuse_decode()) {
+#if defined(QUASAR_EXPERIMENTAL_SM60)
+if (quasar::kernels::fuse_decode()) {
     // two BF16 projections of the same x in ONE kernel: the query is needed only at step 7 and nothing in between
     // touches it, so computing it here changes no order that matters; `idx_raw` is still appended at step 5.
     project_bf16_pair(x, b.x_bf16, (const uint16_t*) w_idxk->data, b.idx_raw, g.idx_key_dim,
@@ -1800,21 +1800,21 @@ if (st.kv_hybrid) {
     // output - a mix of rotated values - is rotated back after attention. Each append/gather call folds the
     // unused half's lanes onto the used pool (a bit-identical duplicate write), so no kernel variants exist.
     // Streamed (--kv-resident), each half also writes its part of the host copy (kv_hybrid_*_half).
-    strata::kernels::fwht256_inplace_cuda(b.vcur, g.n_head_kv, stream);
-    const strata::kernels::KvHostPools hk = strata::kernels::kv_hybrid_k_half(st.host),
-                                       hv = strata::kernels::kv_hybrid_v_half(st.host);
+    quasar::kernels::fwht256_inplace_cuda(b.vcur, g.n_head_kv, stream);
+    const quasar::kernels::KvHostPools hk = quasar::kernels::kv_hybrid_k_half(st.host),
+                                       hv = quasar::kernels::kv_hybrid_v_half(st.host);
     const bool mirror = st.host.present();
     kv_append_q8_step(st.k_q, st.k_q, st.k_scale, st.k_scale, st.page_table, st.step, b.kcur, b.kcur, s, stream,
                       mirror ? &hk : nullptr);
-    strata::kernels::kv_append_q4_step(st.v_q4, st.v_q4, st.page_table, st.step, b.vcur, b.vcur, s, stream,
+    quasar::kernels::kv_append_q4_step(st.v_q4, st.v_q4, st.page_table, st.step, b.vcur, b.vcur, s, stream,
                                        mirror ? &hv : nullptr);
 } else {
-if (st.kv_rot) {   // rotated K and V (kv_q4.hpp): Q4_0, and INT8 with STRATA_KV_ROT=1
-    strata::kernels::fwht256_inplace_cuda(b.kcur, g.n_head_kv, stream);
-    strata::kernels::fwht256_inplace_cuda(b.vcur, g.n_head_kv, stream);
+if (st.kv_rot) {   // rotated K and V (kv_q4.hpp): Q4_0, and INT8 with QUASAR_KV_ROT=1
+    quasar::kernels::fwht256_inplace_cuda(b.kcur, g.n_head_kv, stream);
+    quasar::kernels::fwht256_inplace_cuda(b.vcur, g.n_head_kv, stream);
 }
 if (st.kv_q4) {
-    strata::kernels::kv_append_q4_step(st.k_q4, st.v_q4, st.page_table, st.step, b.kcur, b.vcur, s, stream, &st.host);
+    quasar::kernels::kv_append_q4_step(st.k_q4, st.v_q4, st.page_table, st.step, b.kcur, b.vcur, s, stream, &st.host);
 } else if (st.kv_int8) kv_append_q8_step(st.k_q, st.v_q, st.k_scale, st.v_scale, st.page_table, st.step, b.kcur, b.vcur, s, stream, &st.host);    else kv_append_step(st.k_pool, st.v_pool, st.page_table, st.step, b.kcur, b.vcur, s, stream, &st.host); } /* not K8V4 */    {        const uint64_t nvk = (uint64_t) g.n_head_kv * g.head_dim;        const uint64_t base = (uint64_t) 2 * g.n_embd + 2 * g.hc + (uint64_t) g.n_head * g.head_dim + 2 * nvk + 8;        if (!st.kv_int8 && !st.kv_hybrid) dump_slot(dump, g, layer, (const float*) st.k_pool, base, nvk / 2, stream);        if (!st.kv_int8 && !st.kv_hybrid) dump_slot(dump, g, layer, (const float*) st.v_pool, base + nvk / 2, nvk / 2, stream);        dump_slot(dump, g, layer, b.vcur, base + nvk, nvk, stream);        dump_slot(dump, g, layer, b.kcur, base + 2 * nvk, nvk, stream);    }    {        const QsaIndexerBuffers ib{st.idx_tail, st.idx_dead, st.idx_pooled, st.idx_block_pos};        if (native_qsa_indexer_enabled()) {
     try {
         native_qsa_indexer_append(b.idx_raw, st.step + kStepPos, pos_base,
@@ -1822,7 +1822,7 @@ if (st.kv_q4) {
     } catch (const std::exception& error) { err = v.name("native_indexer") + ": " + error.what(); return false; }
 } else {
     if (st.cos_tab == nullptr || st.sin_tab == nullptr) {
-        err = v.name("indexer_key_append") + ": RoPE table omitted (STRATA_ROPE_TABLE_SKIP=1) on non-native indexer path";
+        err = v.name("indexer_key_append") + ": RoPE table omitted (QUASAR_ROPE_TABLE_SKIP=1) on non-native indexer path";
         return false;
     }
     indexer_key_append(b.idx_raw, st.pos_dev, pos_base, (const float*) w_ikn->data, RMS_EPS, ib, s,
@@ -1857,18 +1857,18 @@ int64_t max_blocks = (st.max_cells / s.idx_block) + 2;
     }
     // KV streaming: every block the selection names is made resident before anything reads it
     qsa_kv_resolve(st, g, b.ids, st.step, 1, cap, stream);
-    if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(b.qcur, g.n_head, stream);   // <Hq, Hk> = <q, k>
+    if (st.kv_rot) quasar::kernels::fwht256_inplace_cuda(b.qcur, g.n_head, stream);   // <Hq, Hk> = <q, k>
     if (g_fast_attn && !native_flash_attn_short && dump == nullptr) {
-        const strata::kernels::QsaAttnPools pools = qsa_attn_pools(st);
-        strata::kernels::qsa_decode_attn_step(b.qcur, pools, b.ids, st.step, cap, s, b.attn_scratch, b.attn, stream);
+        const quasar::kernels::QsaAttnPools pools = qsa_attn_pools(st);
+        quasar::kernels::qsa_decode_attn_step(b.qcur, pools, b.ids, st.step, cap, s, b.attn_scratch, b.attn, stream);
     } else {
     if (st.kv_hybrid) {
         kv_gather_q8_step(st.k_q, st.k_q, st.k_scale, st.k_scale, st.page_table, b.ids, st.step, cap, s,
                           b.k_scratch, b.k_scratch, stream);
-        strata::kernels::kv_gather_q4_step(st.v_q4, st.v_q4, st.page_table, b.ids, st.step, cap, s,
+        quasar::kernels::kv_gather_q4_step(st.v_q4, st.v_q4, st.page_table, b.ids, st.step, cap, s,
                                            b.v_scratch, b.v_scratch, stream);
     }
-    else if (st.kv_q4) strata::kernels::kv_gather_q4_step(st.k_q4, st.v_q4, st.page_table, b.ids, st.step, cap, s, b.k_scratch, b.v_scratch, stream);
+    else if (st.kv_q4) quasar::kernels::kv_gather_q4_step(st.k_q4, st.v_q4, st.page_table, b.ids, st.step, cap, s, b.k_scratch, b.v_scratch, stream);
     else if (st.kv_int8) kv_gather_q8_step(st.k_q, st.v_q, st.k_scale, st.v_scale, st.page_table, b.ids, st.step, cap, s,                                 b.k_scratch, b.v_scratch, stream);
     else kv_gather_step(st.k_pool, st.v_pool, st.page_table, b.ids, st.step, cap, s, b.k_scratch, b.v_scratch,                   stream);
     if (native_flash_attn_short) {
@@ -1886,7 +1886,7 @@ int64_t max_blocks = (st.max_cells / s.idx_block) + 2;
     }
 } else qsa_attend_step(b.qcur, b.k_scratch, b.v_scratch, st.step, cap, s, b.attn, nullptr, stream);
     }
-    if (st.kv_rot || st.kv_hybrid) strata::kernels::fwht256_inplace_cuda(b.attn, g.n_head, stream);   // the output back: H is self-inverse
+    if (st.kv_rot || st.kv_hybrid) quasar::kernels::fwht256_inplace_cuda(b.attn, g.n_head, stream);   // the output back: H is self-inverse
     dump_slot(dump, g, layer, b.attn, (uint64_t) 2 * g.n_embd + 2 * g.hc,                            (uint64_t) g.n_head * g.head_dim, stream);    {        const uint64_t vs = (uint64_t) 2 * g.n_embd + 2 * g.hc + (uint64_t) g.n_head * g.head_dim +                            (uint64_t) 2 * g.n_head_kv * g.head_dim;        dump_slot(dump, g, layer, (const float*) b.v_scratch, vs,                            (uint64_t) g.n_head_kv * g.head_dim / 2, stream);        dump_slot(dump, g, layer, (const float*) b.ids, vs + (uint64_t) g.n_head_kv * g.head_dim / 2, 4, stream);        dump_slot(dump, g, layer, (const float*) st.step,                            vs + (uint64_t) g.n_head_kv * g.head_dim / 2 + 4, 4, stream);    }
 // ---- 9. Gate the attention output before its projection. Native CUDA keeps F32
 // sigmoid/multiply arithmetic and uses Q8_1 for the native quantized projection.
@@ -1966,7 +1966,7 @@ bool embed_row(const WeightTable& tables, const ModelGeometry& g, int64_t token,
     const auto* offsets = w->has_offset ? reinterpret_cast<const float*>(codes + w->codes_bytes + w->scales_bytes)
                                        : nullptr;
     const uint64_t group_offset = (uint64_t) token * row_groups;
-    strata::kernels::embedding_gather(codes + (uint64_t) token * row_codes, scales + group_offset,
+    quasar::kernels::embedding_gather(codes + (uint64_t) token * row_codes, scales + group_offset,
                                        offsets ? offsets + group_offset : nullptr, w->ne0,
                                        w->code_bits, w->code_bias, w->group_elems, out_dev, stream);
     return true;
@@ -1985,8 +1985,8 @@ bool lm_head_mix(const WeightTable& tables, const ModelGeometry& g, const BlockB
         err = "lm_head: the output_hc_* weights have the wrong engine forms";
         return false;
     }
-    const strata::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
-    strata::kernels::gr_read(bb.R, (const float*) wn->data, (const uint16_t*) wd->data,
+    const quasar::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
+    quasar::kernels::gr_read(bb.R, (const float*) wn->data, (const uint16_t*) wd->data,
                             (const uint16_t*) wu->data, nullptr, RMS_EPS, gs, bb.gr,
                             bb.mixed, bb.inject, stream);
     return true;
@@ -1996,7 +1996,7 @@ bool lm_head(const WeightTable& tables, const ModelGeometry& g, const BlockBuffe
              float* logits, void* stream, std::string& err) {
     const WeightRef* wo = tables.find("output.weight");
     if (!wo) { err = "output.weight is missing"; return false; }
-    strata::kernels::SForm form;
+    quasar::kernels::SForm form;
     Planes planes;
     if (!sform_of(*wo, form, "output.weight", err) ||
         !plane_ptrs(*wo, "output.weight", planes, err)) return false;
@@ -2005,12 +2005,12 @@ bool lm_head(const WeightTable& tables, const ModelGeometry& g, const BlockBuffe
         return false;
     }
     if (!lm_head_mix(tables, g, bb, stream, err)) return false;
-    strata::kernels::quantize_q8_K(bb.mixed, bb.head_q8k, g.n_embd, stream);
+    quasar::kernels::quantize_q8_K(bb.mixed, bb.head_q8k, g.n_embd, stream);
     return gemv_quantized(*wo, planes, form, bb.head_q8k, bb.head_q8k, logits,
                           g.n_embd, wo->ne1, "output.weight", stream, err);
 }
 // ================================ ONE WHOLE BLOCK ================================
-uint64_t block_buffers_bytes(const ModelGeometry& g) {    const strata::kernels::GrShapes s{g.n_embd, g.hc, g.hc_lr};    uint64_t n = 0;    n += (uint64_t) g.hc * g.n_embd * 4;
+uint64_t block_buffers_bytes(const ModelGeometry& g) {    const quasar::kernels::GrShapes s{g.n_embd, g.hc, g.hc_lr};    uint64_t n = 0;    n += (uint64_t) g.hc * g.n_embd * 4;
 // R
 n += (uint64_t) g.n_embd * 4;
 // mixed
@@ -2022,8 +2022,8 @@ n += (uint64_t) g.hc * 4 * 2 + 32;
 // inject2, gr_rs
 n += q8k_bytes(g.n_embd);
 // head_q8k
-n += strata::kernels::gr_workspace_bytes(s);    return align_up16(n) + 256;}
-uint64_t block_buffers_init(const ModelGeometry& g, void* base, BlockBuffers& b) {    const strata::kernels::GrShapes s{g.n_embd, g.hc, g.hc_lr};    Cursor c{(uint8_t*) base};    b.R = c.take<float>((uint64_t) g.hc * g.n_embd);    b.mixed = c.take<float>((uint64_t) g.n_embd);    b.block_out = c.take<float>((uint64_t) g.n_embd);    b.inject = c.take<float>((uint64_t) g.hc);    b.inject2 = c.take<float>((uint64_t) g.hc);    b.gr_rs = c.take<float>((uint64_t) g.hc);    b.head_q8k = c.take_bytes(q8k_bytes(g.n_embd));    uint8_t* grw = c.take_bytes(strata::kernels::gr_workspace_bytes(s));    strata::kernels::gr_workspace_init(s, grw, b.gr);    return c.used;}
+n += quasar::kernels::gr_workspace_bytes(s);    return align_up16(n) + 256;}
+uint64_t block_buffers_init(const ModelGeometry& g, void* base, BlockBuffers& b) {    const quasar::kernels::GrShapes s{g.n_embd, g.hc, g.hc_lr};    Cursor c{(uint8_t*) base};    b.R = c.take<float>((uint64_t) g.hc * g.n_embd);    b.mixed = c.take<float>((uint64_t) g.n_embd);    b.block_out = c.take<float>((uint64_t) g.n_embd);    b.inject = c.take<float>((uint64_t) g.hc);    b.inject2 = c.take<float>((uint64_t) g.hc);    b.gr_rs = c.take<float>((uint64_t) g.hc);    b.head_q8k = c.take_bytes(q8k_bytes(g.n_embd));    uint8_t* grw = c.take_bytes(quasar::kernels::gr_workspace_bytes(s));    quasar::kernels::gr_workspace_init(s, grw, b.gr);    return c.used;}
 // ---- THE HALF-LEVEL C1 ORACLE.  `dump` is a HOST buffer of `2 * n_embd + 2 * hc + n_head * head_dim` floats
 // per layer; this enqueues one slice of it as a device-to-host copy.  **IT RUNS INSIDE THE CAPTURE**, which is
 // the point: the copy becomes a node of that layer's graph and replays with it, so the layer functions stay one
@@ -2072,26 +2072,26 @@ bool block_layer_pre(const WeightTable& tables, const ModelGeometry& g, int64_t 
     // So the driver calls `ple_stage_token` once per token, BEFORE the graphs, and what is captured here is only
     // the device half: `ple_block` reading `emb_dev`, and the history shift.
     const bool fused = g_fused_gr && stage_prefix == 0 && half == 0 &&
-                       strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr);
+                       quasar::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr);
     // layer-1's FFN write has not been applied to R yet - unless a control vector follows it, which needs R
-    bool pending_ffn = fused && layer > 0 && !strata::kernels::cvec().covers(layer - 1);
+    bool pending_ffn = fused && layer > 0 && !quasar::kernels::cvec().covers(layer - 1);
     if (ple != nullptr && ple->ready() && layer == 1 && (half == 0 || half == 1)) {
         if (pending_ffn) {
-            const strata::kernels::GrShapes gs0{g.n_embd, g.hc, g.hc_lr};
+            const quasar::kernels::GrShapes gs0{g.n_embd, g.hc, g.hc_lr};
             gr_write(bb.R, bb.block_out, bb.inject2, gs0, bb.R, stream);
             pending_ffn = false;
         }
-        const int64_t hcd = strata::kernels::NG_HC_DIM;
-        strata::kernels::PleOut po;
+        const int64_t hcd = quasar::kernels::NG_HC_DIM;
+        quasar::kernels::PleOut po;
         // Exports must not alias the block's internal workspace. The previous diagnostic views used a
         // different layout inside that workspace: exporting gated values overwrote normalized values
         // before the latter were copied to history. Allocate only the one export the recurrence needs.
-        po.normalized = (float*) ((uint8_t*) ple->scratch + strata::kernels::ple_block_scratch_bytes());
+        po.normalized = (float*) ((uint8_t*) ple->scratch + quasar::kernels::ple_block_scratch_bytes());
         // `result` IS THE RESIDUAL, in place: the block computes `hidden[i] + gated[i] + conv[i]` elementwise,
         // so reading and writing `R` at the same index is well-defined.
         po.result = bb.R;
         try {
-            strata::kernels::ple_block(ple->emb_dev, bb.R, ple->hist, ple->w, po, ple->scratch, stream);
+            quasar::kernels::ple_block(ple->emb_dev, bb.R, ple->hist, ple->w, po, ple->scratch, stream);
         } catch (const std::exception& error) {
             err = std::string("block_layer_pre PLE: ") + error.what();
             return false;
@@ -2105,13 +2105,13 @@ bool block_layer_pre(const WeightTable& tables, const ModelGeometry& g, int64_t 
         // from `ggml_reshape_3d(state, d_conv-1, conv_channels, n_seqs)`), so a row shift is a STRIDED copy of
         // NG_HIST-1 elements per channel and an append is a strided copy of one - not a flat memmove, which
         // would be the natural reading and would scramble the channels.
-        strata::kernels::ple_history_advance(ple->hist, po.normalized, stream);
+        quasar::kernels::ple_history_advance(ple->hist, po.normalized, stream);
         if (cudaPeekAtLastError() != cudaSuccess) {
             err = "block_layer_pre: the PLE history shift failed";
             return false;
         }
     }
-    const bool qsa = is_qsa_layer(g, layer);    const LayerView v(tables, layer);    const strata::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
+    const bool qsa = is_qsa_layer(g, layer);    const LayerView v(tables, layer);    const quasar::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
 // ---- the two halves' GR tensors.  Both halves have the same four names with a different prefix, and the
 // prefix is the ONLY thing that distinguishes them - so it is built rather than written twice.
 const char* pre[2] = {"hc_attn_", "hc_ffn_"};    const WeightRef* w_norm[2];    const WeightRef* w_down[2];    const WeightRef* w_up[2];    const WeightRef* w_inject[2];    for (int h = 0; h < 2; ++h) {        const std::string a = std::string(pre[h]) + "norm.weight";        const std::string d = std::string(pre[h]) + "down.weight";        const std::string u = std::string(pre[h]) + "up.weight";        const std::string i = std::string(pre[h]) + "inject.weight";        w_norm[h] = v.get(a.c_str());        w_down[h] = v.get(d.c_str());        w_up[h] = v.get(u.c_str());        w_inject[h] = v.get(i.c_str());        if (!w_norm[h] || !w_down[h] || !w_up[h] || !w_inject[h]) {            err = v.name((std::string(pre[h]) + "{norm,down,up,inject}.weight").c_str()) + " is missing";            return false;        }
@@ -2131,14 +2131,14 @@ float* R = bb.R;
     if (run0) {
 st_begin(layer, 0, stream);
     if (fused) {
-        strata::kernels::FusedGrArgs fa;
+        quasar::kernels::FusedGrArgs fa;
         fa.R = R; fa.R_out = R; fa.apply = pending_ffn; fa.bo_prev = bb.block_out; fa.inj_prev = bb.inject2;
         fa.w_norm = (const float*) w_norm[0]->data; fa.w_down = NativeDense::hc_bf16_view(*w_down[0], stream, 0, 1);
         fa.w_up = NativeDense::hc_bf16_view(*w_up[0], stream, 1, 1); fa.s_down = w_down[0]->q8_scale; fa.s_up = w_up[0]->q8_scale; fa.w_inject = (const uint16_t*) w_inject[0]->data;
         fa.eps = RMS_EPS; fa.lo = bb.gr.lo; fa.rs = bb.gr_rs; fa.inject_out = bb.inject; fa.mixed = bb.mixed;
-        strata::kernels::fused_gr_read(fa, stream);
+        quasar::kernels::fused_gr_read(fa, stream);
     } else {
-    if (w_down[0]->q8_scale || w_up[0]->q8_scale) { err = "STRATA_HC_REQ8 needs the fused hyper-connection read"; return false; }    gr_read(R, (const float*) w_norm[0]->data, NativeDense::hc_bf16_view(*w_down[0], stream, 0, 1),            NativeDense::hc_bf16_view(*w_up[0], stream, 1, 1), (const uint16_t*) w_inject[0]->data, RMS_EPS, gs, bb.gr, bb.mixed,            bb.inject, stream);
+    if (w_down[0]->q8_scale || w_up[0]->q8_scale) { err = "QUASAR_HC_REQ8 needs the fused hyper-connection read"; return false; }    gr_read(R, (const float*) w_norm[0]->data, NativeDense::hc_bf16_view(*w_down[0], stream, 0, 1),            NativeDense::hc_bf16_view(*w_up[0], stream, 1, 1), (const uint16_t*) w_inject[0]->data, RMS_EPS, gs, bb.gr, bb.mixed,            bb.inject, stream);
     }
     st_end(layer, 0, stream);    dump_half(bb, g, layer, bb.inject, 2 * g.n_embd, g.hc, stream);        }
     if (run1) {
@@ -2154,14 +2154,14 @@ st_begin(layer, 0, stream);
     if (run3) {
 st_begin(layer, 3, stream);
     if (fused) {
-        strata::kernels::FusedGrArgs fa;
+        quasar::kernels::FusedGrArgs fa;
         fa.R = R; fa.R_out = R; fa.apply = true; fa.bo_prev = bb.block_out; fa.inj_prev = bb.inject;
         fa.w_norm = (const float*) w_norm[1]->data; fa.w_down = NativeDense::hc_bf16_view(*w_down[1], stream, 0, 1);
         fa.w_up = NativeDense::hc_bf16_view(*w_up[1], stream, 1, 1); fa.s_down = w_down[1]->q8_scale; fa.s_up = w_up[1]->q8_scale; fa.w_inject = (const uint16_t*) w_inject[1]->data;
         fa.eps = RMS_EPS; fa.lo = bb.gr.lo; fa.rs = bb.gr_rs; fa.inject_out = bb.inject2; fa.mixed = bb.mixed;
-        strata::kernels::fused_gr_read(fa, stream);
+        quasar::kernels::fused_gr_read(fa, stream);
     } else {
-    if (w_down[1]->q8_scale || w_up[1]->q8_scale) { err = "STRATA_HC_REQ8 needs the fused hyper-connection read"; return false; }    gr_read(R, (const float*) w_norm[1]->data, NativeDense::hc_bf16_view(*w_down[1], stream, 0, 1),            NativeDense::hc_bf16_view(*w_up[1], stream, 1, 1), (const uint16_t*) w_inject[1]->data, RMS_EPS, gs, bb.gr, bb.mixed,            bb.inject, stream);
+    if (w_down[1]->q8_scale || w_up[1]->q8_scale) { err = "QUASAR_HC_REQ8 needs the fused hyper-connection read"; return false; }    gr_read(R, (const float*) w_norm[1]->data, NativeDense::hc_bf16_view(*w_down[1], stream, 0, 1),            NativeDense::hc_bf16_view(*w_up[1], stream, 1, 1), (const uint16_t*) w_inject[1]->data, RMS_EPS, gs, bb.gr, bb.mixed,            bb.inject, stream);
     }
     st_end(layer, 3, stream);        }
     if (run4) {
@@ -2175,8 +2175,8 @@ st_begin(layer, 3, stream);
 }
 bool ple_issue_token(const PleRun& p, std::string& err) {
     if (!p.ready()) { err = "ple_issue_token: the PLE run is not ready"; return false; }
-    uint32_t rows[strata::kernels::PLE_N_HEADS];
-    strata::kernels::ngram_rows(p.token, p.prev, 1, p.consts, rows);
+    uint32_t rows[quasar::kernels::PLE_N_HEADS];
+    quasar::kernels::ngram_rows(p.token, p.prev, 1, p.consts, rows);
     if (!p.table->issue(rows)) { err = "ple_issue_token: the previous token's rows were never collected"; return false; }
     return true;
 }
@@ -2184,7 +2184,7 @@ bool ple_issue_token(const PleRun& p, std::string& err) {
 bool ple_finish_token(const PleRun& p, void* stream, std::string& err) {
     if (!p.ready()) { err = "ple_finish_token: the PLE run is not ready"; return false; }
     if (!p.table->collect(p.emb_host, err)) { err = "ple_finish_token: " + err; return false; }
-    if (cudaMemcpyAsync(p.emb_dev, p.emb_host, (size_t) strata::kernels::NG_N_EMBD * sizeof(float),
+    if (cudaMemcpyAsync(p.emb_dev, p.emb_host, (size_t) quasar::kernels::NG_N_EMBD * sizeof(float),
                         cudaMemcpyHostToDevice, (cudaStream_t) stream) != cudaSuccess) {
         err = "ple_finish_token: the row upload failed";
         return false;
@@ -2199,27 +2199,27 @@ bool ple_stage_token(const PleRun& p, void* stream, std::string& err) {
 
 uint64_t ple_run_scratch_bytes() {
     // Internal workspace followed by a disjoint normalized export used for the next history row.
-    return strata::kernels::ple_block_scratch_bytes() + strata::kernels::NG_HC_DIM * sizeof(float);
+    return quasar::kernels::ple_block_scratch_bytes() + quasar::kernels::NG_HC_DIM * sizeof(float);
 }
 
-bool block_layer_post(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k,                      const MoEBuffers& mb, const BlockBuffers& bb, const float* parts, void* stream,                      std::string& err) {    const strata::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
+bool block_layer_post(const WeightTable& tables, const ModelGeometry& g, int64_t layer, int64_t k,                      const MoEBuffers& mb, const BlockBuffers& bb, const float* parts, void* stream,                      std::string& err) {    const quasar::kernels::GrShapes gs{g.n_embd, g.hc, g.hc_lr};
 // `bb.mixed` and `bb.inject` are what `block_layer_pre` left, and NOTHING between the two calls may touch
 // them - that is what makes `post[l]` safe to launch after the host has run the pool.
 st_begin(layer, 5, stream);
     if (g_shared_early ? !moe_combine_parts(g, layer, k, mb, parts, bb.block_out, stream, err)
                        : !moe_finish(tables, g, layer, k, mb, bb.mixed, parts, bb.block_out, stream, err)) return false;
     st_end(layer, 5, stream);    dump_half(bb, g, layer, bb.block_out, (uint64_t) g.n_embd, g.n_embd, stream);    dump_half(bb, g, layer, bb.inject, (uint64_t) 2 * g.n_embd + g.hc, g.hc, stream);    st_begin(layer, 6, stream);
-    const bool steer = strata::kernels::cvec().covers(layer);   // --control-vector-scaled: after this write
+    const bool steer = quasar::kernels::cvec().covers(layer);   // --control-vector-scaled: after this write
     try {
-        if (!(g_fused_gr && strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr))) {
+        if (!(g_fused_gr && quasar::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr))) {
             gr_write(bb.R, bb.block_out, bb.inject, gs, bb.R, stream);
-            if (steer) strata::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, nullptr, 0, nullptr, 0, false, stream);
+            if (steer) quasar::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, nullptr, 0, nullptr, 0, false, stream);
         } else if (layer == g.n_layers - 1) {
             gr_write(bb.R, bb.block_out, bb.inject2, gs, bb.R, stream);   // materialise R for the head
-            if (steer) strata::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, nullptr, 0, nullptr, 0, false, stream);
+            if (steer) quasar::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, nullptr, 0, nullptr, 0, false, stream);
         } else if (steer) {
             // the write the next layer's fused read would have folded, then the vector
-            strata::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, bb.block_out, g.n_embd, bb.inject2, g.hc,
+            quasar::kernels::cvec_apply(bb.R, layer, 1, g.hc * g.n_embd, bb.block_out, g.n_embd, bb.inject2, g.hc,
                                         true, stream);
         }
     } catch (const std::exception& e) {
@@ -2232,4 +2232,4 @@ bool block_layer(const WeightTable& tables, const ModelGeometry& g, int64_t laye
 // which holds for `session_token`, where the caller supplies them, and does NOT hold for a host loop that
 // has only just seen the router.  That is why the captured path calls the halves separately.
 if (!block_layer_pre(tables, g, layer, pos, pos_base, gb, qst, qb, mb, k, bb, stream, err, db, ple))        return false;    return block_layer_post(tables, g, layer, k, mb, bb, parts, stream, err);}}
-// namespace strata::core
+// namespace quasar::core

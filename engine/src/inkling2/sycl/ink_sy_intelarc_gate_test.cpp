@@ -1,6 +1,6 @@
 // ink_sy_intelarc_gate_test.cpp - host-only test of the Battlemage refusal of the fast Intel Arc set (no device needed)
 //   icpx -fsycl -std=c++17 ink_sy_intelarc_gate_test.cpp -o ink_sy_intelarc_gate_test && ./ink_sy_intelarc_gate_test
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #include <cstdio>
 
 #include "ink_sy_intelarc_cfg.h"

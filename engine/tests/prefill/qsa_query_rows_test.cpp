@@ -1,11 +1,11 @@
 // Exercise the split/gate kernels' launch span and offsets. Distinct signed tags identify both
 // halves of every projected head without depending on float16 or sigmoid rounding.
-#include "strata/prefill/qsa_query_rows.hpp"
+#include "quasar/prefill/qsa_query_rows.hpp"
 
 #include <cstdio>
 #include <vector>
 
-using strata::prefill::QsaQueryRows;
+using quasar::prefill::QsaQueryRows;
 
 template<class Rows>
 bool check(int heads, int padding) {
@@ -49,7 +49,7 @@ bool check(int heads, int padding) {
 int main() {
     for (int pad : {0, 64}) {
         if (!check<QsaQueryRows<16, 256>>(16, pad) || !check<QsaQueryRows<24, 256>>(24, pad) ||
-            !check<strata::prefill::CompiledQsaQueryRows>(strata::core::kCompiledGeometry.n_head, pad)) return 1;
+            !check<quasar::prefill::CompiledQsaQueryRows>(quasar::core::kCompiledGeometry.n_head, pad)) return 1;
     }
     return 0;
 }

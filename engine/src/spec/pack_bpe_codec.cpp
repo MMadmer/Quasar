@@ -1,5 +1,5 @@
-// src/spec/pack_bpe_codec.cpp - see include/strata/spec/pack_bpe_codec.hpp.
-#include "strata/spec/pack_bpe_codec.hpp"
+// src/spec/pack_bpe_codec.cpp - see include/quasar/spec/pack_bpe_codec.hpp.
+#include "quasar/spec/pack_bpe_codec.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -8,7 +8,7 @@
 #include <queue>
 #include <string_view>
 
-namespace strata::spec {
+namespace quasar::spec {
 namespace {
 
 #include "pack_bpe_unicode.inc"
@@ -623,4 +623,4 @@ ShadowCodec PackBpeCodec::shadow_codec() const {
     return c;
 }
 
-}  // namespace strata::spec
+}  // namespace quasar::spec

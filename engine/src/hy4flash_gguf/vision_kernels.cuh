@@ -4,7 +4,7 @@
 #include "cub_msvc12.h"
 #include <cub/block/block_reduce.cuh>
 
-namespace strata::hy4_flash::vision {
+namespace quasar::hy4_flash::vision {
 constexpr int hidden = 1152, heads = 16, ffn = 4304, output = 3072;
 constexpr int layers = 27, edge = 128, threads = 256;
 
@@ -134,4 +134,4 @@ __global__ void embed_rows(float* state, const float* rows, const int* indices) 
             state[(token * 4 + hc) * output + j] = v;
     }
 }
-} // namespace strata::hy4_flash::vision
+} // namespace quasar::hy4_flash::vision

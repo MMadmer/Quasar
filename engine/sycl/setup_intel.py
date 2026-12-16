@@ -9,12 +9,12 @@ setup.py's, unchanged.  What is replaced:
 
   - the GPU check: the Intel Arc is offered through setup's AMD path (the one that compiles locally), named and
     sized from sysfs;
-  - the engine step: the SYCL build (build-sycl-aot/strata, run in the strata-sycl-dev image by
-    sycl/serve/strata-sycl.sh; docs/INTEL.md) instead of a CUDA/HIP build;
-  - pictures (on by default on every Arc card, see pictures_on_by_default): read by the portable CPU reader (`strata-vision`, the program the
+  - the engine step: the SYCL build (build-sycl-aot/quasar, run in the quasar-sycl-dev image by
+    sycl/serve/quasar-sycl.sh; docs/INTEL.md) instead of a CUDA/HIP build;
+  - pictures (on by default on every Arc card, see pictures_on_by_default): read by the portable CPU reader (`quasar-vision`, the program the
     AMD packages carry beside their engine, compiled here by setup's own step) on the host; it hands the image embeddings to the engine through
-    /dev/shm, which strata-sycl.sh shares with the container.  The reader choice is strata_control/vision_reader.py's one rule (CPU reader under
-    24 GB of VRAM); an Arc of 24 GB or more also keeps the CPU reader unless --vision gpu asks for the SYCL one (`strata-vision-sycl`, compiled
+    /dev/shm, which quasar-sycl.sh shares with the container.  The reader choice is quasar_control/vision_reader.py's one rule (CPU reader under
+    24 GB of VRAM); an Arc of 24 GB or more also keeps the CPU reader unless --vision gpu asks for the SYCL one (`quasar-vision-sycl`, compiled
     on the host when the oneAPI compiler is there).  --vision no is the off switch;
   - the RAM rule: the CUDA engine keeps every expert in RAM, the SYCL port streams them from the GGUF into VRAM
     (--stream-experts), so RAM only bounds the KV streaming;
@@ -34,19 +34,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent          # engine/
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT.parent / "terminal"))        # setup.py, strata_control and serve are the Terminal's
+sys.path.insert(0, str(ROOT.parent / "terminal"))        # setup.py, quasar_control and serve are the Terminal's
 import setup as S  # noqa: E402
-from strata_control import intel_spec, vram_fit  # noqa: E402
+from quasar_control import intel_spec, vram_fit  # noqa: E402
 
-SYCL_WRAPPER = ROOT / "sycl" / "serve" / "strata-sycl.sh"
-SYCL_NATIVE = ROOT / "sycl" / "serve" / "strata-sycl-native.sh"
-SYCL_IMAGE = "strata-sycl-dev"
+SYCL_WRAPPER = ROOT / "sycl" / "serve" / "quasar-sycl.sh"
+SYCL_NATIVE = ROOT / "sycl" / "serve" / "quasar-sycl-native.sh"
+SYCL_IMAGE = "quasar-sycl-dev"
 INTEL_IGPU = {"7d51": "Arc 140T", "64a0": "Arc 140V", "b080": "Arc B390", "b081": "Arc B370", "b082": "Arc B390", "b083": "Arc B365"}
 SERVER = ROOT / "sycl" / "serve" / "server_intel.py"
-REPO = ROOT.parent                                                # the Strata checkout
-#: What strata-sycl.sh mounts at /work: the folder holding the checkout and, by default, Strata-data next to it.
+REPO = ROOT.parent                                                # the Quasar checkout
+#: What quasar-sycl.sh mounts at /work: the folder holding the checkout and, by default, Quasar-data next to it.
 #: Mounting only the checkout made sycl_path() reject the default data folder, which sits outside it (#6400, #7631).
-MOUNT = Path(os.environ.get("STRATA_SYCL_ROOT") or REPO.parent)
+MOUNT = Path(os.environ.get("QUASAR_SYCL_ROOT") or REPO.parent)
 
 # Battlemage / Alchemist PCI device ids -> (name, VRAM GB). lspci's database lags new cards (an Arc Pro B70 reads
 # "Intel Corporation Device [8086:e223]"), so the sysfs id is the reliable signal and the name table is ours.
@@ -58,16 +58,16 @@ INTEL_ARC = {"e223": ("Arc Pro B70", 32.0), "e222": ("Arc Pro B65", 32.0), "e221
 
 # Alchemist (DG2, the A-series) has no FP64 hardware and carries the driver's FP64 emulation. On i915 (the A750) a
 # single sycl::malloc_host past ~3 GiB also fails, so the experts load into a CPU-computed RAM arena instead of the
-# pinned mirror (--mmap-experts + STRATA_VERIFY_NO_HOST=0 - docs/INTEL.md, "Arc A750"). On xe (the A770) the mirror is
+# pinned mirror (--mmap-experts + QUASAR_VERIFY_NO_HOST=0 - docs/INTEL.md, "Arc A750"). On xe (the A770) the mirror is
 # built in chunks past that limit and the A-series uses the ordinary streamed path; see to_sycl().
 ALCHEMIST_IDS = frozenset({"56a0", "56a1", "56a2", "56a5", "56a6", "5690"})
 
 
 #: Intel's discrete GPU families by PCI device id (Alchemist 0x5690-0x56c1, Battlemage 0xe200-0xe2ff; the Terminal's
-#: strata_cli/launch/catalog.py INTEL_ARC_FAMILIES): the fallback when Level Zero cannot say whether a GPU is integrated.
+#: quasar_cli/launch/catalog.py INTEL_ARC_FAMILIES): the fallback when Level Zero cannot say whether a GPU is integrated.
 DISCRETE_ID_RANGES = ((0x5690, 0x56C1), (0xE200, 0xE2FF))
 #: What setup says when the only Intel GPU is the processor's own, and the next step (wording approved by the coordinator 11-16).
-IGPU_WHAT = ("This PC's Intel graphics ({names}) are built into the processor. Strata's Intel engine doesn't support built-in "
+IGPU_WHAT = ("This PC's Intel graphics ({names}) are built into the processor. Quasar's Intel engine doesn't support built-in "
              "Intel graphics yet.")
 IGPU_NEXT = "Run ./setup.sh to use the processor (CPU) or another graphics card in this PC instead."
 
@@ -147,9 +147,9 @@ def real_mem_have(mem_have, real_ram: float, fake_ram: float):
 
 #: Where a SYCL build can sit: sycl/tools/build.sh puts its BUILD_DIR in the checkout (docs/INTEL_ARC.md,
 #: "Build with Docker"), the no-Docker cmake recipes often put it in engine/, and the top-level
-#: -DSTRATA_ENABLE_SYCL option nests the binary under sycl/. Every documented shape is found (#6400, #7631).
+#: -DQUASAR_ENABLE_SYCL option nests the binary under sycl/. Every documented shape is found (#6400, #7631).
 BIN_CANDIDATES = tuple(b / sub / n for b in (REPO, ROOT) for sub in ("build-sycl-aot", "build-sycl")
-                       for n in ("strata", "sycl/strata"))
+                       for n in ("quasar", "sycl/quasar"))
 
 
 def sycl_engine():
@@ -158,13 +158,13 @@ def sycl_engine():
         return None, "the SYCL port runs on Linux only"
     exe = next((b for b in BIN_CANDIDATES if b.exists()), None)
     if exe is None:
-        return None, ("it is not built (docs/INTEL_ARC.md, \"Build with Docker\": the strata-sycl-dev image, then "
+        return None, ("it is not built (docs/INTEL_ARC.md, \"Build with Docker\": the quasar-sycl-dev image, then "
                       "sycl/tools/build.sh in it; or docs/INTEL_ARC.md, \"Build without Docker\")")
     return exe, None
 
 
 def sycl_path(path) -> str:
-    """A host path as the engine's container sees it: the folder above the Strata checkout (or STRATA_SYCL_ROOT) is
+    """A host path as the engine's container sees it: the folder above the Quasar checkout (or QUASAR_SYCL_ROOT) is
     mounted at /work.  A path already in that /work form - kept from an earlier run config's args - already is one:
     /work names this mount whatever the mount is, so it passes through unchanged (the keys a rerun keeps would
     otherwise be resolved as host paths, from the root down, and refused as outside the mount)."""
@@ -199,7 +199,7 @@ def drop(args, name, value=False):
 # Owner decision 2026-10-22: an Arc B-series (Battlemage, xe) card is allowed to run like any Arc, pictures included.  The first picture request on the
 # Arc Pro B70 (engine 0.1.45 SYCL, IQ3_S, 2026-10-19) hung the GPU with the CPU reader: an xe engine reset (ccs + bcs) and "Fault response:
 # Unsuccessful -EINVAL", the request ended 503.  That fault has not been looked at again (the B70 is gone), so it is a known risk, not a refusal:
-# pictures are on, the CPU reader is kept, and the person is told once that the card is new to Strata and how to report a problem.
+# pictures are on, the CPU reader is kept, and the person is told once that the card is new to Quasar and how to report a problem.
 PICTURES_ON_BY_DEFAULT_IDS = ALCHEMIST_IDS | frozenset(INTEL_ARC)      # every Arc card setup knows
 
 
@@ -213,19 +213,19 @@ def is_b_series(driver: str, devid: str = "") -> bool:
     return driver != "i915" and devid not in ALCHEMIST_IDS
 
 
-B_SERIES_LINE = ("This Intel Arc B-series card is new to Strata and we have not tested it ourselves, so pictures and long answers may fail on it. "
+B_SERIES_LINE = ("This Intel Arc B-series card is new to Quasar and we have not tested it ourselves, so pictures and long answers may fail on it. "
                  "If something fails, run again with --vision no to turn pictures off, and tell us at https://github.com/Niko1221/Strata/issues "
                  "(say it is a B-series card and attach the engine log).")
 
 
-READER_DIR = ROOT / "engine-sycl"    # the folder setup treats as the engine's: BUILD.json and, for pictures, the CPU reader strata-vision
+READER_DIR = ROOT / "engine-sycl"    # the folder setup treats as the engine's: BUILD.json and, for pictures, the CPU reader quasar-vision
 
 
 def intel_vision(asked, vram_gb: float = 0.0) -> str:
-    """The picture reader wanted on an Intel Arc, by strata_control/vision_reader.py's rule: "none" when switched off, "cpu" by default (under 24 GB
+    """The picture reader wanted on an Intel Arc, by quasar_control/vision_reader.py's rule: "none" when switched off, "cpu" by default (under 24 GB
     of VRAM the CPU reader is the rule, and an Arc of 24 GB or more keeps it too until the SYCL reader has run on such a card), "gpu" only when
     asked for.  Takes setup.hip_vision's arguments."""
-    from strata_control import vision_reader as VR
+    from quasar_control import vision_reader as VR
     return VR.wanted(asked, vram_gb, "intel")
 
 
@@ -251,7 +251,7 @@ def oneapi_environment() -> dict:
 
 
 def build_vision_sycl_reader(stub: Path, llama) -> bool:
-    """Compile tools/vision with STRATA_VISION_SYCL into `stub`/strata-vision-sycl.  False (and the reason said) when the oneAPI compiler is
+    """Compile tools/vision with QUASAR_VISION_SYCL into `stub`/quasar-vision-sycl.  False (and the reason said) when the oneAPI compiler is
     not on this PC or the build fails: the CPU reader is there, pictures still work."""
     import shutil
     compiler = oneapi_compiler()
@@ -263,10 +263,10 @@ def build_vision_sycl_reader(stub: Path, llama) -> bool:
     saved = dict(os.environ)
     try:
         os.environ.update(oneapi_environment())
-        S.cmake_build(ROOT.parent / "terminal" / "tools" / "vision", ROOT / "build-vision-sycl", "strata-vision",
-                      ["-DSTRATA_VISION_SYCL=ON", "-DSTRATA_PORTABLE=OFF",
+        S.cmake_build(ROOT.parent / "terminal" / "tools" / "vision", ROOT / "build-vision-sycl", "quasar-vision",
+                      ["-DQUASAR_VISION_SYCL=ON", "-DQUASAR_PORTABLE=OFF",
                        f"-DCMAKE_C_COMPILER={compiler[0]}", f"-DCMAKE_CXX_COMPILER={compiler[1]}"], None, "")
-        shutil.copy2(ROOT / "build-vision-sycl" / "bin" / "strata-vision-sycl", stub / "strata-vision-sycl")
+        shutil.copy2(ROOT / "build-vision-sycl" / "bin" / "quasar-vision-sycl", stub / "quasar-vision-sycl")
     except SystemExit:
         raise
     except Exception as e:                               # noqa: BLE001 - the CPU reader is there; pictures work without the GPU one
@@ -280,11 +280,11 @@ def build_vision_sycl_reader(stub: Path, llama) -> bool:
 
 def build_vision_sycl(stub: Path, stamp: Path, llama, vsrc) -> None:
     meta = json.loads(stamp.read_text(encoding="utf-8"))
-    if (stub / "strata-vision-sycl").exists() and meta.get("vision_gpu_src") == vsrc:
+    if (stub / "quasar-vision-sycl").exists() and meta.get("vision_gpu_src") == vsrc:
         return
     if build_vision_sycl_reader(stub, llama):
-        stamp.write_text(json.dumps({**meta, "vision": "gpu", "vision_gpu": "strata-vision-sycl", "vision_gpu_src": vsrc}, indent=1))
-        S.ok(f"picture reader (GPU): {stub / 'strata-vision-sycl'}, (CPU fallback): {stub / 'strata-vision'}")
+        stamp.write_text(json.dumps({**meta, "vision": "gpu", "vision_gpu": "quasar-vision-sycl", "vision_gpu_src": vsrc}, indent=1))
+        S.ok(f"picture reader (GPU): {stub / 'quasar-vision-sycl'}, (CPU fallback): {stub / 'quasar-vision'}")
 
 
 SYCL_PROFILE = "expert-profile-sycl.bin"   # data/: the xe cards' expert ranking (to_sycl)
@@ -297,7 +297,7 @@ def small_card(vram_gb: float, driver: str) -> bool:
     return 0 < vram_gb < SMALL_CARD_GB or driver == "i915"
 
 
-# #1980: on a layer split the host mirror covers the first stage only, so with STRATA_VERIFY_NO_HOST=1 (strata-sycl.sh's
+# #1980: on a layer split the host mirror covers the first stage only, so with QUASAR_VERIFY_NO_HOST=1 (quasar-sycl.sh's
 # default) a later stage that cannot hold all of its layers' experts is REFUSED at the start.  Measured on 2x Arc Pro B60
 # 24 GB with the trim and a 1024 MiB reserve: IQ3_XXS (42.9 GB of experts, 89% of the 48 GB) stage 1 2230-3731 experts
 # short and refused; NO_HOST=0 runs it at 39-50 tok/s with 0 faults.  IQ2_XS (35.5 GB, 74%) loads 100% resident.
@@ -348,12 +348,12 @@ def to_sycl(cfg: dict, exe: Path, ram: float, keep: dict, vram_gb: float = 0.0, 
 
     0.2.2: a model that does not fit the card at the default context (Gyro-M on the 8 GB A750 is ~750 MiB short of one cache
     slot) gets a smaller prompt chunk and then a lower reserve until it does, never a smaller context (owner, 2026-11-02;
-    strata_control/vram_fit.py); one plain line per change goes to `fit_notes`.  A config that fits comes back as it was.
+    quasar_control/vram_fit.py); one plain line per change goes to `fit_notes`.  A config that fits comes back as it was.
     `ctx_asked` / a reserve without `auto_reserve`: the user chose it, it is kept.  `fit=False`: a layer split.
 
     An Alchemist card (the A-series, i915 or xe) has no FP64 hardware, so its config carries the driver's FP64
     emulation (a kernel on the sampled path declares double). On i915 (the A750) the experts load into a RAM arena
-    and the CPU computes the ones the card does not hold (--ple-io ram, STRATA_VERIFY_NO_HOST=0 - docs/INTEL.md,
+    and the CPU computes the ones the card does not hold (--ple-io ram, QUASAR_VERIFY_NO_HOST=0 - docs/INTEL.md,
     "Arc A750"). On xe (the A770) the experts are streamed into VRAM like any other Arc; the mirror is built in
     chunks so DG2's >3 GiB single pinned-host allocation limit is not hit, and the build passes
     -ze-opt-greater-than-4GB-buffer-required so the prompt path is correct past the cache's 4 GiB (docs/INTEL.md,
@@ -405,11 +405,11 @@ def to_sycl(cfg: dict, exe: Path, ram: float, keep: dict, vram_gb: float = 0.0, 
     if kv != "k8v4" and ctx >= 65536 and ram >= kv_ram + 6:
         args += ["--kv-resident", "32768"]
     alchemist = driver == "i915" or devid in ALCHEMIST_IDS
-    alchemist_mirror = os.environ.get("STRATA_ALCHEMIST_MIRROR") == "1"
+    alchemist_mirror = os.environ.get("QUASAR_ALCHEMIST_MIRROR") == "1"
     if driver == "i915" and not alchemist_mirror:
         # Arc A-series on i915 (the A750): the experts load into an ordinary RAM arena and the CPU computes the ones
         # the card does not hold; the n-gram table is kept in RAM (setup's rotational-disk rule) and no mirror is built.
-        # STRATA_ALCHEMIST_MIRROR=1 (#5406) opts into the chunked pinned-host mirror (--stream-experts) instead.
+        # QUASAR_ALCHEMIST_MIRROR=1 (#5406) opts into the chunked pinned-host mirror (--stream-experts) instead.
         # Gyro: its n-gram table is half of the 58-92 GB file and stays on the SSD (read row by row); the RAM holds the
         # experts' arena (24 GB for Gyro-S) and the CPU's work, so a table in RAM would not fit beside them on a 64 GB PC
         gyro = "gyro" in (flag(args, "--native") or "").lower()
@@ -437,17 +437,17 @@ def to_sycl(cfg: dict, exe: Path, ram: float, keep: dict, vram_gb: float = 0.0, 
     if alchemist:
         if driver == "i915" and not alchemist_mirror:
             # on i915 the CPU computes the misses and the GPU waits for them at every layer (NO_HOST=0). On xe (or with
-            # STRATA_ALCHEMIST_MIRROR=1, #5406) the experts are streamed and the mirror is used, so NO_HOST=1 stands.
-            env["STRATA_VERIFY_NO_HOST"] = "0"
+            # QUASAR_ALCHEMIST_MIRROR=1, #5406) the experts are streamed and the mirror is used, so NO_HOST=1 stands.
+            env["QUASAR_VERIFY_NO_HOST"] = "0"
         # an Alchemist has no FP64 hardware: a kernel that declares double (one is on the sampled path) is refused at its
         # first launch - "'double' is not supported in ... device", the engine dies on the first request with a
         # temperature - unless the driver emulates it (docs/INTEL.md, #5505)
         env.update({"IGC_EnableDPEmulation": "1", "NEO_FP64_EMULATION": "1",
                     "OverrideDefaultFP64Settings": "1", "NEOReadDebugKeys": "1"})
-    if exe != REPO / "build-sycl-aot" / "strata":   # strata-sycl.sh runs it from the checkout; its default is the docs' build
-        env["STRATA_SYCL_BIN"] = exe.relative_to(REPO).as_posix()
+    if exe != REPO / "build-sycl-aot" / "quasar":   # quasar-sycl.sh runs it from the checkout; its default is the docs' build
+        env["QUASAR_SYCL_BIN"] = exe.relative_to(REPO).as_posix()
     if MOUNT.resolve() != REPO.parent.resolve():
-        env["STRATA_SYCL_ROOT"] = str(MOUNT)
+        env["QUASAR_SYCL_ROOT"] = str(MOUNT)
     if env:
         out["env"] = env
     out.update(keep)
@@ -455,7 +455,7 @@ def to_sycl(cfg: dict, exe: Path, ram: float, keep: dict, vram_gb: float = 0.0, 
 
 
 def to_sycl_igpu(cfg: dict, exe: Path, keep: dict, devid: str = "") -> dict:
-    """setup's config -> the one for an integrated GPU on xe (#2115), run by sycl/serve/strata-sycl-native.sh on the
+    """setup's config -> the one for an integrated GPU on xe (#2115), run by sycl/serve/quasar-sycl-native.sh on the
     host's oneAPI: host paths (no container), experts streamed from the GGUF (--stream-experts), no KV streaming (the KV
     lives in system RAM either way), and MemAvailable UMA sizing in the engine."""
     args = list(cfg["args"])
@@ -478,8 +478,8 @@ def to_sycl_igpu(cfg: dict, exe: Path, keep: dict, devid: str = "") -> dict:
     env = {}
     if devid == "7d51":
         env["SYCL_CACHE_PERSISTENT"] = "1"
-    if exe != REPO / "build-sycl" / "strata":
-        env["STRATA_SYCL_BIN"] = exe.relative_to(REPO).as_posix()
+    if exe != REPO / "build-sycl" / "quasar":
+        env["QUASAR_SYCL_BIN"] = exe.relative_to(REPO).as_posix()
     if env:
         out["env"] = env
     out.update(keep)
@@ -494,7 +494,7 @@ def install(argv) -> None:
         S.fail("no Intel Arc found (an xe or i915 card in /sys/class/drm)", "on an NVIDIA or AMD card, run ./setup.sh")
     exe, why = sycl_engine()
     if exe is None:
-        S.fail(f"Strata's SYCL engine cannot be used: {why}", "docs/INTEL.md: build it, then run this again")
+        S.fail(f"Quasar's SYCL engine cannot be used: {why}", "docs/INTEL.md: build it, then run this again")
     for name in ("gpus", "amd_gpus", "amd_problem", "hip_vision", "build_engine_hip", "hipblaslt_table", "ram_gb",
                  "write_run_script", "start", "say", "main"):
         if not callable(getattr(S, name, None)):
@@ -505,7 +505,7 @@ def install(argv) -> None:
     asked_ctx = any(a == "--context" or a.startswith("--context=") or a == "--max-context" for a in argv)
     asked_reserve = any(a == "--vram-reserve-mib" or a.startswith("--vram-reserve-mib=") for a in argv)
     keep = {}                                          # hand-set keys setup does not write: kept across a rerun
-    for p in ROOT.glob("strata-*.json"):
+    for p in ROOT.glob("quasar-*.json"):
         try:
             c = json.loads(p.read_text(encoding="utf-8-sig"))
             keep[p.name] = {k: c[k] for k in ("model_switcher", "sampling") if k in c}
@@ -600,25 +600,25 @@ def install(argv) -> None:
             cfg.setdefault("env", {}).setdefault("ONEAPI_DEVICE_SELECTOR", selector)
         if split:
             # #1980: without it every card keeps a full copy of the dense weights (1.4 GiB each on Flash-Next IQ2_XS) and the
-            # load stops at 96-97% resident; the later stage's missing experts have no host mirror (STRATA_VERIFY_NO_HOST)
-            cfg.setdefault("env", {}).setdefault("STRATA_STAGE_TRIM", "1")
+            # load stops at 96-97% resident; the later stage's missing experts have no host mirror (QUASAR_VERIFY_NO_HOST)
+            cfg.setdefault("env", {}).setdefault("QUASAR_STAGE_TRIM", "1")
             # #1980: a later stage short of VRAM is refused under NO_HOST=1; with the host path on it runs (the host
             # computes those experts).  Only when the experts will likely not fit; a value the user set is kept.
             cards = [intel[i]["vram_gb"] for i in gsel if isinstance(i, int) and 0 <= i < len(intel)]
             arena = S.MODELS.get(model, {}).get("arena_gb", 0)
-            if split_likely_short(arena, cards) and "STRATA_VERIFY_NO_HOST" not in cfg["env"]:
-                cfg["env"]["STRATA_VERIFY_NO_HOST"] = "0"
+            if split_likely_short(arena, cards) and "QUASAR_VERIFY_NO_HOST" not in cfg["env"]:
+                cfg["env"]["QUASAR_VERIFY_NO_HOST"] = "0"
                 S.say(f"  {model}'s {arena:.0f} GB of experts will likely not all fit the {len(cards)} cards' "
-                      f"{sum(cards):.0f} GB of VRAM: the config sets STRATA_VERIFY_NO_HOST=0, so the CPU computes the "
+                      f"{sum(cards):.0f} GB of VRAM: the config sets QUASAR_VERIFY_NO_HOST=0, so the CPU computes the "
                       "experts the later card does not hold instead of the start being refused (#1980). Set it to 1 "
                       "in the config's env if your cards hold everything; a smaller model fits fully (docs/INTEL_ARC.md)")
             # exactly two Battlemage cards: --spec 2 (the engine pipelines the two cards' windows by default there and then answers
-            # as a 2-token window whatever --spec says; strata_control/intel_spec.py).  The person's own --spec always wins.
+            # as a 2-token window whatever --spec says; quasar_control/intel_spec.py).  The person's own --spec always wins.
             cards_used = [intel[i] for i in gsel if isinstance(i, int) and 0 <= i < len(intel)]
             spec_note = intel_spec.apply_to_config(cfg, cards_used)
             if spec_note:
                 S.say("  " + spec_note)
-        if not split:                                       # one B-series card, no draft layer: --spec 2 (strata_control/intel_spec.py)
+        if not split:                                       # one B-series card, no draft layer: --spec 2 (quasar_control/intel_spec.py)
             spec_note = intel_spec.apply_to_config(cfg, [sel])
             if spec_note:
                 S.say("  " + spec_note)
@@ -645,7 +645,7 @@ def install(argv) -> None:
         cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8-sig"))
         if cfg.get("backend") != "sycl":
             return start(cfg_path, *a, **k)
-        name = f"run-{Path(cfg_path).stem[len('strata-'):]}.sh"
+        name = f"run-{Path(cfg_path).stem[len('quasar-'):]}.sh"
         script = next((d / name for d in (Path(cfg_path).parent, Path(S.ROOT)) if (d / name).is_file()), None)
         if script is None:
             return start(cfg_path, *a, **k)
@@ -677,7 +677,7 @@ def use_venv() -> None:
     sub = "Scripts/python.exe" if os.name == "nt" else "bin/python"
     venv = next((base / ".venv" / sub for base in (ROOT, REPO, REPO / "terminal") if (base / ".venv" / sub).is_file()), None)
     if venv is None:
-        S.say("This needs Strata's own Python environment. Run: ./setup.sh --backend sycl [setup's options]")
+        S.say("This needs Quasar's own Python environment. Run: ./setup.sh --backend sycl [setup's options]")
         sys.exit(1)
     os.execv(str(venv), [str(venv), str(Path(__file__).resolve()), *sys.argv[1:]])
 

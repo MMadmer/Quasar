@@ -14,7 +14,7 @@
 // Workspace (mla_exph_workspace_bytes): K hi / lo [H][S][192] fp16, Vt hi / lo [H][128][S] fp16, Q hi / lo [Nmax][H][192] fp16, O [Nmax][H][128] f32, ML [Nmax][H][2] f32.
 #include "ling32_kernels.hpp"
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 
 #include "ling32_dev.cuh"
 
@@ -26,7 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 using namespace dev;
@@ -418,6 +418,6 @@ void mla_exph_prefill(const float* q, const void* cache, int lat_stride, int cfm
     check_cuda(cudaGetLastError(), "mla_exph_final_kernel launch");
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu
 
-#endif  // STRATA_USE_HIP
+#endif  // QUASAR_USE_HIP

@@ -12,18 +12,18 @@
 #include <cmath>
 
 #if defined(__CUDACC__) || defined(__HIPCC__)
-#define STRATA_MTP_Q4_HD __host__ __device__ __forceinline__
+#define QUASAR_MTP_Q4_HD __host__ __device__ __forceinline__
 #else
-#define STRATA_MTP_Q4_HD inline
+#define QUASAR_MTP_Q4_HD inline
 #endif
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 constexpr int kMtpQ4NibbleBias = 8;
 constexpr int kMtpQ4LanesPerGroup = 8;
 
 // d * isum_lane - (bias / lanes) * s, as one fma
-STRATA_MTP_Q4_HD float mtp_q4_lane_dot(float xd, int isum_lane, float xs) {
+QUASAR_MTP_Q4_HD float mtp_q4_lane_dot(float xd, int isum_lane, float xs) {
     constexpr float lane_bias = static_cast<float>(kMtpQ4NibbleBias) / static_cast<float>(kMtpQ4LanesPerGroup);
 #if defined(__CUDACC__) || defined(__HIPCC__)
     return fmaf(xd, static_cast<float>(isum_lane), -lane_bias * xs);
@@ -32,4 +32,4 @@ STRATA_MTP_Q4_HD float mtp_q4_lane_dot(float xd, int isum_lane, float xs) {
 #endif
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

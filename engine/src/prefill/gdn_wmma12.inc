@@ -1,6 +1,6 @@
 // Included by kernels.cu right after the gfx11 chunked-GDN kernels (it uses their constants, types and helpers).
 //
-// STRATA_GDN_CHUNKED=1 on gfx12 (RDNA4: R9700 / 9070 / 9060): the same chunked algorithm as the gfx11 kernels above, on
+// QUASAR_GDN_CHUNKED=1 on gfx12 (RDNA4: R9700 / 9070 / 9060): the same chunked algorithm as the gfx11 kernels above, on
 // the gfx12 matrix cores.  The fragment layout differs from gfx11 (wave32, v_wmma_f32_16x16x16_f16; checked on an R9700 by
 // results/gdn/GDN-A/micro/wmma12.cpp): A and B take 8 halves a lane, lane l holding row (A) or column (B) l & 15 and
 // k = 8 * (l >> 4) + 0..7; the accumulator lane l holds column l & 15 and rows 8 * (l >> 4) + 0..7.  So an accumulator IS the
@@ -8,10 +8,10 @@
 // element v is 8 * hi + v (gfx11: 2 * v + hi).  Everything else (chunk of 16, FP16 operands, FP32 accumulate and state, the
 // norm fused, T and P from a prep kernel) is the gfx11 design, so the numerics are the same class (FP16 operands).
 #if defined(__gfx1200__) || defined(__gfx1201__)
-#define STRATA_GDN_WMMA12 1
+#define QUASAR_GDN_WMMA12 1
 #endif
 __device__ __forceinline__ gw_f8 gw_mma12(gw_h8 a, gw_h8 b, gw_f8 c) {
-#if defined(STRATA_GDN_WMMA12)
+#if defined(QUASAR_GDN_WMMA12)
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32_gfx12(a, b, c);
 #else
     (void) a; (void) b; (void) c;
@@ -28,7 +28,7 @@ __device__ __forceinline__ gw_h8 gw_acc_to_b12(gw_f8 x) {
 // next chunk that the scan keeps in flight (the same reason gfx11 has gw_lds_barrier).  gfx12: wait for this wave's LDS accesses
 // (DScnt), then the barrier; the compiler still waits for each load before its first use.
 template<bool LB> __device__ __forceinline__ void gw12_barrier() {
-#if defined(STRATA_GDN_WMMA12)
+#if defined(QUASAR_GDN_WMMA12)
     if (LB) {
         __asm__ volatile("s_wait_dscnt 0x0" ::: "memory");
         __builtin_amdgcn_s_barrier();
@@ -205,7 +205,7 @@ __global__ void __launch_bounds__(128) gdn_w12_prep_r9700_kernel(const float* __
             sg[w][l] = g;
             sb[w][l] = ok ? beta[(t0 + l) * HV + vh] : 0.0f;
         }
-#if defined(STRATA_GDN_WMMA12)
+#if defined(QUASAR_GDN_WMMA12)
         __asm__ volatile("s_wait_dscnt 0x0" ::: "memory");
 #else
         __syncwarp();
@@ -218,7 +218,7 @@ __global__ void __launch_bounds__(128) gdn_w12_prep_r9700_kernel(const float* __
             sa[w][t * GW_CK + c] = c < t ? sb[w][t] * eg * kk[v] : 0.0f;
             out[GW_CK * GW_CK + t * GW_CK + c] = (_Float16) (c <= t ? eg * qk[v] : 0.0f);
         }
-#if defined(STRATA_GDN_WMMA12)
+#if defined(QUASAR_GDN_WMMA12)
         __asm__ volatile("s_wait_dscnt 0x0" ::: "memory");
 #else
         __syncwarp();
@@ -474,7 +474,7 @@ __global__ void __launch_bounds__(GW_NW * 32) gdn_w12_scan_kernel(float* __restr
 }
 
 
-// STRATA_R9700_Q4 (gfx1201, fast mode): split each head across NBLK (2 -> 64 blocks = all 64 CUs; 4 -> 128 blocks = 2 CTAs/CU)
+// QUASAR_R9700_Q4 (gfx1201, fast mode): split each head across NBLK (2 -> 64 blocks = all 64 CUs; 4 -> 128 blocks = 2 CTAs/CU)
 // with 1 barrier/chunk, ~17-20 KiB LDS, no z reads in scan, compact gw_h8 register staging, followed by zero-LDS warp4 in-place norm!
 template<int NBLK>
 struct GwSplitChunk {
@@ -517,7 +517,7 @@ gdn_w12_scan_split_r9700_kernel(float* __restrict__ state, const _Float16* __res
                                 const float* __restrict__ gate, const float* __restrict__ beta,
                                 const unsigned* __restrict__ tp, uint16_t* __restrict__ y16,
                                 int64_t T, int64_t ld16) {
-#if defined(STRATA_GDN_WMMA12)
+#if defined(QUASAR_GDN_WMMA12)
     constexpr int NW = GW_NW / NBLK;
     constexpr int NT = NW * 32;
     constexpr int COLS = S / NBLK;

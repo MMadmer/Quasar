@@ -1,5 +1,5 @@
 /**
- * Shared tool schemas, dispatcher, intent detector, and verb labels for Strata's Live Sidebar Visual Browser.
+ * Shared tool schemas, dispatcher, intent detector, and verb labels for Quasar's Live Sidebar Visual Browser.
  *
  * Used identically by:
  *   1. `visual-agent-loop.mjs` (standalone local/API chat turns when Harness is not installed)
@@ -224,7 +224,7 @@ export async function executeVisualBrowserTool(visualBrowser, {
   savedHtml = null,
   signal,
 }) {
-  const cleanName = String(name ?? '').replace(/^mcp__(?:strata-visual-browser|browser)__/, '');
+  const cleanName = String(name ?? '').replace(/^mcp__(?:quasar-visual-browser|browser)__/, '');
   switch (cleanName) {
     case 'browser_search':
       return visualBrowser.search(sessionId, { query: args.query, maxResults: 8 }, signal);

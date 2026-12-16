@@ -19,7 +19,7 @@
 #pragma STDC FP_CONTRACT OFF
 #endif
 
-namespace strata_vit {
+namespace quasar_vit {
 
 namespace {
 
@@ -212,4 +212,4 @@ void resize_pad_ceil(const ImageU8& src, ImageU8& dst, Size2 target) {
     dst = std::move(out);
 }
 
-}  // namespace strata_vit
+}  // namespace quasar_vit

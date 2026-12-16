@@ -1,6 +1,6 @@
 // tools/vision/own/test_gguf_geometry.cpp - the GGUF reader and the geometry, on files made here and (given paths) on real mmproj files.
 //
-//   strata-vision-own-test [mmproj.gguf ...]
+//   quasar-vision-own-test [mmproj.gguf ...]
 // Exit 0 when every check passes.  A real mmproj given on the command line is parsed and its geometry printed; the two known Qwen
 // towers (27 layers, width 1152, out 2560 or 2048) are also checked against the numbers read from their headers.
 #include "own_reader.h"
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata_vit;
+using namespace quasar_vit;
 
 static int g_fail = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); ++g_fail; } } while (0)
@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
             CHECK(!vit_geometry_supported(g_rms, why) && !why.empty());
         }
 #if defined(__x86_64__) || defined(_M_X64)
-        // the tier mask (STRATA_FORCE_ISA) caps the tier a CPU runs, never raises it
+        // the tier mask (QUASAR_FORCE_ISA) caps the tier a CPU runs, never raises it
         CHECK(quant::best_isa_for(skylake_x, "sse41") == quant::Isa::Sse41 && quant::best_isa_for(skylake_x, "avx") == quant::Isa::Avx && quant::best_isa_for(skylake_x, "avx2") == quant::Isa::Avx2);
         CHECK(quant::best_isa_for(skylake_x, "scalar") == quant::Isa::Scalar && quant::best_isa_for(sandy, "avx2") == quant::Isa::Avx && quant::best_isa_for(nehalem, "avx512") == quant::Isa::Sse41);
         CHECK(quant::isa_ok_for(ivy, quant::Isa::Avx) && !quant::isa_ok_for(ivy, quant::Isa::Avx2) && !quant::isa_ok_for(nehalem, quant::Isa::Avx) && !quant::isa_ok_for(none_, quant::Isa::Sse41));
@@ -93,24 +93,24 @@ int main(int argc, char** argv) {
     }
     {   // a start failure is an "ERR ..." line and a non-zero exit code (the server then starts the CPU reader; there is no other reader to hand over to)
         OwnReaderOptions o;
-        o.mmproj = "/nonexistent/strata-own-test-mmproj.gguf";
+        o.mmproj = "/nonexistent/quasar-own-test-mmproj.gguf";
         CHECK(own_reader_run(o) == 1);
     }
     {   // the test hook names one point at a time
 #ifdef _WIN32
-        _putenv_s("STRATA_VIT_TEST_FAIL", "load");
+        _putenv_s("QUASAR_VIT_TEST_FAIL", "load");
 #else
-        setenv("STRATA_VIT_TEST_FAIL", "load", 1);
+        setenv("QUASAR_VIT_TEST_FAIL", "load", 1);
 #endif
         CHECK(own_reader_inject_failure("load") && !own_reader_inject_failure("gpu") && !own_reader_inject_failure("warmup"));
 #ifdef _WIN32
-        _putenv_s("STRATA_VIT_TEST_FAIL", "");
+        _putenv_s("QUASAR_VIT_TEST_FAIL", "");
 #else
-        unsetenv("STRATA_VIT_TEST_FAIL");
+        unsetenv("QUASAR_VIT_TEST_FAIL");
 #endif
         CHECK(!own_reader_inject_failure("load"));
     }
-    const std::string tmp = std::string(std::getenv("TMPDIR") ? std::getenv("TMPDIR") : ".") + "/strata_own_test_" + std::to_string((long) std::rand()) + ".gguf";
+    const std::string tmp = std::string(std::getenv("TMPDIR") ? std::getenv("TMPDIR") : ".") + "/quasar_own_test_" + std::to_string((long) std::rand()) + ".gguf";
 
     // --- 1. a file with every value kind and the four tensor types ---
     {
@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
         std::remove(tmp.c_str());
     }
 
-    // --- 1b. a model GGUF whose weight tensors have types this reader does not know (Strata's TQK6 = 145 / TQK7 = 146) and whose other shards are
+    // --- 1b. a model GGUF whose weight tensors have types this reader does not know (Quasar's TQK6 = 145 / TQK7 = 146) and whose other shards are
     //         missing: it opens (the header and the tensor directory are all that is read), keeps its keys, and names the types it cannot decode ---
     {
         W w;
@@ -247,6 +247,6 @@ int main(int argc, char** argv) {
         CHECK(geo.merger_in == 4608 && geo.merger_hidden == 4608);
     }
 
-    std::printf(g_fail ? "strata-vision-own-test: %d FAILED\n" : "strata-vision-own-test: ok\n", g_fail);
+    std::printf(g_fail ? "quasar-vision-own-test: %d FAILED\n" : "quasar-vision-own-test: ok\n", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -42,7 +42,7 @@ class RepoOption(unittest.TestCase):
 
     def test_family_qwen4_selects_pinned_qwen4_repo_and_pins(self):
         for fam in ("qwen4-35b-a3b", "qwen4"):
-            with self.subTest(family=fam), mock.patch.dict(M.os.environ, {"HF_ENDPOINT": "", "STRATA_SOURCE": ""}):
+            with self.subTest(family=fam), mock.patch.dict(M.os.environ, {"HF_ENDPOINT": "", "QUASAR_SOURCE": ""}):
                 seen, pinned = self.run_main("--family", fam)
                 self.assertEqual(
                     seen["repo"],
@@ -51,14 +51,14 @@ class RepoOption(unittest.TestCase):
                 self.assertTrue(pinned)
 
     def test_family_qwen4_honours_hf_endpoint_and_modelscope(self):
-        with mock.patch.dict(M.os.environ, {"HF_ENDPOINT": "https://hf-mirror.example/", "STRATA_SOURCE": ""}):
+        with mock.patch.dict(M.os.environ, {"HF_ENDPOINT": "https://hf-mirror.example/", "QUASAR_SOURCE": ""}):
             seen, pinned = self.run_main("--family", "qwen4-35b-a3b")
             self.assertEqual(
                 seen["repo"],
                 f"https://hf-mirror.example/{M.QWEN4_REPO}/resolve/{M.QWEN4_REVISION}/",
             )
             self.assertTrue(pinned)
-        with mock.patch.dict(M.os.environ, {"STRATA_SOURCE": "modelscope", "MODELSCOPE_ENDPOINT": ""}):
+        with mock.patch.dict(M.os.environ, {"QUASAR_SOURCE": "modelscope", "MODELSCOPE_ENDPOINT": ""}):
             seen, pinned = self.run_main("--family", "qwen4")
             self.assertEqual(
                 seen["repo"],

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ling32_spec_span_test.py - speculative (MTP) decoding next to a tier store: the prompt runs layer-major (spans), the drafter's cache rows follow each span.
 
-    python ling32_spec_span_test.py STRATA_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
+    python ling32_spec_span_test.py QUASAR_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
 
 spec_start used to prefill through the per-chunk forward() loop whenever a drafter was loaded (a 16K prompt on an RTX 5090: 11.4 s instead of 5 s); with a tier store it now runs forward_span over the prompt and the MTP
 layer's rows come from the span's final residual rows.  The wide fixture runs a 300-token prompt with --chunk 64 (one span of 300 > the chunk, which is the user's default path), greedy, 24 generated tokens:
@@ -25,7 +25,7 @@ import sys
 def run(exe, wide, jobs, out, extra, env_extra=None):
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ)
-    env.pop("STRATA_L32_SPEC_SPAN", None)
+    env.pop("QUASAR_L32_SPEC_SPAN", None)
     if env_extra:
         env.update(env_extra)
     cmd = [exe, "--model", wide, "--genjobs", jobs, "--out", out, "--ctx", "400", "--no-selfcheck", "--chunk", "64", "--stop", "999999"] + extra
@@ -53,7 +53,7 @@ def main():
     legs = [
         ("plain, tier B", tier_b, None),
         ("spec, tier B (spans)", spec + tier_b, None),
-        ("spec, tier B, SPEC_SPAN=0", spec + tier_b, {"STRATA_L32_SPEC_SPAN": "0"}),
+        ("spec, tier B, SPEC_SPAN=0", spec + tier_b, {"QUASAR_L32_SPEC_SPAN": "0"}),
         ("spec, tier C (spans)", spec + tier_c, None),
         ("spec, tier A", spec, None),
     ]

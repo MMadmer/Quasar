@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_vhead_r9700.cu - Lossless 2-Stage Cauchy-Schwarz Bit-Plane S8_K lm_head Verifie
@@ -13,9 +13,9 @@
 #include <cmath>
 #include <cstdio>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
 namespace {
 
 constexpr int kK = 2048;
@@ -739,11 +739,11 @@ __global__ void __launch_bounds__(256) k_r97_bp_draft_merge_exact(
 }
 
 }  // namespace
-#endif  // STRATA_USE_HIP
+#endif  // QUASAR_USE_HIP
 
 bool r9700_vhead_build(BwVheadBitplane& bp, const uint8_t* wire_s8k, const int8_t* qp, const float* ep,
                        int V, int K, uint64_t keep_free, int device, std::string& err) {
-#if !defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+#if !defined(QUASAR_USE_HIP) || defined(QUASAR_HIP_GFX906)
     (void)bp; (void)wire_s8k; (void)qp; (void)ep; (void)V; (void)K; (void)keep_free; (void)device; (void)err;
     return true;
 #else
@@ -807,7 +807,7 @@ bool r9700_vhead_build(BwVheadBitplane& bp, const uint8_t* wire_s8k, const int8_
 }
 
 void r9700_vhead_release(BwVheadBitplane& bp) {
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
     if (bp.hi_nibbles) cudaFree(bp.hi_nibbles);
     if (bp.group_scales && !bp.borrowed_ep) cudaFree(bp.group_scales);
 #endif
@@ -815,7 +815,7 @@ void r9700_vhead_release(BwVheadBitplane& bp) {
 }
 
 bool r9700_vhead_scratch_alloc(BwVheadScratch& sc, int max_n, int V, std::string& err) {
-#if !defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+#if !defined(QUASAR_USE_HIP) || defined(QUASAR_HIP_GFX906)
     (void)sc; (void)max_n; (void)V; (void)err;
     return true;
 #else
@@ -865,7 +865,7 @@ bool r9700_vhead_scratch_alloc(BwVheadScratch& sc, int max_n, int V, std::string
 }
 
 void r9700_vhead_scratch_free(BwVheadScratch& sc) {
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
     if (sc.arena) cudaFree(sc.arena);
 #endif
     sc = BwVheadScratch{};
@@ -873,7 +873,7 @@ void r9700_vhead_scratch_free(BwVheadScratch& sc) {
 
 void r9700_vhead_argmax(const BwVheadBitplane& bp, BwVheadScratch& sc, const float* x, int N,
                         int* d_argmax, cudaStream_t s) {
-#if !defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+#if !defined(QUASAR_USE_HIP) || defined(QUASAR_HIP_GFX906)
     (void)bp; (void)sc; (void)x; (void)N; (void)d_argmax; (void)s;
 #else
     if (!bp.valid() || !sc.arena || N <= 0) return;
@@ -901,7 +901,7 @@ void r9700_vhead_argmax(const BwVheadBitplane& bp, BwVheadScratch& sc, const flo
 
 void r9700_vhead_draft_topk16(const BwVheadBitplane& bp, BwVheadScratch& sc, const float* x_rot, int ndraft,
                               float* out_val, int32_t* out_tok, cudaStream_t s) {
-#if !defined(STRATA_USE_HIP) || defined(STRATA_HIP_GFX906)
+#if !defined(QUASAR_USE_HIP) || defined(QUASAR_HIP_GFX906)
     (void)bp; (void)sc; (void)x_rot; (void)ndraft; (void)out_val; (void)out_tok; (void)s;
 #else
     if (!bp.valid() || !sc.arena || ndraft <= 0) return;
@@ -918,4 +918,4 @@ void r9700_vhead_draft_topk16(const BwVheadBitplane& bp, BwVheadScratch& sc, con
 #endif
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

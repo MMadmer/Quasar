@@ -8,8 +8,8 @@ The scripts are in [`tools/release_grid/`](../tools/release_grid/). The cell lis
 
 ## What a cell checks
 
-1. **Install and start through the user path.** The release's own `install.sh` goes into a fresh test HOME, then `strata launch --yes --no-tui --model-path ...` starts the model. The engine comes from the release's signed feed, exactly as for a user. A cell never uses a raw engine binary.
-2. **First chat.** Six fixed questions at temperature 0 (capital of Australia, 17 x 23, the symbol for gold, days in a leap year, the largest planet, "strata" backwards). No reply may be empty, and at least five answers must be right.
+1. **Install and start through the user path.** The release's own `install.sh` goes into a fresh test HOME, then `quasar launch --yes --no-tui --model-path ...` starts the model. The engine comes from the release's signed feed, exactly as for a user. A cell never uses a raw engine binary.
+2. **First chat.** Six fixed questions at temperature 0 (capital of Australia, 17 x 23, the symbol for gold, days in a leap year, the largest planet, "quasar" backwards). No reply may be empty, and at least five answers must be right.
 3. **4K and 32K prompts.** A text of about 4 000 and about 30 000 tokens with one sentence hidden in the middle; the model must give back the hidden code. On a slow box the 32K step is skipped, with the projected time written in the table, when it would take longer than the step budget (15 minutes by default).
 4. **Agent session.** About 10 turns with four tools (list, read, search, calculator). Fails on an empty reply, on a reply that runs to the token limit or repeats itself, on fewer than four turns answered right, and when the prompt cache is not reused from one turn to the next (the cached share of the previous turn's prompt, median over the session, must be at least 50%).
 5. **Speed.** Decode and prefill tokens per second from the server's own timings, several repeats, with the spread. Compared with the previous release on the same box: fail when the candidate is more than 5% slower **beyond the spread of the two runs**.
@@ -23,7 +23,7 @@ The agent session has an opt-in 30-minute version; it is not in the default list
 
 | Machine | Card class | Models it runs |
 |---|---|---|
-| `vast0221-3060` (rented) | NVIDIA sm_86, RTX 3060 12 GB (a real small card: Inkling experts live in RAM) | Inkling Unsloth UD-Q4_K_XL, UD-IQ4_XS and SQ-20 first, then SQ-10; Qwen3.8-Flash-Next Unsloth UD-Q4_K_XL and the Q2_0 Strata pack |
+| `vast0221-3060` (rented) | NVIDIA sm_86, RTX 3060 12 GB (a real small card: Inkling experts live in RAM) | Inkling Unsloth UD-Q4_K_XL, UD-IQ4_XS and SQ-20 first, then SQ-10; Qwen3.8-Flash-Next Unsloth UD-Q4_K_XL and the Q2_0 Quasar pack |
 | `vast0221-a6000`, `vast0221-3090` (rented) | NVIDIA sm_86, 48 GB / 24 GB | Inkling UD-Q4_K_XL, UD-IQ4_XS, SQ-20; shown against the published A6000 line (see below) |
 | `vast0221-4090b-v8`, `-v12`, `-v16` | NVIDIA sm_89 held to an 8 / 12 / 16 GB card | Inkling UD-Q4_K_XL and SQ-20 with the experts in RAM (see "VRAM classes") |
 | `owner-5070` | NVIDIA sm_120, 12 GB, Windows | skipped in the runner (POSIX only); the usage suite runs by hand against a test-folder server |
@@ -44,7 +44,7 @@ A skipped cell stays in the table with its reason. A box without room for a mode
 
 ## Priority and the published reference line
 
-The owner's order for Inkling is **Unsloth UD-Q4_K_XL, an Unsloth IQ quant (UD-IQ4_XS, UD-IQ3_XXS), then SQ-20**; `priority` in `cells.json` puts them first in every plan and every job queue. On the 24 GB and 48 GB sm_86 boxes (`reference` in `cells.json`) the table adds the percentage of robertkarl/UnbiasedStrata's published RTX A6000 line for UD-Q4_K_XL (decode about 116 tok/s at 47 tokens, 112 at 4K; prefill about 2 670 tok/s at 4K) to the "why" column.
+The owner's order for Inkling is **Unsloth UD-Q4_K_XL, an Unsloth IQ quant (UD-IQ4_XS, UD-IQ3_XXS), then SQ-20**; `priority` in `cells.json` puts them first in every plan and every job queue. On the 24 GB and 48 GB sm_86 boxes (`reference` in `cells.json`) the table adds the percentage of robertkarl/UnbiasedQuasar's published RTX A6000 line for UD-Q4_K_XL (decode about 116 tok/s at 47 tokens, 112 at 4K; prefill about 2 670 tok/s at 4K) to the "why" column.
 
 ## Target lines
 
@@ -65,7 +65,7 @@ Inkling is a mixture of experts, so a 17.6 GB UD-Q4_K_XL or a 19.3 GB SQ-20 runs
 
 ## The usage suite
 
-`tools/release_grid/usage/usage_suite.py` is a standalone runner against any OpenAI-compatible `strata serve` endpoint (other lanes use it too). Everything goes through the HTTP API, streamed so the time to first token is real; nothing uses `--bench`. The cases, in the order of the owner's list: coding (write a function, fix a bug, edit a 300-line file with a diff, explain code; the code is run), an agent loop of 15 to 25 turns with `read_file`, `write_file`, `run_tests` and `search` on a small repo with six bugs, vision (describe a drawn scene, read a drawn screenshot, read a drawn bar chart, compare two drawings; the pictures are drawn by the script, no personal or downloaded images), a long document of about 32K and 64K tokens, chat at thinking levels low, medium and high, and 1, 2, 4 and 8 parallel clients with their own secret words (cross-talk, stalls, throughput). Per case it records prefill tok/s, decode tok/s, time to first token, cached tokens and the counts of empty, looping and truncated replies, with pass or fail.
+`tools/release_grid/usage/usage_suite.py` is a standalone runner against any OpenAI-compatible `quasar serve` endpoint (other lanes use it too). Everything goes through the HTTP API, streamed so the time to first token is real; nothing uses `--bench`. The cases, in the order of the owner's list: coding (write a function, fix a bug, edit a 300-line file with a diff, explain code; the code is run), an agent loop of 15 to 25 turns with `read_file`, `write_file`, `run_tests` and `search` on a small repo with six bugs, vision (describe a drawn scene, read a drawn screenshot, read a drawn bar chart, compare two drawings; the pictures are drawn by the script, no personal or downloaded images), a long document of about 32K and 64K tokens, chat at thinking levels low, medium and high, and 1, 2, 4 and 8 parallel clients with their own secret words (cross-talk, stalls, throughput). Per case it records prefill tok/s, decode tok/s, time to first token, cached tokens and the counts of empty, looping and truncated replies, with pass or fail.
 
 ```
 python tools/release_grid/usage/usage_suite.py --url http://127.0.0.1:8080 --out usage.json --md usage.md
@@ -101,10 +101,10 @@ python tools/release_grid/grid.py stage-feed --upload C:\rc\UPLOAD --label v0.2.
 python tools/release_grid/grid.py run --cand v0.2.26-rc1=/workspace/grid0226/feeds/v0.2.26-rc1 --prev v0.2.25 --boxes vast0226-3060 --work OUTDIR
 ```
 
-- `stage-feed` copies the files the box's card class needs (install.sh, the manifest, the signed feed, Control, the engine, Inkling and Ling packages of the box's `feed_variants`) to `<grid_dir>/feeds/<label>/` and writes the **public** test key into that folder as `test-trust.json`. `install.sh` in test mode (`STRATA_INSTALL_TEST_TRUST=1`) fetches `<feed>/test-trust.json` and trusts only that key; without the file the install stops with "the test feed has no test-trust.json".
+- `stage-feed` copies the files the box's card class needs (install.sh, the manifest, the signed feed, Control, the engine, Inkling and Ling packages of the box's `feed_variants`) to `<grid_dir>/feeds/<label>/` and writes the **public** test key into that folder as `test-trust.json`. `install.sh` in test mode (`QUASAR_INSTALL_TEST_TRUST=1`) fetches `<feed>/test-trust.json` and trusts only that key; without the file the install stops with "the test feed has no test-trust.json".
 - A test feed's trust is `--trust <file on the box>` when given, otherwise the `test-trust.json` in the feed folder. The feed folder's name does not matter (it used to: a folder with `/feeds/v` in its path lost the trust, and the cell failed with "update feed is not trusted"; a symlink under another name was the workaround). A published tag needs no trust file, also when its files were staged on a box without DNS.
-- `run` looks on the box before it queues anything: a test feed folder without `install.sh`, `strata-feed.json` or its trust file stops the run with the missing path (`--no-feed-check` skips it). The runner repeats the check for the trust file.
-- **Lock folder.** jobq's `gpu` lock on a rented root box is `/root/strata-locks/gpu.lock`; the folder does not exist on a fresh box, and jobq then cannot take the lock. `prep` (and every `run` and `fetch`) makes it. A box that is not root gets `$HOME/strata-locks`; a box with another path sets `lock_dir` in `cells.json`. The jobq entry of the box in `boxes.json` must name the same `gpu.lock` (`prep` prints it).
+- `run` looks on the box before it queues anything: a test feed folder without `install.sh`, `quasar-feed.json` or its trust file stops the run with the missing path (`--no-feed-check` skips it). The runner repeats the check for the trust file.
+- **Lock folder.** jobq's `gpu` lock on a rented root box is `/root/quasar-locks/gpu.lock`; the folder does not exist on a fresh box, and jobq then cannot take the lock. `prep` (and every `run` and `fetch`) makes it. A box that is not root gets `$HOME/quasar-locks`; a box with another path sets `lock_dir` in `cells.json`. The jobq entry of the box in `boxes.json` must name the same `gpu.lock` (`prep` prints it).
 
 `run` makes one jobq job per cell (the previous and the candidate release back to back), so a box's lock is free again between cells and the other work on the box is not held up for hours.
 
@@ -127,9 +127,9 @@ Several boxes are nearly full (boxia 7 GB free, p620 5 GB, l620 4 GB, z440 9 GB)
 ## Box rules the runner keeps
 
 - One engine at a time, under the box's jobq `gpu` lock. On the Mac the job is wrapped in `lockrun.py`, which takes both locks and runs a watchdog.
-- A memory guard runs beside every model: below the RAM floor, or when swap grows (on boxia by more than 30 MiB, the lender's guard stops at 64 MiB), it stops the server with `strata launch --stop` and the cell fails with the reason.
+- A memory guard runs beside every model: below the RAM floor, or when swap grows (on boxia by more than 30 MiB, the lender's guard stops at 64 MiB), it stops the server with `quasar launch --stop` and the cell fails with the reason.
 - Everything the grid writes is under `<grid_dir>` on the box (`/workspace/grid0221`, `/data/grid0221`, `~/grid0221`). Scripts go into a new `bin-<hash>` folder each time, never over a script a job is running.
-- Only the server the cell started is stopped, with Strata's own `launch --stop`.
+- Only the server the cell started is stopped, with Quasar's own `launch --stop`.
 
 ## How long it takes
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """VERIFY-ONLY check of the owner's signed Mac zip: no key, no signing, no network, nothing written outside the verify folder.
 
-    python -I mac_verify_only.py --plan release-plan.json --zip <signed zip> --zip-sha <sha256> --kit-zip <the unsigned kit zip you sent> --verify-dir <NEW folder> [--feed <assembled strata-feed.json>]
+    python -I mac_verify_only.py --plan release-plan.json --zip <signed zip> --zip-sha <sha256> --kit-zip <the unsigned kit zip you sent> --verify-dir <NEW folder> [--feed <assembled quasar-feed.json>]
 
 Checks: the zip's sha256; the zip's own SHA256SUMS for the dmg, the app archive, the Terminal and every Metal engine folder of the plan; every notary log says Accepted
 with no issue (app, dmg, terminal and at least one per engine); self-test.json says ok; every Mach-O of the Terminal, the app archive and the engine folders carries
@@ -130,9 +130,9 @@ def main(argv=None) -> int:
         say("  %s: %s" % (n, "OK" if ok else "FAIL"))
         if not ok:
             fails.append("SHA256SUMS " + n)
-    term_name = "strata-terminal-%s-darwin-arm64.tar.gz" % v
+    term_name = "quasar-terminal-%s-darwin-arm64.tar.gz" % v
     engines = [(e, "%s-%s-macos-arm64-metal-folder.tar.gz" % (e["id"], ev), "%s-%s-macos-arm64-metal-unsigned-folder.tar.gz" % (e["id"], ev)) for e in plan["mac_engines"]]
-    for need in (rp.installer_names(plan)["dmg"], "Strata.app.tar.gz", term_name, *[e[1] for e in engines]):
+    for need in (rp.installer_names(plan)["dmg"], "Quasar.app.tar.gz", term_name, *[e[1] for e in engines]):
         if need not in sums:
             fails.append("%s not in SHA256SUMS" % need)
 
@@ -175,13 +175,13 @@ def main(argv=None) -> int:
     for label, (es, eu) in eng_entries.items():
         compare("%s folder" % label, es, eu, fails)
 
-    say("\n== Strata.app.tar.gz (signed app)")
-    app = C.entries(S / "Strata.app.tar.gz")
+    say("\n== Quasar.app.tar.gz (signed app)")
+    app = C.entries(S / "Quasar.app.tar.gz")
     ma, sa = C.macho_report(app)
     say("  members %d; Mach-O %d; with Developer ID %d" % (len(app), len(ma), len(sa)))
     if not ma or len(sa) != len(ma):
         fails.append("app: %d Mach-O, %d signed; unsigned: %s" % (len(ma), len(sa), sorted(set(ma) - set(sa))[:5]))
-    for k in ("Strata.app/Contents/Resources/control/VERSION", "Strata.app/Contents/Resources/control/COMMIT"):
+    for k in ("Quasar.app/Contents/Resources/control/VERSION", "Quasar.app/Contents/Resources/control/COMMIT"):
         val = (app.get(k) or {}).get("data")
         say("  %s: %s" % (k.split("Resources/")[1], val.decode().strip() if val else "MISSING"))
         if k.endswith("VERSION") and (not val or val.decode().strip() != v):
@@ -194,7 +194,7 @@ def main(argv=None) -> int:
             say("  Qwen Metal engine in the app: id=%s version=%s build_id=%s signature=%s" % (m.get("id"), m.get("version"), m.get("build_id"), "yes" if m.get("signature") else "none"))
             if m.get("version") != ev or not build_ok(m.get("build_id")):
                 fails.append("app Qwen Metal manifest %s %s" % (m.get("version"), m.get("build_id")))
-    info = app.get("Strata.app/Contents/Info.plist")
+    info = app.get("Quasar.app/Contents/Info.plist")
     if info:
         t = info["data"].decode("utf-8", "replace")
         i = t.find("CFBundleShortVersionString")

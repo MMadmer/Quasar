@@ -134,7 +134,7 @@ MACHO_MAGICS = (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe", b
 
 def archive_problems(archive: Path, entrypoint: str = "") -> list[str]:
     """For a Linux / macOS engine package archive (.tar.gz / .tar.xz / .tar): the program must be executable in the tar header, or a PC that unpacks it gets "Permission denied" (a package
-    copied through a Windows folder loses the bits).  Checked: the entrypoint, and every top-level ELF / Mach-O file that is not a library (strata-vision, strata-split-*, ...)."""
+    copied through a Windows folder loses the bits).  Checked: the entrypoint, and every top-level ELF / Mach-O file that is not a library (quasar-vision, quasar-split-*, ...)."""
     import tarfile
     out: list[str] = []
     try:

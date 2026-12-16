@@ -1,8 +1,8 @@
 // metal/tests/tqp_parity.cpp - the TQP5 / TQP6 / TQP7 pair trellis (ggml types 147-149, Gyro-L) against the
-// agention fork's CPU reference: real blocks of each type from a Gyro-L GGUF, dequantized by Strata's own
+// agention fork's CPU reference: real blocks of each type from a Gyro-L GGUF, dequantized by Quasar's own
 // reference (ref::dequant, metal/src/ref_quant.cpp) and by the fork's dequantize_row_tqp* (ggml-quants.c),
 // compared bit for bit.  The fork's ggml is not linked here: ggml-quants.c's tqp section is compiled straight
-// out of the checkout (STRATA_FORK_GGML), with the fork's own codebook table extracted from its ggml-common.h.
+// out of the checkout (QUASAR_FORK_GGML), with the fork's own codebook table extracted from its ggml-common.h.
 //
 //   tqp_parity <model.gguf> [fork-ggml-src-dir]      fork dir: the ggml/src of the agention-llama checkout
 //

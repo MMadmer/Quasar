@@ -1,4 +1,4 @@
-"""A GGUF build (UD-Q4_K_XL or GSQ-RCO-IQ3_S) on the B70 with the PACKAGE's `strata`: plain vs MTP at 4K / 64 greedy tokens in three MTP arms of Control 0.1.78 (the current argv, + --mtp-q4 proj,
+"""A GGUF build (UD-Q4_K_XL or GSQ-RCO-IQ3_S) on the B70 with the PACKAGE's `quasar`: plain vs MTP at 4K / 64 greedy tokens in three MTP arms of Control 0.1.78 (the current argv, + --mtp-q4 proj,
 + --mtp-q4 proj --mtp-hnorm stream), greedy parity against plain, the opt-in DFlash2 arm (UD only), and the Linux Battlemage routed-experts path on vs off (REVIEW-INTEL F6).
 The argv is built by the branch's own Control code (qwen4_family.gguf_engine_args, and serve.server.engine_args for DFlash2).
 usage: chk_gguf.py <ud|gsq> [arms: plain mtp mtpq4 mtpq4h df2 f6]"""
@@ -17,11 +17,11 @@ def main() -> int:
     repo, cache, res, pkg = env_paths()
     kind = sys.argv[1]
     arms_wanted = sys.argv[2:] or ["plain", "mtp", "mtpq4", "mtpq4h", "df2", "f6"]
-    from strata_control import qwen4_family as F
+    from quasar_control import qwen4_family as F
     build = {"ud": "UD-Q4_K_XL", "gsq": "GSQ-RCO-IQ3_S"}[kind]
     folder = cache / "data" / "models" / "qwen4-35b-a3b" / build
     prep = json.loads((folder / "prep.json").read_text())
-    exe = pkg / "strata"
+    exe = pkg / "quasar"
     logs = res / "logs"
     logs.mkdir(exist_ok=True)
     tok = tokenizer(folder)
@@ -105,9 +105,9 @@ def main() -> int:
                 record(res, f"{build} DFlash2 opt-in", "FAIL", error=f"{type(e).__name__}: {e}"[:300])
 
     if "f6" in arms_wanted:
-        # the routed-experts prompt path: default (on for a G31 card since the runtime check) against STRATA_SYCL_BMG_ROUTED_EXPERTS=0
+        # the routed-experts prompt path: default (on for a G31 card since the runtime check) against QUASAR_SYCL_BMG_ROUTED_EXPERTS=0
         base = results.get("plain") or measure("plain-ref", argv(None), None)
-        off = measure("f6-off", argv(None), {"STRATA_SYCL_BMG_ROUTED_EXPERTS": "0"})
+        off = measure("f6-off", argv(None), {"QUASAR_SYCL_BMG_ROUTED_EXPERTS": "0"})
         if "tokens" in base and "tokens" in off and base.get("prefill_tps") and off.get("prefill_tps"):
             n = first_diff(base["tokens"], off["tokens"])
             record(res, f"{build} routed experts (F6) on (default) vs off (=0)", "PASS" if n == min(len(base["tokens"]), len(off["tokens"])) else "FAIL",

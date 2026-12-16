@@ -1,5 +1,5 @@
 # solution IDs are scoped to this hipBLASLt version and device architecture
-STRATA_HIPBLASLT_TUNING_V1 gfx1201 100200
+QUASAR_HIPBLASLT_TUNING_V1 gfx1201 100200
 bf16 1 2048 1 4096 66357
 bf16 1 2048 1 8192 66885
 bf16 1 2048 1 16384 66357

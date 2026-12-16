@@ -1,4 +1,4 @@
-"""0221 APPTUI, wiring DSPARK's launch-time drafting probe into `strata launch` (Runner.probe_drafting): before the first start of a placement, when the run config
+"""0221 APPTUI, wiring DSPARK's launch-time drafting probe into `quasar launch` (Runner.probe_drafting): before the first start of a placement, when the run config
 wants the measured choice, the engine is probed and the numbers are saved in the run config. Every backend is probed (the bit-exact gate is gone, owner 2026-11-23). The engine is DSPARK's fake one (tests/terminal/test_inkling_probe.py): no real engine is started."""
 
 from __future__ import annotations
@@ -10,13 +10,13 @@ from pathlib import Path
 from unittest import mock
 
 from serve import inkling_kind
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
-from strata_control import inkling_family, inkling_probe as P
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
+from quasar_control import inkling_family, inkling_probe as P
 from tests.terminal.launch_support import HW_12, Home, catalog
 from tests.terminal.test_inkling_probe import FakeEngine
 
-CFG = {"exe": "component:strata-inkling", "arch": "inkling2_loop", "backend": "cuda", "parallel": 1,
+CFG = {"exe": "component:quasar-inkling", "arch": "inkling2_loop", "backend": "cuda", "parallel": 1,
        "args": ["--native", "m.strata", "--max-context", "32768"], "cwd": "."}
 SPEEDS = {"off": {"code": 40.0, "chat": 40.0}, "on": {"code": 80.0, "chat": 44.0}}
 
@@ -25,7 +25,7 @@ class ProbeWiring(unittest.TestCase):
     def setUp(self):
         self.home = Home().__enter__()
         self.addCleanup(self.home.__exit__, None, None, None)
-        t = tempfile.TemporaryDirectory(prefix="strata-probe-")
+        t = tempfile.TemporaryDirectory(prefix="quasar-probe-")
         self.addCleanup(t.cleanup)
         self.path = Path(t.name) / "launch.json"
         self.started = []
@@ -46,7 +46,7 @@ class ProbeWiring(unittest.TestCase):
             self.started.append((exe, list(args)))
             return FakeEngine(args, speeds)
         return [mock.patch.object(P, "Engine", open_engine),
-                mock.patch("serve.server._component_exe", lambda ref, cfg: "/engine/strata-inkling"),
+                mock.patch("serve.server._component_exe", lambda ref, cfg: "/engine/quasar-inkling"),
                 mock.patch("serve.server.child_env", lambda cfg, **kw: {})]
 
     def saved(self):
@@ -63,7 +63,7 @@ class ProbeWiring(unittest.TestCase):
         r = self.runner()
         self.run_probe(r)
         self.assertEqual(len(self.started), 2)                       # plain, then drafting
-        self.assertEqual(self.started[0][0], "/engine/strata-inkling")
+        self.assertEqual(self.started[0][0], "/engine/quasar-inkling")
         cfg = self.saved()
         self.assertEqual(cfg["drafting_probe"]["decision"], "on")
         self.assertEqual(cfg["drafting_probe"]["key"], P.placement_key(cfg))
@@ -102,15 +102,15 @@ class ProbeWiring(unittest.TestCase):
                 mock.patch.object(Runner, "check_port_free", lambda self: None), \
                 mock.patch.object(Runner, "log_marks", lambda self: {}), \
                 mock.patch.object(Runner, "report_drafting", lambda self: None), \
-                mock.patch("strata_control.runtime.status", lambda name: {"state": "stopped"}), \
-                mock.patch("strata_control.runtime.start", lambda name, wait=None: order.append("start") or {"ok": True, "generation_ready": True}):
+                mock.patch("quasar_control.runtime.status", lambda name: {"state": "stopped"}), \
+                mock.patch("quasar_control.runtime.start", lambda name, wait=None: order.append("start") or {"ok": True, "generation_ready": True}):
             r.start()
         self.assertEqual(order, ["probe", "start"])
 
     def test_a_probe_that_fails_never_stops_the_launch(self):
         r = self.runner()
         with mock.patch.object(P, "probe_run_config", side_effect=RuntimeError("engine would not start")), \
-                mock.patch("serve.server._component_exe", lambda ref, cfg: "/engine/strata-inkling"), \
+                mock.patch("serve.server._component_exe", lambda ref, cfg: "/engine/quasar-inkling"), \
                 mock.patch("serve.server.child_env", lambda cfg, **kw: {}):
             r.probe_drafting()                                       # no exception
         self.assertTrue(any("could not be made (RuntimeError: engine would not start); drafting stays off" in t for _lv, t in r.said))

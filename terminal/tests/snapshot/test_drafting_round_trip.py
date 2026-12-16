@@ -1,6 +1,6 @@
 """Drafting Off (or MTP), then Auto again, in one scratch world: Auto starts the engine exactly as Auto did before (the same drafter, --spec, --draft-conf and
 batch), on every machine class and model set.  Found in the shipped 0.2.13.1 by the real-use rehearsal on an RTX PRO 5000 (REAL-USE-1, block (b)): after one
-`strata launch --drafting off`, `strata launch --drafting auto` started with no drafter (the Off line, --spec 4 --batch 4) and stayed so.  There the launch named
+`quasar launch --drafting off`, `quasar launch --drafting auto` started with no drafter (the Off line, --spec 4 --batch 4) and stayed so.  There the launch named
 --model-path, so setup ran at every launch: the Off launch's "--mtp off" left "mtp": false in the installed config, and Auto read that as "the draft layer is off".
 
 The Auto line compared with is the second Auto launch of the world: on the UD sets the first launch fetches the plain DFlash2 pack and the next one converts it
@@ -34,8 +34,8 @@ def tui_drafting(world, pick):
     """The TUI's Drafting step on this world's installed config, in a fresh launch (no choice in the settings yet): (the row it preselects, what its
     commit leaves in the settings).  `pick` None: the person leaves the preselected row as it is."""
     from types import SimpleNamespace
-    from strata_cli.launch import settings as S
-    from strata_cli.launch.screens import DraftingScreen
+    from quasar_cli.launch import settings as S
+    from quasar_cli.launch.screens import DraftingScreen
     base = json.loads(world.config_path.read_text(encoding="utf-8"))
     s = S.LaunchSettings(family=world.mset.family, model=world.mset.model)
     menu = SimpleNamespace(columns=None, sel=None, current=None)
@@ -51,7 +51,7 @@ def tui_drafting(world, pick):
 
 
 def launches(machine, mset, steps, prepare=None):
-    """One world, one `strata launch` per (choice, setup_runs) step (choice None: no --drafting word; (TUI, pick): the TUI's Drafting step first, then the launch
+    """One world, one `quasar launch` per (choice, setup_runs) step (choice None: no --drafting word; (TUI, pick): the TUI's Drafting step first, then the launch
     with what it saved), in order; the normalized records (a TUI step's record also has "tui": (shown, saved)).  `prepare(world)` runs before the first step."""
     world = World(machine, mset).build()
     try:
@@ -125,7 +125,7 @@ class AutoAgainIsAuto(unittest.TestCase):
                 recs = launches(m, s, [("auto", runs), ("off", runs), (None, runs)])
                 self.assertEqual(argv(recs[2]), argv(recs[1]), "the Off of the launch before is kept (setup's \"mtp\": false)")
 
-    # the TUI (`strata launch` without --no-tui): its Drafting step shows Off where the installed config's draft layer is off and no Drafting choice is saved
+    # the TUI (`quasar launch` without --no-tui): its Drafting step shows Off where the installed config's draft layer is off and no Drafting choice is saved
     def test_tui_off_then_auto_is_auto(self):
         for m, s, runs in self.cells(setup_runs=(True,)):
             if m.os == "macos":
@@ -146,7 +146,7 @@ class AutoAgainIsAuto(unittest.TestCase):
 
     def test_tui_app_draft_layer_off_left_as_it_is_stays_off(self):
         def app_turned_the_layer_off(world):                # the app's "Draft layer (MTP)" switch: "mtp": false in the run config, no "drafting" key
-            from strata_control import draft_layer
+            from quasar_control import draft_layer
             cfg = json.loads(world.config_path.read_text(encoding="utf-8"))
             cfg["mtp"] = False
             draft_layer.apply(cfg)

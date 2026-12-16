@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Text-only speed with and without --vision (the M-RoPE table set, the reader's VRAM reserved), interleaved pairs, and bit-identical greedy tokens.
 
-  python3 q4_vision_speed.py --jobs jobs.jsonl --vision Vision.strata --pairs 5 -- /path/strata-q4-lite --serve --model X.strata --ple-gguf P.gguf --max-ctx 8192
+  python3 q4_vision_speed.py --jobs jobs.jsonl --vision Vision.strata --pairs 5 -- /path/quasar-q4-lite --serve --model X.strata --ple-gguf P.gguf --max-ctx 8192
 
 Each arm starts a fresh engine and runs the same greedy requests (a short and a long probe prompt of the golden set, 128 tokens): decode tok/s and prefill tok/s from the STAT lines.
 Prints per-arm medians, the ratio and the pairs in which the vision arm was faster, and GATE-Q4-VISION-SPEED lines: tokens identical in every pair; decode median not below 98 % of the plain arm.

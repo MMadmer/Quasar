@@ -13,7 +13,7 @@
 
 #include "own/act_format.hpp"
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 
 /// round half away from zero, with the add kept a plain add.
 __device__ __forceinline__ float round_half_away_dev(float v) {
@@ -108,4 +108,4 @@ __device__ __forceinline__ void load32(const float* p, float (&v)[32]) {
     }
 }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

@@ -1,4 +1,4 @@
-"""0.2.17 ("Also open"): the input that means "nobody is there" (strata_cli/noinput.py), used by `strata launch` so that `< /dev/null` shows no question."""
+"""0.2.17 ("Also open"): the input that means "nobody is there" (quasar_cli/noinput.py), used by `quasar launch` so that `< /dev/null` shows no question."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_cli import noinput
+from quasar_cli import noinput
 
 
 class NoKeyboard(unittest.TestCase):

@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# tests/q4lite/q4_vision_gate.sh - the picture reader of strata-q4-lite against strata-vision (the reader the GGUF build and the Mac use), image by image.
+# tests/q4lite/q4_vision_gate.sh - the picture reader of quasar-q4-lite against quasar-vision (the reader the GGUF build and the Mac use), image by image.
 #
 #   q4_vision_gate.sh <worktree> <Qwen4-35B-A3B-Vision.strata> <out dir> [gpu|cpu]
 #
-# Needs in <worktree>: build/strata-q4-lite (cmake -S engine/src/q4lite -B build), bv/bin/strata-vision and bv/own/strata-vision-own-compare (cmake -S terminal/tools/vision -B bv -DSTRATA_VISION_CUDA=ON
-# [-DSTRATA_VISION_HIP=ON ...] and the two targets), and a Python with numpy, Pillow and the gguf package (terminal/tools/qwen4_vision_strata_to_gguf.py).  Per picture it writes the reference
-# embeddings (strata-vision on the mmproj converted from the same Vision.strata) and ours (strata-q4-lite --encode-image) and prints the comparison line of strata-vision-own-compare:
+# Needs in <worktree>: build/quasar-q4-lite (cmake -S engine/src/q4lite -B build), bv/bin/quasar-vision and bv/own/quasar-vision-own-compare (cmake -S terminal/tools/vision -B bv -DQUASAR_VISION_CUDA=ON
+# [-DQUASAR_VISION_HIP=ON ...] and the two targets), and a Python with numpy, Pillow and the gguf package (terminal/tools/qwen4_vision_quasar_to_gguf.py).  Per picture it writes the reference
+# embeddings (quasar-vision on the mmproj converted from the same Vision.strata) and ours (quasar-q4-lite --encode-image) and prints the comparison line of quasar-vision-own-compare:
 # global cosine, the smallest and the mean per-token cosine, max |a - b|.  The gate is global >= 0.999 and tokmean >= 0.999 for every picture (tokmin, the worst single token, is reported).
 set -u
 W="${1:?worktree}"; V="${2:?Vision.strata}"; OUT="${3:?out dir}"; DEV="${4:-gpu}"
-ENG="$W/build/strata-q4-lite"; VIS="$W/bv/bin/strata-vision"; CMP="$W/bv/own/strata-vision-own-compare"
+ENG="$W/build/quasar-q4-lite"; VIS="$W/bv/bin/quasar-vision"; CMP="$W/bv/own/quasar-vision-own-compare"
 mkdir -p "$OUT/pics"
 PY="${PYTHON:-python3}"
 if [ ! -f "$OUT/mmproj.gguf" ]; then
-  "$PY" "$W/terminal/tools/qwen4_vision_strata_to_gguf.py" --strata "$V" --out "$OUT/mmproj.gguf" ${MANIFEST:+--manifest "$MANIFEST"} || { echo "GATE-VISION convert failed"; exit 2; }
+  "$PY" "$W/terminal/tools/qwen4_vision_quasar_to_gguf.py" --quasar "$V" --out "$OUT/mmproj.gguf" ${MANIFEST:+--manifest "$MANIFEST"} || { echo "GATE-VISION convert failed"; exit 2; }
 fi
 if [ ! -f "$OUT/pics/made" ]; then
   "$PY" "$W/terminal/tools/vision/own/make_test_images.py" "$OUT/pics" > "$OUT/pics/made" || { echo "GATE-VISION make images failed"; exit 2; }
 fi
-REFFLAG=""; [ "$DEV" = "gpu" ] && [ -z "${REF_CPU:-}" ] && REFFLAG="--gpu"   # REF_CPU=1: the reference reader runs on the CPU (a box whose card has no strata-vision build)
+REFFLAG=""; [ "$DEV" = "gpu" ] && [ -z "${REF_CPU:-}" ] && REFFLAG="--gpu"   # REF_CPU=1: the reference reader runs on the CPU (a box whose card has no quasar-vision build)
 fail=0; n=0
 for img in "$OUT"/pics/*.png "$OUT"/pics/*.jpg "$OUT"/pics/*.bmp; do
   [ -f "$img" ] || continue

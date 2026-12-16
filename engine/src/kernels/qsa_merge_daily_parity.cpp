@@ -1,5 +1,5 @@
 // Recovered from the Claude Daily merge parity harness (lab/wip-0809), extended to the Daily's chunk kernel.
-// src/kernels/qsa_merge_daily_parity.cpp - the Daily's decode attention (STRATA_ATTN_DAILY=1: attn_chunk_kernel_pre75
+// src/kernels/qsa_merge_daily_parity.cpp - the Daily's decode attention (QUASAR_ATTN_DAILY=1: attn_chunk_kernel_pre75
 // and attn_merge_v2_kernel) against upstream's (attn_chunk_kernel, attn_merge_kernel), bitwise (GPU, synthetic, no
 // model).
 //
@@ -24,10 +24,10 @@
 //
 //   qsa_merge_daily_parity [--device N]           the sweep; exit 0 when every case is bit-identical (77: no GPU)
 //   qsa_merge_daily_parity [--device N] --bench   plus each merge's time per call at target/drafter caps2051/32768
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
 
 #include <cuda_runtime.h>
 
@@ -43,7 +43,7 @@
 
 extern "C" cudaError_t cudaProfilerStart(void);   // (some toolkits ship without cuda_profiler_api.h)
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 void ck(cudaError_t e, const char* what) {
@@ -71,7 +71,7 @@ uint16_t f16_scale_q8(uint32_t r) { return (uint16_t) ((9u << 10) | (r & 0x3FFu)
 uint16_t f16_scale_q4(uint32_t r) { return (uint16_t) ((13u << 10) | (r & 0x3FFu)); }
 
 constexpr int kFmtF16 = 0, kFmtInt8 = 1, kFmtQ4 = 2, kFmtK8V4 = 3;
-bool g_pf = false;   // STRATA_ATTN_PF's kernel runs here (an sm_86 card and a q4_lite build with sm_86 code)
+bool g_pf = false;   // QUASAR_ATTN_PF's kernel runs here (an sm_86 card and a q4_lite build with sm_86 code)
 const char* fmt_name(int f) { return f == kFmtF16 ? "fp16" : f == kFmtInt8 ? "int8" : f == kFmtQ4 ? "q4_0" : "k8v4"; }
 
 struct DevicePools {   // every format's pools over the same physical rows; `view` picks what a KV mode reads
@@ -269,7 +269,7 @@ struct Harness {
             }
         }
         // The Daily's chunk kernel on the same inputs, into NaN-filled scratch, merged by both mergers; on INT8 pools
-        // also its STRATA_ATTN_PF form (daily_chunk 2; CUDA sm_86)
+        // also its QUASAR_ATTN_PF form (daily_chunk 2; CUDA sm_86)
         bool daily_same = true;
         const size_t scratch_bytes = (size_t) k::qsa_decode_attn_scratch_floats(c.cap, s) * (size_t) c.n_q * 4;
         const int last_dc = c.fmt == kFmtInt8 && g_pf ? 2 : 1;
@@ -324,7 +324,7 @@ void bench(Harness& hx, std::mt19937& rng) {
                 ck(cudaDeviceSynchronize(), "bench prepare");
                 double us_ch[3] = {};
                 for (int arm = 0; arm < 3; ++arm) {   // B1 -> A -> B2: Daily, upstream, Daily chunk kernel
-                    // QSA_BENCH_DAILY=N: the B arms' daily_chunk (2: the STRATA_ATTN_PF kernel, int8)
+                    // QSA_BENCH_DAILY=N: the B arms' daily_chunk (2: the QUASAR_ATTN_PF kernel, int8)
                     static const int bd = std::getenv("QSA_BENCH_DAILY") ? std::atoi(std::getenv("QSA_BENCH_DAILY")) : 1;
                     const int daily = arm == 1 ? 0 : (fmt == kFmtInt8 && (bd != 2 || g_pf) ? bd : 1);
                     auto chunks = [&] {
@@ -391,7 +391,7 @@ int main(int argc, char** argv) {
     ck(cudaGetDeviceProperties(&prop, device), "cudaGetDeviceProperties");
     std::printf("qsa_merge_daily_parity on device %d (%s, %d.%d)\n", device, prop.name, prop.major, prop.minor);
     g_pf = k::qsa_decode_attn_pf_built();
-    std::printf("STRATA_ATTN_PF chunk kernel: %s\n", g_pf ? "checked on int8 pools" : "SKIPPED (needs an sm_86 card and a q4_lite build with sm_86 code)");
+    std::printf("QUASAR_ATTN_PF chunk kernel: %s\n", g_pf ? "checked on int8 pools" : "SKIPPED (needs an sm_86 card and a q4_lite build with sm_86 code)");
 
     std::mt19937 rng(20261004u);
     Harness hx;

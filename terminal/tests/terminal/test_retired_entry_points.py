@@ -1,4 +1,4 @@
-"""Every place a DeepSeek model can still come in (DeepSeek removed in release B; strata_control/retired.py) refuses it in plain words, at
+"""Every place a DeepSeek model can still come in (DeepSeek removed in release B; quasar_control/retired.py) refuses it in plain words, at
 once, and leaves the person's config and files exactly as they were.  No model is needed: fake configs, folders and GGUF headers."""
 from __future__ import annotations
 
@@ -17,10 +17,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_control import cfg_paths, models, retired, runtime  # noqa: E402
-from strata_control.profiles import ProfileError  # noqa: E402
+from quasar_control import cfg_paths, models, retired, runtime  # noqa: E402
+from quasar_control.profiles import ProfileError  # noqa: E402
 
-D1_HEAD = "is a DeepSeek model. This version of Strata no longer runs DeepSeek models, so it was not started."
+D1_HEAD = "is a DeepSeek model. This version of Quasar no longer runs DeepSeek models, so it was not started."
 
 
 def sha(p: Path) -> str:
@@ -37,18 +37,18 @@ def ds_install(d: Path, *, model_bytes: int = 3_000_000) -> tuple[Path, Path, Pa
     (pack / "ds4.txt").write_text(f"format gguf\nmodel_dir {models_dir}\n", encoding="utf-8")
     eng = d / "engine-dsv41" / "0.1.59-linux-x86_64-cuda-cuda13"
     eng.mkdir(parents=True)
-    exe = eng / "strata-dsv41"
+    exe = eng / "quasar-dsv41"
     exe.write_text("#!/bin/sh\necho started > \"$0.ran\"\n", encoding="utf-8")
     cfg = {"exe": str(exe), "args": ["--pack", str(pack), "--max-context", "131072", "--eos", "1"], "cwd": str(d),
            "tokenizer": str(pack / "tokenizer"), "model_name": "deepseek-v4.1-flash", "arch": "deepseek41", "port": 8080,
            "lib_dirs": [str(d / "components" / "engine" / "0.1.50-linux-x86_64-cuda" / "lib")]}
-    path = d / "strata-deepseek-v4.1-flash-ist-das-2.00bpw.json"
+    path = d / "quasar-deepseek-v4.1-flash-ist-das-2.00bpw.json"
     path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     return path, models_dir, pack
 
 
 class StartRefused(unittest.TestCase):
-    """The app and `strata start` (and a saved `strata launch` profile) start through runtime.start."""
+    """The app and `quasar start` (and a saved `quasar launch` profile) start through runtime.start."""
 
     def test_runtime_start_refuses_before_anything_is_written(self):
         with tempfile.TemporaryDirectory() as d:
@@ -69,8 +69,8 @@ class StartRefused(unittest.TestCase):
 
     def test_a_qwen_profile_is_not_stopped_here(self):
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "strata-iq3_s.json"
-            path.write_text(json.dumps({"exe": "/x/strata", "args": [], "arch": "qwen3next", "model_name": "q"}), encoding="utf-8")
+            path = Path(d) / "quasar-iq3_s.json"
+            path.write_text(json.dumps({"exe": "/x/quasar", "args": [], "arch": "qwen3next", "model_name": "q"}), encoding="utf-8")
             profile = {"schema_version": 1, "id": "app-1", "source_config": str(path), "overrides": {}}
             with mock.patch.object(runtime.profiles, "load", return_value=(profile, "0" * 16)):
                 runtime._refuse_deepseek("app-1")        # no error
@@ -87,7 +87,7 @@ class ConfigsNeverWritten(unittest.TestCase):
 
 
 class ModelList(unittest.TestCase):
-    """The app's model list and `strata models` read strata_control/models.py."""
+    """The app's model list and `quasar models` read quasar_control/models.py."""
 
     def test_listed_as_retired_without_inspection(self):
         with tempfile.TemporaryDirectory() as d:
@@ -125,7 +125,7 @@ class Server(unittest.TestCase):
             return code, out.getvalue()
 
     def test_arch(self):
-        code, out = self.run_server({"exe": "/nowhere/strata-dsv41", "args": [], "arch": "deepseek41"})
+        code, out = self.run_server({"exe": "/nowhere/quasar-dsv41", "args": [], "arch": "deepseek41"})
         self.assertEqual(code, 2)
         self.assertIn("this config runs a DeepSeek model (arch deepseek41)", out)
         self.assertIn("so the server stops here. The model files were not changed.", out)
@@ -135,7 +135,7 @@ class Server(unittest.TestCase):
             tok = Path(d) / "tok"
             tok.mkdir()
             (tok / "tokenizer.json").write_text(json.dumps({"pre": "deepseek3"}), encoding="utf-8")
-            code, out = self.run_server({"exe": "/nowhere/strata", "args": [], "tokenizer": str(tok)})
+            code, out = self.run_server({"exe": "/nowhere/quasar", "args": [], "tokenizer": str(tok)})
         self.assertEqual(code, 2)
         self.assertIn("(DeepSeek tokenizer)", out)
 
@@ -153,14 +153,14 @@ class Setup(unittest.TestCase):
                      ("--model=ISTA-DAS-Coder",)):
             code, out = self.run_setup(*argv, "--yes", "--no-start")
             self.assertEqual(code, 2, argv)
-            self.assertIn("Strata no longer offers DeepSeek models. Run `strata launch` to choose one of the Qwen models.", out)
+            self.assertIn("Quasar no longer offers DeepSeek models. Run `quasar launch` to choose one of the Qwen models.", out)
 
     def test_config_lists_leave_deepseek_out(self):
         import setup
         with tempfile.TemporaryDirectory() as d:
             path, _m, _p = ds_install(Path(d))
-            qwen = Path(d) / "strata-iq3_s.json"
-            qwen.write_text(json.dumps({"exe": "/x/strata", "args": ["--model", "/m/q.gguf"], "model_name": "q"}), encoding="utf-8")
+            qwen = Path(d) / "quasar-iq3_s.json"
+            qwen.write_text(json.dumps({"exe": "/x/quasar", "args": ["--model", "/m/q.gguf"], "model_name": "q"}), encoding="utf-8")
             before = sha(path)
             with mock.patch.object(setup, "home", return_value=Path(d)):
                 self.assertEqual(setup.installed_configs(), [qwen])
@@ -169,19 +169,19 @@ class Setup(unittest.TestCase):
                 self.assertIsNone(setup.previous_config([Path(d)], {"installs": []}))     # never set up "like" the DeepSeek model
             self.assertEqual(sha(path), before)
             self.assertEqual(retired.left_as_is(retired.title(None, path)),
-                             "DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw: a DeepSeek model, left as it is (this version of Strata no longer "
+                             "DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw: a DeepSeek model, left as it is (this version of Quasar no longer "
                              "runs DeepSeek models).")
 
 
 class Launch(unittest.TestCase):
     def parse(self, *argv: str) -> argparse.Namespace:
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         ap = argparse.ArgumentParser()
         cmd.add_parsers(ap.add_subparsers(dest="command"))
         return ap.parse_args(["launch", *argv])
 
     def test_typed_names(self):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         for argv in (("--model", "IST-DAS-2.00bpw"), ("--family", "deepseek41", "--model", "UD-Q8_K_XL"), ("--model", "ISTA-DAS-Coder")):
             with self.assertRaises(ValueError) as caught:
                 cmd.settings_from_args(self.parse(*argv), catalog=object())
@@ -189,9 +189,9 @@ class Launch(unittest.TestCase):
 
     def test_saved_preset_of_another_family_named_like_a_retired_model(self):
         """An Inkling-2-Mini preset whose model is UD-Q8_K_XL (a name DeepSeek was also offered under) starts: the name alone is not an
-        identity, so a family that is not DeepSeek wins. This is the `strata launch --preset "UD-Q8_K_XL 128K"` refusal."""
-        from strata_cli.launch import cmd, store
-        from strata_cli.launch.settings import LaunchSettings
+        identity, so a family that is not DeepSeek wins. This is the `quasar launch --preset "UD-Q8_K_XL 128K"` refusal."""
+        from quasar_cli.launch import cmd, store
+        from quasar_cli.launch.settings import LaunchSettings
         saved = LaunchSettings()
         saved.family, saved.model = "inkling-2-mini", "UD-Q8_K_XL"
         with mock.patch.object(store, "load", return_value=saved):
@@ -199,8 +199,8 @@ class Launch(unittest.TestCase):
         self.assertEqual((got.family, got.model), ("inkling-2-mini", "UD-Q8_K_XL"))
 
     def test_saved_preset(self):
-        from strata_cli.launch import cmd, store
-        from strata_cli.launch.settings import LaunchSettings
+        from quasar_cli.launch import cmd, store
+        from quasar_cli.launch.settings import LaunchSettings
         saved = LaunchSettings()
         saved.family, saved.model = "deepseek41", "IST-DAS-2.00bpw"
         with mock.patch.object(store, "load", return_value=saved):
@@ -210,7 +210,7 @@ class Launch(unittest.TestCase):
 
     def test_each_dropped_deepseek_flag(self):
         """--dsv41-package, --speed, --full-quality and --dspark stay accepted (an old script, a saved shortcut) and answer D3."""
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         for argv in (("--model", "IQ3_S", "--dsv41-package", "x.tar.gz"), ("--model", "IQ3_S", "--speed", "faster"),
                      ("--model", "IQ3_S", "--full-quality"), ("--model", "IQ3_S", "--dspark", "on")):
             with self.assertRaises(ValueError) as caught:
@@ -218,7 +218,7 @@ class Launch(unittest.TestCase):
             self.assertEqual(str(caught.exception), retired.NOT_OFFERED, argv)
 
     def test_the_dropped_flags_are_not_in_the_help(self):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         ap = argparse.ArgumentParser()
         sub = ap.add_subparsers(dest="command")
         cmd.add_parsers(sub)
@@ -227,7 +227,7 @@ class Launch(unittest.TestCase):
             self.assertNotIn(flag, text)
 
     def test_own_files(self):
-        from strata_cli.launch import runner
+        from quasar_cli.launch import runner
         with tempfile.TemporaryDirectory() as d:
             _c, models_dir, _p = ds_install(Path(d))
             fake = mock.Mock()
@@ -238,7 +238,7 @@ class Launch(unittest.TestCase):
             self.assertEqual(caught.exception.code, 2)
 
     def test_qwen_names_pass(self):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
 
         class Cat:
             def resolve(self, model, family):

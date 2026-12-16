@@ -12,9 +12,9 @@ import socketserver
 import sys
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from strata_control import engine_component
-from strata_control import reader_room
-from strata_control import hipblaslt_tuning
+from quasar_control import engine_component
+from quasar_control import reader_room
+from quasar_control import hipblaslt_tuning
 
 from serve.server_parts.base import LOOPBACK_NAMES
 
@@ -41,8 +41,8 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
     # socketserver listens with a backlog of 5: a burst of 30-40 clients at once got "connection reset by peer" on the
     # first ones (measured on 4 x R9700, also with one request at a time); the requests wait in the server, not the kernel
-    # (STRATA_HTTP_BACKLOG overrides it)
-    request_queue_size = max(5, int(os.environ.get("STRATA_HTTP_BACKLOG") or 256))
+    # (QUASAR_HTTP_BACKLOG overrides it)
+    request_queue_size = max(5, int(os.environ.get("QUASAR_HTTP_BACKLOG") or 256))
 
     def __init__(self, server_address, RequestHandlerClass, bind_and_activate=True):
         if ":" in server_address[0]:
@@ -81,7 +81,7 @@ def warn_tight_ram(arena_mib) -> None:
         return
     left = total / 2**30 - arena_mib / 1024
     if left < 6:
-        print(f"[strata] WARNING: RAM is tight - the model's experts take {arena_mib / 1024:.1f} GB of this PC's "
+        print(f"[quasar] WARNING: RAM is tight - the model's experts take {arena_mib / 1024:.1f} GB of this PC's "
               f"{total / 2**30:.0f} GB, leaving {left:.1f} GB for everything else. "
               + ("Linux may stop the engine in the middle of an answer. " if os.name != "nt" else
                  "Windows will slow down (paging to disk). ")
@@ -107,7 +107,7 @@ def warn_budget_over_ram(args) -> str | None:
     msg = (f"WARNING: the RAM budget for experts is {budget:g} GiB (--resident-budget-gib), but this PC has "
            f"{free:.0f} GiB free of {total:.0f} GiB: what does not fit goes to swap or is read from disk, which can make "
            "decoding very slow. Lower it (setup sizes it for this PC) or remove the argument to let the engine choose.")
-    print("[strata] " + msg, flush=True)
+    print("[quasar] " + msg, flush=True)
     return msg
 
 
@@ -136,7 +136,7 @@ def desktop_vram_note(backend, vram_free_mib, args: list, desktop: bool) -> str:
         reserve = 700
     if reserve >= DESKTOP_RESERVE_MIB:
         return ""
-    return (f"[strata] note: {vram_free_mib} MiB of VRAM free with the model loaded. If this AMD card also drives your "
+    return (f"[quasar] note: {vram_free_mib} MiB of VRAM free with the model loaded. If this AMD card also drives your "
             "desktop and the desktop or apps crash after the start (the driver moves the expert cache to RAM and "
             "the OOM killer ends the session), keep more VRAM free: ./setup.sh --vram-reserve-mib "
             f"{DESKTOP_RESERVE_MIB} (remembered; the expert cache gets "
@@ -175,7 +175,7 @@ def _name_in(name: str, names) -> bool:
 
 
 def allowed_hosts_of(value, env: str = "") -> list[str]:
-    """The config's allowed_hosts (a name or a list) plus $STRATA_ALLOWED_HOSTS (comma-separated): host names, "*" or
+    """The config's allowed_hosts (a name or a list) plus $QUASAR_ALLOWED_HOSTS (comma-separated): host names, "*" or
     ".example.com" (it and every name below it).  A scheme, port or path is dropped ("https://a.example.com:8443/"
     -> "a.example.com"); a wrong entry stops the start (ValueError)."""
     items = [] if value in (None, "") else [value] if isinstance(value, str) else value
@@ -191,7 +191,7 @@ def allowed_hosts_of(value, env: str = "") -> list[str]:
         dot = x.startswith(".")
         name = host_name(x[1:] if dot else x)
         if not name:
-            raise ValueError(f"allowed_hosts: {raw!r} is not a host name like strata.example.com")
+            raise ValueError(f"allowed_hosts: {raw!r} is not a host name like quasar.example.com")
         out.append("." + name if dot else name)
     return list(dict.fromkeys(out))
 
@@ -210,7 +210,7 @@ def host_allowed(host, names, any_host=False) -> bool:
 
 
 def key_list(value) -> list[str]:
-    """#1344: the keys a server accepts.  --api-key / STRATA_API_KEY / "api_key" take llama.cpp's form, several keys
+    """#1344: the keys a server accepts.  --api-key / QUASAR_API_KEY / "api_key" take llama.cpp's form, several keys
     separated by commas ("k1,k2"; spaces around each are dropped), or a list in the config ("api_key": ["k1", "k2"],
     the way to give a key that contains a comma).  A list is taken as it is."""
     if value is None or value == "":
@@ -221,7 +221,7 @@ def key_list(value) -> list[str]:
 
 
 def explicit_no_key(value) -> bool:
-    """The owner chose to serve without a key: "api_key": "none" in the config, STRATA_API_KEY=none or --api-key none
+    """The owner chose to serve without a key: "api_key": "none" in the config, QUASAR_API_KEY=none or --api-key none
     (or --no-api-key, handled by the caller).  Never a key called "none"."""
     return isinstance(value, str) and value.strip().lower() == "none"
 
@@ -314,7 +314,7 @@ def origins_of(value, key: str, wildcard: bool) -> list[str]:
         return []
     items = [value] if isinstance(value, str) else value
     if not isinstance(items, list) or not all(isinstance(x, str) for x in items):
-        raise SystemExit(f"[strata] {key}: expected an origin or a list of origins")
+        raise SystemExit(f"[quasar] {key}: expected an origin or a list of origins")
     out = []
     for x in items:
         x = x.strip().rstrip("/")
@@ -323,7 +323,7 @@ def origins_of(value, key: str, wildcard: bool) -> list[str]:
             continue
         scheme, sep, rest = x.partition("://")
         if scheme not in ("http", "https") or not sep or not rest or "/" in rest or "*" in rest:
-            raise SystemExit(f"[strata] {key}: {x!r} is not an origin like https://chat.example.com"
+            raise SystemExit(f"[quasar] {key}: {x!r} is not an origin like https://chat.example.com"
                              + ("" if wildcard else " (no wildcards here)"))
         out.append(x)
     return out
@@ -349,10 +349,10 @@ def load_shared_settings(path, warn=print, *, hy4: bool = False) -> dict:
     except FileNotFoundError:
         return {}                   # no file yet: the normal case on a first start, nothing to report
     except (OSError, ValueError) as e:
-        warn(f"[strata] the Chat settings in {path} are ignored ({e}); other apps use their own settings")
+        warn(f"[quasar] the Chat settings in {path} are ignored ({e}); other apps use their own settings")
         return {}
     if not isinstance(doc, dict):
-        warn(f"[strata] the Chat settings in {path} are ignored (a JSON object was expected, found "
+        warn(f"[quasar] the Chat settings in {path} are ignored (a JSON object was expected, found "
              f"{type(doc).__name__}); other apps use their own settings")
         return {}
     out = {}
@@ -360,7 +360,7 @@ def load_shared_settings(path, warn=print, *, hy4: bool = False) -> dict:
         try:
             out.update(clean_shared_defaults({key: value}, hy4=hy4))
         except ValueError as e:
-            warn(f"[strata] one Chat setting in {path} is skipped ({e}); the others still apply")
+            warn(f"[quasar] one Chat setting in {path} is skipped ({e}); the others still apply")
     return out
 
 
@@ -436,7 +436,7 @@ def split_joined_args(cfg: dict) -> None:
         changed.append(a)
     if changed:
         cfg["args"] = out
-        print("[strata] the config's args hold " + ", ".join(repr(c) for c in changed) + " as one element each: split into the "
+        print("[quasar] the config's args hold " + ", ".join(repr(c) for c in changed) + " as one element each: split into the "
               'flag and its value (write them as two elements, e.g. "--ple-io", "mmap")', flush=True)
 
 
@@ -451,7 +451,7 @@ def parse_config_text(text: str, path) -> dict:
     try:
         return json.loads(text)
     except json.JSONDecodeError as e:
-        raise SystemExit(f"[strata] {path} is not valid JSON: {e.msg} at line {e.lineno}, column {e.colno}. Check the commas "
+        raise SystemExit(f"[quasar] {path} is not valid JSON: {e.msg} at line {e.lineno}, column {e.colno}. Check the commas "
                          'between the entries of "args" (each option and each value is its own quoted entry, e.g. '
                          '"--ple-io", "mmap",) and that no entry is followed by a comma at the end of a list.') from None
 
@@ -479,7 +479,7 @@ def lift_reasoning_effort_arg(cfg: dict) -> None:
     cfg["args"] = out
     if cfg.get("reasoning_effort") is None:
         cfg["reasoning_effort"] = value
-    print("[strata] '--reasoning-effort' in the config's args is not an engine option: taken out of them. The thinking "
+    print("[quasar] '--reasoning-effort' in the config's args is not an engine option: taken out of them. The thinking "
           "level is the config's 'reasoning_effort' key (outside 'args'); it is used as " +
           f"{cfg['reasoning_effort']!r}", flush=True)
 
@@ -490,32 +490,32 @@ SAMPLING_ALIASES = {"repeat_penalty": "repetition_penalty", "repeat_last_n": "pe
 
 
 def apply_saved_tuning(cfg: dict, *, say=None) -> dict:
-    """The run config with the active saved tuning for its choices put on top (strata_control/presets.py), with no measurement.
+    """The run config with the active saved tuning for its choices put on top (quasar_control/presets.py), with no measurement.
     Every start path runs this (the Terminal, `runtime start`, the app's load, a restart of the app, an unload and a load), so the
-    tuning is applied every time and never re-measured. A tune's own worker sets STRATA_NO_PRESET so that it measures the
+    tuning is applied every time and never re-measured. A tune's own worker sets QUASAR_NO_PRESET so that it measures the
     configuration it was given. Never fails a start: a store that cannot be read means the configuration as it is."""
-    if os.environ.get("STRATA_NO_PRESET"):
+    if os.environ.get("QUASAR_NO_PRESET"):
         return cfg
     say = say or (lambda line: print(line, flush=True))
     try:
-        from strata_control import presets as _presets
+        from quasar_control import presets as _presets
         out, applied = _presets.overlay(cfg)
         if applied.get("applied"):
             changes = {**(applied.get("args") or {}), **(applied.get("env") or {})}
             note = applied.get("notice") or ""
-            say(f"[strata] saved tuning '{applied['preset']['name']}' applied: "
+            say(f"[quasar] saved tuning '{applied['preset']['name']}' applied: "
                 f"{' '.join(f'{k} {v}' for k, v in changes.items()) or 'the standard settings (nothing to change)'}"
                 f"{'; ' + note if note and 'identical' not in note else ''}")
             for warning in applied.get("warnings") or []:   # #3844: outside the range the tuner tries, kept
-                say(f"[strata] warning: {warning}")
+                say(f"[quasar] warning: {warning}")
             if applied.get("state") == "soft":
-                say("[strata] this PC or engine changed since it was saved (" + "; ".join(applied["reasons"]) +
-                    "): a short re-check is available (strata presets recheck)")
+                say("[quasar] this PC or engine changed since it was saved (" + "; ".join(applied["reasons"]) +
+                    "): a short re-check is available (quasar presets recheck)")
         elif applied.get("why_not"):
-            say(f"[strata] saved tuning '{applied['preset']['name']}' {applied['why_not']}; re-tune with strata tune auto")
+            say(f"[quasar] saved tuning '{applied['preset']['name']}' {applied['why_not']}; re-tune with quasar tune auto")
         return out
     except Exception as e:  # noqa: BLE001
-        say(f"[strata] saved tuning could not be read ({type(e).__name__}); starting with the configuration as it is")
+        say(f"[quasar] saved tuning could not be read ({type(e).__name__}); starting with the configuration as it is")
         return cfg
 
 
@@ -532,7 +532,7 @@ def sampling_defaults_from_config(cfg: dict) -> dict:
     for alias, canon in SAMPLING_ALIASES.items():      # #1819: llama.cpp's names for the same two fields
         if block.get(alias) is not None:
             if block.get(canon) is not None:
-                raise SystemExit(f"[strata] config sampling: both {alias!r} and {canon!r} are set; they are the same "
+                raise SystemExit(f"[quasar] config sampling: both {alias!r} and {canon!r} are set; they are the same "
                                  f"setting, keep one")
             block[canon] = block.pop(alias)
     for key, value in block.items():
@@ -541,63 +541,63 @@ def sampling_defaults_from_config(cfg: dict) -> dict:
         number = isinstance(value, (int, float)) and not isinstance(value, bool)
         if key == "temperature":
             if not number or value < 0:
-                raise SystemExit(f"[strata] config sampling.temperature={value!r}: expected a number >= 0 (0 = greedy)")
+                raise SystemExit(f"[quasar] config sampling.temperature={value!r}: expected a number >= 0 (0 = greedy)")
             out[key] = float(value)
         elif key == "top_p":
             if not number or not 0 < value <= 1:
-                raise SystemExit(f"[strata] config sampling.top_p={value!r}: expected 0 < top_p <= 1")
+                raise SystemExit(f"[quasar] config sampling.top_p={value!r}: expected 0 < top_p <= 1")
             out[key] = float(value)
         elif key == "min_p":
             if not number or not 0 <= value <= 1:
-                raise SystemExit(f"[strata] config sampling.min_p={value!r}: expected 0 <= min_p <= 1")
+                raise SystemExit(f"[quasar] config sampling.min_p={value!r}: expected 0 <= min_p <= 1")
             out[key] = float(value)
         elif key == "top_k":
             if not number or value != int(value) or not 1 <= value <= 64:
-                raise SystemExit(f"[strata] config sampling.top_k={value!r}: the sampled path takes an integer 1..64")
+                raise SystemExit(f"[quasar] config sampling.top_k={value!r}: the sampled path takes an integer 1..64")
             out[key] = int(value)
         elif key == "presence_penalty":
             if not number or value < 0:
-                raise SystemExit(f"[strata] config sampling.presence_penalty={value!r}: expected a number >= 0")
+                raise SystemExit(f"[quasar] config sampling.presence_penalty={value!r}: expected a number >= 0")
             out[key] = float(value)
         elif key == "frequency_penalty":
             if not number or value < 0:
-                raise SystemExit(f"[strata] config sampling.frequency_penalty={value!r}: expected a number >= 0")
+                raise SystemExit(f"[quasar] config sampling.frequency_penalty={value!r}: expected a number >= 0")
             out[key] = float(value)
         elif key == "repetition_penalty":
             if not number or value <= 0:
-                raise SystemExit(f"[strata] config sampling.repetition_penalty={value!r}: expected a number > 0 (1 = off)")
+                raise SystemExit(f"[quasar] config sampling.repetition_penalty={value!r}: expected a number > 0 (1 = off)")
             out[key] = float(value)
         elif key == "penalty_last_n":
             if not number or value != int(value) or value < 0:
-                raise SystemExit(f"[strata] config sampling.penalty_last_n={value!r}: expected a non-negative integer")
+                raise SystemExit(f"[quasar] config sampling.penalty_last_n={value!r}: expected a non-negative integer")
             out[key] = int(value)
         elif key == "seed":
             if not number or value != int(value) or value <= 0:
-                raise SystemExit(f"[strata] config sampling.seed={value!r}: expected a positive integer")
+                raise SystemExit(f"[quasar] config sampling.seed={value!r}: expected a positive integer")
             out[key] = int(value)
-        elif key == "strata_tune":           # a saved tuning's per-request settings (strata_control/presets.py)
+        elif key == "quasar_tune":           # a saved tuning's per-request settings (quasar_control/presets.py)
             if not isinstance(value, dict):
-                raise SystemExit(f"[strata] config sampling.strata_tune={value!r}: expected an object")
+                raise SystemExit(f"[quasar] config sampling.quasar_tune={value!r}: expected an object")
             out[key] = {k: v for k, v in value.items() if k in ("pcie_frac", "spec_min_p", "aux_cpus")}
         elif key == "experimental_speed_projection":
             if not isinstance(value, bool):
-                raise SystemExit(f"[strata] config sampling.experimental_speed_projection={value!r}: expected true or "
+                raise SystemExit(f"[quasar] config sampling.experimental_speed_projection={value!r}: expected true or "
                                  "false (the default for requests that leave it out, when the engine has the vector)")
             out[key] = value
         elif key == "loop_passes":
             if not number or not math.isfinite(float(value)) or value != int(value) or int(value) < 1:
-                raise SystemExit(f"[strata] config sampling.loop_passes={value!r}: expected an integer >= 1")
+                raise SystemExit(f"[quasar] config sampling.loop_passes={value!r}: expected an integer >= 1")
             out[key] = int(value)
         elif key == "loop_cd_omega":
             if not number or not math.isfinite(float(value)):
-                raise SystemExit(f"[strata] config sampling.loop_cd_omega={value!r}: expected a finite number")
+                raise SystemExit(f"[quasar] config sampling.loop_cd_omega={value!r}: expected a finite number")
             out[key] = float(value)
         elif key == "loop_cd_thinking":
             if not isinstance(value, bool):
-                raise SystemExit(f"[strata] config sampling.loop_cd_thinking={value!r}: expected true or false")
+                raise SystemExit(f"[quasar] config sampling.loop_cd_thinking={value!r}: expected true or false")
             out[key] = value
         else:
-            print(f"[strata] config sampling.{key}={value!r}: unknown key, ignored", flush=True)
+            print(f"[quasar] config sampling.{key}={value!r}: unknown key, ignored", flush=True)
     return out
 
 
@@ -749,12 +749,12 @@ def with_current_reader(cfg: dict, package: Path) -> dict:
         if isinstance(old, str) and old and not engine_component.is_reference(old) and os.path.isabs(old):
             new = package / old.replace("\\", "/").rsplit("/", 1)[-1]
             gone = not os.path.exists(old)
-            # #4658: the old engine folder is kept after `strata update`, so the old reader still exists; one in a SIBLING engine folder
+            # #4658: the old engine folder is kept after `quasar update`, so the old reader still exists; one in a SIBLING engine folder
             # (components/engine/<version>-...) is the engine's reader from before the update, and the engine in use has its own
             older = (not gone and Path(old).parent != package and Path(old).parent.parent == package.parent
                      and package.parent.name.lower() == "engine")
             if (gone or older) and new.is_file():
-                print(f"[strata] the picture reader {old} " + ("is not there any more" if gone else "belongs to an older engine")
+                print(f"[quasar] the picture reader {old} " + ("is not there any more" if gone else "belongs to an older engine")
                       + f"; using {new} from the engine package in use", flush=True)
                 fixed[key] = str(new)
     if fixed == vision:
@@ -817,7 +817,7 @@ def vision_policy(cfg: dict, say=None) -> dict:
         return cfg
     out = {k: v for k, v in cfg.items() if k != "vision"}
     out["args"] = strip_vision_flags(args)
-    (say or _say_line)("[strata] images: Read pictures is off for this model: no picture reader is started")
+    (say or _say_line)("[quasar] images: Read pictures is off for this model: no picture reader is started")
     return out
 
 
@@ -826,14 +826,14 @@ def text_only_after_reader_failure(cfg: dict, error, say=None) -> dict:
     why = " ".join(str(error).split())[:240]
     out = {k: v for k, v in cfg.items() if k != "vision"}
     out["args"] = strip_vision_flags(list(cfg.get("args") or []))
-    line = (f"[strata] images: the picture reader did not start ({why}); the model starts without it and answers text only. "
+    line = (f"[quasar] images: the picture reader did not start ({why}); the model starts without it and answers text only. "
             "Turn Read pictures off in the Models page to stop this message")
     (say or _say_line)(line)
     return out
 
 
 def with_component_engine(cfg: dict) -> dict:
-    """A run config that names "component:strata-engine" gets the engine package for this PC: the path in `exe`, and
+    """A run config that names "component:quasar-engine" gets the engine package for this PC: the path in `exe`, and
     the package's own folder first on the library path (the GPU runtime libraries ship beside the binary)."""
     if not engine_component.is_reference(cfg.get("exe")):
         exe = cfg.get("exe")
@@ -932,24 +932,24 @@ def with_history_tools(tools, req) -> list:
 
 
 def _component_exe(reference: str, cfg: dict) -> str:
-    """The engine a run config names as "component:strata-engine". No engine for this PC is a clear notice and exit 5;
-    the server never goes looking on the internet for one (strata_control/engine_component.py)."""
+    """The engine a run config names as "component:quasar-engine". No engine for this PC is a clear notice and exit 5;
+    the server never goes looking on the internet for one (quasar_control/engine_component.py)."""
     try:
         return engine_component.expand(reference, cfg)
     except engine_component.EngineMissing as e:
-        print(f"[strata] {e}", file=sys.stderr, flush=True)
+        print(f"[quasar] {e}", file=sys.stderr, flush=True)
         raise SystemExit(e.exit_code) from None
 
 
 def undeclared_tool_calls_setting(cfg: dict) -> str:
     """#4622: the config's "undeclared_tool_calls": "text" (the default, when the config does not name it) keeps a well-formed call of a tool the request
-    did not declare as the text the model wrote, with strata_rejected_tool_calls beside it; "call" returns it as a tool call, for a client that has
+    did not declare as the text the model wrote, with quasar_rejected_tool_calls beside it; "call" returns it as a tool call, for a client that has
     its own policy for unknown names (it answers the model with the tool names it has).  Anything else stops the start."""
     mode = cfg.get("undeclared_tool_calls")
-    if mode is None:                                  # the environment names it too (STRATA_UNDECLARED_TOOL_CALLS); the config wins
-        mode = os.environ.get("STRATA_UNDECLARED_TOOL_CALLS") or "text"
+    if mode is None:                                  # the environment names it too (QUASAR_UNDECLARED_TOOL_CALLS); the config wins
+        mode = os.environ.get("QUASAR_UNDECLARED_TOOL_CALLS") or "text"
     if mode not in ("text", "call"):
-        raise SystemExit(f"[strata] config \"undeclared_tool_calls\" must be \"text\" or \"call\", not {mode!r}")
+        raise SystemExit(f"[quasar] config \"undeclared_tool_calls\" must be \"text\" or \"call\", not {mode!r}")
     return mode
 
 
@@ -958,12 +958,12 @@ def tool_call_recovery_setting(cfg: dict) -> bool:
     "tool_call_recovery": false turns it off. Anything but true or false stops the start."""
     recovery = cfg.get("tool_call_recovery", True)
     if not isinstance(recovery, bool):
-        raise SystemExit(f"[strata] config \"tool_call_recovery\" must be true or false, not {recovery!r}")
+        raise SystemExit(f"[quasar] config \"tool_call_recovery\" must be true or false, not {recovery!r}")
     return recovery
 
 
 #: #5787: the switch that turns the server's own crash reporter off.
-FAULTHANDLER_OFF = "STRATA_NO_FAULTHANDLER"
+FAULTHANDLER_OFF = "QUASAR_NO_FAULTHANDLER"
 
 
 def arm_faulthandler(env: dict | None = None) -> bool:
@@ -976,7 +976,7 @@ def arm_faulthandler(env: dict | None = None) -> bool:
     Armed here, in the server, every launcher (the app, the Terminal, a source start) leaves the stack of the dying
     thread, and of the request workers beside it, in the log a person can already send.
 
-    It writes nothing while the process runs.  `STRATA_NO_FAULTHANDLER=1` turns it off.  A faulthandler that cannot arm
+    It writes nothing while the process runs.  `QUASAR_NO_FAULTHANDLER=1` turns it off.  A faulthandler that cannot arm
     (no module, a closed output) is answered with False and never stops a start.  The process still dies by the same
     signal with the same exit code, so the crash guard, the app's restart and the OS's own dump are unchanged.
     """

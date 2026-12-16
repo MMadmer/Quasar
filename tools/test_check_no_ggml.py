@@ -54,7 +54,7 @@ class Binaries(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_a_message_that_names_the_reference_is_listed_but_no_hit(self):
-        p = self.write("msg", b"built without llama.cpp's MMQ prompt kernels\0ggml-cpu (older-CPU build)\0GGML\0_ZN6strata14ggml_type_nameEj\0")
+        p = self.write("msg", b"built without llama.cpp's MMQ prompt kernels\0ggml-cpu (older-CPU build)\0GGML\0_ZN6quasar14ggml_type_nameEj\0")
         r = self.bin(p)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("mentions in messages", r.stdout)
@@ -62,7 +62,7 @@ class Binaries(unittest.TestCase):
         self.assertEqual(run("--nm", "", "--strict-mentions", p).returncode, 1)
 
     def test_a_clean_file_passes(self):
-        self.assertEqual(self.bin(self.write("clean", b"strata engine \x00\x01 quant::dequant_row")).returncode, 0)
+        self.assertEqual(self.bin(self.write("clean", b"quasar engine \x00\x01 quant::dequant_row")).returncode, 0)
 
     def test_the_allow_file_adds_names_but_not_the_runtime(self):
         allow = self.write("allow.txt", b"# ours\nggml_something_new\nggml_vec_dot\n")
@@ -121,7 +121,7 @@ class Sources(unittest.TestCase):
         self.assertEqual(self.src().returncode, 0)
 
     def test_third_party_and_docs_are_not_read(self):
-        self.put("engine/third_party/strata-ggml/x.c", "// The ggml authors\n")
+        self.put("engine/third_party/quasar-ggml/x.c", "// The ggml authors\n")
         self.put("docs/x.md", "adapted from llama.cpp\n")
         open(self.allow, "w").close()
         self.assertEqual(self.src().returncode, 0)
@@ -135,11 +135,11 @@ class Sources(unittest.TestCase):
         self.assertEqual(self.src("--strict-stale").returncode, 1)
 
     def test_a_llama_cpp_tree_in_the_repository_is_a_hit(self):
-        self.put("engine/third_party/strata-llama/src/llama.cpp", "int x;\n")
+        self.put("engine/third_party/quasar-llama/src/llama.cpp", "int x;\n")
         open(self.allow, "w").close()
         r = self.src()
         self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("strata-llama", r.stdout)
+        self.assertIn("quasar-llama", r.stdout)
 
     def test_write_allowlist_then_check(self):
         self.put("engine/src/a.cu", "// adapted from llama.cpp\n")

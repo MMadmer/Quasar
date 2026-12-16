@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <random>
 
-using namespace strata::q4lite;
+using namespace quasar::q4lite;
 
 static int g_bad = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++g_bad; } } while (0)

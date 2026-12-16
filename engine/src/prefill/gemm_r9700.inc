@@ -1,4 +1,4 @@
-// STRATA_R9700_Q4 (gfx1201, RDNA 4, wave32): Custom 128x128 BK=64 swizzled FP16/BF16 WMMA Dense GEMM.
+// QUASAR_R9700_Q4 (gfx1201, RDNA 4, wave32): Custom 128x128 BK=64 swizzled FP16/BF16 WMMA Dense GEMM.
 // Computes Y[T, ldy] = beta * Y[T, ldy] + X[T, ldx] @ W[N, K]^T (FP32 accumulation, deterministic K order).
 // Geometry: 256 threads (8 waves = 4 M-waves x 2 N-waves), each wave computes 2x4 = 8 16x16 tiles (32x64).
 // LDS: sA[128][64] (16,384 B) + sB[128][64] (16,384 B) = 32,768 B exact -> 2 CTAs/CU, 0 bank conflicts!
@@ -190,7 +190,7 @@ bool try_launch(const uint16_t* X, int64_t ldx, const uint16_t* W, float* Y, int
     if (T < 256 || N < 256 || K < 64 || (K & 63) != 0 || (N & 127) != 0 || (ldx & 7) != 0) return false;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { (void) cudaGetLastError(); return false; }
-    if (!strata::core::r9700_pf_fast(dev) || !strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_GEMM", false)) return false;
+    if (!quasar::core::r9700_pf_fast(dev) || !quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_GEMM", false)) return false;
     const int grid_m = (int) ((T + 127) / 128);
     const int grid_n = (int) (N / 128);
     const unsigned blocks = (unsigned) (grid_m * grid_n);

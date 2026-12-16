@@ -6,9 +6,9 @@ import sys
 import numpy as np
 
 sys.path.insert(0, "C:/w-ling32-metal/engine/tests/ling32")
-from ling32_pyref import StrataV11  # noqa: E402
+from ling32_pyref import QuasarV11  # noqa: E402
 
-m = StrataV11(sys.argv[1])
+m = QuasarV11(sys.argv[1])
 tr = np.fromfile(sys.argv[2], dtype=np.float32)
 D, E, NL = 2560, 512, 42
 stride = D + E + 16

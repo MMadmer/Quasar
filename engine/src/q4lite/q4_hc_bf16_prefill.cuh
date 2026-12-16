@@ -18,12 +18,12 @@
 
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 #if defined(__CUDACC__) || defined(__HIPCC__)
 namespace hc_bf16_detail {
 
-namespace dk = strata::ling32::gpu::dev;
+namespace dk = quasar::ling32::gpu::dev;
 
 __device__ __forceinline__ float bf16_to_f32(uint16_t bits) {
 #if defined(__HIPCC__)
@@ -204,4 +204,4 @@ inline void hc_mix_bf16(const float*, const uint16_t*, const float*, const float
 inline void hc_inject_bf16(uint16_t*, const float*, const float*, int, int, int, cudaStream_t) {}
 #endif
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

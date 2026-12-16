@@ -1,5 +1,5 @@
 /**
- * The engine that ships inside the installer (<install>/engine-bundle/<package folder>, the same layout Strata Control's
+ * The engine that ships inside the installer (<install>/engine-bundle/<package folder>, the same layout Quasar Control's
  * packaging/package_engine.py writes: engine-component.json, schema 2, SHA-256 and size for every file).
  *
  * On start, when this PC has no engine package for the bundle's platform and backend, or only an older one, the bundled
@@ -27,7 +27,7 @@ export function compareVersions(a, b) {
 async function readManifest(folder) {
   try {
     const data = JSON.parse((await readFile(join(folder, MANIFEST), 'utf8')).replace(/^﻿/, ''));
-    if (!data || data.id !== 'strata-engine' || typeof data.version !== 'string' || typeof data.platform !== 'string' || typeof data.backend !== 'string') return null;
+    if (!data || data.id !== 'quasar-engine' || typeof data.version !== 'string' || typeof data.platform !== 'string' || typeof data.backend !== 'string') return null;
     if (!Array.isArray(data.files) || !data.files.length || typeof data.entrypoint !== 'string') return null;
     return data;
   } catch { return null; }
@@ -65,7 +65,7 @@ export function nvidiaDriverVersion() {
 }
 
 /** Where the builds are published; the wrong-make sentence points here. */
-export const RELEASES_URL = 'https://github.com/Niko1221/Strata/releases';
+export const RELEASES_URL = 'https://github.com/MMadmer/Quasar/releases';
 
 /** The PCI vendor ids of the display adapters Windows reports as present right now (PowerShell, Win32_VideoController); empty when that cannot be read. */
 export function windowsPresentVendors({ platform = process.platform, run = execFileSync } = {}) {
@@ -81,7 +81,7 @@ export function windowsPresentVendors({ platform = process.platform, run = execF
 /**
  * The PCI vendor ids (`10de`, `1002`, `8086`) of the Windows display adapters; empty off Windows or when the registry cannot be read.
  * The registry keeps the entry of a card that was taken out (an NVIDIA card swapped for a Radeon, #3892): when NVIDIA and AMD are both
- * listed, only the makes Windows reports as present now count, the same rule Strata Control uses (engine_component.windows_display_adapters).
+ * listed, only the makes Windows reports as present now count, the same rule Quasar Control uses (engine_component.windows_display_adapters).
  */
 export function windowsDisplayVendors({ platform = process.platform, run = execFileSync, present = windowsPresentVendors } = {}) {
   const found = new Set();
@@ -101,11 +101,11 @@ export function windowsDisplayVendors({ platform = process.platform, run = execF
 const BACKEND_OF_VENDOR = [['10de', 'cuda'], ['1002', 'hip'], ['8086', 'sycl']];
 
 /**
- * Every engine family this PC's graphics cards can run, in the order NVIDIA, AMD, Intel; STRATA_ENGINE_BACKEND wins. A PC with two
+ * Every engine family this PC's graphics cards can run, in the order NVIDIA, AMD, Intel; QUASAR_ENGINE_BACKEND wins. A PC with two
  * makes lists both, so a build for either make is accepted (recommend, never force).
  */
 export function gpuBackendsHere(env = process.env, { vendors = windowsDisplayVendors() } = {}) {
-  const forced = String(env.STRATA_ENGINE_BACKEND ?? '').trim().toLowerCase();
+  const forced = String(env.QUASAR_ENGINE_BACKEND ?? '').trim().toLowerCase();
   if (forced) return ['cuda', 'hip', 'sycl'].includes(forced) ? [forced] : [];
   if (vendors.size) {
     const list = BACKEND_OF_VENDOR.filter(([vendor]) => vendors.has(vendor)).map(([, backend]) => backend);
@@ -127,7 +127,7 @@ export function gpuBackendsHere(env = process.env, { vendors = windowsDisplayVen
 
 /**
  * The engine family this PC's graphics card needs ('cuda', 'hip', 'sycl'), or null when it cannot be told. The same order as Control
- * (NVIDIA first, then AMD, then Intel); STRATA_ENGINE_BACKEND wins. Reads only the driver and (Linux) the PCI vendor of the display adapters.
+ * (NVIDIA first, then AMD, then Intel); QUASAR_ENGINE_BACKEND wins. Reads only the driver and (Linux) the PCI vendor of the display adapters.
  */
 export function gpuBackendHere(env = process.env, options = {}) {
   return gpuBackendsHere(env, options)[0] ?? null;
@@ -141,7 +141,7 @@ export function wrongMakeNotice(manifest, here) {
   const built = manifest.backend;
   const families = [...new Set((manifest.archs ?? []).map(a => HIP_FAMILIES.find(([, list]) => list.includes(a))?.[0]).filter(Boolean))];
   const builtFor = built === 'hip' && families.length ? `AMD ${families.join(' and ')}` : MAKE_NAME[built] ?? built;
-  return `This Strata is for ${builtFor} cards. Your PC has an ${MAKE_NAME[here] ?? here} card: download the ${MAKE_NAME[here] ?? here} version from ${RELEASES_URL}`;
+  return `This Quasar is for ${builtFor} cards. Your PC has an ${MAKE_NAME[here] ?? here} card: download the ${MAKE_NAME[here] ?? here} version from ${RELEASES_URL}`;
 }
 
 /** One engine can ship as several builds of the same backend (CUDA 13 and CUDA 12 differ in the oldest driver they run on). */

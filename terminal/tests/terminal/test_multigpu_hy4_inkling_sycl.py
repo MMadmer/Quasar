@@ -17,8 +17,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import setup  # noqa: E402
 from serve import hy4_kind, inkling_kind, server  # noqa: E402
-from strata_cli.launch import runner as R  # noqa: E402
-from strata_control import gpu_roles, hy4_fit, intel_app, split_engine  # noqa: E402
+from quasar_cli.launch import runner as R  # noqa: E402
+from quasar_control import gpu_roles, hy4_fit, intel_app, split_engine  # noqa: E402
 
 
 class Hy4KindMultiGpuTests(unittest.TestCase):
@@ -35,7 +35,7 @@ class Hy4KindMultiGpuTests(unittest.TestCase):
 
     def test_multi_gpu_emits_main_first_local_ordinals(self):
         """child_env() puts Helpers first and Main last in *_VISIBLE_DEVICES, so inside the child
-        process local device N-1 is Main and 0..N-2 are Helpers. strata-hy4 --gpus expects primary first."""
+        process local device N-1 is Main and 0..N-2 are Helpers. quasar-hy4 --gpus expects primary first."""
         with mock.patch.object(hy4_kind, "probe", return_value=None):
             for gpu, want in (
                 ([0, 1], "1,0"),
@@ -186,8 +186,8 @@ class SplitEngineWindowsAmdTests(unittest.TestCase):
     def test_exe_finder_resolves_windows_amd_exe(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
-            base = d / "strata-engine.exe"
-            split_amd = d / "strata-split-4-amd.exe"
+            base = d / "quasar-engine.exe"
+            split_amd = d / "quasar-split-4-amd.exe"
             base.write_bytes(b"x")
             split_amd.write_bytes(b"y")
             finder = split_engine.exe_finder({"exe": str(base)})
@@ -197,14 +197,14 @@ class SplitEngineWindowsAmdTests(unittest.TestCase):
 class RunnerApplyCardsNativeEpTests(unittest.TestCase):
     def test_apply_cards_omits_layer_split_for_native_ep_and_keeps_for_qwen(self):
         for cfg in (
-            {"exe": "component:strata-hy4", "arch": "hy4flash", "layer_split": "auto"},
-            {"exe": "component:strata-inkling", "arch": "inkling2_loop", "layer_split": "auto"},
+            {"exe": "component:quasar-hy4", "arch": "hy4flash", "layer_split": "auto"},
+            {"exe": "component:quasar-inkling", "arch": "inkling2_loop", "layer_split": "auto"},
         ):
             R.apply_cards(cfg, {"gpu": [1, 0], "gpu_roles": {"0": "main", "1": "helper"}, "gpu_order": "as_given"})
             self.assertNotIn("layer_split", cfg)
             self.assertEqual(cfg["gpu"], [1, 0])
 
-        qwen_cfg = {"exe": "component:strata-engine", "arch": "qwen4exp"}
+        qwen_cfg = {"exe": "component:quasar-engine", "arch": "qwen4exp"}
         R.apply_cards(qwen_cfg, {"gpu": [1, 0], "gpu_roles": {"0": "main", "1": "helper"}, "gpu_order": "as_given"})
         self.assertEqual(qwen_cfg["layer_split"], "auto")
 
@@ -317,7 +317,7 @@ class SetupMultiGpuTests(unittest.TestCase):
                 self.assertEqual(rc_hy4, 0)
                 printed = "\n".join(str(c) for c in mock_print.call_args_list)
                 self.assertNotIn("runs on one GPU so far", printed)
-                hy4_cfg = json.loads((home / "strata-hy4-flash-sq-64.json").read_text(encoding="utf-8"))
+                hy4_cfg = json.loads((home / "quasar-hy4-flash-sq-64.json").read_text(encoding="utf-8"))
                 self.assertEqual(hy4_cfg["backend"], "sycl")
                 self.assertEqual(hy4_cfg["gpu"], [1, 0])
                 self.assertEqual(hy4_cfg["gpu_order"], "as_given")
@@ -326,7 +326,7 @@ class SetupMultiGpuTests(unittest.TestCase):
                 # Inkling-2-Mini on AMD HIP with integer multi list (as passed from main())
                 rc_ink = setup.install_inkling2(make_args("inkling-2-mini", "SQ-20", "hip"), "inkling-2-mini", amd_cards[0], True, amd_cards, None, [1, 0], 8096, 64.0, None)
                 self.assertEqual(rc_ink, 0)
-                ink_cfg = json.loads((home / "strata-inkling-2-mini-sq-20.json").read_text(encoding="utf-8"))
+                ink_cfg = json.loads((home / "quasar-inkling-2-mini-sq-20.json").read_text(encoding="utf-8"))
                 self.assertEqual(ink_cfg["gpu"], [1, 0])
                 self.assertIn("--gpus", ink_cfg["args"])
                 self.assertEqual(ink_cfg["args"][ink_cfg["args"].index("--gpus") + 1], "2")

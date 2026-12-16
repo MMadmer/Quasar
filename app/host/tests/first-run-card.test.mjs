@@ -1,5 +1,5 @@
 // #6015: with the processor's graphics first in the list (AMD Radeon(TM) Graphics, 2 GB) and an RX 9070 (16 GB) second, the first-run
-// screen said "Strata found your graphics card: AMD Radeon(TM) Graphics, 2 GB". It names the card with the most memory now.
+// screen said "Quasar found your graphics card: AMD Radeon(TM) Graphics, 2 GB". It names the card with the most memory now.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

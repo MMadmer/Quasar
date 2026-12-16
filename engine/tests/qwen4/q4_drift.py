@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""q4_drift.py - reproduce the owner's quant-vs-BF16 drift numbers of a Qwen4-35B-A3B tier with the Strata engine (lane Q4-REF).
+"""q4_drift.py - reproduce the owner's quant-vs-BF16 drift numbers of a Qwen4-35B-A3B tier with the Quasar engine (lane Q4-REF).
 
 The golden (phaseA-tests/qwen4/evals/golden_qwen4_drift_ref.npz) holds, for 36 probes p00..p35, the BF16 model's teacher-forced numbers:
   pNN_full_ids      int32 [L+160]   prompt + 160 continuation tokens, already tokenised (no tokenizer needed)

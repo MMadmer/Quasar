@@ -10,7 +10,7 @@
 //   y   [N, value_dim]  rmsnorm(o) * norm_w * sigmoid(z)       (output_gate_type sigmoid; norm_w is the plain HF weight, not 1 + w)
 //
 // Layout of the carried state (opaque to the caller, only the sizes matter): S  [S rows][hv][S cols] fp32 (hv*S*S floats), conv history [conv_dim][3] fp32.
-// The q/k <-> value head pairing is a COMPILE switch of the kernels (STRATA_GDN_PAIR_GROUPED, include/strata/kernels/gdn_pairing.hpp): the q4lite build defines it.
+// The q/k <-> value head pairing is a COMPILE switch of the kernels (QUASAR_GDN_PAIR_GROUPED, include/quasar/kernels/gdn_pairing.hpp): the q4lite build defines it.
 //
 // Calls: gdn_run (state advanced: decode N = 1, any prefill chunk), gdn_verify + gdn_commit (speculative window of up to 16 tokens: verify writes the outputs
 // and NO state, commit replays the first n_keep tokens into the state - Flash-Next's rollback design, no per-token snapshots).
@@ -22,7 +22,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct GdnShape {
     int hk = 16, hv = 32, S = 128, conv_k = 4;
@@ -87,4 +87,4 @@ bool gdn_verify(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnS
 // after a gdn_verify: the state and history after the first n_keep (0..N) tokens of the window
 bool gdn_commit(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnScratch& sc, GdnVerifyBuf& vb, int n_keep, cudaStream_t stream, std::string& err);
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

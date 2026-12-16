@@ -1,7 +1,7 @@
-"""The elastic expert pool in the launcher's fit estimate (strata_control/inkling_fit.py).
+"""The elastic expert pool in the launcher's fit estimate (quasar_control/inkling_fit.py).
 
 An engine that reports "elastic_experts": true in its BUILD.json keeps the global K/V in the same VRAM pool as the experts: the K/V grows in place and takes 2 MiB chunks from the coldest
-experts down to a floor (STRATA_INK_ELASTIC_MIN_EXP_MIB, 1536 MiB), so it never goes to host RAM. The plan then reads: no host K/V, fewer experts in the card at a long context, and how much of
+experts down to a floor (QUASAR_INK_ELASTIC_MIN_EXP_MIB, 1536 MiB), so it never goes to host RAM. The plan then reads: no host K/V, fewer experts in the card at a long context, and how much of
 the pool the context lent to the K/V. Any other engine is planned exactly as before. 128K stays the default context on every card (owner, 2026-12-02)."""
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import inkling_fit as F
+from quasar_control import inkling_fit as F
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 CARD_12 = 12.0 - 0.75          # what the plan is told for a 12 GiB card (the driver and the desktop keep about 0.75 GiB)
@@ -36,15 +36,15 @@ class TheFloor(unittest.TestCase):
         self.assertAlmostEqual(F.elastic_min_exp_gb({}), 1.611, places=3)
 
     def test_the_environment_sets_it_in_mib(self):
-        self.assertAlmostEqual(F.elastic_min_exp_gb({"STRATA_INK_ELASTIC_MIN_EXP_MIB": "4096"}), 4.295, places=3)
-        self.assertEqual(F.elastic_min_exp_gb({"STRATA_INK_ELASTIC_MIN_EXP_MIB": "0"}), 0.0)
+        self.assertAlmostEqual(F.elastic_min_exp_gb({"QUASAR_INK_ELASTIC_MIN_EXP_MIB": "4096"}), 4.295, places=3)
+        self.assertEqual(F.elastic_min_exp_gb({"QUASAR_INK_ELASTIC_MIN_EXP_MIB": "0"}), 0.0)
 
     def test_a_bad_value_keeps_the_default(self):
         for bad in ("", "x", "-5", "99999999999", "1.5"):
-            self.assertAlmostEqual(F.elastic_min_exp_gb({"STRATA_INK_ELASTIC_MIN_EXP_MIB": bad}), 1.611, places=3, msg=bad)
+            self.assertAlmostEqual(F.elastic_min_exp_gb({"QUASAR_INK_ELASTIC_MIN_EXP_MIB": bad}), 1.611, places=3, msg=bad)
 
     def test_it_reads_the_process_environment_when_none_is_given(self):
-        with mock.patch.dict(os.environ, {"STRATA_INK_ELASTIC_MIN_EXP_MIB": "2048"}):
+        with mock.patch.dict(os.environ, {"QUASAR_INK_ELASTIC_MIN_EXP_MIB": "2048"}):
             self.assertAlmostEqual(F.elastic_min_exp_gb(), 2.147, places=3)
 
 
@@ -58,11 +58,11 @@ class TheEngineSaysSo(unittest.TestCase):
     def test_no_engine_and_no_record_is_false(self):
         self.assertFalse(F.engine_elastic_experts(None, environ={}))
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertFalse(F.engine_elastic_experts(Path(tmp) / "no-such-folder" / "strata-inkling", environ={}))
+            self.assertFalse(F.engine_elastic_experts(Path(tmp) / "no-such-folder" / "quasar-inkling", environ={}))
 
     def test_the_persons_switch_to_the_static_pool_wins(self):
-        self.assertFalse(F.engine_elastic_experts(meta={"elastic_experts": True}, environ={"STRATA_INK_ELASTIC_EXPERTS": "0"}))
-        self.assertTrue(F.engine_elastic_experts(meta={"elastic_experts": True}, environ={"STRATA_INK_ELASTIC_EXPERTS": "1"}))
+        self.assertFalse(F.engine_elastic_experts(meta={"elastic_experts": True}, environ={"QUASAR_INK_ELASTIC_EXPERTS": "0"}))
+        self.assertTrue(F.engine_elastic_experts(meta={"elastic_experts": True}, environ={"QUASAR_INK_ELASTIC_EXPERTS": "1"}))
 
     def test_it_reads_the_build_json_beside_the_engine(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -73,7 +73,7 @@ class TheEngineSaysSo(unittest.TestCase):
             (folder / "BUILD.json").write_text(json.dumps({"version": "0.2.25", "elastic_experts": True}), encoding="utf-8-sig")     # a BOM is read too
             self.assertTrue(F.engine_elastic_experts(folder, environ={}))
             self.assertTrue(F.engine_elastic_experts(str(folder), environ={}))
-            exe = folder / "strata-inkling.exe"
+            exe = folder / "quasar-inkling.exe"
             exe.write_bytes(b"")
             self.assertTrue(F.engine_elastic_experts(exe, environ={}))                   # the engine file: its folder's record
             (folder / "BUILD.json").write_text("{not json", encoding="utf-8")
@@ -132,10 +132,10 @@ class TheEstimate(unittest.TestCase):
     def test_a_higher_floor_keeps_more_experts_and_can_turn_the_pool_off_for_a_context(self):
         on = plan("SQ-10", CARD_12, 64.0, 131072, elastic_experts=True)
         self.assertEqual(on["kv_offload"], "elastic")
-        with mock.patch.dict(os.environ, {"STRATA_INK_ELASTIC_MIN_EXP_MIB": "8192"}):       # more than the card can give at 128K
+        with mock.patch.dict(os.environ, {"QUASAR_INK_ELASTIC_MIN_EXP_MIB": "8192"}):       # more than the card can give at 128K
             hi = plan("SQ-10", CARD_12, 64.0, 131072, elastic_experts=True)
         self.assertEqual(hi, plan("SQ-10", CARD_12, 64.0, 131072))
-        with mock.patch.dict(os.environ, {"STRATA_INK_ELASTIC_MIN_EXP_MIB": "3072"}):
+        with mock.patch.dict(os.environ, {"QUASAR_INK_ELASTIC_MIN_EXP_MIB": "3072"}):
             mid = plan("SQ-10", CARD_12, 64.0, 131072, elastic_experts=True)
         self.assertEqual(mid["kv_offload"], "elastic")
         self.assertAlmostEqual(mid["elastic_floor_gb"], 3.22, places=2)

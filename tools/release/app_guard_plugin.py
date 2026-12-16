@@ -2,7 +2,7 @@
 
 Whenever a test replaces `setup.run` (the install step runner of terminal/setup.py) with a fake, the fake is wrapped so that every argv it receives is also passed through the ORIGINAL
 `setup.run()` with CONTROL true (the desktop app's install mode) and subprocess stubbed.  A refusal (acquisition.AcquisitionRefused: "the desktop app's installer only runs its bundled
-preparation tools") is recorded; the test itself runs on as it was.  At the end of the session the refusals are written as JSON to the file named by STRATA_GUARD_AUDIT_OUT.
+preparation tools") is recorded; the test itself runs on as it was.  At the end of the session the refusals are written as JSON to the file named by QUASAR_GUARD_AUDIT_OUT.
 Run:  python -m pytest -p app_guard_plugin <test files>   (cwd terminal/, tools/release on PYTHONPATH)."""
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def pytest_configure(config):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    out = os.environ.get("STRATA_GUARD_AUDIT_OUT")
+    out = os.environ.get("QUASAR_GUARD_AUDIT_OUT")
     if not out:
         return
     rows = [{"error": k[0], "argv": k[1], "tests": sorted(v)[:5], "count": len(v)} for k, v in sorted(VIOLATIONS.items())]

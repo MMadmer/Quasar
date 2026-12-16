@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <stdexcept>
-namespace strata::kernels {
+namespace quasar::kernels {
 template<int B> inline int raw_to_packed(int i,int blocks){
  const int row=i/(blocks*B),kb=(i/B)%blocks,x=i%B,base=kb*16*B;
  if constexpr(B==56){
@@ -99,7 +99,7 @@ void b60_weight_permute_many(void* const* matrices,int count,int rows,int blocks
 }
 
 #include <atomic>
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {std::atomic<bool> b60_packed_state{false};thread_local bool b60_main_actor_state=false;}
 bool b60_weights_packed(){return b60_packed_state.load(std::memory_order_acquire);}
 void b60_set_weights_packed(bool v){b60_packed_state.store(v,std::memory_order_release);}
@@ -112,7 +112,7 @@ void b60_set_main_actor(bool v){b60_main_actor_state=v;}
 #include <map>
 #include <mutex>
 #include <utility>
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 struct B60CachedWeight {void* allocation;void* packed;int rows,cols,device;};
 std::mutex b60_cache_mutex;
@@ -186,11 +186,11 @@ void b60_release_weight_cache(const void* original,int kind,int device,void* str
 
 // Independent registry: existing cache APIs, raw pointers and object ABI stay intact.
 #include <dpct/dpct.hpp>
-#include "strata/sycl_queue.hpp"
+#include "quasar/sycl_queue.hpp"
 #include <utility>
 #include <vector>
 #include "b60_mtp_q8_cache.hpp"
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 struct B60MtpQ8Cache {void* allocation;void* packed;int rows,cols,device;unsigned token_mask;};
 struct B60DenseQ8Cand {const void* raw;int rows,cols,device;};
@@ -219,7 +219,7 @@ void b60_make_mtp_q8_cache(const void* raw,int rows,int cols,unsigned mask,int d
                   (rows==2560&&(cols==6144||cols==640))||
                   (cols==2048&&(rows==2048||rows==4096||rows==8192||rows==512))||
                   (rows==2048&&(cols==4096||cols==512));
- const unsigned allowed_mask=(strata::core::kCompiledGeometry.n_embd==2560)?((1u<<1)|(1u<<4)|(1u<<8)):0x1FEu;
+ const unsigned allowed_mask=(quasar::core::kCompiledGeometry.n_embd==2560)?((1u<<1)|(1u<<4)|(1u<<8)):0x1FEu;
  if(!raw||!stream||!shape||!mask||(mask&~allowed_mask))throw std::invalid_argument("B60 MTP Q8 cache shape/mask");
  auto& q=*static_cast<sycl::queue*>(stream);
  if(!q.is_in_order()||device<0||
@@ -263,9 +263,9 @@ void b60_register_dense_q8_candidate(const void* raw,int rows,int cols,int devic
  b60_dense_q8_cands.push_back(B60DenseQ8Cand{raw,rows,cols,device});
 }
 void b60_build_dense_q8_caches(){
- if(!b60_mtp_q8_cache_requested()||strata::core::kCompiledGeometry.n_embd==2560)return;
+ if(!b60_mtp_q8_cache_requested()||quasar::core::kCompiledGeometry.n_embd==2560)return;
  auto& q=dpct::get_in_order_queue();
- if(strata::intel_gpu_gen(q.get_device())!=strata::IntelGpuGen::Battlemage)return;
+ if(quasar::intel_gpu_gen(q.get_device())!=quasar::IntelGpuGen::Battlemage)return;
  std::vector<B60DenseQ8Cand> cands;
  {
   std::lock_guard<std::mutex> lock(b60_mtp_q8_mutex);
@@ -284,7 +284,7 @@ void b60_build_dense_q8_caches(){
  uint8_t* tmp=nullptr;
  try{tmp=static_cast<uint8_t*>(sycl::malloc_device(max_bytes,q));}catch(...){tmp=nullptr;}
  if(!tmp){
-  std::fprintf(stderr,"strata: skipping trunk Q8_0 in-place SoA repack (need %.1f MiB temp scratch)\n",
+  std::fprintf(stderr,"quasar: skipping trunk Q8_0 in-place SoA repack (need %.1f MiB temp scratch)\n",
                max_bytes/1048576.0);
   return;
  }
@@ -335,7 +335,7 @@ void b60_release_dense_q8_caches(){
   b60_dense_q8_slab=nullptr;
  }
  if(slab){
-  strata::device_alloc_unregister(slab);
+  quasar::device_alloc_unregister(slab);
   sycl::free(slab,dpct::get_in_order_queue());
  }
 }
@@ -345,7 +345,7 @@ void b60_release_dense_q8_caches(){
 // pinned mirrors. Convert only mirror groups into one reusable device arena.
 // Neither the host mirror nor the model file is modified. The two ordered nodes
 // finish every copy before publishing new pointers to the unchanged FP readers.
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 struct SingleExpertStage {uint8_t* data=nullptr;sycl::queue* queue=nullptr;size_t stride=0;int cap=0;uintptr_t begin=0,end=0;};
 SingleExpertStage single_stage;
@@ -398,8 +398,8 @@ void b60_exchange_single_expert(uint8_t* device,uint8_t* mirror,int gu,size_t up
     sycl::get_pointer_type(mirror,q.get_context())!=sycl::usm::alloc::host||
     sycl::get_pointer_device(device,q.get_context())!=q.get_device())
   throw std::invalid_argument("B60 packed mirror exchange ownership");
- const bool pack16=[] {const char* p=std::getenv("STRATA_PRIVATE_GU_XXS_PACKED");return p&&p[0]=='1';}();
- const bool pack29=[] {const char* p=std::getenv("STRATA_PRIVATE_GU_IQ1_PACKED");return p&&p[0]=='1';}();
+ const bool pack16=[] {const char* p=std::getenv("QUASAR_PRIVATE_GU_XXS_PACKED");return p&&p[0]=='1';}();
+ const bool pack29=[] {const char* p=std::getenv("QUASAR_PRIVATE_GU_IQ1_PACKED");return p&&p[0]=='1';}();
  // Own a contiguous raw mirror word: all PCIe accesses coalesce. The four
  // scattered resident bytes are in VRAM and belong only to this work-item.
  // The bijection permits in-place exchange without a temporary expert blob.
@@ -421,8 +421,8 @@ void b60_exchange_single_expert(uint8_t* device,uint8_t* mirror,int gu,size_t up
 void b60_stage_single_experts(unsigned long long* ptrs,const int32_t* count,int cap,int gu,size_t up,size_t down,size_t bytes,void* stream){
  const auto s=single_stage;auto& q=*static_cast<sycl::queue*>(stream);
  if(!s.data||!s.begin||!q.is_in_order()||q.get_device()!=s.queue->get_device()||cap<1||cap>s.cap||bytes>s.stride||bytes%4||down+460800!=bytes||up*2!=down||!(gu==22||gu==16||gu==29))throw std::invalid_argument("B60 single staging plan/geometry");
- const bool pack16=[] {const char* p=std::getenv("STRATA_PRIVATE_GU_XXS_PACKED");return p&&p[0]=='1';}();
- const bool pack29=[] {const char* p=std::getenv("STRATA_PRIVATE_GU_IQ1_PACKED");return p&&p[0]=='1';}();
+ const bool pack16=[] {const char* p=std::getenv("QUASAR_PRIVATE_GU_XXS_PACKED");return p&&p[0]=='1';}();
+ const bool pack29=[] {const char* p=std::getenv("QUASAR_PRIVATE_GU_IQ1_PACKED");return p&&p[0]=='1';}();
  // Each 16 KiB stripe owns disjoint words. All stripes see the original ptrs.
  const size_t stripes=(bytes+16383)/16384;
  q.parallel_for<B60SingleExpertStageCopy>(sycl::nd_range<2>(sycl::range<2>(size_t(cap),stripes*256),sycl::range<2>(1,256)),[=](sycl::nd_item<2> it){

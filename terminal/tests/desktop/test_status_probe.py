@@ -1,7 +1,7 @@
-"""A9 (0.2.16 retest): the app's first read of the PC waited about 2 s for every port nobody listens on (strata_status looks at the default
+"""A9 (0.2.16 retest): the app's first read of the PC waited about 2 s for every port nobody listens on (quasar_status looks at the default
 port and at the port of every prepared model, one after the other, each with the full HTTP timeout; a connect to a closed port on Windows
 never answers "refused", it runs into the timeout). The status call now asks first whether anything accepts a connection (0.4 s), and looks at
-the ports all at once. What it reports for a running Strata server is unchanged."""
+the ports all at once. What it reports for a running Quasar server is unchanged."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 
 def load_mcp():
-    spec = importlib.util.spec_from_file_location("strata_mcp_probe_test", ROOT / "tools" / "strata_mcp.py")
+    spec = importlib.util.spec_from_file_location("quasar_mcp_probe_test", ROOT / "tools" / "quasar_mcp.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -34,7 +34,7 @@ MCP = load_mcp()
 
 class Health(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = json.dumps({"service": "strata", "model": "fake", "max_context": 4096, "images": False, "loaded": True}).encode()
+        body = json.dumps({"service": "quasar", "model": "fake", "max_context": 4096, "images": False, "loaded": True}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -57,7 +57,7 @@ class StatusProbe(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.strata = MCP.Strata(Path(self.tmp.name), ROOT)
+        self.quasar = MCP.Quasar(Path(self.tmp.name), ROOT)
 
     def serve_health(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Health)
@@ -72,13 +72,13 @@ class StatusProbe(unittest.TestCase):
         self.assertFalse(MCP.port_accepts(free_port(), timeout=0.2))
 
     def test_probe_reports_a_running_server_as_before(self):
-        info = self.strata.probe(self.serve_health(), deep=False)
+        info = self.quasar.probe(self.serve_health(), deep=False)
         self.assertEqual((info or {}).get("model"), "fake")
         self.assertEqual(info.get("loaded"), True)
 
     def test_a_closed_port_never_reaches_the_http_call(self):
         with mock.patch.object(MCP, "http_json", side_effect=AssertionError("no HTTP to a closed port")):
-            self.assertIsNone(self.strata.probe(free_port()))
+            self.assertIsNone(self.quasar.probe(free_port()))
 
     def test_probe_many_keeps_the_order_and_waits_once_not_per_port(self):
         up = self.serve_health()
@@ -87,20 +87,20 @@ class StatusProbe(unittest.TestCase):
         slow = mock.Mock(side_effect=lambda port, timeout=0.4: (time.sleep(0.5), port == up)[1])
         with mock.patch.object(MCP, "port_accepts", slow):
             started = time.perf_counter()
-            found = self.strata.probe_many(ports, deep=False)
+            found = self.quasar.probe_many(ports, deep=False)
             took = time.perf_counter() - started
         self.assertEqual([i is not None for i in found], [False, True, False, False, False])
         self.assertLess(took, 1.4, f"five ports at 0.5 s each took {took:.2f} s: they were looked at one after the other")
 
-    def test_strata_status_lists_the_running_server_and_ignores_closed_ports(self):
+    def test_quasar_status_lists_the_running_server_and_ignores_closed_ports(self):
         up = self.serve_health()
-        tools = MCP.Tools(self.strata)
-        out = tools.strata_status(port=up, hardware=False)
+        tools = MCP.Tools(self.quasar)
+        out = tools.quasar_status(port=up, hardware=False)
         self.assertEqual([r["port"] for r in out["running"]], [up])
-        self.assertTrue(out["summary"].startswith(f"Strata is running on port {up}"))
-        out = tools.strata_status(port=free_port(), hardware=False)
+        self.assertTrue(out["summary"].startswith(f"Quasar is running on port {up}"))
+        out = tools.quasar_status(port=free_port(), hardware=False)
         self.assertEqual(out["running"], [])
-        self.assertTrue(out["summary"].startswith("Strata is not running"))
+        self.assertTrue(out["summary"].startswith("Quasar is not running"))
 
 
 class CardSpeedChild(unittest.TestCase):
@@ -110,7 +110,7 @@ class CardSpeedChild(unittest.TestCase):
     The child gets no stdin."""
 
     def test_the_child_is_started_without_the_parents_stdin(self):
-        from strata_control import gpu_roles
+        from quasar_control import gpu_roles
         seen = {}
 
         def fake_run(cmd, **kw):
@@ -123,7 +123,7 @@ class CardSpeedChild(unittest.TestCase):
         self.assertEqual(speeds, {0: 48.0 * 2512000, 1: 84.0 * 1980000})
 
     def test_a_child_that_ends_without_an_answer_leaves_no_speeds(self):
-        from strata_control import gpu_roles
+        from quasar_control import gpu_roles
         with mock.patch("subprocess.run", side_effect=__import__("subprocess").TimeoutExpired("x", 20)):
             self.assertEqual(gpu_roles.nvidia_speeds(), {})
 

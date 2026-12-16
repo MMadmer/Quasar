@@ -4,7 +4,7 @@ This computer panel.
 Run from app/host:  python scripts/make-df2-locales.py
 Every entry names all nine languages; the keys are df01.. in the order of S. df2-en.json is the English source. Placeholders ({0}) must be kept in every
 language. A separate file keeps this work from colliding with the other catalogs (the same reason pick-, tune-, tools-, fix-, gh-, ui- and engine- exist).
-The English lines of df03-df07 and df09 are also written in strata_control/drafting.py and strata_control/drafting_fetch.py; tests/drafting.test.mjs keeps the two the same."""
+The English lines of df03-df07 and df09 are also written in quasar_control/drafting.py and quasar_control/drafting_fetch.py; tests/drafting.test.mjs keeps the two the same."""
 import json
 import re
 from pathlib import Path
@@ -100,16 +100,16 @@ add("SSD: not needed",
     "SSD：不需要", "SSD：不要", "SSD: nicht nötig", "SSD: no hace falta", "SSD: не нужен", "SSD: não é necessário", "SSD: 필요 없음", "SSD : pas nécessaire",
     he="SSD: לא נדרש")
 
-add("DFlash2 answers one request at a time, so Strata set this model to one request at a time.",
-    "DFlash2 一次只处理一个请求，因此 Strata 将此模型设置为一次一个请求。",
-    "DFlash2 は一度に 1 件のリクエストしか処理しないため、Strata はこのモデルを一度に 1 件に設定しました。",
-    "DFlash2 beantwortet eine Anfrage nach der anderen, deshalb hat Strata dieses Modell auf eine Anfrage zur Zeit gestellt.",
-    "DFlash2 responde una solicitud a la vez, así que Strata configuró este modelo para una solicitud a la vez.",
-    "DFlash2 отвечает на один запрос за раз, поэтому Strata настроила эту модель на один запрос за раз.",
-    "O DFlash2 responde a um pedido de cada vez, por isso o Strata configurou este modelo para um pedido de cada vez.",
-    "DFlash2는 한 번에 하나의 요청만 처리하므로 Strata가 이 모델을 한 번에 하나의 요청으로 설정했습니다.",
-    "DFlash2 répond à une requête à la fois, Strata a donc réglé ce modèle sur une requête à la fois.",
-    he="DFlash2 עונה לבקשה אחת בכל פעם, ולכן Strata הגדירה את המודל הזה לבקשה אחת בכל פעם.")
+add("DFlash2 answers one request at a time, so Quasar set this model to one request at a time.",
+    "DFlash2 一次只处理一个请求，因此 Quasar 将此模型设置为一次一个请求。",
+    "DFlash2 は一度に 1 件のリクエストしか処理しないため、Quasar はこのモデルを一度に 1 件に設定しました。",
+    "DFlash2 beantwortet eine Anfrage nach der anderen, deshalb hat Quasar dieses Modell auf eine Anfrage zur Zeit gestellt.",
+    "DFlash2 responde una solicitud a la vez, así que Quasar configuró este modelo para una solicitud a la vez.",
+    "DFlash2 отвечает на один запрос за раз, поэтому Quasar настроила эту модель на один запрос за раз.",
+    "O DFlash2 responde a um pedido de cada vez, por isso o Quasar configurou este modelo para um pedido de cada vez.",
+    "DFlash2는 한 번에 하나의 요청만 처리하므로 Quasar가 이 모델을 한 번에 하나의 요청으로 설정했습니다.",
+    "DFlash2 répond à une requête à la fois, Quasar a donc réglé ce modèle sur une requête à la fois.",
+    he="DFlash2 עונה לבקשה אחת בכל פעם, ולכן Quasar הגדירה את המודל הזה לבקשה אחת בכל פעם.")
 
 add("Drafting: off (no drafter is downloaded yet)",
     "预测草稿：关闭（尚未下载任何草稿模型）",
@@ -242,7 +242,7 @@ add("DFlash2 is off by default on this graphics card for now; choose it in Draft
     "현재 이 그래픽 카드에서는 DFlash2가 기본적으로 꺼져 있습니다. 사용하려면 ‘초안 예측’에서 선택하세요.",
     "DFlash2 est désactivé par défaut sur cette carte graphique pour le moment ; choisissez-le dans Anticipation pour l'utiliser.",
     he="DFlash2 כבוי כברירת מחדל בכרטיס המסך הזה בינתיים; כדי להשתמש בו יש לבחור בו בהגדרת הטיוטה.")
-# strata_control/drafting.py NONE_IN_SLOTS after "Drafting: ": request slots with no --batch-mtp draft nothing (the line is printed whole, not inside "MTP (...)")
+# quasar_control/drafting.py NONE_IN_SLOTS after "Drafting: ": request slots with no --batch-mtp draft nothing (the line is printed whole, not inside "MTP (...)")
 add("Drafting: none in parallel slots (one token per request and step); a single request still drafts",
     "预测草稿：并行槽位中没有（每个请求每一步一个词元）；单个请求仍会预测草稿",
     "先読み：並列の枠ではなし（リクエストごと、ステップごとに 1 トークン）；リクエストが 1 件だけのときは先読みします",

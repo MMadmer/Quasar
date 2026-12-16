@@ -8,17 +8,17 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
 
-from strata_control import runtime
+from quasar_control import runtime
 
 
 @unittest.skipUnless(os.name == "nt", "Windows readers can temporarily block deletion")
 class RuntimeStateCleanupTests(unittest.TestCase):
     def test_host_shutdown_removes_state_after_a_reader_releases_it(self):
-        with tempfile.TemporaryDirectory(prefix="strata-runtime-share-") as directory, ExitStack() as stack:
+        with tempfile.TemporaryDirectory(prefix="quasar-runtime-share-") as directory, ExitStack() as stack:
             root = Path(directory)
             stack.enter_context(mock.patch.dict(os.environ, {
-                "STRATA_RUNTIME_DIR": str(root / "runtime"),
-                "STRATA_STATE_DIR": str(root / "state"),
+                "QUASAR_RUNTIME_DIR": str(root / "runtime"),
+                "QUASAR_STATE_DIR": str(root / "state"),
             }))
             host = runtime.Host("app-1", shutdown_timeout=0)
             listener = mock.Mock()

@@ -1,13 +1,13 @@
-// src/hy4flash_gguf/kv_cache.cu - the latent KV cache. See include/strata/hy4flash_gguf/kv_cache.hpp.
-#include "strata/hy4flash_gguf/kv_cache.hpp"
+// src/hy4flash_gguf/kv_cache.cu - the latent KV cache. See include/quasar/hy4flash_gguf/kv_cache.hpp.
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
 
-#include "strata/kernels/pdl.hpp"
+#include "quasar/kernels/pdl.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #include <hip/hip_fp16.h>
 #else
@@ -15,7 +15,7 @@
 #include <cuda_fp16.h>
 #endif
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 KvCache::~KvCache() {
     for (void* p : kv_cmpr)
@@ -30,18 +30,18 @@ std::size_t kv_cache_bytes(int n_blocks, int kv_lora, int n_rot, int max_tokens,
            (kv_cache_lat_row_bytes(kv_lora, format) + kv_cache_pe_row_bytes(n_rot, format));
 }
 
-/// Select latent storage with STRATA_HY4_FLASH_KV.
+/// Select latent storage with QUASAR_HY4_FLASH_KV.
 int kv_cache_format_default() {
     static const int format = [] {
-        if (const char* v = std::getenv("STRATA_HY4_FLASH_KV")) {
+        if (const char* v = std::getenv("QUASAR_HY4_FLASH_KV")) {
             const std::string f(v);
             if (f == "q8_0" || f == "q8" || f == "Q8_0") return (int) kKvQ8;
             if (f == "f16" || f == "fp16" || f == "F16") return (int) kKvF16;
             if (f == "f32" || f == "fp32" || f == "F32") return (int) kKvF32;
-            std::fprintf(stderr, "hy4_flash: STRATA_HY4_FLASH_KV=%s is not q8_0, f16 or f32; using f16\n", v);
+            std::fprintf(stderr, "hy4_flash: QUASAR_HY4_FLASH_KV=%s is not q8_0, f16 or f32; using f16\n", v);
             return (int) kKvF16;
         }
-        const char* v = std::getenv("STRATA_HY4_FLASH_KV_F32");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_KV_F32");
         if (v != nullptr && std::atoi(v) != 0) return (int) kKvF32;
         return (int) kKvF16;
     }();
@@ -93,9 +93,9 @@ bool kv_cache_init(KvCache& c, int n_blocks, int kv_lora, int n_rot, int max_tok
 
 namespace {
 
-using strata::kernels::launch_pdl;
-using strata::kernels::pdl_trigger;
-using strata::kernels::pdl_wait;
+using quasar::kernels::launch_pdl;
+using quasar::kernels::pdl_trigger;
+using quasar::kernels::pdl_wait;
 
 /// Read the KV destination offset on device so the graph can replay at new positions.
 template <class T>
@@ -124,11 +124,11 @@ template <class T>
 __global__ void append_pair_k(T* d1_, const float* s1_, int w1,
                               T* d2_, const float* s2_, int w2, int n_tok,
                               const int32_t* at_) {
-    T* STRATA_PDL_RESTRICT d1 = d1_;
-    const float* STRATA_PDL_RESTRICT s1 = s1_;
-    T* STRATA_PDL_RESTRICT d2 = d2_;
-    const float* STRATA_PDL_RESTRICT s2 = s2_;
-    const int32_t* STRATA_PDL_RESTRICT at = at_;
+    T* QUASAR_PDL_RESTRICT d1 = d1_;
+    const float* QUASAR_PDL_RESTRICT s1 = s1_;
+    T* QUASAR_PDL_RESTRICT d2 = d2_;
+    const float* QUASAR_PDL_RESTRICT s2 = s2_;
+    const int32_t* QUASAR_PDL_RESTRICT at = at_;
     pdl_trigger();
     pdl_wait();
     const long long n1 = (long long) w1 * n_tok, n2 = (long long) w2 * n_tok;
@@ -158,11 +158,11 @@ __device__ __forceinline__ void q8_group(unsigned char* row, const float* src, i
 /// lane an element, in one launch. `at` is on the device when `d_at` is given, the host value otherwise.
 __global__ void append_q8_pair_k(unsigned char* d1_, const float* s1_, int kv_lora, __half* d2_,
                                  const float* s2_, int n_rot, int n_tok, const int32_t* d_at_, int h_at) {
-    unsigned char* STRATA_PDL_RESTRICT d1 = d1_;
-    const float* STRATA_PDL_RESTRICT s1 = s1_;
-    __half* STRATA_PDL_RESTRICT d2 = d2_;
-    const float* STRATA_PDL_RESTRICT s2 = s2_;
-    const int32_t* STRATA_PDL_RESTRICT d_at = d_at_;
+    unsigned char* QUASAR_PDL_RESTRICT d1 = d1_;
+    const float* QUASAR_PDL_RESTRICT s1 = s1_;
+    __half* QUASAR_PDL_RESTRICT d2 = d2_;
+    const float* QUASAR_PDL_RESTRICT s2 = s2_;
+    const int32_t* QUASAR_PDL_RESTRICT d_at = d_at_;
     pdl_trigger();
     pdl_wait();
     const long long pos = d_at != nullptr ? (long long) *d_at : (long long) h_at;
@@ -268,4 +268,4 @@ bool kv_cache_append(KvCache& c, int block, int at, const float* kv_cmpr, const 
     return true;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

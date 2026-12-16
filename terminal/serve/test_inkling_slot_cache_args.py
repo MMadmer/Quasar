@@ -19,7 +19,7 @@ class SlotCacheArgs(unittest.TestCase):
     def exe(self, with_flag: bool) -> str:
         d = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: [p.unlink() for p in d.iterdir()] or d.rmdir())
-        p = d / "strata-inkling"
+        p = d / "quasar-inkling"
         p.write_bytes(b"\x7fELF ... --tail-role-token ... " + (b"--slot-cache-mib " if with_flag else b"") + b"... end")
         return str(p)
 

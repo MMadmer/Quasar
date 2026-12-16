@@ -1,5 +1,5 @@
 /**
- * Does the installed engine read a model's files? The catalog (tools/strata_mcp.py, from setup.py's MODELS) names the first engine
+ * Does the installed engine read a model's files? The catalog (tools/quasar_mcp.py, from setup.py's MODELS) names the first engine
  * that does (`engine_min`, e.g. Gyro: 0.1.45.1, because its expert files are native_experts v5 and the released 0.1.45 stops at v4).
  * An older engine would start the download and then fail on the files, so the app says "needs a newer engine" first.
  */
@@ -20,7 +20,7 @@ export function engineTooOld(installed, minimum, source = null) {
   return false;
 }
 
-/** A size that names the program it runs on (Qwen4's .strata builds: `strata-q4-lite` inside the q4_lite engine folder, `engine_has_program` from the catalog) needs a newer engine
+/** A size that names the program it runs on (Qwen4's .strata builds: `quasar-q4-lite` inside the q4_lite engine folder, `engine_has_program` from the catalog) needs a newer engine
  *  when the installed folder lacks it. Only an explicit false counts: a catalog without the field, or null (no engine installed yet), never marks a size. */
 export function lacksProgram(size) {
   return size?.engine_has_program === false;

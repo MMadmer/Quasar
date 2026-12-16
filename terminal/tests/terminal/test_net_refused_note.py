@@ -1,5 +1,5 @@
 """netpolicy rule 4b (owner 11-11, "Remembering refused update feeds on Windows": Ok): a feed host that REFUSED the connection is remembered
-on disk for 6 hours, in Strata's own state folder, host:port and the time only.  Only automatic reads (`automatic=True`) read the note; a read
+on disk for 6 hours, in Quasar's own state folder, host:port and the time only.  Only automatic reads (`automatic=True`) read the note; a read
 the person asked for by name ignores it; the first answer from the host removes it; a damaged or unreadable note is no note, without a message.
 
 Windows needs about 2.0 s to report a refused connection (measured 2.03-2.04 s on the owner PC, owner-20261110-2003-a8da); a launch of a model
@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from strata_control import netpolicy, paths, transfer
+from quasar_control import netpolicy, paths, transfer
 from tests.terminal.launch_support import Home
 from tests.terminal.test_netpolicy import refused_port
 
@@ -38,7 +38,7 @@ def note_in(folder: Path, clock=None) -> netpolicy.RefusalNote:
 
 class Base(unittest.TestCase):
     def setUp(self):
-        t = tempfile.TemporaryDirectory(prefix="strata-refused-")
+        t = tempfile.TemporaryDirectory(prefix="quasar-refused-")
         self.addCleanup(t.cleanup)
         self.dir = Path(t.name)
         self.clock = Clock()
@@ -54,7 +54,7 @@ def refuse(request, timeout):
 class TheNote(Base):
     def test_the_values_of_the_rule(self):
         self.assertEqual(netpolicy.REFUSED_NOTE_S, 6 * 3600)
-        with Home():                                         # the default note lives in Strata's own state folder (read when used)
+        with Home():                                         # the default note lives in Quasar's own state folder (read when used)
             self.assertEqual(netpolicy.REFUSALS.path(), paths.state_base() / "net" / "refused-hosts.json")
             base = Path(os.environ["LOCALAPPDATA" if os.name == "nt" else "XDG_STATE_HOME"])
             self.assertEqual(netpolicy.REFUSALS.path().parent.parent.parent, base, "inside the test HOME's state folder")
@@ -110,7 +110,7 @@ class TheNote(Base):
 class OpenUrl(Base):
     def test_a_refusal_is_noted_and_the_next_automatic_read_does_not_connect(self):
         with self.assertRaises(netpolicy.NetFailure) as cm:
-            netpolicy.open_url(refuse, "https://feed.example:443/strata-feed.json", refusals=self.note, automatic=True)
+            netpolicy.open_url(refuse, "https://feed.example:443/quasar-feed.json", refusals=self.note, automatic=True)
         self.assertEqual(cm.exception.kind, "offline")
         self.assertTrue(self.note.refused_recently("feed.example:443"))
         calls = []
@@ -119,7 +119,7 @@ class OpenUrl(Base):
             calls.append(1)
             return b"answer"
         with self.assertRaises(netpolicy.NetFailure) as cm:
-            netpolicy.open_url(counting, "https://feed.example:443/strata-feed.json", refusals=self.note, automatic=True)
+            netpolicy.open_url(counting, "https://feed.example:443/quasar-feed.json", refusals=self.note, automatic=True)
         self.assertEqual((cm.exception.kind, calls), ("offline", []), "the automatic read failed at once, without a connection")
         self.assertIn("could not connect", str(cm.exception), "the same offline words as a refusal")
 
@@ -130,10 +130,10 @@ class OpenUrl(Base):
         def answer(request, timeout):
             calls.append(1)
             return b"answer"
-        self.assertEqual(netpolicy.open_url(answer, "https://feed.example:443/strata-feed.json", refusals=self.note), b"answer")
+        self.assertEqual(netpolicy.open_url(answer, "https://feed.example:443/quasar-feed.json", refusals=self.note), b"answer")
         self.assertEqual(calls, [1])
         self.assertFalse(self.note.refused_recently("feed.example:443"), "the first success removes the host")
-        self.assertEqual(netpolicy.open_url(answer, "https://feed.example:443/strata-feed.json", refusals=self.note, automatic=True), b"answer")
+        self.assertEqual(netpolicy.open_url(answer, "https://feed.example:443/quasar-feed.json", refusals=self.note, automatic=True), b"answer")
 
     def test_an_http_answer_also_removes_the_host(self):
         import urllib.error
@@ -166,7 +166,7 @@ class OpenUrl(Base):
 
 class RealSocket(Base):
     def test_a_refused_loopback_port_costs_its_wait_once_then_nothing(self):
-        url = f"http://127.0.0.1:{refused_port()}/strata-feed.json"
+        url = f"http://127.0.0.1:{refused_port()}/quasar-feed.json"
         with mock.patch.object(netpolicy, "REFUSALS", self.note):
             t0 = time.monotonic()
             with self.assertRaises(transfer.Unreachable):

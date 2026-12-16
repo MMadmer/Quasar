@@ -5,7 +5,7 @@ import { nativeAction, type NativeJob } from '../lib/native';
 import { api } from '../lib/client';
 import { resetPlanLines, type ResetPlan } from '../lib/reset-plan';
 
-/** "Reset this model's settings" (A9). Control's strata_reset_model says what goes back to the current defaults and what stays; the person reads it in plain words built from the plan's
+/** "Reset this model's settings" (A9). Control's quasar_reset_model says what goes back to the current defaults and what stays; the person reads it in plain words built from the plan's
  *  structured fields (never Control's own text, which is written for the Terminal and for an agent), and only then does the host reset the model and prepare it again with the page's own
  *  choices (`installValues`). The files are never touched. */
 export function NativeResetDialog({ id, installValues, onClose, onStarted }: { id: string | null; installValues: Record<string, unknown>; onClose: () => void; onStarted: (jobId: string) => void }) {

@@ -2,7 +2,7 @@
 #pragma once
 
 // Included by qsa_prompt_attn_tla.dp.cpp with its FP32 geometry and key conversion helpers.
-namespace strata::kernels::tla_prompt_fp32 {
+namespace quasar::kernels::tla_prompt_fp32 {
 // The projection stores each 256-value query immediately before its gate. Normalize
 // with the original 32-lane reduction and rotate the first 64 dimensions in registers.
 class PrepareQueries;
@@ -462,4 +462,4 @@ void launch_sparse(sycl::queue& queue, const float* q, QsaAttnPools p, const int
     }
 }
 
-} // namespace strata::kernels::tla_prompt_fp32
+} // namespace quasar::kernels::tla_prompt_fp32

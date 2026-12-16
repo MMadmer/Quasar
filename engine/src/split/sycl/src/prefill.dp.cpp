@@ -14,7 +14,7 @@
 #include "pf_common.dp.hpp"
 #include "engine.hpp"
 #include "engine_impl.hpp"
-#include "strata/kprof.hpp"
+#include "quasar/kprof.hpp"
 #include "env.hpp"
 #include "pf_ring_plan.hpp"
 #include "gemm_own.dp.hpp"
@@ -597,7 +597,7 @@ void pf_gemm(Engine::Pf &p, const sycl::half *W, int rows, int cols,
              const sycl::half *X, int C, float *out, int ldo,
              dpct::queue_ptr s, BlasPtr handle = nullptr) {
     if (!handle) handle = p.blas;
-    strata::kprof::Section profile(s, strata::kprof::enabled()
+    quasar::kprof::Section profile(s, quasar::kprof::enabled()
         ? "dense f16 N=" + std::to_string(rows) + " K=" + std::to_string(cols)
         : std::string());
     if (std::getenv("FNX_PF_GEMM_LOG")) {   // each shape once (for tools/gemm_bench.cu)
@@ -628,7 +628,7 @@ void pf_gemm(Engine::Pf &p, const sycl::half *W, int rows, int cols,
         {
             dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
                 sycl::nd_range<3>(
                     sycl::range<3>(1, 1, grid_for((size_t)rows * C)) *
                         sycl::range<3>(1, 1, 256),
@@ -656,7 +656,7 @@ void pf_dense_xh(Engine::Pf &p, const Q8S &w, int rows, int cols, int C,
         {
             dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 const int8_t *w_q_size_t_r0_cols_ct0 = w.q + (size_t)r0 * cols;
                 const uint16_t *w_d_size_t_r0_cols_ct1 =
                     w.d + (size_t)r0 * cols / 32;
@@ -684,13 +684,13 @@ void pf_shared_expert(Engine::Pf& p, const LayerW& L, int C, int ffs,
     dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
     const float* shg = p.shg;
     auto* shh = p.shh;
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
         sycl::nd_range<3>(sycl::range<3>(1, 1, grid_for((size_t)C * ffs)) *
                              sycl::range<3>(1, 1, 256),
                          sycl::range<3>(1, 1, 256)),
         [=](sycl::nd_item<3> item_ct1) { k_pf_swiglu(shg, ffs, C, shh); });
     auto* wh = p.wh;
-    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
+    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->parallel_for(
         sycl::nd_range<3>(sycl::range<3>(1, 1, grid_for((size_t)N * ffs)) *
                              sycl::range<3>(1, 1, 256),
                          sycl::range<3>(1, 1, 256)),
@@ -706,7 +706,7 @@ void pf_dense(Engine::Pf &p, const Q8S &w, int rows, int cols, const float *x,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             auto size_t_C_cols_ct1 = (size_t)C * cols;
             auto p_xh_ct2 = p.xh;
 
@@ -724,8 +724,8 @@ void pf_dense(Engine::Pf &p, const Q8S &w, int rows, int cols, const float *x,
 }
 // out = W . x, f32 weights [rows][cols] and activations
 void pf_sgemm(Engine::Pf& p, const float* W, int rows, int cols, const float* x, int C, float* out, int ldo) {
-    strata::kprof::Section profile(&((p.blas)->get_queue()),
-        strata::kprof::enabled()
+    quasar::kprof::Section profile(&((p.blas)->get_queue()),
+        quasar::kprof::enabled()
         ? "dense f32 N=" + std::to_string(rows) + " K=" + std::to_string(cols)
         : std::string());
     gemm_f32_f32(p.blas, W, rows, cols, x, C, out, ldo);
@@ -946,7 +946,7 @@ void pf_hc_read(Engine::Pf &p, float *R, const float *bo, const float *inj_prev,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<float, 1> sh_acc_ct1(sycl::range<1>(32), cgh);
             
             
@@ -975,7 +975,7 @@ void pf_hc_read(Engine::Pf &p, float *R, const float *bo, const float *inj_prev,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             auto size_t_LR_D_ct2 = (size_t)LR * D;
             auto p_wh_ct3 = p.wh;
 
@@ -996,7 +996,7 @@ void pf_hc_read(Engine::Pf &p, float *R, const float *bo, const float *inj_prev,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             const float *p_lo32_ct0 = p.lo32;
             auto C_LR_ct1 = C * LR;
             auto p_lo16_ct2 = p.lo16;
@@ -1014,7 +1014,7 @@ void pf_hc_read(Engine::Pf &p, float *R, const float *bo, const float *inj_prev,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             auto size_t_D_LR_ct2 = (size_t)D * LR;
             auto p_wh_ct3 = p.wh;
 
@@ -1029,7 +1029,7 @@ void pf_hc_read(Engine::Pf &p, float *R, const float *bo, const float *inj_prev,
         });
     }
     {
-    strata::kprof::Section profile(s, "hc up GEMM");
+    quasar::kprof::Section profile(s, "hc up GEMM");
 #if !FNX_ONEMKL
     if (p.f16acc) throw std::runtime_error("FNX_PF_F16ACC needs the oneMKL build");
 #else
@@ -1051,7 +1051,7 @@ void pf_hc_read(Engine::Pf &p, float *R, const float *bo, const float *inj_prev,
         {
             dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 const sycl::half *p_xh_ct0 = p.xh;
                 auto D_ct2 = D;
                 auto p_up32_ct3 = p.up32;
@@ -1077,7 +1077,7 @@ void pf_hc_read(Engine::Pf &p, float *R, const float *bo, const float *inj_prev,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             
             
             sycl::local_accessor<float[4 /*HC*/][4 /*HCM_WPR*/], 0>
@@ -1116,7 +1116,7 @@ void pf_hc_read(Engine::Pf &p, float *R, const float *bo, const float *inj_prev,
         {
             dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 
                 
                 sycl::local_accessor<float[4 /*HC*/][4 /*HCM_WPR*/], 0>
@@ -1326,7 +1326,7 @@ sycl::event pf_own_copy_events(Engine::PfRing& r, int g, float* x, int C,
 void pf_ring(Engine::Pf &p, int g, float *x, int C, const RingMoe *m,
              unsigned *err, dpct::queue_ptr s, bool own_out = false) {
     const unsigned seq = ++p.seq;
-        if (m) strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        if (m) quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             auto m_part_ct1 = m->part;
             auto m_topw_ct2 = m->topw;
             auto m_logits_ct3 = m->logits;
@@ -1756,7 +1756,7 @@ void Engine::prefill_alloc() {
         p->jobs_dn = palloc<BigJob>(pf_jobs_);
         p->ple_emb = palloc<float>((size_t) pf_c_ * N);
         p->ctl = palloc<int>((size_t) (1 + (pf_c_ / MAXT)) * 2);
-        p->ring_sm = env_int("FNX_PF_RING_SM", 0) != 0;   // strata-split: the chunk sums go through host memory on the copy engines; FNX_PF_RING_SM=1 is the GPU-thread ring (slower, kept as the fallback path)
+        p->ring_sm = env_int("FNX_PF_RING_SM", 0) != 0;   // quasar-split: the chunk sums go through host memory on the copy engines; FNX_PF_RING_SM=1 is the GPU-thread ring (slower, kept as the fallback path)
         p->ring_q8 = !p->ring_sm && env_int("FNX_PF_RING_Q8", 0) != 0;  // quantize ring data to int8 (halves DMA size)
         if (p->ring_q8) {
             p->q8_dev = palloc<int8_t>((size_t)pf_c_ * N);
@@ -1885,7 +1885,7 @@ void Engine::prefill_alloc() {
             }
             
             ckc(DPCT_CHECK_ERROR(p->st3 =
-                                     fnx::sycl_port::create_queue(strata::kprof::enabled())),
+                                     fnx::sycl_port::create_queue(quasar::kprof::enabled())),
                 "stream");
             own_stream(p->st3);
         }
@@ -1913,7 +1913,7 @@ void Engine::prefill_alloc() {
             if (p->overlap) {
                 
                 ckc(DPCT_CHECK_ERROR(
-                        p->ring_st = fnx::sycl_port::create_queue(strata::kprof::enabled())),
+                        p->ring_st = fnx::sycl_port::create_queue(quasar::kprof::enabled())),
                     "ring stream");
                 own_stream(p->ring_st);
                 for (int k = 0; k < PF_PASS; ++k)
@@ -1953,7 +1953,7 @@ void Engine::prefill_alloc() {
 #endif
                 
                 ckc(DPCT_CHECK_ERROR(
-                        p->ag_st = fnx::sycl_port::create_queue(strata::kprof::enabled())),
+                        p->ag_st = fnx::sycl_port::create_queue(quasar::kprof::enabled())),
                     "swap stream");
                 own_stream(p->ag_st);
                 if (p->hf16)
@@ -2000,7 +2000,7 @@ void Engine::prefill_alloc() {
             own_pinned(p->slot_h);
             
             ckc(DPCT_CHECK_ERROR(p->cs =
-                                     fnx::sycl_port::create_queue(strata::kprof::enabled())),
+                                     fnx::sycl_port::create_queue(quasar::kprof::enabled())),
                 "copy stream");
             own_stream(p->cs);
             for (int k = 0; k < 2; ++k)
@@ -2165,7 +2165,7 @@ void Engine::prefill_draft(int C, int set) {
         add_streams(p.up32, p.bo_f, p.R, C, s);
         pf_hc_read(p, p.R, nullptr, nullptr, L.hc_norm[0], L.hc_down[0], L.hc_up[0], nullptr, eps, p.mixed, nullptr, C, s);
         if (L.idx_wq) {
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 auto size_t_N_ct1 = (size_t)512 * N;
                 auto p_widx_ct2 = p.widx;
 
@@ -2178,7 +2178,7 @@ void Engine::prefill_draft(int C, int set) {
                         k_bf16_f32(L.idx_wq, size_t_N_ct1, p_widx_ct2);
                     });
             });
-            strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 auto size_t_N_ct1 = (size_t)128 * N;
                 auto p_widx_size_t_N_ct2 = p.widx + (size_t)512 * N;
 
@@ -2206,7 +2206,7 @@ void Engine::prefill_draft(int C, int set) {
 }
 
 void Engine::prefill(const std::vector<int>& tokens, int after) {
-    strata::kprof::phase("prompt");
+    quasar::kprof::phase("prompt");
     if (!pending_.empty() || !rows_pending_.lanes.empty()) throw std::runtime_error("prefill: a window is not committed");
     if (mtp_ && after < 0) throw std::runtime_error("prefill: the draft layer needs the token after the last row");
     if (pf_[0]->seq >= PF_SEQ_RESET) {
@@ -2520,8 +2520,8 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                 "stage wait");
             
             for (const Pf::Copy &c : p.copies[l]) {
-                if (strata::kprof::enabled())
-                    strata::kprof::note(p.cs, p.cs->memcpy(c.dst, c.src, c.n), "cold expert H2D");
+                if (quasar::kprof::enabled())
+                    quasar::kprof::note(p.cs, p.cs->memcpy(c.dst, c.src, c.n), "cold expert H2D");
                 else
                     ckc(DPCT_CHECK_ERROR(p.cs->memcpy(c.dst, c.src, c.n)), "stage copy");
             }
@@ -2543,7 +2543,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
             ckc(DPCT_CHECK_ERROR(b.st->memcpy(
                     p.ctl, pf_ctl_[set], (size_t)(1 + (pf_c_ / MAXT)) * 2 * 4)),
                 "ctl");
-            strata::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 const float *p_xf_ct0 = p.xf;
                 auto p_R_ct1 = p.R;
 
@@ -2568,7 +2568,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                           int j, dpct::event_ptr done, int rows,
                           bool own = false, bool ev_prerecorded = false) {
         sycl_port::HostScope scope(&p.wait_trace, "ring.async");
-            if (m && !ev_prerecorded)strata::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            if (m && !ev_prerecorded)quasar::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 auto m_part_ct1 = m->part;
                 auto m_topw_ct2 = m->topw;
                 auto m_logits_ct3 = m->logits;
@@ -2690,7 +2690,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                     ((sycl::queue *)(b.st))->get_device(),
                     {sycl::aspect::fp16});
 
-                strata::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                quasar::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     const sycl::half *p_mixhk_j_ct0 = p.mixhk[j];
                     auto N_ct2 = N;
                     auto p_mixed_ct3 = p.mixed;
@@ -2715,7 +2715,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
             dpct::has_capability_or_fail(((sycl::queue *)(b.st))->get_device(),
                                          {sycl::aspect::fp16});
 
-            strata::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+            quasar::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                 const float *p_mixed_ct0 = p.mixed;
                 auto size_t_C_N_ct1 = (size_t)C * N;
                 auto p_xh_ct2 = p.xh;
@@ -2814,7 +2814,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                     attn_prep(p.qg, p.k, L.q_norm, L.k_norm, NQH, NKVH, p.ctl, C, eps, rope_of(b.mrope), s);
                     kv_append(p.k, p.v, b.kc[l], b.vc[l], b.pg, b.att_ring.card, C, p.ctl, s);
                     // the indexer: bf16 projections as f32 (llama.cpp's choice past 8 rows on a V100)
-                    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                         auto size_t_N_ct1 = (size_t)512 * N;
                         auto p_widx_ct2 = p.widx;
 
@@ -2828,7 +2828,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                                 k_bf16_f32(L.idx_wq, size_t_N_ct1, p_widx_ct2);
                             });
                     });
-                    strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                    quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                         auto size_t_N_ct1 = (size_t)128 * N;
                         auto p_widx_size_t_N_ct2 = p.widx + (size_t)512 * N;
 
@@ -2881,7 +2881,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
             use(j);
             each([&](int, CardBuf& b, const CardW&, Pf& p) {
                 if (p.overlap) {
-                    strata::kprof::Section section(b.st, "pipeline attention join");
+                    quasar::kprof::Section section(b.st, "pipeline attention join");
                     ckc(DPCT_CHECK_ERROR(
                             sycl_port::stream_barrier(b.st, {*p.ev_ra[j]})),
                         "attention sum");
@@ -2926,7 +2926,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                 else pf_hc_read(p, p.R, p.bo_a, p.inj_a, L.hc_norm[1], L.hc_down[1], L.hc_up[1], L.hc_inj[1], eps, p.mixed, p.inj_f, C, s);
                 if (p.moe_q8) quantize_q8_1(p.mixed, p.xq, N, C, s);   // else xh holds the hc read's f16 of mixed
                 pf_sgemm(p, L.router, NEXP + 1, N, p.mixed, C, p.logits, NEXP + 1);
-                strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     const float *p_logits_ct0 = p.logits;
                     auto p_topi_ct2 = p.topi;
                     auto p_topw_ct3 = p.topw;
@@ -2942,7 +2942,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                             });
                 });
                 ckc(DPCT_CHECK_ERROR(s->memset(p.cnt, 0, NEXP * 4)), "cnt");
-                strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     const int *p_topi_ct0 = p.topi;
                     auto p_cnt_ct2 = p.cnt;
 
@@ -2956,7 +2956,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                 });
                 if (b.route_cnt) route_count(p.topi, P, b.route_cnt + (size_t) (NL + l) * NEXP, s);
                 
-                strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     
                     sycl::local_accessor<int, 1> s_acc_ct1(
                         sycl::range<1>(512 /*NEXP*/), cgh);
@@ -2976,7 +2976,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                                              .get());
                         });
                 });
-                strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                     
                     sycl::local_accessor<int, 1> wsum_acc_ct1(
                         sycl::range<1>(8 /*PF_FILL_THREADS / 32*/), cgh);
@@ -3024,7 +3024,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                     "stage done");
                 // Join before combine and before the next HC reuses wh/xh/phase scratch.
                 if (p.shared_st) {
-                    strata::kprof::Section section(s, "pipeline shared join");
+                    quasar::kprof::Section section(s, "pipeline shared join");
                     sycl_port::stream_barrier(s, {shared_done});
                 } else
                     pf_shared_expert(p, L, C, ffs, s, p.blas);
@@ -3041,7 +3041,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                 else if (p.overlap) {
                     if (p.pre_enqueue) {
                         // FNX_PF_PRE_ENQUEUE: addend + ev_go, ring deferred to pass 2
-                        strata::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+                        quasar::kprof::kp(b.st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
                             auto m_part_ct1 = m.part;
                             auto m_topw_ct2 = m.topw;
                             auto m_logits_ct3 = m.logits;
@@ -3169,7 +3169,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
         }
     }
 #endif
-    strata::kprof::window_end("prompt");
+    quasar::kprof::window_end("prompt");
     if (host_trace) {
         constexpr const char* names[] = {"setup", "stage", "hc", "attention", "ffn", "ring", "progress", "drain"};
         double each_ms = 0;
@@ -3186,7 +3186,7 @@ void Engine::prefill_pass(const std::vector<PfChunk> &chunks, bool staging,
                      rows, nk, elapsed,
                      std::chrono::duration<double, std::milli>(t_enq - t_pass).count(),
                      std::chrono::duration<double, std::milli>(t_main - t_enq).count(),
-                     elapsed - each_ms, int(strata::kprof::enabled()));
+                     elapsed - each_ms, int(quasar::kprof::enabled()));
         for (int c = 0; c < NCARD; ++c)
             for (int l = 0; l < NL; ++l) {
                 const auto& sample = host_layers[c][l];

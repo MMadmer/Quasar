@@ -1,22 +1,22 @@
 #include <sycl/ext/intel/experimental/grf_size_properties.hpp>
-// src/kernels/cuda/verify_kernels.cu - see include/strata/kernels/verify_kernels.hpp.
+// src/kernels/cuda/verify_kernels.cu - see include/quasar/kernels/verify_kernels.hpp.
 //
 // The per-token arithmetic of every kernel here is transcribed from its single-token original (fused_gdn.cu,
 // elementwise.cu) with the same operation order, so a verify window reproduces plain decode bit for bit.
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
-#include "strata/kprof.hpp"
+#include "quasar/kprof.hpp"
 #include <sycl/ext/intel/experimental/grf_size_properties.hpp>
-#include "strata/core/geometry.hpp"
+#include "quasar/core/geometry.hpp"
 #include <dpct/dpct.hpp>
-#include "strata/sycl_queue.hpp"
-#include "strata/sycl_doorbell.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/core/window_wait.hpp"
-#include "strata/kernels/resident_plan_mirror.hpp"
-#include "strata/kernels/ep_kernels.hpp"
-#include "strata/kernels/dp4a.hpp"
-#include "strata/kernels/q8_1_finite.hpp"
+#include "quasar/sycl_queue.hpp"
+#include "quasar/sycl_doorbell.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/core/window_wait.hpp"
+#include "quasar/kernels/resident_plan_mirror.hpp"
+#include "quasar/kernels/ep_kernels.hpp"
+#include "quasar/kernels/dp4a.hpp"
+#include "quasar/kernels/q8_1_finite.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -33,14 +33,14 @@
 #undef OUT   // windows.h (via the SYCL headers): the kernels use OUT as a template parameter
 #endif
 
-#ifndef STRATA_PLAN_LOCAL
-#define STRATA_PLAN_LOCAL 1   // 0: the original one-thread plan kernel (A/B)
+#ifndef QUASAR_PLAN_LOCAL
+#define QUASAR_PLAN_LOCAL 1   // 0: the original one-thread plan kernel (A/B)
 #endif
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int S = 128;          // GDN state size
-static_assert(S == strata::core::kCompiledGeometry.ssm_state_size, "verify_kernels is compiled for core/geometry.hpp");
+static_assert(S == quasar::core::kCompiledGeometry.ssm_state_size, "verify_kernels is compiled for core/geometry.hpp");
 constexpr int RG = 4;
 constexpr int RPG = S / RG;
 
@@ -310,7 +310,7 @@ __dpct_inline__ void gdn_step_commit_kernel(
     for (int r = 0; r < RPG; ++r) base[r * row_stride] = s[r];
 }
 
-// S26 (STRATA_QFUSE=1): the q8_1 image of a 32-column block, written by the warp that holds those columns with
+// S26 (QUASAR_QFUSE=1): the q8_1 image of a 32-column block, written by the warp that holds those columns with
 // native_quantize_q8_1_kernel's quantizer (the same XOR-tree max and sum, d = amax / 127, roundf(x / d), ds = (d, sum),
 // and #606's finite scale and sum from q8_1_finite.hpp, as the CUDA gdn_q8_1_store; #7297).
 struct GdnQ81 { sycl::half2 ds; int8_t qs[32]; };
@@ -526,7 +526,7 @@ runtimes. You may need to adjust the code.
     }
 }
 
-// S25 (STRATA_GDN_SPLIT=1): the same recurrence with each head's 128 state columns over 4 blocks of 32 columns
+// S25 (QUASAR_GDN_SPLIT=1): the same recurrence with each head's 128 state columns over 4 blocks of 32 columns
 // (128 threads: the same (column, row group) threads, each with the same 32 state rows), so 4x the blocks of
 // gdn_step_norm_multi_kernel - which ran one 512-thread block per head (32 blocks) and read the 2 MB state of a layer
 // at ~60 GB/s. Every column's arithmetic is the original's; the output norm, which needs all 128 columns of a head,
@@ -1338,7 +1338,7 @@ void fetch_blobs(const unsigned long long* src, const int32_t* n, uint8_t* dst, 
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->submit([&](sycl::handler &cgh) {
                 auto blob_bytes_ct3 = (long long)(blob_bytes / 16);
 
@@ -1360,7 +1360,7 @@ void rebase_ptrs(unsigned long long* ptr, const int32_t* n, uint8_t* base, int64
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class rebase_ptrs_kernel_436f27>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 128),
                                   sycl::range(1, 1, 128)),
@@ -1376,7 +1376,7 @@ void add_streams_broadcast(const float* h, const float* e, float* R, int64_t n_e
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class add_streams_broadcast_kernel_7de8f5>>(
                 sycl::nd_range<3>(
@@ -1401,7 +1401,7 @@ void ident_hits(const int32_t* ids, int n, int32_t* slot, int32_t* dst, int32_t*
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class ident_hits_kernel_287489>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 1024),
                                   sycl::range(1, 1, 1024)),
@@ -1439,7 +1439,7 @@ void copy_row_to_first(const int32_t* row_dev, float* a, int64_t a_n, float* b, 
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class copy_row_to_first_kernel_993785>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 16) *
@@ -1457,7 +1457,7 @@ void mtp_select(const float* R_src, int64_t R_stride, const int32_t* ids, const 
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class mtp_select_kernel_4611fe>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 256),
                                   sycl::range(1, 1, 256)),
@@ -1473,7 +1473,7 @@ void force_token(int32_t* tok, const int32_t* force, int j, void* stream) {
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class force_token_kernel_a9fa72>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 1), sycl::range(1, 1, 1)),
                 exp_props, [=](sycl::nd_item<3> item_ct1) {
@@ -1484,12 +1484,12 @@ void force_token(int32_t* tok, const int32_t* force, int j, void* stream) {
 }
 
 void gather_rows(const uint8_t* src, int64_t row_bytes, const int32_t* ids, int64_t n, uint8_t* dst, void* stream) {
-    dpct::queue_ptr s = strata::q_of(stream);
+    dpct::queue_ptr s = quasar::q_of(stream);
     if (row_bytes % 16 == 0)
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             long long row_bytes_ct1 = row_bytes / 16;
 
             cgh.parallel_for<
@@ -1506,7 +1506,7 @@ void gather_rows(const uint8_t* src, int64_t row_bytes, const int32_t* ids, int6
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             long long row_bytes_ct1 = row_bytes / 4;
 
             cgh.parallel_for<
@@ -1522,7 +1522,7 @@ void gather_rows(const uint8_t* src, int64_t row_bytes, const int32_t* ids, int6
     } else {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->template parallel_for<
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->template parallel_for<
             dpct_kernel_name<class gather_rows_kernel_c5b171, uint8_t>>(
             sycl::nd_range<3>(sycl::range(1, 1, 48 * 8) *
                                   sycl::range(1, 1, 256),
@@ -1538,7 +1538,7 @@ void map_ids(int32_t* ids, const int32_t* table, int n, void* stream) {
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class map_ids_kernel_43a113>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 64), sycl::range(1, 1, 64)),
                 exp_props, [=](sycl::nd_item<3> item_ct1) {
@@ -1557,7 +1557,7 @@ void row_top_prob(const float* logits, int n_rows, int n_vocab, const int32_t* i
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class row_top_prob_kernel_6adbe2>>(
                 sycl::nd_range<3>(sycl::range(1, 1, n_rows) *
                                       sycl::range(1, 1, 1024),
@@ -1826,7 +1826,7 @@ void argmax_rows(const float* logits, int n_rows, int n, void* scratch, int32_t*
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class argmax_rows_kernel_d5bcf6>>(
                 sycl::nd_range<3>(
                     sycl::range(1, (unsigned)n_rows, (unsigned)nb) *
@@ -1850,7 +1850,7 @@ void row_top_prob_split(const float* logits, int n_rows, int n_vocab, const int3
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class row_top_prob_split_kernel_9495b0>>(
                 sycl::nd_range<3>(sycl::range(1, (unsigned)n_rows, kTopBlocks) *
@@ -1883,7 +1883,7 @@ bool multi_block_head_ops() {
     return false;
 #else
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_MULTI_BLOCK_ARGMAX");
+        const char* v = std::getenv("QUASAR_MULTI_BLOCK_ARGMAX");
         return v == nullptr || std::atoi(v) != 0;
     }();
     return on;
@@ -1942,7 +1942,7 @@ void window_ids(int32_t* steps, int n, int window, int32_t* ids, int64_t ids_str
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class window_ids_kernel_581536>>(
                 sycl::nd_range<3>(sycl::range(1, (unsigned)n, 8) *
                                       sycl::range(1, 1, 256),
@@ -1959,7 +1959,7 @@ void dense_steps(const int32_t* cells, int n, int32_t* steps, void* stream) {
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class dense_steps_kernel_fd7245>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 64), sycl::range(1, 1, 64)),
                 exp_props, [=](sycl::nd_item<3> item_ct1) {
@@ -1979,7 +1979,7 @@ void gdn_conv_l2_multi(const float* history, const float* qkv, const float* conv
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class gdn_conv_l2_multi_kernel_b3f737>>(
                 sycl::nd_range<3>(
@@ -2001,7 +2001,7 @@ void gdn_conv_commit(float* history, const float* qkv, int channels, const int32
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class gdn_conv_commit_kernel_dc1d7f>>(
                 sycl::nd_range<3>(
@@ -2022,12 +2022,12 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
         std::exit(1);
     }
     const unsigned blocks = (unsigned) ((2 * h_v + 1) / 2);
-    dpct::queue_ptr st = strata::q_of(stream);
+    dpct::queue_ptr st = quasar::q_of(stream);
     switch (n_tok) {
     case 1: {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
+        quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
             dpct_kernel_name<class gdn_ab_multi_kernel_34dcce,
                              dpct_kernel_scalar<1>, dpct_kernel_scalar<true>>>(
             sycl::nd_range<3>(sycl::range(1, 1, blocks) * sycl::range(1, 1, 64),
@@ -2041,7 +2041,7 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
     case 2: {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
+        quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
             dpct_kernel_name<class gdn_ab_multi_kernel_34dcce,
                              dpct_kernel_scalar<2>, dpct_kernel_scalar<true>>>(
             sycl::nd_range<3>(sycl::range(1, 1, blocks) * sycl::range(1, 1, 64),
@@ -2055,7 +2055,7 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
     case 3: {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
+        quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
             dpct_kernel_name<class gdn_ab_multi_kernel_34dcce,
                              dpct_kernel_scalar<3>, dpct_kernel_scalar<true>>>(
             sycl::nd_range<3>(sycl::range(1, 1, blocks) * sycl::range(1, 1, 64),
@@ -2069,7 +2069,7 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
     case 4: {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
+        quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
             dpct_kernel_name<class gdn_ab_multi_kernel_34dcce,
                              dpct_kernel_scalar<4>, dpct_kernel_scalar<true>>>(
             sycl::nd_range<3>(sycl::range(1, 1, blocks) * sycl::range(1, 1, 64),
@@ -2083,7 +2083,7 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
     case 5: {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
+        quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
             dpct_kernel_name<class gdn_ab_multi_kernel_34dcce,
                              dpct_kernel_scalar<5>, dpct_kernel_scalar<true>>>(
             sycl::nd_range<3>(sycl::range(1, 1, blocks) * sycl::range(1, 1, 64),
@@ -2097,7 +2097,7 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
     case 6: {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
+        quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<
             dpct_kernel_name<class gdn_ab_multi_kernel_34dcce,
                              dpct_kernel_scalar<6>, dpct_kernel_scalar<true>>>(
             sycl::nd_range<3>(sycl::range(1, 1, blocks) * sycl::range(1, 1, 64),
@@ -2111,7 +2111,7 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
     default: {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<dpct_kernel_name<class gdn_ab_multi_kernel_34dcce,
+        quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<dpct_kernel_name<class gdn_ab_multi_kernel_34dcce,
                                           dpct_kernel_scalar<kVerifyMaxT>,
                                           dpct_kernel_scalar<false>>>(
             sycl::nd_range<3>(sycl::range(1, 1, blocks) * sycl::range(1, 1, 64),
@@ -2146,13 +2146,13 @@ void gdn_step_norm_groups(const GdnGroups& groups, const float* h, int conv_chan
     // the kernel gdn_step_norm_multi picks for these calls: a window's rows (all outputs, no keep) or a commit of
     // one-row groups (keep, t_out_begin 0)
     if (commit)
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)->template parallel_for<dpct_kernel_name<class gdn_step_norm_groups_kernel_b1, dpct_kernel_scalar<false>>>(
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)->template parallel_for<dpct_kernel_name<class gdn_step_norm_groups_kernel_b1, dpct_kernel_scalar<false>>>(
             sycl::nd_range<3>(g1 * b1, b1), exp_props, [=](sycl::nd_item<3> item_ct1) [[sycl::reqd_sub_group_size(32)]] {
                 gdn_step_norm_multi_kernel<false, false>(nullptr, h, conv_channels, gate, beta, z, gamma, eps, y, h_k,
                                                          h_v, 0, nullptr, 0, nullptr, grp);
             });
     else
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)->template parallel_for<dpct_kernel_name<class gdn_step_norm_groups_kernel_b2, dpct_kernel_scalar<true>>>(
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)->template parallel_for<dpct_kernel_name<class gdn_step_norm_groups_kernel_b2, dpct_kernel_scalar<true>>>(
             sycl::nd_range<3>(g1 * b1, b1), exp_props, [=](sycl::nd_item<3> item_ct1) [[sycl::reqd_sub_group_size(32)]] {
                 gdn_step_norm_multi_kernel<true, false>(nullptr, h, conv_channels, gate, beta, z, gamma, eps, y, h_k,
                                                         h_v, 0, nullptr, 0, nullptr, grp);
@@ -2169,7 +2169,7 @@ void gdn_commit_state_multi(float* state, const float* h, int C, const float* ga
         throw std::invalid_argument("GDN state-only commit arguments");
     auto properties = sycl::ext::oneapi::experimental::properties{
         sycl::ext::oneapi::experimental::use_root_sync};
-    strata::q_of(stream)->parallel_for<dpct_kernel_name<class gdn_commit_state_multi_kernel_name>>(
+    quasar::q_of(stream)->parallel_for<dpct_kernel_name<class gdn_commit_state_multi_kernel_name>>(
         sycl::nd_range<3>(sycl::range(1,1,(unsigned)h_v) * sycl::range(1,RG,S), sycl::range(1,RG,S)),
         properties, [=](sycl::nd_item<3>) [[sycl::reqd_sub_group_size(32)]] {
             gdn_commit_state_multi_kernel(state,h,C,gate,beta,h_k,h_v,n_keep);
@@ -2183,26 +2183,26 @@ void gdn_step_norm_qkreg(float* state, const float* h, int conv_channels, const 
 void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const float* gate, const float* beta,
                          const float* z, const float* gamma, float eps, float* y, int h_k, int h_v, int n_tok,
                          const int32_t* n_keep, void* stream, int t_out_begin, void* xq_out) {
-    GdnQ81* const xq = static_cast<GdnQ81*>(xq_out);   // S26: non-null = also the outputs' q8_1 (STRATA_QFUSE)
+    GdnQ81* const xq = static_cast<GdnQ81*>(xq_out);   // S26: non-null = also the outputs' q8_1 (QUASAR_QFUSE)
     if (!state || !h || !gate || !beta || !z || !gamma || !y || h_k <= 0 || h_v % h_k || n_tok < 1 ||
         n_tok > kVerifyMaxT) {
         std::fprintf(stderr, "gdn_step_norm_multi: invalid arguments\n");
         std::exit(1);
     }
     static const bool b60_decode_pool = [] {
-        const char* v = std::getenv("STRATA_PRIVATE_B60_NEXT_POOL");
+        const char* v = std::getenv("QUASAR_PRIVATE_B60_NEXT_POOL");
         return v && v[0] == '1';
     }();
-    const bool geom_match = (conv_channels == (int) strata::core::kCompiledGeometry.ssm_conv_channels &&
-                             h_k == (int) strata::core::kCompiledGeometry.ssm_k_heads &&
-                             h_v == (int) strata::core::kCompiledGeometry.ssm_v_heads);
-    const bool b60_ntok_ok = strata::core::kCompiledGeometry.n_embd == 2560
+    const bool geom_match = (conv_channels == (int) quasar::core::kCompiledGeometry.ssm_conv_channels &&
+                             h_k == (int) quasar::core::kCompiledGeometry.ssm_k_heads &&
+                             h_v == (int) quasar::core::kCompiledGeometry.ssm_v_heads);
+    const bool b60_ntok_ok = quasar::core::kCompiledGeometry.n_embd == 2560
         ? (n_tok == 2 || n_tok == 4)
         : (n_tok >= 2 && n_tok <= kVerifyMaxT &&
-           strata::intel_gpu_gen(strata::q_of(stream)->get_device()) == strata::IntelGpuGen::Battlemage);
+           quasar::intel_gpu_gen(quasar::q_of(stream)->get_device()) == quasar::IntelGpuGen::Battlemage);
     if (b60_decode_pool && n_keep==nullptr && t_out_begin==0 && !xq &&
         geom_match && eps==1e-6f && b60_ntok_ok) {
-        const unsigned device=dpct::get_device_id(strata::q_of(stream)->get_device());
+        const unsigned device=dpct::get_device_id(quasar::q_of(stream)->get_device());
         static std::atomic<uint64_t> reported{0};
         if(device<8) {
             const uint64_t bit=uint64_t(1)<<(device*8+unsigned(n_tok & 7));
@@ -2213,19 +2213,19 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         check("gdn_step_norm_multi");
         return;
     }
-    static const bool qk_reg = strata::bm_default_on("STRATA_GDN_QK_REG", strata::q_of(stream)->get_device(),
-                                                     strata::core::kCompiledGeometry.n_embd != 2560);
+    static const bool qk_reg = quasar::bm_default_on("QUASAR_GDN_QK_REG", quasar::q_of(stream)->get_device(),
+                                                     quasar::core::kCompiledGeometry.n_embd != 2560);
     if (qk_reg && !xq && !n_keep && t_out_begin == 0 &&
         geom_match &&
-        strata::intel_gpu_gen(strata::q_of(stream)->get_device()) == strata::IntelGpuGen::Battlemage) {
+        quasar::intel_gpu_gen(quasar::q_of(stream)->get_device()) == quasar::IntelGpuGen::Battlemage) {
         static const bool note = [] {
-            std::fprintf(stderr, "strata: GDN QK register broadcast enabled (GRF256)\n");
+            std::fprintf(stderr, "quasar: GDN QK register broadcast enabled (GRF256)\n");
             return true;
         }();
         (void) note;
         auto props = sycl::ext::oneapi::experimental::properties{
             sycl::ext::intel::experimental::grf_size<256>};
-        strata::q_of(stream)->parallel_for<dpct_kernel_name<class gdn_qk_register>>(
+        quasar::q_of(stream)->parallel_for<dpct_kernel_name<class gdn_qk_register>>(
             sycl::nd_range<3>(sycl::range(1, RG, (unsigned) h_v * S), sycl::range(1, RG, S)),
             props, [=](sycl::nd_item<3>) [[sycl::reqd_sub_group_size(32)]] {
                 gdn_step_norm_multi_kernel<true, false, true>(
@@ -2235,13 +2235,13 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         check("gdn QK register");
         return;
     }
-    static const bool qk_grf = [] { const char* e = std::getenv("STRATA_SYCL_GDN_QK_GRF256"); return e && e[0] == '1'; }();
+    static const bool qk_grf = [] { const char* e = std::getenv("QUASAR_SYCL_GDN_QK_GRF256"); return e && e[0] == '1'; }();
     if (qk_grf && xq_out == nullptr && n_keep == nullptr && h_k == 16 && h_v == 48 && conv_channels == 10240) {
         gdn_step_norm_qkreg(state, h, conv_channels, gate, beta, z, gamma, eps, y,
                            h_k, h_v, n_tok, n_keep, stream, t_out_begin, xq_out);
         return;
     }
-    static const bool split = [] { const char* v = std::getenv("STRATA_GDN_SPLIT"); return v && v[0] == '1'; }();
+    static const bool split = [] { const char* v = std::getenv("QUASAR_GDN_SPLIT"); return v && v[0] == '1'; }();
     // S26: the split runs where it is faster (gfx1151 harness, h_v 48: the commit 8-19% per call; a window of 2+ rows
     // 3-13%; one row: no gain, the old kernel stays) - bitwise equal in every case
     if (split && (t_out_begin >= n_tok || n_tok - t_out_begin >= 2)) {
@@ -2255,7 +2255,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                                       */
             auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-            strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+            quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
                 ->template parallel_for<
                     dpct_kernel_name<class gdn_state_replay_kernel_e4d4c4,
                                      dpct_kernel_scalar<kVerifyMaxT>>>(
@@ -2276,7 +2276,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 auto exp_props = sycl::ext::oneapi::experimental::properties{
                     sycl::ext::oneapi::experimental::use_root_sync};
 
-                strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+                quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
                     ->template parallel_for<
                         dpct_kernel_name<class gdn_step_split_kernel_83c676,
                                          dpct_kernel_scalar<true>>>(
@@ -2298,7 +2298,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 auto exp_props = sycl::ext::oneapi::experimental::properties{
                     sycl::ext::oneapi::experimental::use_root_sync};
 
-                strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+                quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
                     ->template parallel_for<
                         dpct_kernel_name<class gdn_out_norm_kernel_a650eb,
                                          dpct_kernel_scalar<true>>>(
@@ -2322,7 +2322,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 auto exp_props = sycl::ext::oneapi::experimental::properties{
                     sycl::ext::oneapi::experimental::use_root_sync};
 
-                strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+                quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
                     ->template parallel_for<
                         dpct_kernel_name<class gdn_out_norm_kernel_f6dfab,
                                          dpct_kernel_scalar<false>>>(
@@ -2341,14 +2341,14 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         return;
     }
     static const bool commit_split = [] {
-        const char* e = std::getenv("STRATA_GDN_COMMIT_SPLIT");
+        const char* e = std::getenv("QUASAR_GDN_COMMIT_SPLIT");
         return !e || e[0] != '0';
     }();
     if (commit_split && n_keep != nullptr && t_out_begin >= n_tok) {
         {
             auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-            strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+            quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
                 ->template parallel_for<
                     dpct_kernel_name<class gdn_step_commit_kernel_5d9da7>>(
                     sycl::nd_range<3>(sycl::range(1, 4u, (unsigned)h_v) *
@@ -2373,7 +2373,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         if (all_out) {
             auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-            strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+            quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
                 ->template parallel_for<dpct_kernel_name<
                     class gdn_step_norm_multi_kernel_42ae26,
                     dpct_kernel_scalar<true>, dpct_kernel_scalar<true>>>(
@@ -2393,7 +2393,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         else {
             auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-            strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+            quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
                 ->template parallel_for<dpct_kernel_name<
                     class gdn_step_norm_multi_kernel_42ae26,
                     dpct_kernel_scalar<false>, dpct_kernel_scalar<true>>>(
@@ -2414,7 +2414,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         */
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<
                 class gdn_step_norm_multi_kernel_42ae26,
                 dpct_kernel_scalar<true>, dpct_kernel_scalar<false>>>(
@@ -2433,7 +2433,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         */
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<
                 class gdn_step_norm_multi_kernel_42ae26,
                 dpct_kernel_scalar<false>, dpct_kernel_scalar<false>>>(
@@ -2449,14 +2449,14 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
 }
 
 namespace {
-// The device side of strata/core/window_wait.hpp: uncached system loads and stores of mapped host memory.
-struct WaitLoad { uint32_t operator()(const volatile uint32_t* p) const { return strata::sys_load(p); } };
-struct WaitStore { void operator()(volatile uint32_t* p, uint32_t v) const { strata::sys_store(p, v); } };
-struct WaitPause { void operator()() const { strata_spin_pause(); } };
+// The device side of quasar/core/window_wait.hpp: uncached system loads and stores of mapped host memory.
+struct WaitLoad { uint32_t operator()(const volatile uint32_t* p) const { return quasar::sys_load(p); } };
+struct WaitStore { void operator()(volatile uint32_t* p, uint32_t v) const { quasar::sys_store(p, v); } };
+struct WaitPause { void operator()() const { quasar_spin_pause(); } };
 __dpct_inline__ void wait_flag_ge_kernel(const volatile uint32_t *flag,
                                          uint32_t value, uint32_t spin_max, volatile uint32_t *rec, uint32_t site) {
     // a wait that runs out writes this verifier's record (window_wait.hpp): the host then discards the window
-    strata::core::bounded_wait(flag, spin_max, rec, site, value, WaitLoad{}, WaitStore{}, WaitPause{},
+    quasar::core::bounded_wait(flag, spin_max, rec, site, value, WaitLoad{}, WaitStore{}, WaitPause{},
                                [value](uint32_t v) { return v >= value; });
     /*
     DPCT1078: Consider replacing memory_order::acq_rel with
@@ -2491,7 +2491,7 @@ resident_plan_kernel(const int32_t *__restrict__ ids, int n, int k,
                      volatile uint32_t *plan_err, int32_t *usage,
                      uint32_t *__restrict__ stats = nullptr,
                      const int32_t *__restrict__ res_other = nullptr, int ep_role = 0) {
-    // STRATA_MIRROR_STATS: `stats` is this layer's four counters (resident_plan_set_stats) or null: routed entries
+    // QUASAR_MIRROR_STATS: `stats` is this layer's four counters (resident_plan_set_stats) or null: routed entries
     // served from a VRAM slot, from the host mirror, from neither, and the groups the plan formed
     using stat_ref = sycl::atomic_ref<uint32_t, sycl::memory_order::relaxed, sycl::memory_scope::device,
                                       sycl::access::address_space::global_space>;
@@ -2644,7 +2644,7 @@ auto &s_ids = *sycl::ext::oneapi::group_local_memory_for_overwrite<
             */
             sycl::atomic_fence(sycl::memory_order::acq_rel,
                                sycl::memory_scope::device);
-            strata::sys_store(skip, ring);
+            quasar::sys_store(skip, ring);
         }
     }
 }
@@ -2742,8 +2742,8 @@ __dpct_inline__ void wait_flag_ge_or_kernel(const volatile uint32_t *flag,
                                             uint32_t value,
                                             const volatile uint32_t *skip, uint32_t spin_max,
                                             volatile uint32_t *rec, uint32_t site) {
-    if (strata::sys_load(skip) == value) return;
-    strata::core::bounded_wait(flag, spin_max, rec, site, value, WaitLoad{}, WaitStore{}, WaitPause{},
+    if (quasar::sys_load(skip) == value) return;
+    quasar::core::bounded_wait(flag, spin_max, rec, site, value, WaitLoad{}, WaitStore{}, WaitPause{},
                                [value](uint32_t v) { return v >= value; });
     /*
     DPCT1078: Consider replacing memory_order::acq_rel with
@@ -2757,7 +2757,7 @@ __dpct_inline__ void copy_i32_unless_kernel(int32_t *__restrict__ dst,
                                             const uint32_t *skip,
                                             uint32_t value) {
     auto item_ct1 = sycl::ext::oneapi::this_work_item::get_nd_item<3>();
-    if (strata::sys_load(skip) == value) return;
+    if (quasar::sys_load(skip) == value) return;
 #pragma unroll
     for (int i = item_ct1.get_local_id(2); i < n;
          i += item_ct1.get_local_range(2)) dst[i] = src[i];
@@ -2779,7 +2779,7 @@ __dpct_inline__ void copy_or_zero_kernel(sycl::float4 *__restrict__ dst,
          i < n4; i += (long long)item_ct1.get_group_range(2) *
                       item_ct1.get_local_range(2))
         dst[i] = zero ? sycl::float4(0.f, 0.f, 0.f, 0.f)
-                      : (pair ? strata::load_mapped_float4(src + i) : const_cast<const sycl::float4 *>(src)[i]);
+                      : (pair ? quasar::load_mapped_float4(src + i) : const_cast<const sycl::float4 *>(src)[i]);
 }
 }  // namespace
 
@@ -2793,7 +2793,7 @@ bool in_mirror_table(const int32_t* res_layer) {
     if (g_mirror_res == nullptr || res_layer < g_mirror_res) return false;
     return g_mirror_entries <= 0 || res_layer - g_mirror_res < g_mirror_entries;
 }
-// STRATA_MIRROR_STATS: the [n_layers][4] counter buffer and the residency table its layers are found from
+// QUASAR_MIRROR_STATS: the [n_layers][4] counter buffer and the residency table its layers are found from
 const int32_t* g_stats_res = nullptr;
 uint32_t* g_stats = nullptr;
 long long g_stats_layers = 0;
@@ -2818,9 +2818,9 @@ void resident_plan(const int32_t* ids, int n_entries, int k, const int32_t* res_
     int32_t* use = nullptr;                    // the layer's slice of the device routing counts, if on
     if (g_mirror_table != nullptr && in_mirror_table(res_layer)) mir = g_mirror_table + (res_layer - g_mirror_res);
     if (g_usage != nullptr && in_mirror_table(res_layer)) use = g_usage + (res_layer - g_mirror_res);
-    static const bool compact = strata::bm_default_on("STRATA_RESIDENT_PLAN_COMPACT", strata::q_of(stream)->get_device(), false);
+    static const bool compact = quasar::bm_default_on("QUASAR_RESIDENT_PLAN_COMPACT", quasar::q_of(stream)->get_device(), false);
     const int threads = compact ? std::max(32, ((n_entries + 31) / 32) * 32) : kResidentPlanMax;
-    uint32_t* stats = nullptr;   // STRATA_MIRROR_STATS: this layer's four counters (a fixed address, so baked at capture)
+    uint32_t* stats = nullptr;   // QUASAR_MIRROR_STATS: this layer's four counters (a fixed address, so baked at capture)
     if (g_stats != nullptr && g_stats_res != nullptr && g_stats_expert > 0 && res_layer >= g_stats_res) {
         const long long layer = (long long) (res_layer - g_stats_res) / g_stats_expert;
         if (layer < g_stats_layers) stats = g_stats + layer * 4;
@@ -2828,7 +2828,7 @@ void resident_plan(const int32_t* ids, int n_entries, int k, const int32_t* res_
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class resident_plan_kernel_db6b7a>>(
                 sycl::nd_range<3>(sycl::range(1, 1, threads),
                                   sycl::range(1, 1, threads)),
@@ -2850,7 +2850,7 @@ void resident_plan_ep(const int32_t* ids, int n_entries, int k, const int32_t* r
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::q_of(stream)
+        quasar::q_of(stream)
             ->parallel_for<dpct_kernel_name<class resident_plan_ep_kernel>>(
                 sycl::nd_range<3>(sycl::range(1, 1, kResidentPlanMax),
                                   sycl::range(1, 1, kResidentPlanMax)),
@@ -2868,11 +2868,11 @@ void wait_flag_ge_or(const uint32_t* flag, uint32_t value, const uint32_t* skip,
     wait_flag_ge_or(flag, value, skip, stream, nullptr, 0);
 }
 void wait_flag_ge_or(const uint32_t* flag, uint32_t value, const uint32_t* skip, void* stream, uint32_t* rec, uint32_t site) {
-    const uint32_t spin_max = strata::spin_max(*strata::q_of(stream));
+    const uint32_t spin_max = quasar::spin_max(*quasar::q_of(stream));
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class wait_flag_ge_or_kernel_2b2de3>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 1), sycl::range(1, 1, 1)),
@@ -2888,7 +2888,7 @@ void copy_i32_from_mapped_unless(int32_t* dst, const int32_t* src, long long n, 
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class copy_i32_unless_kernel_d9d761>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 128),
@@ -2904,12 +2904,12 @@ void copy_or_zero_from_mapped(float* dst, const float* src, long long n, const u
                               void* stream) {
     if (n <= 0) return;
     const long long n4 = n / 4;
-    const bool pair = strata::a770_fast();
+    const bool pair = quasar::a770_fast();
     const int blocks = (int) ((n4 + 255) / 256 < 64 ? (n4 + 255) / 256 : 64);
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class copy_or_zero_kernel_5ef081>>(
                 sycl::nd_range<3>(sycl::range(1, 1, blocks) *
                                       sycl::range(1, 1, 256),
@@ -2927,11 +2927,11 @@ void wait_flag_ge(const uint32_t* flag, uint32_t value, void* stream) {
     wait_flag_ge(flag, value, stream, nullptr, 0);
 }
 void wait_flag_ge(const uint32_t* flag, uint32_t value, void* stream, uint32_t* rec, uint32_t site) {
-    const uint32_t spin_max = strata::spin_max(*strata::q_of(stream));
+    const uint32_t spin_max = quasar::spin_max(*quasar::q_of(stream));
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class wait_flag_ge_kernel_d7debf>>(
                 sycl::nd_range<3>(sycl::range(1, 1, 1), sycl::range(1, 1, 1)),
                 exp_props, [=](sycl::nd_item<3> item_ct1) {
@@ -2947,7 +2947,7 @@ void embedding_gather_dev(const uint8_t* codes, const float* scales, const float
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class embedding_gather_dev_kernel_600016>>(
                 sycl::nd_range<3>(sycl::range(1, (unsigned)n_tok,
@@ -2967,7 +2967,7 @@ void broadcast_streams(const float* x, float* R, int64_t n_embd, int hc, int n_t
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<
                 dpct_kernel_name<class broadcast_streams_kernel_aa4f6f>>(
                 sycl::nd_range<3>(
@@ -2987,7 +2987,7 @@ void copy_indexed(float* dst, const float* src, int64_t stride, const int32_t* i
     {
         auto exp_props = sycl::ext::oneapi::experimental::properties{};
 
-        strata::kprof::kp(strata::q_of(stream), __FILE__, __func__, __LINE__)
+        quasar::kprof::kp(quasar::q_of(stream), __FILE__, __func__, __LINE__)
             ->template parallel_for<dpct_kernel_name<class copy_indexed_kernel_b12e23>>(
                 sycl::nd_range<3>(sycl::range(1, 1, blocks) *
                                       sycl::range(1, 1, 256),
@@ -3041,11 +3041,11 @@ uint64_t* profile_clock_word(const sycl::queue& q) {
 }
 
 void gpu_stamp(unsigned long long* buf, int i, void* stream) {
-    auto& q = *strata::q_of(stream);
+    auto& q = *quasar::q_of(stream);
     uint64_t* word = profile_clock_word(q);
-    strata::kprof::kp(&q, __FILE__, __func__, __LINE__)->single_task([=] {
+    quasar::kprof::kp(&q, __FILE__, __func__, __LINE__)->single_task([=] {
         sycl::atomic_fence(sycl::memory_order::acquire, sycl::memory_scope::system);
-        buf[i] = strata::sys_load_mapped(word);
+        buf[i] = quasar::sys_load_mapped(word);
     });
 }
 
@@ -3054,13 +3054,13 @@ class B60GdnReadonlySplitLocalNorm;
 void launch_b60_gdn_readonly_split_local(float* state,const float* h,int C,
  const float* gate,const float* beta,const float* z,const float* gamma,float* y,
  int HK,int HV,int T,void* stream){
-  auto* q=strata::q_of(stream);
-  strata::kprof::kp(q, __FILE__, __func__, __LINE__)->template parallel_for<B60GdnReadonlySplitLocal>(
+  auto* q=quasar::q_of(stream);
+  quasar::kprof::kp(q, __FILE__, __func__, __LINE__)->template parallel_for<B60GdnReadonlySplitLocal>(
    sycl::nd_range<3>(sycl::range<3>(1,4*RG,size_t(HV)*GS_COLS),sycl::range<3>(1,RG,GS_COLS)),
    [=](sycl::nd_item<3>) {
     b60_gdn_split_local_kernel<true>(state,h,C,gate,beta,y,HK,HV,T,nullptr,0);
    });
-  strata::kprof::kp(q, __FILE__, __func__, __LINE__)->template parallel_for<B60GdnReadonlySplitLocalNorm>(
+  quasar::kprof::kp(q, __FILE__, __func__, __LINE__)->template parallel_for<B60GdnReadonlySplitLocalNorm>(
    sycl::nd_range<3>(sycl::range<3>(1,T*RG,size_t(HV)*S),sycl::range<3>(1,RG,S)),
    [=](sycl::nd_item<3>) [[sycl::reqd_sub_group_size(32)]] {
     gdn_out_norm_kernel<false>(z,gamma,1e-6f,y,HV,T,nullptr,0,nullptr);
@@ -3085,7 +3085,7 @@ void gdn_step_norm_qkreg(float* state, const float* h, int conv_channels, const 
         auto exp_props = sycl::ext::oneapi::experimental::properties{
             sycl::ext::oneapi::experimental::use_root_sync,sycl::ext::intel::experimental::grf_size<256>};
 
-        strata::q_of(stream)
+        quasar::q_of(stream)
             ->parallel_for<
                 dpct_kernel_name<class gdn_step_norm_qkreg_kernel_42ae26>>(
                 sycl::nd_range<3>(sycl::range(1, 1, (unsigned)h_v) *
@@ -3102,4 +3102,4 @@ void gdn_step_norm_qkreg(float* state, const float* h, int conv_channels, const 
     check("gdn_step_norm_qkreg");
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

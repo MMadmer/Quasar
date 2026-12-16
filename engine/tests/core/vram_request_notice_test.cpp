@@ -1,11 +1,11 @@
 // The first-request VRAM note (item 17, engine 0.1.63): said only when the free memory fell since the start-up line or is under 512 MiB.
 #undef NDEBUG
-#include "strata/core/vram_request_notice.hpp"
+#include "quasar/core/vram_request_notice.hpp"
 #include <cassert>
 #include <iostream>
 
-using strata::core::vram_request_note_due;
-using strata::core::vram_request_reserve_mib;
+using quasar::core::vram_request_note_due;
+using quasar::core::vram_request_reserve_mib;
 
 int main() {
     constexpr int64_t kWin = 1024, kOther = 512;

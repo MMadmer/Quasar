@@ -1,4 +1,4 @@
-"""`strata complete` prints a tab-completion script for bash, zsh and fish, built from the CLI's own parser (#6086, PR #6087's idea
+"""`quasar complete` prints a tab-completion script for bash, zsh and fish, built from the CLI's own parser (#6086, PR #6087's idea
 without the optional `shtab` package).  The scripts name every command the installed command has; the bash one is run in a real bash."""
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_cli import cli, completion  # noqa: E402
+from quasar_cli import cli, completion  # noqa: E402
 
 
 def _top_level():
@@ -48,10 +48,10 @@ _BASH = _working_bash()
 def _bash_complete(script: str, words: list[str]) -> list[str]:
     """What bash offers after `words` (the last one is the word being completed)."""
     with tempfile.TemporaryDirectory() as tmp:
-        f = Path(tmp) / "strata.bash"
+        f = Path(tmp) / "quasar.bash"
         f.write_text(script, encoding="utf-8", newline="\n")
         quoted = " ".join("'" + w + "'" for w in words)
-        cmd = f"source '{f.as_posix()}'; COMP_WORDS=({quoted}); COMP_CWORD={len(words) - 1}; _strata; printf '%s\\n' \"${{COMPREPLY[@]}}\""
+        cmd = f"source '{f.as_posix()}'; COMP_WORDS=({quoted}); COMP_CWORD={len(words) - 1}; _quasar; printf '%s\\n' \"${{COMPREPLY[@]}}\""
         r = subprocess.run([_BASH, "-c", cmd], capture_output=True, text=True, timeout=30)
         assert r.returncode == 0, r.stderr
         return r.stdout.split()
@@ -65,7 +65,7 @@ class ShellCompletion(unittest.TestCase):
             for command in _top_level():
                 self.assertIn(command, script, f"{shell}: {command}")
 
-    def test_the_command_is_in_strata_help(self):
+    def test_the_command_is_in_quasar_help(self):
         self.assertIn("complete", _top_level())
 
     def test_the_scripts_are_plain_text_the_shell_can_read(self):
@@ -73,9 +73,9 @@ class ShellCompletion(unittest.TestCase):
             script = _run(shell)
             self.assertNotIn("\r", script)
             self.assertTrue(script.endswith("\n"))
-        self.assertIn("complete -F _strata strata", _run("bash"))
+        self.assertIn("complete -F _quasar quasar", _run("bash"))
         self.assertIn("bashcompinit", _run("zsh"))
-        self.assertIn("complete -c strata", _run("fish"))
+        self.assertIn("complete -c quasar", _run("fish"))
 
     def test_zsh_and_fish_scripts_parse_where_those_shells_exist(self):
         for shell in ("zsh", "fish"):
@@ -83,7 +83,7 @@ class ShellCompletion(unittest.TestCase):
             if not binary:
                 continue
             with tempfile.TemporaryDirectory() as tmp:
-                f = Path(tmp) / f"strata.{shell}"
+                f = Path(tmp) / f"quasar.{shell}"
                 f.write_text(_run(shell), encoding="utf-8", newline="\n")
                 r = subprocess.run([binary, "-n", str(f)], capture_output=True, text=True, timeout=30)
             self.assertEqual(r.returncode, 0, f"{shell}: {r.stderr}")
@@ -92,19 +92,19 @@ class ShellCompletion(unittest.TestCase):
     def test_bash_offers_commands_sub_commands_options_and_choices(self):
         script = _run("bash")
         with tempfile.TemporaryDirectory() as tmp:
-            f = Path(tmp) / "strata.bash"
+            f = Path(tmp) / "quasar.bash"
             f.write_text(script, encoding="utf-8", newline="\n")
             syntax = subprocess.run([_BASH, "-n", f.as_posix()], capture_output=True, text=True)
         self.assertEqual(syntax.returncode, 0, syntax.stderr)
-        top = _bash_complete(script, ["strata", ""])
+        top = _bash_complete(script, ["quasar", ""])
         for command in ("launch", "models", "profile", "complete", "bench"):
             self.assertIn(command, top)
-        self.assertEqual(_bash_complete(script, ["strata", "lau"]), ["launch"])
-        self.assertIn("--port", _bash_complete(script, ["strata", "launch", "--po"]))
-        self.assertIn("explain", _bash_complete(script, ["strata", "models", ""]))
-        self.assertEqual(sorted(_bash_complete(script, ["strata", "complete", "--shell", ""])), ["bash", "fish", "zsh"])
+        self.assertEqual(_bash_complete(script, ["quasar", "lau"]), ["launch"])
+        self.assertIn("--port", _bash_complete(script, ["quasar", "launch", "--po"]))
+        self.assertIn("explain", _bash_complete(script, ["quasar", "models", ""]))
+        self.assertEqual(sorted(_bash_complete(script, ["quasar", "complete", "--shell", ""])), ["bash", "fish", "zsh"])
         # an option inside a sub-command does not offer the top-level commands
-        self.assertNotIn("launch", _bash_complete(script, ["strata", "models", "list", "--"]))
+        self.assertNotIn("launch", _bash_complete(script, ["quasar", "models", "list", "--"]))
 
 
 if __name__ == "__main__":

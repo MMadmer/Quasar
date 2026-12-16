@@ -1,7 +1,7 @@
-// tests/cuda/prefill_86q_parity.cpp - gr_upmix's grouped block order (STRATA_UC_SWZ, sm_86, q4_lite) against the default order, bit for bit.
+// tests/cuda/prefill_86q_parity.cpp - gr_upmix's grouped block order (QUASAR_UC_SWZ, sm_86, q4_lite) against the default order, bit for bit.
 // Exit 77 (skip) where the build or the card does not have it.
-#include "strata/core/geometry.hpp"
-#include "strata/prefill/kernels.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/prefill/kernels.hpp"
 
 #include <cuda_runtime.h>
 
@@ -13,8 +13,8 @@
 #include <vector>
 
 namespace {
-namespace P = strata::prefill;
-constexpr auto G = strata::core::kCompiledGeometry;
+namespace P = quasar::prefill;
+constexpr auto G = quasar::core::kCompiledGeometry;
 constexpr int64_t N = G.n_embd, D = N * G.hc;
 
 void ck(cudaError_t e, const char* what) {

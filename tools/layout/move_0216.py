@@ -12,7 +12,7 @@ move_0216.py on a clean checkout.  tools/layout stays in tools/ (KEEP_IN_TOOLS).
       every path token that starts with a moved entry is mapped through MOVES (longest prefix first);
    b. Markdown links and HTML href/src in every .md: resolved from the page's OLD place, mapped, written relative to
       its NEW place (links that pointed at nothing before stay as they were);
-   c. GitHub URLs .../Strata/(blob|tree|raw)/main/<path>: mapped;
+   c. GitHub URLs .../Quasar/(blob|tree|raw)/main/<path>: mapped;
    d. EDITS: explicit (file, old, new, count) replacements for code that computes a root (parents[N], dirname) or names
       a moved entry in a way a token rewrite cannot know (Python joins, CMake sources outside engine/, the archive
       map of package_terminal.py).  Each must match exactly `count` times, or the script stops and says which.
@@ -58,8 +58,8 @@ MOVES += [("packaging", "tools/packaging"), ("docker", "tools/docker"), ("Docker
           ("BENCH.bat", "tools/BENCH.bat"), ("bench.sh", "tools/bench.sh")]
 # --- terminal/: the Terminal as it is installed (the archive keeps these paths), plus its tests
 MOVES += [("bench/prompts", "terminal/bench/prompts")]
-# crates/ (new since MAP-0215, #5961): the Terminal's native helper programs (strata_control/native_helpers.py) -> terminal/crates
-for e in ["strata.py", "setup.py", "strata_cli", "strata_control", "serve", "integrations", "bin", "conftest.py", "data", "ref", "crates"] + REQS:
+# crates/ (new since MAP-0215, #5961): the Terminal's native helper programs (quasar_control/native_helpers.py) -> terminal/crates
+for e in ["quasar.py", "setup.py", "quasar_cli", "quasar_control", "serve", "integrations", "bin", "conftest.py", "data", "ref", "crates"] + REQS:
     MOVES.append((e, "terminal/" + e))
 # the repository checks stay in tools/ (CI and the docs call them there; none is part of the Terminal): tools/check and the
 # docs / vendored-code / binary checks with their tests.  Listed so the token map keeps them.
@@ -309,7 +309,7 @@ for p in sorted(set(q for q in ROOT_RELATIVE if q in NOW and (q.endswith(".py") 
 # need both layouts (the explicit edits).
 JOIN2 = re.compile(r"""(((?:\bself\.)?\b(?:ROOT|REPO|REPO_ROOT|_ROOT)|(?<![.\w])repo)\s*(,|/)\s*)((?:["'][A-Za-z0-9_.\-/]+["'])(?:\s*(?:,|/)\s*["'][A-Za-z0-9_.\-/]+["'])*)""")
 PART2 = re.compile(r"""["']([A-Za-z0-9_.\-/]+)["']""")
-ARCHIVE_FROM_OUTSIDE = ("docs/MANAGEMENT_PROTOCOL.md", "docs/TERMINAL_LAUNCH.md", "metal/tools", "third_party/strata-gguf-py", "third_party")
+ARCHIVE_FROM_OUTSIDE = ("docs/MANAGEMENT_PROTOCOL.md", "docs/TERMINAL_LAUNCH.md", "metal/tools", "third_party/quasar-gguf-py", "third_party")
 
 
 def map_join2(group, is_test, engine_fn=None):
@@ -343,7 +343,7 @@ def map_join2(group, is_test, engine_fn=None):
     return f
 
 
-# 2f. relative path strings in the app's scripts and tests ('../../../strata_control/drafting.py', new URL('../../../setup.py', ...)):
+# 2f. relative path strings in the app's scripts and tests ('../../../quasar_control/drafting.py', new URL('../../../setup.py', ...)):
 # app/ is at the depth apps/ was, so each string is resolved from the file's old folder and written for its new one
 RELSTR = re.compile(r"""(['"`])((?:\.\./)+[A-Za-z0-9_.\-/]+)(['"`])""")
 for p in sorted(NOW):

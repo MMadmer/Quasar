@@ -2,10 +2,10 @@
 //
 //   ling32_sy_tier_check FILE.strata [--vr N] [--rr N] [--dyn N] [--ring N] [--fwds N] [--zc 0|1] [--pf 0|1] [--seed S] [--tokens a,b,c] [--noisy 0|1]
 //
-// What it does: plans a split by hand (ranks on the card / in pinned RAM, dynamic slots, SSD ring: the same forced-split rules as `strata-ling32 --force-*`), creates the ExpertStore (the start-up fill, the
+// What it does: plans a split by hand (ranks on the card / in pinned RAM, dynamic slots, SSD ring: the same forced-split rules as `quasar-ling32 --force-*`), creates the ExpertStore (the start-up fill, the
 // verification reads, pinned allocations, DirectFile reads), and then plays routing like the engine does: per forward and MoE layer prepare() / next_pass() with random top-8 sets, lookahead predictions
 // (perfect or noisy) for the layers ahead.  Two checks run on every table the store hands out:
-//   host side    STRATA_L32_TIER_CHECK=1 (set by this program): the store compares every slab of the pass with the file bytes after its copies (`tier store: ... compared N slab reads, M wrong`)
+//   host side    QUASAR_L32_TIER_CHECK=1 (set by this program): the store compares every slab of the pass with the file bytes after its copies (`tier store: ... compared N slab reads, M wrong`)
 //   device side  a SYCL kernel dereferences the table entries on the compute stream exactly as the MoE kernels do (in-place reads of pinned RAM and ring memory included) and compares the slab
 //                bytes with a device copy of Section 4
 // Exit code 0 = both checks found no wrong slab.  The fixture's Section 4 is small; the real file is too big for the mirror (the host check is off above 256 MiB).
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 namespace {
 double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -51,7 +51,7 @@ struct Verifier {
     }
     // compare every slab the table (window of layer il) points to, on the compute stream
     void run(const uint8_t* const* tab, int il, cudaStream_t st) {
-        sycl::queue& q = strata::sy::queue_of(st);
+        sycl::queue& q = quasar::sy::queue_of(st);
         const uint8_t* const* t = tab + static_cast<size_t>(il - first_k) * E;
         const int gbase = (il - first_k) * E;
         uint8_t* mir = d_mirror;
@@ -105,9 +105,9 @@ int main(int argc, char** argv) {
         } else { std::printf("unknown option %s\n", a.c_str()); return 2; }
     }
 #ifdef _WIN32
-    _putenv_s("STRATA_L32_TIER_CHECK", "1");
+    _putenv_s("QUASAR_L32_TIER_CHECK", "1");
 #else
-    setenv("STRATA_L32_TIER_CHECK", "1", 1);
+    setenv("QUASAR_L32_TIER_CHECK", "1", 1);
 #endif
     std::string err;
     Ling32File f;
@@ -149,9 +149,9 @@ int main(int argc, char** argv) {
     if (adapt < 0 && plan.mode == TierMode::B) adapt = 0;
     if (adapt >= 0) {
 #ifdef _WIN32
-        _putenv_s("STRATA_L32_ADAPT", adapt ? "1" : "0");
+        _putenv_s("QUASAR_L32_ADAPT", adapt ? "1" : "0");
 #else
-        setenv("STRATA_L32_ADAPT", adapt ? "1" : "0", 1);
+        setenv("QUASAR_L32_ADAPT", adapt ? "1" : "0", 1);
 #endif
     }
     GpuModel M;

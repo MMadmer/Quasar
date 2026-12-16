@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import drafting
+from quasar_control import drafting
 
 
 def pack_of(root: Path, total: int, name: str = "pack") -> Path:

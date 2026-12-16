@@ -1,4 +1,4 @@
-"""#6312 (closed 11-30 with the benchmark items): `strata bench run` from a plain git checkout said "the Strata commit is unknown" and marked the run nonconforming.
+"""#6312 (closed 11-30 with the benchmark items): `quasar bench run` from a plain git checkout said "the Quasar commit is unknown" and marked the run nonconforming.
 
 The client lives in <checkout>/terminal, so bench_facts.ROOT has no .git; the commit lookup looked there only. It now also takes the checkout one level up (the folder that holds
 terminal/ and engine/), and `build_kind` says "source" for it.
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import bench_facts
+from quasar_cli import bench_facts
 
 
 def git(folder: Path, *args: str) -> str:
@@ -20,7 +20,7 @@ class CheckoutCommit(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.repo = Path(self.tmp.name) / "Strata"
+        self.repo = Path(self.tmp.name) / "Quasar"
         (self.repo / "terminal").mkdir(parents=True)
         (self.repo / "engine").mkdir()
         (self.repo / "README.md").write_text("x")
@@ -45,10 +45,10 @@ class CheckoutCommit(unittest.TestCase):
 
     def test_an_install_inside_somebody_elses_repository_is_not_a_checkout(self):
         other = Path(self.tmp.name) / "dotfiles"
-        (other / "strata" / "terminal").mkdir(parents=True)
+        (other / "quasar" / "terminal").mkdir(parents=True)
         git(other, "init", "-q")
-        self.assertIsNone(bench_facts.checkout_root(other / "strata" / "terminal"))
-        self.assertIsNone(bench_facts.checkout_root(other / "terminal"), "no engine/ beside it: not Strata's layout")
+        self.assertIsNone(bench_facts.checkout_root(other / "quasar" / "terminal"))
+        self.assertIsNone(bench_facts.checkout_root(other / "terminal"), "no engine/ beside it: not Quasar's layout")
 
     def test_this_very_checkout_is_found_from_the_clients_own_folder(self):
         here = bench_facts.ROOT                                   # terminal/ of the tree these tests run from (a checkout in CI and in the worktrees; an archive has no .git)

@@ -3,7 +3,7 @@
 // The topologies: a symmetric pair behind a host bridge (the 2x RTX A4000 shape: no P2P, Gen4 x16 each), an NVLink pair, an asymmetric pair whose
 // second card sits on a Gen4 x2 link (the PR #7310 rig's shape), and four equal cards.  The model's numbers are estimates (placement.hpp); these tests
 // pin its INVARIANTS (capacity, determinism, ordering, monotonicity) and a few anchors to generate.cpp's fitted constants, not measured speeds.
-#include "strata/mgpu/placement.hpp"
+#include "quasar/mgpu/placement.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <set>
 #include <string>
 
-using namespace strata::mgpu;
+using namespace quasar::mgpu;
 
 namespace {
 int g_fail = 0;

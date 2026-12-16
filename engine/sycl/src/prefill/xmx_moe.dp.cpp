@@ -1,35 +1,35 @@
-// A770 port: grouped FP16 XMX GEMM for the prompt path's experts (STRATA_PF_XMX=1).
+// A770 port: grouped FP16 XMX GEMM for the prompt path's experts (QUASAR_PF_XMX=1).
 // Y[r][n] = sum_k X[r][k] * W_e[n][k] for each expert e of a group, its rows r in [row0 + off[e], row0 + off[e+1]).
 // One launch per group instead of one oneMKL call per expert.  joint_matrix 8x8x16 (DG2), SLM-tiled, 256 GRF.
 // Measured standalone on the A770 (64 experts, gamma-distributed rows, vs per-expert oneMKL): down 6.1x at mean 40
 // rows, 2.8x at 160, 1.75x at 320; gate/up 3.0x / 1.46x / 0.79x (oneMKL wins above ~250 rows: the caller picks).
 #include <sycl/sycl.hpp>
-#include "strata/kprof.hpp"
+#include "quasar/kprof.hpp"
 #include <sycl/ext/oneapi/matrix/matrix.hpp>
 #include <sycl/ext/intel/experimental/grf_size_properties.hpp>
 #include <cstdlib>
 #include <cstdio>
-#include "strata/sycl_queue.hpp"
-#include "strata/prefill/xmx_moe.hpp"
+#include "quasar/sycl_queue.hpp"
+#include "quasar/prefill/xmx_moe.hpp"
 
-namespace strata::prefill::xmx {
+namespace quasar::prefill::xmx {
 namespace {
 using half = sycl::half;
 namespace jm = sycl::ext::oneapi::experimental::matrix;
 // Sub-group width = the XMX tile's N: 8 on Alchemist (DG2, joint_matrix 8x8x16), 16 on Xe2 (Battlemage, 8x16x16).
 // Pure AOT builds compile only their target's width; SPIR-V / fat builds compile both per-kernel modules and dispatch at run time.
-#if defined(STRATA_NO_DG2_XMX)
-#define STRATA_HAVE_XMX_SG16 0
-#define STRATA_HAVE_XMX_SG8 0
-#elif defined(STRATA_XMX_SG16)
-#define STRATA_HAVE_XMX_SG16 1
-#define STRATA_HAVE_XMX_SG8 0
-#elif defined(STRATA_XMX_SG8_ONLY)
-#define STRATA_HAVE_XMX_SG16 0
-#define STRATA_HAVE_XMX_SG8 1
+#if defined(QUASAR_NO_DG2_XMX)
+#define QUASAR_HAVE_XMX_SG16 0
+#define QUASAR_HAVE_XMX_SG8 0
+#elif defined(QUASAR_XMX_SG16)
+#define QUASAR_HAVE_XMX_SG16 1
+#define QUASAR_HAVE_XMX_SG8 0
+#elif defined(QUASAR_XMX_SG8_ONLY)
+#define QUASAR_HAVE_XMX_SG16 0
+#define QUASAR_HAVE_XMX_SG8 1
 #else
-#define STRATA_HAVE_XMX_SG16 1
-#define STRATA_HAVE_XMX_SG8 1
+#define QUASAR_HAVE_XMX_SG16 1
+#define QUASAR_HAVE_XMX_SG8 1
 #endif
 
 struct Grp {
@@ -51,9 +51,9 @@ void launch(sycl::queue& q, const half* X, float* Y, const Grp& gp, int ntiles, 
     constexpr int BM = C::BM, BN = C::BN, KS = C::KS, WG = C::WG, SG = C::SG;
     constexpr int LDA = KS + 8, LDB = KS + 8;
     const int nb = N / BN;
-#if STRATA_HAVE_XMX_SG16 || STRATA_HAVE_XMX_SG8
+#if QUASAR_HAVE_XMX_SG16 || QUASAR_HAVE_XMX_SG8
     constexpr int TN = SG;
-    strata::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
+    quasar::kprof::kp(&q, __FILE__, __func__, __LINE__)->submit([&](sycl::handler& h) {
         sycl::local_accessor<half, 1> sa(BM * LDA, h), sb(BN * LDB, h);
         auto props = sycl::ext::oneapi::experimental::properties{sycl::ext::intel::experimental::grf_size<256>};
         h.parallel_for<Name>(sycl::nd_range<2>({(size_t) ntiles, (size_t) nb * WG}, {1, (size_t) WG}), props,
@@ -128,7 +128,7 @@ void launch(sycl::queue& q, const half* X, float* Y, const Grp& gp, int ntiles, 
     });
 #else
     (void) q; (void) X; (void) Y; (void) gp; (void) ntiles; (void) N; (void) K;
-    std::fprintf(stderr, "grouped XMX: the 8x8x16 / sub-group 8 kernel is not built for this device (STRATA_NO_DG2_XMX)\n");
+    std::fprintf(stderr, "grouped XMX: the 8x8x16 / sub-group 8 kernel is not built for this device (QUASAR_NO_DG2_XMX)\n");
     std::exit(1);
 #endif
 }
@@ -154,22 +154,22 @@ int fill(Grp& gp, const int32_t* cnt, int n) {
 
 int mode() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_PF_XMX");
-        const auto gen = strata::intel_gpu_gen(strata::q_of(nullptr)->get_device());
-        const bool alchemist = (gen == strata::IntelGpuGen::Alchemist);
-        const bool battlemage = (gen == strata::IntelGpuGen::Battlemage);
+        const char* e = std::getenv("QUASAR_PF_XMX");
+        const auto gen = quasar::intel_gpu_gen(quasar::q_of(nullptr)->get_device());
+        const bool alchemist = (gen == quasar::IntelGpuGen::Alchemist);
+        const bool battlemage = (gen == quasar::IntelGpuGen::Battlemage);
         const int want = e ? std::atoi(e) : alchemist ? 2 : 0;
         if (want == 0) return 0;
-#if !STRATA_HAVE_XMX_SG16 && !STRATA_HAVE_XMX_SG8
-        std::fprintf(stderr, "STRATA_PF_XMX ignored: this build has no XMX grouped kernels\n");
+#if !QUASAR_HAVE_XMX_SG16 && !QUASAR_HAVE_XMX_SG8
+        std::fprintf(stderr, "QUASAR_PF_XMX ignored: this build has no XMX grouped kernels\n");
         return 0;
 #else
-        if (battlemage && !STRATA_HAVE_XMX_SG16) {
-            std::fprintf(stderr, "STRATA_PF_XMX ignored: this build has only sub-group 8 kernels (Alchemist)\n");
+        if (battlemage && !QUASAR_HAVE_XMX_SG16) {
+            std::fprintf(stderr, "QUASAR_PF_XMX ignored: this build has only sub-group 8 kernels (Alchemist)\n");
             return 0;
         }
-        if (alchemist && !STRATA_HAVE_XMX_SG8) {
-            std::fprintf(stderr, "STRATA_PF_XMX ignored: this build has only sub-group 16 kernels (Battlemage)\n");
+        if (alchemist && !QUASAR_HAVE_XMX_SG8) {
+            std::fprintf(stderr, "QUASAR_PF_XMX ignored: this build has only sub-group 16 kernels (Battlemage)\n");
             return 0;
         }
         return want;
@@ -178,32 +178,32 @@ int mode() {
     return v;
 }
 bool enabled() { return mode() != 0; }
-bool sg16_built() { return STRATA_HAVE_XMX_SG16 != 0; }
+bool sg16_built() { return QUASAR_HAVE_XMX_SG16 != 0; }
 
 int gu_max_mean() {
-    static const int v = [] { const char* e = std::getenv("STRATA_PF_XMX_GU_MAX"); return e ? std::atoi(e) : 250; }();
+    static const int v = [] { const char* e = std::getenv("QUASAR_PF_XMX_GU_MAX"); return e ? std::atoi(e) : 250; }();
     return v;
 }
 
 void grouped_f16(const uint16_t* X, const uint16_t* const* W, const int32_t* cnt, int n, float* Y, int N, int K,
                  void* stream) {
     if (n <= 0) return;
-    sycl::queue& q = *strata::q_of(stream);
+    sycl::queue& q = *quasar::q_of(stream);
     Grp gp{};
     int64_t tot = 0;
     for (int i = 0; i < n; ++i) { gp.w[i] = reinterpret_cast<const half*>(W[i]); tot += cnt[i]; }
     if (tot <= 0) return;
     const half* Xh = reinterpret_cast<const half*>(X);
     const bool use_sg16 =
-#if STRATA_HAVE_XMX_SG16 && STRATA_HAVE_XMX_SG8
-        (strata::intel_gpu_gen(q.get_device()) == strata::IntelGpuGen::Battlemage);
-#elif STRATA_HAVE_XMX_SG16
+#if QUASAR_HAVE_XMX_SG16 && QUASAR_HAVE_XMX_SG8
+        (quasar::intel_gpu_gen(q.get_device()) == quasar::IntelGpuGen::Battlemage);
+#elif QUASAR_HAVE_XMX_SG16
         true;
 #else
         false;
 #endif
     if (use_sg16) {
-#if STRATA_HAVE_XMX_SG16
+#if QUASAR_HAVE_XMX_SG16
         if (tot / n < 96) {
             const int nt = fill<Small16>(gp, cnt, n);
             launch<Small16, k_small_16>(q, Xh, Y, gp, nt, N, K);
@@ -213,7 +213,7 @@ void grouped_f16(const uint16_t* X, const uint16_t* const* W, const int32_t* cnt
         }
 #endif
     } else {
-#if STRATA_HAVE_XMX_SG8
+#if QUASAR_HAVE_XMX_SG8
         if (tot / n < 96) {
             const int nt = fill<Small8>(gp, cnt, n);
             launch<Small8, k_small_8>(q, Xh, Y, gp, nt, N, K);
@@ -224,4 +224,4 @@ void grouped_f16(const uint16_t* X, const uint16_t* const* W, const int32_t* cnt
 #endif
     }
 }
-}  // namespace strata::prefill::xmx
+}  // namespace quasar::prefill::xmx

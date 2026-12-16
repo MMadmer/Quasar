@@ -246,7 +246,7 @@ __global__ void __launch_bounds__(128) gemm_sk_w2_kernel(const uint8_t* __restri
     }
 }
 
-// ---- coalesced repack of the S8 trunk weights (STRATA_L32_W2_PACK=1, tc-mode 2): the S8_K matrix (a 262-byte superblock per row: fp16 D, 4 group-scale bytes, 256 q) is rewritten, per GEMM call, into a scratch laid
+// ---- coalesced repack of the S8 trunk weights (QUASAR_L32_W2_PACK=1, tc-mode 2): the S8_K matrix (a 262-byte superblock per row: fp16 D, 4 group-scale bytes, 256 q) is rewritten, per GEMM call, into a scratch laid
 // out for the A fragments, so that one 16-byte load per lane (512 contiguous bytes per wave) delivers two k16 steps, and the 32 group scales (float, Dh * u / 255 computed by the same expression as the unpacked kernel) of a
 // superblock's 32 rows are consecutive.  Per 32-row wave tile and superblock:  q part 8192 bytes at [(s2 * 2 + t) * 512 + lane * 16 + sub * 8]  (k16 step 2 s2 + sub, row tile t, lane = 16 h + row of the tile; the 8 bytes
 // are q bytes 16 (2 s2 + sub) + 8 h ..+7 of the row);  scale part 4 groups x 32 floats [g * 32 + row of the wave tile].  Same bytes, same fragments, same arithmetic: bit-identical to w2_core.

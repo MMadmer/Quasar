@@ -5,9 +5,9 @@ on:
     paths:
       - .github/workflows/terminal-portable-monitor.yml
       - tools/packaging/monitor_bundle.py
-      - terminal/strata.py
-      - terminal/strata_cli/**
-      - terminal/strata_control/**
+      - terminal/quasar.py
+      - terminal/quasar_cli/**
+      - terminal/quasar_control/**
       - terminal/tools/minimal_cli_smoke.py
       - terminal/tools/portable_monitor_smoke.py
       - terminal/tools/portable_monitor_pty_smoke.py
@@ -17,9 +17,9 @@ on:
     paths:
       - .github/workflows/terminal-portable-monitor.yml
       - tools/packaging/monitor_bundle.py
-      - terminal/strata.py
-      - terminal/strata_cli/**
-      - terminal/strata_control/**
+      - terminal/quasar.py
+      - terminal/quasar_cli/**
+      - terminal/quasar_control/**
       - terminal/tools/minimal_cli_smoke.py
       - terminal/tools/portable_monitor_smoke.py
       - terminal/tools/portable_monitor_pty_smoke.py
@@ -69,7 +69,7 @@ jobs:
           import sys
           from pathlib import Path
 
-          bundle = Path(os.environ['RUNNER_TEMP']) / 'strata-monitor.pyz'
+          bundle = Path(os.environ['RUNNER_TEMP']) / 'quasar-monitor.pyz'
           report = bundle.with_name('monitor-stdlib-smoke.json')
           subprocess.run([sys.executable, 'tools/packaging/monitor_bundle.py',
                           'build', str(bundle)], check=True)
@@ -90,7 +90,7 @@ jobs:
           import sys
           from pathlib import Path
 
-          bundle = Path(os.environ['RUNNER_TEMP']) / 'strata-monitor.pyz'
+          bundle = Path(os.environ['RUNNER_TEMP']) / 'quasar-monitor.pyz'
           report = bundle.with_name('monitor-interactive-smoke.json')
           subprocess.run([sys.executable, 'terminal/tools/portable_monitor_smoke.py',
                           '--bundle', str(bundle), '--interactive',
@@ -107,7 +107,7 @@ jobs:
           import sys
           from pathlib import Path
 
-          bundle = Path(os.environ['RUNNER_TEMP']) / 'strata-monitor.pyz'
+          bundle = Path(os.environ['RUNNER_TEMP']) / 'quasar-monitor.pyz'
           report = bundle.with_name('monitor-pty-smoke.json')
           subprocess.run([sys.executable, 'terminal/tools/portable_monitor_pty_smoke.py',
                           '--bundle', str(bundle), '--report', str(report)], check=True)

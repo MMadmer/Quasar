@@ -1,5 +1,5 @@
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // src/q4lite/q4_spec_sample_gpu.cuh - on-device Top-K / Top-P / Min-P filtering, sparse repetition/frequency/presence
 // penalty application, and lossless Leviathan-Kalman-Matias point-mass speculative rejection sampling for Q4Engine + Q4Mtp / Q4Dflash2.
@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 struct SpecPenEntry {
     int32_t tok;
@@ -375,4 +375,4 @@ inline bool spec_sample_window_gpu(SpecGpuSamplerWs& ws, const float* d_logits, 
     return cudaGetLastError() == cudaSuccess;
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

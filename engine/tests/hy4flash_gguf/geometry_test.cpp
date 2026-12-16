@@ -1,9 +1,9 @@
 // Validate model geometry from synthetic GGUF metadata.
 #include "../core/gguf_fixture.hpp"
 
-#include "strata/hy4flash_gguf/geometry.hpp"
-#include "strata/hy4flash_gguf/fp8.hpp"
-#include "strata/hy4flash_gguf/model_file.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/fp8.hpp"
+#include "quasar/hy4flash_gguf/model_file.hpp"
 
 #include <array>
 #include <chrono>
@@ -17,8 +17,8 @@
 
 namespace fs = std::filesystem;
 using fixture::Kv;
-using strata::hy4_flash::Attention;
-using strata::hy4_flash::Geometry;
+using quasar::hy4_flash::Attention;
+using quasar::hy4_flash::Geometry;
 
 namespace {
 int g_fail = 0;
@@ -111,10 +111,10 @@ std::string read(const fs::path& dir, const std::string& stem, const std::vector
                                                                                 {32, 4}, 0, 1}}) {
     const fs::path p = dir / (stem + ".gguf");
     fixture::write(p, kv, tensors);
-    const strata::GgufFile f(p.string());
-    const std::string guard = strata::check_architecture(f);
+    const quasar::GgufFile f(p.string());
+    const std::string guard = quasar::check_architecture(f);
     if (!guard.empty()) return "guard: " + guard;
-    return strata::hy4_flash::read_geometry(f, parsed, max_context);
+    return quasar::hy4_flash::read_geometry(f, parsed, max_context);
 }
 
 /// A tiny stand-in for the merged Engram table, of `type` and `rows` rows of `width`. GGUF order puts the row
@@ -134,11 +134,11 @@ void check_model_shards(const fs::path& root) {
     fixture::write(second, {fixture::u16("split.no", 1), fixture::u16("split.count", 2),
         fixture::i32("split.tensors.count", 2)}, {b});
     {
-        strata::hy4_flash::ModelFile model(second.string());
+        quasar::hy4_flash::ModelFile model(second.string());
         for (const auto& tensor : {a, b}) {
             const auto* t = model.info(tensor.name);
             if (!t) throw std::runtime_error("missing tensor");
-            const auto n = strata::tensor_payload_bytes(*t);
+            const auto n = quasar::tensor_payload_bytes(*t);
             const auto offset = model.data_start() + t->offset;
             const auto* ptr = static_cast<const uint8_t*>(model.at(offset, n));
             std::vector<uint8_t> read(n);
@@ -153,18 +153,18 @@ void check_model_shards(const fs::path& root) {
             std::string path;
             uint64_t file_offset;
             if (!model.physical(offset, n, path, file_offset)) throw std::runtime_error("physical offset");
-            strata::GgufFile physical(path);
+            quasar::GgufFile physical(path);
             if (file_offset != physical.data_start() + physical.find(tensor.name)->offset)
                 throw std::runtime_error("physical offset mismatch");
         }
         const auto* t = model.info(b.name);
-        const auto end = model.data_start() + t->offset + strata::tensor_payload_bytes(*t);
+        const auto end = model.data_start() + t->offset + quasar::tensor_payload_bytes(*t);
         uint8_t byte;
         if (model.at(end, 1) || model.pread_at(end, &byte, 1)) throw std::runtime_error("out of bounds read accepted");
     }
     fs::rename(second, root / "held.gguf");
     bool missing = false;
-    try { strata::hy4_flash::ModelFile model(first.string()); }
+    try { quasar::hy4_flash::ModelFile model(first.string()); }
     catch (const std::exception&) { missing = true; }
     if (!missing) throw std::runtime_error("missing shard accepted");
 }
@@ -173,7 +173,7 @@ void check_fp8() {
     std::array<uint8_t, 256> bytes{};
     std::array<float, 256> values{};
     for (int i = 0; i < 256; ++i) bytes[i] = uint8_t(i);
-    strata::hy4_flash::dequant_f8_e4m3_row(bytes.data(), 256, values.data());
+    quasar::hy4_flash::dequant_f8_e4m3_row(bytes.data(), 256, values.data());
     for (int i = 0; i < 256; ++i) {
         const int mag = i & 127;
         if (mag == 127) {
@@ -189,18 +189,18 @@ void check_fp8() {
 }
 
 int real_model(const char* shard) {
-    const strata::GgufModel m = strata::GgufModel::open(shard);
-    const std::string guard = strata::check_architecture(m.meta());
+    const quasar::GgufModel m = quasar::GgufModel::open(shard);
+    const std::string guard = quasar::check_architecture(m.meta());
     std::printf("guard: %s\n", guard.empty() ? "ok" : guard.c_str());
     if (!guard.empty()) return 1;
     Geometry g;
-    const std::string err = strata::hy4_flash::read_geometry(m.meta(), g, 0);
+    const std::string err = quasar::hy4_flash::read_geometry(m.meta(), g, 0);
     if (!err.empty()) {
         std::printf("read_geometry: %s\n", err.c_str());
         return 1;
     }
-    std::printf("%s\n", strata::hy4_flash::describe(g).c_str());
-    for (const strata::hy4_flash::EngramTable& e : g.engram_tables)
+    std::printf("%s\n", quasar::hy4_flash::describe(g).c_str());
+    for (const quasar::hy4_flash::EngramTable& e : g.engram_tables)
         std::printf("  engram block %2d  rows %12llu  row_base %12llu  first offset %llu\n", e.block_id,
                     (unsigned long long) e.rows, (unsigned long long) e.row_base,
                     (unsigned long long) (e.head_offsets.empty() ? 0 : e.head_offsets[0]));
@@ -212,7 +212,7 @@ int real_model(const char* shard) {
 int main(int argc, char** argv) {
     if (argc == 3 && std::strcmp(argv[1], "--real") == 0) return real_model(argv[2]);
 
-    const fs::path dir = fs::temp_directory_path() / ("strata-hy4-flash-gguf-" +
+    const fs::path dir = fs::temp_directory_path() / ("quasar-hy4-flash-gguf-" +
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(dir);
     try {

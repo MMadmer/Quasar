@@ -1,4 +1,4 @@
-// neon_act_dump: deterministic activation-quantiser cases through strata::quant::neon::quantize_q8_{0,1,K}; prints one FNV-1a line per case.
+// neon_act_dump: deterministic activation-quantiser cases through quasar::quant::neon::quantize_q8_{0,1,K}; prints one FNV-1a line per case.
 // Build it against the old library and the new one and diff the outputs: they must be identical (byte-exact quantisers).
 #include <cmath>
 #include <cstdint>
@@ -7,11 +7,11 @@
 #include <random>
 #include <vector>
 
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 void quantize_q8_0(const float*, void*, int64_t);
 void quantize_q8_1(const float*, void*, int64_t);
 void quantize_q8_K(const float*, void*, int64_t);
-}  // namespace strata::quant::neon
+}  // namespace quasar::quant::neon
 
 static uint64_t fnv(const uint8_t* p, size_t n, uint64_t h = 1469598103934665603ull) {
     for (size_t i = 0; i < n; ++i) { h ^= p[i]; h *= 1099511628211ull; }
@@ -51,9 +51,9 @@ int main(int argc, char** argv) {
             }
         }
         std::vector<uint8_t> y((size_t)(kind == 0 ? 34 : kind == 1 ? 36 : 292) * nblk, 0xA5);
-        if (kind == 0) strata::quant::neon::quantize_q8_0(x.data(), y.data(), (int64_t)x.size());
-        else if (kind == 1) strata::quant::neon::quantize_q8_1(x.data(), y.data(), (int64_t)x.size());
-        else strata::quant::neon::quantize_q8_K(x.data(), y.data(), (int64_t)x.size());
+        if (kind == 0) quasar::quant::neon::quantize_q8_0(x.data(), y.data(), (int64_t)x.size());
+        else if (kind == 1) quasar::quant::neon::quantize_q8_1(x.data(), y.data(), (int64_t)x.size());
+        else quasar::quant::neon::quantize_q8_K(x.data(), y.data(), (int64_t)x.size());
         const uint64_t h = fnv(y.data(), y.size());
         total = fnv((const uint8_t*)&h, 8, total);
         if (argc > 2) std::printf("%ld %d %d %016llx\n", it, kind, mode, (unsigned long long)h);

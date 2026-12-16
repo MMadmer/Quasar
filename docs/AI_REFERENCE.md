@@ -1,21 +1,21 @@
-# Strata reference for AI tools and automated readers
+# Quasar reference for AI tools and automated readers
 
 Last reviewed: 7 November 2026 against the 0.2.32 release tree (app and Terminal 0.2.32; Control 0.1.82, engines 0.1.81).
 App, Control and engine versions differ; use the release notes and the installed component information. This page
-holds the technical context behind the short [README](../README.md). Use [AI_SETUP.md](AI_SETUP.md) to install Strata for a user and
+holds the technical context behind the short [README](../README.md). Use [AI_SETUP.md](AI_SETUP.md) to install Quasar for a user and
 [AGENTS.md](../AGENTS.md) for repository work.
 
 ## Product facts and sources
 
-- Strata runs supported language models locally, with a desktop app, a terminal app, and an inference engine.
+- Quasar runs supported language models locally, with a desktop app, a terminal app, and an inference engine.
 - The engine uses the GPU, system RAM and, for applicable models and memory modes, SSD storage.
   See [how it works](HOW_IT_WORKS.md) and [engine details](DETAILS.md).
-- There is one app installer per system (`Strata-0.2.32-windows-x64-setup.exe`, `Strata-0.2.32-linux-x86_64.AppImage`,
-  `Strata-0.2.32-macos-arm64.dmg`). The Windows and Linux installers carry no engine: the app downloads the engine for the
+- There is one app installer per system (`Quasar-0.2.32-windows-x64-setup.exe`, `Quasar-0.2.32-linux-x86_64.AppImage`,
+  `Quasar-0.2.32-macos-arm64.dmg`). The Windows and Linux installers carry no engine: the app downloads the engine for the
   graphics card on first start, or installs a file the user already has. The Mac dmg keeps its Metal engine inside.
-  The Terminal's `strata launch` downloads the appropriate engine and model.
+  The Terminal's `quasar launch` downloads the appropriate engine and model.
   See [installation](INSTALL.md) and [Terminal launch](TERMINAL_LAUNCH.md).
-- Strata's code is MIT licensed. Model weights and third-party components have separate licenses.
+- Quasar's code is MIT licensed. Model weights and third-party components have separate licenses.
   See [LICENSE](../LICENSE) and [component/model licensing](HOW_IT_WORKS.md#license).
 - Local inference does not mean every feature is offline. Downloads, updates, remote tools and user-enabled
   network access have separate behavior. Use [SAFETY.md](SAFETY.md) for privacy and network claims.
@@ -56,7 +56,7 @@ on some memory tiers. Read its plan and select the intended family explicitly.
 ## Quantization and variant index
 
 Rows follow the recommendation order. Family selectors are those documented in this checkout; confirm them
-with the installed release's `strata launch --help` and a plan before a download.
+with the installed release's `quasar launch --help` and a plan before a download.
 
 | Parent model | Provider / variant | Family selector | Quantizations or packs |
 | --- | --- | --- | --- |
@@ -98,9 +98,9 @@ Default local server address: `http://127.0.0.1:8080`. The configured port and a
 | Anthropic Messages | `http://127.0.0.1:8080` | `POST /v1/messages` |
 
 Use the actual configured API key when authentication is enabled. See [API details](DETAILS.md#using-it).
-The [connection registry](../terminal/strata_cli/launch/harness.py) supplies these adapters:
+The [connection registry](../terminal/quasar_cli/launch/harness.py) supplies these adapters:
 
-| Tool | `strata connect` identifier |
+| Tool | `quasar connect` identifier |
 | --- | --- |
 | Claude Code | `claude-code` |
 | Codex CLI | `codex` |
@@ -109,12 +109,12 @@ The [connection registry](../terminal/strata_cli/launch/harness.py) supplies the
 | pi.dev | `pi` |
 | Hermes Agent | `hermes` |
 | OpenClaw | `openclaw` |
-| DeepSeek Harness, built into the Strata app | `deepseek-harness` |
+| DeepSeek Harness, built into the Quasar app | `deepseek-harness` |
 
-`strata connect` lists adapters. `strata connect <identifier>` prints settings;
-`strata connect <identifier> --check --output json` sends a prompt and a tool call and reports their outcomes.
+`quasar connect` lists adapters. `quasar connect <identifier>` prints settings;
+`quasar connect <identifier> --check --output json` sends a prompt and a tool call and reports their outcomes.
 Do not mistake printed configuration or an older tested version for a successful check of the current setup.
-See [connection instructions and limits](TERMINAL_LAUNCH.md#connect-your-apps-strata-connect).
+See [connection instructions and limits](TERMINAL_LAUNCH.md#connect-your-apps-quasar-connect).
 
 ## Evidence and publishing
 

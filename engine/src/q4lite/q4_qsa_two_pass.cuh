@@ -1,4 +1,4 @@
-// src/q4lite/q4_qsa_two_pass.cuh - STRATA_HALO_Q4 (fast form, Strix Halo gfx1151):
+// src/q4lite/q4_qsa_two_pass.cuh - QUASAR_HALO_Q4 (fast form, Strix Halo gfx1151):
 //   Two-Pass Hierarchical INT8 QSA Block Scorer + Single-Pass VGPR Top-K (32K..256K+ context).
 //
 //   - Fine block summary: HaloIxBlockI8 (128 int8 + 1 float scale = 132 B per 4-token block = 33 B/tok/layer)
@@ -10,14 +10,14 @@
 //   - Pass 2 evaluates ONLY those K_SB * 16 candidate blocks using v_dot4_i32_iu8 (__dp4a) and runs single-pass VGPR
 //     radix top-512 in strictly ascending block order (0 global re-reads, 0 wide-radix passes, 0 VGPR spills).
 //
-// Included by q4_attn.cu only. Never executed when STRATA_HALO_Q4 is off or STRATA_HALO_Q4_EXACT=1.
+// Included by q4_attn.cu only. Never executed when QUASAR_HALO_Q4 is off or QUASAR_HALO_Q4_EXACT=1.
 #pragma once
 
 #include <cuda_runtime.h>
 #include <cstdint>
 #include <cmath>
 
-namespace strata::q4lite::halo_qsa {
+namespace quasar::q4lite::halo_qsa {
 
 inline constexpr int kIxDim = 128;
 inline constexpr int kIxHeads = 4;
@@ -86,7 +86,7 @@ __device__ __forceinline__ uint32_t tp_order_key(float s) {
 }
 
 __device__ __forceinline__ int tp_dp4a(int a, int b, int c) {
-#if defined(STRATA_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
+#if defined(QUASAR_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
     return __dp4a(a, b, c);
 #else
     int r = c;
@@ -650,4 +650,4 @@ inline bool halo_qsa_two_pass_select(const HaloIxBlockI8* ix_i8, const HaloIxSup
     return true;
 }
 
-}  // namespace strata::q4lite::halo_qsa
+}  // namespace quasar::q4lite::halo_qsa

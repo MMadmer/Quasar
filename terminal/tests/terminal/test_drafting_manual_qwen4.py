@@ -1,7 +1,7 @@
 """Manual DFlash2 flags must survive server argument preparation."""
 from unittest import mock
 
-from strata_control import drafting
+from quasar_control import drafting
 from serve.server import engine_args, mtp_retry_args, nodraft_retry_args
 
 

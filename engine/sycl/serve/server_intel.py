@@ -1,6 +1,6 @@
 """serve/server.py for an Intel Arc: the same server, with the Intel pieces added from outside.
 
-    python sycl/serve/server_intel.py --engine strata --config strata-<model>.json --port 8080 [...]
+    python sycl/serve/server_intel.py --engine quasar --config quasar-<model>.json --port 8080 [...]
 
 Every argument is serve/server.py's.  Nothing in serve/ is edited (the SYCL port keeps out of the shared files so
 upstream merges stay clean); this wrapper adds, at run time:
@@ -50,7 +50,7 @@ def install_xe_reader():
 
 def install_shared_embeddings():
     """Pictures: the engine runs in a container, and a request's image embeddings reach it as a file named on its GENI line.
-    serve/server.py writes that file to /dev/shm when that has room, and strata-sycl.sh shares the host's /dev/shm with the
+    serve/server.py writes that file to /dev/shm when that has room, and quasar-sycl.sh shares the host's /dev/shm with the
     container, so the path means the same on both sides.  Anywhere else (a full /dev/shm) the container cannot see the file:
     said once, in the log, in plain words."""
     orig = S.combined_embeddings_path
@@ -60,7 +60,7 @@ def install_shared_embeddings():
         p = orig(vision_dir, nbytes)
         if not str(p).startswith("/dev/shm/") and not said:
             said.append(1)
-            print("[strata] /dev/shm has no room for this picture: the engine runs in a container that sees only the host's /dev/shm, so it "
+            print("[quasar] /dev/shm has no room for this picture: the engine runs in a container that sees only the host's /dev/shm, so it "
                   "cannot read the picture. Free /dev/shm (or enlarge it: mount -o remount,size=4G /dev/shm) and send it again.", flush=True)
         return p
     S.combined_embeddings_path = path
@@ -152,9 +152,9 @@ def install_switcher(argv):
 
 def install_logprobs():
     """`LP` lines next to their tokens, the request's `logprobs` to the engine, OpenAI's `logprobs` in the reply."""
-    Eng = S.StrataEngine
+    Eng = S.QuasarEngine
 
-    def _pump(self):   # serve/server.py's StrataEngine._pump, plus: an LP line goes beside its token, not in the queue
+    def _pump(self):   # serve/server.py's QuasarEngine._pump, plus: an LP line goes beside its token, not in the queue
         proc, lines = self.proc, self.lines
         slot_q = self.slot_q
         lp = self.__dict__.setdefault("lp_lines", collections.deque())
@@ -284,7 +284,7 @@ def install_narrator():
                 last = time.time()
                 print(text, flush=True)
 
-        say("weights", "[strata] starting the engine: reading the model's weights ...")
+        say("weights", "[quasar] starting the engine: reading the model's weights ...")
         pos = offset
         while not done.wait(0.5):
             try:
@@ -298,19 +298,19 @@ def install_narrator():
                 pos += cut
                 for line in chunk[:cut].decode("utf-8", "replace").splitlines():
                     if "PLE on" in line or "expert arena:" in line:
-                        say("arena", "[strata] streaming the experts from the model files into the GPU's memory "
+                        say("arena", "[quasar] streaming the experts from the model files into the GPU's memory "
                                      "(and a pinned RAM mirror for what does not fit); the first start takes a few minutes ...")
                     elif " loaded " in line and "GiB at" in line:
-                        say("loaded", "[strata] experts loaded: " + line.split(" loaded ", 1)[1].strip() +
+                        say("loaded", "[quasar] experts loaded: " + line.split(" loaded ", 1)[1].strip() +
                             f" ({time.time() - t0:.0f} s so far)")
                     elif "expert cache " in line and " slots, " in line and "auto" not in line:
                         n = line.split("expert cache ", 1)[1].split(";")[0].replace(" slots,", " experts,").strip()
-                        say("cache", f"[strata] filling the GPU's expert cache ({n}) ...")
+                        say("cache", f"[quasar] filling the GPU's expert cache ({n}) ...")
                     elif "session is up" in line:
-                        say("up", "[strata] almost ready ...")
+                        say("up", "[quasar] almost ready ...")
             if time.time() - last > heartbeat:
                 last = time.time()
-                print(f"[strata] still starting ({time.time() - t0:.0f} s) - please wait ...", flush=True)
+                print(f"[quasar] still starting ({time.time() - t0:.0f} s) - please wait ...", flush=True)
     S.narrate_start = narrate_start
 
 
@@ -327,13 +327,13 @@ def top_logprobs(req: dict):
 
 
 def install_two_card_spec():
-    """engine_args -> the config's --spec 2 on exactly two Arc B-series cards (strata_control/intel_spec.py), at every start: a
+    """engine_args -> the config's --spec 2 on exactly two Arc B-series cards (quasar_control/intel_spec.py), at every start: a
     config written before (by an older setup, or by the launcher) gets what a new setup run would write.  The person's own
     --spec ("user_args", or a value other than setup's 4) is never touched; one plain line says what changed.
     Also wraps layer_split_of so --expert-parallel-device (#3273) does not trigger an automatic --layer-split."""
-    from strata_control import intel_spec
-    base_split = getattr(S, "_strata_base_layer_split_of", S.layer_split_of)
-    S._strata_base_layer_split_of = base_split
+    from quasar_control import intel_spec
+    base_split = getattr(S, "_quasar_base_layer_split_of", S.layer_split_of)
+    S._quasar_base_layer_split_of = base_split
 
     def layer_split_of(cfg):
         if "--expert-parallel-device" in (cfg.get("args") or ()) or "--expert-parallel-device" in (cfg.get("user_args") or ()):
@@ -357,10 +357,10 @@ def install_two_card_spec():
                 new, note = intel_spec.plan(args, cfg.get("user_args"), cards, mtp_off=cfg.get("mtp") is False)
                 if note:
                     if announce:                                   # (announce=False builds the arguments without any line)
-                        print("[strata] " + note, flush=True)
+                        print("[quasar] " + note, flush=True)
                     return new
         except Exception as exc:  # noqa: BLE001 - a rule that cannot be read leaves the config's own args
-            print(f"[strata] two-card --spec rule skipped: {exc}", flush=True)
+            print(f"[quasar] two-card --spec rule skipped: {exc}", flush=True)
         return args
     S.engine_args = engine_args
 

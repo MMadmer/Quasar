@@ -10,9 +10,9 @@ import {createNativeControl} from '../server/native-control.mjs';
 import {nativeFixture} from './helpers/native-fixture.mjs';
 
 async function installedKv(config,{family='swift',listed=true}={}){
- const root=mkdtempSync(join(tmpdir(),'strata-installed-kv-')),install=join(root,'install'),data=join(root,'host'),calls=[];
+ const root=mkdtempSync(join(tmpdir(),'quasar-installed-kv-')),install=join(root,'install'),data=join(root,'host'),calls=[];
  for(const dir of [install,data])mkdirSync(dir,{recursive:true});
- const path=join(install,'strata-swift-iq2_xs.json'),original=JSON.stringify(config);
+ const path=join(install,'quasar-swift-iq2_xs.json'),original=JSON.stringify(config);
  writeFileSync(path,original);
  writeFileSync(join(data,'native-host.json'),JSON.stringify({installDir:install}));
  const control={control:{dir:join(root,'control'),python:join(root,'control','python')},version:'fixture',
@@ -22,8 +22,8 @@ async function installedKv(config,{family='swift',listed=true}={}){
   const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.exitCode=null;
   child.kill=()=>{child.exitCode=0;queueMicrotask(()=>child.emit('exit',0));return true;};
   child.stdin={write(line){const m=JSON.parse(line);if(!m.id)return;calls.push(m);
-   const result=m.method==='initialize'?{}:m.method==='tools/list'?{tools:['strata_models','strata_status'].map(name=>({name}))}:
-    {structuredContent:m.params.name==='strata_models'?{families:listed?[{family,sizes:[{id:'swift-iq2_xs',model:'IQ2_XS'}]}]:[]}:{hardware:{ram_gb:64,gpus:[]}}};
+   const result=m.method==='initialize'?{}:m.method==='tools/list'?{tools:['quasar_models','quasar_status'].map(name=>({name}))}:
+    {structuredContent:m.params.name==='quasar_models'?{families:listed?[{family,sizes:[{id:'swift-iq2_xs',model:'IQ2_XS'}]}]:[]}:{hardware:{ram_gb:64,gpus:[]}}};
    queueMicrotask(()=>child.stdout.emit('data',Buffer.from(JSON.stringify({id:m.id,result})+'\n')));
   }};return child;
  };
@@ -33,9 +33,9 @@ async function installedKv(config,{family='swift',listed=true}={}){
   assert.equal(state.available,true,state.error);
   assert.equal(state.packaged,true);
   assert.deepEqual(state.instances,[]);assert.deepEqual(state.jobs,[]);
-  assert.deepEqual(calls.filter(c=>c.method==='tools/call').map(c=>c.params.name),['strata_status','strata_models']);
+  assert.deepEqual(calls.filter(c=>c.method==='tools/call').map(c=>c.params.name),['quasar_status','quasar_models']);
   assert.equal(readFileSync(path,'utf8'),original,'metadata reads preserve the saved config');
-  assert.deepEqual(readdirSync(install),['strata-swift-iq2_xs.json'],'no config backup or rewrite');
+  assert.deepEqual(readdirSync(install),['quasar-swift-iq2_xs.json'],'no config backup or rewrite');
   return JSON.parse(JSON.stringify(state.installed.models[0]));
  }finally{await native.close();rmSync(root,{recursive:true,force:true});}
 }
@@ -81,7 +81,7 @@ test('ordinary KV metadata requires a matching Qwen3.8 catalog family',async()=>
 
 test('source-checkout metadata keeps the installer-provided KV value',async()=>{
  const f=nativeFixture();try{
-  const path=join(f.repo,'strata-iq2_xs.json'),config={args:['--kv','k8v4']},original=JSON.stringify(config);
+  const path=join(f.repo,'quasar-iq2_xs.json'),config={args:['--kv','k8v4']},original=JSON.stringify(config);
   writeFileSync(path,original);
   assert.equal((await f.control.refresh(true)).installed.models[0].kv,'int8');
   assert.equal(readFileSync(path,'utf8'),original);

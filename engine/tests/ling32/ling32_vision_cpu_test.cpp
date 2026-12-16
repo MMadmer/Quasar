@@ -5,8 +5,8 @@
 // per stem: the preparation (decode, smart_resize, Pillow bicubic, normalise, patchify) must give the reference's resized RGB and pixel values exactly; the encoder's
 // output must match the float64 output with a relative L2 error <= tol, no NaN / Inf, and the 448x448 picture must give 196 embeddings.
 // plus: smart_resize cases, the M-RoPE positions against upstream get_rope_index (GOLDEN_DIR/mrope_cases.json), placeholder expansion.
-#include "strata/ling32/ling32_json.hpp"
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_json.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 static int g_fail = 0;
 #define CHECK(cond, ...)                                             \

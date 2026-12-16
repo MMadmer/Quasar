@@ -66,7 +66,7 @@ def main(argv=None) -> int:
     with tarfile.open(tgz, "r:gz") as t:
         t.extractall(dest / "src", filter="tar")
     cm = (dest / "src" / "engine" / "CMakeLists.txt").read_text(encoding="utf-8")
-    m = re.search(r"^project\(strata VERSION ([0-9.]+) ", cm, re.M)
+    m = re.search(r"^project\(quasar VERSION ([0-9.]+) ", cm, re.M)
     ver = m.group(1) if m else "?"
     if ver != ever:
         sys.exit("engine/CMakeLists.txt says %s, expected %s (bump first)" % (ver, ever))

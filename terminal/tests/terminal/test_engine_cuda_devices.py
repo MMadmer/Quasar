@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import engine_component as ec
+from quasar_control import engine_component as ec
 from tests.terminal.test_engine_component import PC, make_package, rewrite, speak_about_pc
 
 CARDS = ["sm_70", "sm_120"]                       # card 0: Tesla V100, card 1: a Blackwell card
@@ -82,7 +82,7 @@ class Resolve(unittest.TestCase):
     def test_the_start_passes_the_run_configs_cards(self):
         for cfg, want in (({"gpu": [1]}, "cuda13"), ({"gpu": 0}, "cuda12"), ({"gpu": [0, 1]}, "cuda12"), ({}, "cuda12")):
             with mock.patch.object(ec, "cuda_archs_present", return_value=list(CARDS)), mock.patch.object(ec, "nvidia_driver_version", return_value="590.10"):
-                exe = ec.expand("component:strata-engine", {**cfg, "backend": "cuda"}, root=self.root, full=False)
+                exe = ec.expand("component:quasar-engine", {**cfg, "backend": "cuda"}, root=self.root, full=False)
             self.assertIn(want, Path(exe).parent.name, (cfg, exe))
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collect the shared libraries an engine binary needs into one folder, ready for packaging/package_engine.py (Linux).
 
-    python packaging/collect_libs.py --binary build/strata --search /usr/local/cuda/lib64 --out stage/ \
+    python packaging/collect_libs.py --binary build/quasar --search /usr/local/cuda/lib64 --out stage/ \
         [--also 'libcublasLt.so*'] [--data /opt/rocm/lib/rocblas/library=rocblas/library --data-glob '*gfx1201*']
 
 What it does: runs `ldd` on the binary with LD_LIBRARY_PATH set to --search, copies every dependency that is NOT
@@ -16,9 +16,9 @@ Distribution libraries (libc, libm, libstdc++, ...) are not copied: they are lis
 (libcuda.so.1, libnvidia-*, libze_intel_gpu, libOpenCL ICDs) are never bundled: they belong to the driver.
 A distribution library that is not on every system is copied from the build machine all the same (BUNDLE_FROM_SYSTEM, more
 with --bundle-system): libatomic.so.1, which TheRock's librocm_sysdeps_numa.so.1 needs; a container with no libatomic1 package
-could not start the AMD engine (boxia, 2026-11-15). libgomp.so.1 likewise: the Inkling-2 runner strata-inkling is linked against
+could not start the AMD engine (boxia, 2026-11-15). libgomp.so.1 likewise: the Inkling-2 runner quasar-inkling is linked against
 OpenMP and binary_deps.py no longer counts libgomp as a base system library, so a container with no libgomp1 package could not
-start it (the source Docker build stopped at "strata-inkling needs libgomp.so.1", 2026-11-25). Its notice goes into licenses/ (packaging/notices/).
+start it (the source Docker build stopped at "quasar-inkling needs libgomp.so.1", 2026-11-25). Its notice goes into licenses/ (packaging/notices/).
 Libraries copied from an Intel oneAPI folder (libiomp5, libsycl, the Unified Runtime, oneMKL ...) get licenses/intel-oneapi.txt, with the installation's own
 license and third-party files beside it (copy_vendor_notices); a Windows package with Visual C++ runtime DLLs gets licenses/microsoft-vc-runtime.txt from
 package_engine.py.

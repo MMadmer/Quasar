@@ -1,13 +1,13 @@
-// src/hy4flash_gguf/serve.cpp - see include/strata/hy4flash_gguf/serve.hpp.
-#include "strata/hy4flash_gguf/serve.hpp"
-#include "strata/hy4flash_gguf/conversation_cache.hpp"
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
-#include "strata/hy4flash_gguf/gpu_sampler.hpp"
+// src/hy4flash_gguf/serve.cpp - see include/quasar/hy4flash_gguf/serve.hpp.
+#include "quasar/hy4flash_gguf/serve.hpp"
+#include "quasar/hy4flash_gguf/conversation_cache.hpp"
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
+#include "quasar/hy4flash_gguf/gpu_sampler.hpp"
 #endif
 
-#include "strata/hy4flash_gguf/dfly_loop.hpp"
-#include "strata/hy4flash_gguf/mat.hpp"
-#include "strata/hy4flash_gguf/mtp.hpp"
+#include "quasar/hy4flash_gguf/dfly_loop.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
+#include "quasar/hy4flash_gguf/mtp.hpp"
 #include <cuda_runtime.h>
 #include <algorithm>
 #include <stdexcept>
@@ -25,7 +25,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 /// Read stdin on a separate thread so STOP can interrupt active generation.
@@ -137,13 +137,13 @@ int serve_loop(const ServeState& s) {
         return 2;
     }
     const int chunk = prefill_chunk_max();
-    const bool gpu_sampling=[] {const char* e=std::getenv("STRATA_HY4_FLASH_GPU_SAMPLE");return e&&std::atoi(e)!=0;}();
-    const bool device_accept=[] {const char* e=std::getenv("STRATA_HY4_FLASH_DEVICE_ACCEPT");return e&&std::atoi(e)!=0;}();
-    const bool device_continue=[] {const char* e=std::getenv("STRATA_HY4_FLASH_DEVICE_CONTINUE");return e&&std::atoi(e)!=0;}();
-    const bool device_loop=[] {const char* e=std::getenv("STRATA_HY4_FLASH_DEVICE_LOOP");return e&&std::atoi(e)!=0;}();
+    const bool gpu_sampling=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_GPU_SAMPLE");return e&&std::atoi(e)!=0;}();
+    const bool device_accept=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_DEVICE_ACCEPT");return e&&std::atoi(e)!=0;}();
+    const bool device_continue=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_DEVICE_CONTINUE");return e&&std::atoi(e)!=0;}();
+    const bool device_loop=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_DEVICE_LOOP");return e&&std::atoi(e)!=0;}();
     if(device_loop && (!device_accept||device_continue)){std::printf("ERR DEVICE_LOOP requires DEVICE_ACCEPT and DEVICE_CONTINUE=0\n");return 2;}
     if(device_loop){
-        const char* graph=std::getenv("STRATA_HY4_FLASH_MTP_GRAPH");const char* cached=std::getenv("STRATA_HY4_FLASH_MTP_CACHE_ONLY");
+        const char* graph=std::getenv("QUASAR_HY4_FLASH_MTP_GRAPH");const char* cached=std::getenv("QUASAR_HY4_FLASH_MTP_CACHE_ONLY");
         if(!graph||!std::atoi(graph)||!cached||!std::atoi(cached)){std::printf("ERR DEVICE_LOOP requires MTP_GRAPH and MTP_CACHE_ONLY\n");return 2;}
     }
     if(device_accept && (!gpu_sampling || !s.mtp)){std::printf("ERR DEVICE_ACCEPT requires GPU sampling and MTP\n");return 2;}
@@ -155,12 +155,12 @@ int serve_loop(const ServeState& s) {
         std::fprintf(stderr, "HY4_FLASH_DFLY enabled k_max=%d window=%s verification=sample_and_match sampler=%s\n",
                      s.dfly_k_max, dfly_window_name(s.dfly_window), gpu_sampling ? "gpu" : "host");
     if(device_continue) {
-        const char* graph=std::getenv("STRATA_HY4_FLASH_MTP_GRAPH");const char* cache=std::getenv("STRATA_HY4_FLASH_MTP_CACHE_ONLY");
+        const char* graph=std::getenv("QUASAR_HY4_FLASH_MTP_GRAPH");const char* cache=std::getenv("QUASAR_HY4_FLASH_MTP_CACHE_ONLY");
         if(!device_accept||!graph||std::atoi(graph)==0||!cache||std::atoi(cache)==0) {
             std::printf("ERR DEVICE_CONTINUE requires DEVICE_ACCEPT, MTP_GRAPH and MTP_CACHE_ONLY\n");return 2;
         }
     }
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
     std::unique_ptr<GpuSampler> gpu_sampler;
     if(gpu_sampling) {gpu_sampler=std::make_unique<GpuSampler>();std::fprintf(stderr,"HY4_FLASH_GPU_SAMPLE enabled full_vocab=1 rng=splitmix64\n");}
 #else
@@ -192,7 +192,7 @@ int serve_loop(const ServeState& s) {
     std::vector<std::int32_t> cached;
     // Disable prefix reuse when measuring full prefill.
     const bool no_reuse = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_NO_REUSE");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_NO_REUSE");
         return v != nullptr && *v == '1';
     }();
     while (in->next(line)) {
@@ -236,7 +236,7 @@ int serve_loop(const ServeState& s) {
                 std::fflush(stdout);
                 continue;
             }
-#ifdef STRATA_HY4_FLASH_VISION
+#ifdef QUASAR_HY4_FLASH_VISION
             const auto last = line.rfind(' ');
             const auto before = line.rfind(' ', last - 1);
             picture = encode_pictures(s.vision_shard, line.substr(before + 1, last - before - 1), ids, err);
@@ -276,7 +276,7 @@ int serve_loop(const ServeState& s) {
         std::vector<std::int32_t> step = ids;
         if (ignore_eos) sc.excluded_token = s.g->eos_token_id;
         Sampler sampler(sc);
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
         if(gpu_sampler){auto resolved=sc;resolved.seed=sampler.seed();gpu_sampler->configure(resolved);}
 #endif
         const float* device_logits=nullptr;
@@ -287,7 +287,7 @@ int serve_loop(const ServeState& s) {
         bool failed = false;
         long drafts_offered = 0, drafts_accepted = 0, windows = 0;
         double draft_ms = 0, verify_ms = 0, catchup_ms = 0, device_loop_ms=0;
-        static const bool offload_stats=[] {const char* e=std::getenv("STRATA_HY4_FLASH_OFFLOAD_STATS");return e&&std::atoi(e)!=0;}();
+        static const bool offload_stats=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_OFFLOAD_STATS");return e&&std::atoi(e)!=0;}();
         struct Cost {OffloadCounters c;uint64_t rows=0,passes=0;double wall_ms=0;};
         Cost prompt_cost,decode_cost;
         bool quit = false;
@@ -322,7 +322,7 @@ int serve_loop(const ServeState& s) {
             if(request_mtp) {
                 co.hidden_out=hidden.p+(std::size_t)(base+1)*hd;
                 co.hidden_all_rows=true;co.speculative=true;
-                const char* exact=std::getenv("STRATA_HY4_FLASH_VERIFY_DECODE_EQUIVALENT");
+                const char* exact=std::getenv("QUASAR_HY4_FLASH_VERIFY_DECODE_EQUIVALENT");
                 co.decode_equivalent=produced>0 && (exact==nullptr || std::atoi(exact)!=0);
             }
             if(!forward_prefill(*s.gguf,*s.g,*s.pack,input,logits,err,co))throw std::runtime_error(err);
@@ -353,11 +353,11 @@ int serve_loop(const ServeState& s) {
             req.sampler = sc;
             req.draft_path = *s.dfly_model;
             req.tail_last_row_only = true;   // run_target's prompt rule: the last row's logits only
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
             req.device_logits = gpu_sampler != nullptr;
 #endif
             req.pick = [&](const float* row, const std::vector<std::int32_t>& h) -> std::int64_t {
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
                 if (gpu_sampler) return gpu_sampler->pick(row, (int) s.vocab, h);
 #endif
                 return sampler.pick(row, s.vocab, h);
@@ -445,7 +445,7 @@ int serve_loop(const ServeState& s) {
 
         while (produced < max_new && std::strcmp(finish,"cancel")!=0) {
             if (control()) { finish="cancel"; break; }
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
             if(request_mtp && device_loop && produced>0 && sc.repeat_penalty==1.f) {
                 DeviceLoopState loop_result;std::string loop_error;bool cancelled=false;
                 const auto loop_start=std::chrono::steady_clock::now();
@@ -473,7 +473,7 @@ int serve_loop(const ServeState& s) {
                 const int count=std::min(s.draft_tokens,max_new-produced-1);
                 SamplerConfig greedy;
                 Sampler proposer(greedy);
-                static const bool draft_graph=[] {const char* e=std::getenv("STRATA_HY4_FLASH_MTP_GRAPH");return e&&std::atoi(e)!=0;}();
+                static const bool draft_graph=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_MTP_GRAPH");return e&&std::atoi(e)!=0;}();
                 if(draft_graph)draft=request_mtp->draft(token,h,count);
                 else for(int j=0;j<count;++j) {
                     std::vector<float> dl;
@@ -495,14 +495,14 @@ int serve_loop(const ServeState& s) {
                 catchup(step,base);
                 if(produced==0) {
                     prompt_ms=ms_since(t_prompt);
-                    static const bool loan_metrics=[] {const char* e=std::getenv("STRATA_HY4_FLASH_PREFILL_BORROW");return e&&std::atoi(e)!=0;}();
+                    static const bool loan_metrics=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_PREFILL_BORROW");return e&&std::atoi(e)!=0;}();
                     if(loan_metrics) std::fprintf(stderr,"HY4_FLASH_PREFILL_LOAN prompt_complete\n");
                 }
             }
             int committed=0;
             bool ended=false;
             bool continued=false;
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
             if(device_accept && verifying) {
                 const auto* dv=gpu_sampler->begin_verify(device_logits,s.vocab,draft,history,base,max_new-produced,stop_tokens);
                 forward_commit_device(*s.fo->dense,dv,gpu_sampler->stream());
@@ -524,7 +524,7 @@ int serve_loop(const ServeState& s) {
             {
             for(std::size_t j=0;j<(verifying?step.size():1);++j) {
             const std::int64_t id =
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
                 gpu_sampler?gpu_sampler->pick(device_logits+j*s.vocab,s.vocab,history):
 #endif
                 sampler.pick(logits.data() + j*s.vocab, s.vocab, history);
@@ -600,4 +600,4 @@ int serve_loop(const ServeState& s) {
     return 0;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

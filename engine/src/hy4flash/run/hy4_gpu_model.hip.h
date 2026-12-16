@@ -17,10 +17,10 @@
 #include "hy4_manifest.h"
 #include "hy4_plan_math.h"
 #include "hy4_uma_pool.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/platform/cgroup_mem.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/platform/cgroup_mem.hpp"
 #if !HY4_CUDA
-#include "strata/hip_uma_guard.hpp"
+#include "quasar/hip_uma_guard.hpp"
 #endif
 #if defined(__aarch64__) && defined(__linux__)
 #include <sys/auxv.h>
@@ -57,7 +57,7 @@ inline void gpu_mem_avail(size_t& fr, size_t& tot) {
         // First-class UMA / iGPU memory pool query on BOTH Windows (780M gfx1103, 890M gfx1150, Strix Halo gfx1151)
         // and Linux: accounts for coherent GTT / system RAM so a 512 MB - 4 GB BIOS carveout never falsely OOMs!
         uint64_t ufr = fr, utot = tot;
-        strata::hip_uma::effective_uma_memory(true, fr, tot, ufr, utot);
+        quasar::hip_uma::effective_uma_memory(true, fr, tot, ufr, utot);
         fr = (size_t)ufr;
         tot = (size_t)utot;
     }
@@ -138,7 +138,7 @@ struct PeerGpu {
 
 struct GpuModel {
     Manifest man;
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string path;
     int primary_gpu = 0;
     int planned_chunk = 2048;
@@ -151,7 +151,7 @@ struct GpuModel {
     std::vector<int> layer_owner;       // [42] -> GPU ordinal 0..ng-1 when layer_split is active
     std::vector<int> peer_devs;   // secondary GPU device ids for multi-GPU expert split (--gpus 0,1,...)
     std::vector<PeerGpu> peers;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     int expert_shard = -1;
 #endif
     uint8_t* d_trunk = nullptr;   // Section 1
@@ -189,7 +189,7 @@ struct GpuModel {
     }
 };
 
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
 // The directory stores hotness order within each layer. Alternate ranks so both
 // GPUs receive a mix of hot and cold experts without changing routed expert IDs.
 inline bool load_expert_shard(GpuModel& g, const std::string& path, size_t budget, std::string& err) {
@@ -441,7 +441,7 @@ inline int plan_memory(int max_ctx, int chunk, size_t total, const std::string& 
     const double wddm_floor = wddm_vram_floor_gb(total);
     double trunk = 5.92, sec4_gb = 0.0;
     if (!model_path.empty()) {
-        strata::artifact::StrataFileReader rd;
+        quasar::artifact::QuasarFileReader rd;
         std::string e;
         if (rd.open(model_path, e)) {
             trunk = (double)rd.header().sections[1].byte_length / GB;
@@ -575,13 +575,13 @@ inline double host_mem_gb();
 inline double ram_limit_gb(bool* out_cgroup_limited = nullptr) {
     const double host_gb = host_mem_gb();
 #ifndef _WIN32
-    const uint64_t host_bytes = strata::platform::cgroup_mem::gib_to_bytes(host_gb);
-    const auto cg = strata::platform::cgroup_mem::probe_cgroup_room(host_bytes);
+    const uint64_t host_bytes = quasar::platform::cgroup_mem::gib_to_bytes(host_gb);
+    const auto cg = quasar::platform::cgroup_mem::probe_cgroup_room(host_bytes);
     if (out_cgroup_limited) *out_cgroup_limited = cg.limited;
-    if (cg.limited && cg.available_bytes != strata::platform::cgroup_mem::kUnlimited) {
+    if (cg.limited && cg.available_bytes != quasar::platform::cgroup_mem::kUnlimited) {
         return std::min(host_gb, static_cast<double>(cg.available_bytes) / 1073741824.0);
     }
-    if (cg.limit_bytes != strata::platform::cgroup_mem::kUnlimited) {
+    if (cg.limit_bytes != quasar::platform::cgroup_mem::kUnlimited) {
         return std::min(host_gb, static_cast<double>(cg.limit_bytes) / 1073741824.0);
     }
 #else
@@ -838,7 +838,7 @@ inline bool load_experts_tiered(GpuModel& g, const std::string& path, size_t vra
     {
         // Compute safe RAM budget on BOTH Windows and Linux so swap is 0 (#6556, #6528):
         // reserve OS + WDDM commit headroom + Vision + Engram LRU + ColdStore + host KV/bounce.
-        if (const char* rb = getenv("HY4_RAM_BUDGET_GB") ? getenv("HY4_RAM_BUDGET_GB") : getenv("STRATA_HY4_RAM_GB")) {
+        if (const char* rb = getenv("HY4_RAM_BUDGET_GB") ? getenv("HY4_RAM_BUDGET_GB") : getenv("QUASAR_HY4_RAM_GB")) {
             ram_budget_gb = std::max(0.0, atof(rb));
         } else {
             const double need = getenv("HY4_HOST_NEED_GB") ? atof(getenv("HY4_HOST_NEED_GB")) : 0.0;
@@ -862,7 +862,7 @@ inline bool load_experts_tiered(GpuModel& g, const std::string& path, size_t vra
             ram_budget_gb = std::min(ram_budget_gb, g.ram_experts_gb_cap);
         }
     }
-    const uint64_t ram_budget_bytes = strata::platform::cgroup_mem::gib_to_bytes(ram_budget_gb);
+    const uint64_t ram_budget_bytes = quasar::platform::cgroup_mem::gib_to_bytes(ram_budget_gb);
     uint64_t all_al_bytes = 0;
     size_t max_body_sz = 0;
     for (size_t i = 0; i < N; ++i) {
@@ -1341,8 +1341,8 @@ inline bool load_gpu_model(GpuModel& g, const std::string& path, bool with_exper
     // On UMA / iGPU (780M gfx1103, 890M gfx1150, Strix Halo gfx1151) with a small BIOS carveout (512 MB - 4 GB),
     // automatically allocate trunk & experts via hipHostMallocCoherent | hipHostMallocMapped when carveout VRAM is too small.
     auto hip_uma_alloc_or_malloc = [](uint8_t** d_out, uint8_t** h_out, uint64_t sz_al, bool force_uma) -> bool {
-        strata::hip_uma::GpuBuffer b;
-        if (strata::hip_uma::alloc_gpu_buffer(b, (size_t)sz_al, gpu_is_uma(), force_uma) != hipSuccess) return false;
+        quasar::hip_uma::GpuBuffer b;
+        if (quasar::hip_uma::alloc_gpu_buffer(b, (size_t)sz_al, gpu_is_uma(), force_uma) != hipSuccess) return false;
         *d_out = b.dev_ptr;
         if (h_out) *h_out = b.host_ptr;
         return true;
@@ -1453,7 +1453,7 @@ inline bool load_gpu_model(GpuModel& g, const std::string& path, bool with_exper
         fprintf(stderr, "sec2: %s\n", err.c_str());
         return false;
     }
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     if (g.expert_shard >= 0) {
         size_t free_bytes = 0, total = 0;
         gpu_mem_avail(free_bytes, total);
@@ -1479,7 +1479,7 @@ inline bool load_gpu_model(GpuModel& g, const std::string& path, bool with_exper
         if (gpu_is_uma() && fr > trunk_al) fr -= trunk_al;
         double reserve_gb = getenv("HY4_RESERVE_GB") ? atof(getenv("HY4_RESERVE_GB")) : 6.0;
         double budget = (double)fr - reserve_gb * 1073741824.0;
-        if (const char* vb = getenv("HY4_EXPERT_VRAM_GB") ? getenv("HY4_EXPERT_VRAM_GB") : getenv("STRATA_HY4_VRAM_GB"))
+        if (const char* vb = getenv("HY4_EXPERT_VRAM_GB") ? getenv("HY4_EXPERT_VRAM_GB") : getenv("QUASAR_HY4_VRAM_GB"))
             budget = atof(vb) * 1073741824.0;
         if (g.peer_devs.empty() && g.vram_experts_gb_cap >= 0.0) {
             budget = std::min(budget, g.vram_experts_gb_cap * 1073741824.0);

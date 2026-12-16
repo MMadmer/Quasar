@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 // ---------------------------------------------------------------------------------------------- activation quantisers
@@ -235,4 +235,4 @@ void gemv_s8p1(const int8_t* q, const float* ep, int rows, int K, const float* x
     });
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

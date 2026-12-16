@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Strata contrast probe.
+ * Quasar contrast probe.
  *
  *   node scripts/contrast.mjs
  *
@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { requireChromium } from './browser.mjs';
 
-const BASE = process.env.STRATA_URL ?? 'http://localhost:5199';
+const BASE = process.env.QUASAR_URL ?? 'http://localhost:5199';
 
 const executablePath = requireChromium();
 

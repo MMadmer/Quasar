@@ -173,7 +173,7 @@ kernel void hy4_flash_gemv_q8(device const uchar* W [[buffer(0)]], device const 
     }
 }
 
-// Every tile strata_hy4_flash_metal::gemv_tile can return for Q8_0 (hy4_flash_kernels.h: the wide, mid and narrow lists and the
+// Every tile quasar_hy4_flash_metal::gemv_tile can return for Q8_0 (hy4_flash_kernels.h: the wide, mid and narrow lists and the
 // fallback), so DenseGemvF32 never lacks one.
 #define HY4_FLASH_GQ8S(L, R, S, K, ST) template [[host_name("hy4_flash_gemv_q8_" #L "_" #R "_" #S "_" #K)]] kernel decltype(hy4_flash_gemv_q8<L, R, S, K, ST>) hy4_flash_gemv_q8<L, R, S, K, ST>;
 #define HY4_FLASH_GQ8(L, R, S, K) HY4_FLASH_GQ8S(L, R, S, K, false)

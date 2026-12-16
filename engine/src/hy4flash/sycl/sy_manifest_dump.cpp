@@ -8,7 +8,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(argv[1], err)) {
         fprintf(stderr, "open: %s\n", err.c_str());

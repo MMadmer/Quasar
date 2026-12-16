@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_kernels.cuh - Fused Inkling2Loop Kernels + Dense Projections + Exact 2-Stage Screened Unembed
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 #pragma once
 
 #include "ink_cuda.cuh"
@@ -9,7 +9,7 @@
 
 #include <cuda_fp8.h>
 
-namespace strata::ink {
+namespace quasar::ink {
 
 // ============================================================================
 // 1. Embedding Lookup + RMSNorm (Supports BF16, F32, Q8_ROW, S5_K/S6_K; bypasses norm on image rows!)
@@ -2299,7 +2299,7 @@ __global__ void __launch_bounds__(256) k_ink_add(float* __restrict__ dst, const 
     if (i < n) dst[i] = a[i] + b[i];
 }
 
-// #6671 diagnostics (STRATA_INK_HASH=1): an order independent 64-bit hash of every FP32 bit of one row, so a verify window can be compared stage by
+// #6671 diagnostics (QUASAR_INK_HASH=1): an order independent 64-bit hash of every FP32 bit of one row, so a verify window can be compared stage by
 // stage with the one-token steps.  Block per row, 256 threads.
 __global__ void __launch_bounds__(256) k_ink_dbg_hash_rows(const float* __restrict__ x, int D, unsigned long long* __restrict__ out, int slot, int nslots) {
     __shared__ unsigned long long sh[256];
@@ -2319,4 +2319,4 @@ __global__ void __launch_bounds__(256) k_ink_dbg_hash_rows(const float* __restri
     if (threadIdx.x == 0) out[(size_t)blockIdx.x * nslots + slot] = sh[0];
 }
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

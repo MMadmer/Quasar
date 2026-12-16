@@ -1,4 +1,4 @@
-# strata-split-sycl-2: the all-cards split engine on two Intel Arc Pro cards
+# quasar-split-sycl-2: the all-cards split engine on two Intel Arc Pro cards
 
 The SYCL build of the split engine (`engine/src/split`, from [sFNX](https://github.com/johnfink8/sfnx), MIT, John Fink; `engine/third_party/sfnx/NOTICE.md`). It runs
 Qwen3.8-Flash-Next with **every layer divided across both cards** (attention and recurrent heads, every expert's feed-forward width, the output head), two
@@ -6,7 +6,7 @@ sums across the cards a layer, on Level Zero GPUs (built and run on Arc Pro B70)
 
 It is **experimental and off by default**: nothing in the root build, the Terminal, the app or the shipping Intel engine (`engine/sycl`) refers to this
 directory, and every switch below that changes what the engine does is off unless set. The migration of the CUDA sources to SYCL and the prompt-ring
-work are Intel's (pull request #7103, glorysdj); this directory is Strata's port of that work onto the current `engine/` tree. Strata has not run it on two cards: the
+work are Intel's (pull request #7103, glorysdj); this directory is Quasar's port of that work onto the current `engine/` tree. Quasar has not run it on two cards: the
 two-card checks are Intel's to run (see "What was checked, and what was not").
 
 ## Build
@@ -19,14 +19,14 @@ cmake -S engine/src/split/sycl -B build-split-sycl -G Ninja -DCMAKE_BUILD_TYPE=R
 cmake --build build-split-sycl
 
 # Windows (x64 Native Tools prompt, oneAPI environment set; the toolchain has no oneMKL, so the dense products use the engine's own XMX kernel
-# engine/sycl/src/prefill/xmx_dense_gemm.dp.cpp and a plain tiled kernel for the rest: STRATA_SPLIT_SYCL_NO_ONEMKL, on by default there)
+# engine/sycl/src/prefill/xmx_dense_gemm.dp.cpp and a plain tiled kernel for the rest: QUASAR_SPLIT_SYCL_NO_ONEMKL, on by default there)
 cmake -S engine\src\split\sycl -B build-split-sycl -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx
 cmake --build build-split-sycl
 ```
 
-Targets: `strata-split-sycl-2` (the engine process) and the tests `split_sycl_qdot_test`, `split_sycl_launch_test`, `split_sycl_kernel_test`,
+Targets: `quasar-split-sycl-2` (the engine process) and the tests `split_sycl_qdot_test`, `split_sycl_launch_test`, `split_sycl_kernel_test`,
 `split_sycl_ring_q8_test`. The kernels build in nine parts (about 3.5 minutes with six jobs on the B70 PC, 31 GB RAM). No ggml or
-llama.cpp header is on any include path: the block layouts and codebooks come from `engine/include/strata/quant/strata-quant-common.h` and the quantized dot
+llama.cpp header is on any include path: the block layouts and codebooks come from `engine/include/quasar/quant/quasar-quant-common.h` and the quantized dot
 products are written in `src/qdot.dp.hpp` from the format specification.
 
 ## Run with one card
@@ -47,7 +47,7 @@ Two identical Intel GPUs on one Level Zero platform (the engine checks this and 
 Flash-Next sets whose routed experts are Q8_0, Q5_1, Q4_K, Q5_K, IQ4_NL, IQ4_XS, IQ3_S, IQ3_XXS or IQ2_S, or the Q2_0 set), and the MTP draft layer directory:
 
 ```sh
-build-split-sycl/strata-split-sycl-2 --native /path/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-0000N.gguf --mtp /path/mtp --spec 3 --serve
+build-split-sycl/quasar-split-sycl-2 --native /path/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-0000N.gguf --mtp /path/mtp --spec 3 --serve
 ```
 
 `--serve` speaks the line protocol of the other split builds (`engine/src/split/tools/sfnx.cpp`, driven by `terminal/serve/server.py`); `--spec 0` runs without
@@ -60,24 +60,24 @@ way they drove the pull request's build.
 | Switch | What it does |
 |---|---|
 | `FNX_PF_RING_Q8=1` | The prompt ring's partial sums travel as INT8 with one f16 scale a row (half the bytes). Costs accuracy: see the tolerance below. |
-| `FNX_PF_RING_P3=1` | The ring's halves go from one card's device memory into the other's with a device-to-device copy (no host hop). At start the engine asks Level Zero (`zeDeviceCanAccessPeer`, through `strata/ze_abi.hpp`'s dynamic loader) whether the cards can reach each other and prints one line; it never refuses. |
+| `FNX_PF_RING_P3=1` | The ring's halves go from one card's device memory into the other's with a device-to-device copy (no host hop). At start the engine asks Level Zero (`zeDeviceCanAccessPeer`, through `quasar/ze_abi.hpp`'s dynamic loader) whether the cards can reach each other and prints one line; it never refuses. |
 | P5 (no switch) | With `FNX_PF_RING_Q8=1` and `FNX_PF_RING_P3=1` together the f32 -> INT8 quantization is fused into the pack kernel (one launch fewer a ring call). |
 | `FNX_PF_EVENT_RING`, `FNX_PF_EVENT_TAIL`, `FNX_PF_PIPELINE`, `FNX_PF_PRE_ENQUEUE`, `FNX_PF_ATTN_P3`, `FNX_PF_ATTN_COPY_EVENTS`, `FNX_PF_HCSPLIT_TAIL`, `FNX_HC_STAGE_SPLIT`, `FNX_ROUTER_SPLIT`, `FNX_PROBE_*` | Intel's ring orchestration and probe switches (EventMailbox between the cards' queues, copy-queue pipelining); each is read with its default off. |
 | `FNX_PF_HOST_TRACE=1`, `FNX_PF_WAIT_TRACE=1` | Per-phase host timings of a prompt pass (`hosttrace ...` lines on stderr). |
 
 The CUDA build's `FNX_*` switches (`FNX_PF_ROWS`, `FNX_PF_PASS`, `FNX_PF_HCSPLIT`, `FNX_PFX_*`, ...) keep their meaning here. `FNX_*` names are the engine
-process's own and are not in `terminal/data/settings-register.json` (which lists the `STRATA_*` names the main engine reads); this build adds no `STRATA_*` name.
+process's own and are not in `terminal/data/settings-register.json` (which lists the `QUASAR_*` names the main engine reads); this build adds no `QUASAR_*` name.
 
 INT8 ring tolerance (`split_sycl_ring_q8_test`, checked on every element): `|ring - exact| <= amax_sender (1/254 + 2^-10) + |exact| 2^-10`, where `amax_sender` is the
 sender's row maximum: half a code step, the f16 rounding of the scale, the f16 rounding of the result. On Gaussian test rows the INT8 ring adds a relative RMS error of about 0.8 % to the sum
-against 0.03 % for the f16 ring; whether that is acceptable for the model's answers is a question for a quality run on two cards, which Strata has not made.
+against 0.03 % for the f16 ring; whether that is acceptable for the model's answers is a question for a quality run on two cards, which Quasar has not made.
 
 ## What was checked, and what was not
 
-Strata (one Arc Pro B70 on Windows, icx 2026.2, no oneMKL):
+Quasar (one Arc Pro B70 on Windows, icx 2026.2, no oneMKL):
 
 - builds clean (the engine, the tools and the tests);
-- the 11 decode dots and Strata's Q2_0 (through the loader's Q4_0 repack) agree with float64 over the dequantized weights and with `strata::quant::dot_ref` to 1e-8 .. 3e-8 of the
+- the 11 decode dots and Quasar's Q2_0 (through the loader's Q4_0 repack) agree with float64 over the dequantized weights and with `quasar::quant::dot_ref` to 1e-8 .. 3e-8 of the
   sum of the absolute terms (`split_sycl_qdot_test`);
 - the engine's own launchers (`moe_gate_up_big`, `mmvq`), the router, the Q8_0 dense product, the int8 attention MMA and the INT8 ring arithmetic pass on the one card
   (`split_sycl_launch_test`, `split_sycl_kernel_test`, `split_sycl_ring_q8_test`);

@@ -10,9 +10,9 @@
 #include <cmath>
 #include <cstdio>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 namespace {
 
 constexpr int kK = 2048;
@@ -1077,12 +1077,12 @@ __global__ void __launch_bounds__(256) k_bp_draft_merge_exact(
 }
 
 }  // namespace
-#endif  // !defined(STRATA_USE_HIP)
+#endif  // !defined(QUASAR_USE_HIP)
 
 bool bw_vhead_build(BwVheadBitplane& bp, const uint8_t* wire_s8k, const int8_t* qp, const float* ep,
                     int V, int K, uint64_t keep_free, int device, std::string& err) {
     bw_vhead_release(bp);
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)wire_s8k; (void)qp; (void)ep; (void)V; (void)K; (void)keep_free; (void)device; (void)err;
     return true;
 #else
@@ -1146,7 +1146,7 @@ void bw_vhead_release(BwVheadBitplane& bp) {
 
 bool bw_vhead_scratch_alloc(BwVheadScratch& sc, int max_n, int V, std::string& err) {
     bw_vhead_scratch_free(sc);
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)max_n; (void)V; (void)err;
     return true;
 #else
@@ -1211,7 +1211,7 @@ void bw_vhead_scratch_free(BwVheadScratch& sc) {
 
 void bw_vhead_argmax(const BwVheadBitplane& bp, BwVheadScratch& sc, const float* x, int N,
                      int* d_argmax, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)bp; (void)sc; (void)x; (void)N; (void)d_argmax; (void)s;
 #else
     if (!bp.valid() || !sc.arena || N < 1 || sc.max_n < 1) return;
@@ -1253,7 +1253,7 @@ void bw_vhead_argmax(const BwVheadBitplane& bp, BwVheadScratch& sc, const float*
 
 void bw_vhead_draft_topk16(const BwVheadBitplane& bp, BwVheadScratch& sc, const float* x_rot, int ndraft,
                            float* out_val, int32_t* out_tok, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)bp; (void)sc; (void)x_rot; (void)ndraft; (void)out_val; (void)out_tok; (void)s;
 #else
     int dev = 0;
@@ -1268,4 +1268,4 @@ void bw_vhead_draft_topk16(const BwVheadBitplane& bp, BwVheadScratch& sc, const 
 #endif
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

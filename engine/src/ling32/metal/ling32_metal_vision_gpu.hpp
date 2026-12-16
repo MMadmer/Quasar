@@ -6,7 +6,7 @@
 #pragma once
 
 #include "mtl_rt.h"
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -33,8 +33,8 @@ public:
     double last_host_ms() const { return last_host_ms_; }
 
     // out = [tokens, out_dim] fp32.  ck (optional, debug): embed (after the patch embedding), blk0, blk13, blk26 (residual stream after those blocks), merged (the merger's layer norm output).
-    bool encode(const strata::ling32::PreparedImage& img, std::vector<float>& out, std::string& err, strata::ling32::VisionCheckpoints* ck = nullptr) {
-        using namespace strata::ling32;
+    bool encode(const quasar::ling32::PreparedImage& img, std::vector<float>& out, std::string& err, quasar::ling32::VisionCheckpoints* ck = nullptr) {
+        using namespace quasar::ling32;
         if (!ensure_loaded(err)) return false;
         const auto th0 = std::chrono::steady_clock::now();
         const VisionCfg& c = cfg_;
@@ -251,7 +251,7 @@ private:
         return b;
     }
     bool ensure_loaded(std::string& err) {
-        using namespace strata::ling32;
+        using namespace quasar::ling32;
         if (loaded_) return true;
         const auto t0 = std::chrono::steady_clock::now();
         VisionWeights W;
@@ -301,7 +301,7 @@ private:
     int lib_ = -1;
     bool loaded_ = false, prof_ = false;
     double last_gpu_ms_ = 0, last_host_ms_ = 0;
-    strata::ling32::VisionCfg cfg_;
+    quasar::ling32::VisionCfg cfg_;
     std::map<std::string, mtl::Pipeline> pipes_;
     std::vector<Blk> blk_;
     std::vector<uint16_t> pos_;

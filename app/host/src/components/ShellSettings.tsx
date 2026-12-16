@@ -44,7 +44,7 @@ export function DoneSoundSetting() {
 /** A desktop notification when Manual mode waits for an approval (#3477). */
 export function ApprovalNotifySetting() {
     const on = useStore(s => s.approvalNotify);
-    return <button className="st-toggle" role="switch" aria-checked={on} aria-label={tr("Notify me when Strata needs an answer")}
+    return <button className="st-toggle" role="switch" aria-checked={on} aria-label={tr("Notify me when Quasar needs an answer")}
         onClick={() => { if (!on) void askNotificationPermission(); setApprovalNotify(!on); }}/>;
 }
 
@@ -65,10 +65,10 @@ export function TraySetting({ shell, save }: { shell: ShellState; save: (patch: 
     return <button className="st-toggle" role="switch" aria-checked={shell.minimizeToTray} aria-label={tr("Minimise to tray")} onClick={() => void save({ tray: !shell.minimizeToTray })}/>;
 }
 
-/** Start Strata automatically when logging in (opt-in, off by default). */
+/** Start Quasar automatically when logging in (opt-in, off by default). */
 export function AutoStartSetting({ shell, save }: { shell: ShellState | null; save: (patch: { autoStart: boolean }) => Promise<string | null> }) {
     const on = shell?.autoStart === true;
-    return <button className="st-toggle" role="switch" aria-checked={on} disabled={!shell} aria-label={tr("Auto-run Strata at startup")} onClick={() => void save({ autoStart: !on })}/>;
+    return <button className="st-toggle" role="switch" aria-checked={on} disabled={!shell} aria-label={tr("Auto-run Quasar at startup")} onClick={() => void save({ autoStart: !on })}/>;
 }
 
 /** Check for updates once per day on startup without downloading anything (opt-in, off by default). */
@@ -77,7 +77,7 @@ export function AutoUpdateCheckSetting() {
     return <button className="st-toggle" role="switch" aria-checked={on} aria-label={tr("Check for updates automatically")} onClick={() => setAutoUpdateCheck(!on)}/>;
 }
 
-/** Load the last ready model automatically when Strata starts (opt-in, off by default). */
+/** Load the last ready model automatically when Quasar starts (opt-in, off by default). */
 export function AutoLoadModelSetting() {
     const [enabled, setEnabled] = useState<boolean | null>(null);
     useEffect(() => {
@@ -99,7 +99,7 @@ export function AutoChatTitleSetting() {
     return <button className="st-toggle" role="switch" aria-checked={on} aria-label={tr("Auto-generate short chat titles")} onClick={() => setAutoChatTitle(!on)}/>;
 }
 
-/** The port the app's window and local address use (#3402). Empty lets Strata choose; the choice applies the next time Strata starts. */
+/** The port the app's window and local address use (#3402). Empty lets Quasar choose; the choice applies the next time Quasar starts. */
 export function PortSetting({ shell, save }: { shell: ShellState; save: (patch: { port: number | null }) => Promise<string | null> }) {
     const [text, setText] = useState(shell.pinnedPort ? String(shell.pinnedPort) : ''), [problem, setProblem] = useState(''), ime = useImeKeys();
     useEffect(() => { setText(shell.pinnedPort ? String(shell.pinnedPort) : ''); }, [shell.pinnedPort]);

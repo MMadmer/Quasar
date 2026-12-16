@@ -11,7 +11,7 @@
 
 #include "hy4_manifest.h"
 #include "mtl_rt.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 using namespace hy4;
 struct ExpertDev {
@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
     if (argc < 3) return 2;
     mtl::Context cx;
     int lib = cx.compile({argv[1]}, "#define NO_GGML_COMMON 1\n", false);
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(argv[2], err)) { printf("open: %s\n", err.c_str()); return 1; }
     Manifest man;

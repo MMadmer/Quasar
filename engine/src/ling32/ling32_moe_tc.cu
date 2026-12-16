@@ -4,7 +4,7 @@
 #include "ling32_dev.cuh"
 
 #include <cuda_fp16.h>
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <mma.h>
 #endif
 
@@ -15,7 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 
 namespace {
 
@@ -36,7 +36,7 @@ static size_t moe_stage_bytes(int code) { return code == 2 ? Stage<2>::kBytes : 
 template <int TN>
 static size_t moe_smem_bytes(int code, int mode, bool one) { return (one ? 1 : 2) * moe_stage_bytes(code) + (kTm + ((mode & 1) ? 3 : 2) * TN) * kLd * 2 + TN * 4 + volta_extra_smem(); }   // + the per-warp accumulator tiles of the sm_70 WMMA step
 static int tn_for(int P, int n_exp) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)P; (void)n_exp;
     return g_w2_etn >= 2 ? 32 : 16;
 #else
@@ -80,7 +80,7 @@ __global__ void __launch_bounds__(1024) moe_route_kernel(const int* __restrict__
     }
 }
 
-#if !defined(STRATA_USE_HIP)   // the CUDA kernels (PTX mma); AMD uses ling32_wmma2.inc
+#if !defined(QUASAR_USE_HIP)   // the CUDA kernels (PTX mma); AMD uses ling32_wmma2.inc
 template <int CODE, bool DN, int MODE, int TN, bool ONE>
 __device__ __forceinline__ void tile_body(const uint8_t* wbase, int rows, int K, const float* __restrict__ x, float* __restrict__ out, const int* pairs, int nt, int top_k, int row0, uint8_t* smem) {
     constexpr int SB = Stage<CODE>::kBytes;
@@ -266,9 +266,9 @@ __global__ void __launch_bounds__(128) moe_tc_kernel(const uint8_t* __restrict__
     }
 }
 
-#endif   // !STRATA_USE_HIP
+#endif   // !QUASAR_USE_HIP
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #define W2_SUNROLL 2
 #include "ling32_wmma2.inc"
 #endif
@@ -299,7 +299,7 @@ void moe_tc_route(const MoeTcWork& w, const int* idx, int P, cudaStream_t s) {
 
 template <bool DN, int MODE>
 static void launch_moe_tc(const MoeTcWork& w, const uint8_t* sec4, const ExpertDesc* desc, int layer_base, const uint8_t* const* slab_ptrs, int P, int top_k, int rows, int K, const float* x, float* out, cudaStream_t s, bool low_codes) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     {
         size_t dl, dm;
         const __half* xh = static_cast<const __half*>(w2_split_acts(x, static_cast<size_t>(DN ? P : P / top_k), K, MODE, s, &dl, &dm));
@@ -376,4 +376,4 @@ void moe_tc_dn(const MoeTcWork& w, const uint8_t* sec4, const ExpertDesc* desc, 
     launch_moe_mode<true>(w, sec4, desc, layer_base, slab_ptrs, P, top_k, D, I, act, ye, s, low_codes);
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

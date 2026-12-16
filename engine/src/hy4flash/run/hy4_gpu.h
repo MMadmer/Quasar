@@ -375,7 +375,7 @@ namespace hy4 {
 inline hipError_t hy4_hip_host_malloc_wddm(void** ptr, size_t size, unsigned int flags) {
     if ((flags & hipHostMallocMapped) != 0u) {
         static const bool coherent_win = [] {
-            const char* v = std::getenv("STRATA_HIP_MAPPED_COHERENT");
+            const char* v = std::getenv("QUASAR_HIP_MAPPED_COHERENT");
             return v == nullptr || v[0] != '0';
         }();
         if (coherent_win) flags |= hipHostMallocCoherent;

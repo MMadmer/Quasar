@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { SKILLS_REMOVED, archiveSkillFolder } from '../server/skill-files.mjs';
 
 test('#7209: archiveSkillFolder moves deleted skills into skills-removed without permanent data loss', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-skill-del-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-skill-del-'));
   try {
     const skillDir = join(dir, 'skills', 'custom-helper');
     const removedRoot = join(dir, SKILLS_REMOVED);

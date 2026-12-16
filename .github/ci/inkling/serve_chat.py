@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""serve_chat.py : start serve/server.py on a strata-inkling engine, run the three answer-text chats (chat_check.py), stop both. Own PIDs only.
+"""serve_chat.py : start serve/server.py on a quasar-inkling engine, run the three answer-text chats (chat_check.py), stop both. Own PIDs only.
 
   python3 serve_chat.py --out DIR --src TREE --exe ENGINE --tok TOKDIR --port N --model-name NAME [--env K=V ...] [--no-chat] -- <engine args...>
 
-TREE is a checkout with terminal/serve/server.py. TOKDIR holds tokenizer.json (+ config / chat_template). The engine args are the strata-inkling
+TREE is a checkout with terminal/serve/server.py. TOKDIR holds tokenizer.json (+ config / chat_template). The engine args are the quasar-inkling
 arguments (--native ..., --max-context ..., --draft ...). Prints the chat lines; exit 0 only when the answers are right.
 Loopback only. Stops the server (SIGINT, then SIGTERM, then SIGKILL after waits) and any engine child that is still ours."""
 import argparse
@@ -42,7 +42,7 @@ for kv in a.env:
     k, _, v = kv.partition("=")
     env[k] = v
 env["PYTHONUNBUFFERED"] = "1"
-sp = subprocess.Popen([a.py_server, os.path.join(a.src, "terminal", "serve", "server.py"), "--engine", "strata", "--config", cfgp, "--port", str(a.port),
+sp = subprocess.Popen([a.py_server, os.path.join(a.src, "terminal", "serve", "server.py"), "--engine", "quasar", "--config", cfgp, "--port", str(a.port),
                        "--no-api-key"], cwd=os.path.join(a.src, "terminal"), env=env,
                       stdout=open(os.path.join(a.out, "server.out"), "w"), stderr=subprocess.STDOUT)
 print("server pid", sp.pid, flush=True)

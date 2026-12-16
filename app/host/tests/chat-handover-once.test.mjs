@@ -33,7 +33,7 @@ const chat = (id, n) => ({
   messages: Array.from({ length: n }, (_, i) => ({ id: `${id}-m${i}`, role: i % 2 ? 'assistant' : 'user', content: `${id}:${i}:` + 'x'.repeat(2000) })),
 });
 function host() {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-handover-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-handover-'));
   const store = createChatStore({ dir });
   const transport = storeTransport(store, TransportError);
   const imports = [];

@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_dspark.cuh - Persistent 100% On-GPU DSpark Block-8 / Tree-16 Recurrent Markov Drafter (< 0.35 ms!)
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Implements Thinking Machines' co-trained 3-layer Block-8 DSpark drafter (embedded in .strata v1.1 Section 1):
 //   - Taps [5, 23, 41, 48] mixed via softmax(fuse_weight[0..3]) + dflare_norm -> context K/V cache (SWA-1025, Global, SWA-1025) + f_rnn
@@ -12,9 +12,9 @@
 #pragma once
 
 #include "ink_runner.cuh"
-#include "ink_dflash2.cuh"   // opt-in DFlash 2 drafter (STRATA_INK_DRAFTER=dflash2); every hook of it below starts with `if (df2)`
+#include "ink_dflash2.cuh"   // opt-in DFlash 2 drafter (QUASAR_INK_DRAFTER=dflash2); every hook of it below starts with `if (df2)`
 
-namespace strata::ink {
+namespace quasar::ink {
 
 // ---- NeoX Half-Split RoPE (theta = 1e6) + Per-Head RMSNorm ----
 __global__ void __launch_bounds__(128) k_dspark_rmsnorm_rope(
@@ -1046,7 +1046,7 @@ __global__ void __launch_bounds__(256) k_dspark_beam_expand(
 }
 
 // ============================================================================
-// SpecAdapt: the draft window follows what the card measures, not a constant per card (PERF-LONGCTX; fast mode only, STRATA_INK_SM120_SPEC_ADAPT).
+// SpecAdapt: the draft window follows what the card measures, not a constant per card (PERF-LONGCTX; fast mode only, QUASAR_INK_SM120_SPEC_ADAPT).
 // The window-size model of draft_beam_tree picks the node count M that maximises  E[tokens](M) / cost(M)  with  cost(M) = 1 + R * (1 - (15/16)^M)  (R: the MoE share of a
 // step, a constant of the card's table row). Here R and the drafter's calibration are estimated online from the steps the engine runs:
 //   * R: a decayed least-squares fit of the measured step time  t = a + b * x,  x = 1 - (15/16)^M  (R = b / a): a card whose cold experts cost more per extra row (a hybrid
@@ -1169,7 +1169,7 @@ struct InkDSpark {
     bool ctx_is_host[3] = {false, false, false};
     // #6770: with the runner's global K/V in virtual memory (r.kv_vmm) the drafter's global context grows the same way: an address range for max_ctx, physical memory mapped as it grows, no copy
     bool ctx_vmm[3] = {false, false, false};
-    strata::core::VmmRange ctx_vr_k[3], ctx_vr_v[3];
+    quasar::core::VmmRange ctx_vr_k[3], ctx_vr_v[3];
     // --kv-prealloc: the whole max_ctx of the global context mapped now; false: it does not fit
     bool ctx_prealloc() {
         for (int il = 0; il < 3; ++il)
@@ -1182,17 +1182,17 @@ struct InkDSpark {
         return true;
     }
     bool ctx_vmm_map(int il, int upto_pos) {
-        const uint64_t g = strata::core::vmm_granularity();
+        const uint64_t g = quasar::core::vmm_granularity();
         if (g == 0) return false;
         const uint64_t bytes = (uint64_t)upto_pos * kInkKVHeads * kInkHeadDim * sizeof(__half);
         cudaSetDevice(m.primary_gpu);
-        auto take0 = [] { return (strata::core::VmmChunk)0; };
+        auto take0 = [] { return (quasar::core::VmmChunk)0; };
         return ctx_vr_k[il].map_range(0, (int64_t)((bytes + g - 1) / g), take0) && ctx_vr_v[il].map_range(0, (int64_t)((bytes + g - 1) / g), take0);
     }
     void* h_ctx_k_raw[3] = {nullptr, nullptr, nullptr};
     void* h_ctx_v_raw[3] = {nullptr, nullptr, nullptr};
 
-    // Opt-in Multi-Slot Batched DSpark (STRATA_INK_RTX5060TI=1 + parallel >= 2):
+    // Opt-in Multi-Slot Batched DSpark (QUASAR_INK_RTX5060TI=1 + parallel >= 2):
     // Mapped-host per-slot context KV (0 MiB VRAM!) + tiny (~18 MiB) B_ch=16 batched scratch -> drafts 64 slots in ~8 ms!
     bool multislot_ready = false;
     int  ms_max_slots    = 0;
@@ -1237,7 +1237,7 @@ struct InkDSpark {
     float   *ms_top_tmp_vals= nullptr;  // [R_pad, 2048]
     int      ms_vt_nom      = 0;
 
-    // Opt-in DFlash 2 drafter (STRATA_INK_DRAFTER=dflash2): when set, the entry points below hand over to it and DSpark's own buffers are not allocated.
+    // Opt-in DFlash 2 drafter (QUASAR_INK_DRAFTER=dflash2): when set, the entry points below hand over to it and DSpark's own buffers are not allocated.
     InkDFlash2* df2 = nullptr;
 
     InkDSpark(InkCudaRunner& runner) : r(runner), m(runner.m) {}
@@ -1245,12 +1245,12 @@ struct InkDSpark {
     bool init_dflash2(int ctx) {
         const std::string path = InkDFlash2::resolve_path(df2_model_path());
         if (path.empty()) {
-            std::fprintf(stderr, "[InkDFlash2] DFlash 2 is the drafter, but no weights file was found (STRATA_INK_DFLASH2, or dflash2.safetensors next to "
+            std::fprintf(stderr, "[InkDFlash2] DFlash 2 is the drafter, but no weights file was found (QUASAR_INK_DFLASH2, or dflash2.safetensors next to "
                                  "the model)\n");
             return false;
         }
         int slots = std::max(1, r.max_slots);
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_SLOTS")) slots = std::max(1, std::min(slots, std::atoi(e)));
+        if (const char* e = std::getenv("QUASAR_INK_DFLASH2_SLOTS")) slots = std::max(1, std::min(slots, std::atoi(e)));
         else {
             size_t vf_s = 0, vt_s = 0;
             (void)ink_cuda_mem_info(&vf_s, &vt_s);
@@ -1286,7 +1286,7 @@ struct InkDSpark {
             if (init_dflash2(ctx)) return;
         }
         if (!df2_dspark_selected()) {   // DFlash 2 is the only drafter (owner, 2026-11-26): no sidecar, or it could not start, means no drafter, not DSpark
-            std::fprintf(stderr, "[InkDFlash2] this run has no drafter (DFlash 2 is the only drafter and it is not used here: no sidecar file, 2..15 slots on a card below 24 GiB, or it could not start; STRATA_INK_DRAFTER=dspark selects the dormant DSpark)\n");
+            std::fprintf(stderr, "[InkDFlash2] this run has no drafter (DFlash 2 is the only drafter and it is not used here: no sidecar file, 2..15 slots on a card below 24 GiB, or it could not start; QUASAR_INK_DRAFTER=dspark selects the dormant DSpark)\n");
             ready = false;
             return;
         }
@@ -2663,4 +2663,4 @@ struct InkDSpark {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

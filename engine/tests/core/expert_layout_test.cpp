@@ -13,10 +13,10 @@
 //      truncated file, a role named in the wrong file, a type or a shape the pack does not say, a missing file.
 #include "gguf_fixture.hpp"
 
-#include "strata/core/expert_source.hpp"
-#include "strata/core/pinned.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/native_expert.hpp"
+#include "quasar/core/expert_source.hpp"
+#include "quasar/core/pinned.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/native_expert.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -30,7 +30,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using strata::kernels::cpu::ExpertLayout;
+using quasar::kernels::cpu::ExpertLayout;
 
 namespace {
 int g_fail = 0;
@@ -43,7 +43,7 @@ struct TempDir {
     fs::path path;
     TempDir() {
         path = fs::temp_directory_path() /
-               ("strata-expert-layout-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+               ("quasar-expert-layout-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path);
     }
     ~TempDir() {
@@ -56,7 +56,7 @@ void write_text(const fs::path& p, const std::string& s) { std::ofstream(p, std:
 
 bool load(const fs::path& dir, int64_t n_layers, int64_t n_expert, std::string& err) {
     err.clear();
-    return strata::kernels::cpu::expert_layout_load(dir.string(), n_layers, n_expert, err);
+    return quasar::kernels::cpu::expert_layout_load(dir.string(), n_layers, n_expert, err);
 }
 
 // ---- 1. the real packs' files
@@ -68,7 +68,7 @@ void real_packs(const fs::path& data) {
         const bool ok = load(d.path, 48, 512, err);
         check(ok, std::string(pack) + ": loads" + (ok ? "" : ": " + err));
         if (!ok) continue;
-        const ExpertLayout& L = strata::kernels::cpu::expert_layout();
+        const ExpertLayout& L = quasar::kernels::cpu::expert_layout();
         // the pre-v4 reader's rules, applied to the same text
         std::ifstream in(d.path / "native_experts.txt");
         std::string line;
@@ -118,9 +118,9 @@ std::string manifest(int version, const std::string& col1, int64_t blob, int n_e
 }
 
 void columns() {
-    strata::kernels::cpu::NativeFmt f;
+    quasar::kernels::cpu::NativeFmt f;
     std::string err;
-    if (!strata::kernels::cpu::native_fmt(12, 7, 2560, 640, f, err)) {
+    if (!quasar::kernels::cpu::native_fmt(12, 7, 2560, 640, f, err)) {
         check(false, "Q4_K/Q5_1 native format: " + err);
         return;
     }
@@ -128,7 +128,7 @@ void columns() {
     TempDir d;
     write_text(d.path / "native_experts.txt", manifest(4, "B.gguf,B.gguf,", blob));
     bool ok = load(d.path, 2, 512, err);
-    const ExpertLayout& L = strata::kernels::cpu::expert_layout();
+    const ExpertLayout& L = quasar::kernels::cpu::expert_layout();
     check(ok && L.version == 4 && L.gguf_file.size() == 6 && L.gguf_file[0].empty() && L.gguf_file[2].empty() &&
               L.gguf_file[3] == "B.gguf" && L.gguf_file[4] == "B.gguf" && L.gguf_file[5].empty() &&
               L.gguf_off[5] == 600,
@@ -153,10 +153,10 @@ void arena() {
     using fixture::Tensor;
     constexpr int64_t H = 2560, FF = 640, NE = 2;
     const uint32_t Q4_K = 12, Q5_1 = 7, Q5_K = 13, Q8_0 = 8, Q3_K = 11, IQ3_S = 21;
-    strata::kernels::cpu::NativeFmt f0, f1;
+    quasar::kernels::cpu::NativeFmt f0, f1;
     std::string err;
-    if (!strata::kernels::cpu::native_fmt(Q4_K, Q5_1, H, FF, f0, err) ||
-        !strata::kernels::cpu::native_fmt(Q5_K, Q8_0, H, FF, f1, err)) {
+    if (!quasar::kernels::cpu::native_fmt(Q4_K, Q5_1, H, FF, f0, err) ||
+        !quasar::kernels::cpu::native_fmt(Q5_K, Q8_0, H, FF, f1, err)) {
         check(false, "Q4_K/Q5_1 and Q5_K/Q8_0 native formats: " + err);
         return;
     }
@@ -186,11 +186,11 @@ void arena() {
     bool ok = load(pack, 2, 512, err);
     check(ok, "the v4 manifest of the split layer loads" + (ok ? "" : ": " + err));
     if (!ok) return;
-    const ExpertLayout& L = strata::kernels::cpu::expert_layout();
-    ok = strata::core::check_experts_gguf(A.string(), L, err);
+    const ExpertLayout& L = quasar::kernels::cpu::expert_layout();
+    ok = quasar::core::check_experts_gguf(A.string(), L, err);
     check(ok, "check_experts_gguf: every span is its tensor" + (ok ? "" : ": " + err));
     std::vector<uint8_t> dst((size_t) L.total, 0xEE);
-    const strata::core::LoadStats st = strata::core::load_experts_gguf(A.string(), dst.data(), L, 3);
+    const quasar::core::LoadStats st = quasar::core::load_experts_gguf(A.string(), dst.data(), L, 3);
     check(st.ok && st.bytes == L.total && L.total == total, "load_experts_gguf reads the whole arena (" +
                                                                  std::to_string(L.total) + " B)");
     // every byte: expert e's slice of role r comes from byte e * per[r] of that role's tensor
@@ -210,7 +210,7 @@ void arena() {
     check(exact, "every blob is [gate | up | down] of its expert, layer 1 from both files");
 
     {   // CS-T: the same blobs from FileExpertSource reading the shards in place (no experts.bin in the pack)
-        strata::core::FileExpertSource fs;
+        quasar::core::FileExpertSource fs;
         fs.set_gguf(A.string());
         std::string e1;
         const bool opened = fs.open(pack.string(), 2, NE, e1);
@@ -228,7 +228,7 @@ void arena() {
                              std::memcmp(buf.data(), dst.data() + L.blob_offset(l, e), n) == 0;
                     const uint64_t released = fs.release(l, e);
 #if defined(_WIN32)
-                    const char* setting = std::getenv("STRATA_FILE_RELEASE");
+                    const char* setting = std::getenv("QUASAR_FILE_RELEASE");
                     const bool enabled = setting != nullptr && std::strcmp(setting, "1") == 0;
                     check(enabled ? released > 0 : released == 0, "GGUF mapped release honors its opt-in switch");
 #else
@@ -273,7 +273,7 @@ void arena() {
         fs.close();
         {   // the end of the startup reads runs release_startup_stage (end_startup_unbuffered's stage-pool step): experts.bin lets go of
             // its stage buffers, the GGUF in place keeps its pool, so a later blob() assembles the expert into a buffer of its own size
-            strata::core::FileExpertSource sp;
+            quasar::core::FileExpertSource sp;
             sp.set_gguf(A.string());
             std::string e4;
             const bool o4 = sp.open(pack.string(), 2, NE, e4);
@@ -294,7 +294,7 @@ void arena() {
         {   // Windows: the startup reads of the GGUF in place unbuffered with the views closed (begin_startup_unbuffered), then
             // the views back (end_startup_unbuffered).  The stage pool the GGUF tier assembles blobs into must survive that:
             // 0.1.67 zeroed its buffer size there, and the next blob() copied a whole blob into a zero-byte allocation.
-            strata::core::FileExpertSource sg;
+            quasar::core::FileExpertSource sg;
             sg.set_gguf(A.string());
             std::string e3, why;
             const bool o3 = sg.open(pack.string(), 2, NE, e3);
@@ -334,7 +334,7 @@ void arena() {
             std::ofstream eb(pack / "experts.bin", std::ios::binary);
             eb.write((const char*) dst.data(), (std::streamsize) dst.size());
         }
-        strata::core::FileExpertSource fb;
+        quasar::core::FileExpertSource fb;
         fb.set_gguf(A.string());
         std::string e2;
         const bool ob = fb.open(pack.string(), 2, NE, e2);
@@ -348,8 +348,8 @@ void arena() {
 
     auto refused = [&](const std::string& what, const std::string& needle) {
         std::string e2;
-        const bool bad = load(pack, 2, 512, e2) && !strata::core::check_experts_gguf(A.string(),
-                                                                                    strata::kernels::cpu::expert_layout(), e2);
+        const bool bad = load(pack, 2, 512, e2) && !quasar::core::check_experts_gguf(A.string(),
+                                                                                    quasar::kernels::cpu::expert_layout(), e2);
         check(bad && e2.find(needle) != std::string::npos, what + " (\"..." + needle + "...\")");
     };
     const std::string both = B.filename().string() + "," + B.filename().string() + ",";
@@ -372,8 +372,8 @@ void arena() {
     const auto wc = fixture::write(C, {}, {{"blk.0.ffn_gate_exps.weight", {H, FF, NE}, IQ3_S, 31},
                                            {"blk.0.ffn_up_exps.weight", {H, FF, NE}, Q3_K, 32},
                                            {"blk.0.ffn_down_exps.weight", {FF, H, NE + 1}, Q5_1, 33}});
-    strata::kernels::cpu::NativeFmt f2;
-    if (!strata::kernels::cpu::native_fmt(Q3_K, Q5_1, H, FF, f2, err)) {
+    quasar::kernels::cpu::NativeFmt f2;
+    if (!quasar::kernels::cpu::native_fmt(Q3_K, Q5_1, H, FF, f2, err)) {
         check(false, "Q3_K/Q5_1 native format: " + err);
         return;
     }
@@ -382,15 +382,15 @@ void arena() {
                "# strata native experts v3: (n_expert 2, total " + std::to_string(f2.bytes * NE) + ")\n0 11 7 0 " +
                    std::to_string(f2.bytes) + " " + std::to_string(wc.data_start + wc.offsets[0]) + " " +
                    std::to_string(wc.data_start + wc.offsets[1]) + " " + std::to_string(wc.data_start + wc.offsets[2]) + "\n");
-    ok = load(d2.path / "pack", 1, 512, err) && !strata::core::check_experts_gguf(C.string(),
-                                                                                  strata::kernels::cpu::expert_layout(), err);
+    ok = load(d2.path / "pack", 1, 512, err) && !quasar::core::check_experts_gguf(C.string(),
+                                                                                  quasar::kernels::cpu::expert_layout(), err);
     check(ok && err.find("is IQ3_S") != std::string::npos, "a gate of another type than the pack's is refused");
     // the same bytes with the pack's types, but a down tensor of three experts where the pack says two
     fixture::write(C, {}, {{"blk.0.ffn_gate_exps.weight", {H, FF, NE}, Q3_K, 31},
                            {"blk.0.ffn_up_exps.weight", {H, FF, NE}, Q3_K, 32},
                            {"blk.0.ffn_down_exps.weight", {FF, H, NE + 1}, Q5_1, 33}});
-    ok = load(d2.path / "pack", 1, 512, err) && !strata::core::check_experts_gguf(C.string(),
-                                                                                  strata::kernels::cpu::expert_layout(), err);
+    ok = load(d2.path / "pack", 1, 512, err) && !quasar::core::check_experts_gguf(C.string(),
+                                                                                  quasar::kernels::cpu::expert_layout(), err);
     check(ok && err.find("is not [640, 2560, 2]") != std::string::npos, "a down tensor of another shape is refused");
 }
 }  // namespace
@@ -401,8 +401,8 @@ int main(int argc, char** argv) {
     if (argc == 4 && std::string(argv[1]) == "--real") {
         std::string err;
         if (!load(argv[2], 48, 512, err)) { std::printf("layout refused: %s\n", err.c_str()); return 1; }
-        const ExpertLayout& L = strata::kernels::cpu::expert_layout();
-        const bool ok = strata::core::check_experts_gguf(argv[3], L, err);
+        const ExpertLayout& L = quasar::kernels::cpu::expert_layout();
+        const bool ok = quasar::core::check_experts_gguf(argv[3], L, err);
         size_t split = 0;
         for (int64_t l = 0; l < L.n_layers && !L.gguf_file.empty(); ++l)
             split += L.gguf_file[(size_t) (3 * l)] != L.gguf_file[(size_t) (3 * l + 2)];

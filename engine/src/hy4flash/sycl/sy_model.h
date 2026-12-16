@@ -15,7 +15,7 @@
 
 #include "hy4_io.h"
 #include "hy4_manifest.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 #include "sy_common.h"
 #include "sy_rp.h"
 
@@ -25,7 +25,7 @@ inline double now_s() { return std::chrono::duration<double>(std::chrono::steady
 
 struct SyModel {
     hy4::Manifest man;
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string path;
     struct Slab { uint8_t* d = nullptr; uint64_t bytes = 0; };
     std::vector<Slab> slabs;

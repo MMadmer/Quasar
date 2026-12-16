@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Strata contributors
+// Copyright (c) 2026 Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/hip/hip_unsloth_wmma.cu - Clean-room AMD Wave32 WMMA kernels for RDNA3 (gfx1100..1151)
@@ -13,17 +13,17 @@
 //
 // Compiles cleanly across --offload-arch=gfx1030, gfx1100, gfx1151, gfx1200, gfx1201.
 
-#include "strata/kernels/hip_unsloth_wmma.hpp"
-#include "strata/kernels/hip_unsloth_dp4a.hpp"
+#include "quasar/kernels/hip_unsloth_wmma.hpp"
+#include "quasar/kernels/hip_unsloth_dp4a.hpp"
 
 #define GGML_COMMON_DECL_HIP
 #define GGML_COMMON_IMPL_HIP
-#include "strata/quant/strata-quant-common.h"
+#include "quasar/quant/quasar-quant-common.h"
 
 #include <atomic>
 #include <cstdlib>
 
-namespace strata::kernels::hip_unsloth {
+namespace quasar::kernels::hip_unsloth {
 
 namespace {
 
@@ -50,7 +50,7 @@ __global__ void __launch_bounds__(32) hip_wmma_gemm_16x16_1w(
     const ElemT* __restrict__ X, int64_t ldx,
     const ElemT* __restrict__ W, int64_t ldw,
     float* __restrict__ Y, int64_t T, int64_t N, int64_t K, int64_t ldy, float beta) {
-#if STRATA_HIP_UNSLOTH_HAS_WMMA
+#if QUASAR_HIP_UNSLOTH_HAS_WMMA
     using Traits = WmmaWave32<ElemT>;
     using frag_t = typename Traits::frag_t;
 
@@ -97,7 +97,7 @@ __global__ void __launch_bounds__(128) hip_wmma_gemm_64x64_4w(
     const ElemT* __restrict__ X, int64_t ldx,
     const ElemT* __restrict__ W, int64_t ldw,
     float* __restrict__ Y, int64_t T, int64_t N, int64_t K, int64_t ldy, float beta) {
-#if STRATA_HIP_UNSLOTH_HAS_WMMA
+#if QUASAR_HIP_UNSLOTH_HAS_WMMA
     using Traits = WmmaWave32<ElemT>;
     using frag_t = typename Traits::frag_t;
 
@@ -190,7 +190,7 @@ __global__ void __launch_bounds__(256) hip_wmma_gemm_128x128_bk64(
     const ElemT* __restrict__ X, int64_t ldx,
     const ElemT* __restrict__ W, int64_t ldw,
     float* __restrict__ Y, int M, int N, int K, int64_t ldy, int accumulate) {
-#if STRATA_HIP_UNSLOTH_HAS_WMMA
+#if QUASAR_HIP_UNSLOTH_HAS_WMMA
     using Traits = WmmaWave32<ElemT>;
     using frag_t = typename Traits::frag_t;
 
@@ -352,7 +352,7 @@ bool dispatch_dense_wmma(const uint16_t* X, int64_t ldx, const uint16_t* W, int6
 __global__ void __launch_bounds__(128) hip_wmma_q80_mmvq_kernel(
     const block_q8_0* __restrict__ W, const block_q8_1* __restrict__ X,
     float* __restrict__ Y, int n_in, int n_out, int ncols) {
-#if STRATA_HIP_UNSLOTH_HAS_WMMA
+#if QUASAR_HIP_UNSLOTH_HAS_WMMA
     using Traits = WmmaWave32<int8_t>;
     using frag_t = typename Traits::frag_t;
 
@@ -386,7 +386,7 @@ __global__ void __launch_bounds__(128) hip_wmma_q80_mmvq_kernel(
         float wd = 0.0f;
         i32x8_t ci = {0, 0, 0, 0, 0, 0, 0, 0};
 
-#if STRATA_HIP_UNSLOTH_WMMA_GFX12
+#if QUASAR_HIP_UNSLOTH_WMMA_GFX12
         // gfx12: lane (hi, l16) holds 8 int8 (2 int32) at k = 8*hi .. 8*hi+7 for each 16-wide WMMA
         frag_t a0 = {0, 0}, a1 = {0, 0};
         if (row < n_out) {
@@ -403,7 +403,7 @@ __global__ void __launch_bounds__(128) hip_wmma_q80_mmvq_kernel(
         const frag_t b1 = {s_x[l16][4 + xb_base + 0], s_x[l16][4 + xb_base + 1]};
         ci = Traits::mma(a0, b0, ci);
         ci = Traits::mma(a1, b1, ci);
-#elif STRATA_HIP_UNSLOTH_WMMA_GFX11
+#elif QUASAR_HIP_UNSLOTH_WMMA_GFX11
         // gfx11: lane (hi, l16) holds all 16 int8 (4 int32), duplicated across halves
         frag_t a0 = {0, 0, 0, 0}, a1 = {0, 0, 0, 0};
         if (row < n_out) {
@@ -601,7 +601,7 @@ __global__ void __launch_bounds__(128) hip_wmma_dequant_prefill_kernel(
     const uint8_t* __restrict__ W, std::size_t row_bytes,
     const _Float16* __restrict__ X, int64_t ldx,
     float* __restrict__ Y, int T, int N, int K, int64_t ldy, float global_scale) {
-#if STRATA_HIP_UNSLOTH_HAS_WMMA
+#if QUASAR_HIP_UNSLOTH_HAS_WMMA
     using Traits = WmmaWave32<_Float16>;
     using frag_t = typename Traits::frag_t;
 
@@ -718,12 +718,12 @@ bool hip_exp8_auto_enabled(int dev) {
     if (dev < 0 || dev >= 64) return false;
     int c = cache[dev].load(std::memory_order_acquire);
     if (c == 0) {
-        const char* v_all = std::getenv("STRATA_HIP_EXP8");
-        const char* v1151 = std::getenv("STRATA_GFX1151_EXP8");
-        const char* v11 = std::getenv("STRATA_GFX11_EXP8");
-        const char* v12 = std::getenv("STRATA_GFX12_EXP8");
-        const char* off11 = std::getenv("STRATA_GFX11_DEFAULTS");
-        const char* v1030 = std::getenv("STRATA_GFX1030_EXP8");
+        const char* v_all = std::getenv("QUASAR_HIP_EXP8");
+        const char* v1151 = std::getenv("QUASAR_GFX1151_EXP8");
+        const char* v11 = std::getenv("QUASAR_GFX11_EXP8");
+        const char* v12 = std::getenv("QUASAR_GFX12_EXP8");
+        const char* off11 = std::getenv("QUASAR_GFX11_DEFAULTS");
+        const char* v1030 = std::getenv("QUASAR_GFX1030_EXP8");
 
         hipDeviceProp_t prop{};
         bool yes = false;
@@ -825,4 +825,4 @@ bool hip_unsloth_wmma_dequant_prefill(int ggml_type, const void* W_quant, const 
     return hipGetLastError() == hipSuccess;
 }
 
-}  // namespace strata::kernels::hip_unsloth
+}  // namespace quasar::kernels::hip_unsloth

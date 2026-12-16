@@ -1,5 +1,5 @@
 """Intel Arc engine package (owner test round 8, track L3): the stable feed had no `linux-x86_64-sycl` package, so a clean Arc PC got a
-Terminal that could not run a model and `strata update` kept saying the feed had no engine for it. The feed is whatever packages the release
+Terminal that could not run a model and `quasar update` kept saying the feed had no engine for it. The feed is whatever packages the release
 builds (packaging/feed_tool.py takes every `*.entry.json`), so the gap was the missing build recipe, not the choice code. These tests keep the
 choice honest once the package exists: an Arc PC (found by its PCI vendor, with no oneAPI tools installed) gets it by itself, nobody else does,
 and the recipe that makes it carries the checks that a clean PC needs."""
@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import engine_component as ec, feed as feedmod, updater
+from quasar_control import engine_component as ec, feed as feedmod, updater
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
@@ -25,7 +25,7 @@ LINUX, WIN = "linux-x86_64", "windows-x86_64"
 def entry(platform, backend, variant, archs, version="0.1.47"):
     return {"version": version, "platform": platform, "backend": backend, "variant": variant, "archs": list(archs), "min_driver": {},
             "min_runtime": None, "build_id": f"rel-{platform}-{backend}-{variant}", "format": "tar.gz",
-            "url": f"strata-engine-{platform}-{backend}-{variant}.tar.gz", "size": 1000, "sha256": "a" * 64, "manifest_sha256": "b" * 64,
+            "url": f"quasar-engine-{platform}-{backend}-{variant}.tar.gz", "size": 1000, "sha256": "a" * 64, "manifest_sha256": "b" * 64,
             "installed_bytes": 2000, "notes": ""}
 
 
@@ -147,7 +147,7 @@ class Recipe(unittest.TestCase):
 
     def test_the_ling_intel_switch_adds_windows_to_the_sycl_family_and_nothing_else(self):
         from unittest import mock
-        from strata_control import ling32_family, targets
+        from quasar_control import ling32_family, targets
         self.assertEqual(targets.sycl_platforms(False), ("linux-x86_64",))
         self.assertEqual(targets.sycl_platforms(True), ("linux-x86_64", "windows-x86_64"))
         self.assertEqual(targets.sycl_platforms(), ("linux-x86_64", "windows-x86_64"))        # the switch is on in the repository

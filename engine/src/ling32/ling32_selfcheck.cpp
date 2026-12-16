@@ -1,14 +1,14 @@
-// src/ling32/ling32_selfcheck.cpp - see include/strata/ling32/ling32_selfcheck.hpp
-#include "strata/ling32/ling32_selfcheck.hpp"
+// src/ling32/ling32_selfcheck.cpp - see include/quasar/ling32/ling32_selfcheck.hpp
+#include "quasar/ling32/ling32_selfcheck.hpp"
 
-#include "strata/ling32/ling32_json.hpp"
-#include "strata/ling32/ling32_sk.hpp"
+#include "quasar/ling32/ling32_json.hpp"
+#include "quasar/ling32/ling32_sk.hpp"
 
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 SelfcheckResult verify_section5_selfcheck(const std::vector<uint8_t>& s5, double tol) {
     SelfcheckResult res;
@@ -39,7 +39,7 @@ SelfcheckResult verify_section5_selfcheck(const std::vector<uint8_t>& s5, double
             rec.n = static_cast<size_t>(r.at("n_elems").i());
             const size_t eo = static_cast<size_t>(r.at("enc_offset").i()), eb = static_cast<size_t>(r.at("enc_bytes").i());
             const size_t dof = static_cast<size_t>(r.at("dec_f16_offset").i());
-            // the real file also holds records of codecs its expert slabs do not use (S1.5, S2_E8P ...): Strata's decoders check the ones it has,
+            // the real file also holds records of codecs its expert slabs do not use (S1.5, S2_E8P ...): Quasar's decoders check the ones it has,
             // S2_E8P (code 7: a codebook codec, not part of this engine) is reported as skipped
             const int sb = static_cast<int>(quant::sk::superblock_bytes(static_cast<quant::sk::SkCode>(rec.code_id)));
             if (!sb) {
@@ -97,4 +97,4 @@ SelfcheckResult verify_section5_selfcheck(const Ling32File& f, double tol) {
     return verify_section5_selfcheck(s5, tol);
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

@@ -1,12 +1,12 @@
-#include "strata/hy4flash_gguf/cpu_experts.hpp"
-#include "strata/hy4flash_gguf/cpu/pool.hpp"
+#include "quasar/hy4flash_gguf/cpu_experts.hpp"
+#include "quasar/hy4flash_gguf/cpu/pool.hpp"
 
 #include <array>
 #include <cmath>
 #include <mutex>
 #include <stdexcept>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 
 struct CpuExperts::Impl {
@@ -176,4 +176,4 @@ bool CpuExperts::compute_window(const cpu::NativeFmt& layer, const WindowJob* jo
     }
     return true;
 }
-} // namespace strata::hy4_flash
+} // namespace quasar::hy4_flash

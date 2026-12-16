@@ -221,8 +221,8 @@ inline bool setup_experts_unified(const std::string& model_path, int threads, do
 #ifndef _WIN32
     if (any_cold) {
         // When cold tail is small (< 12 GB, e.g. 62 GB RAM box with SQ-64), default to buffered IO so Linux page cache holds it fast
-        if (!std::getenv("STRATA_CPUEXP_COLD_IO") && cold_bytes < (uint64_t)(12.0 * 1e9))
-            hy4s_setenv("STRATA_CPUEXP_COLD_IO", "buffered", 0);
+        if (!std::getenv("QUASAR_CPUEXP_COLD_IO") && cold_bytes < (uint64_t)(12.0 * 1e9))
+            hy4s_setenv("QUASAR_CPUEXP_COLD_IO", "buffered", 0);
         if (!ucx.set_cold_experts(cold_mask, err)) return false;
     }
 #endif

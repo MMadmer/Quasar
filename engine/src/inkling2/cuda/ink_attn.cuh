@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_attn.cuh - Fused RelPos + Per-Query Sink Flash-GQA (24:8, head_dim=128) + Paged SWA/Global KV (FP16 & FP8)
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Exact Inkling-2-Mini Attention Invariants:
 //   - 24 Q heads, 8 KV heads (3:1 GQA), head_dim = 128, zero RoPE
@@ -20,7 +20,7 @@
 #include "ink_cuda.cuh"
 #include <cuda_fp8.h>
 
-namespace strata::ink {
+namespace quasar::ink {
 
 // ---- KV Cache Representation (Native GPU FP16, FP8 E4M3, K8V8 INT8, and K8V4 INT8/INT4!) ----
 enum class InkKvDtype : int {
@@ -1122,4 +1122,4 @@ __global__ void __launch_bounds__(128) k_ink_pf_accum_tile(
     }
 }
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

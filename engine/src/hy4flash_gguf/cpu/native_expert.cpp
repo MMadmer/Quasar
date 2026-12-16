@@ -1,15 +1,15 @@
-// Native (GGUF-form) Hy4 experts on the CPU: the glue between the pool and Strata's own row kernels (own_rows.hpp).
+// Native (GGUF-form) Hy4 experts on the CPU: the glue between the pool and Quasar's own row kernels (own_rows.hpp).
 // Clean-room: the geometry and the SwiGLU are the model's definition; the row arithmetic is own_rows.cpp's.
-#include "strata/hy4flash_gguf/cpu/native_expert.hpp"
+#include "quasar/hy4flash_gguf/cpu/native_expert.hpp"
 
-#include "strata/hy4flash_gguf/cpu/own_rows.hpp"
+#include "quasar/hy4flash_gguf/cpu/own_rows.hpp"
 
 #include "own/swiglu_math.hpp"
 
 #include <cmath>
 #include <string>
 
-namespace strata::hy4_flash::cpu {
+namespace quasar::hy4_flash::cpu {
 namespace {
 
 namespace rows = own_rows;
@@ -120,4 +120,4 @@ void native_down_rows_invariant(const NativeFmt& f, const uint8_t* blob, const v
     native_down_rows(f, blob, hq, nt, out, r0, r1);
 }
 
-}  // namespace strata::hy4_flash::cpu
+}  // namespace quasar::hy4_flash::cpu

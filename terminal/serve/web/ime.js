@@ -8,7 +8,7 @@
 // So: a key that says it is composing, or has keyCode 229, is the IME's; so is the first Enter right after a compositionend (same
 // tick, 50 ms). The flag is used up by the next key and expires on its own, so a second Enter always does its job.
 //
-//   const imeKey = StrataIme.watch(field);
+//   const imeKey = QuasarIme.watch(field);
 //   field.addEventListener("keydown", (e) => { if (imeKey(e)) return; ... });
 "use strict";
 (function (root) {
@@ -39,6 +39,6 @@
   }
 
   const api = {WINDOW_MS, createGuard, watch};
-  root.StrataIme = api;
+  root.QuasarIme = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

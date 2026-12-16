@@ -6,13 +6,13 @@
 
 #include "ling32_dev.cuh"
 #include "ling32_kernels.hpp"
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <cuda_fp16.h>
 #else
 #include <hip/hip_fp16.h>
 #endif
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 namespace {
 __device__ __forceinline__ float sigmoidf_(float x) { return 1.0f / (1.0f + expf(-x)); }
@@ -98,7 +98,7 @@ k_bw_embed_fwht_hc_s8k(const uint8_t* __restrict__ emb, int D, const int* __rest
         static_cast<float>(qs[2]) * eff,
         static_cast<float>(qs[3]) * eff
     };
-    strata::ling32::gpu::dev::fwht128_warp(v, lane);
+    quasar::ling32::gpu::dev::fwht128_warp(v, lane);
     const int d = sb * 256 + off;
     const float4 v4 = make_float4(v[0], v[1], v[2], v[3]);
     for (int c = 0; c < hc; ++c) {
@@ -343,9 +343,9 @@ void argmax_rows_par(const float* logits, int N, int V, int* out, int slot, cuda
 }
 
 void argmax_rows_q4(const float* logits, int N, int V, int* out, int slot, cudaStream_t s) {
-    static const bool par = [] { const char* e = std::getenv("STRATA_Q4_D_ARGMAX"); return !(e && e[0] == '0'); }();
+    static const bool par = [] { const char* e = std::getenv("QUASAR_Q4_D_ARGMAX"); return !(e && e[0] == '0'); }();
     if (par) argmax_rows_par(logits, N, V, out, slot, s);
-    else strata::ling32::gpu::argmax_rows(logits, N, V, out, s);
+    else quasar::ling32::gpu::argmax_rows(logits, N, V, out, s);
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

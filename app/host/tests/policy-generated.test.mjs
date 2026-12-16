@@ -1,4 +1,4 @@
-/** The host's launch-policy tables come from strata_control (policy-generated.mjs, written by python -m strata_control.app_policy; tests/terminal/test_app_policy.py checks the file is current).
+/** The host's launch-policy tables come from quasar_control (policy-generated.mjs, written by python -m quasar_control.app_policy; tests/terminal/test_app_policy.py checks the file is current).
  *  Here: the host really uses them, and the screen's own copy of the family list (src/lib/drafting.ts) is the same list. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,12 +28,12 @@ test('the screen copy of the drafting families (src/lib/drafting.ts) is the gene
   assert.deepEqual(JSON.parse(m[1].replaceAll("'", '"')), DRAFTING_FAMILIES);
 });
 
-/* The rules (where a switch applies, which models have a Drafting choice) are code in the host and in the screen; strata_control answers the same cases (policy-vectors.json, written by python -m strata_control.app_policy). */
+/* The rules (where a switch applies, which models have a Drafting choice) are code in the host and in the screen; quasar_control answers the same cases (policy-vectors.json, written by python -m quasar_control.app_policy). */
 const V = JSON.parse(await readFile(new URL('./data/policy-vectors.json', import.meta.url), 'utf8'));
 const { code } = await transform(await readFile(new URL('../src/lib/drafting.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'esm' });
 const T = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
-test('the host shows the speed switches strata_control shows, for every card, engine and model of the vectors', () => {
+test('the host shows the speed switches quasar_control shows, for every card, engine and model of the vectors', () => {
   assert.ok(V.switches.length > 100);
   for (const row of V.switches) {
     const model = V.models[row.model];
@@ -43,8 +43,8 @@ test('the host shows the speed switches strata_control shows, for every card, en
   }
 });
 
-test('the host and the screen agree with strata_control on which models and families have a Drafting choice', async () => {
-  // a DFlash2 chosen by name runs where strata_control's named rule says (#5240: also the Coder); Auto only where the model was made for it
+test('the host and the screen agree with quasar_control on which models and families have a Drafting choice', async () => {
+  // a DFlash2 chosen by name runs where quasar_control's named rule says (#5240: also the Coder); Auto only where the model was made for it
   for (const { name, supported, named } of V.names) {
     assert.equal(S.resolveDrafter('dflash2', name, true, false) === 'dflash2', named, name);
     assert.equal(S.resolveDrafter('auto', name, true, false) === 'dflash2', supported, `auto: ${name}`);

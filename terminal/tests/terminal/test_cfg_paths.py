@@ -1,4 +1,4 @@
-"""#4891 ("Qwen breaks each time Strata is updated"): a saved run config names folders of one version of Strata's own components (the Control bundle that
+"""#4891 ("Qwen breaks each time Quasar is updated"): a saved run config names folders of one version of Quasar's own components (the Control bundle that
 ran setup: cwd, --expert-profile; an engine package: the picture reader, library folders).  The update keeps the new Control and
 the one before it, so the SECOND update after setup removes the folder the config names; the model then showed as "not installed" and a start failed.
 
@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from strata_control import cfg_paths, doctor, engine_component as ec, profiles, runtime, updater  # noqa: E402
+from quasar_control import cfg_paths, doctor, engine_component as ec, profiles, runtime, updater  # noqa: E402
 from tests.terminal.test_updater import PLATFORM, UpdaterCase  # noqa: E402
 
 WINDOWS = os.name == "nt"
@@ -51,7 +51,7 @@ class StaleConfigPaths(UpdaterCase):
     def install_control(self, version):
         folder = self.control / version
         (folder / "data").mkdir(parents=True)
-        (folder / "strata.py").write_text(f"print('strata {version} (python stub)')\n")
+        (folder / "quasar.py").write_text(f"print('quasar {version} (python stub)')\n")
         (folder / "data" / "expert-profile.bin").write_bytes(b"profile-" + version.encode())
         return folder
 
@@ -64,7 +64,7 @@ class StaleConfigPaths(UpdaterCase):
         script.chmod(0o700)
         if WINDOWS:
             (folder / "engine.cmd").write_bytes(f'@echo off\r\n"{sys.executable}" "%~dp0engine.py" %*\r\n'.encode())
-        (folder / "strata-vision").write_bytes(b"reader " + version.encode())
+        (folder / "quasar-vision").write_bytes(b"reader " + version.encode())
         return folder
 
     def engine_exe(self, folder):
@@ -72,11 +72,11 @@ class StaleConfigPaths(UpdaterCase):
 
     def publish_control(self, version):
         bundle = self.root / f"bundle-{version}"
-        (bundle / "strata_control").mkdir(parents=True)
+        (bundle / "quasar_control").mkdir(parents=True)
         (bundle / "data").mkdir()
         (bundle / "data" / "expert-profile.bin").write_bytes(b"profile-" + version.encode())
-        (bundle / "strata.py").write_text(f"print('strata {version} (python stub)')\n")
-        (bundle / "strata_control" / "__init__.py").write_text("")
+        (bundle / "quasar.py").write_text(f"print('quasar {version} (python stub)')\n")
+        (bundle / "quasar_control" / "__init__.py").write_text("")
         from feed_tool import build_feed, pack_control
         shutil.rmtree(self.release, ignore_errors=True)
         (self.release / "control").mkdir(parents=True)
@@ -110,7 +110,7 @@ class StaleConfigPaths(UpdaterCase):
                         "--expert-profile-save", str(self.control / "0.1.44" / "data" / "learned.bin"),
                         "--mtp", "2", "--lookup-file", str(self.mine)]}
         if vision:                                            # (a real start would run the picture reader: only the read-side tests ask for it)
-            cfg["vision"] = {"exe": str(self.old_engine / "strata-vision")}
+            cfg["vision"] = {"exe": str(self.old_engine / "quasar-vision")}
         cfg.update(extra)
         path = self.root / "run" / f"{name}.json"
         path.parent.mkdir(exist_ok=True)
@@ -120,9 +120,9 @@ class StaleConfigPaths(UpdaterCase):
         return path
 
     def deepseek_config(self, name):
-        """A DeepSeek config of Strata 0.2.13: its engine in engine-dsv41/, its cwd in the Control that ran setup."""
+        """A DeepSeek config of Quasar 0.2.13: its engine in engine-dsv41/, its cwd in the Control that ran setup."""
         old_ds = self.root / "data" / "engine-dsv41" / f"0.1.49-{self.engine_kind}"
-        exe = old_ds / "strata-dsv41"
+        exe = old_ds / "quasar-dsv41"
         cfg = {"exe": str(exe), "arch": "deepseek41", "backend": "cuda", "tokenizer": self.tokenizer, "cwd": str(self.control / "0.1.44"),
                "model_name": "deepseek", "host": "127.0.0.1", "port": 0, "lib_dirs": [str(old_ds)],
                "args": ["--pack", str(self.root / "packs" / "ds"), "--max-context", "8192"]}
@@ -171,7 +171,7 @@ class StaleConfigPaths(UpdaterCase):
         active = self.control / "0.1.46"
         self.assertEqual(Path(cfg["cwd"]), active)
         self.assertEqual(Path(cfg["args"][cfg["args"].index("--expert-profile") + 1]), active / "data" / "expert-profile.bin")
-        self.assertEqual(Path(cfg["vision"]["exe"]), new_engine / "strata-vision")
+        self.assertEqual(Path(cfg["vision"]["exe"]), new_engine / "quasar-vision")
         self.assertEqual([Path(d) for d in cfg["lib_dirs"]], [new_engine])
         self.assertEqual(Path(cfg["exe"]), self.engine_exe(new_engine))
         self.assertEqual(path.read_bytes(), before)
@@ -182,7 +182,7 @@ class StaleConfigPaths(UpdaterCase):
         cfg = profiles.read_run_config(path)
         args = cfg["args"]
         self.assertEqual(args[args.index("--pack") + 1], str(self.root / "packs" / "iq3_s"))
-        self.assertEqual(args[args.index("--lookup-file") + 1], str(self.mine))      # (typed, outside Strata's folders, does not exist: not touched)
+        self.assertEqual(args[args.index("--lookup-file") + 1], str(self.mine))      # (typed, outside Quasar's folders, does not exist: not touched)
         self.assertEqual(args[args.index("--mtp") + 1], "2")
         self.assertEqual(args[args.index("--expert-profile-save") + 1], str(self.control / "0.1.44" / "data" / "learned.bin"),
                          "a path the engine writes is not a file to look for")
@@ -211,17 +211,17 @@ class StaleConfigPaths(UpdaterCase):
         self.assertEqual(cfg["exe"], str(self.engine_exe(new_engine)))
         self.assertNotIn("0.1.44", self.without_output_path(path))
         self.assertEqual(len(self.host_log_lines("term")), 1, self.host_log_lines("term"))
-        self.assertIn("earlier Strata version", self.host_log_lines("term")[0])
+        self.assertIn("earlier Quasar version", self.host_log_lines("term")[0])
         runtime.stop("term", timeout=12)
         again = runtime.start("term", wait=60)
         self.assertTrue(again["ok"], again)
         self.assertEqual(len(self.host_log_lines("term")), 1, "nothing is rewritten the second time")
 
     def test_serve_by_itself_repoints_the_config_it_starts(self):
-        """#7418: `strata serve --profile NAME` (llama-swap) runs the server in its own process, not through runtime.start, so a config written before two updates
+        """#7418: `quasar serve --profile NAME` (llama-swap) runs the server in its own process, not through runtime.start, so a config written before two updates
         still named the Control folder the second update removed and the engine's start failed with FileNotFoundError.  The foreground start repairs it too."""
         from unittest import mock
-        from strata_cli import cli
+        from quasar_cli import cli
         path = self.qwen_config("serve")
         self.two_updates()
         seen = {}
@@ -236,7 +236,7 @@ class StaleConfigPaths(UpdaterCase):
 
     def test_serve_says_which_file_is_nowhere_and_does_not_start(self):
         from unittest import mock
-        from strata_cli import cli
+        from quasar_cli import cli
         path = self.qwen_config("serve-lost")
         self.two_updates()
         for v in ("0.1.46", "0.1.45"):
@@ -254,7 +254,7 @@ class StaleConfigPaths(UpdaterCase):
         self.assertTrue(started["ok"], started)
         self.assertEqual(self.cfg_of(path)["cwd"], str(self.control / "0.1.46"))
 
-    def test_a_start_planned_on_the_old_file_is_not_refused_because_strata_rewrote_it(self):
+    def test_a_start_planned_on_the_old_file_is_not_refused_because_quasar_rewrote_it(self):
         import hashlib
         path = self.qwen_config("app-2")
         self.two_updates()
@@ -271,15 +271,15 @@ class StaleConfigPaths(UpdaterCase):
         self.assertNotIn("0.1.44", self.without_output_path(b), "the Models page reads the other profiles' configs too")
 
     def test_a_deepseek_config_is_left_exactly_as_it_was(self):
-        """This Strata runs no DeepSeek model (strata_control/retired.py): neither the repair nor a start writes its config, which may still
-        serve the Strata it came from; the start says why it stops."""
+        """This Quasar runs no DeepSeek model (quasar_control/retired.py): neither the repair nor a start writes its config, which may still
+        serve the Quasar it came from; the start says why it stops."""
         path = self.deepseek_config("ds")
         self.two_updates()
         before = Path(path).read_bytes()
         self.assertEqual(cfg_paths.repair([path]), ([], []))
         with self.assertRaises(profiles.ProfileError) as caught:
             runtime.start("ds", wait=1, die_with_pid=os.getpid())
-        self.assertIn("is a DeepSeek model. This version of Strata no longer runs DeepSeek models, so it was not started.", str(caught.exception))
+        self.assertIn("is a DeepSeek model. This version of Quasar no longer runs DeepSeek models, so it was not started.", str(caught.exception))
         self.assertEqual(Path(path).read_bytes(), before)
 
     # ------------------------------------------------------------------ a file that is nowhere

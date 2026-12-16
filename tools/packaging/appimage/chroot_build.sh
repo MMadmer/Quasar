@@ -22,7 +22,7 @@ export LD_LIBRARY_PATH=$(dirname "$RB")/lib
 export RUSTUP_HOME=/opt/rust/rustup CARGO_HOME=/opt/rust/cargo
 export PATH=/root/.cache/tauri:/opt/nodefull/bin:$RB:/usr/local/bin:/usr/bin:/bin
 export HOME=/root APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 LDAI_RUNTIME_FILE=$W/in/runtime-x86_64 CARGO_TARGET_DIR=$W/target CARGO_BUILD_JOBS=${JOBS:-16}
-export DEBIAN_FRONTEND=noninteractive STRATA_COMMIT=$COMMIT
+export DEBIAN_FRONTEND=noninteractive QUASAR_COMMIT=$COMMIT
 # rustc 1.90+ links with its own lld wrapper, which needs /proc/self/exe (no /proc in the chroot): use GNU ld
 export RUSTFLAGS="-C link-arg=-fuse-ld=bfd"
 # the main linuxdeploy (the gtk plugin script calls it by $LINUXDEPLOY); only when tauri has already cached it
@@ -40,7 +40,7 @@ prep)
   python3 app/desktop/scripts/stage-control.py --check > $W/control-check.log 2>&1 || { tail -20 $W/control-check.log; exit 6; }
   sv=$(cat $RS/control/VERSION); sc=$(cat $RS/control/COMMIT); echo "staged control: VERSION=$sv COMMIT=$sc"
   [ "$sv" = "$CV" ] && [ "$sc" = "$COMMIT" ] || { echo "ABORT: staged control mismatch"; exit 6; }
-  grep -q "strata $AV (build $CV;" $W/control-check.log || { echo "ABORT: stage-control --check does not say strata $AV (build $CV"; tail -5 $W/control-check.log; exit 6; }
+  grep -q "quasar $AV (build $CV;" $W/control-check.log || { echo "ABORT: stage-control --check does not say quasar $AV (build $CV"; tail -5 $W/control-check.log; exit 6; }
   step "[2] host npm"
   (cd app/host && npm ci --no-audit --no-fund 2>&1 | tail -3 && npm run build 2>&1 | tail -5)
   (cd app/desktop && npm ci --no-audit --no-fund 2>&1 | tail -3)

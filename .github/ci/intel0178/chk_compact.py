@@ -1,4 +1,4 @@
-"""Compact.strata on the B70 with the PACKAGE's strata-q4-lite and the pinned sidecar: --selfcheck, plain vs MTP at 4K (the engine's own bench), the MTP flags of Control 0.1.78, one picture prompt, --serve multi-turn resume and stop."""
+"""Compact.strata on the B70 with the PACKAGE's quasar-q4-lite and the pinned sidecar: --selfcheck, plain vs MTP at 4K (the engine's own bench), the MTP flags of Control 0.1.78, one picture prompt, --serve multi-turn resume and stop."""
 from __future__ import annotations
 
 import re
@@ -22,7 +22,7 @@ def main() -> int:
     repo, cache, res, pkg = env_paths()
     logs = res / "logs"
     logs.mkdir(exist_ok=True)
-    exe = pkg / "strata-q4-lite"
+    exe = pkg / "quasar-q4-lite"
     d = cache / "data" / "models" / "qwen4-35b-a3b" / "compact"
     M, PLE, MTP, VIS = (d / n for n in ("Qwen4-35B-A3B-Compact.strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "Qwen4-35B-A3B-MTP.strata", "Qwen4-35B-A3B-Vision.strata"))
     which = sys.argv[1:] or ["selfcheck", "bench", "picture", "serve"]
@@ -54,7 +54,7 @@ def main() -> int:
         dr = ImageDraw.Draw(im)
         dr.ellipse((60, 60, 260, 260), fill=(220, 30, 30))
         dr.rectangle((230, 230, 400, 400), fill=(30, 60, 220))
-        dr.text((150, 20), "STRATA", fill=(0, 0, 0))
+        dr.text((150, 20), "QUASAR", fill=(0, 0, 0))
         im.save(img)
         ids = tok.encode("<|im_start|>user\n<|vision_start|><|image_pad|><|vision_end|>Describe this picture in one sentence.<|im_end|>\n<|im_start|>assistant\n", parse_special=True)
         eng = Engine(exe, ["--serve", "--model", M, "--ple-gguf", PLE, "--mtp", MTP, "--vision", VIS, "--max-context", "8192"], log=logs / "compact-picture.stderr")

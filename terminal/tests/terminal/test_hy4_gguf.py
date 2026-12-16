@@ -1,4 +1,4 @@
-"""AngelSlim's Hy4-Flash GGUF builds in the Models catalog, the install plan and the setup branch (strata_control/hy4_gguf.py)."""
+"""AngelSlim's Hy4-Flash GGUF builds in the Models catalog, the install plan and the setup branch (quasar_control/hy4_gguf.py)."""
 from __future__ import annotations
 
 import os
@@ -15,8 +15,8 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "tools"))
 
 import setup  # noqa: E402
-import strata_mcp as M  # noqa: E402
-from strata_control import hy4_flash, hy4_gguf  # noqa: E402
+import quasar_mcp as M  # noqa: E402
+from quasar_control import hy4_flash, hy4_gguf  # noqa: E402
 
 NV = {"index": 0, "name": "NVIDIA GeForce RTX 5090", "vram_gb": 32.0, "usable": True, "vendor": "nvidia"}
 AMD = {"index": 0, "name": "AMD Radeon RX 9070", "vram_gb": 16.0, "usable": True, "vendor": "amd"}
@@ -86,7 +86,7 @@ class Setup(unittest.TestCase):
 
     def test_the_run_config_of_a_gguf_install_is_read_back_as_its_size(self):
         with tempfile.TemporaryDirectory() as d:
-            cfg = Path(d) / "strata-hy4-flash-q4_k_m_mtp_q8_0_prune25.json"
+            cfg = Path(d) / "quasar-hy4-flash-q4_k_m_mtp_q8_0_prune25.json"
             cfg.write_text('{"arch": "hy4-flash", "args": ["--native", "x.gguf", "--context", "131072", "--vision-shard", "m.gguf"], "port": 18500}', encoding="utf-8")
             got = setup.choices_from_config(cfg)
         self.assertEqual((got["family"], got["model"], got["context"], got["vision"]), ("hy4-flash", "Q4_K_M_MTP_Q8_0_Prune25", 131072, "yes"))
@@ -102,10 +102,10 @@ class Setup(unittest.TestCase):
 
 class Catalog(unittest.TestCase):
     def setUp(self):
-        patch = mock.patch.dict(os.environ, {"STRATA_HY4_SHOW": "0"})
+        patch = mock.patch.dict(os.environ, {"QUASAR_HY4_SHOW": "0"})
         patch.start()
         self.addCleanup(patch.stop)
-        self.s = M.Strata(HERE)
+        self.s = M.Quasar(HERE)
 
     def rows(self, hw):
         fams = {f["family"]: f for f in self.s.model_table(hw)}
@@ -138,7 +138,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(self.rows({"ram_gb": 192.0, "gpus": [NV], "engine_vendor": "amd"}), {})
 
     def test_an_installed_gguf_build_stays_listed_off_nvidia(self):
-        with mock.patch.object(self.s, "configs", return_value=[Path("strata-hy4-flash-q4_k_m_mtp_q8_0.json")]):
+        with mock.patch.object(self.s, "configs", return_value=[Path("quasar-hy4-flash-q4_k_m_mtp_q8_0.json")]):
             by = self.rows({"ram_gb": 192.0, "gpus": [AMD]})
         self.assertEqual(list(by), ["Q4_K_M_MTP_Q8_0"])
         self.assertTrue(by["Q4_K_M_MTP_Q8_0"]["installed"])
@@ -146,12 +146,12 @@ class Catalog(unittest.TestCase):
 
 class Plan(unittest.TestCase):
     def plan(self, model, hw, **kw):
-        s = M.Strata(HERE)
+        s = M.Quasar(HERE)
         tools = M.Tools(s)
         with tempfile.TemporaryDirectory() as d, mock.patch.object(s, "hardware", return_value=hw), mock.patch.object(s, "disk_free", return_value=900.0), \
                 mock.patch.object(s, "engine_gpus", return_value=[NV]):
             return tools.install_plan("hy4-flash", model, kw.pop("context", None), kw.pop("vision", None), kw.pop("kv", None), None, None, "cuda", None, None,
-                                      data_dir=str(Path(d) / "Strata-data"), **kw)
+                                      data_dir=str(Path(d) / "Quasar-data"), **kw)
 
     HW = {"ram_gb": 192.0, "gpus": [NV], "os": "Windows"}
 
@@ -182,27 +182,27 @@ class MtpSwitch(unittest.TestCase):
     """A Hy4-Flash GGUF config has `--mtp --draft-tokens 3`: --mtp is a switch there, not a folder (found by the real-model run, 2026-12-02: models list said a part named
     "--draft-tokens" was missing)."""
 
-    CFG = {"arch": "hy4-flash", "exe": "component:strata-engine",
+    CFG = {"arch": "hy4-flash", "exe": "component:quasar-engine",
            "args": ["--native", "/nowhere/m-00001-of-00002.gguf", "--pack", "/nowhere/pack", "--context", "131072", "--mtp", "--draft-tokens", "3"]}
 
     def test_the_footprint_names_no_draft_folder(self):
-        from strata_control import discovery
+        from quasar_control import discovery
         fp = discovery.footprint(self.CFG)
         self.assertIsNone(fp.mtp)
         self.assertEqual(discovery.footprint({"args": ["--pack", "p", "--mtp", "/m/mtp"]}).mtp, Path("/m/mtp"))       # a Flash-Next --mtp folder is still one
         self.assertIsNone(discovery.footprint({"args": ["--mtp", "2"]}).mtp)                                           # Qwen3.6's draft depth, as before
 
     def test_the_doctor_checks_no_draft_folder(self):
-        from strata_control import doctor
+        from quasar_control import doctor
         with tempfile.TemporaryDirectory() as d:
-            cfg = Path(d) / "strata-x.json"
+            cfg = Path(d) / "quasar-x.json"
             cfg.write_text(__import__("json").dumps({**self.CFG, "tokenizer": str(Path(d) / "tok")}), encoding="utf-8")
             found = doctor.inspect(cfg)
         names = [c.get("name") for c in found.get("components", [])]
         self.assertNotIn("mtp", names)
 
     def test_the_models_paths_name_no_draft_folder(self):
-        s = M.Strata(HERE)
+        s = M.Quasar(HERE)
         files, dirs = s.model_paths(self.CFG)
         self.assertEqual([p.name for p in dirs], ["pack"])
         self.assertEqual(s.model_paths({"args": ["--mtp", "/m/mtp"]})[1], [Path("/m/mtp")])
@@ -210,10 +210,10 @@ class MtpSwitch(unittest.TestCase):
 
 class AppConfig(unittest.TestCase):
     def test_effort_position_end_is_not_sent_to_the_hy4_gguf_engine(self):
-        """The app's Load writes effort_position "end" for every model; the Strata engine knows --tail-role-token, but its Hy4-Flash GGUF engine has no trailing effort turn."""
+        """The app's Load writes effort_position "end" for every model; the Quasar engine knows --tail-role-token, but its Hy4-Flash GGUF engine has no trailing effort turn."""
         from serve import server
         with tempfile.TemporaryDirectory() as d:
-            exe = Path(d) / "strata"
+            exe = Path(d) / "quasar"
             exe.write_bytes(b"\0--tail-role-token\0")
             tok = types.SimpleNamespace(encode=lambda text, parse_special=False: [7])
             self.assertEqual(server.effort_end_args({"effort_position": "end"}, str(exe), tok), ["--tail-role-token", "7"])        # a Qwen config: as before

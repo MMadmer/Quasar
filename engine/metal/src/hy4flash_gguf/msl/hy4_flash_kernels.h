@@ -2,7 +2,7 @@
 // in which order, and the one frozen tile choice for the dense GEMV.
 //
 // One list, used by the engine (engine/metal/src/hy4flash_gguf/*.cpp) and by the kernel parity tests, so the two cannot drift.  The
-// tests point STRATA_METAL_HY4_FLASH_KERNELS at the source tree.
+// tests point QUASAR_METAL_HY4_FLASH_KERNELS at the source tree.
 //
 // Order matters: hy4_flash_fp.metal comes FIRST and turns FMA contraction off for the whole translation unit, including
 // the shared kernels - units.metal's unit_combine ends every GEMV-shaped kernel here and its reduction order has to
@@ -14,13 +14,13 @@
 #include <string>
 #include <vector>
 
-namespace strata_hy4_flash_metal {
+namespace quasar_hy4_flash_metal {
 
-// Where the hy4-flash MSL sources are: STRATA_METAL_HY4_FLASH_KERNELS, else the path compiled in.
+// Where the hy4-flash MSL sources are: QUASAR_METAL_HY4_FLASH_KERNELS, else the path compiled in.
 inline std::string kernel_dir() {
-    if (const char* e = std::getenv("STRATA_METAL_HY4_FLASH_KERNELS")) return e;
-#ifdef STRATA_METAL_HY4_FLASH_KERNELS_DEFAULT
-    return STRATA_METAL_HY4_FLASH_KERNELS_DEFAULT;
+    if (const char* e = std::getenv("QUASAR_METAL_HY4_FLASH_KERNELS")) return e;
+#ifdef QUASAR_METAL_HY4_FLASH_KERNELS_DEFAULT
+    return QUASAR_METAL_HY4_FLASH_KERNELS_DEFAULT;
 #else
     return "";
 #endif
@@ -115,7 +115,7 @@ struct GemvTile {
 };
 
 // Frozen: a function of the format, n_in and (for the mid band's NR) n_out ONLY, never of the window size (window.cpp
-// picks by ntok and by STRATA_METAL_GEMV_NR; hy4-flash rejects that env switch and must not have the reduction order move
+// picks by ntok and by QUASAR_METAL_GEMV_NR; hy4-flash rejects that env switch and must not have the reduction order move
 // with T).  The bands
 // are the ones window.cpp's parity test uses for the same shapes; the first candidate that the kernel's own
 // constraints allow (the K split must divide the units, and a lane must get at least LPR / 2 of them) wins.
@@ -253,4 +253,4 @@ inline std::string moe_down_name(int gguf_type, uint32_t n_in) {
     return moe_name("down", gguf_type, moe_down_tile(gguf_type, n_in));
 }
 
-}  // namespace strata_hy4_flash_metal
+}  // namespace quasar_hy4_flash_metal

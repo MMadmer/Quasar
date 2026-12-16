@@ -9,7 +9,7 @@ import copy
 import json
 import unittest
 
-from strata_control import feed as feedmod
+from quasar_control import feed as feedmod
 
 
 def engine(**kw):
@@ -21,19 +21,19 @@ def engine(**kw):
 
 
 def control(**kw):
-    c = {"platform": "linux-x86_64", "format": "tar.gz", "url": "c.tar.gz", "size": 10, "sha256": "a" * 64, "installed_bytes": 20, "entry": "strata.py"}
+    c = {"platform": "linux-x86_64", "format": "tar.gz", "url": "c.tar.gz", "size": 10, "sha256": "a" * 64, "installed_bytes": 20, "entry": "quasar.py"}
     c.update(kw)
     return c
 
 
 def doc(**members):
-    d = {"schema_version": 1, "feed": "strata-updates", "channel": "stable", "sequence": 1, "generated_at": "2026-10-28T00:00:00Z", "expires_at": None}
+    d = {"schema_version": 1, "feed": "quasar-updates", "channel": "stable", "sequence": 1, "generated_at": "2026-10-28T00:00:00Z", "expires_at": None}
     d.update(members)
     return d
 
 
 def parse(d):
-    return feedmod.parse(json.dumps(d).encode(), source="x/strata-feed.json", key_id="k")
+    return feedmod.parse(json.dumps(d).encode(), source="x/quasar-feed.json", key_id="k")
 
 
 class UnknownEntriesAreSkipped(unittest.TestCase):
@@ -42,7 +42,7 @@ class UnknownEntriesAreSkipped(unittest.TestCase):
                       dsv41={"packages": [engine(url="d"), engine(platform="plan9-mips", url="u2")]},
                       control={"version": "0.1.53", "packages": [control(), control(platform="linux-m68k", url="c2")]}))
         self.assertEqual([p.platform for p in f.engine], ["linux-x86_64"])
-        self.assertFalse(hasattr(f, "dsv41"))                     # the member (frozen, for Strata 0.2.13 and earlier) is not read
+        self.assertFalse(hasattr(f, "dsv41"))                     # the member (frozen, for Quasar 0.2.13 and earlier) is not read
         self.assertEqual([p.platform for p in f.control], ["linux-x86_64"])
         self.assertEqual(len(f.skipped), 2)
         for line in f.skipped:

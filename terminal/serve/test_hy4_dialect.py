@@ -247,9 +247,9 @@ class Effort(unittest.TestCase):
 class Kind(unittest.TestCase):
     def test_is_hy4(self):
         self.assertTrue(hy4_kind.is_hy4({"arch": "hy4flash"}))
-        self.assertTrue(hy4_kind.is_hy4({"exe": "component:strata-hy4"}))
-        self.assertTrue(hy4_kind.is_hy4({"exe": r"C:\x\strata-hy4.exe"}))
-        self.assertFalse(hy4_kind.is_hy4({"exe": "component:strata-engine", "arch": "qwen4exp"}))
+        self.assertTrue(hy4_kind.is_hy4({"exe": "component:quasar-hy4"}))
+        self.assertTrue(hy4_kind.is_hy4({"exe": r"C:\x\quasar-hy4.exe"}))
+        self.assertFalse(hy4_kind.is_hy4({"exe": "component:quasar-engine", "arch": "qwen4exp"}))
         self.assertFalse(hy4_kind.is_hy4(None))
 
     BASE = ["--native", "m.strata", "--engram", "e.strata", "--max-context", "131072"]
@@ -286,7 +286,7 @@ class Kind(unittest.TestCase):
 
     def test_info_line_and_paths(self):
         self.assertEqual(hy4_kind.parse_info("noise\narch=hy4flash layers=42 drafter=dfly2 images=1\n"), {"arch": "hy4flash", "layers": "42", "drafter": "dfly2", "images": "1"})
-        self.assertEqual(hy4_kind.parse_info("usage: strata-hy4"), {})
+        self.assertEqual(hy4_kind.parse_info("usage: quasar-hy4"), {})
         p = "C:/Users/A B/100%/x.png"
         self.assertEqual(hy4_kind.decode_path(hy4_kind.encode_path(p)), p)
         self.assertNotIn(" ", hy4_kind.encode_path(p))

@@ -1,16 +1,16 @@
 //! Who answers on a port (#6278).
 //!
-//! The shell starts its own App Host and then waits for `/api/health`. The Terminal's model server (`strata launch`,
+//! The shell starts its own App Host and then waits for `/api/health`. The Terminal's model server (`quasar launch`,
 //! default port 8080) answers `/api/health` with 200 too, so a port that the Terminal's server holds - or that an
 //! earlier app session had and the server took over - made the shell take the server's web page for its own host:
 //! the window showed another product's page that asks for an API key. The two answers differ: the App Host says
-//! `"uptimeSec"`, the model server says `"service": "strata"`. The shell checks which one it has.
+//! `"uptimeSec"`, the model server says `"service": "quasar"`. The shell checks which one it has.
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Answer {
     /// The App Host (this app's own server).
     AppHost,
-    /// The Strata model server started from the Terminal (`strata launch` / `strata serve`).
+    /// The Quasar model server started from the Terminal (`quasar launch` / `quasar serve`).
     ModelServer,
     /// Anything else, or no good answer.
     Other,
@@ -41,7 +41,7 @@ pub fn classify_health(status_line: &str, body: &str) -> Answer {
     if !ok_status(status_line) {
         return Answer::Other;
     }
-    if json_text_member(body, "service", "strata") {
+    if json_text_member(body, "service", "quasar") {
         return Answer::ModelServer;
     }
     if body.contains("\"uptimeSec\"") {
@@ -60,7 +60,7 @@ mod tests {
     use super::*;
 
     const HOST: &str = r#"{"ok":true,"uptimeSec":3,"backend":"none","engine":{"state":"idle"},"clients":0}"#;
-    const SERVER: &str = r#"{"status": "ok", "max_context": 65536, "model": "swift-1.5-iq3_xxs", "images": false, "api_key": true, "loaded": true, "service": "strata"}"#;
+    const SERVER: &str = r#"{"status": "ok", "max_context": 65536, "model": "swift-1.5-iq3_xxs", "images": false, "api_key": true, "loaded": true, "service": "quasar"}"#;
 
     #[test]
     fn the_app_host_is_known_by_its_uptime() {
@@ -71,7 +71,7 @@ mod tests {
     fn the_terminals_model_server_is_not_taken_for_the_host() {
         assert_eq!(classify_health("HTTP/1.1 200 OK", SERVER), Answer::ModelServer);
         // compact JSON too
-        assert_eq!(classify_health("HTTP/1.1 200 OK", r#"{"service":"strata","status":"ok"}"#), Answer::ModelServer);
+        assert_eq!(classify_health("HTTP/1.1 200 OK", r#"{"service":"quasar","status":"ok"}"#), Answer::ModelServer);
     }
 
     #[test]
@@ -79,7 +79,7 @@ mod tests {
         assert_eq!(classify_health("HTTP/1.1 503 Service Unavailable", HOST), Answer::Other);
         assert_eq!(classify_health("HTTP/1.1 200 OK", "<html>hello</html>"), Answer::Other);
         assert_eq!(classify_health("", ""), Answer::Other);
-        assert_eq!(classify_health("HTTP/1.1 200 OK", r#"{"service":"strata-other"}"#), Answer::Other);
+        assert_eq!(classify_health("HTTP/1.1 200 OK", r#"{"service":"quasar-other"}"#), Answer::Other);
     }
 
     #[test]

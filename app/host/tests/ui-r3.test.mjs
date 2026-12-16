@@ -70,7 +70,7 @@ test('6: the conversation context opens at 128K for every configuration, or the 
 
 test('7 and 8: Model files has no explanatory sentence and holds "Other local models..." beside Storage settings', () => {
   const card = models.slice(models.indexOf('<h2 className="h4">{tr("Model files")}</h2>'), models.indexOf('</aside>'));
-  assert.ok(!/Strata prepares all shards/.test(models), 'the sentence is gone');
+  assert.ok(!/Quasar prepares all shards/.test(models), 'the sentence is gone');
   assert.ok(!/<p className="small muted">/.test(card), 'the card holds no paragraph');
   assert.match(card, /<div className="model-files__actions"><Btn[\s\S]*?>\{tr\("Storage settings"\)\}<\/Btn><Btn[^>]*onClick=\{onOtherModels\}[^>]*>\{tr\("Other local models\\u2026"\)\}<\/Btn><\/div><\/section>/, 'inside the card, after Storage settings');
   assert.ok(!/<\/section><Btn[^>]*other-models/.test(models), 'not a separate control under the card');
@@ -87,7 +87,7 @@ test('12: with no subagents the dropdown is one row, "No subagents recorded" and
 test('14: the Board and Schedule help lines sit in the Tasks header info popovers after the title, not inline in the body', () => {
   const tasks = read('src/screens/Tasks.tsx'), board = read('src/components/TaskBoard.tsx');
   assert.match(tasks, /titleDetail=\{currentTask \? undefined : view === 'board' \? <TasksInfoPopover label=\{tr\("How the board works"\)\} text=\{tr\('Cards move on their own as things happen\./);
-  assert.match(tasks, /Runs while Strata\u2019s host is open\. Runs saved instructions using the loaded model\./);
+  assert.match(tasks, /Runs while Quasar\u2019s host is open\. Runs saved instructions using the loaded model\./);
   assert.match(tasks, /<TasksInfoPopover label=\{tr\("How scheduled tasks work"\)\} text=\{scheduleInfoText\}\/>/);
   assert.ok(!/board-note|task-runtime/.test(tasks + board + read('src/styles/board.css') + read('src/styles/app.css')), 'not repeated in the body');
 });
@@ -188,7 +188,7 @@ test('the tune dialog also runs without pictures and saves nothing when the engi
   assert.match(models, /vision=\{selectedSize\.images \? vision : 'no'\} visionUnavailable=\{noReader\}/);
   assert.match(read('src/components/NativeTune.tsx'), /\.\.\.\(visionUnavailable \? \{ visionUnavailable: true \} : \{\}\)/);
   const host = read('server/native-control.mjs');
-  assert.match(host, /vision:\(isNativeStrata\(current\.config\)\|\|current\.config\.vision\)\?args\.vision:'no',\.\.\.\(args\.visionUnavailable===true\?\{visionUnavailable:true\}:\{\}\)/);
+  assert.match(host, /vision:\(isNativeQuasar\(current\.config\)\|\|current\.config\.vision\)\?args\.vision:'no',\.\.\.\(args\.visionUnavailable===true\?\{visionUnavailable:true\}:\{\}\)/);
   assert.match(host, /args\.contextChosen===true\|\|JSON\.stringify\(cfg\[USER_KEY\]/, 'a load that carries the context marker writes it to the saved settings');
 });
 

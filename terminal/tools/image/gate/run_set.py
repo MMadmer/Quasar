@@ -1,11 +1,11 @@
-"""tools/image/gate/run_set.py - TEST-ONLY (OWN-5 gate harness): run sd-cli for a set of prompt x seed pictures with exactly the command Strata's server runs
+"""tools/image/gate/run_set.py - TEST-ONLY (OWN-5 gate harness): run sd-cli for a set of prompt x seed pictures with exactly the command Quasar's server runs
 (serve/images.py sd_cli_args + image_env from the repo copy), one process per picture, and record time and memory.
 
     python3 -I -B run_set.py <root> <backend> <tag> <W>x<H> <quant> <models_dir> <prompt-indices e.g. 0-7> <seeds e.g. 42,1234>
                              [--native] [--noise] [--threads N] [--min-free-gb N] [--steps N] [--build NAME]
                              [--dump] [--cond-from TAG] [--latent-from TAG] [--noise-from DIR] [--exit-after K]
                              [--env K=V ...] [--extra-args "sd-cli args"] [--model-arg K=V ...]
---noise: the config's images "noise" is "strata" (--model-args strata_noise=1); the build must have the generator.
+--noise: the config's images "noise" is "quasar" (--model-args quasar_noise=1); the build must have the generator.
 --build NAME uses <root>/build-NAME.json (e.g. a stage_hooks.py variant); --dump/--cond-from/--latent-from/
 --noise-from/--exit-after drive that variant's hooks (OWN5_* variables, see stage_hooks.py), per picture.
 

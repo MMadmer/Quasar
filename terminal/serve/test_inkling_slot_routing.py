@@ -121,7 +121,7 @@ class SlotRouting(unittest.TestCase):
         lines = self.server_log_after(1, 3)           # three title requests, each replaced the chat
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("--parallel 2 keeps it", lines[0])
-        self.assertIn("[strata]", lines[0])
+        self.assertIn("[quasar]", lines[0])
 
     def test_two_slots_never_say_it(self):
         self.assertEqual(self.server_log_after(2, 2), [])
@@ -174,10 +174,10 @@ class SlotRouting(unittest.TestCase):
                 self.assertGreaterEqual(k2, p1 - 90, f"turn 2: {k2} of {p2} prompt tokens reused after a wrap-up pass")
 
     def test_the_env_knob_turns_the_prompt_checkpoint_off_on_every_pass(self):
-        # STRATA_INKLING_PROMPT_CKPT=0 (an exactness A/B against an engine that has no checkpoint): no pass saves one
+        # QUASAR_INKLING_PROMPT_CKPT=0 (an exactness A/B against an engine that has no checkpoint): no pass saves one
         import os
         from unittest import mock
-        with mock.patch.dict(os.environ, {"STRATA_INKLING_PROMPT_CKPT": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_INKLING_PROMPT_CKPT": "0"}):
             p1, p2, k2, lines = self.wrapped_up_chat(1)
         self.assertEqual(len(lines), 3, lines)
         self.assertTrue(all("ckpt=0" in x for x in lines), lines)
@@ -199,11 +199,11 @@ class SlotRouting(unittest.TestCase):
         self.assertTrue(all("ckpt=" not in x for x in lines), lines)
 
     def test_the_key_is_only_written_for_the_servers_own_flag(self):
-        from serve.server import StrataEngine
+        from serve.server import QuasarEngine
         from serve.server_parts.base import KEEP_CKPT_KEY
-        self.assertIn(" ckpt=0", StrataEngine.sampling_keys({KEEP_CKPT_KEY: True}, inkling=True))
-        self.assertNotIn("ckpt", StrataEngine.sampling_keys({}, inkling=True))
-        self.assertNotIn("ckpt", StrataEngine.sampling_keys({"strata_checkpoint": False}, inkling=True))   # (a client's one-shot flag is not this)
+        self.assertIn(" ckpt=0", QuasarEngine.sampling_keys({KEEP_CKPT_KEY: True}, inkling=True))
+        self.assertNotIn("ckpt", QuasarEngine.sampling_keys({}, inkling=True))
+        self.assertNotIn("ckpt", QuasarEngine.sampling_keys({"quasar_checkpoint": False}, inkling=True))   # (a client's one-shot flag is not this)
 
     def test_two_chats_each_keep_their_prompt_with_two_slots(self):
         with tempfile.TemporaryDirectory() as td:
@@ -237,17 +237,17 @@ class SlotRouting(unittest.TestCase):
 
 class KeepChats(unittest.TestCase):
     """#7226: Claude Code's auto mode alternates the main conversation with a large safety-check request (a different prompt of about the same size),
-    and a client may also send short title requests.  With `--parallel 2` each long conversation keeps its slot (STRATA_INKLING_KEEP_CHATS, on unless 0),
+    and a client may also send short title requests.  With `--parallel 2` each long conversation keeps its slot (QUASAR_INKLING_KEEP_CHATS, on unless 0),
     with the DSpark drafter on or off; with the switch at 0 the 0.2.22 routing is back: every large request wipes slot 0."""
 
     def alternate(self, keep, draft, rounds=3):
         import os
         from unittest import mock
-        env = {"STRATA_INKLING_KEEP_CHATS": keep} if keep is not None else {}
+        env = {"QUASAR_INKLING_KEEP_CHATS": keep} if keep is not None else {}
         rows = []
         with mock.patch.dict(os.environ, env):
             if keep is None:
-                os.environ.pop("STRATA_INKLING_KEEP_CHATS", None)
+                os.environ.pop("QUASAR_INKLING_KEEP_CHATS", None)
             with tempfile.TemporaryDirectory() as td:
                 with Harness(Path(td), parallel=2, extra=("--draft", draft)) as h:
                     c = Client(f"http://127.0.0.1:{h.port}")
@@ -282,7 +282,7 @@ class KeepChats(unittest.TestCase):
         import os
         from unittest import mock
         with mock.patch.dict(os.environ, {}):
-            os.environ.pop("STRATA_INKLING_KEEP_CHATS", None)
+            os.environ.pop("QUASAR_INKLING_KEEP_CHATS", None)
             with tempfile.TemporaryDirectory() as td:
                 with Harness(Path(td), parallel=1) as h:
                     c = Client(f"http://127.0.0.1:{h.port}")
@@ -295,10 +295,10 @@ class KeepChats(unittest.TestCase):
     def run_title(self, draft, keep=None):
         import os
         from unittest import mock
-        env = {"STRATA_INKLING_KEEP_CHATS": keep} if keep is not None else {}
+        env = {"QUASAR_INKLING_KEEP_CHATS": keep} if keep is not None else {}
         with mock.patch.dict(os.environ, env):
             if keep is None:
-                os.environ.pop("STRATA_INKLING_KEEP_CHATS", None)
+                os.environ.pop("QUASAR_INKLING_KEEP_CHATS", None)
             return SlotRouting().run_session(2, between=[{"role": "user", "content": "Name this conversation in three words."}],
                                              extra=("--draft", draft))
 

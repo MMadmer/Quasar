@@ -1,4 +1,4 @@
-"""Parallel requests on Qwen4-35B-A3B's .strata builds (strata-q4-lite --parallel N), 0.2.27: the engine takes the flag, the default is Q4-CORE's measured rule (N0 = clamp(1 + floor((V - W - 0.625) / S(C)), 1, 16)),
+"""Parallel requests on Qwen4-35B-A3B's .strata builds (quasar-q4-lite --parallel N), 0.2.27: the engine takes the flag, the default is Q4-CORE's measured rule (N0 = clamp(1 + floor((V - W - 0.625) / S(C)), 1, 16)),
 the fit numbers, the serve gate (not ready: nothing in the argv; ready: `--parallel N`, the default when nobody chose; Loop on: one request), the catalog row and the Inkling / Hy4 / Flash-Next behaviour that must not change.
 
     python -m pytest serve/test_qwen4_parallel.py
@@ -15,16 +15,16 @@ if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
 from serve import server  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
-from strata_control import qwen4_fit as T  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_fit as T  # noqa: E402
 
-EXE = "C:/engine/shapes/q4_lite/strata-q4-lite.exe"
-CFG = {"exe": "component:strata-q4-lite/strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "backend": "hip",          # the standalone host is AMD's only (owner 2026-12-14, one engine): the cuda tiers run on the main route, whose slots are `--batch N` (tests/terminal/test_qwen4_route_default.py)
+EXE = "C:/engine/shapes/q4_lite/quasar-q4-lite.exe"
+CFG = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "backend": "hip",          # the standalone host is AMD's only (owner 2026-12-14, one engine): the cuda tiers run on the main route, whose slots are `--batch N` (tests/terminal/test_qwen4_route_default.py)
        "args": ["--model", "C:/m/Qwen4-35B-A3B-Compact.strata", "--ple-gguf", "C:/m/Qwen4-35B-A3B-PLE-Q4.gguf", "--max-ctx", "32768"]}
 
 
 def ready(on: bool):
-    return mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"parallel": on})
+    return mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"parallel": on})
 
 
 class Tables(unittest.TestCase):
@@ -32,14 +32,14 @@ class Tables(unittest.TestCase):
         self.assertEqual(F.PARALLEL_CHOICES, (1, 2, 4, 8, 16, 32, 64))
         self.assertEqual(F.PARALLEL_MAX, 64)
         self.assertEqual(F.PARALLEL_DEFAULT_CAP, 16)
-        self.assertIs(F.STRATA_BUILD_FLAG_READY["parallel"], False)                # OFF for the released engines (strata-q4-lite 0.1.74 exits 2 on --parallel): the Control switches it on by the installed engine's version
+        self.assertIs(F.QUASAR_BUILD_FLAG_READY["parallel"], False)                # OFF for the released engines (quasar-q4-lite 0.1.74 exits 2 on --parallel): the Control switches it on by the installed engine's version
         self.assertEqual(F.ENGINE_FEATURE_MIN["parallel"], "0.1.75")
         with mock.patch.object(F, "installed_engine_version", lambda components=None: "0.1.74"):
-            self.assertFalse(F.strata_parallel_ready())
+            self.assertFalse(F.quasar_parallel_ready())
         with mock.patch.object(F, "installed_engine_version", lambda components=None: "0.1.75"):
-            self.assertTrue(F.strata_parallel_ready())
-        self.assertIn("--parallel", F.STRATA_SERVE_FLAGS)
-        self.assertNotIn("--batch", F.STRATA_SERVE_IGNORED)                         # an alias of --parallel now, no longer ignored
+            self.assertTrue(F.quasar_parallel_ready())
+        self.assertIn("--parallel", F.QUASAR_SERVE_FLAGS)
+        self.assertNotIn("--batch", F.QUASAR_SERVE_IGNORED)                         # an alias of --parallel now, no longer ignored
 
     def test_the_default_follows_the_measured_rule(self):
         """Q4-CORE's table (A6000, int8 K/V): Balanced 24 GB 9 at 8K and 4 at 32K, Compact 24 GB 16 (the cap), Compact 12 GB 3, Ultra 24 GB 1, every 48 GB card 16."""
@@ -71,9 +71,9 @@ class Tables(unittest.TestCase):
         self.assertGreater(F.parallel_free_gib(96), F.parallel_free_gib(48))
         self.assertEqual(F.parallel_free_gib(0), 0.0)
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"parallel": True})                 # an engine that takes the flag (the released ones do not)
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"parallel": True})                 # an engine that takes the flag (the released ones do not)
     def test_parallel_for_is_the_rule_where_the_engine_runs_slots(self):
-        self.assertEqual(F.parallel_for("Compact", 24, 32768, False), 8)          # NVIDIA, the main route: the fitted number (16) capped at MAIN_PARALLEL_MAX (owner 2026-12-14; the rule's inputs are strata-q4-lite's, used as they are)
+        self.assertEqual(F.parallel_for("Compact", 24, 32768, False), 8)          # NVIDIA, the main route: the fitted number (16) capped at MAIN_PARALLEL_MAX (owner 2026-12-14; the rule's inputs are quasar-q4-lite's, used as they are)
         self.assertEqual(F.parallel_for("Compact", 12, 4096, False), 3)             # a card the tier spills: the rule's own 3, inside the measured 2..4
         self.assertEqual(F.parallel_for("Ultra", 24, 8192, False), 1)
         self.assertEqual(F.parallel_for("Balanced", 24, 32768, False), 4)
@@ -101,7 +101,7 @@ class Tables(unittest.TestCase):
         self.assertIsNone(F.card_vram_gib(None, models=[]))
         self.assertIsNone(F.card_vram_gib(None, models=["[N/A]"]))
 
-    def test_offered_only_for_a_strata_build_on_the_standalone_host_when_ready(self):
+    def test_offered_only_for_a_quasar_build_on_the_standalone_host_when_ready(self):
         with ready(False):
             self.assertTrue(F.parallel_offered("Compact", "cuda"))                # NVIDIA: the main route's batch slots, whatever the standalone host's table says
             self.assertFalse(F.parallel_offered("Compact", "hip"))                # AMD: the standalone host, once the engine takes the flag
@@ -165,7 +165,7 @@ class Serve(unittest.TestCase):
                     self.assertNotIn(flag, args)
 
     def test_nobody_chose_one_request_and_an_explicit_number_still_goes_through(self):
-        # one engine (owner 2026-12-14): the fitted default N0 belonged to strata-q4-lite on NVIDIA, which is gone; AMD (the only standalone host left) is not measured: one request unless asked
+        # one engine (owner 2026-12-14): the fitted default N0 belonged to quasar-q4-lite on NVIDIA, which is gone; AMD (the only standalone host left) is not measured: one request unless asked
         with ready(True), mock.patch.object(F, "card_vram_gib", return_value=24.0):
             self.assertNotIn("--parallel", server.engine_args(CFG, EXE, announce=False))
             ultra = {**CFG, "model_name": "qwen4-35b-a3b-ultra", "args": ["--model", "C:/m/Qwen4-35B-A3B-Ultra.strata", "--ple-gguf", "C:/m/P.gguf", "--max-ctx", "8192"]}
@@ -195,7 +195,7 @@ class Serve(unittest.TestCase):
     def test_the_gguf_build_never_gets_parallel(self):
         gguf = {**CFG, "model_name": "qwen4-35b-a3b-ud-q4_k_xl", "args": ["--native", "C:/m/trunk40.gguf", "--ple-gguf", "C:/m/shard2.gguf"], "parallel": 4}
         with ready(True), mock.patch("builtins.print"):
-            args = server.engine_args(gguf, "C:/engine/shapes/q4_lite/strata.exe", announce=False)
+            args = server.engine_args(gguf, "C:/engine/shapes/q4_lite/quasar.exe", announce=False)
         self.assertNotIn("--parallel", args)
 
 
@@ -229,12 +229,12 @@ class MockEngine(unittest.TestCase):
 
 
 class CatalogRow(unittest.TestCase):
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"parallel": True})                 # an engine that takes the flag (the released ones do not)
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"parallel": True})                 # an engine that takes the flag (the released ones do not)
     def test_the_row_fields(self):
         sys.path.insert(0, str(TERMINAL / "tools"))
-        import strata_mcp as M
+        import quasar_mcp as M
         cards = [{"vendor": "nvidia", "vram_gb": 24.0, "arch": "86", "usable": True}]
-        s = M.Strata(TERMINAL)
+        s = M.Quasar(TERMINAL)
         row = s.qwen4_fit_row("Compact", 32.0, cards)
         self.assertEqual((row["parallel_ready"], row["parallel_choices"], row["parallel_max"]), (True, [1, 2, 4, 8, 16, 32, 64], 64))
         self.assertEqual(row["parallel_default"], F.parallel_for("Compact", 24.0, 131072, False, backend="cuda"))    # the rule for this card at the default context
@@ -247,13 +247,13 @@ class CatalogRow(unittest.TestCase):
         self.assertFalse(s.qwen4_fit_row("UD-Q4_K_XL", 64.0, cards)["parallel_ready"])      # the GGUF build is not on the standalone host
 
 
-MAIN_CFG = {"exe": "component:strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "backend": "cuda",
+MAIN_CFG = {"exe": "component:quasar-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "backend": "cuda",
             "args": ["--pack", "/m/main/compact/pack", "--native", "/m/main/compact/Compact.gguf", "--native-dense-gguf", "/m/main/compact/Compact.gguf", "--ple-gguf", "/m/ple.gguf",
                      "--expert-cache", "auto", "--kv-grow", "--kv", "int8", "--max-context", "131072"]}
 
 
 class MainRouteSlots(unittest.TestCase):
-    """ONE-ENG/PAR 2026-12-14: a main-route tier with several requests at once gets STRATA_SLOT_KV_ELASTIC=1 (the slots' K/V grows on demand instead of reserving the whole context for every slot)."""
+    """ONE-ENG/PAR 2026-12-14: a main-route tier with several requests at once gets QUASAR_SLOT_KV_ELASTIC=1 (the slots' K/V grows on demand instead of reserving the whole context for every slot)."""
 
     def env(self, cfg, **kw):
         from serve import qwen4_kind as K
@@ -261,50 +261,50 @@ class MainRouteSlots(unittest.TestCase):
         return K.with_batch_slot_env(cfg, list(cfg["args"]), env, announce=False)
 
     def test_several_requests_on_the_main_route_turn_the_elastic_slots_on(self):
-        self.assertEqual(self.env({**MAIN_CFG, "parallel": 2}).get("STRATA_SLOT_KV_ELASTIC"), "1")
-        self.assertEqual(self.env({**MAIN_CFG, "parallel": 4}).get("STRATA_SLOT_KV_ELASTIC"), "1")
-        self.assertEqual(self.env({**MAIN_CFG, "args": MAIN_CFG["args"] + ["--batch", "3"]}).get("STRATA_SLOT_KV_ELASTIC"), "1")       # the person's own --batch counts
+        self.assertEqual(self.env({**MAIN_CFG, "parallel": 2}).get("QUASAR_SLOT_KV_ELASTIC"), "1")
+        self.assertEqual(self.env({**MAIN_CFG, "parallel": 4}).get("QUASAR_SLOT_KV_ELASTIC"), "1")
+        self.assertEqual(self.env({**MAIN_CFG, "args": MAIN_CFG["args"] + ["--batch", "3"]}).get("QUASAR_SLOT_KV_ELASTIC"), "1")       # the person's own --batch counts
 
     def test_nothing_for_one_request_another_route_or_backend(self):
-        self.assertNotIn("STRATA_SLOT_KV_ELASTIC", self.env(dict(MAIN_CFG)))
-        self.assertNotIn("STRATA_SLOT_KV_ELASTIC", self.env({**MAIN_CFG, "parallel": 1}))
-        self.assertNotIn("STRATA_SLOT_KV_ELASTIC", self.env({**CFG, "parallel": 4}))                        # strata-q4-lite: its slots grow on demand already
-        self.assertNotIn("STRATA_SLOT_KV_ELASTIC", self.env({**MAIN_CFG, "parallel": 4, "backend": "hip"}))
-        self.assertNotIn("STRATA_SLOT_KV_ELASTIC", self.env({"model_name": "other", "backend": "cuda", "args": [], "parallel": 4}))
+        self.assertNotIn("QUASAR_SLOT_KV_ELASTIC", self.env(dict(MAIN_CFG)))
+        self.assertNotIn("QUASAR_SLOT_KV_ELASTIC", self.env({**MAIN_CFG, "parallel": 1}))
+        self.assertNotIn("QUASAR_SLOT_KV_ELASTIC", self.env({**CFG, "parallel": 4}))                        # quasar-q4-lite: its slots grow on demand already
+        self.assertNotIn("QUASAR_SLOT_KV_ELASTIC", self.env({**MAIN_CFG, "parallel": 4, "backend": "hip"}))
+        self.assertNotIn("QUASAR_SLOT_KV_ELASTIC", self.env({"model_name": "other", "backend": "cuda", "args": [], "parallel": 4}))
 
     def test_a_value_of_the_person_stays(self):
-        for name, value in (("STRATA_SLOT_KV_ELASTIC", "0"), ("STRATA_SHARED_KV_POOL", "1")):
+        for name, value in (("QUASAR_SLOT_KV_ELASTIC", "0"), ("QUASAR_SHARED_KV_POOL", "1")):
             env = self.env({**MAIN_CFG, "parallel": 4}, env={name: value})
             self.assertEqual(env[name], value)
-            self.assertEqual("STRATA_SLOT_KV_ELASTIC" in env, name == "STRATA_SLOT_KV_ELASTIC")
+            self.assertEqual("QUASAR_SLOT_KV_ELASTIC" in env, name == "QUASAR_SLOT_KV_ELASTIC")
 
     def test_the_server_start_environment_carries_it(self):
         with mock.patch.dict("os.environ", {}, clear=False):
             import os
-            os.environ.pop("STRATA_SLOT_KV_ELASTIC", None)
-            self.assertEqual(server.child_env({**MAIN_CFG, "parallel": 3}).get("STRATA_SLOT_KV_ELASTIC"), "1")
-            self.assertNotIn("STRATA_SLOT_KV_ELASTIC", server.child_env(dict(MAIN_CFG)))
+            os.environ.pop("QUASAR_SLOT_KV_ELASTIC", None)
+            self.assertEqual(server.child_env({**MAIN_CFG, "parallel": 3}).get("QUASAR_SLOT_KV_ELASTIC"), "1")
+            self.assertNotIn("QUASAR_SLOT_KV_ELASTIC", server.child_env(dict(MAIN_CFG)))
 
 
 class MainRouteDenseArena(unittest.TestCase):
-    """ONE-ENG 2026-12-14: a main-route tier on NVIDIA gets STRATA_NATIVE_DENSE_ARENA=1 (the dense projections in one VRAM slab: +511 expert slots on a 12 GB RTX 3060)."""
+    """ONE-ENG 2026-12-14: a main-route tier on NVIDIA gets QUASAR_NATIVE_DENSE_ARENA=1 (the dense projections in one VRAM slab: +511 expert slots on a 12 GB RTX 3060)."""
 
     def env(self, cfg, **kw):
         from serve import qwen4_kind as K
         return K.with_dense_arena_env(cfg, list(cfg["args"]), dict(kw.pop("env", {})))
 
     def test_the_main_route_on_nvidia_gets_the_slab_and_nothing_else_does(self):
-        self.assertEqual(self.env(dict(MAIN_CFG)).get("STRATA_NATIVE_DENSE_ARENA"), "1")
-        self.assertNotIn("STRATA_NATIVE_DENSE_ARENA", self.env({**MAIN_CFG, "backend": "hip"}))       # AMD: unchanged
-        self.assertNotIn("STRATA_NATIVE_DENSE_ARENA", self.env({**CFG}))                              # strata-q4-lite
-        self.assertNotIn("STRATA_NATIVE_DENSE_ARENA", self.env({"model_name": "other", "backend": "cuda", "args": []}))
-        self.assertEqual(self.env(dict(MAIN_CFG), env={"STRATA_NATIVE_DENSE_ARENA": "0"})["STRATA_NATIVE_DENSE_ARENA"], "0")   # the person's value stays
+        self.assertEqual(self.env(dict(MAIN_CFG)).get("QUASAR_NATIVE_DENSE_ARENA"), "1")
+        self.assertNotIn("QUASAR_NATIVE_DENSE_ARENA", self.env({**MAIN_CFG, "backend": "hip"}))       # AMD: unchanged
+        self.assertNotIn("QUASAR_NATIVE_DENSE_ARENA", self.env({**CFG}))                              # quasar-q4-lite
+        self.assertNotIn("QUASAR_NATIVE_DENSE_ARENA", self.env({"model_name": "other", "backend": "cuda", "args": []}))
+        self.assertEqual(self.env(dict(MAIN_CFG), env={"QUASAR_NATIVE_DENSE_ARENA": "0"})["QUASAR_NATIVE_DENSE_ARENA"], "0")   # the person's value stays
 
     def test_the_server_start_environment_carries_it(self):
         with mock.patch.dict("os.environ", {}, clear=False):
             import os
-            os.environ.pop("STRATA_NATIVE_DENSE_ARENA", None)
-            self.assertEqual(server.child_env(dict(MAIN_CFG)).get("STRATA_NATIVE_DENSE_ARENA"), "1")
+            os.environ.pop("QUASAR_NATIVE_DENSE_ARENA", None)
+            self.assertEqual(server.child_env(dict(MAIN_CFG)).get("QUASAR_NATIVE_DENSE_ARENA"), "1")
 
 
 if __name__ == "__main__":

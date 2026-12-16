@@ -1,10 +1,10 @@
-"""Prepare one GGUF build for the engine with the CONTROL'S OWN SETUP CODE of the branch (the trunk view, the pack, the draft-layer runtime, the uniform profile, the tokenizer), as `strata setup` does.
+"""Prepare one GGUF build for the engine with the CONTROL'S OWN SETUP CODE of the branch (the trunk view, the pack, the draft-layer runtime, the uniform profile, the tokenizer), as `quasar setup` does.
 
 usage: prep_gguf.py <repo> <cache> <ud|gsq|df2>
   ud   UD-Q4_K_XL        (draft layer by the BF16 route: tools/mtp_fetch.py -> mtp_pack.py -> mtp_rt.py, "mtp-rt")
   gsq  GSQ-RCO-IQ3_S     (draft layer in the file: tools/qwen4_mtp_rt.py, "mtp-rt-blk40")
   df2  the Qwen4 DFlash2 pack (tools/dflash2_pack.py --q4_0 from the pinned safetensors, size and SHA-256 checked against drafting.QWEN4_PACK_*)
-Run with the venv python; HOME and the Strata home point into the cache so nothing is written to the runner user's own folders.
+Run with the venv python; HOME and the Quasar home point into the cache so nothing is written to the runner user's own folders.
 """
 from __future__ import annotations
 
@@ -22,13 +22,13 @@ def main() -> int:
     data = cache / "data"
     home = cache / "home"
     home.mkdir(parents=True, exist_ok=True)
-    for k in ("STRATA_HOME", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
+    for k in ("QUASAR_HOME", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
         os.environ[k] = str(home)
-    os.environ["STRATA_DATA_DIR"] = str(data)
+    os.environ["QUASAR_DATA_DIR"] = str(data)
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     sys.path.insert(0, str(repo / "terminal"))
     sys.path.insert(1, str(repo / "terminal" / "tools"))
-    from strata_control import qwen4_family as F, drafting
+    from quasar_control import qwen4_family as F, drafting
 
     if which == "df2":
         src = cache / "dl" / "df2"

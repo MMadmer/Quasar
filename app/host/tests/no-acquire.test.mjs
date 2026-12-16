@@ -1,4 +1,4 @@
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -16,56 +16,56 @@ const spy = pathToFileURL(fileURLToPath(new URL('./helpers/acquire-spy.mjs', imp
 const delay = ms => new Promise(r => setTimeout(r, ms));
 async function freePort() { const s = createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
 
-test('the host-side switch: STRATA_NO_ACQUIRE or the packaged app forbids acquiring, nothing else does', () => {
+test('the host-side switch: QUASAR_NO_ACQUIRE or the packaged app forbids acquiring, nothing else does', () => {
   assert.equal(forbidden({}), false);
-  for (const v of ['1', 'true', 'YES', 'on']) assert.equal(forbidden({ STRATA_NO_ACQUIRE: v }), true, v);
-  for (const v of ['0', 'false', '', 'no']) assert.equal(forbidden({ STRATA_NO_ACQUIRE: v }), false, v);
-  assert.equal(forbidden({ STRATA_PACKAGED: '1' }), true);
-  assert.throws(() => requireAcquisition('the llama.cpp engine', undefined, { STRATA_NO_ACQUIRE: '1' }), AcquisitionRefused);
+  for (const v of ['1', 'true', 'YES', 'on']) assert.equal(forbidden({ QUASAR_NO_ACQUIRE: v }), true, v);
+  for (const v of ['0', 'false', '', 'no']) assert.equal(forbidden({ QUASAR_NO_ACQUIRE: v }), false, v);
+  assert.equal(forbidden({ QUASAR_PACKAGED: '1' }), true);
+  assert.throws(() => requireAcquisition('the llama.cpp engine', undefined, { QUASAR_NO_ACQUIRE: '1' }), AcquisitionRefused);
   assert.doesNotThrow(() => requireAcquisition('x', undefined, {}));
 });
 
 test('the cloudflared fetch refuses before any request is made', async () => {
-  const previous = process.env.STRATA_NO_ACQUIRE;
-  process.env.STRATA_NO_ACQUIRE = '1';
+  const previous = process.env.QUASAR_NO_ACQUIRE;
+  process.env.QUASAR_NO_ACQUIRE = '1';
   const realFetch = globalThis.fetch;
   let requests = 0;
   globalThis.fetch = async () => { requests++; throw new Error('network'); };
-  const directory = await mkdtemp(join(tmpdir(), 'strata-no-acquire-'));
+  const directory = await mkdtemp(join(tmpdir(), 'quasar-no-acquire-'));
   try {
     let connectorRequests = 0;
-    const installer = createConnectorInstaller({ directory, platform: 'linux', arch: 'x64', env: { STRATA_CLOUDFLARED_SEARCH: 'own' }, fetchImpl: async () => { connectorRequests++; return { ok: false }; } });
+    const installer = createConnectorInstaller({ directory, platform: 'linux', arch: 'x64', env: { QUASAR_CLOUDFLARED_SEARCH: 'own' }, fetchImpl: async () => { connectorRequests++; return { ok: false }; } });
     await assert.rejects(installer.ensure(), err => err instanceof AcquisitionRefused && /optional connector component/.test(err.message));
     assert.equal(requests + connectorRequests, 0, 'nothing was requested');
     assert.equal(existsSync(join(directory, '.install-')), false);
   } finally {
     globalThis.fetch = realFetch;
-    if (previous === undefined) delete process.env.STRATA_NO_ACQUIRE; else process.env.STRATA_NO_ACQUIRE = previous;
+    if (previous === undefined) delete process.env.QUASAR_NO_ACQUIRE; else process.env.QUASAR_NO_ACQUIRE = previous;
     await rm(directory, { recursive: true, force: true });
   }
 });
 
 test('a connector placed in the component folder is used as it is; it is never fetched', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'strata-connector-component-'));
+  const directory = await mkdtemp(join(tmpdir(), 'quasar-connector-component-'));
   const components = join(directory, 'components', 'cloudflared');
   await mkdir(components, { recursive: true });
   const name = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared';
   await writeFile(join(components, name), 'binary', { mode: 0o755 });
   try {
-    const installer = createConnectorInstaller({ directory: join(directory, 'own'), componentDirectory: components, env: { STRATA_CLOUDFLARED_SEARCH: 'own' }, run: async () => 'cloudflared version 2026.5.0', fetchImpl: async () => { throw new Error('no network'); } });
+    const installer = createConnectorInstaller({ directory: join(directory, 'own'), componentDirectory: components, env: { QUASAR_CLOUDFLARED_SEARCH: 'own' }, run: async () => 'cloudflared version 2026.5.0', fetchImpl: async () => { throw new Error('no network'); } });
     assert.equal(await installer.locate(), join(components, name));
     assert.equal(await installer.ensure(), join(components, name));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 async function runHost({ env, calls }) {
-  const home = await mkdtemp(join(tmpdir(), 'strata-no-acquire-host-'));
+  const home = await mkdtemp(join(tmpdir(), 'quasar-no-acquire-host-'));
   const log = join(home, 'spy.log');
   await writeFile(log, '');
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
   const host = spawn(process.execPath, ['--import', spy, 'server/index.mjs'], {
     cwd: root, stdio: 'ignore',
-    env: { ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_PORT: String(port), STRATA_SHARE_PORT: String(await freePort()), STRATA_TUNNEL_PORT: String(await freePort()), STRATA_REAL_ENGINE: '1', STRATA_CLOUDFLARED_SEARCH: 'own', ACQUIRE_SPY_LOG: log, ...env },
+    env: { ...process.env, QUASAR_HOME: home, QUASAR_MODELS_DIR: join(home, 'models'), QUASAR_PORT: String(port), QUASAR_SHARE_PORT: String(await freePort()), QUASAR_TUNNEL_PORT: String(await freePort()), QUASAR_REAL_ENGINE: '1', QUASAR_CLOUDFLARED_SEARCH: 'own', ACQUIRE_SPY_LOG: log, ...env },
   });
   const call = async (path, method = 'GET', body) => {
     const response = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -94,7 +94,7 @@ const probes = async call => ({
 });
 
 test('the packaged host serves, and every download/install route is refused without one attempt', { timeout: 60000 }, async () => {
-  const { results, attempts } = await runHost({ env: { STRATA_PACKAGED: '1', STRATA_NO_ACQUIRE: '1' }, calls: probes });
+  const { results, attempts } = await runHost({ env: { QUASAR_PACKAGED: '1', QUASAR_NO_ACQUIRE: '1' }, calls: probes });
   assert.equal(results.health.status, 200);
   assert.equal(results.binary.status, 404);
   assert.match(results.binary.body.error ?? results.binary.body.message ?? JSON.stringify(results.binary.body), /No route/);
@@ -104,7 +104,7 @@ test('the packaged host serves, and every download/install route is refused with
 });
 
 test('the spy is live: without the switch the same routes DO attempt to download (and are blocked)', { timeout: 60000 }, async () => {
-  const { attempts } = await runHost({ env: { STRATA_PACKAGED: '', STRATA_NO_ACQUIRE: '' }, calls: async call => { await call('/api/serving/tunnel', 'POST', { action: 'prepare' }); } });
+  const { attempts } = await runHost({ env: { QUASAR_PACKAGED: '', QUASAR_NO_ACQUIRE: '' }, calls: async call => { await call('/api/serving/tunnel', 'POST', { action: 'prepare' }); } });
   assert.ok(attempts.some(a => a.kind === 'fetch' && /api\.github\.com\/repos\/cloudflare\/cloudflared/.test(a.detail)), JSON.stringify(attempts));
   assert.ok(!attempts.some(a => /ggml-org\/llama\.cpp/.test(a.detail ?? '')), 'nothing asks for a llama.cpp build');
 });

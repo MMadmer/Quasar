@@ -18,16 +18,16 @@ build_tree() {  # <src-root> <out-dir>
   local SRC=$1 OUT=$2
   mkdir -p "$OUT"
   cmake -S "$SRC/engine/src/inkling2" -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx \
-    -DSTRATA_ENABLE_SYCL=ON -DSTRATA_SYCL_TARGETS=spir64,intel_gpu_bmg_g31 > "$OUT/cmake.log" 2>&1 || { tail -40 "$OUT/cmake.log"; return 1; }
-  cmake --build "$OUT" --target strata-inkling -j "$(nproc)" > "$OUT/build.log" 2>&1 || { tail -60 "$OUT/build.log"; return 1; }
-  ls -la "$OUT/strata-inkling" && "$OUT/strata-inkling" --version
+    -DQUASAR_ENABLE_SYCL=ON -DQUASAR_SYCL_TARGETS=spir64,intel_gpu_bmg_g31 > "$OUT/cmake.log" 2>&1 || { tail -40 "$OUT/cmake.log"; return 1; }
+  cmake --build "$OUT" --target quasar-inkling -j "$(nproc)" > "$OUT/build.log" 2>&1 || { tail -60 "$OUT/build.log"; return 1; }
+  ls -la "$OUT/quasar-inkling" && "$OUT/quasar-inkling" --version
 }
 echo "== build branch ($(git -C "$REPO" rev-parse --short HEAD))"
 build_tree "$REPO" "$W/opt" || exit 11
 echo "== build base ($BASE)"
 git -C "$REPO" archive "$BASE" | tar -x -C "$W/base-src"
 build_tree "$W/base-src" "$W/base" || exit 12
-OPT=$W/opt/strata-inkling; BASEX=$W/base/strata-inkling
+OPT=$W/opt/quasar-inkling; BASEX=$W/base/quasar-inkling
 
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu SYCL_CACHE_PERSISTENT=0
 bench() {  # <tag> <exe> <model> <env "K=V" or -> <bench args...>

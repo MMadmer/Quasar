@@ -1,5 +1,5 @@
 """Comprehensive unit & E2E tests for Inkling-2-Mini serving, dialect, o200k tokenizer, shape_engine,
-and live `strata-inkling` binary (--selfcheck, --info, --bench, --serve at c=1,4,8,32,64 concurrent slots + Vision)."""
+and live `quasar-inkling` binary (--selfcheck, --info, --bench, --serve at c=1,4,8,32,64 concurrent slots + Vision)."""
 from __future__ import annotations
 
 import hashlib
@@ -20,28 +20,28 @@ if str(ROOT / "tools") not in sys.path:
 
 from serve import frontend, inkling_dialect, inkling_kind
 from serve.server_parts import engines as srv_engines
-from strata_control import shape_engine
-import strata_tokenizer
+from quasar_control import shape_engine
+import quasar_tokenizer
 import inkling_tokenizer
 
 
 def _find_inkling_exe() -> Path | None:
-    env_bin = os.environ.get("STRATA_INKLING_BIN")
+    env_bin = os.environ.get("QUASAR_INKLING_BIN")
     if env_bin and Path(env_bin).is_file():
         return Path(env_bin)
     repo = ROOT.parent
     for cand in (
-        repo / "build-ink" / "strata-inkling.exe",
-        repo / "build-ink" / "strata-inkling",
-        repo / "engine" / "build" / "src" / "inkling2" / "strata-inkling.exe",
-        repo / "engine" / "build" / "src" / "inkling2" / "strata-inkling",
+        repo / "build-ink" / "quasar-inkling.exe",
+        repo / "build-ink" / "quasar-inkling",
+        repo / "engine" / "build" / "src" / "inkling2" / "quasar-inkling.exe",
+        repo / "engine" / "build" / "src" / "inkling2" / "quasar-inkling",
     ):
         if cand.is_file():
             return cand
     return None
 
 
-def _build_mini_inkling_strata(out_path: Path, vision_path: Path) -> None:
+def _build_mini_inkling_quasar(out_path: Path, vision_path: Path) -> None:
     """Build a valid tiny .strata v1.1 Inkling-2-Mini model + Vision shard for fast C++ E2E testing."""
     import numpy as np
     import zstandard as zstd
@@ -203,7 +203,7 @@ def _build_mini_inkling_strata(out_path: Path, vision_path: Path) -> None:
     s5_bytes = json.dumps({"version": 11, "build": "MINI-TEST"}).encode("utf-8")
 
     manifest = {
-        "format": "strata-v1.1",
+        "format": "quasar-v1.1",
         "build": "MINI-TEST",
         "arch": "inkling2_loop",
         "config": {
@@ -259,7 +259,7 @@ def _build_mini_inkling_strata(out_path: Path, vision_path: Path) -> None:
     }
     s0_comp = zstd.ZstdCompressor(level=3).compress(json.dumps(manifest).encode("utf-8"))
 
-    def write_strata(path: Path, profile: int, flags: int, sec_map: dict[int, tuple[bytes, int]]):
+    def write_quasar(path: Path, profile: int, flags: int, sec_map: dict[int, tuple[bytes, int]]):
         with open(path, "wb") as f:
             f.write(b"\x00" * PAGE)
             entries = []
@@ -285,7 +285,7 @@ def _build_mini_inkling_strata(out_path: Path, vision_path: Path) -> None:
             f.seek(0)
             f.write(frame)
 
-    write_strata(out_path, 0, 1, {0: (s0_comp, 0), 1: (bytes(s1_buf), 0), 3: (s3_bytes, 1), 4: (bytes(s4_buf), 0), 5: (s5_bytes, 0)})
+    write_quasar(out_path, 0, 1, {0: (s0_comp, 0), 1: (bytes(s1_buf), 0), 3: (s3_bytes, 1), 4: (bytes(s4_buf), 0), 5: (s5_bytes, 0)})
 
     # Build tiny Vision shard (1 ViT layer, hidden=64, heads=4, patch=20, merge=2, grid=4, out_hidden=256)
     VD, VH, VLAY, VGRID = 64, 4, 1, 4
@@ -323,7 +323,7 @@ def _build_mini_inkling_strata(out_path: Path, vision_path: Path) -> None:
     add_v("model.visual.proj_out.weight", make_f32((D, VD * 4), 0.03))
 
     vman = {
-        "format": "strata-v1.1-vision",
+        "format": "quasar-v1.1-vision",
         "arch": "inkling2_vision",
         "vision_config": {
             "hidden_size": VD, "num_hidden_layers": VLAY, "num_attention_heads": VH,
@@ -333,24 +333,24 @@ def _build_mini_inkling_strata(out_path: Path, vision_path: Path) -> None:
         "tensors": vmeta,
     }
     vs0 = zstd.ZstdCompressor(level=3).compress(json.dumps(vman).encode("utf-8"))
-    write_strata(vision_path, 3, 1, {0: (vs0, 0), 1: (bytes(vs1), 0)})
+    write_quasar(vision_path, 3, 1, {0: (vs0, 0), 1: (bytes(vs1), 0)})
 
 
 class TestInklingServing(unittest.TestCase):
     def test_shape_engine_registration(self):
         self.assertEqual(shape_engine.INKLING_SHAPE, "inkling2")
-        self.assertTrue(shape_engine.exe_name("inkling2").startswith("strata-inkling"))
-        self.assertEqual(shape_engine.component_id("inkling2"), "strata-inkling")
+        self.assertTrue(shape_engine.exe_name("inkling2").startswith("quasar-inkling"))
+        self.assertEqual(shape_engine.component_id("inkling2"), "quasar-inkling")
 
     def test_o200k_tokenizer_and_ignore_merges(self):
-        self.assertEqual(strata_tokenizer.pre_tokenizer_kind("inkling2"), "o200k")
-        self.assertEqual(strata_tokenizer.pre_tokenizer_kind("o200k"), "o200k")
-        self.assertEqual(strata_tokenizer.pre_tokenizer_kind("gpt-4o"), "o200k")
+        self.assertEqual(quasar_tokenizer.pre_tokenizer_kind("inkling2"), "o200k")
+        self.assertEqual(quasar_tokenizer.pre_tokenizer_kind("o200k"), "o200k")
+        self.assertEqual(quasar_tokenizer.pre_tokenizer_kind("gpt-4o"), "o200k")
         # Build minimal o200k tokenizer where "hello" is in vocab directly (ignore_merges!)
-        b2u = strata_tokenizer.BYTE_TO_UNICODE
+        b2u = quasar_tokenizer.BYTE_TO_UNICODE
         base_vocab = [b2u[b] for b in range(256)] + ["hello", "<|content_thinking|>", "<|content_model_end_sampling|>"]
         types = [1] * 257 + [3, 3]
-        tok = strata_tokenizer.Tokenizer(base_vocab, [], types, pre="inkling2")
+        tok = quasar_tokenizer.Tokenizer(base_vocab, [], types, pre="inkling2")
         self.assertTrue(tok.ignore_merges)
         self.assertEqual(tok.encode("hello"), [256])
         self.assertEqual(tok.encode("<|content_thinking|>hello<|content_model_end_sampling|>", parse_special=True), [257, 256, 258])
@@ -400,20 +400,20 @@ class TestInklingServing(unittest.TestCase):
         # the thinking levels of the model's template: none / off = level 0, the others go through
         for k, want in (("none", "none"), ("off", "none"), ("minimal", "minimal"), ("low", "low"), ("medium", "medium"), ("high", "high"), ("max", "max")):
             self.assertEqual(inkling_dialect.normalize_effort(k), want)
-        cfg = {"arch": "inkling2_loop", "exe": "component:strata-inkling", "args": ["--native", "m.strata"], "parallel": 64}
+        cfg = {"arch": "inkling2_loop", "exe": "component:quasar-inkling", "args": ["--native", "m.strata"], "parallel": 64}
         self.assertEqual(srv_engines.parallel_args(cfg, list(cfg["args"])), ["--parallel", "64"])
         self.assertTrue(inkling_kind.is_inkling(cfg))
         self.assertIn("--parallel", inkling_kind.engine_args(cfg, announce=False))
         self.assertIn("64", inkling_kind.engine_args(cfg, announce=False))
 
-    def test_strata_inkling_binary_c1_4_8_32_64_and_vision(self):
+    def test_quasar_inkling_binary_c1_4_8_32_64_and_vision(self):
         exe = _find_inkling_exe()
         if exe is None:
-            self.skipTest("strata-inkling binary not built yet")
+            self.skipTest("quasar-inkling binary not built yet")
 
         # 1. --version & standalone --selfcheck
         r_ver = subprocess.run([str(exe), "--version"], capture_output=True, text=True, check=True)
-        self.assertTrue(r_ver.stdout.strip().startswith("strata-inkling "))
+        self.assertTrue(r_ver.stdout.strip().startswith("quasar-inkling "))
         r_sc = subprocess.run([str(exe), "--selfcheck", "--cpu"], capture_output=True, text=True, check=True)
         self.assertIn("PASS", r_sc.stdout)
 
@@ -421,7 +421,7 @@ class TestInklingServing(unittest.TestCase):
             td_p = Path(td)
             m_path = td_p / "mini.strata"
             v_path = td_p / "mini-vision.strata"
-            _build_mini_inkling_strata(m_path, v_path)
+            _build_mini_inkling_quasar(m_path, v_path)
 
             # 2. --info & --selfcheck --verify-hash
             r_info = subprocess.run([str(exe), "--info", str(m_path), "--vision", str(v_path)], capture_output=True, text=True, check=True)
@@ -508,13 +508,13 @@ class TestInklingServing(unittest.TestCase):
             self.assertTrue(any(ln.startswith("IMG 0 1 2 2") for ln in vlines), f"Missing IMG line in {vlines}")
             self.assertEqual(sum(1 for ln in vlines if ln.startswith("T ")), 2)
 
-            # 6. Full server.StrataEngine zero-HoL concurrent multiplexing at c = 8 (FP16), c = 32 (FP8), c = 64 (FP8)!
+            # 6. Full server.QuasarEngine zero-HoL concurrent multiplexing at c = 8 (FP16), c = 32 (FP8), c = 64 (FP8)!
             import concurrent.futures
             import threading
             import serve.server as srv
 
             for par, kv in [(8, "fp16"), (32, "fp8"), (64, "fp8")]:
-                eng = srv.StrataEngine(
+                eng = srv.QuasarEngine(
                     str(exe),
                     ["--serve", "--native", str(m_path), "--parallel", str(par),
                      "--kv-dtype", kv, "--max-context", "256", "--draft", "off", "--cpu"],
@@ -540,9 +540,9 @@ class TestInklingServing(unittest.TestCase):
                     for idx, got_toks in enumerate(results):
                         if kv == "fp16":
                             exp = toks_a if (idx % 2 == 0) else toks_b
-                            self.assertEqual(got_toks, exp, f"StrataEngine parallel={par} req {idx} mismatch")
+                            self.assertEqual(got_toks, exp, f"QuasarEngine parallel={par} req {idx} mismatch")
                         else:
-                            self.assertEqual(len(got_toks), 3, f"StrataEngine parallel={par} FP8 req {idx} short")
+                            self.assertEqual(len(got_toks), 3, f"QuasarEngine parallel={par} FP8 req {idx} short")
                 finally:
                     eng.close()
 

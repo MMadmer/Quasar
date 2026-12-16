@@ -8,8 +8,8 @@ mkdir -p "$OUT"
 OBJS="kv_q8.cu qsa_decode_attn.cu qsa_prompt_attn.cu qsa_pattn.cu"
 for T in base kv; do
   if [ $T = base ]; then S=$BASE; else S=$KVT; fi
-  cmake -G Ninja -S "$S/engine" -B "$OUT/$T" -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_TESTS=OFF -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_PORTABLE=ON \
-    -DSTRATA_Q6K_EXPERTS=ON "-DCMAKE_CUDA_ARCHITECTURES=86-real;86-virtual" > "$OUT/$T.cfg.log" 2>&1 || { tail -5 "$OUT/$T.cfg.log"; exit 1; }
+  cmake -G Ninja -S "$S/engine" -B "$OUT/$T" -DCMAKE_BUILD_TYPE=Release -DQUASAR_ENABLE_CUDA=ON -DQUASAR_BUILD_TESTS=OFF -DQUASAR_NATIVE_EXPERTS=ON -DQUASAR_PORTABLE=ON \
+    -DQUASAR_Q6K_EXPERTS=ON "-DCMAKE_CUDA_ARCHITECTURES=86-real;86-virtual" > "$OUT/$T.cfg.log" 2>&1 || { tail -5 "$OUT/$T.cfg.log"; exit 1; }
   TG=$(cd "$OUT/$T" && ninja -t targets all | grep -E "(kv_q8|qsa_decode_attn|qsa_prompt_attn|qsa_pattn)\.cu\.o:|(prefill/kernels|conversation_snapshot|program/generate)\.(cu|cpp)\.o:" | cut -d: -f1 | tr '\n' ' ')
   echo "$T targets: $TG"
   (cd "$OUT/$T" && nice -n 10 ninja -j 12 $TG 2>&1 | tail -3)

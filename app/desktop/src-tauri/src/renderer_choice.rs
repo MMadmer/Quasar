@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn reads_the_cards_drivers_from_sysfs() {
         use std::os::unix::fs::symlink;
-        let root = std::env::temp_dir().join(format!("strata-drm-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("quasar-drm-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         for (card, driver) in [("card0", "amdgpu"), ("card1", "i915")] {
             let dev = root.join("class/drm").join(card).join("device");
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_sysfs_keeps_the_safe_renderer() {
-        let root = std::env::temp_dir().join(format!("strata-drm-none-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("quasar-drm-none-{}", std::process::id()));
         assert!(drm_drivers(&root).is_empty());
         assert!(disable_dmabuf_here(&root));
     }

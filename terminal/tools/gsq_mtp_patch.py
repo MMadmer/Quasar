@@ -30,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import mtp_fetch  # noqa: E402  (its range reader: a 206 with the range asked for, the network rule, the progress line the app shows)
-from strata_control import netpolicy  # noqa: E402
+from quasar_control import netpolicy  # noqa: E402
 
 OK, NOT_THIS_FILE, OFFLINE, FAILED, NOT_WRITABLE = 0, 3, 5, 6, 7
 BLOCK = 16 << 20

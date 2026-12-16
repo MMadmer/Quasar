@@ -13,8 +13,8 @@ const QWEN4 = 'qwen4-35b-a3b';
 const isQwen4Gguf = (b: ScanBuild) => b.family === QWEN4 && /^(UD|GSQ-RCO)-/.test(b.model);
 
 /**
- * "Use model files I have": pick a folder or one file, see what Strata found in it (by content, not by name), what is missing and where it would go, then
- * Start (the files are used where they are: nothing is copied, renamed or changed) or Download the missing files. Control does the looking (`strata scan`).
+ * "Use model files I have": pick a folder or one file, see what Quasar found in it (by content, not by name), what is missing and where it would go, then
+ * Start (the files are used where they are: nothing is copied, renamed or changed) or Download the missing files. Control does the looking (`quasar scan`).
  */
 export function UseModelFiles({ onBack, onCustom, initialPath = '' }: { onBack: () => void; onCustom: (path: string) => void; initialPath?: string }) {
     const native = useNative(), ime = useImeKeys(), downloads = useDownloads();
@@ -23,7 +23,7 @@ export function UseModelFiles({ onBack, onCustom, initialPath = '' }: { onBack: 
     const job: NativeJob | undefined = native?.jobs.find(j => j.id === jobId);
     const running = native?.jobs.find(j => j.state === 'running');
     const build = scan?.builds[0];
-    /* A Qwen4 .strata tier whose model file is not the published one (a fine-tune of the same size, or the same file under another name): Strata's own install looks for the published file name, so Start would fail with 'is missing' (#8290). Such a file is a custom build: it is used by its own path, under the name the person chooses. */
+    /* A Qwen4 .strata tier whose model file is not the published one (a fine-tune of the same size, or the same file under another name): Quasar's own install looks for the published file name, so Start would fail with 'is missing' (#8290). Such a file is a custom build: it is used by its own path, under the name the person chooses. */
     const ownTier = !!scan && !!build && build.family === QWEN4 && !isQwen4Gguf(build) && build.files.some(f => f.role === 'model' && (f.verified === 'mismatch' || (scan.files.find(x => x.path === f.path)?.pinned_name ?? f.name).toLowerCase() !== f.name.toLowerCase()));
     const ownPath = ownTier && scan ? (build?.files.find(f => f.role === 'model')?.path ?? scan.path) : scan?.path ?? '';
     const item = downloads.items.find(i => i.id === itemId);
@@ -51,7 +51,7 @@ export function UseModelFiles({ onBack, onCustom, initialPath = '' }: { onBack: 
         let live = true;
         void api.post<{ plan?: { data_folder?: string } }>('/api/native/plan', { family: scan.use.family, model: scan.use.model, gguf_dir: scan.use.gguf_dir, vision: 'no', kv: 'int8' })
             .then(r => { const d = r.plan?.data_folder; if (live && d) { const sep = d.includes(String.fromCharCode(92)) ? String.fromCharCode(92) : '/'; setPreparedTo([d, 'models', QWEN4, 'prepared', b.model].join(sep)); } })
-            .catch(() => { /* the line then says Strata's own folder */ });
+            .catch(() => { /* the line then says Quasar's own folder */ });
         return () => { live = false; };
     }, [scan]);
     async function startVerify() {
@@ -110,7 +110,7 @@ export function UseModelFiles({ onBack, onCustom, initialPath = '' }: { onBack: 
                 {build.missing.map(m => <li key={m.name} data-verified="missing"><Icon name="x" size={16}/><span className="files-list__role">{tr(ROLE_LABEL[m.role] ?? 'Other file')}</span><span className="files-list__size">{bytesLabel(m.bytes)}</span><span className="small muted files-list__name">{m.name}</span><span className="small files-list__state">{tr("Missing")}</span></li>)}
             </ul>
             {build.missing.length ? <p className="small">{tr("Download goes to: {0}", [scan.write_to ?? ''])}</p> : null}
-            {build.prepared.length ? <p className="small">{tr("Prepared files go to: {0}", [beside ? (scan.folder ?? '') : preparedTo || tr("Strata's own folder")])}</p> : null}
+            {build.prepared.length ? <p className="small">{tr("Prepared files go to: {0}", [beside ? (scan.folder ?? '') : preparedTo || tr("Quasar's own folder")])}</p> : null}
             {build.prepared.length ? <label className="check-row small"><input type="checkbox" checked={beside} disabled={busy} onChange={e => setBeside(e.target.checked)}/><span>{tr("Write prepared files next to my files")}</span></label> : null}
             {scan.writes_nothing ? <p className="small muted">{tr("Your files are not changed.")}</p> : null}
             {scan.problems.map(p => <p className="small muted" key={p}>{p}</p>)}
@@ -124,7 +124,7 @@ export function UseModelFiles({ onBack, onCustom, initialPath = '' }: { onBack: 
             </div>
         </section> : null}
         {scan && !build ? <section className="st-card native-choice">
-            <h2 className="h3">{tr("No model Strata knows")}</h2>
+            <h2 className="h3">{tr("No model Quasar knows")}</h2>
             <ul className="files-list">{scan.files.map(f => <li key={f.path}><Icon name="warning" size={16}/><span className="files-list__role">{tr(ROLE_LABEL[f.role] ?? 'Other file')}</span><span className="files-list__size">{bytesLabel(f.bytes)}</span><span className="small muted files-list__name" title={f.path}>{f.name}</span></li>)}</ul>
             {scan.choices.map(c => <div key={c}><Btn size="sm" icon="folder" onClick={() => void check(c)}>{c}</Btn></div>)}
             {scan.problems.map(p => <p className="small muted" key={p}>{p}</p>)}

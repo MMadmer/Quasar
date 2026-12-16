@@ -1,4 +1,4 @@
-"""The signed feed's optional ``models`` member (strata_control/feed.py FeedModel, strata_control/feed_models.py, packaging/feed_tool.py --models).
+"""The signed feed's optional ``models`` member (quasar_control/feed.py FeedModel, quasar_control/feed_models.py, packaging/feed_tool.py --models).
 
 What these tests pin:
   * a feed without the member parses to exactly what it did before (no models, no dropped lines, the other members equal), and writes nothing;
@@ -7,7 +7,7 @@ What these tests pin:
   * the list survives offline: the last verified feed's list comes back from the cache, its signature checked again;
   * feed_tool build-feed --models / verify-feed.
 
-Only a throwaway key made here is used (strata_control.signing.generate_key); no release key, no network (a folder is the feed).
+Only a throwaway key made here is used (quasar_control.signing.generate_key); no release key, no network (a folder is the feed).
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
 
 import feed_tool  # noqa: E402
-from strata_control import feed as feedmod  # noqa: E402
-from strata_control import feed_models, signing  # noqa: E402
+from quasar_control import feed as feedmod  # noqa: E402
+from quasar_control import feed_models, signing  # noqa: E402
 
 import base64  # noqa: E402
 
@@ -59,13 +59,13 @@ def engine(**kw):
 
 
 def doc(**members) -> dict:
-    d = {"schema_version": 1, "feed": "strata-updates", "channel": "stable", "sequence": 1, "generated_at": "2026-11-06T00:00:00Z", "expires_at": None}
+    d = {"schema_version": 1, "feed": "quasar-updates", "channel": "stable", "sequence": 1, "generated_at": "2026-11-06T00:00:00Z", "expires_at": None}
     d.update(members)
     return d
 
 
 def parse(d) -> feedmod.Feed:
-    return feedmod.parse(json.dumps(d).encode(), source="x/strata-feed.json", key_id="k")
+    return feedmod.parse(json.dumps(d).encode(), source="x/quasar-feed.json", key_id="k")
 
 
 def pubkeys(key: dict) -> dict:
@@ -129,7 +129,7 @@ class Parsing(unittest.TestCase):
         slash["quants"][0]["files"][0]["name"] = "../x.gguf"
         bad["a file name with a slash"] = slash
         good = model(id="qwen4-fine")
-        with self.assertLogs("strata.feed", level="WARNING") as logs:
+        with self.assertLogs("quasar.feed", level="WARNING") as logs:
             f = parse(doc(models={"packages": [*bad.values(), good]}, engine={"packages": [engine()]}))
         self.assertEqual([m.id for m in f.models], ["qwen4-fine"])
         self.assertEqual(len(f.models_dropped), len(bad), f.models_dropped)
@@ -168,7 +168,7 @@ class OlderControls(unittest.TestCase):
     def test_control_0211_ignores_the_member(self):
         """The feed.py of the released Control 0.2.11 (git tag v0.2.11) reads the document by member name: a feed with models parses to what the same feed
         without them does. Skipped where the tag is not in the clone."""
-        shown = subprocess.run(["git", "-C", str(ROOT), "show", "v0.2.11:strata_control/feed.py"], capture_output=True)
+        shown = subprocess.run(["git", "-C", str(ROOT), "show", "v0.2.11:quasar_control/feed.py"], capture_output=True)
         if shown.returncode != 0:
             self.skipTest("the v0.2.11 tag is not in this clone")
         with tempfile.TemporaryDirectory() as tmp:
@@ -200,15 +200,15 @@ class Signed(unittest.TestCase):
         self.key = signing.generate_key()
         self.trusted = pubkeys(self.key)
         self.components = self.root / "components"
-        self.old_env = os.environ.get("STRATA_COMPONENTS_DIR")
-        os.environ["STRATA_COMPONENTS_DIR"] = str(self.components)
+        self.old_env = os.environ.get("QUASAR_COMPONENTS_DIR")
+        os.environ["QUASAR_COMPONENTS_DIR"] = str(self.components)
         self.addCleanup(self._restore)
 
     def _restore(self):
         if self.old_env is None:
-            os.environ.pop("STRATA_COMPONENTS_DIR", None)
+            os.environ.pop("QUASAR_COMPONENTS_DIR", None)
         else:
-            os.environ["STRATA_COMPONENTS_DIR"] = self.old_env
+            os.environ["QUASAR_COMPONENTS_DIR"] = self.old_env
 
     def feed(self, name: str, sequence: int, models=None, **extra) -> str:
         """A signed feed folder; returns its path."""
@@ -263,8 +263,8 @@ class Signed(unittest.TestCase):
         self.assertFalse(self.components.exists())
 
     def test_the_switch_turns_it_off(self):
-        os.environ["STRATA_FEED_MODELS"] = "0"
-        self.addCleanup(os.environ.pop, "STRATA_FEED_MODELS", None)
+        os.environ["QUASAR_FEED_MODELS"] = "0"
+        self.addCleanup(os.environ.pop, "QUASAR_FEED_MODELS", None)
         self.assertEqual(feed_models.load(self.feed("f1", 5, [model()]), trusted=self.trusted).via, "none")
         self.assertFalse(self.components.exists())
 
@@ -276,10 +276,10 @@ class Signed(unittest.TestCase):
 
 
 class UpdaterKeepsTheList(Signed):
-    """`strata update` / the app's check reads the feed through updater.open_feed; the model list is kept there for the offline PC."""
+    """`quasar update` / the app's check reads the feed through updater.open_feed; the model list is kept there for the offline PC."""
 
     def ctx(self, source: str):
-        from strata_control import updater
+        from quasar_control import updater
         hardware = {"platform": "linux-x86_64", "backend": "cpu", "cuda_archs": [], "gfx": []}
         return updater, updater.Context(components=self.components, source=source, trusted=self.trusted, hardware=hardware, environ={})
 
@@ -302,20 +302,20 @@ class UpdaterKeepsTheList(Signed):
 
 
     def test_an_update_check_keeps_a_feed_that_holds_a_q4_lite_engine_even_without_models(self):
-        """rel0230 FAIL 4 on the Terminal: `strata update --check` left no kept feed when the feed had no model list (the signature was only filled for a feed with models), so a PC with no Qwen4 engine yet could not
+        """rel0230 FAIL 4 on the Terminal: `quasar update --check` left no kept feed when the feed had no model list (the signature was only filled for a feed with models), so a PC with no Qwen4 engine yet could not
         judge the engine it will install (the Intel tiers)."""
-        updater, ctx = self.ctx(self.feed("f1", 5, shape_engines={"packages": [engine(shape="q4_lite", backend="sycl", variant="port", platform="windows-x86_64", archs=["bmg-g31"], features=["strata_tiers"])]}))
+        updater, ctx = self.ctx(self.feed("f1", 5, shape_engines={"packages": [engine(shape="q4_lite", backend="sycl", variant="port", platform="windows-x86_64", archs=["bmg-g31"], features=["quasar_tiers"])]}))
         with mock_acquire():
             loaded = updater.open_feed(ctx, updater.State(self.components))
         self.assertTrue(loaded.signature)
         self.assertTrue(feed_models.cache_file().is_file())
         kept = feed_models._read_cache(None, self.trusted)
-        self.assertEqual([(p.shape, p.variant, p.features) for p in kept.shape_engines], [("q4_lite", "port", ("strata_tiers",))])
+        self.assertEqual([(p.shape, p.variant, p.features) for p in kept.shape_engines], [("q4_lite", "port", ("quasar_tiers",))])
 
     def test_keep_feed_reads_the_feed_once_keeps_it_and_never_raises(self):
         from unittest import mock
         source = self.feed("f1", 5, shape_engines={"packages": [engine(shape="q4_lite")]})
-        with mock.patch("strata_control.signing.load_trusted_keys", return_value=self.trusted), mock.patch("strata_control.acquisition.is_forbidden", return_value=False):
+        with mock.patch("quasar_control.signing.load_trusted_keys", return_value=self.trusted), mock.patch("quasar_control.acquisition.is_forbidden", return_value=False):
             self.assertFalse(feed_models.cache_file().exists())
             self.assertTrue(feed_models.keep_feed(source))
             self.assertTrue(feed_models.cache_file().is_file())
@@ -328,18 +328,18 @@ class UpdaterKeepsTheList(Signed):
 
     def test_keep_feed_with_nothing_kept_and_no_network_is_false_and_silent(self):
         from unittest import mock
-        with mock.patch("strata_control.signing.load_trusted_keys", return_value=self.trusted):
-            with mock.patch("strata_control.acquisition.is_forbidden", return_value=True):
+        with mock.patch("quasar_control.signing.load_trusted_keys", return_value=self.trusted):
+            with mock.patch("quasar_control.acquisition.is_forbidden", return_value=True):
                 self.assertFalse(feed_models.keep_feed(str(self.root / "gone")))
-            with mock.patch("strata_control.acquisition.is_forbidden", return_value=False):
+            with mock.patch("quasar_control.acquisition.is_forbidden", return_value=False):
                 self.assertFalse(feed_models.keep_feed(str(self.root / "gone")))            # unreachable: nothing kept, no error
-        with mock.patch.dict("os.environ", {"STRATA_FEED_MODELS": "0"}):
+        with mock.patch.dict("os.environ", {"QUASAR_FEED_MODELS": "0"}):
             self.assertFalse(feed_models.keep_feed(str(self.root / "gone")))
 
 
 def mock_acquire():
     from unittest import mock
-    return mock.patch("strata_control.updater.require_acquisition", lambda what: None)
+    return mock.patch("quasar_control.updater.require_acquisition", lambda what: None)
 
 
 class FeedTool(unittest.TestCase):

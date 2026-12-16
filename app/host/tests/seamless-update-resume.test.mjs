@@ -19,7 +19,7 @@ test('app-updater splits background download (staged) from apply (restart)', asy
     { state: 'done', downloaded: 100, total: 100, version: '0.2.24' },
   ];
   const updater = createAppUpdater({
-    env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:19991', STRATA_SHELL_TOKEN: 'secret-tok' },
+    env: { QUASAR_SHELL_BRIDGE: 'http://127.0.0.1:19991', QUASAR_SHELL_TOKEN: 'secret-tok' },
     sleep: async () => {},
     fetcher: async (url, init) => {
       calls.push({ url, method: init?.method ?? 'GET' });
@@ -56,7 +56,7 @@ test('ui-resume snapshots active route, chat, previewOpen, and unsent drafts acr
   const mod = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 
   const localMap = new Map();
-  const sessionMap = new Map([['strata.chat-draft.s_abc', 'Unsent draft before update']]);
+  const sessionMap = new Map([['quasar.chat-draft.s_abc', 'Unsent draft before update']]);
   const makeStorage = map => ({
     get length() { return map.size; },
     key: i => [...map.keys()][i] ?? null,
@@ -93,7 +93,7 @@ test('ui-resume snapshots active route, chat, previewOpen, and unsent drafts acr
     assert.ok(restored);
     assert.equal(deferredCleared, true, 'clears preview deferral on post-update boot');
     assert.equal(globalThis.window.location.hash, '#/chat/s_abc', 'restores exact open chat hash');
-    assert.equal(sessionMap.get('strata.chat-draft.s_abc'), 'Unsent draft before update', 'restores unsent composer draft');
+    assert.equal(sessionMap.get('quasar.chat-draft.s_abc'), 'Unsent draft before update', 'restores unsent composer draft');
     assert.equal(restored.activeSession, 's_abc');
     assert.deepEqual(restored.remoteModel, { connectionId: 'conn_1', modelId: 'gpt-4o' });
 
@@ -106,7 +106,7 @@ test('ui-resume snapshots active route, chat, previewOpen, and unsent drafts acr
   }
 });
 
-test('SidebarUpdateCard is a minimal single-button control that triggers seamless update-strata', () => {
+test('SidebarUpdateCard is a minimal single-button control that triggers seamless update-quasar', () => {
   const card = src('../src/components/SidebarUpdateCard.tsx');
   const sidebar = src('../src/app/Sidebar.tsx');
   const css = src('../src/styles/liquid.css');
@@ -116,7 +116,7 @@ test('SidebarUpdateCard is a minimal single-button control that triggers seamles
   assert.match(card, /nav-update-btn/);
   const startUpdate = src('../src/lib/start-update.ts');
   assert.ok(card.includes('startSeamlessUpdate()'), 'the sidebar button starts the shared one-click update');
-  assert.ok(startUpdate.includes("nativeAction<NativeJob>('operations', { kind: 'update-strata', args: { seamless: true } })"));
+  assert.ok(startUpdate.includes("nativeAction<NativeJob>('operations', { kind: 'update-quasar', args: { seamless: true } })"));
   assert.doesNotMatch(card, /Get update/, 'no secondary subtitle clutter');
   assert.doesNotMatch(card, /Pause for update/, 'automatic pause replaces manual button');
 

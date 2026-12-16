@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// Everything that has to match for a snapshot to describe the same state.  All of it is compared on load, and
 /// all of it is inside the payload's digest - a field outside the digest could be edited with the digest still
@@ -90,4 +90,4 @@ std::string snap_load(const std::string& path, const SnapBinding& want, SnapBind
 /// for the payload digest as well as the token list, so a single flipped byte in a 0.5 GB snapshot is caught.
 std::string sha256_hex(const void* p, size_t n);
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

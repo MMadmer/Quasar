@@ -4,9 +4,9 @@ engine missing, B10/E04 `--drafting off` leaves `--mtp <path>` out of the writte
 import unittest
 from unittest import mock
 
-from strata_cli.launch import modelstate, settings as S
-from strata_cli.launch.runner import Runner, derive_config
-from strata_control import engine_component
+from quasar_cli.launch import modelstate, settings as S
+from quasar_cli.launch.runner import Runner, derive_config
+from quasar_control import engine_component
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 
@@ -77,7 +77,7 @@ class PlanEngine(unittest.TestCase):
 
 
 class DraftingOffConfig(unittest.TestCase):
-    BASE = {"exe": "component:strata-engine", "port": 8080, "model_name": "m", "env": {},
+    BASE = {"exe": "component:quasar-engine", "port": 8080, "model_name": "m", "env": {},
             "args": ["--native", "x.gguf", "--spec", "4", "--spec-min-p", "0.5", "--mtp", "/m/rt"]}
 
     def test_drafting_off_writes_no_mtp_path(self):

@@ -3,29 +3,29 @@
 // from gr.cu, shared_expert.cu, native_*.cu, ple.cu, qsa_decode_attn.cu, rope.cu, native_rope.cu,
 // s2_expert_grouped.cu; keep in step.  On Metal none of these steers a kernel: the decode window runs mac-kern's
 // chain (metal/src/engine/window.cpp); they keep the host side's allocations and checks as on the PC.
-#include "strata/kernels/gr.hpp"
-#include "strata/kernels/native_gdn.hpp"
-#include "strata/kernels/native_moe.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_qsa_indexer.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/native_router.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/ple.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/rope_scaling.hpp"
-#include "strata/kernels/s2_expert_grouped.hpp"
-#include "strata/kernels/shared_expert.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/prefill/gemm.hpp"
+#include "quasar/kernels/gr.hpp"
+#include "quasar/kernels/native_gdn.hpp"
+#include "quasar/kernels/native_moe.hpp"
+#include "quasar/kernels/native_qsa.hpp"
+#include "quasar/kernels/native_qsa_indexer.hpp"
+#include "quasar/kernels/native_rope.hpp"
+#include "quasar/kernels/native_router.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/ple.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/rope.hpp"
+#include "quasar/kernels/rope_scaling.hpp"
+#include "quasar/kernels/s2_expert_grouped.hpp"
+#include "quasar/kernels/shared_expert.hpp"
+#include "quasar/kernels/fused_gr.hpp"
+#include "quasar/prefill/gemm.hpp"
 
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 
 namespace {
 bool g_fp32_activations = false, g_native_mmvf = false, g_sh_native_bf16 = false, g_ple_native_bf16 = false,
@@ -153,9 +153,9 @@ void rope_table_release(const float*) {}
 bool rope_table_opted_in() { return false; }
 void native_q6_k_unpack(const void*) {}   // nothing packed on Metal
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels
 
-namespace strata::prefill {
+namespace quasar::prefill {
 Gemm::~Gemm() {}   // nothing created on Metal (no prompt GEMMs yet)
 bool prompt_f16() { return false; }   // the CUDA/HIP prompt path's FP16 image mode: not used on Metal
-}  // namespace strata::prefill
+}  // namespace quasar::prefill

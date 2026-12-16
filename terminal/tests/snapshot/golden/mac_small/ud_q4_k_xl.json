@@ -4,12 +4,12 @@
  "entries": {
   "setup": {
    "entry": "setup",
-   "command": "strata setup --family unsloth --model UD-Q4_K_XL --yes --no-start",
+   "command": "quasar setup --family unsloth --model UD-Q4_K_XL --yes --no-start",
    "not_driven": "Mac: setup.py hands over to metal/setup_mac.py (mac_setup) and, for DeepSeek, to mac_dsv41_setup(); they write their own configs; not behind a seam yet"
   },
   "launch": {
    "entry": "launch",
-   "command": "strata launch --model UD-Q4_K_XL --yes --no-tui --context 32768",
+   "command": "quasar launch --model UD-Q4_K_XL --yes --no-tui --context 32768",
    "fetches": [],
    "setup_args": [
     "--yes",
@@ -28,7 +28,7 @@
     "<ROOT>/data"
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/ud_q4_k_xl",
@@ -68,7 +68,7 @@
     "args_written": "=args"
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/ud_q4_k_xl",
@@ -96,10 +96,10 @@
     ],
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   },
@@ -132,7 +132,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/ud_q4_k_xl",
@@ -161,7 +161,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/ud_q4_k_xl/tokenizer",
     "model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl",
-    "log": "<ROOT>/install/strata-unsloth-ud-q4_k_xl.log",
+    "log": "<ROOT>/install/quasar-unsloth-ud-q4_k_xl.log",
     "lib_dirs": [],
     "port": 18500,
     "backend": "metal",
@@ -177,7 +177,7 @@
     "engine_ready_s": 946
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/ud_q4_k_xl",
@@ -205,10 +205,10 @@
     ],
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   },
@@ -241,7 +241,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/ud_q4_k_xl",
@@ -270,7 +270,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/ud_q4_k_xl/tokenizer",
     "model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl",
-    "log": "<ROOT>/install/strata-unsloth-ud-q4_k_xl.log",
+    "log": "<ROOT>/install/quasar-unsloth-ud-q4_k_xl.log",
     "lib_dirs": [],
     "port": 18500,
     "backend": "metal",
@@ -287,7 +287,7 @@
     "engine_ready_s": 946
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/ud_q4_k_xl",
@@ -315,10 +315,10 @@
     ],
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   }

@@ -1,8 +1,8 @@
-"""0.2.17 (owner, 11-19): the route tail skip (STRATA_ROUTE_TAIL_SKIP) is OFF by default.
+"""0.2.17 (owner, 11-19): the route tail skip (QUASAR_ROUTE_TAIL_SKIP) is OFF by default.
 
 Engine 0.1.62 skips with rank 7 when the variable is unset (CUDA, HIP gfx1200/gfx1201), and 0.2.17 ships on it, so Control sets the variable at every
 engine start: "0" when neither the person's own environment nor the model's run config names it, so an install made before 0.2.17 starts Off without a
-new setup.  STRATA_ROUTE_TAIL_SKIP=7 (On) in the run config, or any value in the person's own environment, is kept as it is.
+new setup.  QUASAR_ROUTE_TAIL_SKIP=7 (On) in the run config, or any value in the person's own environment, is kept as it is.
 Order: the person's own environment, then the run config's "env" over it, then Control's default for what is still unset.
 """
 from __future__ import annotations
@@ -16,10 +16,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from serve import server  # noqa: E402
-from strata_control import speed_switches as ss  # noqa: E402
-from strata_control import tune_engine  # noqa: E402
+from quasar_control import speed_switches as ss  # noqa: E402
+from quasar_control import tune_engine  # noqa: E402
 
-NAME = "STRATA_ROUTE_TAIL_SKIP"
+NAME = "QUASAR_ROUTE_TAIL_SKIP"
 
 
 def start_env(cfg, own=None):
@@ -58,9 +58,9 @@ class ServerStartEnv(unittest.TestCase):
         self.assertEqual(start_env({"backend": "cuda", "env": {NAME: "0"}}, {NAME: "7"})[NAME], "0")
 
     def test_the_default_changes_nothing_else(self):
-        env = start_env({"backend": "cuda", "env": {"STRATA_KVA": "1"}})
-        self.assertEqual(env["STRATA_KVA"], "1")
-        self.assertEqual({k for k in env if k.startswith("STRATA_ROUTE")}, {NAME})
+        env = start_env({"backend": "cuda", "env": {"QUASAR_KVA": "1"}})
+        self.assertEqual(env["QUASAR_KVA"], "1")
+        self.assertEqual({k for k in env if k.startswith("QUASAR_ROUTE")}, {NAME})
 
 
 class DefaultHelper(unittest.TestCase):
@@ -76,14 +76,14 @@ class DefaultHelper(unittest.TestCase):
 
 class TuningRunsMeasureWhatALaunchRuns(unittest.TestCase):
     def test_the_measurement_engine_starts_off_unless_told_otherwise(self):
-        harness = tune_engine.EngineHarness(Path("strata"), {}, env={"PATH": "/bin"})
+        harness = tune_engine.EngineHarness(Path("quasar"), {}, env={"PATH": "/bin"})
         self.assertEqual(harness._start_env()[NAME], "0")
-        on = tune_engine.EngineHarness(Path("strata"), {}, env={"PATH": "/bin", NAME: "7"})
+        on = tune_engine.EngineHarness(Path("quasar"), {}, env={"PATH": "/bin", NAME: "7"})
         self.assertEqual(on._start_env()[NAME], "7")
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop(NAME, None)
-            with mock.patch("strata_control.tuning.engine_env", return_value=None):
-                inherit = tune_engine.EngineHarness(Path("strata"), {})
+            with mock.patch("quasar_control.tuning.engine_env", return_value=None):
+                inherit = tune_engine.EngineHarness(Path("quasar"), {})
             self.assertEqual(inherit._start_env()[NAME], "0")
 
 

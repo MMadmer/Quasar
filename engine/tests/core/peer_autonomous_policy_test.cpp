@@ -1,9 +1,9 @@
-// peer_autonomous_policy (include/strata/core/peer_autonomous_policy.hpp): when STRATA_PEER_AUTONOMOUS may run.  Host only: no GPU, no OS call.
+// peer_autonomous_policy (include/quasar/core/peer_autonomous_policy.hpp): when QUASAR_PEER_AUTONOMOUS may run.  Host only: no GPU, no OS call.
 #include <cstdio>
 
-#include "strata/core/peer_autonomous_policy.hpp"
+#include "quasar/core/peer_autonomous_policy.hpp"
 
-using namespace strata::core;
+using namespace quasar::core;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)
@@ -12,7 +12,7 @@ int main() {
     // (adapt_overlap, main_sm120, force, lossy, uncovered)
     // the exact case: sm_120, every expert on a card, no overlap
     CHECK(peer_autonomous_decide(false, true, false, false, 0) == PeerAutoVerdict::On);
-    // STRATA_ADAPT_OVERLAP=1 refuses it, and neither FORCE nor LOSSY nor sm_120 changes that
+    // QUASAR_ADAPT_OVERLAP=1 refuses it, and neither FORCE nor LOSSY nor sm_120 changes that
     CHECK(peer_autonomous_decide(true, true, false, false, 0) == PeerAutoVerdict::OffAdaptOverlap);
     CHECK(peer_autonomous_decide(true, true, true, false, 0) == PeerAutoVerdict::OffAdaptOverlap);
     CHECK(peer_autonomous_decide(true, true, true, true, 0) == PeerAutoVerdict::OffAdaptOverlap);

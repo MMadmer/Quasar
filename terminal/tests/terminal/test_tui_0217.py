@@ -9,12 +9,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
-from strata_control import drafting, drafting_fetch
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
+from quasar_control import drafting, drafting_fetch
 from tests.terminal.launch_support import HW_12, Home, catalog
 from tests.terminal.launch_support import text_of
-from strata_cli.launch import store
+from quasar_cli.launch import store
 from tests.terminal.test_fix2_tui_0216 import goto, small
 from tests.terminal.test_launch_tui import Base, make_ctx
 
@@ -35,7 +35,7 @@ class DrafterRow(unittest.TestCase):
         data = tmp / "data"
         for name in have:
             sparse(data / drafting.FOLDER / name)
-        cfg = tmp / "strata-q2_0.json"
+        cfg = tmp / "quasar-q2_0.json"
         cfg.write_text(json.dumps({"backend": backend, "model_name": "qwen3.8-flash-next-iq3_s", "args": ["--pack", str(data / "packs" / "q2_0"), "--max-context", "32768"]}), encoding="utf-8")
         with Home(), mock.patch.object(Runner, "installed_state", return_value=(cfg, {"model": "q2_0", "model_name": "qwen3.8-flash-next-iq3_s"})), \
                 mock.patch.object(Runner, "other_copy", return_value=None), \
@@ -91,7 +91,7 @@ class DrafterRow(unittest.TestCase):
     def test_the_feed_answer_decides_when_asked(self):
         with mock.patch.object(drafting_fetch, "tuned_offered", return_value=False) as ask:
             tmp = Path(tempfile.mkdtemp())
-            cfg = tmp / "strata-q2_0.json"
+            cfg = tmp / "quasar-q2_0.json"
             cfg.write_text(json.dumps({"backend": "cuda", "model_name": "qwen3.8-flash-next-iq3_s", "args": ["--pack", str(tmp / "data" / "packs" / "q")]}), encoding="utf-8")
             with Home(), mock.patch.object(Runner, "installed_state", return_value=(cfg, {})), mock.patch.object(Runner, "other_copy", return_value=None), \
                     mock.patch.object(drafting, "hardware_for", return_value=("cuda", ["sm_120"])), mock.patch.object(drafting, "tuned_applies", return_value=True), \
@@ -111,7 +111,7 @@ class DrafterRowOnTheSaveScreen(Base):
         async def case(app, pilot, ctx):
             await goto(pilot, app, "save")
             got.extend([app.screen.download_lines(), app.screen.download_lines(short=True)])
-        with mock.patch("strata_cli.launch.app.Ctx.download_plan", return_value=plan):
+        with mock.patch("quasar_cli.launch.app.Ctx.download_plan", return_value=plan):
             self.run_app(case)
         return got
 
@@ -149,9 +149,9 @@ class SaveRows(Base):
             await pilot.pause(0.3)
             got["lines"] = lines_of(app)
             got["text"] = text_of(app)
-        patches = [mock.patch("strata_cli.launch.app.Ctx.download_plan", return_value=plan)] if plan is not None else []
+        patches = [mock.patch("quasar_cli.launch.app.Ctx.download_plan", return_value=plan)] if plan is not None else []
         if term is not None:
-            patches.append(mock.patch("strata_cli.launch.app.Ctx.drafter_term", return_value=term))
+            patches.append(mock.patch("quasar_cli.launch.app.Ctx.drafter_term", return_value=term))
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -160,21 +160,21 @@ class SaveRows(Base):
 
     def test_the_labels_keep_a_gap_to_the_path_in_a_wide_window(self):
         got = self.at((120, 40), own=True)
-        for label in ("Your files", "Strata data"):
+        for label in ("Your files", "Quasar data"):
             row = next(ln for ln in got["lines"] if label in ln)
             self.assertRegex(row, rf"{label} {{2,}}\S", row)
         self.assertNotIn("Storage", got["text"])
 
     def test_the_default_save_names_the_folder_like_the_own_files_save(self):
         got = self.at((120, 40))
-        self.assertTrue([ln for ln in got["lines"] if ln.strip().startswith("Strata data")])
+        self.assertTrue([ln for ln in got["lines"] if ln.strip().startswith("Quasar data")])
         self.assertNotIn("Storage", got["text"])
 
     def test_80x24_shows_both_folders_and_the_three_choices(self):
         got = self.at((80, 24), own=True)
         t = got["text"]
         self.assertRegex(t, r"Your files +/home/me/models/iq3")
-        self.assertRegex(t, r"Strata data +\S")
+        self.assertRegex(t, r"Quasar data +\S")
         for choice in ("Save as a preset and launch", "Launch without saving", "Save the preset and stop here"):
             self.assertIn(choice, t)
         for ln in got["lines"]:
@@ -182,7 +182,7 @@ class SaveRows(Base):
 
     def test_80x24_without_own_files_shows_the_data_folder(self):
         got = self.at((80, 24))
-        self.assertRegex(got["text"], r"Strata data +\S")
+        self.assertRegex(got["text"], r"Quasar data +\S")
         self.assertNotIn("Your files", got["text"])
 
     def test_offline_80x24_gives_each_missing_thing_its_own_way(self):
@@ -218,7 +218,7 @@ class OfflineDrafterLine(unittest.TestCase):
     def run_it(self, *, layer_note=True):
         tmp = Path(tempfile.mkdtemp())
         data = tmp / "data"
-        cfg = tmp / "strata-q2_0.json"
+        cfg = tmp / "quasar-q2_0.json"
         cfg.write_text(json.dumps({"backend": "cuda", "model_name": "qwen3.8-flash-next-iq3_s",
                                    "args": ["--pack", str(data / "packs" / "q2_0"), "--mtp", str(data / "mtp" / "rt")]}), encoding="utf-8")
         events = []
@@ -244,7 +244,7 @@ class OfflineDrafterLine(unittest.TestCase):
         self.assertEqual(sum("DFlash2 drafter can't" in n for n in r.notices), 1)       # said once
 
     def test_the_draft_layers_own_line_stays_for_a_launch_that_does_not_use_dflash2(self):
-        from strata_cli.launch import runner
+        from quasar_cli.launch import runner
         with Home():
             r = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768, drafting="mtp"), catalog=catalog(HW_12))
             self.assertIsNone(getattr(r, "_df2_offline", None))
@@ -266,42 +266,42 @@ class LastRunNote(Base):
     def test_the_runner_says_it_once_with_the_servers_own_words(self):
         path, lastrun = self.marker()
         events = []
-        with mock.patch("strata_cli.launch.runner._on_linux", return_value=True), mock.patch.object(lastrun, "marker_path", return_value=path), \
+        with mock.patch("quasar_cli.launch.runner._on_linux", return_value=True), mock.patch.object(lastrun, "marker_path", return_value=path), \
                 mock.patch.object(lastrun, "previous_end_words", side_effect=lambda m: lastrun.UNCLEAN_WORDS):
             r = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768), catalog=catalog(HW_12), emit=events.append)
             r.say_last_run()
         notes = [e for e in events if e.stage == "note"]
         self.assertEqual(len(notes), 1)
-        self.assertEqual(notes[0].text, lastrun.UNCLEAN_WORDS.removeprefix("[strata] "))
-        self.assertTrue(notes[0].text.startswith("Last time, Strata did not end normally"))
+        self.assertEqual(notes[0].text, lastrun.UNCLEAN_WORDS.removeprefix("[quasar] "))
+        self.assertTrue(notes[0].text.startswith("Last time, Quasar did not end normally"))
         self.assertEqual(r.last_run, notes[0].text)
         self.assertIn(notes[0].text, r.notices)
         self.assertTrue(path.exists())                     # the server still finds the marker and replaces it itself
 
     def test_the_memory_guard_words_when_the_journal_says_so(self):
         path, lastrun = self.marker()
-        with mock.patch("strata_cli.launch.runner._on_linux", return_value=True), mock.patch.object(lastrun, "marker_path", return_value=path), \
+        with mock.patch("quasar_cli.launch.runner._on_linux", return_value=True), mock.patch.object(lastrun, "marker_path", return_value=path), \
                 mock.patch.object(lastrun, "previous_end_words", side_effect=lambda m: lastrun.OOMD_WORDS):
             r = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768), catalog=catalog(HW_12))
             r.say_last_run()
-        self.assertTrue(r.last_run.startswith("Last time, this computer's memory guard (systemd-oomd) ended Strata"))
+        self.assertTrue(r.last_run.startswith("Last time, this computer's memory guard (systemd-oomd) ended Quasar"))
 
     def test_nothing_is_said_without_a_leftover_marker_or_off_linux(self):
         path, lastrun = self.marker()
         with mock.patch.object(lastrun, "marker_path", return_value=path):
-            with mock.patch("strata_cli.launch.runner._on_linux", return_value=False):
+            with mock.patch("quasar_cli.launch.runner._on_linux", return_value=False):
                 r = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768), catalog=catalog(HW_12))
                 r.say_last_run()
             self.assertEqual(r.last_run, "")
             path.unlink()
-            with mock.patch("strata_cli.launch.runner._on_linux", return_value=True):
+            with mock.patch("quasar_cli.launch.runner._on_linux", return_value=True):
                 r = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768), catalog=catalog(HW_12))
                 r.say_last_run()
             self.assertEqual(r.last_run, "")
 
     def test_the_launch_screen_keeps_the_note_under_its_rows(self):
-        from strata_cli.launch.runner import Event
-        words = "Last time, Strata did not end normally (the window was closed hard). Your files are fine and this start goes on as usual."
+        from quasar_cli.launch.runner import Event
+        words = "Last time, Quasar did not end normally (the window was closed hard). Your files are fine and this start goes on as usual."
 
         async def case(app, pilot, ctx):
             await goto(pilot, app, "save")
@@ -311,7 +311,7 @@ class LastRunNote(Base):
             app.run_screen.handle_event(Event("model", "Downloading 12.0 of 75.8 GB", 15.8, "info", {}))
             await pilot.pause(0.3)
             t = flat_text(text_of(app))
-            self.assertIn("Last time, Strata did not end normally", t)
+            self.assertIn("Last time, Quasar did not end normally", t)
             self.assertIn("Downloading 12.0 of 75.8 GB", t)
             self.assertIn("this start goes on as usual", t)          # the whole paragraph, wrapped
             for ln in text_of(app).splitlines():
@@ -323,29 +323,29 @@ class LastRunNote(Base):
 
     def test_the_monitor_shows_it_in_its_first_minute_and_question_mark_puts_it_away(self):
         import asyncio
-        from strata_cli.launch.monitor_ext import LaunchMonitor
+        from quasar_cli.launch.monitor_ext import LaunchMonitor
         from tests.terminal.test_overview import Source, metrics
         info = {"url": "http://127.0.0.1:8080", "urls": ["http://127.0.0.1:8080"], "key": "k", "model": "m", "context": 32768, "profile": "launch-x", "name": "Demo",
-                "last_run": "Last time, Strata did not end normally (the window was closed hard). Your files are fine and this start goes on as usual."}
+                "last_run": "Last time, Quasar did not end normally (the window was closed hard). Your files are fine and this start goes on as usual."}
 
         async def go():
             app = LaunchMonitor(Source(metrics("idle")), None, info=info, interval=30)
             async with app.run_test(size=(80, 24)) as pilot:
                 await pilot.pause(0.6)
                 t = flat_text(text_of(app))
-                self.assertIn("Last time, Strata did not end normally", t)
+                self.assertIn("Last time, Quasar did not end normally", t)
                 self.assertIn("goes on as usual", t)
                 await pilot.press("?")
                 await pilot.pause(0.3)
-                self.assertNotIn("Last time, Strata", text_of(app))
+                self.assertNotIn("Last time, Quasar", text_of(app))
                 await pilot.press("?")
                 await pilot.pause(0.3)
                 self.assertIn("Space freeze", flat_text(text_of(app)))          # the key list, as before
         asyncio.run(go())
 
     def test_the_result_carries_it_to_the_monitor(self):
-        from strata_cli.launch import app as launch_app
-        from strata_cli.launch.runner import Result
+        from quasar_cli.launch import app as launch_app
+        from quasar_cli.launch.runner import Result
         res = Result("launch-x", ["http://127.0.0.1:8080"], "k", None, [], "/nope.json", last_run="Last time, x")
         self.assertEqual(launch_app._info_for(res, S.LaunchSettings(port=8080))["last_run"], "Last time, x")
 
@@ -355,8 +355,8 @@ class LastRunNote(Base):
 class MacNote(unittest.TestCase):
     def ready_line(self, result):
         events = []
-        with Home(), mock.patch("strata_control.runtime.status", return_value={"state": "stopped"}), \
-                mock.patch("strata_control.runtime.start", return_value=result), \
+        with Home(), mock.patch("quasar_control.runtime.status", return_value={"state": "stopped"}), \
+                mock.patch("quasar_control.runtime.start", return_value=result), \
                 mock.patch.object(Runner, "stop_others"), mock.patch.object(Runner, "check_port_free"), mock.patch.object(Runner, "log_marks", return_value={}), \
                 mock.patch.object(Runner, "start_wait", return_value=60), mock.patch.object(Runner, "report_drafting"), \
                 mock.patch.object(Runner, "mac_first_start", return_value=True):
@@ -376,14 +376,14 @@ class CardsSentence(unittest.TestCase):
         return [{"index": i, "name": n, "vendor": "nvidia", "vram_gb": 16.0, "usable": True, "memory_mib": 16376, "total_mib": 16376} for i, n in enumerate(names)]
 
     def test_two_alike_cards_are_named_once(self):
-        from strata_control import gpu_roles
+        from quasar_control import gpu_roles
         text = gpu_roles.sentence(self.cards(["NVIDIA RTX A4000", "NVIDIA RTX A4000"]), "nvidia")
         self.assertEqual(text.count("RTX A4000"), 1, text)
         self.assertIn("Both cards are RTX A4000, so they are alike: one is Main and the other helps.", text)
         self.assertNotIn("is Main: the cards are alike", text)
 
     def test_unlike_cards_keep_their_reason(self):
-        from strata_control import gpu_roles
+        from quasar_control import gpu_roles
         text = gpu_roles.sentence(self.cards(["NVIDIA RTX A4000", "NVIDIA RTX 4090"]), "nvidia")
         self.assertIn("is Main:", text)
 
@@ -422,7 +422,7 @@ class OfflineProbe(unittest.TestCase):
 
     def test_a_feed_on_this_computer_does_not_make_an_offline_computer_look_online(self):
         ctx = make_ctx()
-        ctx.feed = "http://127.0.0.1:19881/strata-feed.json"
+        ctx.feed = "http://127.0.0.1:19881/quasar-feed.json"
         seen = []
         with mock.patch.object(drafting_fetch, "online", side_effect=lambda url, timeout=0: seen.append(url) or False):
             self.assertTrue(ctx.probe_now())
@@ -430,7 +430,7 @@ class OfflineProbe(unittest.TestCase):
 
     def test_a_feed_elsewhere_still_counts(self):
         ctx = make_ctx()
-        ctx.feed = "https://mirror.example.org/strata-feed.json"
+        ctx.feed = "https://mirror.example.org/quasar-feed.json"
         with mock.patch.object(drafting_fetch, "online", side_effect=lambda url, timeout=0: url.startswith("https://mirror")):
             self.assertFalse(ctx.probe_now())
 
@@ -448,7 +448,7 @@ class OfflineProbe(unittest.TestCase):
 
 class At80Columns(unittest.TestCase):
     def draw(self, raw, width=78, height=22, **kw):
-        from strata_cli import overview
+        from quasar_cli import overview
         from tests.terminal.test_overview import draw
         return draw(overview.build(raw), width=width, height=height, connect=True, **kw)
 
@@ -522,7 +522,7 @@ class At80Columns(unittest.TestCase):
         self.assertNotIn("idle, max", self.draw(busy, width=110, height=30))
 
     def test_the_text_views_use_the_same_rule_as_the_other_screens(self):
-        from strata_cli.render import render_view
+        from quasar_cli.render import render_view
         snap = {"source": "x", "sampled_at": __import__("time").time(), "model": {"id": "m", "loaded": True}, "work": {}, "rates": {}, "devices": [], "recent": [], "totals": {},
                 "topology": {}, "quality": {}, "instance": {}}
         out = render_view(snap, "hardware", width=100, height=24, glyphs="unicode")
@@ -576,7 +576,7 @@ class AdvancedAt80(Base):
             await goto(pilot, app, "advanced")
             await pilot.pause(0.3)
             t = flat_text(text_of(app))
-            self.assertIn("Same as: strata launch --model", t)
+            self.assertIn("Same as: quasar launch --model", t)
             self.assertIn("--port 8080", t)                                           # the end of the line, not cut or scrolled out
             self.assertNotIn("Tuned", t)                                              # the column is left out of a narrow window ...
             self.assertIn("Qwen: 0.2.6 behaviour", t)                                  # ... and the description has its room
@@ -594,7 +594,7 @@ class AdvancedAt80(Base):
 
 class PhaseNames(Base):
     def test_a_finished_phase_stays_named_when_the_next_bar_starts_at_zero(self):
-        from strata_cli.launch.runner import Event
+        from quasar_cli.launch.runner import Event
 
         async def case(app, pilot, ctx):
             await goto(pilot, app, "save")
@@ -617,7 +617,7 @@ class PhaseNames(Base):
 
 class ReaderBar(unittest.TestCase):
     def test_which_download_figures_belong_to_the_picture_reader(self):
-        from strata_cli.launch.runner import is_reader_file
+        from quasar_cli.launch.runner import is_reader_file
         self.assertTrue(is_reader_file("vision encoder"))
         self.assertTrue(is_reader_file("mmproj-F16.gguf"))
         self.assertFalse(is_reader_file("qwen3.8-flash-next-q2_0-00001-of-00002.gguf"))     # the model's own line: its 75.8 GB are not the reader's

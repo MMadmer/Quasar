@@ -122,7 +122,7 @@ test('the installer\'s Harness staging applies the patch and records it in BUNDL
 });
 
 function staged(t, { source = original, manifest = { name: '@deepseek-ai/dsh-tool-fs-search', version: '0.2.1-alpha.3' } } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-harness-search-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-harness-search-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const file = join(root, HARNESS_SEARCH_PATCH.file);
   mkdirSync(join(file, '..'), { recursive: true });

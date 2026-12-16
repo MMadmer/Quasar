@@ -17,13 +17,13 @@
 #include "hy4_cpu_experts.h"
 #include "hy4_engram.h"
 #include "hy4_gpu_model.hip.h"
-#include "strata/core/volta_forever.hpp"
+#include "quasar/core/volta_forever.hpp"
 #include "hy4_indexer.hip.h"
 #include "hy4_kernels.hip.h"
 #include "hy4_vision.hip.h"  // HY4-VISION hook: image rows + 3D rope (all hooks below are no-ops while Runner::vis is null)
 #include "mla_attn.hip.h"
 #include "skhy4.hip.h"
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
 #include "hy4_remote_experts.hip.h"
 #endif
 
@@ -227,7 +227,7 @@ public:
     int32_t *keys = nullptr, *nkeys = nullptr;
     size_t ldS = 0;
     bool last_use_list = false;
-    // opt-in tail-skip (STRATA_HY4_TAIL_SKIP / --tail-skip): 0 = OFF by default (100% lossless); 1..15 skips missed CPU-tier experts routed only at rank >= tail_skip
+    // opt-in tail-skip (QUASAR_HY4_TAIL_SKIP / --tail-skip): 0 = OFF by default (100% lossless); 1..15 skips missed CPU-tier experts routed only at rank >= tail_skip
     int tail_skip = 0;
     uint64_t tail_skipped_pairs = 0;
 
@@ -1101,7 +1101,7 @@ public:
         peer_runs.clear();
 #endif
     }
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     RemoteExperts* remote_experts = nullptr;
     void reduce_remote_experts(int il, int T) {
         const float* local = skd::moe_ws_split(T <= 8 ? moe_ws_dec : moe_ws, T * MOE_TOPK).y;
@@ -1110,14 +1110,14 @@ public:
     }
 #endif
     bool has_expert_peers() const {
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         if (remote_experts) return true;
 #endif
         return !peer_runs.empty();
     }
     void peers_launch(int il, int T) {
 #if HY4_CUDA || HY4_HIP_PEERS
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         if (remote_experts) {
             remote_experts->submit(il, T, z_h, moe_idx, moe_w, st);
             return;
@@ -1161,7 +1161,7 @@ public:
     void peers_gather([[maybe_unused]] int il, int T) {
 #if HY4_CUDA || HY4_HIP_PEERS
         const size_t nz = (size_t)T * 1536;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         if (remote_experts) {
             remote_experts->wait();
             reduce_remote_experts(il, T);
@@ -1510,7 +1510,7 @@ public:
             HCK(hipMemcpy(d_experts, h_experts, (size_t)41 * 512 * sizeof(ExpertDev), hipMemcpyHostToDevice));
         }
 #if HY4_CUDA || HY4_HIP_PEERS
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         if (remote_experts) skd::moe_has_cpu() = 1;
 #endif
         if (!g.peers.empty()) {
@@ -1589,22 +1589,22 @@ public:
                     for (int e = 0; e < 512; ++e) cold_flag[l * 512 + e] = g.cold_mask[l][e] ? 1 : 0;
                 h_use.assign((size_t)Tc * 16, 0);
             }
-            if (!getenv("STRATA_CPUEXP_ACT")) cpu.set_hi_activations(true);  // two-term int8 activations: ~GPU-exact quality (KL 1e-3 vs 7e-3) for ~1% decode cost
+            if (!getenv("QUASAR_CPUEXP_ACT")) cpu.set_hi_activations(true);  // two-term int8 activations: ~GPU-exact quality (KL 1e-3 vs 7e-3) for ~1% decode cost
             if (h_use.empty()) h_use.assign((size_t)Tc * 16, 1);
             skd::moe_has_cpu() = 1;
             hyb = true;
             fprintf(stderr, "[hybrid] %llu experts (%.2f GB) in host RAM computed by %d CPU threads\n", (unsigned long long)cpu.resident_count(), cpu.arena_bytes() / 1e9, cpu.n_threads());
         }
-        // STRATA_HY4_TAIL_SKIP: OFF by default (0); explicit opt-in only (1..15 skips CPU/cold-tier experts whose min rank in a verify/decode window is >= tail_skip)
+        // QUASAR_HY4_TAIL_SKIP: OFF by default (0); explicit opt-in only (1..15 skips CPU/cold-tier experts whose min rank in a verify/decode window is >= tail_skip)
         if (tail_skip <= 0) {
-            const char* ts_env = std::getenv("STRATA_HY4_TAIL_SKIP");
+            const char* ts_env = std::getenv("QUASAR_HY4_TAIL_SKIP");
             if (ts_env && ts_env[0] != '\0') {
                 int v = std::atoi(ts_env);
                 tail_skip = (v >= 1 && v <= 15) ? v : 0;
             }
         }
         if (tail_skip > 0) {
-            fprintf(stderr, "[runner] STRATA_HY4_TAIL_SKIP=%d is ON (opt-in): missed CPU/cold-tier experts routed only at rank >= %d in decode/verify are skipped\n", tail_skip, tail_skip);
+            fprintf(stderr, "[runner] QUASAR_HY4_TAIL_SKIP=%d is ON (opt-in): missed CPU/cold-tier experts routed only at rank >= %d in decode/verify are skipped\n", tail_skip, tail_skip);
         }
         // kv caches (incremental 16K-token VRAM growth when HY4_KV_INIT_SLOTS is set; optional Q8 compressed MLA KV via HY4_KV_Q8=1)
         ring = ((512 + Tc + 15) / 16) * 16;
@@ -1733,8 +1733,8 @@ public:
             int cur_dev = 0;
             (void)cudaGetDevice(&cur_dev);
             (void)hipGetDeviceProperties(&dp_cg, cur_dev);
-            vf_block = !strata::core::allow_1024_thread_cuda_graphs(
-                dp_cg.major, dp_cg.minor, strata::core::volta_forever_active());
+            vf_block = !quasar::core::allow_1024_thread_cuda_graphs(
+                dp_cg.major, dp_cg.minor, quasar::core::volta_forever_active());
 #endif
             // On CUDA, capture both all-VRAM and hybrid by default (unless sm_70 volta-forever); on AMD HIP,
             // hipGraphInstantiate on 42-layer MoE graphs introduces 80-150ms stalls on first verify capture,
@@ -1745,7 +1745,7 @@ public:
                 fprintf(stderr, "[runner] sm_70 under volta-forever: disabling 1024-thread CUDA Graph capture by default (HY4_CUDA_GRAPH=1 overrides)\n");
             }
         }
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         if (remote_experts && !getenv("HY4_CUDA_GRAPH") && !getenv("HY4_GPU_GRAPH")) cuda_graph_on = false;
 #endif
         HCK(hipHostMalloc((void**)&h_step, sizeof(DevStepArgs), hipHostMallocDefault));
@@ -2455,7 +2455,7 @@ public:
                 dec_cal[cal_bkt].cpu_exp_acc += (uint64_t)n_cpu_tier2;
                 ++dec_cal[cal_bkt].samples;
             }
-            // Record CPU-missed experts of layer ml and warm L3 for layer ml+1 during GPU's next MLA attention window (STRATA_L3_PF)
+            // Record CPU-missed experts of layer ml and warm L3 for layer ml+1 during GPU's next MLA attention window (QUASAR_L3_PF)
             int pn = 0;
             for (int i = 0; i < nc && pn < 64; ++i) {
                 if (!gpu_shared[cands[i].e]) prev_cpu_miss[ml][pn++] = cands[i].e;
@@ -2739,7 +2739,7 @@ public:
             { PS _q(this, "f2h"); hipLaunchKernelGGL(k_f2h, dim3((nz + 255) / 256), dim3(256), 0, st, z_f, z_h, nz); }
             peers_launch(il, T);
             float* reduced = zout_f;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
             if (remote_experts) reduced = nullptr;
 #endif
             { PS _q(this, "moe_experts"); moe_experts(st, g.d_sec4, d_experts + (size_t)(il - 1) * 512, z_h, moe_idx, moe_w, reduced, T, mws, nullptr, nullptr, route_now ? slot_rec : nullptr); }
@@ -3008,7 +3008,7 @@ public:
     }
     void cg_emit_layer_tail_mgpu(int il, int T) {
         const size_t nz = (size_t)T * 1536;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         if (remote_experts) reduce_remote_experts(il, T);
 #endif
         const std::string pm = L(il) + ".mlp";
@@ -3047,7 +3047,7 @@ public:
         const std::string pm = L(il) + ".mlp";
         void* mws = T <= 8 ? moe_ws_dec : moe_ws;
         float* reduced = zout_f;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         if (remote_experts) reduced = nullptr;
 #endif
         moe_experts(st, g.d_sec4, d_experts + (size_t)(il - 1) * 512, z_h, moe_idx, moe_w, reduced, T, mws);
@@ -3275,7 +3275,7 @@ public:
                 if (engram_ready && il == 1) { double tq = now_s(); if (!engram_prep(tok_all, p0, T, err, tree)) return false; t_eng_prep += now_s() - tq; ++n_eng_dec; }
                 if (engram_ready && il == l_mid && !engram_prep_rest(err)) return false;
                 HCK(hipGraphLaunch(ent->g_pre[il - 1], st));
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
                 if (remote_experts) {
                     remote_experts->submit(il, T, z_h, moe_idx, moe_w, st);
                     HCK(hipGraphLaunch(ent->g_gpuexp[il - 1], st));
@@ -3403,7 +3403,7 @@ public:
         const bool is_tree = tree != nullptr && tree->M > 0;
 #if HY4_HAS_GRAPHS
         bool cg_remote_hyb = false;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         cg_remote_hyb = (remote_experts != nullptr && hyb);
 #endif
         if (cuda_graph_on && !cg_remote_hyb && T <= 8 && !dump && !prof && !prof2 && !(!is_tree && vis && vis->needs_fix(p0, T)))

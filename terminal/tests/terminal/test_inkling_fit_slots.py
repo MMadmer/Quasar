@@ -13,7 +13,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import inkling_fit as F
+from quasar_control import inkling_fit as F
 
 GIB = F.GIB_TO_GB
 
@@ -56,7 +56,7 @@ class PerBackendSlotCost(unittest.TestCase):
 
 
 class AgainstTheEngine(unittest.TestCase):
-    """Numbers from strata-inkling --serve --parallel N (RTX 3060 12 GB, SQ-10, ctx 32768, drafter off): the memory ledger's runner + K/V and the host K/V."""
+    """Numbers from quasar-inkling --serve --parallel N (RTX 3060 12 GB, SQ-10, ctx 32768, drafter off): the memory ledger's runner + K/V and the host K/V."""
     ENGINE_RUNNER_KV_MIB = {1: 1920, 4: 2420, 8: 3074, 16: 3022, 32: 4626, 64: 8018}
     ENGINE_HOST_KV_MIB = {4: 3520, 8: 7808, 16: 7722, 32: 16104, 64: 32472}
 

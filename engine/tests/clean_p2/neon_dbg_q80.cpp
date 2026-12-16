@@ -5,12 +5,12 @@
 #include <cstring>
 #include <random>
 #include <vector>
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 void dot_q8_0_q8_0(int, float*, const void*, const void*);
 }
 static float h2f(uint16_t h) { __fp16 t; std::memcpy(&t, &h, 2); return (float)t; }
 static uint16_t f2h(float f) { __fp16 t = f; uint16_t u; std::memcpy(&u, &t, 2); return u; }
-static float run(int nb, const uint8_t* W, const uint8_t* A) { float s = 0; strata::quant::neon::dot_q8_0_q8_0(32 * nb, &s, W, A); return s; }
+static float run(int nb, const uint8_t* W, const uint8_t* A) { float s = 0; quasar::quant::neon::dot_q8_0_q8_0(32 * nb, &s, W, A); return s; }
 int main() {
     std::mt19937_64 rng(5);
     int nb = 2;

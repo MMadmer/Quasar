@@ -8,7 +8,7 @@
 //     element) per thread group, with a thread count that is a compile-time constant, so the summation tree is a
 //     function of the row width alone;
 //   * no sum may be reassociated.  The libraries are compiled with safe math locked (mtl_rt.h lock_safe_math(), so
-//     STRATA_METAL_MATH=fast is an error, not a downgrade), and FMA contraction is off for the WHOLE library -
+//     QUASAR_METAL_MATH=fast is an error, not a downgrade), and FMA contraction is off for the WHOLE library -
 //     hy4_flash_fp.metal, first in hy4_flash_kernel_files(), does that; the pragma is repeated here so this file stays
 //     self-contained if it is ever compiled on its own.
 //

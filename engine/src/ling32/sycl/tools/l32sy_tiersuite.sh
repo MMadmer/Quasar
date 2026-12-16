@@ -10,4 +10,4 @@ bash $t/l32sy_tierbox.sh tiercheck-all "$HOME/l32sy/fix/ling32_wide.strata" 2>&1
 L32SY_TAIL=${L32SY_TAIL:-60} bash $t/l32sy_build.sh test "${L32SY_REGEX:-mtp_tier|spec_span|mtp_auto|kv_grow}"
 . /opt/intel/oneapi/setvars.sh >/dev/null 2>&1
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu
-"$HOME/l32sy/venv/bin/python" -I $t/l32sy_spec_legs.py bld/strata-ling32 bld/ling32_wide.strata bld/ling32_wide_mtp.strata bld/spec_legs
+"$HOME/l32sy/venv/bin/python" -I $t/l32sy_spec_legs.py bld/quasar-ling32 bld/ling32_wide.strata bld/ling32_wide_mtp.strata bld/spec_legs

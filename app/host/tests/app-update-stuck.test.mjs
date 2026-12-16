@@ -1,4 +1,4 @@
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
@@ -16,10 +16,10 @@ import { createNativeControl } from '../server/native-control.mjs';
 const src = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 function fixture({ withReload = false, controlFails = false, engineFails = false, engineOffered = false, appAvailable = true, applyFails = false, lockBusyTimes = 0 } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-update-stuck-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-update-stuck-'));
   const install = join(root, 'install'), data = join(root, 'data');
   mkdirSync(install, { recursive: true });
-  process.env.STRATA_INSTALL_DIR = install;
+  process.env.QUASAR_INSTALL_DIR = install;
   const calls = [];
   let busyLeft = lockBusyTimes;
   const reloads = [];
@@ -32,7 +32,7 @@ function fixture({ withReload = false, controlFails = false, engineFails = false
       calls.push(options.engine ? 'engine-update' : 'control-update');
       if (busyLeft > 0) { busyLeft--; throw Object.assign(new Error('another update is already running'), { code: 'update_busy' }); }
       if (options.engine ? engineFails : controlFails) throw new Error(options.engine ? 'engine test start failed' : 'Control archive did not unpack');
-      return { ok: true, results: [{ component: options.engine ? 'engine' : 'strata-control', status: 'updated' }] };
+      return { ok: true, results: [{ component: options.engine ? 'engine' : 'quasar-control', status: 'updated' }] };
     },
   };
   if (withReload) control.reload = () => { reloads.push(control.control.dir); control.control = { dir: join(root, 'control-new') }; control.version = '0.1.74.4'; return true; };
@@ -45,7 +45,7 @@ function fixture({ withReload = false, controlFails = false, engineFails = false
   return { native, calls, reloads, control, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 const finish = async (native, id) => { for (let i = 0; i < 600; i++) { const job = native.state().jobs.find(j => j.id === id); if (job.state !== 'running') return job; await new Promise(r => setTimeout(r, 10)); } throw new Error('job did not finish'); };
-const press = async f => { await f.native.refresh(true); return finish(f.native, f.native.operation('update-strata', { seamless: true }).id); };
+const press = async f => { await f.native.refresh(true); return finish(f.native, f.native.operation('update-quasar', { seamless: true }).id); };
 
 test('a failing Control step no longer drops the downloaded app update: the installer still runs, and the summary says what was skipped', async () => {
   const f = fixture({ controlFails: true });
@@ -110,7 +110,7 @@ test('the shell answering 409 "already running" is joined, not failed (a downloa
   const calls = [];
   let polls = 0;
   const updater = createAppUpdater({
-    env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:19992', STRATA_SHELL_TOKEN: 'tok' }, sleep: async () => {},
+    env: { QUASAR_SHELL_BRIDGE: 'http://127.0.0.1:19992', QUASAR_SHELL_TOKEN: 'tok' }, sleep: async () => {},
     fetcher: async (url, init) => {
       calls.push(`${init?.method ?? 'GET'} ${url.split('/').pop()}`);
       if (url.endsWith('/app-update/download') || url.endsWith('/app-update/apply')) return new Response(JSON.stringify({ error: 'An app update is already running.' }), { status: 409 });
@@ -123,24 +123,24 @@ test('the shell answering 409 "already running" is joined, not failed (a downloa
   assert.ok(polls >= 3, 'its progress was followed');
   polls = 0;
   const applied = await createAppUpdater({
-    env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:19992', STRATA_SHELL_TOKEN: 'tok' }, sleep: async () => {},
+    env: { QUASAR_SHELL_BRIDGE: 'http://127.0.0.1:19992', QUASAR_SHELL_TOKEN: 'tok' }, sleep: async () => {},
     fetcher: async url => url.endsWith('/app-update/apply') ? new Response(JSON.stringify({ error: 'An app update is already running.' }), { status: 409 }) : Response.json({ state: ++polls < 2 ? 'installing' : 'done' }),
   }).apply();
   assert.equal(applied.state, 'done');
   // any other refusal is still an error
-  const refused = createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:19992', STRATA_SHELL_TOKEN: 'tok' }, sleep: async () => {},
+  const refused = createAppUpdater({ env: { QUASAR_SHELL_BRIDGE: 'http://127.0.0.1:19992', QUASAR_SHELL_TOKEN: 'tok' }, sleep: async () => {},
     fetcher: async () => new Response(JSON.stringify({ error: 'No downloaded app update is staged.' }), { status: 409 }) });
   await assert.rejects(refused.apply(), /No downloaded app update is staged/);
 });
 
 test('Settings > Update: the one-click job, errors shown inside the dialog, never disabled by a loaded model', () => {
   const settings = src('../src/components/SettingsUpdates.tsx');
-  assert.match(settings, /startSeamlessUpdate\(\)/, 'Strata updates through the same job as the sidebar button');
+  assert.match(settings, /startSeamlessUpdate\(\)/, 'Quasar updates through the same job as the sidebar button');
   assert.doesNotMatch(settings, /nativeAction\('operations', \{ kind \}\)\s*;\s*\n\s*setConfirm\(''\);/, 'no silent close after a plain job start');
   const dialog = settings.slice(settings.indexOf('<Dialog open='));
   assert.match(dialog, /confirmError \?/, 'a refused press is said in the dialog');
   assert.match(dialog, /role="alert"/);
-  assert.match(dialog, /confirm !== 'update-strata' && \(native\?\.instances\.length \?\? 0\) > 0/, 'a loaded model only blocks the engine update, not Strata');
+  assert.match(dialog, /confirm !== 'update-quasar' && \(native\?\.instances\.length \?\? 0\) > 0/, 'a loaded model only blocks the engine update, not Quasar');
   assert.match(dialog, /Another update is still running/, 'a running job is explained instead of a dead button');
 });
 
@@ -155,20 +155,20 @@ test('Settings-started Control-only update (the one-click job, no app update wai
     assert.notEqual(f.control.control.dir, before);
     assert.equal(job.result.result.reloadWindow, true, 'the page reloads onto the new Control (the host stores what the job returned: { summary, result })');
     assert.ok(src('../src/components/SidebarUpdateCard.tsx').includes('job.result?.result?.reloadWindow === true'), 'and the sidebar card reads the flag where the host puts it');
-    assert.doesNotMatch(job.summary, /quit Strata completely/, 'nothing to restart, so nothing is asked of the person');
+    assert.doesNotMatch(job.summary, /quit Quasar completely/, 'nothing to restart, so nothing is asked of the person');
   } finally { await f.native.close(); f.cleanup(); }
 });
 
-test('the plain update-strata job (no seamless flag) also switches to the new Control at once; before it left the old one serving until a restart (APP-QA 0.2.27)', async () => {
+test('the plain update-quasar job (no seamless flag) also switches to the new Control at once; before it left the old one serving until a restart (APP-QA 0.2.27)', async () => {
   const f = fixture({ withReload: true, appAvailable: false });
   try {
     await f.native.refresh(true);
     const before = f.control.control.dir;
-    const job = await finish(f.native, f.native.operation('update-strata', {}).id);
+    const job = await finish(f.native, f.native.operation('update-quasar', {}).id);
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.reloads, [before]);
-    assert.match(job.summary, /^Strata is updated\./);
-    assert.doesNotMatch(job.summary, /quit Strata completely/);
+    assert.match(job.summary, /^Quasar is updated\./);
+    assert.doesNotMatch(job.summary, /quit Quasar completely/);
   } finally { await f.native.close(); f.cleanup(); }
 });
 
@@ -176,9 +176,9 @@ test('when the switch is refused (a model is loaded), the plain job still tells 
   const f = fixture({ withReload: false, appAvailable: false });   // a Control that cannot reload in place: the sentence that asks for the restart stays
   try {
     await f.native.refresh(true);
-    const job = await finish(f.native, f.native.operation('update-strata', {}).id);
+    const job = await finish(f.native, f.native.operation('update-quasar', {}).id);
     assert.equal(job.state, 'done', job.error);
-    assert.match(job.summary, /quit Strata completely/);
+    assert.match(job.summary, /quit Quasar completely/);
   } finally { await f.native.close(); f.cleanup(); }
 });
 

@@ -17,7 +17,7 @@ from _paths import gguf_lib
 import iq_pack                         # needs numpy + gguf_reader only: import it unguarded
 
 try:
-    _gguf = gguf_lib()                  # tools/strata_gguf.py
+    _gguf = gguf_lib()                  # tools/quasar_gguf.py
     GGUFWriter, Q, quants = _gguf.GGUFWriter, _gguf.GGMLQuantizationType, _gguf.quants
 except SystemExit:
     GGUF_PY = None
@@ -681,7 +681,7 @@ class HadamardTests(unittest.TestCase):
     def test_explicit_signs_written(self):
         text = iq_pack.hadamard_spec(self.meta(), self.layout(), self.N_EMBD, self.N_FF)
         lines = text.splitlines()
-        self.assertTrue(lines[0].startswith("# strata hadamard v1"))
+        self.assertTrue(lines[0].startswith("# quasar hadamard v1"))
         self.assertEqual(lines[1], "block 128")
         self.assertEqual(lines[2].split()[:4], ["signs", str(self.N_FF), "1", "-1"])
         self.assertEqual(len(lines[3].split()), 2 + self.N_EMBD)
@@ -702,7 +702,7 @@ class HadamardTests(unittest.TestCase):
             with self.subTest(what):
                 got = iq_pack.hadamard_spec(m, self.layout(), self.N_EMBD, self.N_FF)
                 self.assertIsInstance(got, str)
-                self.assertFalse(got.startswith("# strata hadamard"))
+                self.assertFalse(got.startswith("# quasar hadamard"))
         got = iq_pack.hadamard_spec(self.meta(), self.layout(gu=42), self.N_EMBD, self.N_FF)
         self.assertIn("Q2_0", got)
 
@@ -794,7 +794,7 @@ class NativeExpertsV5Tests(unittest.TestCase):
             paths = split_model(root, split_layer=False)
             out = root / "pack"
             with patch.object(iq_pack, "expert_layout", v6_layout), \
-                    patch.object(iq_pack, "hadamard_spec", return_value="# strata hadamard v1\nblock 32\n"):
+                    patch.object(iq_pack, "hadamard_spec", return_value="# quasar hadamard v1\nblock 32\n"):
                 rc, log = run_pack(paths[0], out)
             self.assertEqual(rc, 1)
             self.assertIn("native_experts.txt v6", log)

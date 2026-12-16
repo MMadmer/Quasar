@@ -4,14 +4,14 @@
     python -I mac_intake.py --plan release-plan.json --zip <signed zip> --zip-sha <sha256 of it> --root <NEW work folder> \\
         --key-dir <folder with feed-key.json> --tauri-key <Tauri updater secret key file> [--installers-dir <shipped .exe and .AppImage>] [--src <release worktree>] [--real]
 
-The zip is the `signed/` folder that tools/packaging/mac/sign-and-notarize.sh wrote on the Mac (dmg, Strata.app.tar.gz, the Terminal, one folder per Metal engine, SHA256SUMS.txt).
+The zip is the `signed/` folder that tools/packaging/mac/sign-and-notarize.sh wrote on the Mac (dmg, Quasar.app.tar.gz, the Terminal, one folder per Metal engine, SHA256SUMS.txt).
 Steps (the first failure stops everything):
   1. the zip's sha256 must be the one given (the owner's hand-over, checked before this run); every file named in its SHA256SUMS.txt must match.
   2. the Terminal carries 'Developer ID Application' on every Mach-O; Mac Control <control_version> is packed from it (what the Terminal runs, byte for byte) and checked.
-  3. the Qwen Metal engine is taken out of the signed Strata.app.tar.gz; the Metal engine folders named by the plan's mac_engines are unpacked. Each is verified
+  3. the Qwen Metal engine is taken out of the signed Quasar.app.tar.gz; the Metal engine folders named by the plan's mac_engines are unpacked. Each is verified
      (package_engine.py --verify), SIGNED FOR THE FEED with the feed key, verified again, packed (feed_tool pack-engine), and checked against its folder (mac_check.py).
   4. SHA256SUMS-mac.txt and SIZES-mac.txt for the Mac files.
-  5. Tauri updater signatures (.sig) with the Tauri key for the Windows installer, the AppImage (both from --installers-dir) and Strata.app.tar.gz. An installer
+  5. Tauri updater signatures (.sig) with the Tauri key for the Windows installer, the AppImage (both from --installers-dir) and Quasar.app.tar.gz. An installer
      that is not there yet is reported and the script exits 3: run it again when it is.
 Output: <root>/mac-final (Control, three engine archives with .entry.json, app archive, dmg, sums) and <root>/sigs (the .sig files).
 Keys: paths on the command line only; nothing is looked up by default and no key is printed. Signing happens in steps 3 and 5: without --real the feed key must not be the
@@ -51,10 +51,10 @@ def run(cmd, label, env=None, cwd=None):
 
 
 def pack_mac_control_from_term(term_tgz: Path, out_dir: Path, version: str) -> Path:
-    """strata-control-<version>-macos-arm64.tar.gz from the signed Terminal archive (its top folder removed, members sorted, owner 0, mtime 0) + .entry.json."""
+    """quasar-control-<version>-macos-arm64.tar.gz from the signed Terminal archive (its top folder removed, members sorted, owner 0, mtime 0) + .entry.json."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    entry_file = "strata.py"
-    name = "strata-control-%s-macos-arm64.tar.gz" % version
+    entry_file = "quasar.py"
+    name = "quasar-control-%s-macos-arm64.tar.gz" % version
     archive = out_dir / name
     members = []
     with tarfile.open(term_tgz, "r:*") as tf:
@@ -97,8 +97,8 @@ def pack_mac_control_from_term(term_tgz: Path, out_dir: Path, version: str) -> P
 
 
 def extract_engine_from_app(app_tgz: Path, out: Path, name: str) -> Path:
-    """Strata.app/Contents/Resources/engine-bundle/<name> out of the signed app archive into <out>/<name> (regular files and folders only)."""
-    pre = "Strata.app/Contents/Resources/engine-bundle/%s" % name
+    """Quasar.app/Contents/Resources/engine-bundle/<name> out of the signed app archive into <out>/<name> (regular files and folders only)."""
+    pre = "Quasar.app/Contents/Resources/engine-bundle/%s" % name
     n = 0
     with tarfile.open(app_tgz) as t:
         for m in t:
@@ -175,14 +175,14 @@ def main(argv=None) -> int:
         dd.mkdir(parents=True)
     with zipfile.ZipFile(a.zip) as z:
         z.extractall(uz)
-    found = list(uz.rglob("Strata.app.tar.gz"))
+    found = list(uz.rglob("Quasar.app.tar.gz"))
     if not found:
-        sys.exit("No Strata.app.tar.gz in %s" % a.zip)
+        sys.exit("No Quasar.app.tar.gz in %s" % a.zip)
     sdir = found[0].parent
-    dmg_name, term_name = rp.installer_names(plan)["dmg"], "strata-terminal-%s-darwin-arm64.tar.gz" % cv
+    dmg_name, term_name = rp.installer_names(plan)["dmg"], "quasar-terminal-%s-darwin-arm64.tar.gz" % cv
     engines = [(e, "%s-%s-macos-arm64-metal-folder.tar.gz" % (e["id"], ev)) for e in plan["mac_engines"]]
     sums = rp.read_sums(sdir / "SHA256SUMS.txt")
-    for req in (dmg_name, "Strata.app.tar.gz", term_name, *[n for _, n in engines]):
+    for req in (dmg_name, "Quasar.app.tar.gz", term_name, *[n for _, n in engines]):
         p = sdir / req
         if not p.is_file() or rp.sha256_file(p) != sums.get(req):
             sys.exit("SHA256 mismatch or missing: %s" % req)
@@ -195,7 +195,7 @@ def main(argv=None) -> int:
     bad = mc.check_control(plan, ctl_arc, sdir / term_name)
     if bad:
         sys.exit("Mac Control check failed: " + "; ".join(bad))
-    for f in (w / "mac-ctl-dir").glob("strata-control-%s-macos-arm64.tar.gz*" % cv):
+    for f in (w / "mac-ctl-dir").glob("quasar-control-%s-macos-arm64.tar.gz*" % cv):
         shutil.copy2(f, out / f.name)
 
     # 2. engines: the Qwen Metal engine out of the signed app, then every folder of the plan
@@ -213,8 +213,8 @@ def main(argv=None) -> int:
         for f in pack.glob(arc.name + "*"):
             shutil.copy2(f, out / f.name)
 
-    qf = extract_engine_from_app(sdir / "Strata.app.tar.gz", w / "qwen" / "in", "%s-macos-arm64-metal" % ev)
-    make_pack(qf, "strata-engine", None, "strata-engine", "Qwen Metal")
+    qf = extract_engine_from_app(sdir / "Quasar.app.tar.gz", w / "qwen" / "in", "%s-macos-arm64-metal" % ev)
+    make_pack(qf, "quasar-engine", None, "quasar-engine", "Qwen Metal")
     for e, tarname in engines:
         into = w / e["key"] / "in"
         into.mkdir(parents=True)
@@ -223,7 +223,7 @@ def main(argv=None) -> int:
         make_pack(into / ("%s-macos-arm64-metal" % ev), e["id"], e["shape"], e["id"], "%s Metal" % e["label"])
 
     # 3. app archive, dmg, sums
-    shutil.copy2(sdir / "Strata.app.tar.gz", out / "Strata.app.tar.gz")
+    shutil.copy2(sdir / "Quasar.app.tar.gz", out / "Quasar.app.tar.gz")
     shutil.copy2(sdir / dmg_name, out / dmg_name)
     names = sorted(p.name for p in out.iterdir() if p.is_file() and p.name not in ("SHA256SUMS-mac.txt", "SIZES-mac.txt"))
     (out / "SHA256SUMS-mac.txt").write_text("".join("%s  %s\n" % (rp.sha256_file(out / n), n) for n in names), encoding="utf-8", newline="\n")
@@ -236,11 +236,11 @@ def main(argv=None) -> int:
     env_t.setdefault("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "")
     missing = []
     if a.installers_dir is None:
-        installers = [out / "Strata.app.tar.gz"]
+        installers = [out / "Quasar.app.tar.gz"]
         missing = ["the Windows installer and the AppImage (no --installers-dir)"]
     else:
         n = rp.installer_names(plan)
-        installers = [a.installers_dir / n["windows"], a.installers_dir / n["appimage"], out / "Strata.app.tar.gz"]
+        installers = [a.installers_dir / n["windows"], a.installers_dir / n["appimage"], out / "Quasar.app.tar.gz"]
     for src_bin in installers:
         if not src_bin.is_file():
             print("NOT YET: %s is not there; run this script again when it is" % src_bin, flush=True)

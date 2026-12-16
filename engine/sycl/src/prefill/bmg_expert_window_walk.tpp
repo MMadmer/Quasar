@@ -1,18 +1,18 @@
 // Private paired walk, instantiated with Prefill::Impl after its staging and timing types are defined.
-namespace strata::prefill {
+namespace quasar::prefill {
 namespace {
 template <typename State>
 bool run_window_experts(State& m, const kernels::cpu::ExpertLayout& lay, int64_t l,
                         const core::GgufExpertSource* gsrc, PrefillStats& stats, PfTimer& pt, float*& all_down,
                         int*& slot_table, std::string& err) {
     const auto& fmt = lay.fmt[size_t(l)];
-    const auto cs = strata::q_of(m.cs);
+    const auto cs = quasar::q_of(m.cs);
     const int i8m = i8_mode(m.cs);
-    const bool can8 = fmt.gu_type == 22 && i8m && strata::prefill::i8::available(m.cs);
+    const bool can8 = fmt.gu_type == 22 && i8m && quasar::prefill::i8::available(m.cs);
     if (can8 && i8m == 2 && m.pair_i8_cutoff < 0.0)
         m.pair_i8_cutoff = i8_calibrate(m, fmt).rows;
     const double cross = m.pair_i8_cutoff;
-    const bool use_direct = strata::bmg::experts_enabled();
+    const bool use_direct = quasar::bmg::experts_enabled();
     auto work = bmg_window::plan_batches(m.pieces, int(m.T), fmt.gu_type, i8m, can8, cross, use_direct);
     const auto mark = [&](bmg_window::Phase phase) {
         const int step = phase == bmg_window::Phase::GateUp ? kPfGemmGU
@@ -229,4 +229,4 @@ bool run_window_experts(State& m, const kernels::cpu::ExpertLayout& lay, int64_t
     return true;
 }
 } // namespace
-} // namespace strata::prefill
+} // namespace quasar::prefill

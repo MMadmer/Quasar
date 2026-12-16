@@ -1,7 +1,7 @@
-// RTX CUDA regression. Run this executable twice, with STRATA_DF2_ATTN_TC=0 and =1.
+// RTX CUDA regression. Run this executable twice, with QUASAR_DF2_ATTN_TC=0 and =1.
 // Optional directory argument enables DF2P/graph tests (temporary pack removed on success).
-#include "strata/core/dflash2.hpp"
-#include "strata/kernels/dflash2.hpp"
+#include "quasar/core/dflash2.hpp"
+#include "quasar/kernels/dflash2.hpp"
 
 #include <cuda_runtime.h>
 
@@ -16,8 +16,8 @@
 #include <stdexcept>
 
 namespace {
-using strata::core::Dflash2Drafter;
-using namespace strata::kernels;
+using quasar::core::Dflash2Drafter;
+using namespace quasar::kernels;
 constexpr int rows = kDf2Rows, hd = kDf2Hd;
 
 void require(bool ok, const std::string& why) {
@@ -277,7 +277,7 @@ void graph(const std::filesystem::path& dir, Shape s) {
 
 int main(int argc, char** argv) {
     try {
-        const char* env = std::getenv("STRATA_DF2_ATTN_TC");
+        const char* env = std::getenv("QUASAR_DF2_ATTN_TC");
         const bool tc = !env || env[0] != '0';
         for (Shape s : {flash, qwen4}) {
             for (bool causal : {false, true}) {

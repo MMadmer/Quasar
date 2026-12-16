@@ -25,8 +25,8 @@ sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
 import test_setup_drafter_refresh as D  # noqa: E402
 import test_setup_sidecar_refresh as S  # noqa: E402
-from strata_control import drafter_source as DS  # noqa: E402
-from strata_control import prepared_files, qwen4_family as F  # noqa: E402
+from quasar_control import drafter_source as DS  # noqa: E402
+from quasar_control import prepared_files, qwen4_family as F  # noqa: E402
 
 UD = D.UD
 
@@ -282,7 +282,7 @@ class Rule4_ItIsVisible(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             D.old_rt(folder)
-            cfg = folder / "strata-x.json"
+            cfg = folder / "quasar-x.json"
             cfg.write_text(json.dumps({"model_name": F.model_key(UD), "args": [], F.MTP_CONFIG_KEY: str(folder / "mtp-rt")}), encoding="utf-8")
             lines = ("  MTP draft layer:   0.44 / 1.72 GB (25%)", "  MTP draft layer:   1.72 / 1.72 GB (100%)")
             RN, me, calls, emitted = D.Launcher.runner(D.Launcher(), cfg, lines=lines)
@@ -298,8 +298,8 @@ class Rule4_ItIsVisible(unittest.TestCase):
             self.assertIs(DS.refresh_needed, real)
 
     def test_the_apps_progress_panel_reads_these_lines(self):
-        # the app shows an install job's lines through tools/strata_mcp.py install_progress; the draft layer's own progress line is the one it already knows
-        import strata_mcp as M
+        # the app shows an install job's lines through tools/quasar_mcp.py install_progress; the draft layer's own progress line is the one it already knows
+        import quasar_mcp as M
         lines = ["  Updating the draft layer to Qwen's new version (about 1.7 GB to fetch, one time) ...", "  MTP draft layer:   0.44 / 1.72 GB (25%)"]
         prog = M.install_progress(lines)
         self.assertTrue(prog.get("download") or prog.get("label"), prog)
@@ -342,15 +342,15 @@ class Rule5_OnlyWhatIsOurs(unittest.TestCase):
             folder = Path(d)
             side = folder / F.MTP_FILE
             with mock.patch.dict(F.FILES, {F.MTP_FILE: (64, F.FILES[F.MTP_FILE][1])}):
-                side.write_bytes(b"x" * 64)                                              # a sidecar the person put there: no finish mark of Strata beside it
+                side.write_bytes(b"x" * 64)                                              # a sidecar the person put there: no finish mark of Quasar beside it
                 self.assertEqual(DS.sidecar_state(side), "own")
                 side.with_name(side.name + ".done").write_text("sha256 " + F.FILES_EARLIER[F.MTP_FILE][0], encoding="utf-8")
-                self.assertEqual(DS.sidecar_state(side), "old")                          # one Strata downloaded
+                self.assertEqual(DS.sidecar_state(side), "old")                          # one Quasar downloaded
                 cfg = {"model_name": "qwen4-35b-a3b-ultra", "args": ["--model", "x.strata"], F.MTP_CONFIG_KEY: str(side), "own_gguf_dir": str(folder)}
                 self.assertFalse(DS.refresh_needed(cfg), "\"use my files\" folder")
             rt = D.old_rt(folder)
             (rt / prepared_files.STAMP_NAME).unlink()
-            self.assertEqual(DS.state(rt, UD), "own", "a runtime Strata's setup did not make")
+            self.assertEqual(DS.state(rt, UD), "own", "a runtime Quasar's setup did not make")
             self.assertFalse(DS.refresh_needed({"model_name": F.model_key(UD), "args": [], F.MTP_CONFIG_KEY: str(rt)}))
             gcfg = {"model_name": F.model_key(UD), "args": [], F.MTP_CONFIG_KEY: str(folder / "somewhere" / "mtp-rt"), "own_gguf_dir": str(folder)}
             self.assertFalse(DS.refresh_needed(gcfg))
@@ -419,14 +419,14 @@ class Rule6_NeverUnderARunningEngine(unittest.TestCase):
             t.doCleanups()
 
     def test_in_use_reads_the_running_models(self):
-        from strata_control import engine_update as EU
+        from quasar_control import engine_update as EU
         with tempfile.TemporaryDirectory() as d:
             rt = Path(d) / "mtp-rt"
             other = Path(d) / "elsewhere" / "mtp-rt"
             cfgfile = Path(d) / "cfg.json"
             cfgfile.write_text(json.dumps({"args": ["--mtp", str(rt)], F.MTP_CONFIG_KEY: str(rt)}), encoding="utf-8")
             model = EU.RunningModel("launch-x", "x", "ready", 8080, "launch")
-            with mock.patch.object(EU, "running_models", lambda: [model]), mock.patch("strata_control.profiles.load", lambda pid: ({"source_config": str(cfgfile)}, 1)):
+            with mock.patch.object(EU, "running_models", lambda: [model]), mock.patch("quasar_control.profiles.load", lambda pid: ({"source_config": str(cfgfile)}, 1)):
                 self.assertTrue(DS.in_use(rt), "this model reads that runtime")
                 self.assertFalse(DS.in_use(other), "another model's runtime is free")
             with mock.patch.object(EU, "running_models", lambda: []):

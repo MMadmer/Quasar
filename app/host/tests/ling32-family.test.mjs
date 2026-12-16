@@ -1,4 +1,4 @@
-// 0.2.25: inclusionAI Ling-3.2-Air in the app, the third native `.strata` family (arch `ling32`, engine program strata-ling32): the shared predicate, the host's Load/install rules, the Models rows,
+// 0.2.25: inclusionAI Ling-3.2-Air in the app, the third native `.strata` family (arch `ling32`, engine program quasar-ling32): the shared predicate, the host's Load/install rules, the Models rows,
 // the fit verdict, the thinking default and the strings of the panel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,33 +9,33 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { ling32MtpChoice, ling32MtpPatch } from '../server/ling32.mjs';
 import { isLing32, isLing32Family, isLing32Instance, ling32VisionShard, withoutLing32Vision, ling32EffortWord, LING32_READY_S, LING32_DRAIN_S, LING32_MODELS } from '../server/ling32.mjs';
-import { isNativeStrata, isNativeStrataFamily, nativeStrataVisionShard, withoutNativeStrataVision } from '../server/native-strata.mjs';
+import { isNativeQuasar, isNativeQuasarFamily, nativeQuasarVisionShard, withoutNativeQuasarVision } from '../server/native-quasar.mjs';
 import { runtimeVision, markPictures } from '../server/native-vision.mjs';
 import { checkRunConfig } from '../server/run-config-check.mjs';
-import { looksLikeStrataModelId, sameModelName } from '../server/model-ids.mjs';
+import { looksLikeQuasarModelId, sameModelName } from '../server/model-ids.mjs';
 
 const root = join(import.meta.dirname, '..');
 const bundle = async entry => {
   const out = await build({ stdin: { contents: `export * from '${entry}';`, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.json': 'json', '.svg': 'dataurl' } });
-  const tmp = mkdtempSync(join(tmpdir(), 'strata-ling32-test-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'quasar-ling32-test-'));
   try { writeFileSync(join(tmp, 'mod.mjs'), out.outputFiles[0].text); return await import(pathToFileURL(join(tmp, 'mod.mjs')).href); } finally { rmSync(tmp, { recursive: true, force: true }); }
 };
 const src = path => readFileSync(join(root, path), 'utf8');
 
 // what terminal/setup.py install_ling32_air writes (arch ling32, the model by --model, the picture reader by --vision FILE [--vision-device D], the sidecar by ling32_mtp, thinking off)
-const lingCfg = { exe: 'component:strata-ling32', arch: 'ling32', tokenizer: 'tok', model_name: 'Ling-3.2-Air-SQ-96', port: 8080, drafting: 'off', thinking: 'off', ling32_mtp: '/m/Ling-3.2-Air-MTP.strata',
+const lingCfg = { exe: 'component:quasar-ling32', arch: 'ling32', tokenizer: 'tok', model_name: 'Ling-3.2-Air-SQ-96', port: 8080, drafting: 'off', thinking: 'off', ling32_mtp: '/m/Ling-3.2-Air-MTP.strata',
   args: ['--model', '/m/Ling-3.2-Air-SQ-96.strata', '--ctx', '131072', '--tc', '16', '--vision', '/m/Ling-3.2-Air-Vision.strata', '--vision-device', 'gpu', '--graph'] };
 
-test('Ling is a native strata program next to Hy4-Flash and Inkling-2-Mini, and nothing else is', () => {
+test('Ling is a native quasar program next to Hy4-Flash and Inkling-2-Mini, and nothing else is', () => {
   assert.equal(isLing32(lingCfg), true);
-  assert.equal(isLing32({ exe: 'C:\\x\\engine\\strata-ling32.exe' }), true);
-  assert.equal(isLing32({ arch: 'qwen4exp', exe: 'component:strata-engine' }), false);
+  assert.equal(isLing32({ exe: 'C:\\x\\engine\\quasar-ling32.exe' }), true);
+  assert.equal(isLing32({ arch: 'qwen4exp', exe: 'component:quasar-engine' }), false);
   assert.equal(isLing32Family('ling-3.2-air'), true);
   assert.equal(isLing32Family('hy4-flash'), false);
-  for (const cfg of [lingCfg, { arch: 'hy4flash' }, { arch: 'hy4-flash' }, { arch: 'inkling2_loop' }]) assert.equal(isNativeStrata(cfg), true);
-  for (const cfg of [{ arch: 'qwen4exp' }, {}, null, undefined, { arch: 'qwen3_6' }]) assert.equal(isNativeStrata(cfg), false);
-  for (const family of ['hy4-flash', 'inkling-2-mini', 'ling-3.2-air']) assert.equal(isNativeStrataFamily(family), true);
-  for (const family of ['qwen', 'gyro', 'qwen3.6', undefined]) assert.equal(isNativeStrataFamily(family), false);
+  for (const cfg of [lingCfg, { arch: 'hy4flash' }, { arch: 'hy4-flash' }, { arch: 'inkling2_loop' }]) assert.equal(isNativeQuasar(cfg), true);
+  for (const cfg of [{ arch: 'qwen4exp' }, {}, null, undefined, { arch: 'qwen3_6' }]) assert.equal(isNativeQuasar(cfg), false);
+  for (const family of ['hy4-flash', 'inkling-2-mini', 'ling-3.2-air']) assert.equal(isNativeQuasarFamily(family), true);
+  for (const family of ['qwen', 'gyro', 'qwen3.6', undefined]) assert.equal(isNativeQuasarFamily(family), false);
   assert.deepEqual(LING32_MODELS, ['SQ-96']);
   assert.equal(isLing32Instance({ arch: 'ling32' }), true);
   assert.equal(isLing32Instance({ model: 'ling-3.2-air-sq-96' }), true);
@@ -50,11 +50,11 @@ test('the picture reader of a Ling start is --vision FILE and goes with its devi
   assert.deepEqual(withoutLing32Vision(lingCfg.args), ['--model', '/m/Ling-3.2-Air-SQ-96.strata', '--ctx', '131072', '--tc', '16', '--graph']);
   assert.deepEqual(withoutLing32Vision(['--vision', '--graph']), ['--graph']);
   assert.deepEqual(withoutLing32Vision(['--ctx', '131072', '--vision', '/m/V.strata', '--vision-device', 'cpu', '--vision-max-pixels', '1000000', '--graph']), ['--ctx', '131072', '--graph']);
-  assert.equal(nativeStrataVisionShard(lingCfg), '/m/Ling-3.2-Air-Vision.strata');
-  assert.equal(nativeStrataVisionShard({ arch: 'inkling2_loop', args: ['--vision', 'i.strata'] }), 'i.strata');
-  assert.equal(nativeStrataVisionShard({ arch: 'hy4flash', args: ['--vision', 'h.strata'] }), 'h.strata');
-  assert.deepEqual(withoutNativeStrataVision(lingCfg, lingCfg.args), withoutLing32Vision(lingCfg.args));
-  assert.deepEqual(withoutNativeStrataVision({ arch: 'inkling2_loop' }, ['--vision', 'i', '--x']), ['--x']);
+  assert.equal(nativeQuasarVisionShard(lingCfg), '/m/Ling-3.2-Air-Vision.strata');
+  assert.equal(nativeQuasarVisionShard({ arch: 'inkling2_loop', args: ['--vision', 'i.strata'] }), 'i.strata');
+  assert.equal(nativeQuasarVisionShard({ arch: 'hy4flash', args: ['--vision', 'h.strata'] }), 'h.strata');
+  assert.deepEqual(withoutNativeQuasarVision(lingCfg, lingCfg.args), withoutLing32Vision(lingCfg.args));
+  assert.deepEqual(withoutNativeQuasarVision({ arch: 'inkling2_loop' }, ['--vision', 'i', '--x']), ['--x']);
   // the run's vision section stays empty for every native program, and a start with pictures on needs the shard
   assert.equal(runtimeVision(lingCfg, 'yes'), undefined);
   assert.throws(() => runtimeVision({ ...lingCfg, args: ['--model', 'm'] }, 'yes'), /Prepare this model/);
@@ -95,7 +95,7 @@ test('the run-config checker knows what setup writes for Ling and nothing in it 
 });
 
 test('the Models page lists Ling as a group of its own with the one build, no K/V choice and the native-program rules', async () => {
-  const { nativeCatalogModels, catalogVersionLabel, hasKvChoice, isNativeStrataFamily: groupIsNative, LING_FAMILY, PICTURE_FETCH_FAMILIES } = await bundle('./src/lib/native-catalog');
+  const { nativeCatalogModels, catalogVersionLabel, hasKvChoice, isNativeQuasarFamily: groupIsNative, LING_FAMILY, PICTURE_FETCH_FAMILIES } = await bundle('./src/lib/native-catalog');
   assert.equal(LING_FAMILY, 'ling-3.2-air');
   const size = { id: 'ling-3.2-air-sq-96', model: 'SQ-96', about: '', download_gb: 88.7, ram_needed_gb: 16, experts_gb: 80, on_this_pc: null, installed: false, images: true };
   const families = [{ family: 'qwen', title: 'Qwen3.8-Flash-Next', about: '', experimental: false, images: true, sizes: [] }, { family: 'ling-3.2-air', title: 'inclusionAI Ling-3.2-Air', about: '', experimental: false, images: true, sizes: [size] }];
@@ -123,7 +123,7 @@ test('the fit verdict follows the memory tier: C reads part of the experts from 
 test('the host installs and loads Ling like the other native programs, with a 30 minute start window and the MTP sidecar switch', () => {
   const control = src('server/native-control.mjs');
   assert.match(control, /&&!isLing32Family\(args\.family\)&&(!isQwen4Family\(args\.family\)&&)?packaged/, 'the install job runs no Qwen engine step: setup fetches the shape engine itself');
-  assert.match(control, /packaged&&!isNativeStrata\(config\)\)\{const engine=await control\.engine\(\)/, 'a Load never asks for the Qwen engine');
+  assert.match(control, /packaged&&!isNativeQuasar\(config\)\)\{const engine=await control\.engine\(\)/, 'a Load never asks for the Qwen engine');
   assert.match(control, /isLing32\(config\)\?LING32_READY_S:(isQwen4\(config\)\?QWEN4_READY_S:)?300/, 'a tiered start waits up to the serve window');
   assert.equal(LING32_READY_S, 1800);
   assert.ok(LING32_DRAIN_S >= 60, 'stopping gives back about 77 GB of pinned memory: more than the 23 s the other models get');
@@ -132,14 +132,14 @@ test('the host installs and loads Ling like the other native programs, with a 30
   assert.match(control, /const allowed=\[[^\]]*'mtp','tier'\]/, 'setup is told --mtp and --tier');
   assert.match(control, /isLing32\(cfg\)\?LING32_ARCH:(isQwen4\(cfg\)\?QWEN4_ARCH:)?\(cfg\.arch\?\?null\)/, 'the instance says arch ling32');
   assert.match(control, /const pictureFamily=isLing32\(config\)\?'ling-3\.2-air'/, 'a missing picture reader is fetched for Ling');
-  assert.match(control, /!isNativeStrata\(cfg\)&&cfg\.vram_reserve_mib/, 'no Flash-Next memory flag reaches it');
+  assert.match(control, /!isNativeQuasar\(cfg\)&&cfg\.vram_reserve_mib/, 'no Flash-Next memory flag reaches it');
   assert.match(control, /packaged&&!isHy4\(cfg\)&&!isLing32\(cfg\)(&&!isQwen4\(cfg\))?\?chooseParallel/, 'one slot');
   assert.match(control, /isLing32Family\(args\.family\)\|\|(isQwen4Family\(args\.family\)\|\|)?\(args\.family==='hy4-flash'/, 'no Qwen draft pack is planned for it');
-  assert.match(src('server/native-resources.mjs'), /isNativeStrata\(config\)\)return \{args/, 'no resource profile rewrites its arguments');
+  assert.match(src('server/native-resources.mjs'), /isNativeQuasar\(config\)\)return \{args/, 'no resource profile rewrites its arguments');
   assert.match(src('server/native-settings.mjs'), /arch==='ling32'(\|\|arch==='qwen4exp_q4_lite')?\)return false/, 'the Qwen environment switches do not apply');
-  assert.match(src('server/agent/llm-shape.mjs'), /!isLing && out\.strata_prefix === undefined/);
+  assert.match(src('server/agent/llm-shape.mjs'), /!isLing && out\.quasar_prefix === undefined/);
   assert.match(src('server/agent/profile.mjs'), /LING32_LOCAL_EFFORTS : (isQwen4Model \? QWEN4_LOCAL_EFFORTS : )?LOCAL_EFFORTS/);
-  assert.equal(looksLikeStrataModelId('ling-3.2-air-sq-96'), true);
+  assert.equal(looksLikeQuasarModelId('ling-3.2-air-sq-96'), true);
   assert.equal(sameModelName('ling-3.2-air-sq-96', 'sq-96'), true);
 });
 
@@ -162,7 +162,7 @@ test('the Ling panel writes its own sentences (no speed figure) for every make o
   assert.match(models, /\|\| lingNoEngine( \|\| q4NoEngine)?\} onClick=\{\(\) => void load\(\)\}/, 'the Load button is off without an engine');
   assert.ok(!models.includes('function LingPlan') && !models.includes('native-ling-plan'), '0.2.26.1: nothing is written under a Ling model (no memory plan, platform or card paragraph)');
   assert.ok(!/On a Mac the whole model stays in memory|Ling runs best on a Mac with 128 GB/.test(models), 'the Mac paragraphs are gone');
-  const python = readFileSync(join(root, '..', '..', 'terminal', 'tools', 'strata_mcp.py'), 'utf8');
+  const python = readFileSync(join(root, '..', '..', 'terminal', 'tools', 'quasar_mcp.py'), 'utf8');
   for (const code of ['mac_memory', 'intel_no_engine', 'amd_', 'old_nvidia', 'no_card', 'mtp_off_small_card']) assert.ok(python.includes(`"${code}`), code);
 });
 

@@ -11,7 +11,7 @@ from tests.terminal.launch_support import Home, catalog
 
 def write_config(install: Path, tag: str, args: list) -> Path:
     install.mkdir(parents=True, exist_ok=True)
-    p = install / f"strata-{tag}.json"
+    p = install / f"quasar-{tag}.json"
     p.write_text(json.dumps({"exe": "engine.exe", "tokenizer": "tokenizer.model", "model_name": tag, "args": args}), encoding="utf-8")
     return p
 
@@ -19,7 +19,7 @@ def write_config(install: Path, tag: str, args: list) -> Path:
 class InstalledNeedsFiles(unittest.TestCase):
     def test_a_run_config_whose_weights_are_gone_is_not_installed(self):
         with Home() as h:
-            install = Path(h.env["STRATA_INSTALL_DIR"])
+            install = Path(h.env["QUASAR_INSTALL_DIR"])
             weights = h.base / "data" / "Qwen3.8-Flash-Next-IQ3_S-00001-of-00002.gguf"
             write_config(install, "iq3_s", ["--native", str(weights), "--max-context", "65536"])
             cat = catalog()
@@ -30,7 +30,7 @@ class InstalledNeedsFiles(unittest.TestCase):
 
     def test_with_its_weights_on_the_disk_it_is(self):
         with Home() as h:
-            install = Path(h.env["STRATA_INSTALL_DIR"])
+            install = Path(h.env["QUASAR_INSTALL_DIR"])
             weights = h.base / "data" / "Qwen3.8-Flash-Next-IQ3_S-00001-of-00002.gguf"
             weights.parent.mkdir(parents=True)
             weights.write_bytes(b"x")
@@ -41,7 +41,7 @@ class InstalledNeedsFiles(unittest.TestCase):
 
     def test_a_missing_pack_counts_but_a_missing_draft_layer_does_not(self):
         with Home() as h:
-            install = Path(h.env["STRATA_INSTALL_DIR"])
+            install = Path(h.env["QUASAR_INSTALL_DIR"])
             weights = h.base / "data" / "m.gguf"
             weights.parent.mkdir(parents=True)
             weights.write_bytes(b"x")
@@ -52,9 +52,9 @@ class InstalledNeedsFiles(unittest.TestCase):
 
     def test_a_config_that_names_no_files_or_cannot_be_read_still_counts(self):
         with Home() as h:
-            install = Path(h.env["STRATA_INSTALL_DIR"])
+            install = Path(h.env["QUASAR_INSTALL_DIR"])
             write_config(install, "iq3_s", ["--max-context", "65536"])
-            (install / "strata-iq3_xxs.json").write_text("{ not json", encoding="utf-8")
+            (install / "quasar-iq3_xxs.json").write_text("{ not json", encoding="utf-8")
             cat = catalog()
             self.assertTrue(cat.installed_with_files("iq3_s"))
             self.assertTrue(cat.installed_with_files("iq3_xxs"))

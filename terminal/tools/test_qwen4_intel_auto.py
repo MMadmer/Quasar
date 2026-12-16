@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from strata_control import drafting, qwen4_family as F, qwen4_fit  # noqa: E402
+from quasar_control import drafting, qwen4_family as F, qwen4_fit  # noqa: E402
 
 
 def name(build):
@@ -113,8 +113,8 @@ class SyclGgufMtpFlags(unittest.TestCase):
                 (m / n).write_bytes(b"x")
             pack = root / "pack"
             pack.mkdir()
-            exe = root / "strata.exe" if os.name == "nt" else root / "strata"
-            exe.write_bytes(b"strata stub\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n")
+            exe = root / "quasar.exe" if os.name == "nt" else root / "quasar"
+            exe.write_bytes(b"quasar stub\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n")
             for be, want in (("sycl", True), ("cuda", False), ("hip", False)):
                 args = F.gguf_engine_args(m / "trunk40.gguf", m / "shard2.gguf", pack=pack, profile=m / "profile.bin", ctx=65536, kv="int8", backend=be)
                 cfg = {"exe": str(exe), "arch": F.ARCH, "backend": be, "model_name": "qwen4-35b-a3b-gsq-rco-iq3_s", "args": args, "qwen4_mtp": str(rt), "qwen4_mtp_mode": "auto", "drafting": "mtp"}
@@ -184,8 +184,8 @@ class NamedDrafterNeedsTheBuildOnTheCard(unittest.TestCase):
                 (m / n).write_bytes(b"x")
             pack = root / "pack"
             pack.mkdir()
-            exe = root / "strata.exe" if os.name == "nt" else root / "strata"
-            exe.write_bytes(b"strata stub\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n")
+            exe = root / "quasar.exe" if os.name == "nt" else root / "quasar"
+            exe.write_bytes(b"quasar stub\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n")
             args = F.gguf_engine_args(m / "trunk40.gguf", m / "shard2.gguf", pack=pack, profile=m / "profile.bin", ctx=65536, kv="int8", backend=backend)
             cfg = {"exe": str(exe), "arch": F.ARCH, "backend": backend, "model_name": name(build), "args": args, "qwen4_mtp": str(rt), "qwen4_mtp_mode": "auto", "drafting": mode}
             with mock.patch.object(drafting, "hardware_for", return_value=(backend, [])), mock.patch.object(server, "drafting_vram_mib", return_value=vram_mib):
@@ -215,7 +215,7 @@ class NamedDrafterNeedsTheBuildOnTheCard(unittest.TestCase):
 
 
 class WhatTheLinesSay(unittest.TestCase):
-    """GATE-INTEL, tip 48db640ebb, the Control's own builder on a B70: (1) `strata launch --plan` printed the fixed "Drafting: MTP sidecar (on ...)" for every Qwen4 build while the argv was plain; (2) the
+    """GATE-INTEL, tip 48db640ebb, the Control's own builder on a B70: (1) `quasar launch --plan` printed the fixed "Drafting: MTP sidecar (on ...)" for every Qwen4 build while the argv was plain; (2) the
     "draft layer is off ... does not fit" note was printed twice in one start (the generic start's drafting.apply and sycl_drafter_cfg)."""
     B70 = 31.79 * 1024.0
 
@@ -238,8 +238,8 @@ class WhatTheLinesSay(unittest.TestCase):
     def plan_line(self, build, mode, vram_mib):
         import tempfile
         from unittest import mock
-        from strata_cli.launch import settings as S
-        from strata_cli.launch.runner import Runner
+        from quasar_cli.launch import settings as S
+        from quasar_cli.launch.runner import Runner
         from tests.terminal.launch_support import HW_12, Home, catalog
         cfg = {"model_name": name(build), "backend": "sycl", "args": ["--native", "x.gguf"], "drafting": mode}
         with Home():
@@ -259,8 +259,8 @@ class WhatTheLinesSay(unittest.TestCase):
 
     def test_the_cuda_plan_line_is_the_old_one(self):
         from unittest import mock
-        from strata_cli.launch import settings as S
-        from strata_cli.launch.runner import Runner
+        from quasar_cli.launch import settings as S
+        from quasar_cli.launch.runner import Runner
         from tests.terminal.launch_support import HW_12, Home, catalog
         with Home():
             runner = Runner(S.LaunchSettings(family="qwen4-35b-a3b", model="UD-Q4_K_XL", context=131072, vision="off"), catalog=catalog(HW_12))
@@ -286,8 +286,8 @@ class WhatTheLinesSay(unittest.TestCase):
                 (m / n).write_bytes(b"x")
             pack = root / "pack"
             pack.mkdir()
-            exe = root / ("strata.exe" if os.name == "nt" else "strata")
-            exe.write_bytes(b"strata stub\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n")
+            exe = root / ("quasar.exe" if os.name == "nt" else "quasar")
+            exe.write_bytes(b"quasar stub\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n")
             for build, mode, vram in (("UD-Q6_K_XL", "mtp", self.B70), ("UD-Q6_K_XL", "dflash2", self.B70), ("Compact", "mtp", 8 * 1024.0), ("Compact", "dflash2", 8 * 1024.0)):
                 if build == "Compact":
                     args = F.engine_args(m / "Qwen4-35B-A3B-Compact.strata", ple=m / "ple.gguf", ctx=131072, device=0, backend="sycl")
@@ -337,11 +337,11 @@ class Q2KXLisIntelOnly(unittest.TestCase):
     def test_the_0_2_29_app_never_sees_it(self):
         import os
         from unittest import mock
-        with mock.patch.dict(os.environ, {"STRATA_APP_VERSION": "0.2.29"}):
-            self.assertIn("needs Strata app", F.gsq_hidden("GSQ-RCO-Q2_K_XL", "sycl") or "")
+        with mock.patch.dict(os.environ, {"QUASAR_APP_VERSION": "0.2.29"}):
+            self.assertIn("needs Quasar app", F.gsq_hidden("GSQ-RCO-Q2_K_XL", "sycl") or "")
             self.assertNotIn("GSQ-RCO-Q2_K_XL", F.offered_builds("sycl"))
             self.assertIsNone(F.gsq_hidden("GSQ-RCO-IQ2_S", "sycl"))              # the three older GSQ builds are shown to the 0.2.29 app as before
-        with mock.patch.dict(os.environ, {"STRATA_APP_VERSION": "0.2.30"}):
+        with mock.patch.dict(os.environ, {"QUASAR_APP_VERSION": "0.2.30"}):
             self.assertIsNone(F.gsq_hidden("GSQ-RCO-Q2_K_XL", "sycl"))
 
     def test_the_three_older_rows_are_v0_2_29s(self):
@@ -355,18 +355,18 @@ class Q2KXLisIntelOnly(unittest.TestCase):
 
 
 class SyclTierDflash2WithoutTheFlags(unittest.TestCase):
-    """INT-0178 (found on the Linux lane, confirmed on the release binary): the SYCL strata-q4-lite takes `--draft --draft-model --draft-conf --draft-tap --draft-vocab --draft-cap --dflash2` but not the
+    """INT-0178 (found on the Linux lane, confirmed on the release binary): the SYCL quasar-q4-lite takes `--draft --draft-model --draft-conf --draft-tap --draft-vocab --draft-cap --dflash2` but not the
     `--draft-fallback none` and `--mtp-draft-vocab FILE` of a DFlash2-alone start ("unknown option --draft-fallback", exit 2), although `--features` says dflash2=1.  DFlash2 picked by name on a Compact /
     Balanced / Ultra tier on Intel Arc therefore starts what Auto starts for that build, and says so once.  Decided from the engine program (drafting.engine_form), so an engine that has the flags keeps DFlash2,
-    and CUDA / HIP / Metal never look at it.  STRATA_SYCL_Q4LITE_EXE: the real Windows package's strata-q4-lite.exe (only its bytes are read here, the program is never started)."""
+    and CUDA / HIP / Metal never look at it.  QUASAR_SYCL_Q4LITE_EXE: the real Windows package's quasar-q4-lite.exe (only its bytes are read here, the program is never started)."""
     B70 = 31.79 * 1024.0
-    REAL = os.environ.get("STRATA_SYCL_Q4LITE_EXE") or r"C:\Users\AI-Server\Desktop\Strata\phaseA-tests\rel0178\stage\winpkg\0.1.78-windows-x86_64-sycl-port\strata-q4-lite.exe"
-    NOTE = "DFlash2 is not available for the Strata builds on Intel Arc yet"
-    FEATURES = {"dflash2": "1", "mtp": "1", "vision": "1", "loop": "1", "serve": "1", "strata_tiers": "1"}
+    REAL = os.environ.get("QUASAR_SYCL_Q4LITE_EXE") or r"C:\Users\AI-Server\Desktop\Quasar\phaseA-tests\rel0178\stage\winpkg\0.1.78-windows-x86_64-sycl-port\quasar-q4-lite.exe"
+    NOTE = "DFlash2 is not available for the Quasar builds on Intel Arc yet"
+    FEATURES = {"dflash2": "1", "mtp": "1", "vision": "1", "loop": "1", "serve": "1", "quasar_tiers": "1"}
 
     def exe(self, root, flagged):
-        exe = root / ("strata-q4-lite.exe" if os.name == "nt" else "strata-q4-lite")
-        text = b"strata-q4-lite stub\nfeatures dflash2=1\n--draft --draft-model --draft-conf --draft-tap --draft-vocab --draft-cap --dflash2\n"
+        exe = root / ("quasar-q4-lite.exe" if os.name == "nt" else "quasar-q4-lite")
+        text = b"quasar-q4-lite stub\nfeatures dflash2=1\n--draft --draft-model --draft-conf --draft-tap --draft-vocab --draft-cap --dflash2\n"
         exe.write_bytes(text + (b"--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n" if flagged else b""))
         return exe
 
@@ -411,7 +411,7 @@ class SyclTierDflash2WithoutTheFlags(unittest.TestCase):
 
     def test_the_real_windows_package_engine(self):
         if not Path(self.REAL).is_file():
-            self.skipTest("the Windows package's strata-q4-lite.exe is not on this machine (set STRATA_SYCL_Q4LITE_EXE)")
+            self.skipTest("the Windows package's quasar-q4-lite.exe is not on this machine (set QUASAR_SYCL_Q4LITE_EXE)")
         self.check_engine(lambda root: Path(self.REAL))
 
     def test_an_engine_with_the_flags_keeps_dflash2(self):
@@ -426,7 +426,7 @@ class SyclTierDflash2WithoutTheFlags(unittest.TestCase):
                 self.assertIn("--draft-fallback", argv, build)
                 self.assertNotIn(self.NOTE, said, build)
 
-    @unittest.skip("one engine (owner 2026-12-14): the SYCL strata-q4-lite port is retired, a tier on Intel runs on the main strata where Auto drafts with MTP; only a saved config that still names the port reaches this rule, and its start is the old one")
+    @unittest.skip("one engine (owner 2026-12-14): the SYCL quasar-q4-lite port is retired, a tier on Intel runs on the main quasar where Auto drafts with MTP; only a saved config that still names the port reaches this rule, and its start is the old one")
     def test_the_choice_and_the_decision_follow_what_auto_starts(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
@@ -445,7 +445,7 @@ class SyclTierDflash2WithoutTheFlags(unittest.TestCase):
             exe = str(self.exe(Path(tmp), False))
             for be in ("cuda", "hip", "metal", None):
                 self.assertFalse(drafting.sycl_tier_df2_unflagged(be, exe, True), be)
-            self.assertFalse(drafting.sycl_tier_df2_unflagged("sycl", exe, False))       # a GGUF build (the `strata` program)
+            self.assertFalse(drafting.sycl_tier_df2_unflagged("sycl", exe, False))       # a GGUF build (the `quasar` program)
             self.assertFalse(drafting.sycl_tier_df2_unflagged("sycl", None, True))       # no program known: what it did before
             self.assertFalse(drafting.sycl_tier_df2_unflagged("sycl", str(Path(tmp) / "nothing.exe"), True))
             self.assertEqual(drafting.choice_of("dflash2", model_name=name("Compact"), family="qwen4-35b-a3b", backend="cuda", archs=["sm_86"], vram_mib=24 * 1024.0, engine=exe), "dflash2")

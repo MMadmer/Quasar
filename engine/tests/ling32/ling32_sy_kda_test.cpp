@@ -12,9 +12,9 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32::gpu;
+using namespace quasar::ling32::gpu;
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 extern int g_sy_kda_seq_mode;
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Client for `strata-q4-lite --serve --parallel N` (the batch protocol of docs/BATCHING.md).  No tokenizer: prompts are lists of token ids.
+"""Client for `quasar-q4-lite --serve --parallel N` (the batch protocol of docs/BATCHING.md).  No tokenizer: prompts are lists of token ids.
 
-  python3 q4_batch_client.py --prompts prompts.txt --n 8 --gen 64 -- /path/strata-q4-lite --model X.strata --ple-gguf P.gguf --max-context 2048 --elastic off
+  python3 q4_batch_client.py --prompts prompts.txt --n 8 --gen 64 -- /path/quasar-q4-lite --model X.strata --ple-gguf P.gguf --max-context 2048 --elastic off
 
 Checks (prints GATE-Q4-BATCH lines):
   1. one engine with --parallel N: the first N prompts are admitted one after the other (BGEN <slot> <gen> <ids>, the next one is sent when BADM came back, so the earlier slots decode while the
@@ -71,7 +71,7 @@ def main():
     ap.add_argument("--prompts", required=True)
     ap.add_argument("--n", type=int, default=8)
     ap.add_argument("--gen", type=int, default=64)
-    ap.add_argument("--co", action="store_true", help="send BCO lines for the prompts of slots 1.. before the first BGEN (the server's STRATA_COALESCE_PREFILL): the engine reads all prompts in one pass")
+    ap.add_argument("--co", action="store_true", help="send BCO lines for the prompts of slots 1.. before the first BGEN (the server's QUASAR_COALESCE_PREFILL): the engine reads all prompts in one pass")
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args()
     cmd = [c for c in a.cmd if c != "--"]

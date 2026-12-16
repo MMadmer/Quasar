@@ -55,7 +55,7 @@ test('native gateway: a client that leaves a streamed answer closes the request 
 });
 
 test('image model download: a cancel closes the download when fetch does not hear the abort (the pipeline listens to the signal itself)', { timeout: 30000 }, async t => {
-  const home = mkdtempSync(join(tmpdir(), 'strata-image-abort-'));
+  const home = mkdtempSync(join(tmpdir(), 'quasar-image-abort-'));
   t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const data = Buffer.from('GGUFtest-image-weights');
   const catalog = { ...IMAGE_CATALOG, variants: [{ ...IMAGE_CATALOG.variants[0], bytes: data.length * 4, sha256: createHash('sha256').update(data).digest('hex') }] };

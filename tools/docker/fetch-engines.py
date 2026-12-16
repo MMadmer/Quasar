@@ -5,10 +5,10 @@
     python3 tools/docker/fetch-engines.py --source /path/to/release-folder --flavors cuda13 --out ./pkgs
     python3 tools/docker/fetch-engines.py --release-tag v0.2.7 --list
 
-What it does, in the same order and with the same code as `strata update`:
+What it does, in the same order and with the same code as `quasar update`:
 
-1. reads strata-feed.json and strata-feed.json.sig from the release (GitHub release assets, or a folder / URL given with --source)
-   and checks the Ed25519 signature against the public key in terminal/strata_control/update_keys.json;
+1. reads quasar-feed.json and quasar-feed.json.sig from the release (GitHub release assets, or a folder / URL given with --source)
+   and checks the Ed25519 signature against the public key in terminal/quasar_control/update_keys.json;
 2. for each flavor picks the linux-x86_64 engine package the feed lists for it (see FLAVORS);
 3. downloads the archive and checks its size and SHA-256 against the signed feed (a mismatch deletes the file and stops);
 4. unpacks it (the archive's names and links are checked, its size may not exceed what the feed declares), checks that the
@@ -27,7 +27,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "terminal"))
 
-from strata_control import engine_component as ec, feed as feedmod, shape_engine, signing, transfer, updater  # noqa: E402
+from quasar_control import engine_component as ec, feed as feedmod, shape_engine, signing, transfer, updater  # noqa: E402
 
 #: image flavor (the tag suffix) -> (feed backend, feed variant or None for any, tools/docker/build.sh --flavor)
 FLAVORS = {
@@ -123,7 +123,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--release-tag", help="the GitHub release tag, for example v0.2.7")
     ap.add_argument("--repo", default="Niko1221/Strata", help="owner/name of the GitHub repository (default %(default)s)")
-    ap.add_argument("--source", help="a release folder or base URL holding strata-feed.json(.sig) and the archives (instead of --release-tag)")
+    ap.add_argument("--source", help="a release folder or base URL holding quasar-feed.json(.sig) and the archives (instead of --release-tag)")
     ap.add_argument("--flavors", default=",".join(FLAVORS), help="comma separated; default: all (%s)" % ", ".join(FLAVORS))
     ap.add_argument("--out", type=Path, help="where the unpacked package folders go")
     ap.add_argument("--skip-missing", action="store_true", help="a flavor the feed has no package for is skipped (default: an error)")
@@ -158,7 +158,7 @@ def main() -> int:
         hy4_pkg = pick_shape(feed, "hy4", flavor, pkg)
         ink_pkg = pick_shape(feed, "inkling2", flavor, pkg)
         ling_pkg = pick_shape(feed, "ling32", flavor, pkg)
-        q4_pkg = pick_shape(feed, "q4_lite", flavor, pkg)          # Qwen4-35B-A3B (strata-q4-lite: strata-q4-lite + strata + strata-vision), 0.2.26
+        q4_pkg = pick_shape(feed, "q4_lite", flavor, pkg)          # Qwen4-35B-A3B (quasar-q4-lite: quasar-q4-lite + quasar + quasar-vision), 0.2.26
         log(f"{flavor}: {pkg.label} ({pkg.url})")
         if hy4_pkg is not None:
             log(f"{flavor} [hy4]: {hy4_pkg.label} ({hy4_pkg.url})")

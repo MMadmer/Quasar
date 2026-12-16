@@ -1,4 +1,4 @@
-/** GPU roles (Main / Helper / Off): src/lib/gpu-roles.ts and server/gpu-roles.mjs run the vectors strata_control/gpu_roles.py runs (tests/data/gpu_roles_vectors.json). */
+/** GPU roles (Main / Helper / Off): src/lib/gpu-roles.ts and server/gpu-roles.mjs run the vectors quasar_control/gpu_roles.py runs (tests/data/gpu_roles_vectors.json). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -74,7 +74,7 @@ test('words (0217 item 12): alike cards are said once, with the Terminal\'s word
 
 test('the app page line (GpuRoles.tsx recommendationLine) and the Terminal use the same alike sentence', async () => {
   const tsx = await readFile(new URL('../src/components/GpuRoles.tsx', import.meta.url), 'utf8');
-  const py = await readFile(new URL('../../../terminal/strata_control/gpu_roles.py', import.meta.url), 'utf8');
+  const py = await readFile(new URL('../../../terminal/quasar_control/gpu_roles.py', import.meta.url), 'utf8');
   const two = 'Both cards are {0}, so they are alike: one is Main and the other helps.';
   const many = 'All {0} cards are {1}, so they are alike: one is Main and the others help.';
   assert.ok(tsx.includes(`'${two}'`) && tsx.includes(`'${many}'`));
@@ -85,7 +85,7 @@ test('the app page line (GpuRoles.tsx recommendationLine) and the Terminal use t
 });
 
 test('words: the sentence and the one-line summary', () => {
-  assert.equal(R.sentence(V.hw.one), 'Strata will use your RTX 4070 Ti.');
+  assert.equal(R.sentence(V.hw.one), 'Quasar will use your RTX 4070 Ti.');
   assert.match(R.sentence(V.hw.three), /RTX 4070 Ti is Main: it is faster\./);
   assert.match(R.sentence(V.hw.three), /RTX 2060 starts Off: 8 GB or less\./);
   assert.equal(R.describe({ 0: 'helper', 1: 'main' }, V.hw.two), 'Main: GPU 2 RTX 4070 Ti. Helper: GPU 1 RTX 3060.');

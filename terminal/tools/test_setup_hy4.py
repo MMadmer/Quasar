@@ -1,4 +1,4 @@
-"""Tencent Hy4-Flash in setup.py and the catalog (tools/strata_mcp.py): the family table, the menu lines, when the family is offered, the download from a configured source (one file,
+"""Tencent Hy4-Flash in setup.py and the catalog (tools/quasar_mcp.py): the family table, the menu lines, when the family is offered, the download from a configured source (one file,
 parts joined, a source that fails and the next one), the sizes and hashes, the model rows with the fit words, the install plan and the expected files.
 
     python -m pytest tools/test_setup_hy4.py
@@ -18,8 +18,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-import strata_mcp as M  # noqa: E402
-from strata_control import hy4_family, hy4_fit  # noqa: E402
+import quasar_mcp as M  # noqa: E402
+from quasar_control import hy4_family, hy4_fit  # noqa: E402
 
 
 def tiny_files(names=("Hy4-Flash-SQ-64.strata", hy4_family.ENGRAM_FILE)) -> tuple:
@@ -35,12 +35,12 @@ def tiny_files(names=("Hy4-Flash-SQ-64.strata", hy4_family.ENGRAM_FILE)) -> tupl
 class Table(unittest.TestCase):
     def test_the_family_matches_the_rule_and_the_files(self):
         fam = setup.HY4_FAMILIES["hy4-flash"]
-        strata = [b for b in fam["models"] if fam["models"][b]["format"] == "strata"]
-        self.assertEqual(set(strata), set(hy4_fit.BUILDS))
+        quasar = [b for b in fam["models"] if fam["models"][b]["format"] == "quasar"]
+        self.assertEqual(set(quasar), set(hy4_fit.BUILDS))
         self.assertEqual([b for b in fam["models"] if fam["models"][b]["format"] == "gguf"], ["Q4_K_M_MTP_Q8_0", "Q4_K_M_MTP_Q8_0_Prune25"])      # AngelSlim's GGUF builds (hy4_gguf.py)
         self.assertEqual(fam["arch"], "hy4flash")
         self.assertEqual(fam["tag"], "hy4-flash-")
-        for b in strata:
+        for b in quasar:
             name = hy4_fit.BUILDS[b]["file"]
             size, sha = hy4_family.FILES[name]
             self.assertTrue(re.fullmatch(r"[0-9a-f]{64}", sha), name)
@@ -51,14 +51,14 @@ class Table(unittest.TestCase):
     def test_sq_32_is_removed_everywhere(self):
         # owner, 2026-11-20: "we will REMOVE the 32GB variant ... it is too weak": SQ-64, SQ-96 and SQ-128 stay
         fam = setup.HY4_FAMILIES["hy4-flash"]
-        self.assertEqual([b for b in fam["models"] if fam["models"][b]["format"] == "strata"], ["SQ-64", "SQ-96", "SQ-128"])
+        self.assertEqual([b for b in fam["models"] if fam["models"][b]["format"] == "quasar"], ["SQ-64", "SQ-96", "SQ-128"])
         self.assertNotIn("SQ-32", hy4_family.BUILD_ABOUT)
         self.assertNotIn("Hy4-Flash-SQ-32.strata", hy4_family.FILES)
         self.assertEqual(sorted(n for n in hy4_family.FILES if n.startswith("Hy4-Flash-SQ-")), ["Hy4-Flash-SQ-128.strata", "Hy4-Flash-SQ-64.strata", "Hy4-Flash-SQ-96.strata"])
         with self.assertRaises(KeyError):
             hy4_family.files_of("SQ-32")
         self.assertIsNone(hy4_fit.build_of_model_name("hy4-flash-sq-32"))
-        self.assertNotIn("SQ-32", M.Strata(HERE.parent).own_size_names())
+        self.assertNotIn("SQ-32", M.Quasar(HERE.parent).own_size_names())
         import subprocess
         r = subprocess.run([sys.executable, str(HERE.parent / "setup.py"), "--family", "hy4-flash", "--model", "SQ-32", "--yes", "--no-start"], capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 2)
@@ -111,12 +111,12 @@ class Offered(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ns = mock.Mock(gguf_dir=None, models_dir=d)
             with mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop("STRATA_HY4_SOURCE", None)
+                os.environ.pop("QUASAR_HY4_SOURCE", None)
                 with mock.patch.object(hy4_family, "SOURCES_FILE", Path(d) / "none.json"):
                     self.assertFalse(setup.hy4_offered(ns))
-                    os.environ["STRATA_HY4_SOURCE"] = "https://example.invalid/hy4"
+                    os.environ["QUASAR_HY4_SOURCE"] = "https://example.invalid/hy4"
                     self.assertTrue(setup.hy4_offered(ns))
-                    os.environ.pop("STRATA_HY4_SOURCE")
+                    os.environ.pop("QUASAR_HY4_SOURCE")
                     table, data = tiny_files()
                     folder = Path(d) / "hy4-flash"
                     folder.mkdir()
@@ -157,7 +157,7 @@ class Offered(unittest.TestCase):
         import http.server
         import json
         import threading
-        from strata_control import doctor, pictures
+        from quasar_control import doctor, pictures
 
         names = ("Hy4-Flash-SQ-64.strata", hy4_family.ENGRAM_FILE, hy4_family.VISION_FILE)
         table, data = tiny_files(names)
@@ -186,14 +186,14 @@ class Offered(unittest.TestCase):
                 tok_dir.mkdir(parents=True)
                 for fn in ("vocab.json", "merges.txt", "token_type.json"):
                     (tok_dir / fn).write_text("{}", encoding="utf-8")
-                eng = root / ("strata-hy4.exe" if os.name == "nt" else "strata-hy4")
+                eng = root / ("quasar-hy4.exe" if os.name == "nt" else "quasar-hy4")
                 eng.write_bytes(b"exe")
                 if os.name != "nt":
                     os.chmod(eng, 0o755)
                 for fn in ("Hy4-Flash-SQ-64.strata", hy4_family.ENGRAM_FILE):
                     (model_dir / fn).write_bytes(data[fn])
                 vis_path = model_dir / hy4_family.VISION_FILE
-                cfg_path = root / "strata-hy4-flash-sq-64.json"
+                cfg_path = root / "quasar-hy4-flash-sq-64.json"
                 cfg = {
                     "exe": str(eng), "arch": "hy4flash", "model_name": "hy4-flash-sq-64", "tokenizer": str(tok_dir),
                     "args": ["--native", str(model_dir / "Hy4-Flash-SQ-64.strata"), "--engram", str(model_dir / hy4_family.ENGRAM_FILE),
@@ -205,8 +205,8 @@ class Offered(unittest.TestCase):
                 self.assertFalse(rep["ok"])
                 missing_parts = [c["name"] for c in rep["components"] if c["required"] and c["status"] != "ok"]
                 self.assertEqual(missing_parts, ["vision/mmproj"])
-                # On-demand pictures.fetch downloads Hy4-Flash-Vision.strata over real HTTP via STRATA_HY4_SOURCE
-                with mock.patch.object(hy4_family, "FILES", table), mock.patch.dict(os.environ, {"STRATA_HY4_SOURCE": base_url, "STRATA_NO_ACQUIRE": ""}):
+                # On-demand pictures.fetch downloads Hy4-Flash-Vision.strata over real HTTP via QUASAR_HY4_SOURCE
+                with mock.patch.object(hy4_family, "FILES", table), mock.patch.dict(os.environ, {"QUASAR_HY4_SOURCE": base_url, "QUASAR_NO_ACQUIRE": ""}):
                     got = pictures.fetch(cfg_path, engine_dir=root, asked="yes", data_dir=data_dir, family="hy4-flash")
                     self.assertTrue(got["fetched"])
                     self.assertEqual(Path(got["mmproj"]), vis_path)
@@ -223,11 +223,11 @@ class Offered(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
-    def test_control_mode_allows_strata_hy4_export_tokenizer_fallback(self):
-        # P0 #4 regression: bundled CONTROL=True mode permits strata-hy4[.exe] --export-tokenizer fallback when Python lacks zstd
+    def test_control_mode_allows_quasar_hy4_export_tokenizer_fallback(self):
+        # P0 #4 regression: bundled CONTROL=True mode permits quasar-hy4[.exe] --export-tokenizer fallback when Python lacks zstd
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            eng = root / ("strata-hy4.exe" if os.name == "nt" else "strata-hy4")
+            eng = root / ("quasar-hy4.exe" if os.name == "nt" else "quasar-hy4")
             eng.write_bytes(b"")
             model = root / "Hy4-Flash-SQ-64.strata"
             model.write_bytes(b"STRATA\x00\x01" + b"\x00" * 4088)
@@ -250,10 +250,10 @@ class Offered(unittest.TestCase):
             self.assertEqual(got, out)
             self.assertEqual(seen[0][0][:2], [str(eng), "--export-tokenizer"])
 
-    def test_strata_mcp_install_plan_omits_qwen_drafter_flags_for_hy4(self):
-        # #109 regression: strata_mcp install_plan for hy4-flash must not pass Qwen's --drafter mtp / --mtp
+    def test_quasar_mcp_install_plan_omits_qwen_drafter_flags_for_hy4(self):
+        # #109 regression: quasar_mcp install_plan for hy4-flash must not pass Qwen's --drafter mtp / --mtp
         with tempfile.TemporaryDirectory() as d:
-            s = M.Strata(Path(d), HERE.parent)
+            s = M.Quasar(Path(d), HERE.parent)
             t = M.Tools(s)
             hw = {"ram_gb": 64.0, "gpus": [{"index": 0, "name": "RTX 5070", "vram_gb": 12.0, "usable": True, "vendor": "nvidia"}]}
             with mock.patch.object(s, "hardware", return_value=hw), mock.patch.object(s, "disk_free", return_value=500.0):
@@ -264,7 +264,7 @@ class Offered(unittest.TestCase):
             self.assertEqual(args[args.index("--model") + 1], "SQ-64")
 
     def test_source_forms(self):
-        env = {"STRATA_HY4_SOURCE": "https://models.example/hy4/"}
+        env = {"QUASAR_HY4_SOURCE": "https://models.example/hy4/"}
         s = hy4_family.sources(env=env, cfg={"hy4_source": {"kind": "http-parts", "base": "https://hf.example/x"}}, shipped=Path("nope.json"))
         self.assertEqual([x["kind"] for x in s], ["http-parts", "http"])
         self.assertEqual(hy4_family.urls_for("Hy4-Flash-SQ-64.strata", s[1]), ["https://models.example/hy4/Hy4-Flash-SQ-64.strata"])
@@ -276,7 +276,7 @@ class Offered(unittest.TestCase):
         listed = {"kind": "http", "base": "", "files": {"a": "https://x/a", "b": ["https://x/b1", "https://x/b2"]}}
         self.assertEqual(hy4_family.urls_for("a", listed), ["https://x/a"])
         self.assertEqual(hy4_family.urls_for("b", listed), ["https://x/b1", "https://x/b2"])
-        self.assertEqual(hy4_family.sources(env={"STRATA_HY4_SOURCE": "ftp://nope"}, shipped=Path("nope.json")), [])
+        self.assertEqual(hy4_family.sources(env={"QUASAR_HY4_SOURCE": "ftp://nope"}, shipped=Path("nope.json")), [])
 
 
 class Fetch(unittest.TestCase):
@@ -408,7 +408,7 @@ class Defaults0218(unittest.TestCase):
         self.assertEqual(Path(args[args.index("--vision") + 1]).name, hy4_family.VISION_FILE)
         self.assertEqual(cfg["drafting"], "dfly2")
         self.assertEqual(cfg["arch"], "hy4flash")
-        self.assertEqual(cfg["exe"], "component:strata-hy4")
+        self.assertEqual(cfg["exe"], "component:quasar-hy4")
         self.assertEqual(args[args.index("--vram-experts-gb") + 1], "5.22")               # 12 GiB at 128K with elastic 16K initial KV + adaptive vcache slabs leaves 5.22 GB for VRAM experts
         self.assertEqual(args[args.index("--ram-experts-gb") + 1], "50.82")
         self.assertTrue(any(l.startswith("images: on") for l in lines), lines)
@@ -444,17 +444,17 @@ class Defaults0218(unittest.TestCase):
 
 class Catalog(unittest.TestCase):
     def setUp(self):
-        self.show = mock.patch.dict(os.environ, {"STRATA_HY4_SHOW": "1"})
+        self.show = mock.patch.dict(os.environ, {"QUASAR_HY4_SHOW": "1"})
         self.show.start()
         self.addCleanup(self.show.stop)
-        self.s = M.Strata(HERE.parent)
+        self.s = M.Quasar(HERE.parent)
 
     def rows(self, hw, gguf=False):
         fam = next(f for f in self.s.model_table(hw) if f["family"] == "hy4-flash")
         return {x["model"]: x for x in fam["sizes"] if (x.get("format") == "gguf") == gguf}       # the `.strata` builds, or (gguf=True) AngelSlim's GGUF builds
 
     def test_listed_only_when_offered(self):
-        os.environ.pop("STRATA_HY4_SHOW")
+        os.environ.pop("QUASAR_HY4_SHOW")
         with mock.patch.object(hy4_family, "sources", return_value=[]), mock.patch.object(hy4_family, "local_files", return_value={}):
             self.assertNotIn("hy4-flash", [f["family"] for f in self.s.model_table({"ram_gb": 64.0, "gpus": []})])
 
@@ -503,8 +503,8 @@ class MacHy4Flash(unittest.TestCase):
         }
 
     def test_mac_model_table_lists_hy4_flash_with_unified_fit_on_32gb_and_128gb(self):
-        with mock.patch.dict(os.environ, {"STRATA_HY4_SHOW": "1"}):
-            s = M.Strata(HERE.parent)
+        with mock.patch.dict(os.environ, {"QUASAR_HY4_SHOW": "1"}):
+            s = M.Quasar(HERE.parent)
             rows_32 = s.model_table(self._mac_hw(32.0))
             fam_32 = next(f for f in rows_32 if f["family"] == "hy4-flash")
             by_32 = {x["model"]: x for x in fam_32["sizes"]}
@@ -527,17 +527,17 @@ class MacHy4Flash(unittest.TestCase):
             self.assertEqual(by_128["SQ-64"]["on_this_pc"], "fits")
 
     def test_mac_model_table_hides_hy4_when_not_visible(self):
-        s = M.Strata(HERE.parent)
+        s = M.Quasar(HERE.parent)
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("STRATA_HY4_SHOW", None)
+            os.environ.pop("QUASAR_HY4_SHOW", None)
             with mock.patch.object(hy4_family, "sources", return_value=[]), mock.patch.object(hy4_family, "local_files", return_value={}):
                 fams = [f["family"] for f in s.model_table(self._mac_hw(128.0))]
                 self.assertNotIn("hy4-flash", fams)
 
     def test_mac_install_plan_defaults_to_128k_and_unified_fit(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"STRATA_HY4_SHOW": "1"}):
-            data_dir = str(Path(d) / "Strata-data")
-            s = M.Strata(HERE.parent)
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"QUASAR_HY4_SHOW": "1"}):
+            data_dir = str(Path(d) / "Quasar-data")
+            s = M.Quasar(HERE.parent)
             tools = M.Tools(s)
             hw128 = self._mac_hw(128.0)
             with mock.patch.object(s, "hardware", return_value=hw128), mock.patch.object(s, "disk_free", return_value=500.0):
@@ -584,8 +584,8 @@ class MacHy4Flash(unittest.TestCase):
                     mock.patch.object(setup, "move_over_old_layout"),
                     mock.patch.object(setup, "mac_control_setup", side_effect=AssertionError("mac_control_setup must not handle hy4-flash")),
                     mock.patch.object(setup, "mac_setup", side_effect=AssertionError("mac_setup must not handle hy4-flash")),
-                    mock.patch("strata_control.mac_fit.mac_info", return_value=fake_info),
-                    mock.patch("strata_control.mac_fit.mac_problems", return_value=[]),
+                    mock.patch("quasar_control.mac_fit.mac_info", return_value=fake_info),
+                    mock.patch("quasar_control.mac_fit.mac_problems", return_value=[]),
                     mock.patch.object(setup, "engine_step", return_value=(None, root / "engine", {"component": "missing"}, [], {"index": 0, "count": 1}, "none")),
                     mock.patch.object(setup, "data_folder_for", return_value=(root / "data", [])),
                     mock.patch.object(setup, "hy4_tokenizer_dir", return_value=root / "tok"),
@@ -596,7 +596,7 @@ class MacHy4Flash(unittest.TestCase):
                     stack.enter_context(cm)
                 rc = setup.main()
             self.assertEqual(rc, 0)
-            self.assertEqual(written["exe"], "component:strata-hy4")
+            self.assertEqual(written["exe"], "component:quasar-hy4")
             self.assertEqual(written["arch"], "hy4flash")
             self.assertEqual(written["backend"], "metal")
             self.assertEqual(written["drafting"], "dfly2")
@@ -618,7 +618,7 @@ class MacHy4Flash(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            eng = root / "strata-hy4"
+            eng = root / "quasar-hy4"
             eng.write_bytes(b"")
             model = root / "Hy4-Flash-SQ-64.strata"
             model.write_bytes(b"STRATA\x00\x01")
@@ -642,7 +642,7 @@ class MacHy4Flash(unittest.TestCase):
             self.assertIn(str(eng.resolve().parent), seen_env[0]["DYLD_LIBRARY_PATH"])
 
     def test_launch_catalog_max_context_is_128k_for_hy4_on_mac(self):
-        from strata_cli.launch.catalog import Catalog as LaunchCatalog
+        from quasar_cli.launch.catalog import Catalog as LaunchCatalog
         cat = LaunchCatalog(HERE.parent)
         self.assertEqual(cat.max_context("hy4-flash", "SQ-64", self._mac_hw(32.0)), 131072)
 

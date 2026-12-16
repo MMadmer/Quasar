@@ -1,20 +1,20 @@
-// src/kernels/cuda/dequant_bf16.cu - see include/strata/kernels/dequant_bf16.hpp.
+// src/kernels/cuda/dequant_bf16.cu - see include/quasar/kernels/dequant_bf16.hpp.
 //
 // Arithmetic transcribed from ggml/src/ggml-quants.c at the pinned llama.cpp (MIT License, Copyright (c) 2023-2026
 // The ggml authors): dequantize_row_q2_0/q4_0/q5_0/q8_0/q3_K/q4_K/q5_K/q6_K/iq4_nl/iq4_xs.
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
-#include "strata/kprof.hpp"
+#include "quasar/kprof.hpp"
 #include <dpct/dpct.hpp>
-#include "strata/sycl_queue.hpp"
-#include "strata/kernels/dequant_bf16.hpp"
-#include "strata/kernels/iq_kernels.hpp"
+#include "quasar/sycl_queue.hpp"
+#include "quasar/kernels/dequant_bf16.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
 #include "b60_mtp_q8_cache.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 __dpct_inline__ float h2f(const uint8_t *p) {
@@ -231,13 +231,13 @@ void launch(int type, const void* blocks, int64_t row0, int64_t rows, int64_t co
     if (ld <= 0) ld = cols;
     const unsigned grid = (unsigned) ((total + 255) / 256);
     const uint8_t* p = (const uint8_t*) blocks;
-    dpct::queue_ptr st = strata::q_of(stream);
-#define STRATA_DQ(TY)                                                          \
+    dpct::queue_ptr st = quasar::q_of(stream);
+#define QUASAR_DQ(TY)                                                          \
     {                                                                          \
         auto exp_props = sycl::ext::oneapi::experimental::properties{          \
             sycl::ext::oneapi::experimental::use_root_sync};                   \
                                                                                \
-        strata::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                   \
+        quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {                                   \
             auto p_ct0 = p;                                                    \
             auto row_bytes_ct1 = row_bytes;                                    \
             auto row0_ct2 = row0;                                              \
@@ -258,19 +258,19 @@ void launch(int type, const void* blocks, int64_t row0, int64_t rows, int64_t co
         });                                                                    \
     } break
     switch (type) {
-    case 2: STRATA_DQ(2);
-    case 6: STRATA_DQ(6);
-    case 7: STRATA_DQ(7);
-    case 8: STRATA_DQ(8);
-    case 11: STRATA_DQ(11);
-    case 12: STRATA_DQ(12);
-    case 13: STRATA_DQ(13);
-    case 14: STRATA_DQ(14);
-    case 20: STRATA_DQ(20);
-    case 23: STRATA_DQ(23);
-    case 42: STRATA_DQ(42);
+    case 2: QUASAR_DQ(2);
+    case 6: QUASAR_DQ(6);
+    case 7: QUASAR_DQ(7);
+    case 8: QUASAR_DQ(8);
+    case 11: QUASAR_DQ(11);
+    case 12: QUASAR_DQ(12);
+    case 13: QUASAR_DQ(13);
+    case 14: QUASAR_DQ(14);
+    case 20: QUASAR_DQ(20);
+    case 23: QUASAR_DQ(23);
+    case 42: QUASAR_DQ(42);
     }
-#undef STRATA_DQ
+#undef QUASAR_DQ
     /*
     DPCT1010: SYCL uses exceptions to report errors and does not use the
     error codes. The cudaGetLastError function call was replaced with 0. You
@@ -309,8 +309,8 @@ void launch_q8_soa(const void* blocks, int64_t row0, int64_t rows, int64_t cols,
     const int64_t total = rows * gpr;
     const unsigned grid = (unsigned) ((total + 255) / 256);
     const auto* base = static_cast<const uint8_t*>(blocks);
-    dpct::queue_ptr st = strata::q_of(stream);
-    strata::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<DequantQ8SoaKernel<T>>(
+    dpct::queue_ptr st = quasar::q_of(stream);
+    quasar::kprof::kp(st, __FILE__, __func__, __LINE__)->template parallel_for<DequantQ8SoaKernel<T>>(
         sycl::nd_range<1>((size_t) grid * 256, 256),
         [=](sycl::nd_item<1> it) {
             const int64_t g = (int64_t) it.get_global_id(0);
@@ -384,4 +384,4 @@ void dequant_f32(int ggml_type, const void* blocks, int64_t row0, int64_t rows, 
     launch<float>(ggml_type, blocks, row0, rows, cols, out, stream);
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

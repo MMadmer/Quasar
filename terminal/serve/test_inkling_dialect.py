@@ -90,7 +90,7 @@ class TestInklingDialect(unittest.TestCase):
         self.assertEqual([c.arguments["path"] for c in calls], ["a.py", "b.py"])
 
     def test_the_thinking_levels_reach_the_template_as_designed(self):
-        # none / 0 / enable_thinking false = level 0; low, medium, high, ... go through (like robertkarl/UnbiasedStrata); None = the default level
+        # none / 0 / enable_thinking false = level 0; low, medium, high, ... go through (like robertkarl/UnbiasedQuasar); None = the default level
         for level in ("none", "off", "no_think", "disabled", False, 0, 0.0, "0"):
             self.assertEqual(inkling_dialect.normalize_effort(level), "none", level)
         for level, word in (("minimal", "minimal"), ("low", "low"), ("medium", "medium"), ("med", "medium"), ("high", "high"), ("xhigh", "xhigh"),
@@ -164,9 +164,9 @@ class TestInklingDialect(unittest.TestCase):
 
     def test_inkling_kind_detection_and_arg_validation(self):
         self.assertTrue(inkling_kind.is_inkling({"arch": "inkling2_loop"}))
-        self.assertTrue(inkling_kind.is_inkling({"exe": "/opt/strata/strata-inkling"}))
-        self.assertTrue(inkling_kind.is_inkling({"exe": r"C:\strata\strata-inkling.exe"}))
-        self.assertFalse(inkling_kind.is_inkling({"exe": "/opt/strata/strata-hy4"}))
+        self.assertTrue(inkling_kind.is_inkling({"exe": "/opt/quasar/quasar-inkling"}))
+        self.assertTrue(inkling_kind.is_inkling({"exe": r"C:\quasar\quasar-inkling.exe"}))
+        self.assertFalse(inkling_kind.is_inkling({"exe": "/opt/quasar/quasar-hy4"}))
 
         info = inkling_kind.parse_info("arch=inkling2_loop layers=24 visits=48 eos=200006 image_pad=200054 parallel=64")
         self.assertEqual(info["arch"], "inkling2_loop")
@@ -252,7 +252,7 @@ class TestInklingDialect(unittest.TestCase):
         self.assertNotIn("--layer-split", got_ep)
 
     def test_ram_experts_zero_from_a_full_vram_plan_is_dropped(self):
-        # strata-inkling reads --ram-experts-gb 0 as GPU + SSD only: setup's 0.00 for a plan with every expert on the card
+        # quasar-inkling reads --ram-experts-gb 0 as GPU + SSD only: setup's 0.00 for a plan with every expert on the card
         # must not send the experts a --vram-experts-gb cap or a bigger context pushes off the card to the SSD
         base = ["--native", "Inkling-2-Mini-SQ-20.strata", "--max-context", "65536", "--vram-experts-gb", "19.86"]
         got = inkling_kind.engine_args({"arch": "inkling2_loop", "backend": "cuda", "args": base + ["--ram-experts-gb", "0.00"]}, announce=False)
@@ -273,7 +273,7 @@ class TestInklingDialect(unittest.TestCase):
 
     def test_dspark_drafting_off_flag_and_drafting_info_6633(self):
         base = ["--native", "Inkling-2-Mini-SQ-20.strata", "--max-context", "32768"]
-        # drafting: "off" MUST emit --draft off so strata-inkling does not default to auto/dspark
+        # drafting: "off" MUST emit --draft off so quasar-inkling does not default to auto/dspark
         got_off = inkling_kind.engine_args({"arch": "inkling2_loop", "drafting": "off", "args": list(base)}, announce=False)
         self.assertIn("--draft", got_off)
         self.assertEqual(got_off[got_off.index("--draft") + 1], "off")

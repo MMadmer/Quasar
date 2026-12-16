@@ -37,7 +37,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from _paths import gguf_lib  # noqa: E402
 gguf = gguf_lib()
-import strata_quants as quants  # noqa: E402
+import quasar_quants as quants  # noqa: E402
 import mtp_pack as MTP_PACK  # noqa: E402
 
 
@@ -363,10 +363,10 @@ def build_mtp_rt_from_safetensors(
     experts_fmt: str = "q8_0",
     norm_offset: float = 1.0,
 ) -> dict:
-    """Convert a HuggingFace Qwen4 MTP safetensors checkpoint (e.g. CodeMTP) to Strata rt/ format.
+    """Convert a HuggingFace Qwen4 MTP safetensors checkpoint (e.g. CodeMTP) to Quasar rt/ format.
 
     HuggingFace Qwen4/Gemma-style RMSNorm weights are stored zero-centered (applied as `(1 + w)`),
-    whereas Strata's runtime applies `w` directly; `norm_offset=1.0` adds `+1.0` to every 1-D norm.
+    whereas Quasar's runtime applies `w` directly; `norm_offset=1.0` adds `+1.0` to every 1-D norm.
     """
     if experts_fmt == "native":
         raise ValueError("--experts native is only supported for GGUF inputs; use q8_0, iq4_nl, or q4_0 for safetensors")

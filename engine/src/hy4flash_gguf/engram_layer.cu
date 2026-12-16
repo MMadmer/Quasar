@@ -1,29 +1,29 @@
 // Compute the Engram injection from rows selected by the host-side hash.
-#include "strata/hy4flash_gguf/engram.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/engram.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
 
-#include "strata/hy4flash_gguf/mat.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
-#include "strata/kernels/pdl.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
+#include "quasar/kernels/pdl.hpp"
 
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 #include <string>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #else
 #include <cuda_runtime.h>
 #endif
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
-using strata::kernels::launch_pdl;
-using strata::kernels::pdl_trigger;
-using strata::kernels::pdl_wait;
+using quasar::kernels::launch_pdl;
+using quasar::kernels::pdl_trigger;
+using quasar::kernels::pdl_wait;
 
 constexpr int kBlock = 256;
 /// `engram_gate_k` alone: its dot is reduced over the whole block, so the thread count is arithmetic.
@@ -42,9 +42,9 @@ __global__ __launch_bounds__(kBlock) void rows_normed_k(const float* rows_,
                                                         const float* __restrict__ lookup_norm,
                                                         const float* valid_, int head_dim,
                                                         int columns, float* out_) {
-    const float* STRATA_PDL_RESTRICT rows = rows_;   // activations (pdl.hpp); lookup_norm is a weight
-    const float* STRATA_PDL_RESTRICT valid = valid_;
-    float* STRATA_PDL_RESTRICT out = out_;
+    const float* QUASAR_PDL_RESTRICT rows = rows_;   // activations (pdl.hpp); lookup_norm is a weight
+    const float* QUASAR_PDL_RESTRICT valid = valid_;
+    float* QUASAR_PDL_RESTRICT out = out_;
     pdl_trigger();
     pdl_wait();
     // `rows` arrives already rms-normalised (see engram_layer): all this does is the per-column weight and
@@ -66,7 +66,7 @@ __global__ __launch_bounds__(kBlock) void rows_normed_k(const float* rows_,
 __global__ __launch_bounds__(kBlock) void add_kv_bias_k(float* kv_,
                                                         const float* __restrict__ kv_b, int n_embd, int slices,
                                                         int n_tok) {
-    float* STRATA_PDL_RESTRICT kv = kv_;   // kv_b is a weight
+    float* QUASAR_PDL_RESTRICT kv = kv_;   // kv_b is a weight
     pdl_trigger();
     pdl_wait();
     const long long n = (long long) n_embd * slices * n_tok;
@@ -83,11 +83,11 @@ __global__ __launch_bounds__(threads) void engram_gate_k(const float* x_,
                                                         int n_tok, float* out_gate_,
                                                         const float* norm_x_,
                                                         const float* norm_key_) {
-    const float* STRATA_PDL_RESTRICT x = x_;   // `gate` is the weight; the rest are activations (pdl.hpp)
-    const float* STRATA_PDL_RESTRICT kv = kv_;
-    float* STRATA_PDL_RESTRICT out_gate = out_gate_;
-    const float* STRATA_PDL_RESTRICT norm_x = norm_x_;
-    const float* STRATA_PDL_RESTRICT norm_key = norm_key_;
+    const float* QUASAR_PDL_RESTRICT x = x_;   // `gate` is the weight; the rest are activations (pdl.hpp)
+    const float* QUASAR_PDL_RESTRICT kv = kv_;
+    float* QUASAR_PDL_RESTRICT out_gate = out_gate_;
+    const float* QUASAR_PDL_RESTRICT norm_x = norm_x_;
+    const float* QUASAR_PDL_RESTRICT norm_key = norm_key_;
     pdl_trigger();
     pdl_wait();
     const int ht = (int) blockIdx.x;
@@ -173,12 +173,12 @@ __global__ __launch_bounds__(kBlock) void engram_delta_k(const float* x_,
                                                          const float* valid_, int n_embd, int hc,
                                                          int columns, int n_tok, float* out_,
                                                          const float* norm_value_) {
-    const float* STRATA_PDL_RESTRICT x = x_;   // pre_gamma and hc_scale are weights
-    const float* STRATA_PDL_RESTRICT kv = kv_;
-    const float* STRATA_PDL_RESTRICT gate = gate_;
-    const float* STRATA_PDL_RESTRICT valid = valid_;
-    float* STRATA_PDL_RESTRICT out = out_;
-    const float* STRATA_PDL_RESTRICT norm_value = norm_value_;
+    const float* QUASAR_PDL_RESTRICT x = x_;   // pre_gamma and hc_scale are weights
+    const float* QUASAR_PDL_RESTRICT kv = kv_;
+    const float* QUASAR_PDL_RESTRICT gate = gate_;
+    const float* QUASAR_PDL_RESTRICT valid = valid_;
+    float* QUASAR_PDL_RESTRICT out = out_;
+    const float* QUASAR_PDL_RESTRICT norm_value = norm_value_;
     pdl_trigger();
     pdl_wait();
     const long long t = blockIdx.x;
@@ -290,7 +290,7 @@ void engram_layer(const float* x, const float* rows, const float* valid, const E
                                 nv + (std::size_t) t * n_embd, 1, n_embd, kEngramEps, stream);
     }
     static const bool reference_sum = [] {
-        const char* value = std::getenv("STRATA_HY4_FLASH_REFERENCE_ENGRAM");
+        const char* value = std::getenv("QUASAR_HY4_FLASH_REFERENCE_ENGRAM");
         return value && std::strcmp(value, "1") == 0;
     }();
     int threads = kEngramGateThreads;
@@ -324,4 +324,4 @@ void engram_layer(const float* x, const float* rows, const float* valid, const E
     if (e != cudaSuccess) throw std::runtime_error(std::string("engram_layer: ") + cudaGetErrorString(e));
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

@@ -19,18 +19,18 @@ import setup  # noqa: E402
 
 NVCC = r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\bin\nvcc.EXE"
 TOOLKIT = r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0"
-NINJA = r"C:\Users\x y\AppData\Local\Strata\tools\ninja.exe"
+NINJA = r"C:\Users\x y\AppData\Local\Quasar\tools\ninja.exe"
 
 
 class ForwardSlashes(unittest.TestCase):
-    DEFS = [f"-DCMAKE_CUDA_COMPILER={NVCC}", f"-DCUDAToolkit_ROOT={TOOLKIT}", r"-DSTRATA_GGML_DIR=D:\src\llama.cpp",
-            "-DCMAKE_CUDA_ARCHITECTURES=86;120", "-DSTRATA_ENABLE_CUDA=ON"]
+    DEFS = [f"-DCMAKE_CUDA_COMPILER={NVCC}", f"-DCUDAToolkit_ROOT={TOOLKIT}", r"-DQUASAR_GGML_DIR=D:\src\llama.cpp",
+            "-DCMAKE_CUDA_ARCHITECTURES=86;120", "-DQUASAR_ENABLE_CUDA=ON"]
 
     def test_windows_paths_in_definitions_use_forward_slashes(self):
         got = setup.forward_slash_defs(self.DEFS, win=True)
         self.assertEqual(got[0], "-DCMAKE_CUDA_COMPILER=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0/bin/nvcc.EXE")
         self.assertEqual(got[1], "-DCUDAToolkit_ROOT=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0")
-        self.assertEqual(got[2], "-DSTRATA_GGML_DIR=D:/src/llama.cpp")
+        self.assertEqual(got[2], "-DQUASAR_GGML_DIR=D:/src/llama.cpp")
         self.assertEqual(got[3:], self.DEFS[3:])
         self.assertFalse(any("\\" in d for d in got))
 
@@ -52,14 +52,14 @@ class BuildScript(unittest.TestCase):
                     mock.patch.object(setup, "ensure_build_tools", return_value=("cmake", NINJA)), \
                     mock.patch.object(setup, "fresh_if_other_generator"), \
                     mock.patch.object(setup, "run", side_effect=lambda *a, **k: seen.append(a[0]) or mock.Mock(returncode=0)):
-                setup.cmake_build(root / "src", root / "build", "strata",
+                setup.cmake_build(root / "src", root / "build", "quasar",
                                   [f"-DCMAKE_CUDA_COMPILER={NVCC}", f"-DCUDAToolkit_ROOT={TOOLKIT}"], r"C:\VS\vcvars64.bat", "b.bat")
             script = (root / "b.bat").read_text(encoding="utf-8")
         configure = next(line for line in script.splitlines() if " -G Ninja " in line)
         for raw in (NVCC, TOOLKIT, NINJA):
             self.assertNotIn(raw, configure)
         self.assertIn("C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0/bin/nvcc.EXE", configure)
-        self.assertIn("C:/Users/x y/AppData/Local/Strata/tools/ninja.exe", configure)
+        self.assertIn("C:/Users/x y/AppData/Local/Quasar/tools/ninja.exe", configure)
 
 
 if __name__ == "__main__":

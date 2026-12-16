@@ -16,8 +16,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-from strata_control import drafter_source as DS  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import drafter_source as DS  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 NAME = F.MTP_FILE
 OLD, NEW = b"o" * 64, b"n" * 64
@@ -55,7 +55,7 @@ class State(unittest.TestCase):
             p.write_bytes(b"short")
             self.assertEqual(DS.sidecar_state(p), "own")
 
-    def test_a_file_without_strata_s_finish_mark_is_never_ours_whatever_its_bytes(self):
+    def test_a_file_without_quasar_s_finish_mark_is_never_ours_whatever_its_bytes(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / NAME
             p.write_bytes(b"x" * 64)
@@ -145,7 +145,7 @@ class Refresh(unittest.TestCase):
         self.assertTrue(self.p.read_bytes().startswith(b"mine"))
 
     def test_the_setup_flag_does_the_same_for_a_config(self):
-        cfg = self.folder / "strata-x.json"
+        cfg = self.folder / "quasar-x.json"
         cfg.write_text(json.dumps({"model_name": "qwen4-35b-a3b-ultra", "backend": "cuda", "args": ["--model", str(self.folder / "Qwen4-35B-A3B-Ultra.strata")], F.MTP_CONFIG_KEY: str(self.p)}), encoding="utf-8")
 
         def download(url, dst, what=None, **kw):

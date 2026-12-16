@@ -9,10 +9,10 @@ import { build } from 'esbuild';
 import { browseLocalModels, inspectLocalModel, createLocalModels, customLabel, cleanLabel } from '../server/local-models.mjs';
 import { ggufFixture } from './helpers/local-gguf.mjs';
 
-const fixture = t => { const root = mkdtempSync(join(tmpdir(), 'strata-custom-model-')); t.after(() => rmSync(root, { recursive: true, force: true })); return root; };
+const fixture = t => { const root = mkdtempSync(join(tmpdir(), 'quasar-custom-model-')); t.after(() => rmSync(root, { recursive: true, force: true })); return root; };
 const MAGIC = Buffer.from([0x53, 0x54, 0x52, 0x41, 0x54, 0x41, 0x00, 0x01]);
 /** A synthetic .strata file: the 8-byte magic then zeros up to `size` (4 KiB or 16 KiB headers are the two real header sizes). */
-const strataFixture = (file, size = 4096) => { const bytes = Buffer.alloc(size); MAGIC.copy(bytes); writeFileSync(file, bytes); return bytes; };
+const quasarFixture = (file, size = 4096) => { const bytes = Buffer.alloc(size); MAGIC.copy(bytes); writeFileSync(file, bytes); return bytes; };
 const bundle = async entry => { const out = await build({ stdin: { contents: `export * from '${entry}';`, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.json': 'json' } }); return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`); };
 const src = async path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -20,10 +20,10 @@ test('a local .strata file (4 KiB and 16 KiB headers) is read by its magic and s
   const root = fixture(t);
   for (const size of [4096, 16384]) {
     const file = join(root, `My Finetune ${size}.strata`);
-    strataFixture(file, size);
+    quasarFixture(file, size);
     const preview = inspectLocalModel(file);
-    assert.equal(preview.variant.quant, 'STRATA');
-    assert.equal(preview.variant.local.architecture, 'strata');
+    assert.equal(preview.variant.quant, 'QUASAR');
+    assert.equal(preview.variant.local.architecture, 'quasar');
     assert.equal(preview.variant.local.shards, 1);
     assert.equal(preview.variant.source.bytes, size);
     assert.equal(preview.variant.name, `My Finetune ${size}`);
@@ -34,10 +34,10 @@ test('a local .strata file (4 KiB and 16 KiB headers) is read by its magic and s
 test('a .strata file without the magic, a cut-short file, a helper shard and a folder are refused', t => {
   const root = fixture(t);
   const bad = join(root, 'bad.strata'); writeFileSync(bad, Buffer.alloc(4096, 7));
-  assert.throws(() => inspectLocalModel(bad), /STRATA header/);
+  assert.throws(() => inspectLocalModel(bad), /QUASAR header/);
   const tiny = join(root, 'tiny.strata'); writeFileSync(tiny, MAGIC);
   assert.throws(() => inspectLocalModel(tiny), /empty or cut short/);
-  const vision = join(root, 'Inkling-2-Mini-Vision.strata'); strataFixture(vision);
+  const vision = join(root, 'Inkling-2-Mini-Vision.strata'); quasarFixture(vision);
   assert.throws(() => inspectLocalModel(vision), /picture reader or helper/);
   mkdirSync(join(root, 'dir.strata'));
   assert.throws(() => inspectLocalModel(join(root, 'dir.strata')), /rather than its folder/);
@@ -47,7 +47,7 @@ test('a .strata file without the magic, a cut-short file, a helper shard and a f
 test('the name of a .strata model is one printable line: no path pieces, at most 160 characters', t => {
   const root = fixture(t);
   const file = join(root, `a  b  ${'x'.repeat(200)}.strata`);
-  strataFixture(file);
+  quasarFixture(file);
   const name = inspectLocalModel(file).variant.name;
   assert.equal(name.length, 160); assert.doesNotMatch(name, /[\u0000-\u001f\\/]/); assert.match(name, /^a b x+$/);
   assert.equal(cleanLabel('a\u0007b'), 'a b');
@@ -56,26 +56,26 @@ test('the name of a .strata model is one printable line: no path pieces, at most
 
 test('folder browsing lists .strata and .gguf files and still hides other files', t => {
   const root = fixture(t);
-  strataFixture(join(root, 'model.strata')); ggufFixture(join(root, 'other.gguf')); writeFileSync(join(root, 'notes.txt'), 'keep'); mkdirSync(join(root, 'sub'));
+  quasarFixture(join(root, 'model.strata')); ggufFixture(join(root, 'other.gguf')); writeFileSync(join(root, 'notes.txt'), 'keep'); mkdirSync(join(root, 'sub'));
   const listing = browseLocalModels(root);
   assert.deepEqual(listing.entries.map(e => e.name), ['sub', 'model.strata', 'other.gguf']);
   assert.equal(listing.entries.find(e => e.name === 'model.strata').kind, 'model');
 });
 
-test('GGUF files of Strata engine architectures (inkling2, inkling2_loop, hy4) are accepted; unrelated ones keep the Custom Model API guidance', t => {
+test('GGUF files of Quasar engine architectures (inkling2, inkling2_loop, hy4) are accepted; unrelated ones keep the Custom Model API guidance', t => {
   const root = fixture(t);
   for (const arch of ['inkling2', 'inkling2_loop', 'hy4', 'hy4flash', 'qwen35moe', 'qwen4exp']) {
     const file = join(root, `${arch}.gguf`); ggufFixture(file, { arch });
     assert.equal(inspectLocalModel(file).variant.local.architecture, arch);
   }
   const clip = join(root, 'clip.gguf'); ggufFixture(clip, { arch: 'clip' });
-  assert.throws(() => inspectLocalModel(clip), /supported by the Strata engine; add it as a Custom model API \(llama-server\)/);
+  assert.throws(() => inspectLocalModel(clip), /supported by the Quasar engine; add it as a Custom model API \(llama-server\)/);
 });
 
 test('removing a local reference keeps the person\'s .strata and .gguf files byte for byte', t => {
   const root = fixture(t);
   const a = join(root, 'a.strata'), b = join(root, 'b.gguf');
-  const bytesA = strataFixture(a, 16384), bytesB = ggufFixture(b);
+  const bytesA = quasarFixture(a, 16384), bytesB = ggufFixture(b);
   const service = createLocalModels(join(root, 'data'));
   const first = inspectLocalModel(a), second = inspectLocalModel(b);
   service.add(first); service.add(second);
@@ -103,8 +103,8 @@ const families = () => [
   { family: 'hy4-flash', title: 'HY-4 Flash', about: '', experimental: false, images: true, sizes: [size('hy4-flash-sq-64', 'SQ-64', 60, { hy4: { placement: { vram_gb: 1, ram_gb: 2, ssd_gb: 3 }, mode: 'ram_vram_zero_ssd', recommended: true, unified: false, engram_gb: 1 } })] },
   { family: 'inkling-2-mini', title: 'Inkling-2-Mini', about: '', experimental: false, images: true, sizes: [size('inkling-2-mini-sq-20', 'SQ-20', 20, { inkling: { placement: { vram_gb: 1, ram_gb: 2, ssd_gb: 3 }, mode: 'full_vram', recommended: true, unified: false, context: 32768, kv_gb: 1 } }), size('inkling-2-mini-sq-15', 'SQ-15', 15)] },
 ];
-const row = (model, base_family, base_model, extra = {}) => ({ model, config: `strata-${model}.json`, model_name: `${model} alias`, ready: true, custom: true, display_name: `Mine ${model}`, base_family, base_model, custom_bytes: 12 * 1024 ** 3, ...extra });
-const official = (model) => ({ model, config: `strata-${model}.json`, model_name: model, ready: true });
+const row = (model, base_family, base_model, extra = {}) => ({ model, config: `quasar-${model}.json`, model_name: `${model} alias`, ready: true, custom: true, display_name: `Mine ${model}`, base_family, base_model, custom_bytes: 12 * 1024 ** 3, ...extra });
+const official = (model) => ({ model, config: `quasar-${model}.json`, model_name: model, ready: true });
 
 test('installed custom builds join their parent model in the version list, beside the official builds', async () => {
   const { nativeCatalogModels, catalogVersionLabel } = await bundle('./src/lib/native-catalog');
@@ -163,8 +163,8 @@ test('the display name starts from the check, else the file name, and is cleaned
   assert.equal(customTarget('/m', '/m', true), '/m');
   assert.equal(customTarget('/m/x.gguf', '/m', false), '/m');
   assert.deepEqual([customGroupOf('qwen'), customGroupOf('unsloth'), customGroupOf('qwen36'), customGroupOf('hy4-flash'), customGroupOf('inkling-2-mini'), customGroupOf('ornith'), customGroupOf('x')], ['qwen3.8', 'qwen3.8', 'qwen3.6', 'hy4-flash', 'inkling-2-mini', 'qwen3.6', undefined]);
-  assert.deepEqual(CUSTOM_FILE_TYPES['hy4-flash'], ['strata']);
-  assert.deepEqual(CUSTOM_FILE_TYPES['inkling-2-mini'], ['strata', 'gguf']);
+  assert.deepEqual(CUSTOM_FILE_TYPES['hy4-flash'], ['quasar']);
+  assert.deepEqual(CUSTOM_FILE_TYPES['inkling-2-mini'], ['quasar', 'gguf']);
 });
 
 test('the chat picker names a custom build by its display name', async () => {
@@ -179,7 +179,7 @@ test('the import screens say .strata and .gguf, list all four engine families an
   for (const text of [screen, models, picker]) assert.match(text, /Use local model files \(\.strata or \.gguf\)…/);
   for (const family of ['Qwen3.8-Flash-Next', 'Qwen3.6-35B-A3B', 'HY-4 Flash', 'Inkling-2-Mini']) assert.ok(screen.includes(family), family);
   assert.doesNotMatch(screen, /Use a local GGUF/);
-  assert.match(dialog, /\\\.\(gguf\|strata\)\$/);
+  assert.match(dialog, /\\\.\(gguf\|quasar\)\$/);
   assert.match(screen, /Custom model API instead: start it with llama-server/, 'unrelated architectures keep the Custom Model API guidance');
   assert.match(screen, /candidate_selection\?\.suggested_label/);
   assert.match(screen, /custom_label: customName/);
@@ -187,13 +187,13 @@ test('the import screens say .strata and .gguf, list all four engine families an
   for (const text of [screen, dialog, picker, models]) assert.doesNotMatch(text, /jailbreak|uncensor|abliterat|nsfw/i, 'neutral wording');
 });
 
-test('a Hy4-Flash GGUF (terminal-only in 0.2.24) shows the checker\'s `strata launch` line and has no Prepare and load', async () => {
+test('a Hy4-Flash GGUF (terminal-only in 0.2.24) shows the checker\'s `quasar launch` line and has no Prepare and load', async () => {
   const screen = await src('src/components/NativeLocalModel.tsx');
   assert.match(screen, /launch_only\?: boolean/, 'the checker\'s flag is part of the preview type');
   assert.match(screen, /const launchOnly = selection\?\.launch_only === true/);
   assert.match(screen, /if \(!usable \|\| !selection \|\| !checked \|\| launchOnly\)\s*return;/, 'prepare() refuses it as well as the button being gone');
   assert.match(screen, /launchOnly \? null : <div className="native-model-actions">/, 'no Prepare and load button');
-  assert.match(screen, /checked\.preview\.messages\?\.map\(m => <p className="small muted" key=\{m\}>\{tr\(m\)\}<\/p>\)/, 'the checker\'s messages (the strata launch line) are shown');
+  assert.match(screen, /checked\.preview\.messages\?\.map\(m => <p className="small muted" key=\{m\}>\{tr\(m\)\}<\/p>\)/, 'the checker\'s messages (the quasar launch line) are shown');
 });
 
 test('the host passes only a cleaned label to setup, never reuses the official install for a custom build, and removal adds no file deletion', async () => {
@@ -204,7 +204,7 @@ test('the host passes only a cleaned label to setup, never reuses the official i
   const start = control.indexOf('async function removeModel'), end = control.indexOf('/* The configuration a load starts the engine with', start);
   const remove = control.slice(start, end);
   assert.ok(start > 0 && end > start);
-  assert.match(remove, /strata_remove/);
+  assert.match(remove, /quasar_remove/);
   assert.doesNotMatch(remove, /rmSync|unlinkSync|rmdirSync|\brm\(|rename|copyFileSync|writeFileSync/, 'the host deletes nothing itself');
   assert.match(remove, /Your model files were left in place/);
 });
@@ -240,5 +240,5 @@ test('#8588: the model settings panel looks the build up in the catalog with the
   assert.match(panel, /nativeCatalogModels\(native\?\.catalog\?\.families \?\? \[\], native\?\.installed\?\.models\)/);
   assert.match(panel, /const ownQuant4 = isQwen4 && !withCustom\.some/);
   const { KNOWN_KEYS } = await import('../server/run-config-check.mjs');
-  for (const key of ['custom', 'display_name', 'base_family', 'base_model', 'custom_bytes', 'custom_source', 'own_gguf_dir', 'own_gguf_files']) assert.ok(KNOWN_KEYS.has(key), `${key} is a key Strata itself writes`);
+  for (const key of ['custom', 'display_name', 'base_family', 'base_model', 'custom_bytes', 'custom_source', 'own_gguf_dir', 'own_gguf_files']) assert.ok(KNOWN_KEYS.has(key), `${key} is a key Quasar itself writes`);
 });

@@ -1,4 +1,4 @@
-// neon_probe_q80: lane-level float order of the oracle strata::quant::neon::dot_q8_0_q8_0 (P-8 probing).
+// neon_probe_q80: lane-level float order of the oracle quasar::quant::neon::dot_q8_0_q8_0 (P-8 probing).
 // Facts found so far (neon_dbg_q80 / FPRev): a pair of blocks is processed together, 4 int32 lanes per block (lane l = element positions 4l..4l+3 and
 // 16+4l..16+4l+3); one trailing odd block is a scalar term with the whole block summed as an integer first.  This program scans candidate float orders.
 //   term form T: lane value = (dw*da) * float(I_l)                  (T0)   or   (float(I_l) * dw) * da   (T1)
@@ -11,7 +11,7 @@
 #include <random>
 #include <vector>
 
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 void dot_q8_0_q8_0(int, float*, const void*, const void*);
 }
 
@@ -95,7 +95,7 @@ int main() {
                 std::memcpy(&(*p)[34 * b], &h, 2);
             }
         float s = 0;
-        strata::quant::neon::dot_q8_0_q8_0(32 * nb, &s, W.data(), A.data());
+        quasar::quant::neon::dot_q8_0_q8_0(32 * nb, &s, W.data(), A.data());
         uint32_t us;
         std::memcpy(&us, &s, 4);
         for (int T = 0; T < 2; ++T)

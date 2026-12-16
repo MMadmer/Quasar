@@ -7,9 +7,9 @@
 //   - GPU 128K build < 1.5 ms
 //   - CPU & GPU query < 20 us
 //   - Exact longest-suffix match & multi-branch splits cross-checked against brute-force oracle.
-#include "strata/kernels/r9700_suffix_sam.hpp"
-#include "strata/core/r9700_q4_draft.hpp"
-#include "strata/spec/suffix_drafter.hpp"
+#include "quasar/kernels/r9700_suffix_sam.hpp"
+#include "quasar/core/r9700_q4_draft.hpp"
+#include "quasar/spec/suffix_drafter.hpp"
 
 #include <cuda_runtime.h>
 #include <algorithm>
@@ -74,8 +74,8 @@ BruteRes brute_longest_suffix(const std::vector<int32_t>& hist, const std::vecto
 
 void test_cpu_sam_correctness_and_tree32() {
     std::printf("[1/4] CPU 128K SAM correctness, multi-branch splits & Tree32 grafting...\n");
-    using namespace strata::spec;
-    using namespace strata::core;
+    using namespace quasar::spec;
+    using namespace quasar::core;
 
     // 1a) Multi-branch repeated template test (3 distinct continuations of same 6-token prefix)
     SuffixDrafter sfx(3, 64, 135168);
@@ -179,8 +179,8 @@ void test_cpu_sam_correctness_and_tree32() {
 }
 
 void bench_stream(const char* name, const std::vector<int32_t>& toks, bool check_oracle) {
-    using namespace strata::spec;
-    using namespace strata::kernels;
+    using namespace quasar::spec;
+    using namespace quasar::kernels;
 
     std::printf("[Stream: %s] N=%zu\n", name, toks.size());
 
@@ -339,7 +339,7 @@ void bench_stream(const char* name, const std::vector<int32_t>& toks, bool check
 }
 
 void test_gpu_multi_branch() {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     std::printf("[GPU Multi-Branch Verification]\n");
     cudaStream_t st = nullptr;
     cudaStreamCreate(&st);

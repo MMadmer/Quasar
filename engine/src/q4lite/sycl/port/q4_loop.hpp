@@ -1,4 +1,4 @@
-// src/q4lite/q4_loop.hpp - Qwen4-35B-A3B Dual-Coda Recurrent Loop Adapter (strata_dual_coda_loop_v1, Gate G7).
+// src/q4lite/q4_loop.hpp - Qwen4-35B-A3B Dual-Coda Recurrent Loop Adapter (quasar_dual_coda_loop_v1, Gate G7).
 //
 // Loads Qwen4-35B-A3B-Loop.safetensors (289 BF16 tensors: 16 core mixers L12..27, core_lora pass_1/pass_2 L12..27,
 // coda_lora universal/compact L28..39, and meta.cd_omega[12]) into one GPU arena.  When passes < 2 (or no adapter loaded),
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct LoopLoraPair {
     const float* attn_a = nullptr;   // [128, 2048]
@@ -70,4 +70,4 @@ private:
     std::string active_coda_;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

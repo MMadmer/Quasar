@@ -1,9 +1,9 @@
 // ink_cold_lane.hpp: the probe's median / best round / spread and the lane rule (no GPU).
-#include "strata/core/ink_cold_lane.hpp"
+#include "quasar/core/ink_cold_lane.hpp"
 
 #include <cstdio>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 static int failed = 0;
 #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "ink_cold_lane_test: FAILED line %d: %s\n", __LINE__, #c); ++failed; } } while (0)

@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-from strata_control import model_scan, qwen4_family as F, qwen4_fit  # noqa: E402
+from quasar_control import model_scan, qwen4_family as F, qwen4_fit  # noqa: E402
 
 KQ = ("GSQ-RCO-Q3_K_XXS", "GSQ-RCO-Q3_K", "GSQ-RCO-Q3_K_XL", "GSQ-RCO-Q4_K_S")
 #: the makers' files (first read 2026-12-14): the API's sizes and LFS SHA-256; the repo and revision are qwen4_family.KQ_REPO / KQ_REVISION
@@ -65,7 +65,7 @@ class Rows(unittest.TestCase):
             self.assertEqual(setup.qwen4_gguf_on_modelscope(b, "shard1"), False, b)                     # Hugging Face only
 
     def test_a_move_to_another_repo_is_one_constant(self):
-        src = (HERE.parent / "strata_control" / "qwen4_family.py").read_text(encoding="utf-8")
+        src = (HERE.parent / "quasar_control" / "qwen4_family.py").read_text(encoding="utf-8")
         self.assertRegex(F.KQ_REPO, r"^[A-Za-z0-9][\w.-]*/[\w.-]+$")                              # owner/name: a move to another repo is this one line (the files are pinned by size and SHA-256)
         self.assertEqual(src.count(f'KQ_REPO = "{F.KQ_REPO}"'), 1)                                # one line names it (another family's rows may name the same repo: the makers' own)
         self.assertEqual(src.count("KQ_REPO = "), 1)
@@ -101,7 +101,7 @@ class Offer(unittest.TestCase):
         with mock.patch.object(F, "KQ_PUBLIC", True):
             with engine(old):                                                                     # an older Mac engine refuses their Q2_K / IQ4_XS experts at load
                 for b in KQ:
-                    self.assertEqual(F.gsq_hidden(b, "metal"), f"This build needs engine {F.METAL_KQ_ENGINE} or newer; update Strata first", b)
+                    self.assertEqual(F.gsq_hidden(b, "metal"), f"This build needs engine {F.METAL_KQ_ENGINE} or newer; update Quasar first", b)
                 self.assertFalse(set(KQ) & set(F.offered_builds("metal")))
             with engine(F.METAL_KQ_ENGINE):
                 self.assertEqual([b for b in KQ if F.gsq_hidden(b, "metal")], [])
@@ -119,12 +119,12 @@ class Offer(unittest.TestCase):
             for old in ("0.1.79", "0.1.80"):                                                      # 0.1.80 is 0.2.31's number: older than the kquants' engine
                 with engine(old):
                     for b in KQ:
-                        self.assertEqual(F.gsq_hidden(b, "cuda"), "This build needs engine 0.1.81 or newer; update Strata first", (b, old))
+                        self.assertEqual(F.gsq_hidden(b, "cuda"), "This build needs engine 0.1.81 or newer; update Quasar first", (b, old))
                     self.assertIsNone(F.gsq_hidden("GSQ-RCO-IQ3_S", "cuda"))                      # the earlier GSQ-RCO builds keep their own minimum
-            with engine("0.1.81"), mock.patch.dict("os.environ", {"STRATA_APP_VERSION": "0.2.31"}):
+            with engine("0.1.81"), mock.patch.dict("os.environ", {"QUASAR_APP_VERSION": "0.2.31"}):
                 for b in KQ:
                     self.assertIn("app 0.2.32", F.gsq_hidden(b, "cuda"), b)
-            with engine("0.1.81"), mock.patch.dict("os.environ", {"STRATA_APP_VERSION": "0.2.32"}):
+            with engine("0.1.81"), mock.patch.dict("os.environ", {"QUASAR_APP_VERSION": "0.2.32"}):
                 self.assertEqual([b for b in KQ if F.gsq_hidden(b, "cuda")], [])
 
     def test_setup_takes_the_files_on_the_disk_while_not_public(self):
@@ -154,14 +154,14 @@ class EngineAfterTheEngineStep(unittest.TestCase):
                 with mock.patch.object(setup, "fail", side_effect=lambda msg, *a, **k: (_ for _ in ()).throw(SystemExit(msg))):
                     with self.assertRaises(SystemExit) as stop:
                         setup.qwen4_gguf_engine_gate("GSQ-RCO-Q4_K_S", backend)
-                self.assertEqual(str(stop.exception), "This build needs engine 0.1.81 or newer; update Strata first", backend)
+                self.assertEqual(str(stop.exception), "This build needs engine 0.1.81 or newer; update Quasar first", backend)
                 installed["v"] = "0.1.81"
                 setup.qwen4_gguf_engine_gate("GSQ-RCO-Q4_K_S", backend)
             installed["v"] = "0.1.75"                                                              # the other gated rows the same way (GSQ-RCO: 0.1.76)
             with mock.patch.object(setup, "fail", side_effect=lambda msg, *a, **k: (_ for _ in ()).throw(SystemExit(msg))):
                 with self.assertRaises(SystemExit) as stop:
                     setup.qwen4_gguf_engine_gate("UkisAI-GSQ-RCO-IQ3_S", "cuda")
-            self.assertEqual(str(stop.exception), "This build needs engine 0.1.76 or newer; update Strata first")
+            self.assertEqual(str(stop.exception), "This build needs engine 0.1.76 or newer; update Quasar first")
             setup.qwen4_gguf_engine_gate("UD-Q4_K_XL", "cuda")                                    # an ungated build: nothing
             setup.qwen4_gguf_engine_gate("compact", "metal")
 
@@ -177,7 +177,7 @@ class EngineAfterTheEngineStep(unittest.TestCase):
 
 class MacDraftLayer(unittest.TestCase):
     """m1002 live check (12-15): on a Mac a GSQ-RCO build drafts with Qwen's separate Qwen4-35B-A3B-MTP.strata, not with the file's own blk.40.  The row texts say so there, setup provides the file
-    also for the person's own folder (downloaded into Strata's folder), and the Save screen lists what is really downloaded."""
+    also for the person's own folder (downloaded into Quasar's folder), and the Save screen lists what is really downloaded."""
 
     def test_the_row_texts_are_true_per_platform(self):
         gb = f"{F.size_of(F.MTP_FILE) / 1e9:.2f}"
@@ -199,7 +199,7 @@ class MacDraftLayer(unittest.TestCase):
         self.assertIn("qwen4_family.build_about(g, backend)", src)
 
     def _metal_mtp(self, folder: Path, own: bool, fetched: list):
-        prep, home = folder / "prep", folder / "strata-models"
+        prep, home = folder / "prep", folder / "quasar-models"
         (prep / "mtp").mkdir(parents=True)
         (prep / "mtp" / F.METAL_MTP_GGUF).write_bytes(b"x")                                        # the converted draft layer (the conversion itself is not this test's)
 
@@ -212,11 +212,11 @@ class MacDraftLayer(unittest.TestCase):
                 mock.patch.object(setup, "qwen4_require_sidecar", lambda *a, **k: None):
             return setup.qwen4_gguf_metal_mtp(SimpleNamespace(), prep, folder, own, folder / "trunk.gguf", [home], False), home
 
-    def test_a_mac_install_from_the_persons_own_folder_downloads_mtp_strata_into_strata_s_folder(self):
+    def test_a_mac_install_from_the_persons_own_folder_downloads_mtp_quasar_into_quasar_s_folder(self):
         with tempfile.TemporaryDirectory() as d:
             fetched = []
             rt, home = self._metal_mtp(Path(d), True, fetched)
-            self.assertEqual(fetched, [(F.MTP_FILE, home, False)])                                     # downloaded (own=False) into Strata's family folder, never into the person's
+            self.assertEqual(fetched, [(F.MTP_FILE, home, False)])                                     # downloaded (own=False) into Quasar's family folder, never into the person's
             self.assertEqual(rt, Path(d) / "prep" / "mtp" / "rt")
         with tempfile.TemporaryDirectory() as d:                                                     # their own MTP.strata (at its pinned size) is used, nothing is downloaded
             with open(Path(d) / F.MTP_FILE, "wb") as f:
@@ -225,13 +225,13 @@ class MacDraftLayer(unittest.TestCase):
             rt, _home = self._metal_mtp(Path(d), True, fetched)
             self.assertEqual(fetched, [])
             self.assertIsNotNone(rt)
-        with tempfile.TemporaryDirectory() as d:                                                     # Strata's own folder: as before (downloaded beside the model)
+        with tempfile.TemporaryDirectory() as d:                                                     # Quasar's own folder: as before (downloaded beside the model)
             fetched = []
             self._metal_mtp(Path(d), False, fetched)
             self.assertEqual(fetched, [(F.MTP_FILE, Path(d), False)])
 
     def test_the_save_screen_lists_only_what_is_downloaded(self):
-        from strata_cli.launch import modelstate
+        from quasar_cli.launch import modelstate
         for b, backend, want in (("GSQ-RCO-Q4_K_S", "cuda", None), ("GSQ-RCO-IQ3_S", None, None), ("GSQ-RCO-Q4_K_S", "metal", round(F.size_of(F.MTP_FILE) / 1e9, 2)),
                                  ("UD-Q4_K_XL", "cuda", round(qwen4_fit.gguf_mtp_fetch_bytes("UD-Q4_K_XL") / 1e9, 2))):
             with self.subTest(build=b, backend=backend), tempfile.TemporaryDirectory() as td:
@@ -257,9 +257,9 @@ class CardFigures(unittest.TestCase):
 
     def _row(self, build, ram, gpus, models_dir):
         import os
-        import strata_mcp as M
+        import quasar_mcp as M
         with mock.patch.dict(os.environ, {F.SHOW_ENV: "1"}):
-            srv = M.Strata(HERE.parent)
+            srv = M.Quasar(HERE.parent)
             with mock.patch.object(srv, "_candidate_models_dirs", lambda *a, **k: [Path(models_dir)]):
                 return srv.qwen4_fit_row(build, ram, gpus)
 
@@ -329,7 +329,7 @@ class OptionalDraftStep(unittest.TestCase):
             (folder / F.MTP_FILE).write_bytes(b"x")
             said, warned = [], []
 
-            def convert(paths, strata, main=False):
+            def convert(paths, quasar, main=False):
                 setup.fail("command failed (exit 1): python")                                       # what run() does when the converter exits 1 (gguf-py was not found)
             with mock.patch.object(setup, "say", lambda *a, **k: said.append(" ".join(map(str, a)))), mock.patch.object(setup, "warn", lambda m, *a, **k: warned.append(m)), \
                     mock.patch.object(setup, "qwen4_draft_fresh", lambda *a, **k: False), mock.patch.object(setup, "qwen4_ensure_zstd", lambda *a, **k: None), \
@@ -349,7 +349,7 @@ class SaveScreenWordTable(unittest.TestCase):
     """m1002 re-run (12-15): with --ple bf16 the TUI's Download list left the full-precision table out (only the notice said +41 GB).  It is now its own item, and the free-disk check counts it."""
 
     def _assess(self, td, b, ple):
-        from strata_cli.launch import modelstate
+        from quasar_cli.launch import modelstate
         cat = mock.Mock()
         cat.data_dir.return_value = td
         folder = Path(td) / "models" / F.FAMILY
@@ -378,7 +378,7 @@ class SaveScreenWordTable(unittest.TestCase):
             with mock.patch.object(F, "gguf_files", small_table):
                 here, _ = self._assess(td, b, "bf16")
             self.assertNotIn("ple", [p.kind for p in here.parts])
-        from strata_cli.launch import modelstate
+        from quasar_cli.launch import modelstate
         self.assertIsNone(modelstate.qwen4_ple_part("UD-Q4_K_XL", "bf16", []))                    # a build without the choice
         self.assertIsNone(modelstate.qwen4_ple_part(b, "q8", []))
 
@@ -414,8 +414,8 @@ class DownloadExtra(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             have = setup.qwen4_ple_have(SimpleNamespace(), b, Path(d), False)
             self.assertEqual(F.ple_extra_words(F.ple_download_extra_bytes(b, "bf16", have)), "+19 GB download")
-            from strata_cli.launch import settings as S
-            with mock.patch("strata_control.drafting.default_data_dir", lambda: None):
+            from quasar_cli.launch import settings as S
+            with mock.patch("quasar_control.drafting.default_data_dir", lambda: None):
                 notices = S.check_qwen4(S.LaunchSettings(family=F.FAMILY, model=b, ple="bf16", data_dir=d), vram_gb=12, ram_gb=64, vendor="nvidia",
                                         cards=[{"vendor": "nvidia", "arch": 120, "vram_gb": 12}])
             texts = [n.text for n in notices]
@@ -428,7 +428,7 @@ class DownloadExtra(unittest.TestCase):
                 out["shard2"] = (out["shard2"][0], 3) + tuple(out["shard2"][2:])
                 return out
             (Path(d) / "models" / F.FAMILY / F.gguf_files(b)["shard2"][0]).write_bytes(b"123")
-            with mock.patch.object(F, "gguf_files", small_q8), mock.patch("strata_control.drafting.default_data_dir", lambda: None):
+            with mock.patch.object(F, "gguf_files", small_q8), mock.patch("quasar_control.drafting.default_data_dir", lambda: None):
                 texts = [n.text for n in S.check_qwen4(S.LaunchSettings(family=F.FAMILY, model=b, ple="bf16", data_dir=d), vram_gb=12, ram_gb=64, vendor="nvidia",
                                                        cards=[{"vendor": "nvidia", "arch": 120, "vram_gb": 12}])]
             self.assertIn(f"Full-precision word table. {F.PLE_BF16_LINE} +41 GB download.", texts)
@@ -440,57 +440,57 @@ class DownloadExtra(unittest.TestCase):
 
 class OwnFolderFullTable(unittest.TestCase):
     """4090 live check (12-15): `--gguf-dir <own folder> --ple bf16` stopped with "...-ngram-BF16.gguf is missing"; while KQ_PUBLIC is False the kquants exist only as own-folder installs, so
-    their full-precision table could never be had.  The chosen table now downloads from its public repo into Strata's family folder (never the person's), checked against its pin."""
+    their full-precision table could never be had.  The chosen table now downloads from its public repo into Quasar's family folder (never the person's), checked against its pin."""
 
-    def _fetch(self, own: Path, strata: Path, build="GSQ-RCO-Q4_K_S", role="ple_bf16"):
+    def _fetch(self, own: Path, quasar: Path, build="GSQ-RCO-Q4_K_S", role="ple_bf16"):
         got = []
 
         def download(url, dst, base, **kw):
             got.append((url, Path(dst)))
             Path(dst).write_bytes(b"table")
-        a = argparse.Namespace(gguf_dir=str(own), models_dir=str(strata), gguf_file=None)
+        a = argparse.Namespace(gguf_dir=str(own), models_dir=str(quasar), gguf_file=None)
         quiet = dict(say=lambda *x, **k: None, ok=lambda *x, **k: None, warn=lambda *x, **k: None)
         with mock.patch.multiple(setup, download=download, verify_sha256=lambda *x, **k: None, **quiet), \
                 mock.patch.object(setup, "qwen4_auto_plan", lambda urls, role, build, size: (urls, (), None)):
             path = setup.qwen4_gguf_fetch(a, role, own, True, build)
         return path, got
 
-    def test_an_own_folder_without_the_table_downloads_it_into_strata_s_folder(self):
+    def test_an_own_folder_without_the_table_downloads_it_into_quasar_s_folder(self):
         for pub, b in ((p, b) for p in (False, True) for b in ("GSQ-RCO-Q4_K_S", "GSQ-RCO-IQ3_S")):          # the same with the kquants' repo private or public
             with tempfile.TemporaryDirectory() as d, mock.patch.object(F, "KQ_PUBLIC", pub):
-                own, strata = Path(d) / "own", Path(d) / "models"
+                own, quasar = Path(d) / "own", Path(d) / "models"
                 own.mkdir()
                 (own / F.gguf_files(b)["shard1"][0]).write_bytes(b"x")
-                path, got = self._fetch(own, strata, b)
-                self.assertEqual(path, strata / F.FAMILY / BF16[0], b)
+                path, got = self._fetch(own, quasar, b)
+                self.assertEqual(path, quasar / F.FAMILY / BF16[0], b)
                 self.assertEqual(len(got), 1, b)
                 self.assertTrue(got[0][0].endswith("/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/57c1c9fe6aeb68330d48cbe970f17e514896ba88/ngram/" + BF16[0]), got)   # the public repo, pinned
                 self.assertEqual(sorted(x.name for x in own.iterdir()), [F.gguf_files(b)["shard1"][0]], b)                                   # the person's folder is not written to
-                path2, got2 = self._fetch(own, strata, b)                                                                                   # a second run: it is there now
-                self.assertEqual((path2, got2), (strata / F.FAMILY / BF16[0], []))
+                path2, got2 = self._fetch(own, quasar, b)                                                                                   # a second run: it is there now
+                self.assertEqual((path2, got2), (quasar / F.FAMILY / BF16[0], []))
 
     def test_the_standard_table_follows_the_same_rule(self):
-        """The coordinator (12-15): the build's own table (shard 2, Q8_0) missing from the person's folder is downloaded from Unsloth's pinned repo into Strata's folder too (it used to stop)."""
+        """The coordinator (12-15): the build's own table (shard 2, Q8_0) missing from the person's folder is downloaded from Unsloth's pinned repo into Quasar's folder too (it used to stop)."""
         q8 = F.gguf_files("GSQ-RCO-Q4_K_S")["shard2"][0]
         with tempfile.TemporaryDirectory() as d:
-            own, strata = Path(d) / "own", Path(d) / "models"
+            own, quasar = Path(d) / "own", Path(d) / "models"
             own.mkdir()
-            path, got = self._fetch(own, strata, role="shard2")
-            self.assertEqual(path, strata / F.FAMILY / q8)
+            path, got = self._fetch(own, quasar, role="shard2")
+            self.assertEqual(path, quasar / F.FAMILY / q8)
             self.assertEqual(len(got), 1)
             self.assertIn("/resolve/" + F.GGUF_REVISION + "/", got[0][0])                                # Unsloth's pinned revision
             self.assertEqual(list(own.iterdir()), [])
         with tempfile.TemporaryDirectory() as d:                                                       # theirs (ISTA's n-gram name) is used: nothing is downloaded
-            own, strata = Path(d) / "own", Path(d) / "models"
+            own, quasar = Path(d) / "own", Path(d) / "models"
             (own / "ngram").mkdir(parents=True)
             (own / "ngram" / "Qwen4-35B-A3B-ngram-Q8_0.gguf").write_bytes(b"x")
-            path, got = self._fetch(own, strata, role="shard2")
+            path, got = self._fetch(own, quasar, role="shard2")
             self.assertEqual((path, got), (own / "ngram" / "Qwen4-35B-A3B-ngram-Q8_0.gguf", []))
             self.assertTrue(F.ple_have_own("GSQ-RCO-Q4_K_S", [own])("shard2"))
         self.assertFalse(F.ple_have_own("GSQ-RCO-Q4_K_S", [])("shard2"))
 
     def test_the_save_screen_counts_a_missing_standard_table_for_own_files(self):
-        from strata_cli.launch import modelstate
+        from quasar_cli.launch import modelstate
         b = "GSQ-RCO-Q4_K_S"
         with tempfile.TemporaryDirectory() as td:
             own = Path(td) / "own"
@@ -507,21 +507,21 @@ class OwnFolderFullTable(unittest.TestCase):
 
     def test_an_own_folder_with_the_table_downloads_nothing(self):
         with tempfile.TemporaryDirectory() as d:
-            own, strata = Path(d) / "own", Path(d) / "models"
+            own, quasar = Path(d) / "own", Path(d) / "models"
             (own / "ngram").mkdir(parents=True)
             (own / "ngram" / BF16[0]).write_bytes(b"x")
-            path, got = self._fetch(own, strata)
+            path, got = self._fetch(own, quasar)
             self.assertEqual((path, got), (own / "ngram" / BF16[0], []))
-            self.assertFalse((strata / F.FAMILY).exists())
+            self.assertFalse((quasar / F.FAMILY).exists())
 
-    def test_the_saved_choice_and_the_figures_see_the_table_in_strata_s_folder(self):
+    def test_the_saved_choice_and_the_figures_see_the_table_in_quasar_s_folder(self):
         src = (HERE.parent / "setup.py").read_text(encoding="utf-8")
-        self.assertIn("qwen4_gguf_have(a, qwen4_strata_folder(a) / here.name, psize)", src)
+        self.assertIn("qwen4_gguf_have(a, qwen4_quasar_folder(a) / here.name, psize)", src)
         b = "GSQ-RCO-Q4_K_S"
         with tempfile.TemporaryDirectory() as d:
-            own, strata = Path(d) / "own", Path(d) / "models"
+            own, quasar = Path(d) / "own", Path(d) / "models"
             own.mkdir()
-            a = argparse.Namespace(gguf_dir=str(own), models_dir=str(strata), gguf_file=None)
+            a = argparse.Namespace(gguf_dir=str(own), models_dir=str(quasar), gguf_file=None)
             self.assertEqual(F.ple_download_extra_bytes(b, "bf16", setup.qwen4_ple_have(a, b, own, True)), BF16[1] - F.gguf_files(b)["shard2"][1])
             real = F.gguf_files
 
@@ -529,8 +529,8 @@ class OwnFolderFullTable(unittest.TestCase):
                 out = dict(real(build))
                 out["ple_bf16"] = (out["ple_bf16"][0], 5) + tuple(out["ple_bf16"][2:])
                 return out
-            (strata / F.FAMILY).mkdir(parents=True)
-            (strata / F.FAMILY / BF16[0]).write_bytes(b"12345")
+            (quasar / F.FAMILY).mkdir(parents=True)
+            (quasar / F.FAMILY / BF16[0]).write_bytes(b"12345")
             with mock.patch.object(F, "gguf_files", small):
                 self.assertEqual(F.ple_download_extra_bytes(b, "bf16", setup.qwen4_ple_have(a, b, own, True)), -F.gguf_files(b)["shard2"][1])
 
@@ -605,7 +605,7 @@ class PleChoice(unittest.TestCase):
 class SavedChoice(unittest.TestCase):
     def pick(self, word, saved=None, build="GSQ-RCO-Q4_K_S"):
         with tempfile.TemporaryDirectory() as d:
-            cfg = Path(d) / "strata-x.json"
+            cfg = Path(d) / "quasar-x.json"
             if saved is not None:
                 cfg.write_text(json.dumps({F.PLE_CHOICE_KEY: saved}), encoding="utf-8")
             with mock.patch.object(setup, "warn") as w:
@@ -630,7 +630,7 @@ class SavedChoice(unittest.TestCase):
     def test_setup_and_launch_take_the_new_words(self):
         ap_src = (HERE.parent / "setup.py").read_text(encoding="utf-8")
         self.assertIn("choices=[k.lower() for k in qwen4_family.PLE_KINDS] + list(qwen4_family.PLE_CHOICES)", ap_src)
-        from strata_cli.launch import settings as S
+        from quasar_cli.launch import settings as S
         self.assertEqual(S.PLE_MODES, ("q4", "q8", "default", "bf16"))
         self.assertIn("cfg[qwen4_family.PLE_CHOICE_KEY] = ple_choice", ap_src)                 # the run config keeps it
 

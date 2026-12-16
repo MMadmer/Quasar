@@ -1,14 +1,14 @@
 // src/kernels/cpu/q4s_cpu.cpp - the Q4S (.strata v1.1/v1.2 Section 4: per-expert S_K codes + FWHT-128 float activations) expert rows of
 // the CPU pool (native_expert.hpp q4s_gu_rows / q4s_down_rows / q4s_rotate_act), for the builds that compile the Qwen4 .strata route
-// (STRATA_HAVE_Q4S: the q4_lite shape of the CUDA / HIP / SYCL engines; cmake/strata_geometry.cmake).  native_expert.cpp only hands a
+// (QUASAR_HAVE_Q4S: the q4_lite shape of the CUDA / HIP / SYCL engines; cmake/quasar_geometry.cmake).  native_expert.cpp only hands a
 // kNativeTypeQ4s layer to these functions.
 //
 // Baseline ISA: the CPU check, the tables, the token batching, and the NEON (arm64) and scalar tiers.  The wider x86 tiers are their own
 // files (q4s_cpu_kern.hpp): AVX2 + FMA + F16C in q4s_avx2.cpp, AVX-512 in q4lite's q4_moe_cpu_rdna23_avx512.cpp, each compiled with
 // its ISA on every compiler (GCC, Clang, MSVC, clang-cl, icx) and called only after the check below.  Every tier is
 // q4_moe_cpu.cpp's scalar expert (dot_row + q4_swiglu) bit for bit; contraction is off for all of these files (q4s_layout_cpu_test).
-#include "strata/kernels/cpu/native_expert.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/native_expert.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
 
 #include "q4_codec.hpp"
 #include "q4_moe_cpu.hpp"
@@ -22,7 +22,7 @@
 #include <vector>
 
 #if defined(__x86_64__) || defined(_M_X64)
-#define STRATA_Q4S_X86 1
+#define QUASAR_Q4S_X86 1
 #if defined(_MSC_VER)
 #include <intrin.h>
 #include <immintrin.h>
@@ -30,21 +30,21 @@
 #include <cpuid.h>
 #endif
 #else
-#define STRATA_Q4S_X86 0
+#define QUASAR_Q4S_X86 0
 #endif
 
 #if defined(__aarch64__) || defined(_M_ARM64)
 #include <arm_neon.h>
-#define STRATA_Q4S_HAVE_NEON 1
+#define QUASAR_Q4S_HAVE_NEON 1
 #else
-#define STRATA_Q4S_HAVE_NEON 0
+#define QUASAR_Q4S_HAVE_NEON 0
 #endif
 
-namespace strata::kernels::cpu {
+namespace quasar::kernels::cpu {
 
 namespace {
 
-#if STRATA_Q4S_HAVE_NEON
+#if QUASAR_Q4S_HAVE_NEON
 #include "q4s_unpack.inl"
 #endif
 
@@ -56,11 +56,11 @@ inline float q4s_div255_exact(uint32_t u) {
     return std::fmaf(r, rcp, q);
 }
 
-const strata::q4lite::cpu::Rdna23Tables& q4s_tables() {
-    static const strata::q4lite::cpu::Rdna23Tables t = [] {
-        strata::q4lite::cpu::Rdna23Tables tbl{};
+const quasar::q4lite::cpu::Rdna23Tables& q4s_tables() {
+    static const quasar::q4lite::cpu::Rdna23Tables t = [] {
+        quasar::q4lite::cpu::Rdna23Tables tbl{};
         for (uint32_t u = 0; u < 256; ++u) tbl.div255[u] = q4s_div255_exact(u);
-        const uint8_t* tab = strata::q4lite::cpu::e8p_table();
+        const uint8_t* tab = quasar::q4lite::cpu::e8p_table();
         for (int i = 0; i < 256; ++i) {
             uint64_t v = 0;
             for (int j = 0; j < 8; ++j) v |= static_cast<uint64_t>(tab[i * 8 + j]) << (8 * j);
@@ -83,7 +83,7 @@ const strata::q4lite::cpu::Rdna23Tables& q4s_tables() {
     return t;
 }
 
-#if STRATA_Q4S_X86
+#if QUASAR_Q4S_X86
 // AVX-512 F / BW / DQ / VL / VNNI and the OS saving the ZMM state: what q4lite's own pool asks for (rdna23_avx512_supported), read
 // with cpuid as expert_layout.cpp does (no __builtin_cpu_supports: MSVC has none, and icpx's SYCL device pass refuses it).
 bool q4s_avx512_cpu() {
@@ -116,16 +116,16 @@ bool q4s_avx512_cpu() {
 }
 #endif
 
-// 3 = AVX-512, 2 = AVX2+FMA+F16C, 1 = NEON, 0 = scalar (all 0-ULP bit-exact to q4_moe_cpu.cpp::dot_row).  STRATA_FORCE_AVX2=1 and
-// STRATA_FORCE_ISA cap it as they cap the other expert rows (cpu_isa_cap, cpu_avx2_ok).
+// 3 = AVX-512, 2 = AVX2+FMA+F16C, 1 = NEON, 0 = scalar (all 0-ULP bit-exact to q4_moe_cpu.cpp::dot_row).  QUASAR_FORCE_AVX2=1 and
+// QUASAR_FORCE_ISA cap it as they cap the other expert rows (cpu_isa_cap, cpu_avx2_ok).
 int q4s_active_isa() {
     static const int isa = [] {
-#if STRATA_Q4S_X86
-        const char* f2 = std::getenv("STRATA_FORCE_AVX2");
+#if QUASAR_Q4S_X86
+        const char* f2 = std::getenv("QUASAR_FORCE_AVX2");
         if (cpu_isa_cap() >= 3 && (f2 == nullptr || f2[0] != '1') && q4s_avx512_cpu()) return 3;
         if (cpu_avx2_ok()) return 2;
 #endif
-#if STRATA_Q4S_HAVE_NEON
+#if QUASAR_Q4S_HAVE_NEON
         return 1;
 #endif
         return 0;
@@ -133,7 +133,7 @@ int q4s_active_isa() {
     return isa;
 }
 
-#if STRATA_Q4S_HAVE_NEON
+#if QUASAR_Q4S_HAVE_NEON
 void q4s_transpose_vec_scalar(const float* src, int K, float* dst) {
     const int nsb = K >> 8;
     for (int sb = 0; sb < nsb; ++sb) {
@@ -145,11 +145,11 @@ void q4s_transpose_vec_scalar(const float* src, int K, float* dst) {
 }
 
 void q4s_neon_dot_rows(int code, const uint8_t* wbase, int r0, int r1, int nsb,
-                       const float* const* x_t_ptrs, int nt, const strata::q4lite::cpu::Rdna23Tables& tab,
+                       const float* const* x_t_ptrs, int nt, const quasar::q4lite::cpu::Rdna23Tables& tab,
                        const uint8_t* e8p, float* out_base, int out_stride, int out_row_base) {
-    const int sbb = strata::q4lite::sb_bytes(code);
+    const int sbb = quasar::q4lite::sb_bytes(code);
     const size_t row_bytes = static_cast<size_t>(nsb) * sbb;
-    const float half = strata::q4lite::sk_half(code);
+    const float half = quasar::q4lite::sk_half(code);
     const bool has_half = (half != 0.0f);
     const float32x4_t vhalf = vdupq_n_f32(half);
 
@@ -163,7 +163,7 @@ void q4s_neon_dot_rows(int code, const uint8_t* wbase, int r0, int r1, int nsb,
         for (int sb = 0; sb < nsb; ++sb) {
             const uint8_t* blk = row + static_cast<size_t>(sb) * sbb;
             const uint16_t dh = static_cast<uint16_t>(blk[0] | (blk[1] << 8));
-            const float D = strata::q4lite::cpu::half_to_float(dh);
+            const float D = quasar::q4lite::cpu::half_to_float(dh);
             const float32x4_t eff[4] = {
                 vdupq_n_f32(D * tab.div255[blk[2]]),
                 vdupq_n_f32(D * tab.div255[blk[3]]),
@@ -201,7 +201,7 @@ void q4s_neon_dot_rows(int code, const uint8_t* wbase, int r0, int r1, int nsb,
         }
     }
 }
-#endif  // STRATA_Q4S_HAVE_NEON
+#endif  // QUASAR_Q4S_HAVE_NEON
 
 float* q4s_tl_aligned_xt(size_t floats) {
     thread_local std::vector<float> raw;
@@ -215,33 +215,33 @@ void q4s_dot_rows_batch(int code, const uint8_t* wbase, int r0, int r1, int K,
                         const float* const* x_ptrs, const float* const* x_t_ptrs, int nt, int isa,
                         float* out_base, int out_stride, int out_row_base) {
     const int nsb = K >> 8;
-#if STRATA_Q4S_X86
+#if QUASAR_Q4S_X86
     if (isa == 3) {
-        strata::q4lite::cpu::r23_avx512_dot_rows(code, wbase, r0, r1, nsb, x_t_ptrs, nt, q4s_tables(), nullptr,
+        quasar::q4lite::cpu::r23_avx512_dot_rows(code, wbase, r0, r1, nsb, x_t_ptrs, nt, q4s_tables(), nullptr,
                                                  out_base, out_stride, out_row_base);
         return;
     }
     if (isa == 2) {
-        q4s::avx2_dot_rows(code, strata::q4lite::sb_bytes(code), strata::q4lite::sk_half(code), wbase, r0, r1, nsb, x_t_ptrs, nt,
-                           q4s_tables(), strata::q4lite::cpu::e8p_table(), out_base, out_stride, out_row_base);
+        q4s::avx2_dot_rows(code, quasar::q4lite::sb_bytes(code), quasar::q4lite::sk_half(code), wbase, r0, r1, nsb, x_t_ptrs, nt,
+                           q4s_tables(), quasar::q4lite::cpu::e8p_table(), out_base, out_stride, out_row_base);
         return;
     }
 #endif
-#if STRATA_Q4S_HAVE_NEON
+#if QUASAR_Q4S_HAVE_NEON
     if (isa == 1) {
-        q4s_neon_dot_rows(code, wbase, r0, r1, nsb, x_t_ptrs, nt, q4s_tables(), strata::q4lite::cpu::e8p_table(), out_base,
+        q4s_neon_dot_rows(code, wbase, r0, r1, nsb, x_t_ptrs, nt, q4s_tables(), quasar::q4lite::cpu::e8p_table(), out_base,
                           out_stride, out_row_base);
         return;
     }
 #endif
     (void) x_t_ptrs;
     (void) isa;
-    const size_t row_bytes = static_cast<size_t>(nsb) * static_cast<size_t>(strata::q4lite::sb_bytes(code));
+    const size_t row_bytes = static_cast<size_t>(nsb) * static_cast<size_t>(quasar::q4lite::sb_bytes(code));
     for (int r = r0; r < r1; ++r) {
         const uint8_t* row = wbase + static_cast<size_t>(r) * row_bytes;
         for (int t = 0; t < nt; ++t)
             out_base[static_cast<size_t>(t) * out_stride + (r - out_row_base)] =
-                strata::q4lite::cpu::dot_row(code, row, K, x_ptrs[t], nullptr);
+                quasar::q4lite::cpu::dot_row(code, row, K, x_ptrs[t], nullptr);
     }
 }
 
@@ -252,11 +252,11 @@ void q4s_transpose_batch(const void* const* act_ptrs, int t0, int bnt, int K, in
         x_ptrs[t] = static_cast<const float*>(act_ptrs[t0 + t]);
         if (isa != 0) {
             float* dst = xt_buf + static_cast<size_t>(t) * static_cast<size_t>(K);
-#if STRATA_Q4S_X86
-            if (isa == 3) strata::q4lite::cpu::r23_avx512_transpose_vec(x_ptrs[t], K, dst);
+#if QUASAR_Q4S_X86
+            if (isa == 3) quasar::q4lite::cpu::r23_avx512_transpose_vec(x_ptrs[t], K, dst);
             else if (isa == 2) q4s::avx2_transpose_vec(x_ptrs[t], K, dst);
 #endif
-#if STRATA_Q4S_HAVE_NEON
+#if QUASAR_Q4S_HAVE_NEON
             if (isa == 1) q4s_transpose_vec_scalar(x_ptrs[t], K, dst);
 #endif
             x_t_ptrs[t] = dst;
@@ -278,15 +278,15 @@ const char* q4s_cpu_isa_name() {
 }
 
 void q4s_rotate_act(const float* x, float* dst, int64_t n) {
-    strata::q4lite::cpu::fwht128(x, dst, (int) n);
+    quasar::q4lite::cpu::fwht128(x, dst, (int) n);
 }
 
-void q4s_gu_rows(const NativeFmt& f, const strata::core::Q4sBlobHeader& hdr, const uint8_t* body,
+void q4s_gu_rows(const NativeFmt& f, const quasar::core::Q4sBlobHeader& hdr, const uint8_t* body,
                  const void* const* act_rot, int nt, float* const* ff, int r0, int r1) {
     if (nt <= 0 || r1 <= r0) return;
     const int D = (int) f.n_embd, I = (int) f.n_ff;
     const uint8_t* w_gu = body + hdr.gu_off;
-    const bool has_sxd = (hdr.flags & strata::core::kQ4sFlagHasSxd) != 0 && hdr.sxd_off >= 0;
+    const bool has_sxd = (hdr.flags & quasar::core::kQ4sFlagHasSxd) != 0 && hdr.sxd_off >= 0;
     const uint8_t* sxd = has_sxd ? (body + hdr.sxd_off) : nullptr;
     const int isa = q4s_active_isa();
 
@@ -311,19 +311,19 @@ void q4s_gu_rows(const NativeFmt& f, const strata::core::Q4sBlobHeader& hdr, con
                 if (has_sxd) {
                     for (int r = c0; r < c1; ++r) {
                         const uint16_t h16 = static_cast<uint16_t>(sxd[2 * r] | (sxd[2 * r + 1] << 8));
-                        dst[r] = strata::q4lite::q4_swiglu(gt[r - c0], ut[r - c0], 0.0f, 0) /
-                                 strata::q4lite::cpu::half_to_float(h16);
+                        dst[r] = quasar::q4lite::q4_swiglu(gt[r - c0], ut[r - c0], 0.0f, 0) /
+                                 quasar::q4lite::cpu::half_to_float(h16);
                     }
                 } else {
                     for (int r = c0; r < c1; ++r)
-                        dst[r] = strata::q4lite::q4_swiglu(gt[r - c0], ut[r - c0], 0.0f, 0);
+                        dst[r] = quasar::q4lite::q4_swiglu(gt[r - c0], ut[r - c0], 0.0f, 0);
                 }
             }
         }
     }
 }
 
-void q4s_down_rows(const NativeFmt& f, const strata::core::Q4sBlobHeader& hdr, const uint8_t* body,
+void q4s_down_rows(const NativeFmt& f, const quasar::core::Q4sBlobHeader& hdr, const uint8_t* body,
                    const void* const* h_rot, int nt, float* const* out, int r0, int r1) {
     if (nt <= 0 || r1 <= r0) return;
     const int I = (int) f.n_ff;
@@ -349,4 +349,4 @@ void q4s_down_rows(const NativeFmt& f, const strata::core::Q4sBlobHeader& hdr, c
     }
 }
 
-}  // namespace strata::kernels::cpu
+}  // namespace quasar::kernels::cpu

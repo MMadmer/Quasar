@@ -1,5 +1,5 @@
-// vram_guard_live: the real-card test of strata/platform/vram_guard.hpp on Windows (WDDM). Not part of CTest: it needs an NVIDIA card.
-// MIT, Copyright (c) 2026 Niko1221 and the Strata contributors.
+// vram_guard_live: the real-card test of quasar/platform/vram_guard.hpp on Windows (WDDM). Not part of CTest: it needs an NVIDIA card.
+// MIT, Copyright (c) 2026 Niko1221 and the Quasar contributors.
 //
 // Two modes, two processes (the second plays "another program that takes VRAM", the first plays the runner):
 //   vram_guard_live watch  --pool-mib 1024 --chunk-mib 64 --secs 40 --low-below-mib 600 --target-below-mib 450 --high-below-mib 300 --log watch.csv
@@ -10,7 +10,7 @@
 //       allocates in steps, holds, frees in steps. Refuses a step that would leave less than --min-free-mib free on the card.
 // The CUDA driver (nvcuda.dll) is loaded at run time: no toolkit, no import library. Build (MSVC):
 //   cl /nologo /std:c++17 /O2 /EHsc /W4 /I engine\include engine\tests\platform\vram_guard_live.cpp engine\src\platform\vram_guard.cpp /Fe:vram_guard_live.exe
-#include "strata/platform/vram_guard.hpp"
+#include "quasar/platform/vram_guard.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -30,7 +30,7 @@ int main() { std::printf("vram_guard_live: Windows only\n"); return 77; }
 #endif
 #include <windows.h>
 
-using namespace strata::platform;
+using namespace quasar::platform;
 
 namespace {
 

@@ -1,4 +1,4 @@
-// src/program/prefill_yield.hpp - STRATA_PREFILL_YIELD_TOKENS (--prefill-yield-tokens N): a prompt read beside decoding
+// src/program/prefill_yield.hpp - QUASAR_PREFILL_YIELD_TOKENS (--prefill-yield-tokens N): a prompt read beside decoding
 // writer slots goes in sub-pieces of N tokens, and between two sub-pieces every writer runs exactly ONE decode step
 // (token-budgeted, not timed).  Header-only: the rules are arithmetic, the engine wiring is in generate.cpp (the serve
 // batch read) and q4lite/q4_serve_batch.hpp.
@@ -9,7 +9,7 @@
 // The grid.  A read runs in chunks: the prefill plan's chunk (--prefill-pipe on a layer split) or the buffers' chunk
 // (--prefill), counted from the segment's start.  A sub-piece of a whole number of grid chunks reads exactly the chunks
 // one run would, so the reader's bytes do not change.  N below one grid chunk:
-//   - STRATA_PREFILL_YIELD_TOKENS_EXACT=1: the sub-piece is one grid chunk (the reader reads the same chunks as off;
+//   - QUASAR_PREFILL_YIELD_TOKENS_EXACT=1: the sub-piece is one grid chunk (the reader reads the same chunks as off;
 //     the writers' rows never depend on the read, so greedy output is identical for both);
 //   - otherwise (the fast form): the largest divisor of the grid chunk that is <= N, so every grid boundary is still a
 //     sub-piece boundary (a BYIELD give-way and a resume land on the grid), but the reader reads smaller runs than off
@@ -21,10 +21,10 @@
 #include <cstdlib>
 #include <vector>
 
-namespace strata::program::prefill_yield {
+namespace quasar::program::prefill_yield {
 
-/// The effective N: `--prefill-yield-tokens` when given (cli >= 0), else STRATA_PREFILL_YIELD_TOKENS when set, else 512
-/// when STRATA_Q4_ARCH=1 (arch_env non-zero), else 0 (off).  Anything below 0 (or not a number) is 0.
+/// The effective N: `--prefill-yield-tokens` when given (cli >= 0), else QUASAR_PREFILL_YIELD_TOKENS when set, else 512
+/// when QUASAR_Q4_ARCH=1 (arch_env non-zero), else 0 (off).  Anything below 0 (or not a number) is 0.
 inline int64_t tokens_setting(int64_t cli, const char* env, const char* arch_env = nullptr) {
     if (cli >= 0) return cli;
     if (env != nullptr && env[0] != '\0') {
@@ -35,7 +35,7 @@ inline int64_t tokens_setting(int64_t cli, const char* env, const char* arch_env
     return 0;
 }
 
-/// STRATA_PREFILL_YIELD_TOKENS_EXACT=1 (any non-zero number): the exact form.
+/// QUASAR_PREFILL_YIELD_TOKENS_EXACT=1 (any non-zero number): the exact form.
 inline bool exact_setting(const char* env) { return env != nullptr && std::atoi(env) != 0; }
 
 /// The largest divisor of `grid` that is at most `n` (at least 1).
@@ -51,10 +51,10 @@ inline int64_t grid_divisor_at_most(int64_t grid, int64_t n) {
 /// What the read looks like when it starts (or after a sub-piece).
 struct ReadState {
     int64_t tokens = 0;             ///< N (tokens_setting); <= 0: off
-    bool exact = false;             ///< STRATA_PREFILL_YIELD_TOKENS_EXACT
+    bool exact = false;             ///< QUASAR_PREFILL_YIELD_TOKENS_EXACT
     bool writers = false;           ///< at least one slot is decoding beside this read
     bool text_only = true;          ///< no picture in the request (pictures are read the usual way)
-    bool other_concurrent = false;  ///< a concurrent-read mode runs this read instead (STRATA_BATCH_CONCURRENT_READ)
+    bool other_concurrent = false;  ///< a concurrent-read mode runs this read instead (QUASAR_BATCH_CONCURRENT_READ)
     bool lends_experts = false;     ///< the read borrows expert cache slots (no --no-prefill-borrow): the windows
                                     ///< between sub-pieces compute those experts on the CPU
     int64_t grid = 1;               ///< the read's chunk: the plan's chunk, else the buffers' chunk
@@ -122,7 +122,7 @@ struct PipedRound {
     }
 };
 
-/// strata-q4-lite: the tokens of one prompt pass (its buffers hold cfg.chunk rows) - `chunk` when the switch is off,
+/// quasar-q4-lite: the tokens of one prompt pass (its buffers hold cfg.chunk rows) - `chunk` when the switch is off,
 /// no slot decodes, or N is not below the chunk; else the sub-piece (the exact form keeps the chunk).
 inline int q4_pass_tokens(int chunk, int64_t tokens, bool exact, bool writers) {
     chunk = std::max(chunk, 1);
@@ -135,4 +135,4 @@ inline int q4_pass_tokens(int chunk, int64_t tokens, bool exact, bool writers) {
     return p > 0 && p < chunk ? (int) p : chunk;
 }
 
-}  // namespace strata::program::prefill_yield
+}  // namespace quasar::program::prefill_yield

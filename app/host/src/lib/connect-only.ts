@@ -1,5 +1,5 @@
 /**
- * "Only connect to Strata on another computer" (#5529): the first-run engine card's way out for someone who will use a model on another
+ * "Only connect to Quasar on another computer" (#5529): the first-run engine card's way out for someone who will use a model on another
  * computer or an API. Nothing is downloaded: setup ends dismissed (the same as "Go straight to the app"), and the app opens Settings >
  * Models with a "Custom model API" connection already started. The engine card comes back by itself while setup is dismissed but not
  * complete and the engine is still missing (Setup.tsx), so adding the engine later needs no extra step.

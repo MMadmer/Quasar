@@ -11,10 +11,10 @@ from pathlib import Path
 
 
 def env_paths():
-    repo = Path(os.environ["STRATA_SRC"]).resolve()
-    cache = Path(os.environ["STRATA_CI_CACHE"]).resolve()
-    res = Path(os.environ["STRATA_RESULTS"]).resolve()
-    pkg = Path(os.environ["STRATA_PKG"]).resolve()
+    repo = Path(os.environ["QUASAR_SRC"]).resolve()
+    cache = Path(os.environ["QUASAR_CI_CACHE"]).resolve()
+    res = Path(os.environ["QUASAR_RESULTS"]).resolve()
+    pkg = Path(os.environ["QUASAR_PKG"]).resolve()
     res.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(repo / "terminal"))
     sys.path.insert(1, str(repo / "terminal" / "tools"))
@@ -132,8 +132,8 @@ class Engine:
 
 
 def tokenizer(model_folder: Path):
-    from strata_control import qwen4_family as F
-    import strata_tokenizer as T
+    from quasar_control import qwen4_family as F
+    import quasar_tokenizer as T
     return T.Tokenizer.from_hf(model_folder / "tokenizer" / "tokenizer.json", pre=F.TOKENIZER_PRE)
 
 

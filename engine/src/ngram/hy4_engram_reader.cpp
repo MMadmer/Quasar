@@ -1,12 +1,12 @@
 // src/ngram/hy4_engram_reader.cpp - 4-Module Native 8-Bit Engram (PLE) Reader for Hy4-Flash
-#include "strata/ngram/hy4_engram_reader.hpp"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/ngram/hy4_engram_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-namespace strata::ngram {
+namespace quasar::ngram {
 namespace {
 
 bool seek_abs(std::FILE* fp, uint64_t off) noexcept {
@@ -68,9 +68,9 @@ bool Hy4EngramReader::open(
     close();
 
     // Validate shard header & locate Section 4 (4 KiB page-framed Engram table)
-    strata::artifact::StrataFileReader hdr_reader;
+    quasar::artifact::QuasarFileReader hdr_reader;
     if (!hdr_reader.open(shard_path, err)) return false;
-    if (hdr_reader.header().profile != strata::artifact::StrataProfile::EngramShard) {
+    if (hdr_reader.header().profile != quasar::artifact::QuasarProfile::EngramShard) {
         err = "Expected EngramShard profile in " + shard_path;
         return false;
     }
@@ -221,4 +221,4 @@ bool Hy4EngramReader::fetch_rows_f32(const uint64_t* global_row_ids, size_t n, f
     return true;
 }
 
-}  // namespace strata::ngram
+}  // namespace quasar::ngram

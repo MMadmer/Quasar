@@ -1,6 +1,6 @@
 """Check a candidate Inkling engine against a captured Responses request, without installing it.
 
-Run with Strata stopped so the candidate has the GPU to itself. This checks greedy
+Run with Quasar stopped so the candidate has the GPU to itself. This checks greedy
 output against cold prefill and verifies the engine's reported shared-prefix reuse.
 """
 import argparse
@@ -13,7 +13,7 @@ from pathlib import Path
 TERMINAL = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TERMINAL), str(TERMINAL / "tools")]
 from serve import frontend, inkling_dialect, responses
-from strata_tokenizer import Tokenizer
+from quasar_tokenizer import Tokenizer
 
 
 def main():

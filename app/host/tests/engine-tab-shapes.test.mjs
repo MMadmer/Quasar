@@ -38,7 +38,7 @@ test('switch and delete take a shape family and pass it to Control; anything els
   assert.equal((await changeEngine(control, 'use', { family: 'shape:q4_lite', folder: '0.1.59-windows-x86_64-cuda-cuda13' })).status, 200);
   assert.equal((await changeEngine(control, 'remove', { family: 'shape:q4_lite', folder: '0.1.58-windows-x86_64-cuda-cuda13' })).status, 200);
   assert.deepEqual(calls.map(c => c[1].family), ['shape:q4_lite', 'shape:q4_lite']);
-  for (const family of ['shape:', 'shape:Q4', 'shape:../x', 'shapes:q4_lite', 'q4_lite', 'strata-q4-lite'])
+  for (const family of ['shape:', 'shape:Q4', 'shape:../x', 'shapes:q4_lite', 'q4_lite', 'quasar-q4-lite'])
     assert.equal((await changeEngine(control, 'use', { family, folder: 'a' })).status, 400, family);
   assert.equal(calls.length, 2);
 });
@@ -48,7 +48,7 @@ test('the page: Control\'s title when it has one (no change for an install witho
   assert.match(page, /\{groups\.length > 1 \? <h3 className="engine-group__title">\{group\.title \? tr\(group\.title\) : engineGroupTitle\(group, native\?\.catalog\?\.families\)\}<\/h3> : null\}/);
 });
 
-test('the Use dialog (owner 11-09): a shape group says "{model} runs on engine {version} from its next start." with the group title; Strata keeps its sentence', () => {
+test('the Use dialog (owner 11-09): a shape group says "{model} runs on engine {version} from its next start." with the group title; Quasar keeps its sentence', () => {
   const page = read(new URL('../src/components/SettingsEngine.tsx', import.meta.url), 'utf8');
   assert.match(page, /const useGroup = use \? groups\.find\(g => g\.family === use\.family\) : undefined;/);
   assert.match(page, /useGroup\?\.family\.startsWith\('shape:'\) \? tr\("\{0\} runs on engine \{1\} from its next start\. Your models and settings stay as they are\. You can switch back at any time\.", \[engineGroupTitle\(useGroup, native\?\.catalog\?\.families\), use\?\.version \?\? ''\]\) : tr\("Models you start from now on run on engine \{0\}\. Your models and settings stay as they are\. You can switch back at any time\."/);
@@ -61,10 +61,10 @@ test('the Use dialog (owner 11-09): a shape group says "{model} runs on engine {
   for (const lang of ['zh', 'ja', 'de', 'es', 'ru', 'pt', 'ko', 'fr', 'he']) {
     const t = JSON.parse(read(new URL(`../src/locales/engine-${lang}.json`, import.meta.url), 'utf8'))[key];
     assert.ok(t && t.includes('{0}') && t.includes('{1}'), lang);
-    // only the first sentence is new: the reassurance is the existing translation of the Strata engine's sentence, word for word
+    // only the first sentence is new: the reassurance is the existing translation of the Quasar engine's sentence, word for word
     const use = JSON.parse(read(new URL(`../src/locales/engine-${lang}.json`, import.meta.url), 'utf8')).et15;
     const rest = use.slice(use.search(/[。.]\s*/) + use.match(/[。.]\s*/)[0].length);
     assert.ok(rest.length > 5 && t.endsWith(rest), lang + ': ' + t);
   }
-  assert.ok(Object.values(en).includes('Models you start from now on run on engine {0}. Your models and settings stay as they are. You can switch back at any time.'), 'the Strata sentence is unchanged');
+  assert.ok(Object.values(en).includes('Models you start from now on run on engine {0}. Your models and settings stay as they are. You can switch back at any time.'), 'the Quasar sentence is unchanged');
 });

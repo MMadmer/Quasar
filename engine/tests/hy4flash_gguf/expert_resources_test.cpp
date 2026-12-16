@@ -1,5 +1,5 @@
-#include "strata/hy4flash_gguf/host_memory.hpp"
-#include "strata/hy4flash_gguf/cpu/expert_layout.hpp"
+#include "quasar/hy4flash_gguf/host_memory.hpp"
+#include "quasar/hy4flash_gguf/cpu/expert_layout.hpp"
 #include <chrono>
 #include <sstream>
 #include <filesystem>
@@ -18,7 +18,7 @@ struct TempDirectory {
 
     explicit TempDirectory(const fs::path& base = fs::temp_directory_path()) {
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        path = base / ("strata-hy4-expert-test-" + std::to_string(stamp));
+        path = base / ("quasar-hy4-expert-test-" + std::to_string(stamp));
         fs::create_directories(path);
     }
 
@@ -28,7 +28,7 @@ struct TempDirectory {
     }
 };
 void test_host_memory() {
-    using namespace strata::hy4_flash;
+    using namespace quasar::hy4_flash;
     constexpr uint64_t GiB = 1ull << 30;
     HostMemory m;
 #if defined(__linux__)
@@ -97,7 +97,7 @@ void test_host_memory() {
 }
 
 void dense_prefix_layout() {
-    namespace cpu = strata::hy4_flash::cpu;
+    namespace cpu = quasar::hy4_flash::cpu;
     constexpr int width = 1536, layers = 42, experts = 512;
     constexpr uint64_t gate = width * (width / 256) * 144;
     constexpr uint64_t down_q6 = width * (width / 256) * 210;
@@ -130,7 +130,7 @@ void dense_prefix_layout() {
               layout.offset.at(i) == offset, "dense-prefix expert ordinal " + std::to_string(i));
         offset += experts * blob;
     }
-    require(!strata::kernels::cpu::expert_layout_load(dir.path.string(), layers, experts, err), "default geometry rejects the wide pack");
+    require(!quasar::kernels::cpu::expert_layout_load(dir.path.string(), layers, experts, err), "default geometry rejects the wide pack");
 }
 
 int main() { test_host_memory(); dense_prefix_layout(); }

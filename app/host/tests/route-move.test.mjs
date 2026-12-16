@@ -1,10 +1,10 @@
 /**
- * One engine (owner, 2026-12-14): an installed Qwen4-35B-A3B .strata model that runs on strata-q4-lite moves to the main engine BY ITSELF when Control's route rule now says main for it, with no download.
- * The app's part: the FIRST Load of such a model answers `install` (one job with progress: Control's `strata models move-to-main`, then the model loads on the main engine); the Load after it is a plain `load`;
- * when the disk (or the picture reader) does not allow the move the decision stays `load` on strata-q4-lite, no job starts, and the Models page says why in one line.
+ * One engine (owner, 2026-12-14): an installed Qwen4-35B-A3B .strata model that runs on quasar-q4-lite moves to the main engine BY ITSELF when Control's route rule now says main for it, with no download.
+ * The app's part: the FIRST Load of such a model answers `install` (one job with progress: Control's `quasar models move-to-main`, then the model loads on the main engine); the Load after it is a plain `load`;
+ * when the disk (or the picture reader) does not allow the move the decision stays `load` on quasar-q4-lite, no job starts, and the Models page says why in one line.
  * Control is a fake that records what the host asked it to do; nothing here starts an engine or reaches a network.
  */
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -24,34 +24,34 @@ const WORDS = n => `Preparing the model for the faster engine (one time, about $
 const OK_MOVE = { build: 'Compact', minutes: 3, pictures: true, need_gb: 9.4, free_gb: 70, ok: true, reason: null, note: null, converted: false };
 const SHORT_MOVE = { ...OK_MOVE, ok: false, reason: 'disk', free_gb: 4, note: 'The faster engine needs 9 GB of free disk space once, and 4 GB is free on C:. Nothing was changed; free some space, then press Load again.' };
 
-/** A 0.2.31-shaped install: a v2 Compact with pictures on strata-q4-lite. `move` is what Control's installed row says; `moveToMain` what Control does for the move (undefined: the default success that rewrites the config to the main route). */
+/** A 0.2.31-shaped install: a v2 Compact with pictures on quasar-q4-lite. `move` is what Control's installed row says; `moveToMain` what Control does for the move (undefined: the default success that rewrites the config to the main route). */
 function fixture({ move = OK_MOVE, moveToMain = undefined } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-route-move-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-route-move-'));
   const install = join(root, 'install'), data = join(root, 'host-data'), home = join(root, 'home'), modelsDir = join(home, 'models');
   for (const d of [install, data, modelsDir]) mkdirSync(d, { recursive: true });
-  const earlier = process.env.STRATA_INSTALL_DIR;
-  process.env.STRATA_INSTALL_DIR = install;
-  const folder = join(root, 'Strata-data', 'models', 'qwen4-35b-a3b');
+  const earlier = process.env.QUASAR_INSTALL_DIR;
+  process.env.QUASAR_INSTALL_DIR = install;
+  const folder = join(root, 'Quasar-data', 'models', 'qwen4-35b-a3b');
   mkdirSync(folder, { recursive: true });
-  const strata = join(folder, 'Qwen4-35B-A3B-Compact.strata'), ple = join(folder, 'Qwen4-35B-A3B-PLE-Q8_0.gguf'), vision = join(folder, 'Qwen4-35B-A3B-Vision.strata');
-  for (const p of [strata, ple, vision]) writeFileSync(p, 'x');
-  const configPath = join(install, 'strata-qwen4-35b-a3b-compact.json');
-  const q4liteConfig = { exe: 'component:strata-q4-lite/strata-q4-lite', arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-compact', port: 8080, backend: 'cuda', ui_vision_enabled: true,
-    args: ['--model', strata, '--ple-gguf', ple, '--max-ctx', '131072', '--kv', 'int8', '--vision', vision] };
+  const quasar = join(folder, 'Qwen4-35B-A3B-Compact.strata'), ple = join(folder, 'Qwen4-35B-A3B-PLE-Q8_0.gguf'), vision = join(folder, 'Qwen4-35B-A3B-Vision.strata');
+  for (const p of [quasar, ple, vision]) writeFileSync(p, 'x');
+  const configPath = join(install, 'quasar-qwen4-35b-a3b-compact.json');
+  const q4liteConfig = { exe: 'component:quasar-q4-lite/quasar-q4-lite', arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-compact', port: 8080, backend: 'cuda', ui_vision_enabled: true,
+    args: ['--model', quasar, '--ple-gguf', ple, '--max-ctx', '131072', '--kv', 'int8', '--vision', vision] };
   writeFileSync(configPath, JSON.stringify(q4liteConfig));
-  writeFileSync(process.env.STRATA_SETTINGS_FILE, JSON.stringify({ data_dir: join(root, 'host-owned', 'Strata-data'), data_dir_at: 1700000000 }));
+  writeFileSync(process.env.QUASAR_SETTINGS_FILE, JSON.stringify({ data_dir: join(root, 'host-owned', 'Quasar-data'), data_dir_at: 1700000000 }));
   const calls = [], saved = [], rpc = [], state = { move };
   const mainConfig = () => {
     const main = join(folder, 'main', 'compact');
     mkdirSync(join(main, 'pack'), { recursive: true }); mkdirSync(join(main, 'vision'), { recursive: true });                 // the files the conversion made
-    for (const p of [join(main, 'Compact.gguf'), join(main, 'vision', 'mmproj.gguf'), join(root, 'engine', 'strata-vision')]) { mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, 'x'); }
-    return { ...q4liteConfig, exe: 'component:strata-q4-lite', args: ['--pack', join(main, 'pack'), '--native', join(main, 'Compact.gguf'), '--native-dense-gguf', join(main, 'Compact.gguf'), '--ple-gguf', ple, '--kv-grow', '--max-context', '131072', '--vision'],
-      vision: { exe: join(root, 'engine', 'strata-vision'), mmproj: join(main, 'vision', 'mmproj.gguf'), model: join(main, 'Compact.gguf'), gpu: true, max_tokens: 1024 } };
+    for (const p of [join(main, 'Compact.gguf'), join(main, 'vision', 'mmproj.gguf'), join(root, 'engine', 'quasar-vision')]) { mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, 'x'); }
+    return { ...q4liteConfig, exe: 'component:quasar-q4-lite', args: ['--pack', join(main, 'pack'), '--native', join(main, 'Compact.gguf'), '--native-dense-gguf', join(main, 'Compact.gguf'), '--ple-gguf', ple, '--kv-grow', '--max-context', '131072', '--vision'],
+      vision: { exe: join(root, 'engine', 'quasar-vision'), mmproj: join(main, 'vision', 'mmproj.gguf'), model: join(main, 'Compact.gguf'), gpu: true, max_tokens: 1024 } };
   };
   const control = {
     control: { dir: join(root, 'control'), python: join(root, 'control', 'python', 'python') }, version: '0.2.32',
     async installedModels() { return { install_dir: install, models: [{ id: 'qwen4-35b-a3b-compact', name: 'qwen4-35b-a3b-compact', source_config: configPath, context_tokens: 131072, backend: 'cuda', component_status: 'present', missing: [] }] }; },
-    async engine() { return { usable: true, backend: 'cuda', components_dir: join(root, 'c'), engine: { version: '0.1.80', platform: 'windows-x86_64', backend: 'cuda', exe: join(root, 'engine', 'strata'), root: join(root, 'engine') } }; },
+    async engine() { return { usable: true, backend: 'cuda', components_dir: join(root, 'c'), engine: { version: '0.1.80', platform: 'windows-x86_64', backend: 'cuda', exe: join(root, 'engine', 'quasar'), root: join(root, 'engine') } }; },
     async saveProfile(name, path) { calls.push(['saveProfile', name]); saved.push(JSON.parse(readFileSync(path, 'utf8'))); return {}; },
     async start() { calls.push(['start', JSON.parse(readFileSync(configPath, 'utf8')).exe]); return { ok: true }; },
     async stop() { calls.push(['stop']); return { ok: true }; },
@@ -77,7 +77,7 @@ function fixture({ move = OK_MOVE, moveToMain = undefined } = {}) {
     contexts: [32768, 131072], recommendation: { family: 'qwen4-35b-a3b', model: 'Compact', context: 131072 }, context_note: '' };
   const hardware = { ram_gb: 64, cpu: { name: 'cpu', cores: 16 }, engine_vendor: 'nvidia', gpus: [{ index: 0, name: 'NVIDIA GeForce RTX 5070', vendor: 'nvidia', vram_gb: 12, arch: 120, usable: true }] };
   const spawnProcess = (command, argv) => {
-    if (!String(argv[0]).endsWith('strata_mcp.py')) throw new Error('no process but the installer may be started in packaged mode: ' + command + ' ' + argv.join(' '));
+    if (!String(argv[0]).endsWith('quasar_mcp.py')) throw new Error('no process but the installer may be started in packaged mode: ' + command + ' ' + argv.join(' '));
     const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.exitCode = null;
     child.kill = () => { child.exitCode = 0; queueMicrotask(() => child.emit('exit', 0)); return true; };
     child.stdin = { write(line) {
@@ -85,10 +85,10 @@ function fixture({ move = OK_MOVE, moveToMain = undefined } = {}) {
       if (message.method === 'tools/call') rpc.push(message.params);
       let result;
       if (message.method === 'initialize') result = { protocolVersion: '2024-11-05' };
-      else if (message.method === 'tools/list') result = { tools: ['strata_models', 'strata_status', 'strata_install', 'strata_remove'].map(name => ({ name })) };
-      else if (message.params.name === 'strata_models') result = { structuredContent: catalog };
-      else if (message.params.name === 'strata_status') result = { structuredContent: { hardware, recommendation: catalog.recommendation, install: null, running: [], summary: 'x',
-        installed: { models: [{ model: 'qwen4-35b-a3b-compact', config: 'strata-qwen4-35b-a3b-compact.json', model_name: 'qwen4-35b-a3b-compact', disk_gb: 24, ready: true, ...(state.move ? { move: state.move } : {}) }] } } };
+      else if (message.method === 'tools/list') result = { tools: ['quasar_models', 'quasar_status', 'quasar_install', 'quasar_remove'].map(name => ({ name })) };
+      else if (message.params.name === 'quasar_models') result = { structuredContent: catalog };
+      else if (message.params.name === 'quasar_status') result = { structuredContent: { hardware, recommendation: catalog.recommendation, install: null, running: [], summary: 'x',
+        installed: { models: [{ model: 'qwen4-35b-a3b-compact', config: 'quasar-qwen4-35b-a3b-compact.json', model_name: 'qwen4-35b-a3b-compact', disk_gb: 24, ready: true, ...(state.move ? { move: state.move } : {}) }] } } };
       else result = { structuredContent: { summary: 'Install finished', install: { running: false, exit_code: 0 } } };
       queueMicrotask(() => child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }) + String.fromCharCode(10))));
     } };
@@ -96,8 +96,8 @@ function fixture({ move = OK_MOVE, moveToMain = undefined } = {}) {
   };
   const native = createNativeControl({ control, directory: data, spawnProcess, fetcher: async () => Response.json({ status: 'ok' }), requests: () => [], modelsDirectory: () => modelsDir, hardwareProbe: () => [{ index: 0, vram_gb: 12 }] });
   return { native, calls, saved, rpc, state, root, configPath, control, config: () => JSON.parse(readFileSync(configPath, 'utf8')),
-    installs: () => rpc.filter(p => p.name === 'strata_install'),
-    cleanup: () => { if (earlier === undefined) delete process.env.STRATA_INSTALL_DIR; else process.env.STRATA_INSTALL_DIR = earlier; rmSync(root, { recursive: true, force: true }); } };
+    installs: () => rpc.filter(p => p.name === 'quasar_install'),
+    cleanup: () => { if (earlier === undefined) delete process.env.QUASAR_INSTALL_DIR; else process.env.QUASAR_INSTALL_DIR = earlier; rmSync(root, { recursive: true, force: true }); } };
 }
 const rowOf = native => native.state().installed.models.find(m => m.model === 'qwen4-35b-a3b-compact');
 const moveInstall = (f, extra = {}) => f.native.operation('install', { family: 'qwen4-35b-a3b', model: 'Compact', moveOnly: true, moveModel: 'qwen4-35b-a3b-compact', context: 131072, vision: 'yes', loadVision: 'yes', loadAfter: true, resourceProfile: 'work', ...extra });
@@ -121,7 +121,7 @@ const bundle = async entry => {
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 };
 
-test('a strata-q4-lite config that names its picture file (--vision <Vision.strata>) has a picture setting: its row says images yes, so the page decides install only because of the move, with the move\'s own job', async () => {
+test('a quasar-q4-lite config that names its picture file (--vision <Vision.strata>) has a picture setting: its row says images yes, so the page decides install only because of the move, with the move\'s own job', async () => {
   const { loadsAsIs, movesOnly } = await bundle('./src/lib/load-decision');
   const f = fixture();
   try {
@@ -157,7 +157,7 @@ test('the first Load is ONE install job with the move\'s own words and progress,
     assert.deepEqual(f.calls.filter(c => ['picturesFetch', 'modelUpdate', 'draftingFetch'].includes(c[0])), [], 'nothing is downloaded');
     const order = f.calls.map(c => c[0]);
     assert.ok(order.indexOf('moveToMain') < order.indexOf('start'), 'the model starts after the move: ' + order.join(','));
-    assert.equal(f.calls.find(c => c[0] === 'start')[1], 'component:strata-q4-lite', 'it starts from the run config the move wrote (the main route)');
+    assert.equal(f.calls.find(c => c[0] === 'start')[1], 'component:quasar-q4-lite', 'it starts from the run config the move wrote (the main route)');
     assert.ok(f.saved[0].args.includes('--native') && f.saved[0].args.includes('--pack'), 'the start carries the main route\'s arguments: ' + JSON.stringify(f.saved[0].args));
     assert.ok(f.saved[0].args.includes('--vision'), 'pictures stay on');
     assert.equal(f.native.state().instances[0].status, 'ready');
@@ -240,7 +240,7 @@ test('the move is refused for a model the row does not say moves, and for a Cont
     await g.native.refresh(true);
     const job = await finish(g.native, moveInstall(g).id);
     assert.equal(job.state, 'error');
-    assert.match(job.error, /installed Strata app/);
+    assert.match(job.error, /installed Quasar app/);
   } finally { await g.native.close(); g.cleanup(); }
 });
 
@@ -255,18 +255,18 @@ test('without moveOnly the install is the setup run as before (a changed choice 
   } finally { await f.native.close(); f.cleanup(); }
 });
 
-test('Control\'s move has its own time limit, not the 300 s of an engine start, and is asked through `strata models move-to-main` with no network allowed', async () => {
+test('Control\'s move has its own time limit, not the 300 s of an engine start, and is asked through `quasar models move-to-main` with no network allowed', async () => {
   assert.ok(MOVE_TIMEOUT_MS >= 30 * 60_000 && MOVE_TIMEOUT_MS <= 3 * 3600_000, 'a conversion of the biggest tier on a slow disk, but not for ever');
   assert.notEqual(MOVE_TIMEOUT_MS, 300_000);
   const seen = [];
   const run = async (args, options) => { seen.push({ args, options }); return { code: 0, json: { ok: true, event: 'result', moved: true }, text: '', stderr: '' }; };
-  const control = createControl({ control: { dir: '/c', python: '/c/python', cli: '/c/strata.py' }, run });
-  const got = await control.moveToMain({ configPath: '/i/strata-x.json', onEvent: () => {}, signal: new AbortController().signal });
+  const control = createControl({ control: { dir: '/c', python: '/c/python', cli: '/c/quasar.py' }, run });
+  const got = await control.moveToMain({ configPath: '/i/quasar-x.json', onEvent: () => {}, signal: new AbortController().signal });
   assert.equal(got.moved, true);
-  assert.deepEqual(seen[0].args, ['models', 'move-to-main', '--config', '/i/strata-x.json', '--output', 'jsonl']);
+  assert.deepEqual(seen[0].args, ['models', 'move-to-main', '--config', '/i/quasar-x.json', '--output', 'jsonl']);
   assert.equal(seen[0].options.timeoutMs, MOVE_TIMEOUT_MS);
   assert.notEqual(seen[0].options.acquire, true, 'the move never lets Control acquire: it makes files from the ones that are here');
-  const failing = createControl({ control: { dir: '/c', python: '/c/python', cli: '/c/strata.py' }, run: async () => ({ code: 1, json: null, text: '', stderr: 'boom' }) });
+  const failing = createControl({ control: { dir: '/c', python: '/c/python', cli: '/c/quasar.py' }, run: async () => ({ code: 1, json: null, text: '', stderr: 'boom' }) });
   await assert.rejects(() => failing.moveToMain({ configPath: '/x' }), e => e.code === 'move_failed' && /boom/.test(e.message));
 });
 
@@ -282,7 +282,7 @@ test('the page: the decision is the load-decision module, the first Load of a mo
 
 test('the words the page shows (the minutes sentence and Control\'s short-disk and no-reader sentences) are in the English catalog and in all nine languages, and match what Control and the host say', async () => {
   const { readFileSync: rf } = await import('node:fs');
-  const py = rf(join(root0, '../../terminal/strata_control/qwen4_move.py'), 'utf8');
+  const py = rf(join(root0, '../../terminal/quasar_control/qwen4_move.py'), 'utf8');
   assert.ok(py.includes('PREPARING = "Preparing the model for the faster engine (one time, about {n} min)"'));
   const en = JSON.parse(rf(join(root0, 'src/locales/upd-en.json'), 'utf8'));
   const sentences = ['Preparing the model for the faster engine (one time, about {0} min)',

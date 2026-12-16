@@ -1,6 +1,6 @@
 // engine/src/prefill/qsa_attn_r9700.inc
-// Included inside engine/src/prefill/kernels.cu (under namespace strata::prefill).
-// RDNA 4 (gfx1201, Radeon AI PRO R9700, STRATA_R9700_Q4=1) Shared-KV Q_BLK=8 Block-Union WMMA QSA Prompt Attention.
+// Included inside engine/src/prefill/kernels.cu (under namespace quasar::prefill).
+// RDNA 4 (gfx1201, Radeon AI PRO R9700, QUASAR_R9700_Q4=1) Shared-KV Q_BLK=8 Block-Union WMMA QSA Prompt Attention.
 //
 // 1. qsa_union_q8_r9700_kernel: O(cap) 1-warp-per-group 8-way sorted block merge (0 B LDS, constant time from 4K to 128K!).
 //    Emits compacted ((blk_id << 8) | q_mask) into already-allocated idle m.attn scratch with coalesced 128B warp stores.
@@ -79,9 +79,9 @@ qsa_union_q8_r9700_kernel(const int32_t* __restrict__ ids, const int32_t* __rest
     int nkv = 0, wid = 0;
     const int32_t* qids = nullptr;
     if (lane < PA_QBLK && qi0 + lane < n_q) {
-        const int32_t* st = steps + (size_t) (qi0 + lane) * strata::kernels::kStepCount;
-        nkv = __ldg(st + strata::kernels::kStepNKv);
-        wid = __ldg(st + strata::kernels::kStepWidth);
+        const int32_t* st = steps + (size_t) (qi0 + lane) * quasar::kernels::kStepCount;
+        nkv = __ldg(st + quasar::kernels::kStepNKv);
+        wid = __ldg(st + quasar::kernels::kStepWidth);
         qids = ids + (size_t) (qi0 + lane) * cap;
     }
 
@@ -185,7 +185,7 @@ struct SmemPaQ8Tight {
 };
 
 __global__ void __launch_bounds__(256, 2)
-qsa_prompt_attn_q8_r9700_kernel(const float* __restrict__ q, strata::kernels::QsaAttnPools p,
+qsa_prompt_attn_q8_r9700_kernel(const float* __restrict__ q, quasar::kernels::QsaAttnPools p,
                                 const int32_t* __restrict__ steps,
                                 const uint32_t* __restrict__ u_cnt,
                                 const uint32_t* __restrict__ u_entries,
@@ -212,7 +212,7 @@ qsa_prompt_attn_q8_r9700_kernel(const float* __restrict__ q, strata::kernels::Qs
         S.sLsum[tid] = 0.0f;
     }
     if (tid < PA_QBLK) {
-        S.sNkv[tid] = (qi0 + tid < n_q) ? __ldg(steps + (size_t) (qi0 + tid) * strata::kernels::kStepCount + strata::kernels::kStepNKv) : 0;
+        S.sNkv[tid] = (qi0 + tid < n_q) ? __ldg(steps + (size_t) (qi0 + tid) * quasar::kernels::kStepCount + quasar::kernels::kStepNKv) : 0;
     }
 
     {
@@ -485,9 +485,9 @@ qsa_union_q4_r9700_kernel(const int32_t* __restrict__ ids, const int32_t* __rest
     int nkv = 0, wid = 0;
     const int32_t* qids = nullptr;
     if (lane < PA_QBLK4 && qi0 + lane < n_q) {
-        const int32_t* st = steps + (size_t) (qi0 + lane) * strata::kernels::kStepCount;
-        nkv = __ldg(st + strata::kernels::kStepNKv);
-        wid = __ldg(st + strata::kernels::kStepWidth);
+        const int32_t* st = steps + (size_t) (qi0 + lane) * quasar::kernels::kStepCount;
+        nkv = __ldg(st + quasar::kernels::kStepNKv);
+        wid = __ldg(st + quasar::kernels::kStepWidth);
         qids = ids + (size_t) (qi0 + lane) * cap;
     }
 
@@ -590,7 +590,7 @@ struct SmemPaQ4Tight {
 
 // Kernel 4: 3-CTA/CU Shared-KV Q_BLK=4 WMMA QSA Prompt Attention (1 WMMA M-tile/warp -> ~110 VGPRs, PRIV=0).
 __global__ void __launch_bounds__(256, 3)
-qsa_prompt_attn_q4_r9700_kernel(const float* __restrict__ q, strata::kernels::QsaAttnPools p,
+qsa_prompt_attn_q4_r9700_kernel(const float* __restrict__ q, quasar::kernels::QsaAttnPools p,
                                 const int32_t* __restrict__ steps,
                                 const uint32_t* __restrict__ u_cnt,
                                 const uint32_t* __restrict__ u_entries,
@@ -617,7 +617,7 @@ qsa_prompt_attn_q4_r9700_kernel(const float* __restrict__ q, strata::kernels::Qs
         S.sLsum[tid] = 0.0f;
     }
     if (tid < PA_QBLK4) {
-        S.sNkv[tid] = (qi0 + tid < n_q) ? __ldg(steps + (size_t) (qi0 + tid) * strata::kernels::kStepCount + strata::kernels::kStepNKv) : 0;
+        S.sNkv[tid] = (qi0 + tid < n_q) ? __ldg(steps + (size_t) (qi0 + tid) * quasar::kernels::kStepCount + quasar::kernels::kStepNKv) : 0;
     }
 
     if (warp < PA_QBLK4) {
@@ -863,19 +863,19 @@ qsa_prompt_attn_q4_r9700_kernel(const float* __restrict__ q, strata::kernels::Qs
 }  // namespace r9700_qsa_pa
 #endif
 
-bool qsa_prompt_attn_q8_r9700(const float* q, const strata::kernels::QsaAttnPools& pools, const int32_t* ids,
-                              const int32_t* steps, int64_t cap, const strata::kernels::QsaShapes& s,
+bool qsa_prompt_attn_q8_r9700(const float* q, const quasar::kernels::QsaAttnPools& pools, const int32_t* ids,
+                              const int32_t* steps, int64_t cap, const quasar::kernels::QsaShapes& s,
                               const float* qf, uint16_t* o16, int64_t ld16, int64_t n_q, int64_t max_kv,
                               void* scratch_attn, void* stream) {
 #if defined(__HIPCC__)
-    const int pa_q8_max_kv = strata::core::r9700_pf_sub_int("STRATA_R9700_Q4_PF_PA_Q8_MAXKV", 4096);
+    const int pa_q8_max_kv = quasar::core::r9700_pf_sub_int("QUASAR_R9700_Q4_PF_PA_Q8_MAXKV", 4096);
     if (n_q < 64 || max_kv <= 0 || max_kv > pa_q8_max_kv ||
         qf == nullptr || o16 == nullptr || scratch_attn == nullptr) return false;
-    if (strata::kernels::qsa_pools_fp8(pools) || !pools.k_q || !pools.v_q || !pools.k_scale || !pools.v_scale ||
+    if (quasar::kernels::qsa_pools_fp8(pools) || !pools.k_q || !pools.v_q || !pools.k_scale || !pools.v_scale ||
         pools.k_q4 || pools.v_q4 || !pools.page_table) return false;
     if (s.head_dim != r9700_qsa_pa::PA_HD || s.n_head != s.n_head_kv * r9700_qsa_pa::PA_G ||
         s.idx_block != r9700_qsa_pa::PA_R || ld16 < s.n_head * r9700_qsa_pa::PA_HD || cap > 2056) return false;
-    if (!strata::core::r9700_pf_fast() || !strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_Q8", true)) return false;
+    if (!quasar::core::r9700_pf_fast() || !quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_Q8", true)) return false;
 
     const int64_t n_grp = (n_q + r9700_qsa_pa::PA_QBLK - 1) / r9700_qsa_pa::PA_QBLK;
     uint32_t* u_cnt = reinterpret_cast<uint32_t*>(scratch_attn);
@@ -899,19 +899,19 @@ bool qsa_prompt_attn_q8_r9700(const float* q, const strata::kernels::QsaAttnPool
 }
 
 
-bool qsa_prompt_attn_q4_r9700(const float* q, const strata::kernels::QsaAttnPools& pools, const int32_t* ids,
-                              const int32_t* steps, int64_t cap, const strata::kernels::QsaShapes& s,
+bool qsa_prompt_attn_q4_r9700(const float* q, const quasar::kernels::QsaAttnPools& pools, const int32_t* ids,
+                              const int32_t* steps, int64_t cap, const quasar::kernels::QsaShapes& s,
                               const float* qf, uint16_t* o16, int64_t ld16, int64_t n_q, int64_t max_kv,
                               void* scratch_attn, void* stream) {
 #if defined(__HIPCC__)
-    const int pa_q4_max_kv = strata::core::r9700_pf_sub_int("STRATA_R9700_Q4_PF_PA_Q4_MAXKV", 4096);
+    const int pa_q4_max_kv = quasar::core::r9700_pf_sub_int("QUASAR_R9700_Q4_PF_PA_Q4_MAXKV", 4096);
     if (n_q < 64 || max_kv <= 0 || max_kv > pa_q4_max_kv ||
         qf == nullptr || o16 == nullptr || scratch_attn == nullptr) return false;
-    if (strata::kernels::qsa_pools_fp8(pools) || !pools.k_q || !pools.v_q || !pools.k_scale || !pools.v_scale ||
+    if (quasar::kernels::qsa_pools_fp8(pools) || !pools.k_q || !pools.v_q || !pools.k_scale || !pools.v_scale ||
         pools.k_q4 || pools.v_q4 || !pools.page_table) return false;
     if (s.head_dim != r9700_qsa_pa::PA_HD || s.n_head != s.n_head_kv * r9700_qsa_pa::PA_G ||
         s.idx_block != r9700_qsa_pa::PA_R || ld16 < s.n_head * r9700_qsa_pa::PA_HD || cap > 2056) return false;
-    if (!strata::core::r9700_pf_fast() || !strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_Q4", false)) return false;
+    if (!quasar::core::r9700_pf_fast() || !quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_Q4", false)) return false;
 
     const int64_t n_grp = (n_q + r9700_qsa_pa::PA_QBLK4 - 1) / r9700_qsa_pa::PA_QBLK4;
     uint32_t* u_cnt = reinterpret_cast<uint32_t*>(scratch_attn);

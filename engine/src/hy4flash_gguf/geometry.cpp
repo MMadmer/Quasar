@@ -1,14 +1,14 @@
 // Read model geometry from GGUF metadata.
-#include "strata/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
 
-#include "strata/artifact/gguf_reader.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
 
 #include <cinttypes>
 #include <cstdio>
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 constexpr const char* kP = "hy_v4_flash.";
@@ -271,4 +271,4 @@ std::string describe(const Geometry& g) {
     return b;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

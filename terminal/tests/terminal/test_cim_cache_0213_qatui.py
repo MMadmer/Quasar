@@ -1,6 +1,6 @@
 """Round 0213 QATUI: the Windows display-adapter CIM query is asked once per process, not once per caller (#4975 family).
 
-Found on the owner PC (packaged Windows Terminal, `strata launch --plan`): the same PowerShell `Get-CimInstance Win32_VideoController` command ran 18 times in one
+Found on the owner PC (packaged Windows Terminal, `quasar launch --plan`): the same PowerShell `Get-CimInstance Win32_VideoController` command ran 18 times in one
 command (26 child processes, 17 s). With PowerShell/WMI stuck (a fake `powershell` that never answers) the plan was still running after 300 s: 18 times the
 query's 15 s timeout, far beyond the 60 s the app waits for Control. After the change a stuck query costs its timeout once.
 
@@ -17,7 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_control import engine_component as ec  # noqa: E402
+from quasar_control import engine_component as ec  # noqa: E402
 
 GOOD = "PCI\\VEN_10DE&DEV_2F04&SUBSYS_1|NVIDIA GeForce RTX 5070|12884901888\nPCI\\VEN_1002&DEV_164E&SUBSYS_2|AMD Radeon(TM) Graphics|536870912\n"
 

@@ -15,8 +15,8 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import cli
-from strata_control import acquisition, components, engine_component as ec
+from quasar_cli import cli
+from quasar_control import acquisition, components, engine_component as ec
 
 WINDOWS = os.name == "nt"
 HERE = components.host_platform()
@@ -25,7 +25,7 @@ NO_HIP = HERE == "linux-aarch64"      # the DGX Spark: CUDA only
 #: that takes that family, and a Mac takes Metal: the resolver drops a package for another platform before
 #: the rule a test is about is reached, so on a Mac the tests speak about a Linux PC instead of this one.
 PC = "linux-x86_64" if HERE == "macos-arm64" else HERE
-EXE = "strata.exe" if WINDOWS else "strata"
+EXE = "quasar.exe" if WINDOWS else "quasar"
 
 
 def speak_about_pc(test):
@@ -54,7 +54,7 @@ def make_package(root: Path, *, version="0.1.45", platform=PC, backend="cuda", a
         files.append({"path": name, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)})
     if not WINDOWS:
         (folder / entry).chmod(0o755)
-    manifest = {"schema_version": 1, "id": "strata-engine", "version": version, "platform": platform,
+    manifest = {"schema_version": 1, "id": "quasar-engine", "version": version, "platform": platform,
                 "backend": backend, "entrypoint": entry, "files": files}
     if archs:
         manifest["cuda_archs"] = list(archs)
@@ -116,7 +116,7 @@ class Resolution(unittest.TestCase):
                 ec.resolve(self.root, backend="cuda", target=PC)
         text = str(caught.exception)
         self.assertIn("never downloads an engine", text)
-        self.assertIn("strata install", text)
+        self.assertIn("quasar install", text)
         self.assertIsInstance(caught.exception, acquisition.AcquisitionRefused)
         self.assertEqual(caught.exception.exit_code, 5)
         self.assertFalse((self.root / "engine").exists(), "looking must not create the folder")
@@ -244,17 +244,17 @@ class Where(unittest.TestCase):
         speak_about_pc(self)
 
     def test_environment_wins_then_the_per_user_folder(self):
-        self.assertEqual(ec.components_dir({"STRATA_COMPONENTS_DIR": "/x/y"}), Path("/x/y"))
+        self.assertEqual(ec.components_dir({"QUASAR_COMPONENTS_DIR": "/x/y"}), Path("/x/y"))
         win = ec.components_dir({"LOCALAPPDATA": "C:\\L"}, windows=True)
         self.assertEqual(win.name, "components")
-        self.assertEqual(win.parent.name, "Strata")
+        self.assertEqual(win.parent.name, "Quasar")
         posix = ec.components_dir({"XDG_DATA_HOME": "/d"}, windows=False)
-        self.assertEqual(posix.as_posix(), "/d/strata/components")
+        self.assertEqual(posix.as_posix(), "/d/quasar/components")
 
     def test_backend_override_is_validated(self):
-        self.assertEqual(ec.detect_backend({"STRATA_ENGINE_BACKEND": "HIP"}), ("hip", "environment"))
+        self.assertEqual(ec.detect_backend({"QUASAR_ENGINE_BACKEND": "HIP"}), ("hip", "environment"))
         with self.assertRaises(ec.ComponentProblem):
-            ec.detect_backend({"STRATA_ENGINE_BACKEND": "vulkan"})
+            ec.detect_backend({"QUASAR_ENGINE_BACKEND": "vulkan"})
 
     def test_detection_runs_only_read_only_tools(self):
         calls = []
@@ -339,11 +339,11 @@ class WindowsAmd(unittest.TestCase):
 
     def test_the_arch_table_is_the_one_setup_uses(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-        import setup as strata_setup
-        self.assertEqual({k: v for k, v in strata_setup._WIN_AMD_DID.items() if k not in strata_setup.AMD_IGPU_PCI},
+        import setup as quasar_setup
+        self.assertEqual({k: v for k, v in quasar_setup._WIN_AMD_DID.items() if k not in quasar_setup.AMD_IGPU_PCI},
                          ec.WIN_AMD_DEVICE_ARCH)
-        self.assertEqual({k: v for k, v in strata_setup.AMD_IGPU_PCI.items() if v in ("gfx1151", "gfx1150", "gfx1103")}, ec.WIN_AMD_UMA_IDS)
-        for device in strata_setup.AMD_IGPU_PCI:
+        self.assertEqual({k: v for k, v in quasar_setup.AMD_IGPU_PCI.items() if v in ("gfx1151", "gfx1150", "gfx1103")}, ec.WIN_AMD_UMA_IDS)
+        for device in quasar_setup.AMD_IGPU_PCI:
             if device not in ec.WIN_AMD_UMA_IDS:
                 self.assertIn(device, ec.WIN_AMD_IGPU_IDS)
 
@@ -364,7 +364,7 @@ class WrongCardFamily(unittest.TestCase):
             with self.assertRaises(ec.EngineMissing) as caught:
                 ec.resolve(self.root, backend="hip", runtime="1", target=PC)
             note = ec.status(self.root, backend="hip")["notice"]
-        self.assertTrue(str(caught.exception).startswith("This build of Strata is for AMD RX 9000 cards."), str(caught.exception))
+        self.assertTrue(str(caught.exception).startswith("This build of Quasar is for AMD RX 9000 cards."), str(caught.exception))
         self.assertIn("Ask for the RX 7000 build.", note)
         self.assertIn("(gfx1100)", note)
         self.assertNotIn("component", note)
@@ -372,7 +372,7 @@ class WrongCardFamily(unittest.TestCase):
     def test_an_amd_build_on_an_nvidia_pc_names_the_nvidia_download(self):
         with mock.patch.object(ec, "hip_archs_present", return_value=[]):
             note = ec.status(self.root, backend="cuda")["notice"]
-        self.assertTrue(note.startswith("This Strata is for AMD RX 9000 cards. Your PC has an NVIDIA card: download the NVIDIA version from "), note)
+        self.assertTrue(note.startswith("This Quasar is for AMD RX 9000 cards. Your PC has an NVIDIA card: download the NVIDIA version from "), note)
         self.assertIn("https://github.com/Niko1221/Strata/releases", note)
 
     def test_the_matching_family_is_not_blocked(self):
@@ -409,7 +409,7 @@ class Rx6000Package(unittest.TestCase):
         with mock.patch.object(ec, "hip_archs_present", return_value=["gfx1100"]):
             with self.assertRaises(ec.EngineMissing) as caught:
                 ec.resolve(self.root, backend="hip", runtime="1", target=PC)
-        self.assertTrue(str(caught.exception).startswith("This build of Strata is for AMD RX 6000 cards."), str(caught.exception))
+        self.assertTrue(str(caught.exception).startswith("This build of Quasar is for AMD RX 6000 cards."), str(caught.exception))
         self.assertIn("Ask for the RX 7000 build.", str(caught.exception))
 
     def test_the_rx9000_package_on_an_rx6000_card_names_a_build_that_exists(self):
@@ -437,7 +437,7 @@ class NeverAcquires(unittest.TestCase):
 
     def test_status_and_cli_with_the_network_down(self):
         make_package(self.root)
-        with NoNetwork(), mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": "1"}):
+        with NoNetwork(), mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": "1"}):
             report = ec.status(self.root, backend="cuda")
             code, out, _ = self.run_cli("components", "engine", "--components-dir", str(self.root),
                                         "--backend", "cuda", "--output", "json")
@@ -473,7 +473,7 @@ class NeverAcquires(unittest.TestCase):
         folder.mkdir(parents=True)
         for item in a.iterdir():
             (folder / item.name).write_bytes(item.read_bytes())
-        (folder / "strata").chmod(0o755) if not WINDOWS else None
+        (folder / "quasar").chmod(0o755) if not WINDOWS else None
         rewrite(folder, min_driver={"nvidia": "575.51"})
         with mock.patch.object(ec, "nvidia_driver_version", return_value="550.120"):
             self.assertIn("driver 575 or newer", ec.status(self.root, backend="cuda")["notice"])
@@ -495,7 +495,7 @@ class NeverAcquires(unittest.TestCase):
         store = components.ComponentStore(self.root / "store")
         artifact = components.Artifact(name="engine.tar.gz", url="https://example.invalid/e.tgz",
                                        sha256="0" * 64, bytes=10)
-        with NoNetwork(), mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": "1"}):
+        with NoNetwork(), mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": "1"}):
             with self.assertRaises(acquisition.AcquisitionRefused):
                 store._fetch(artifact)
 

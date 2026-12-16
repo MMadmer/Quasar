@@ -94,6 +94,6 @@
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
   const api = {init, probe, start, stop, shade, cellAt, savedLine, tipFor, POLL_MS};
-  root.StrataExperts = api;
+  root.QuasarExperts = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

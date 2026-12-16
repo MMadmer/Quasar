@@ -6,7 +6,7 @@
 #include <cstring>
 #include <sys/stat.h>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 std::string Dump::open(const std::string& dir, const std::vector<int32_t>& tokens) {
     if (::mkdir(dir.c_str(), 0755) != 0) {
@@ -79,7 +79,7 @@ std::string Dump::close() {
     FILE* mf = std::fopen(mpath.c_str(), "w");
     if (mf == nullptr) return "cannot write " + mpath;
     std::fprintf(mf, "# dump_reference v3 (TAB-separated): file\ttype\tne0\tne1\tne2\tne3\tbytes\tname\n");
-    std::fprintf(mf, "# engine strata_hy4_flash_metal (plan P1.4): the same node names and shapes as the reference's dump\n");
+    std::fprintf(mf, "# engine quasar_hy4_flash_metal (plan P1.4): the same node names and shapes as the reference's dump\n");
     std::fprintf(mf, "# tokens");
     for (int32_t t : tokens_) std::fprintf(mf, " %d", t);
     std::fprintf(mf, "\n");
@@ -130,4 +130,4 @@ std::string Dump::close() {
     return err;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

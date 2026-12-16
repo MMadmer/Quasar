@@ -2,10 +2,10 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/sycl_queue.hpp"
-#include "strata/kernels/qsa_prompt_attn_tla.hpp"
+#include "quasar/sycl_queue.hpp"
+#include "quasar/kernels/qsa_prompt_attn_tla.hpp"
 #include <cute/tensor.hpp>
-#include "strata/kernels/mrope.hpp"
+#include "quasar/kernels/mrope.hpp"
 #include <cute/atom/copy_traits_xe_2d.hpp>
 #include <algorithm>
 #include <cfloat>
@@ -15,7 +15,7 @@
 #undef printf
 #endif
 
-namespace strata::kernels::tla_prompt_fp32 {
+namespace quasar::kernels::tla_prompt_fp32 {
 constexpr int HD=256,G=12,CH=64,Threads=64;
 class Core;
 class Merge;
@@ -172,20 +172,20 @@ void launch(sycl::queue&queue,const float*q,QsaAttnPools p,const int32_t*ids,con
 }
 #include "qsa_prompt_attn_tla_fp32.hpp"
 
-namespace strata::kernels {
+namespace quasar::kernels {
 // Battlemage discrete GPUs (G21 / G31) through Level Zero: exclude integrated Xe2/Xe3 GPUs.
 bool qsa_tla_device_supported(void* stream) {
-    const auto* queue = strata::q_of(stream);
+    const auto* queue = quasar::q_of(stream);
     const auto device = queue->get_device();
     return queue->get_backend() == sycl::backend::ext_oneapi_level_zero &&
-           strata::intel_gpu_gen(device) == strata::IntelGpuGen::Battlemage &&
-           !strata::intel_gpu_xe3(device) &&
+           quasar::intel_gpu_gen(device) == quasar::IntelGpuGen::Battlemage &&
+           !quasar::intel_gpu_xe3(device) &&
            !device.has(sycl::aspect::ext_oneapi_is_integrated_gpu);
 }
 
 bool qsa_tla_prepare_q(const float* q_full, const float* w, float* q, int64_t nq, int64_t pos, float eps,
                        const RopeScaling& scaling, void* stream) {
-    auto* queue = strata::q_of(stream);
+    auto* queue = quasar::q_of(stream);
     if (!q_full || !w || !q || nq <= 0 || nq > INT32_MAX / 24 || pos < 0 || pos > INT32_MAX - nq ||
         !qsa_tla_device_supported(queue) || rope_scaling_invalid(scaling))
         return false;
@@ -204,7 +204,7 @@ bool qsa_tla_sparse_prefill(const float* q, const QsaAttnPools& p, const int32_t
     if ((reinterpret_cast<uintptr_t>(p.v_q) & 3) || (reinterpret_cast<uintptr_t>(q) & 63) ||
         (reinterpret_cast<uintptr_t>(p.k_q) & 63))
         return false;
-    auto* queue = strata::q_of(stream);
+    auto* queue = quasar::q_of(stream);
     if (!qsa_tla_device_supported(queue))
         return false;
     const bool tiled = cap == 2051 && sh.page_size == 4;
@@ -265,7 +265,7 @@ bool qsa_tla_sparse_prefill(const float* q, const QsaAttnPools& p, const int32_t
     }
     static thread_local bool announced = false;
     if (!announced) {
-        std::fprintf(stderr, "strata: using SYCL TLA FP32 prompt attention\n");
+        std::fprintf(stderr, "quasar: using SYCL TLA FP32 prompt attention\n");
         announced = true;
     }
     return true;
@@ -275,7 +275,7 @@ bool qsa_tla_sparse_prefill(const float* q, const QsaAttnPools& p, const int32_t
 // picks its kernels by how much of the prefix fits the key workspace, so a new engine met a compile in the middle of
 // its first prompt to pass each threshold: on a B70 with 512-token chunks, +0.9 s at a 4K prompt and +1.4 s at 32K.
 void qsa_tla_prebuild(void* stream) {
-    auto* queue = strata::q_of(stream);
+    auto* queue = quasar::q_of(stream);
     if (!qsa_tla_device_supported(queue))
         return;
     using namespace tla_prompt_fp32;
@@ -290,10 +290,10 @@ void qsa_tla_prebuild(void* stream) {
              sycl::get_kernel_id<SparseCore<false>>(), sycl::get_kernel_id<SparseMerge<false>>()});
     } catch (const sycl::exception& e) {
         // The first launch reports the same failure; the prompt path keeps its fallbacks.
-        std::fprintf(stderr, "strata: SYCL TLA prompt attention kernels were not built ahead: %s\n", e.what());
+        std::fprintf(stderr, "quasar: SYCL TLA prompt attention kernels were not built ahead: %s\n", e.what());
         return;
     }
-    std::fprintf(stderr, "strata: SYCL TLA prompt attention kernels built in %.0f ms\n",
+    std::fprintf(stderr, "quasar: SYCL TLA prompt attention kernels built in %.0f ms\n",
                  std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
 }
 
@@ -308,4 +308,4 @@ bool qsa_prompt_attn_tla_batch(const float* q, const QsaAttnPools& p, const int3
                                int64_t cap, const QsaShapes& sh, float* scratch, float* out, int64_t nq, void* stream) {
     return nq <= 32 && qsa_prompt_attn_tla_prefill(q, p, ids, steps, cap, sh, scratch, out, nq, nq, stream);
 }
-} // namespace strata::kernels
+} // namespace quasar::kernels

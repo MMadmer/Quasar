@@ -1,6 +1,6 @@
 // engine/src/inkling2/hip/ink_hip_common.hip.h
 // Multi-Gen AMD ROCm/HIP Primitives for Inkling-2-Mini (RDNA4 gfx120x, RDNA3/3.5 gfx110x/1103/1150/1151, RDNA2 gfx103x).
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors.
 #pragma once
 
 #include <hip/hip_fp16.h>
@@ -11,8 +11,8 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "strata/core/device_error_exit.hpp"
-#include "strata/hip_uma_guard.hpp"
+#include "quasar/core/device_error_exit.hpp"
+#include "quasar/hip_uma_guard.hpp"
 
 // ---- Compile-time architecture guards (strictly zero WMMA intrinsics on RDNA2 gfx103x!) ----
 #if defined(__gfx1200__) || defined(__gfx1201__)
@@ -53,11 +53,11 @@
         if (_e != hipSuccess) {                                                                                        \
             char _what[256];                                                                                           \
             std::snprintf(_what, sizeof(_what), "[ink-hip] HIP error %d at %s:%d", (int)_e, __FILE__, __LINE__);       \
-            strata::core::exit_device_error(_what, hipGetErrorString(_e));                                             \
+            quasar::core::exit_device_error(_what, hipGetErrorString(_e));                                             \
         }                                                                                                              \
     } while (0)
 
-namespace strata::inkling2::hip {
+namespace quasar::inkling2::hip {
 
 using half_t = _Float16;
 typedef _Float16 hv2 __attribute__((ext_vector_type(2)));
@@ -370,4 +370,4 @@ __device__ __forceinline__ int wmma_acc_m(int r, int lane) { return 2 * r + (lan
 __device__ __forceinline__ int wmma_acc_n(int r, int lane) { (void)r; return lane & 15; }
 #endif
 
-}  // namespace strata::inkling2::hip
+}  // namespace quasar::inkling2::hip

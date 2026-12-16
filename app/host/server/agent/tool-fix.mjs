@@ -2,8 +2,8 @@
  * TOOLCALL-B: a reply whose tool call could not run does not end the agent's turn.
  *
  * Why: in one person's 499 agent turns, 43 ended as "completed" because the model's tool call could not run (a tool name it was never given,
- * such as exec or psh, or a call cut off before it closed). The person saw the agent stop. The Strata server already tries such a reply once
- * more by itself; when the reply it finally sends still carries `strata_rejected_tool_calls` or `strata_unread_tool_markup`, the app tells the
+ * such as exec or psh, or a call cut off before it closed). The person saw the agent stop. The Quasar server already tries such a reply once
+ * more by itself; when the reply it finally sends still carries `quasar_rejected_tool_calls` or `quasar_unread_tool_markup`, the app tells the
  * model what went wrong, as a tool error, and lets it go on. Nothing guessed ever runs: a close declared name is only named in the text.
  *
  * Pure (no I/O). The forwarder (llm-shape.mjs) reads the two fields from the reply and records them here; the bridge (agent-bridge.mjs) asks
@@ -22,7 +22,7 @@ export const MARKER_TTL_MS = 30 * 60_000;
 /** The status line while the model is asked again (catalog key; guic family). */
 export const FIXING_STATUS = 'Asking the model to fix its tool call…';
 /** The sentence a turn ends with when the model wrote calls that could not run, twice in a row (catalog key; guic family). */
-export const END_NOTE = 'The model wrote tool calls that Strata could not run, twice in a row, so Strata stopped this turn. Nothing was run. Send your message again, or choose another model.';
+export const END_NOTE = 'The model wrote tool calls that Quasar could not run, twice in a row, so Quasar stopped this turn. Nothing was run. Send your message again, or choose another model.';
 
 /** The `delta` frame the turn ends with (the page shows it as the assistant's own line and translates it by `key`, as the turn guard's notes). */
 export function endNote() {

@@ -1,4 +1,4 @@
-// hy4_metal_serve.h - the `strata-hy4-metal --serve` front end: Strata's engine line protocol over the Metal Runner (phaseA-tests/hy4/HY4-INTEGRATION-DESIGN.md section 1).
+// hy4_metal_serve.h - the `quasar-hy4-metal --serve` front end: Quasar's engine line protocol over the Metal Runner (phaseA-tests/hy4/HY4-INTEGRATION-DESIGN.md section 1).
 // Port of engine/src/hy4flash/run/hy4_serve.hip.h. Included by hy4_metal_main.cpp after the Runner and the DFly2 / Spec classes.
 //
 //   stdout, at start:   INFO engine=... arch=hy4flash backend=metal ... drafter=dfly2|none images=0|1    then exactly one   READY <max_context> stop

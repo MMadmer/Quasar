@@ -17,10 +17,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 
 import package_terminal as pt  # noqa: E402
-import strata_tokenizer as st  # noqa: E402
+import quasar_tokenizer as st  # noqa: E402
 from serve import server as srv, telemetry as tel  # noqa: E402
 from serve.frontend import ChatTemplate  # noqa: E402
-from strata_control import drafting, drafting_fetch, engine_component as ec, runtime as rt, updater as upd  # noqa: E402
+from quasar_control import drafting, drafting_fetch, engine_component as ec, runtime as rt, updater as upd  # noqa: E402
 
 
 class TokenizerAndServeDietTests(unittest.TestCase):
@@ -110,17 +110,17 @@ class ControlAndPackagingDietTests(unittest.TestCase):
             for folder, ver, corrupt in ((e_corrupt, "0.1.68", True), (e_good, "0.1.69", False), (e_new, "0.1.70", False)):
                 folder.mkdir(parents=True)
                 exe_bytes = f"EXE_{ver}".encode()
-                (folder / "strata.exe").write_bytes(exe_bytes)
-                (folder / "strata.exe").chmod(0o755)            # verify() wants an executable entry point on Linux and macOS
+                (folder / "quasar.exe").write_bytes(exe_bytes)
+                (folder / "quasar.exe").chmod(0o755)            # verify() wants an executable entry point on Linux and macOS
                 bad = bytearray(lib_bytes)
                 bad[0] ^= 0xFF
                 (folder / "cudart.dll").write_bytes(bytes(bad) if corrupt else lib_bytes)
                 (folder / "engine-component.json").write_text(json.dumps({
-                    "schema_version": 2, "id": "strata-engine", "name": "strata-engine",
+                    "schema_version": 2, "id": "quasar-engine", "name": "quasar-engine",
                     "version": ver, "platform": "windows-x86_64", "backend": "cuda",
-                    "archs": ["sm_86"], "build_id": ver, "entrypoint": "strata.exe",
+                    "archs": ["sm_86"], "build_id": ver, "entrypoint": "quasar.exe",
                     "files": [
-                        {"path": "strata.exe", "sha256": hashlib.sha256(exe_bytes).hexdigest(), "bytes": len(exe_bytes)},
+                        {"path": "quasar.exe", "sha256": hashlib.sha256(exe_bytes).hexdigest(), "bytes": len(exe_bytes)},
                         {"path": "cudart.dll", "sha256": lib_sha, "bytes": len(lib_bytes)},
                     ],
                     "signature": None,
@@ -194,7 +194,7 @@ class ControlAndPackagingDietTests(unittest.TestCase):
             self.assertFalse((bundle / "python" / "include").exists())
 
     def test_prune_old_engines_keeps_active_plus_one_previous_per_backend_and_skips_in_use(self):
-        from strata_control import folder_use
+        from quasar_control import folder_use
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "components"
             eng = root / "engine"
@@ -202,21 +202,21 @@ class ControlAndPackagingDietTests(unittest.TestCase):
                 folder = eng / f"{ver}-windows-x86_64-cuda"
                 folder.mkdir(parents=True)
                 data = f"bin-{ver}".encode()
-                (folder / "strata.exe").write_bytes(data)
+                (folder / "quasar.exe").write_bytes(data)
                 manifest = {
                     "schema_version": 2, "id": ec.COMPONENT_ID, "version": ver, "build_id": ver,
-                    "platform": "windows-x86_64", "backend": "cuda", "archs": ["sm_86"], "entrypoint": "strata.exe",
-                    "files": [{"path": "strata.exe", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}],
+                    "platform": "windows-x86_64", "backend": "cuda", "archs": ["sm_86"], "entrypoint": "quasar.exe",
+                    "files": [{"path": "quasar.exe", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}],
                 }
                 (folder / ec.MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
             hip_folder = eng / "0.1.48-windows-x86_64-hip"
             hip_folder.mkdir(parents=True)
             hip_data = b"hip-bin"
-            (hip_folder / "strata.exe").write_bytes(hip_data)
+            (hip_folder / "quasar.exe").write_bytes(hip_data)
             (hip_folder / ec.MANIFEST).write_text(json.dumps({
                 "schema_version": 2, "id": ec.COMPONENT_ID, "version": "0.1.48", "build_id": "0.1.48",
-                "platform": "windows-x86_64", "backend": "hip", "archs": ["gfx1100"], "entrypoint": "strata.exe",
-                "files": [{"path": "strata.exe", "bytes": len(hip_data), "sha256": hashlib.sha256(hip_data).hexdigest()}],
+                "platform": "windows-x86_64", "backend": "hip", "archs": ["gfx1100"], "entrypoint": "quasar.exe",
+                "files": [{"path": "quasar.exe", "bytes": len(hip_data), "sha256": hashlib.sha256(hip_data).hexdigest()}],
             }), encoding="utf-8")
 
             active = ec.read_manifest(eng / "0.1.53-windows-x86_64-cuda")

@@ -4,9 +4,9 @@
 //   ling32-metal --model F.strata --jobs jobs.jsonl --out DIR [--ctx N] [--chunk N] [--only id,id] [--gen N] [--tf N] [--layers-for id,id]
 //   ling32-metal --model F.strata --ids 1,2,3 --gen 16
 #include "mtl_rt.h"
-#include "strata/ling32/ling32_file.hpp"
-#include "strata/ling32/ling32_json.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/ling32/ling32_file.hpp"
+#include "quasar/ling32/ling32_json.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 #include "ling32_metal_serve.hpp"
 
 #include <atomic>
@@ -34,14 +34,14 @@
 #include <vector>
 
 // the one symbol of the shared CPU quant code that ling32_file.cpp links against (read_float of an S_K tensor): not used by the Metal engine's loader
-namespace strata::quant::sk {
+namespace quasar::quant::sk {
 void dequant_sk_row(const uint8_t*, SkCode, float*, size_t) noexcept { std::fprintf(stderr, "ling32-metal: dequant_sk_row is not built\n"); std::abort(); }
 }
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 static double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-// A Mac with little memory: there is no hard minimum, the advice is 128 GB (the same recommendation as METAL_MIN_RAM_GIB in terminal/strata_control/ling32_family.py).  While the model
+// A Mac with little memory: there is no hard minimum, the advice is 128 GB (the same recommendation as METAL_MIN_RAM_GIB in terminal/quasar_control/ling32_family.py).  While the model
 // and the engine buffers are made, a failure of the Metal runtime (it ends the process with exit code 4 and a one-line technical message) is followed by this note in plain words.
 static std::atomic<bool> g_loading{false};
 static double g_ws_gib = 0;
@@ -768,7 +768,7 @@ struct Engine {
             for (int j = 0; j < half; ++j) inv[j] = std::pow(c.rope_theta, -2.0 * j / double(c.rope));   // the table of init() (angles in double, like the CUDA kernel's)
             for (int t = 0; t < N; ++t)
                 for (int j = 0; j < half; ++j) {
-                    const int p = mm.mpos ? mm.mpos[size_t(t) * 3 + strata::ling32::vision_mrope_axis(j)] : pos_ + t + rope_delta_;
+                    const int p = mm.mpos ? mm.mpos[size_t(t) * 3 + quasar::ling32::vision_mrope_axis(j)] : pos_ + t + rope_delta_;
                     const double ang = std::fmod(double(p) * inv[j], TWO_PI);
                     r[(size_t(pos_ + t) * half + j) * 2] = float(std::cos(ang));
                     r[(size_t(pos_ + t) * half + j) * 2 + 1] = float(std::sin(ang));
@@ -1087,14 +1087,14 @@ static int run_jobs(Engine& E, const Opts& o, Ling32File& f) {
 
 #ifdef L32_EMBED
 #include "l32_embedded.inc"
-// the MSL sources are embedded in the binary (build_mac.sh): written once to <TMPDIR>/strata-ling32-kernels-<hash>/ and compiled from there
+// the MSL sources are embedded in the binary (build_mac.sh): written once to <TMPDIR>/quasar-ling32-kernels-<hash>/ and compiled from there
 static std::string kernels_dir(const std::string& req) {
     if (!req.empty() && req != ".") return req;
     uint64_t h = 1469598103934665603ull;
     for (const auto& f : l32_emb_files)
         for (unsigned long i = 0; i < f.size; ++i) h = (h ^ f.data[i]) * 1099511628211ull;
     const char* tmp = std::getenv("TMPDIR");
-    const std::string dir = std::string(tmp && *tmp ? tmp : "/tmp") + "/strata-ling32-kernels-" + fmt("%016llx", (unsigned long long)h);
+    const std::string dir = std::string(tmp && *tmp ? tmp : "/tmp") + "/quasar-ling32-kernels-" + fmt("%016llx", (unsigned long long)h);
     std::filesystem::create_directories(dir);
     for (const auto& f : l32_emb_files) {
         const std::string p = dir + "/" + f.name;
@@ -1194,7 +1194,7 @@ static int run_mm_batch(Engine& E, const Opts& o, l32m_vis::VisionRun* vr, std::
 static int cmd_info(const std::string& file, bool kv) {
     Ling32File f;
     std::string err;
-    if (!f.open(file, err, false)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!f.open(file, err, false)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     const Cfg& c = f.cfg();
     if (kv) {
         std::printf("arch=ling32 layers=%d vocab=%d drafter=none mtp=1 images=1 vision=gpu tiers=A\n", c.n_layers, c.V);   // vision=gpu: pictures are encoded on the Metal GPU (the CPU encoder only as the fallback of a picture)
@@ -1214,19 +1214,19 @@ static int cmd_info(const std::string& file, bool kv) {
 static int cmd_export_tokenizer(const std::string& file, const std::string& dir) {
     Ling32File f;
     std::string err;
-    if (!f.open(file, err, true)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!f.open(file, err, true)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     const std::filesystem::path d(dir);
     if (f.man().tokenizer_json.empty() || f.man().chat_template.empty()) {
-        std::fprintf(stderr, "strata-ling32: this file's Section 0 has no tokenizer_json / chat_template\n");
+        std::fprintf(stderr, "quasar-ling32: this file's Section 0 has no tokenizer_json / chat_template\n");
         return 1;
     }
     char tok[256];
     std::snprintf(tok, sizeof tok, "{\"eos\":[%d,156892],\"pad\":%d,\"sampling\":{\"temperature\":0.6,\"top_p\":0.95,\"top_k\":20,\"repetition_penalty\":1.0}}\n", f.cfg().eos_id, f.cfg().pad_id);
     auto wr = [](const std::filesystem::path& p, const std::string& s) { std::ofstream o(p, std::ios::binary); o.write(s.data(), static_cast<std::streamsize>(s.size())); return static_cast<bool>(o); };
     if (!wr(d / "tokenizer.hf.json", f.man().tokenizer_json) || !wr(d / "chat_template.jinja", f.man().chat_template) || !wr(d / "ling32_tokens.json", tok)) {
-        std::fprintf(stderr, "strata-ling32: cannot write into %s\n", dir.c_str());
+        std::fprintf(stderr, "quasar-ling32: cannot write into %s\n", dir.c_str());
         return 1;
     }
     std::printf("tokenizer: %zu bytes, chat template: %zu bytes\n", f.man().tokenizer_json.size(), f.man().chat_template.size());
@@ -1258,26 +1258,26 @@ static int cmd_vision_encode(int argc, char** argv) {
     if (vo.backend != "cpu") { cxp.reset(new mtl::Context); kdir = kernels_dir(kernels_arg); }
     l32m_vis::VisionRun vr(vo, cxp.get(), kdir);
     const double t_load = now_s();
-    if (!vr.init(err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!vr.init(err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     std::printf("encoder: %s (config read in %.2f s)\n", vr.backend().c_str(), now_s() - t_load);
     if (prof && vr.gpu()) vr.gpu()->set_prof(true);   // GPU time per kernel of every picture (stderr)
     if (compare) {   // the Metal encoder against the CPU one on the same pictures: relative L2 error of the residual stream after the patch embedding, blocks 0 / 13 / 26, the merger norm and the output
-        if (!vr.gpu()) { std::fprintf(stderr, "strata-ling32: --compare needs the Metal encoder\n"); return 1; }
+        if (!vr.gpu()) { std::fprintf(stderr, "quasar-ling32: --compare needs the Metal encoder\n"); return 1; }
         VisionWeights W;
-        if (!W.load(vo.file, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!W.load(vo.file, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         VisionCfg c = W.c;
         if (vo.max_pixels > 0) c.max_pixels = std::min<int64_t>(c.max_pixels, vo.max_pixels);
         for (const std::string& img : vo.images) {
             PreparedImage im;
-            if (!vision_prepare_file(c, img, im, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+            if (!vision_prepare_file(c, img, im, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
             VisionCheckpoints cc, cg;
             std::vector<float> ec, eg;
             double t0 = now_s();
-            if (!vision_encode_cpu(W, im, ec, err, vo.threads, &cc)) { std::fprintf(stderr, "strata-ling32: cpu: %s\n", err.c_str()); return 1; }
+            if (!vision_encode_cpu(W, im, ec, err, vo.threads, &cc)) { std::fprintf(stderr, "quasar-ling32: cpu: %s\n", err.c_str()); return 1; }
             const double t_cpu = now_s() - t0;
             for (int rep = 0; rep < 2; ++rep) {   // the first call loads the weights and compiles the kernels
                 t0 = now_s();
-                if (!vr.gpu()->encode(im, eg, err, &cg)) { std::fprintf(stderr, "strata-ling32: gpu: %s\n", err.c_str()); return 1; }
+                if (!vr.gpu()->encode(im, eg, err, &cg)) { std::fprintf(stderr, "quasar-ling32: gpu: %s\n", err.c_str()); return 1; }
                 std::printf("%s: %d patches, gpu call %d: %.0f ms wall (gpu %.0f ms, host prep %.0f ms); cpu %.0f ms\n", img.c_str(), im.gh * im.gw, rep + 1, (now_s() - t0) * 1000.0, vr.gpu()->last_gpu_ms(), vr.gpu()->last_host_ms(), t_cpu * 1000.0);
             }
             auto rel = [](const char* nm, const std::vector<float>& a, const std::vector<float>& b) {
@@ -1303,11 +1303,11 @@ static int cmd_vision_encode(int argc, char** argv) {
     for (const std::string& img : vo.images) {
         PreparedImage im;
         const double tp = now_s();
-        if (!vision_prepare_file(c, img, im, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!vision_prepare_file(c, img, im, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         const double t_prep = now_s() - tp;
         std::vector<float> e;
         double ms = 0;
-        if (!vr.encode(im, e, err, &ms)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!vr.encode(im, e, err, &ms)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         double ss = 0;
         size_t bad = 0;
         for (float v : e) { ss += double(v) * v; bad += !std::isfinite(v); }
@@ -1321,7 +1321,7 @@ static int cmd_vision_encode(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc >= 3 && !std::strcmp(argv[1], "--vision-encode")) return cmd_vision_encode(argc, argv);
     if (argc >= 4 && !std::strcmp(argv[1], "--export-tokenizer")) return cmd_export_tokenizer(argv[2], argv[3]);
-    if (argc >= 2 && !std::strcmp(argv[1], "--version")) { std::printf("strata-ling32 %s (metal, build %s)\n", LING32_VERSION, L32_BUILD_ID); return 0; }   // no GPU, no model: the engine installer probes this
+    if (argc >= 2 && !std::strcmp(argv[1], "--version")) { std::printf("quasar-ling32 %s (metal, build %s)\n", LING32_VERSION, L32_BUILD_ID); return 0; }   // no GPU, no model: the engine installer probes this
     if (argc >= 3 && !std::strcmp(argv[1], "--info")) return cmd_info(argv[2], argc >= 4 && !std::strcmp(argv[3], "--kv"));
     Opts o;
     for (int i = 1; i < argc; ++i) {

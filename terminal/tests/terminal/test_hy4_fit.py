@@ -1,4 +1,4 @@
-"""strata_control/hy4_fit.py: the Hy4-Flash fit rule setup, launch and serve read, pinned to the model author's numbers
+"""quasar_control/hy4_fit.py: the Hy4-Flash fit rule setup, launch and serve read, pinned to the model author's numbers
 (tests/data/hy4_squant_fit_cases.json, the same file test_hy4_squant_fit.py reads) and to the picks the author's hardware table names."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ import json
 import unittest
 from pathlib import Path
 
-from strata_control import hy4_fit as F
+from quasar_control import hy4_fit as F
 
 SPEC = json.loads((Path(__file__).resolve().parents[1] / "data" / "hy4_squant_fit_cases.json").read_text(encoding="utf-8"))
 

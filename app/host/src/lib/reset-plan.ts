@@ -1,6 +1,6 @@
 import { tr } from './i18n';
 
-/** What Control's strata_reset_model plan holds (strata_control/model_reset.py plan()): the structured part only. The plan's own text is written for the Terminal and for an agent
+/** What Control's quasar_reset_model plan holds (quasar_control/model_reset.py plan()): the structured part only. The plan's own text is written for the Terminal and for an agent
  *  ("... call again with confirm=true", internal key names such as ui_resource_baseline), so the Reset dialog never shows it; it builds its sentences from these fields. */
 export interface ResetPlan {
   was?: { user_args?: unknown; env?: Record<string, unknown>; app_captured?: string[]; expert_settings?: Record<string, unknown>; other_keys?: string[]; engine_path?: string } | null;
@@ -26,7 +26,7 @@ export function resetPlanLines(plan: ResetPlan | null | undefined): { header: st
   if (nonEmpty(was.app_captured)) changes.push(tr("Choices the app saved for this model"));
   const named = [...new Set(Object.keys(was.expert_settings ?? {}).map(k => NAMES[k]).filter((n): n is string => !!n))];
   if (named.length) changes.push(tr("Your choices for: {0}", [named.map(n => tr(n)).join(', ')]));
-  if (nonEmpty(was.other_keys)) changes.push(tr("Settings an older version of Strata added"));
+  if (nonEmpty(was.other_keys)) changes.push(tr("Settings an older version of Quasar added"));
   if (nonEmpty(was.engine_path)) changes.push(tr("An engine path from an older install"));
   const presets = Array.isArray(plan?.presets) ? plan!.presets!.length : 0;
   if (presets > 0) changes.push(tr("Saved tunings for this model: {0}", [presets]));
@@ -35,5 +35,5 @@ export function resetPlanLines(plan: ResetPlan | null | undefined): { header: st
   const kept = [tr("Kept: your model files, prepared files, draft layers, picture readers, the engine and the app's own preferences.")];
   const profiles = (plan?.profiles_kept ?? []).filter(p => typeof p === 'string' && p);
   if (profiles.length) kept.push(tr("Saved profiles that read this model's settings stay: {0}.", [profiles.join(', ')]));
-  return { header: tr("What goes back to Strata's current defaults for this model:"), changes, kept };
+  return { header: tr("What goes back to Quasar's current defaults for this model:"), changes, kept };
 }

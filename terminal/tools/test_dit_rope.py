@@ -29,7 +29,7 @@ GLIBC = platform.system() == "Linux" and platform.libc_ver()[0] == "glibc"
 
 
 def build(td: Path) -> Path:
-    exe = td / "strata-dit-rope"
+    exe = td / "quasar-dit-rope"
     r = subprocess.run([CXX, "-std=c++17", "-O2", "-I", str(ROOT.parent / "engine" / "include"),
                         str(ROOT.parent / "engine" / "src" / "image" / "dit" / "qi21_rope.cpp"),
                         str(ROOT.parent / "engine" / "src" / "image" / "dit" / "qi21_rope_main.cpp"), "-o", str(exe)],

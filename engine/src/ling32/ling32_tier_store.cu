@@ -1,8 +1,8 @@
 // src/ling32/ling32_tier_store.cu - see ling32_tier_store.hpp
 #include "ling32_tier_store.hpp"
 
-#include "strata/core/dma_batch.hpp"
-#include "strata/platform/direct_file.hpp"
+#include "quasar/core/dma_batch.hpp"
+#include "quasar/platform/direct_file.hpp"
 #include "ling32_cpu_expert.hpp"
 #include "ling32_trace.hpp"
 
@@ -29,11 +29,11 @@
 #include <mutex>
 #include <thread>
 #include <vector>
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
 #include <unordered_map>
 #endif
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 namespace {
 double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -44,13 +44,13 @@ bool cu(cudaError_t e, const char* what, std::string& err) {
 }
 constexpr uint64_t kPiece = 32ull << 20;   // start-up read size
 [[noreturn]] void fatal(const std::string& m) {
-    std::fprintf(stderr, "strata-ling32 tier store: FATAL: %s\n", m.c_str());
+    std::fprintf(stderr, "quasar-ling32 tier store: FATAL: %s\n", m.c_str());
     std::fflush(stderr);
     std::abort();
 }
 }  // namespace
 
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
 // Intel GPUs (Level Zero): one allocation is limited (4 GiB on Alchemist, for malloc_device AND malloc_host: measured on the A750) and the big blocks of this store (the hot prefix on the card, the warm prefix
 // in pinned RAM) are many GiB.  Under SYCL they are LISTS of allocations cut at slab ends; ChunkPtr keeps the `base + offset` spelling of the shared code: `host + rel` is the address of byte rel of the
 // logical block.  A slab never straddles two chunks (the cuts are slab ends); a long range (a piece read, the MTP block) is split by the caller (read pieces per chunk, ChunkPtr::write).
@@ -96,8 +96,8 @@ struct SyDirectFile {
     std::unordered_map<uint64_t, Pend> pend;
     std::vector<std::pair<uint8_t*, size_t>> freel;   // pooled bounce buffers (<= 16 MiB each)
     uint64_t next_id = 1;
-    bool bounce_all = false;                           // STRATA_SY_DIO_DIRECT=1: try the direct read into USM memory (Windows NO_BUFFERING may accept it)
-    // The bounce -> destination copies run on a small pool of threads (STRATA_SY_COPY_THREADS, default 4; 0: on the thread that collects the completions, the old behaviour): a single thread
+    bool bounce_all = false;                           // QUASAR_SY_DIO_DIRECT=1: try the direct read into USM memory (Windows NO_BUFFERING may accept it)
+    // The bounce -> destination copies run on a small pool of threads (QUASAR_SY_COPY_THREADS, default 4; 0: on the thread that collects the completions, the old behaviour): a single thread
     // copying 4 MiB per read caps the whole store at one core's memcpy rate (~4-8 GB/s, a third of what the drive reads) and delays everything else that thread does.  A completion is handed to the
     // caller only after its copy has finished; the finishing copy thread wakes the caller's wait.
     std::mutex cmu;
@@ -106,15 +106,15 @@ struct SyDirectFile {
     std::vector<Done> done;
     std::vector<std::thread> pool;
     bool cstop = false;
-    std::atomic<uint64_t> st_copies{0}, st_bytes{0}, st_ns{0};   // STRATA_SY_COPY_STATS=1: printed when the file is closed
+    std::atomic<uint64_t> st_copies{0}, st_bytes{0}, st_ns{0};   // QUASAR_SY_COPY_STATS=1: printed when the file is closed
     bool stats = false;
 
     SyDirectFile() {
-        const char* e = std::getenv("STRATA_SY_DIO_DIRECT");
+        const char* e = std::getenv("QUASAR_SY_DIO_DIRECT");
         bounce_all = !(e && e[0] == '1');
-        const char* t = std::getenv("STRATA_SY_COPY_THREADS");
+        const char* t = std::getenv("QUASAR_SY_COPY_THREADS");
         const int nt = t ? std::atoi(t) : 4;
-        const char* s = std::getenv("STRATA_SY_COPY_STATS");
+        const char* s = std::getenv("QUASAR_SY_COPY_STATS");
         stats = s && s[0] == '1';
         for (int i = 0; i < nt && i < 32; ++i) pool.emplace_back([this] { copy_main(); });
     }
@@ -185,7 +185,7 @@ struct SyDirectFile {
         }
     }
     bool submit(uint64_t offset, void* buffer, uint32_t length, uint64_t tag, std::string& err) {
-        const bool bounce = bounce_all && strata::sy::is_usm(buffer);
+        const bool bounce = bounce_all && quasar::sy::is_usm(buffer);
         Pend p;
         p.tag = tag;
         p.dst = buffer;
@@ -242,7 +242,7 @@ struct SyDirectFile {
                 out[m] = tmp[i];
                 out[m].tag = p.tag;
                 ++m;
-            } else if (pool.empty()) {   // STRATA_SY_COPY_THREADS=0: copy here
+            } else if (pool.empty()) {   // QUASAR_SY_COPY_THREADS=0: copy here
                 Job j{p, tmp[i].bytes, tmp[i].ok};
                 do_copy(j);
                 out[m] = tmp[i];
@@ -275,7 +275,7 @@ struct ExpertStore::Impl {
     bool mtp_in = false;
 
     // memory
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     ChunkSet vram_cs, host_cs;       // the hot prefix on the card / the warm prefix in pinned RAM, each as a list of allocations (see ChunkPtr)
     ChunkPtr vram{&vram_cs};
     ChunkPtr host{&host_cs};         // warm prefix, pinned (or one ordinary-pages block when the system refused the pinned allocations)
@@ -293,7 +293,7 @@ struct ExpertStore::Impl {
     static constexpr int kDynChunk = 64;                    // small dynamic slots are allocated in chunks of this many: the lazy latent KV gives whole tail chunks back (release_bytes)
     std::vector<uint8_t*> dyn_chunks;                       // dyn[0, n_small): chunk c holds slots [c * kDynChunk, ...), nullptr once released
     int dyn_dead = 0;                                       // slots of released chunks (state 4: never picked, never filled)
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     ChunkSet dynbig_cs;              // the big size class as a list of allocations (the per-allocation limit of Alchemist cards)
     ChunkPtr dynb_big{&dynbig_cs};   // the big size class (max_slab slots), after the small ones in the dyn[] index space
 #else
@@ -303,7 +303,7 @@ struct ExpertStore::Impl {
     uint64_t slot_small = 0;
     uint8_t* ringb = nullptr;        // pinned
     uint8_t* ringb_dev = nullptr;    // the device-visible address of the ring (equal to ringb where the host pointer is valid on the device; the in-place reads of kind 3 use it)
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     ChunkPtr host_dev{&host_cs};     // pinned (malloc_host) memory has the same address on the device
 #else
     uint8_t* host_dev = nullptr;     // the same for the warm prefix (a registered VirtualAlloc range on Windows: the device address may differ from the host one)
@@ -313,7 +313,7 @@ struct ExpertStore::Impl {
     int* h_ridx = nullptr;           // pinned
     cudaStream_t pf = nullptr;
     uint64_t gpu_alloc = 0, pinned_alloc = 0;
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     SyDirectFile df;
 #else
     platform::DirectFile df;
@@ -335,7 +335,7 @@ struct ExpertStore::Impl {
         int gi = -1;
         uint8_t state = 0;           // 0 free, 1 reading, 2 filled, 3 copying out (ev)
         bool promote = false, ev_valid = false;
-        int pend = 0;                // pieces of the read still outstanding (a slab read can be split into parallel pieces: STRATA_L32_SPLIT)
+        int pend = 0;                // pieces of the read still outstanding (a slab read can be split into parallel pieces: QUASAR_L32_SPLIT)
         double t_sub = 0;            // when the read was submitted (statistics)
         uint64_t tag = 0;
         int pass_used = 0, fwd = -1, layer = -1;
@@ -410,8 +410,8 @@ struct ExpertStore::Impl {
     float* h_rwt = nullptr;                 // pinned: the layer router weights read back
     float* d_rw_route = nullptr;            // device (engine): router weights [N * top_k], rewritten when experts are skipped
     float* d_ye_route = nullptr;            // device (engine): ye pair rows, cleared for skipped pairs
-    FILE* trace = nullptr;                  // STRATA_L32_ROUTE_TRACE=FILE (measurement only)
-    bool fake_floor = false;               // STRATA_L32_TIER_FAKE=1: timing floor (see prepare)
+    FILE* trace = nullptr;                  // QUASAR_L32_ROUTE_TRACE=FILE (measurement only)
+    bool fake_floor = false;               // QUASAR_L32_TIER_FAKE=1: timing floor (see prepare)
     std::vector<int> fake_eid;
     std::vector<Item> items;
     std::vector<std::vector<int>> groups;   // stage items per group (item indices)
@@ -421,8 +421,8 @@ struct ExpertStore::Impl {
 
     // prefetch
     struct Req { int fwd, il, k, n; std::vector<int> ranked; bool full = false; int evict_below = 0; };   // full: a layer-major span hint (layer_hint): every non-resident expert of layer il
-    bool spin_sync = false;                          // STRATA_L32_TIER_SPIN=1: the per-layer wait spins
-    bool early_route = false;                        // STRATA_L32_ROUTE_EARLY=1: route_begin() enqueues the routing copy + event before the shared expert (decode layers, single stream)
+    bool spin_sync = false;                          // QUASAR_L32_TIER_SPIN=1: the per-layer wait spins
+    bool early_route = false;                        // QUASAR_L32_ROUTE_EARLY=1: route_begin() enqueues the routing copy + event before the shared expert (decode layers, single stream)
     bool route_pre = false;                          // a route_begin() copy of layer route_pre_il is in flight
     int route_pre_il = -1;
     cudaEvent_t route_ev = nullptr;
@@ -430,19 +430,19 @@ struct ExpertStore::Impl {
     int pf_k = 0;                                   // which predictor drives prefetching and hints (0: the mode own: B k = 2, C k = 4); 1 / 2 / 4 for the measurements
     int n_moe = 0, pf_scan = 8, hint_rank = 0;   // prefetch: rank cut-off of the predicted list, how many predicted ranks protect a resident expert from eviction
     uint64_t inflight_cap = 8ull << 20;                   // prefetch: at most this many bytes of prefetch copies unfinished (0: no limit)
-    int pf_ssd_cap = 0;                                   // prefetch: at most this many SSD prefetch reads unfinished (0: no limit)   STRATA_L32_PF_SSD_INFLIGHT
-#if defined(STRATA_USE_HIP)
+    int pf_ssd_cap = 0;                                   // prefetch: at most this many SSD prefetch reads unfinished (0: no limit)   QUASAR_L32_PF_SSD_INFLIGHT
+#if defined(QUASAR_USE_HIP)
     int pf_verify = 0;                                    // HIP: not measured yet (L32-HIP)
 #else
     int pf_verify = 4;                                    // CUDA: 4 experts per layer (RTX 5090, MTP K = 1 / adaptive: 116.8 -> 121.4 tok/s; 8 and 12 give the same)
 #endif
-    // pf_verify: experts per layer prefetched for a speculative verify batch (2..16 tokens, from the union of the rows); 0: none   STRATA_L32_PF_VERIFY
+    // pf_verify: experts per layer prefetched for a speculative verify batch (2..16 tokens, from the union of the rows); 0: none   QUASAR_L32_PF_VERIFY
     std::atomic<bool> gated{false};                     // the prefetch worker waits for the compute to come within `pf_lead` layers of queued requests
-    bool pf_cov = false;                                  // STRATA_L32_PF_COV=1: coverage statistics of history and of the predicted unions (also makes small batches compute predictions)
+    bool pf_cov = false;                                  // QUASAR_L32_PF_COV=1: coverage statistics of history and of the predicted unions (also makes small batches compute predictions)
     std::vector<std::vector<int>> pred_u, hist_items;     // per MoE layer: the ranked union of the predicted lists of the last batch, the experts of the previous forward
     std::vector<int> pred_u_fwd;
     // ---- the adaptive warm (RAM) tier: the RAM tier is a set of slots of the exact size of the slabs; an SSD-resident expert that is used often is copied from the ring into a spare slot of its size class and the least used
-    // resident of that class is demoted (its slot quarantined for a while: the GPU may still read it).  Exact by construction: the same bytes, only the location changes.   STRATA_L32_ADAPT=1
+    // resident of that class is demoted (its slot quarantined for a while: the GPU may still read it).  Exact by construction: the same bytes, only the location changes.   QUASAR_L32_ADAPT=1
     struct RamSlot { uint64_t host_off = 0; uint32_t bytes = 0; int gi = -1; };
     std::vector<RamSlot> rslots;
     std::vector<int> ram_slot_of;                          // gi -> slot (-1: not in the RAM tier)
@@ -459,10 +459,10 @@ struct ExpertStore::Impl {
     std::vector<long long> ad_t, ad_h0, ad_h1;
     double ad_thr[2] = {1e30, 1e30};
     long long ad_thr_at = -1000000, ad_cap = 0;
-    int io_split = 1;                                     // pieces per SSD slab read (STRATA_L32_SPLIT)
-    bool pf_ssdonly = false;                              // decode prefetch only for SSD-resident experts (the RAM tier and the card are left to the demand path)   STRATA_L32_PF_SSDONLY=1
-    bool pf_nossd = false, pf_nopromote = false;         // experiments: no SSD prefetch at all (STRATA_L32_PF_NOSSD=1) / SSD prefetch reads stay in the ring, no copy to a slot (STRATA_L32_PF_NOPROMOTE=1)
-    bool pf_ssd_idle = false;                            // prefetch: no SSD prefetch while a demand read is unfinished               STRATA_L32_PF_SSD_IDLE=1
+    int io_split = 1;                                     // pieces per SSD slab read (QUASAR_L32_SPLIT)
+    bool pf_ssdonly = false;                              // decode prefetch only for SSD-resident experts (the RAM tier and the card are left to the demand path)   QUASAR_L32_PF_SSDONLY=1
+    bool pf_nossd = false, pf_nopromote = false;         // experiments: no SSD prefetch at all (QUASAR_L32_PF_NOSSD=1) / SSD prefetch reads stay in the ring, no copy to a slot (QUASAR_L32_PF_NOPROMOTE=1)
+    bool pf_ssd_idle = false;                            // prefetch: no SSD prefetch while a demand read is unfinished               QUASAR_L32_PF_SSD_IDLE=1
     std::vector<int> pred_buf, pred_fwd;           // the last decode prediction per (predictor, layer): ranked ids, forward id
     std::vector<double> pred_t;
     std::mutex qmu;
@@ -504,7 +504,7 @@ struct ExpertStore::Impl {
             n_gi_all = n_gi + E;
         }
         if (!cu(cudaSetDevice(so.device), "cudaSetDevice", err)) return false;
-#if !defined(STRATA_USE_HIP)   // HIP reports unifiedAddressing = 0 on Windows although pinned host pointers work in kernels (probed on gfx1151)
+#if !defined(QUASAR_USE_HIP)   // HIP reports unifiedAddressing = 0 on Windows although pinned host pointers work in kernels (probed on gfx1151)
         cudaDeviceProp prop;
         if (cudaGetDeviceProperties(&prop, so.device) == cudaSuccess && !prop.unifiedAddressing) { err = "tier store: the device has no unified addressing (zero-copy reads need it)"; return false; }
 #endif
@@ -513,7 +513,7 @@ struct ExpertStore::Impl {
         if (!cu(cudaStreamCreateWithFlags(&pf, cudaStreamNonBlocking), "stream", err)) return false;
         // memory
         l32::trace("tier store: start; cudaMalloc hot prefix %.2f GiB", vp / 1073741824.0);
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
         if (vp) {
             std::vector<uint64_t> vcuts;   // slab ends inside the hot prefix
             for (size_t g = 0; g < static_cast<size_t>(n_gi); ++g) if (ed[g].off + ed[g].body_bytes <= vp) vcuts.push_back(ed[g].off + ed[g].body_bytes);
@@ -539,7 +539,7 @@ struct ExpertStore::Impl {
                 gpu_alloc += cb;
             }
             if (nbig) {
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
                 std::vector<uint64_t> sc;
                 for (int k = 1; k <= nbig; ++k) sc.push_back(static_cast<uint64_t>(k) * slot_bytes);
                 if (!alloc_chunks(dynbig_cs, static_cast<uint64_t>(nbig) * slot_bytes, sc, false, "the big dynamic slots", err)) return false;
@@ -578,7 +578,7 @@ struct ExpertStore::Impl {
             pool.start(cpu_nthreads);
             if (!so.quiet) std::printf("tier store: CPU co-execution of up to %d cold experts per decode layer on %d threads\n", cpu_max, cpu_nthreads);
         }
-#if defined(STRATA_USE_HIP) && defined(_WIN32)
+#if defined(QUASAR_USE_HIP) && defined(_WIN32)
         // Windows iGPU: hipHostMalloc memory draws from the same ~63 GiB per-process cap as device memory; ordinary pages registered with the driver do not (and the GPU reads them at the
         // same speed), so the warm prefix is VirtualAlloc'ed and registered as one range.  The slabs are always staged by DMA from this CPU address (miss_stage), never read in place.
         if (rp) {
@@ -609,16 +609,16 @@ struct ExpertStore::Impl {
             }
             if (!so.quiet) std::printf("tier store: warm prefix allocated and registered in %.2f s\n", now_s() - tw0);
         }
-#elif defined(STRATA_USE_SYCL)
+#elif defined(QUASAR_USE_SYCL)
         if (rp) {
             const std::vector<uint64_t> cuts = warm_cuts();
-            const bool force_fail = [] { const char* e = std::getenv("STRATA_L32_PIN_FAIL"); return e && e[0] == '1'; }();   // test hook, as in host_region
+            const bool force_fail = [] { const char* e = std::getenv("QUASAR_L32_PIN_FAIL"); return e && e[0] == '1'; }();   // test hook, as in host_region
             std::string perr;
             if (force_fail || !alloc_chunks(host_cs, rp, cuts, true, "the warm prefix in RAM", perr)) {
                 // the system gives no (or not enough) pinned memory: one block of ordinary pages; copies from it are staged by the driver (slower, correct), nothing is read in place
                 for (uint8_t* b : host_cs.base) cudaFreeHost(b);
                 host_cs = ChunkSet{};
-                std::printf("tier store: pinned chunks for the warm prefix refused (%s); ordinary pages instead\n", force_fail ? "STRATA_L32_PIN_FAIL" : perr.c_str());
+                std::printf("tier store: pinned chunks for the warm prefix refused (%s); ordinary pages instead\n", force_fail ? "QUASAR_L32_PIN_FAIL" : perr.c_str());
                 uint8_t* p = host_region(rp, "the warm prefix in RAM", &cuts, 0, host_pinned_bytes, host_pageable, err);
                 if (!p) return false;
                 host_cs.base.push_back(p);
@@ -660,51 +660,51 @@ struct ExpertStore::Impl {
         if (vp && !fill_vram(err)) return false;
         if (!so.quiet) std::printf("tier store: hot prefix filled; reading the warm prefix (%.2f GiB)\n", rp_file / 1073741824.0);
         if (rp_file && !fill_host(err)) return false;
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
         if (mtp_in) host.write(rp_file, m.mtp.h_sec4, mtp_host_bytes);
 #else
         if (mtp_in) std::memcpy(host + rp_file, m.mtp.h_sec4, static_cast<size_t>(mtp_host_bytes));
 #endif
-        adapt_on = so.zero_copy && so.adaptive_default && rp > 0;   // default: on where the RAM tier is read in place (the Windows iGPU); STRATA_L32_ADAPT=0 / 1 overrides
-        if (const char* e = std::getenv("STRATA_L32_ADAPT")) adapt_on = e[0] == '1' && rp > 0;
-        if (const char* e = std::getenv("STRATA_L32_AD_DECAY")) ad_decay = std::max(0.5, std::min(0.9999, std::atof(e)));
-        if (const char* e = std::getenv("STRATA_L32_AD_MARGIN")) ad_margin = std::max(0.0, std::atof(e));
-        if (const char* e = std::getenv("STRATA_L32_AD_MIN")) ad_min = std::max(0.0, std::atof(e));
-        if (const char* e = std::getenv("STRATA_L32_AD_Q")) ad_qmax = std::max(1, std::min(std::atoi(e), 256));
-        if (const char* e = std::getenv("STRATA_L32_AD_SPARE")) ad_spare = std::max(1, std::min(std::atoi(e), 64));
-        if (const char* e = std::getenv("STRATA_L32_AD_QUAR")) ad_quar = std::max(2, std::min(std::atoi(e), 4000));
+        adapt_on = so.zero_copy && so.adaptive_default && rp > 0;   // default: on where the RAM tier is read in place (the Windows iGPU); QUASAR_L32_ADAPT=0 / 1 overrides
+        if (const char* e = std::getenv("QUASAR_L32_ADAPT")) adapt_on = e[0] == '1' && rp > 0;
+        if (const char* e = std::getenv("QUASAR_L32_AD_DECAY")) ad_decay = std::max(0.5, std::min(0.9999, std::atof(e)));
+        if (const char* e = std::getenv("QUASAR_L32_AD_MARGIN")) ad_margin = std::max(0.0, std::atof(e));
+        if (const char* e = std::getenv("QUASAR_L32_AD_MIN")) ad_min = std::max(0.0, std::atof(e));
+        if (const char* e = std::getenv("QUASAR_L32_AD_Q")) ad_qmax = std::max(1, std::min(std::atoi(e), 256));
+        if (const char* e = std::getenv("QUASAR_L32_AD_SPARE")) ad_spare = std::max(1, std::min(std::atoi(e), 64));
+        if (const char* e = std::getenv("QUASAR_L32_AD_QUAR")) ad_quar = std::max(2, std::min(std::atoi(e), 4000));
         init_ram_slots();
         if (!dyn.empty() && rp) {
-            const char* pl = std::getenv("STRATA_L32_PRELOAD");   // =1 forces, =0 forbids; otherwise the plan's pool mode decides
+            const char* pl = std::getenv("QUASAR_L32_PRELOAD");   // =1 forces, =0 forbids; otherwise the plan's pool mode decides
             if (pl && pl[0] ? pl[0] == '1' : plan.pool_mode) preload_pool();
         }
         S.load_s = now_s() - t0;
         if (so.verify && !verify(err)) return false;
-        if (const char* sp = std::getenv("STRATA_L32_TIER_SPIN")) if (sp[0] == '1') spin_sync = true;
-        if (const char* re = std::getenv("STRATA_L32_ROUTE_EARLY")) early_route = re[0] == '1';
-        if (const char* e = std::getenv("STRATA_L32_PF_LEAD")) pf_lead = std::max(0, std::atoi(e));
-        if (const char* e = std::getenv("STRATA_L32_SPAN_HINT")) span_hint_off = std::atoi(e) == 0;
-        if (const char* e = std::getenv("STRATA_L32_PF_SCAN")) pf_scan = std::max(1, std::min(std::atoi(e), 32));
-        if (const char* e = std::getenv("STRATA_L32_PF_SSD_INFLIGHT")) pf_ssd_cap = std::max(0, std::atoi(e));
-        if (const char* e = std::getenv("STRATA_L32_PF_SSD_IDLE")) pf_ssd_idle = e[0] == '1';
-        if (const char* e = std::getenv("STRATA_L32_PF_VERIFY")) pf_verify = std::max(0, std::min(std::atoi(e), 64));
-        if (const char* e = std::getenv("STRATA_L32_PF_NOSSD")) pf_nossd = e[0] == '1';
-        if (const char* e = std::getenv("STRATA_L32_PF_SSDONLY")) pf_ssdonly = e[0] == '1';
-        if (const char* e = std::getenv("STRATA_L32_SPLIT")) io_split = std::max(1, std::min(std::atoi(e), 8));
-        if (const char* e = std::getenv("STRATA_L32_PF_COV")) pf_cov = e[0] == '1';
-        if (const char* e = std::getenv("STRATA_L32_PF_K")) { const int k = std::atoi(e); if (k == 0 || k == 1 || k == 2 || k == 4) pf_k = k; }   // which predictor drives the prefetch in a genjobs run (0: the mode's own; 2 / 4: the loaded lookahead lists; measurement)
-        if (const char* e = std::getenv("STRATA_L32_PF_NOPROMOTE")) pf_nopromote = e[0] == '1';
+        if (const char* sp = std::getenv("QUASAR_L32_TIER_SPIN")) if (sp[0] == '1') spin_sync = true;
+        if (const char* re = std::getenv("QUASAR_L32_ROUTE_EARLY")) early_route = re[0] == '1';
+        if (const char* e = std::getenv("QUASAR_L32_PF_LEAD")) pf_lead = std::max(0, std::atoi(e));
+        if (const char* e = std::getenv("QUASAR_L32_SPAN_HINT")) span_hint_off = std::atoi(e) == 0;
+        if (const char* e = std::getenv("QUASAR_L32_PF_SCAN")) pf_scan = std::max(1, std::min(std::atoi(e), 32));
+        if (const char* e = std::getenv("QUASAR_L32_PF_SSD_INFLIGHT")) pf_ssd_cap = std::max(0, std::atoi(e));
+        if (const char* e = std::getenv("QUASAR_L32_PF_SSD_IDLE")) pf_ssd_idle = e[0] == '1';
+        if (const char* e = std::getenv("QUASAR_L32_PF_VERIFY")) pf_verify = std::max(0, std::min(std::atoi(e), 64));
+        if (const char* e = std::getenv("QUASAR_L32_PF_NOSSD")) pf_nossd = e[0] == '1';
+        if (const char* e = std::getenv("QUASAR_L32_PF_SSDONLY")) pf_ssdonly = e[0] == '1';
+        if (const char* e = std::getenv("QUASAR_L32_SPLIT")) io_split = std::max(1, std::min(std::atoi(e), 8));
+        if (const char* e = std::getenv("QUASAR_L32_PF_COV")) pf_cov = e[0] == '1';
+        if (const char* e = std::getenv("QUASAR_L32_PF_K")) { const int k = std::atoi(e); if (k == 0 || k == 1 || k == 2 || k == 4) pf_k = k; }   // which predictor drives the prefetch in a genjobs run (0: the mode's own; 2 / 4: the loaded lookahead lists; measurement)
+        if (const char* e = std::getenv("QUASAR_L32_PF_NOPROMOTE")) pf_nopromote = e[0] == '1';
         cudaEventCreateWithFlags(&route_ev, cudaEventDisableTiming);
-        if (const char* ck = std::getenv("STRATA_L32_TIER_CHECK")) if (ck[0] == '1') load_mirror();
-        if (const char* fk = std::getenv("STRATA_L32_TIER_FAKE")) if (fk[0] == '1' && vp > 0) {
+        if (const char* ck = std::getenv("QUASAR_L32_TIER_CHECK")) if (ck[0] == '1') load_mirror();
+        if (const char* fk = std::getenv("QUASAR_L32_TIER_FAKE")) if (fk[0] == '1' && vp > 0) {
             fake_floor = true;
             fake_eid.assign(static_cast<size_t>(c.n_moe()), 0);
             for (int l = 0; l < c.n_moe(); ++l)
                 for (int e = 0; e < E; ++e)
                     if (ed[static_cast<size_t>(l * E + e)].off + ed[static_cast<size_t>(l * E + e)].body_bytes <= vp) { fake_eid[static_cast<size_t>(l)] = e; break; }
-            std::printf("tier store: STRATA_L32_TIER_FAKE on: every expert is read from a slab on the card (timing floor, wrong answers)\n");
+            std::printf("tier store: QUASAR_L32_TIER_FAKE on: every expert is read from a slab on the card (timing floor, wrong answers)\n");
         }
-        if (const char* tr = std::getenv("STRATA_L32_ROUTE_TRACE")) if (tr[0]) {   // measurement only: the true routing of every single-token (decode) layer -> FILE (int16 records), FILE.meta (the rank and size of every expert)
+        if (const char* tr = std::getenv("QUASAR_L32_ROUTE_TRACE")) if (tr[0]) {   // measurement only: the true routing of every single-token (decode) layer -> FILE (int16 records), FILE.meta (the rank and size of every expert)
             trace = std::fopen(tr, "wb");
             if (trace) {
                 const std::string mp = std::string(tr) + ".meta";
@@ -723,14 +723,14 @@ struct ExpertStore::Impl {
                     }
                     std::fclose(mf);
                 }
-                std::printf("tier store: STRATA_L32_ROUTE_TRACE on: %s\n", tr);
+                std::printf("tier store: QUASAR_L32_ROUTE_TRACE on: %s\n", tr);
             }
         }
         worker = std::thread([this] { worker_main(); });
         return true;
     }
 
-    // STRATA_L32_PRELOAD=1: the dynamic slots start filled with the best-ranked experts that are not on the card (copied from the warm prefix in RAM, lowest value in the lowest slot index, so the
+    // QUASAR_L32_PRELOAD=1: the dynamic slots start filled with the best-ranked experts that are not on the card (copied from the warm prefix in RAM, lowest value in the lowest slot index, so the
     // LRU victim scan evicts them first): the pool is then an LRU cache that starts warm instead of empty (with --force-vram-ranks 0 it replaces the static hot prefix)
     void preload_pool() {
         const int n_moe_l = n_gi / E;
@@ -760,7 +760,7 @@ struct ExpertStore::Impl {
         for (size_t q = pick_big.size(), s = static_cast<size_t>(n_small); q-- > 0; ++s) put(s, pick_big[q]);
         pick.insert(pick.end(), pick_big.begin(), pick_big.end());
         cudaStreamSynchronize(pf);
-        std::printf("tier store: STRATA_L32_PRELOAD: %zu of %zu dynamic slots start filled with the best-ranked experts\n", pick.size(), dyn.size());
+        std::printf("tier store: QUASAR_L32_PRELOAD: %zu of %zu dynamic slots start filled with the best-ranked experts\n", pick.size(), dyn.size());
     }
 
     // the O_DIRECT pump of the start-up reads: handle completions (tag = piece index)
@@ -769,16 +769,16 @@ struct ExpertStore::Impl {
         size_t finished = 0;
     };
 
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     // `bytes` as a list of allocations (device memory, or pinned host memory), each cut at one of `cuts` (sorted slab ends; host chunks also at a multiple of 4096, the O_DIRECT / NO_BUFFERING alignment of the
-    // reads that fill them).  The first chunk size is the device's per-allocation limit (minus a margin) or STRATA_SY_CHUNK_MIB; a refused allocation halves the target down to 64 MiB.  On failure every chunk
+    // reads that fill them).  The first chunk size is the device's per-allocation limit (minus a margin) or QUASAR_SY_CHUNK_MIB; a refused allocation halves the target down to 64 MiB.  On failure every chunk
     // allocated so far is freed and `cs` is empty.
     bool alloc_chunks(ChunkSet& cs, uint64_t bytes, const std::vector<uint64_t>& cuts, bool pinned_host, const char* what, std::string& err) {
         constexpr uint64_t MiB = 1ull << 20, kMin = 64 * MiB;
         uint64_t target = bytes;
-        if (const char* e = std::getenv("STRATA_SY_CHUNK_MIB")) target = std::max<uint64_t>(kMin, static_cast<uint64_t>(std::atoll(e)) * MiB);
+        if (const char* e = std::getenv("QUASAR_SY_CHUNK_MIB")) target = std::max<uint64_t>(kMin, static_cast<uint64_t>(std::atoll(e)) * MiB);
         else {
-            const uint64_t mx = strata::sy::dev_state().dev.get_info<sycl::info::device::max_mem_alloc_size>();
+            const uint64_t mx = quasar::sy::dev_state().dev.get_info<sycl::info::device::max_mem_alloc_size>();
             if (mx > 256 * MiB) target = std::min(target, mx - 128 * MiB);
         }
         cs = ChunkSet{};
@@ -853,7 +853,7 @@ struct ExpertStore::Impl {
                 const uint64_t len = std::min<uint64_t>(kPiece, vp - p * kPiece);
                 if (!cs[i].ok || cs[i].bytes != len) { err = "tier store: a read of the hot prefix failed"; return false; }
                 const int b = static_cast<int>(p % nbuf);
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
                 if (!cu(copy_to_vram(p * kPiece, buf[b], len, ls), "H2D (hot prefix)", err)) return false;
 #else
                 if (!cu(cudaMemcpyAsync(vram + p * kPiece, buf[b], len, cudaMemcpyHostToDevice, ls), "H2D (hot prefix)", err)) return false;
@@ -881,7 +881,7 @@ struct ExpertStore::Impl {
         return ok;
     }
 
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     bool fill_host(std::string& err) {   // the same pump over reads that never cross a chunk border (every chunk starts on a 4096 multiple)
         struct Pc { uint64_t rel, len; };
         std::vector<Pc> pcs;
@@ -993,9 +993,9 @@ struct ExpertStore::Impl {
     // are staged by the driver: slower, still correct).  One log line says what happened.  Returns null only when even ordinary pages cannot be had.
     uint8_t* host_region(uint64_t bytes, const char* what, const std::vector<uint64_t>* cuts, uint64_t unit, uint64_t& pinned, bool& pageable, std::string& err) {
         constexpr uint64_t kGiBh = 1ull << 30;
-        // test hooks (fixtures are far below the real limits): STRATA_L32_PIN_FAIL=1 refuses the cudaHostAlloc, STRATA_L32_PIN_LIMIT_MIB=N refuses every registration above N MiB
-        const bool force_fail = [] { const char* e = std::getenv("STRATA_L32_PIN_FAIL"); return e && e[0] == '1'; }();
-        const uint64_t limit_mib = [] { const char* e = std::getenv("STRATA_L32_PIN_LIMIT_MIB"); return e ? static_cast<uint64_t>(std::max(0, std::atoi(e))) : 0ull; }();
+        // test hooks (fixtures are far below the real limits): QUASAR_L32_PIN_FAIL=1 refuses the cudaHostAlloc, QUASAR_L32_PIN_LIMIT_MIB=N refuses every registration above N MiB
+        const bool force_fail = [] { const char* e = std::getenv("QUASAR_L32_PIN_FAIL"); return e && e[0] == '1'; }();
+        const uint64_t limit_mib = [] { const char* e = std::getenv("QUASAR_L32_PIN_LIMIT_MIB"); return e ? static_cast<uint64_t>(std::max(0, std::atoi(e))) : 0ull; }();
         const uint64_t min_pin = (force_fail || limit_mib) ? (1ull << 20) : kGiBh;
         void* p = nullptr;
         l32::trace("tier store: cudaHostAlloc %.2f GiB for %s", bytes / double(kGiBh), what);
@@ -1053,7 +1053,7 @@ struct ExpertStore::Impl {
 
     ~Impl() {
         if (trace) { std::fclose(trace); trace = nullptr; }
-        if (!mirror.empty()) std::printf("tier store: STRATA_L32_TIER_CHECK compared %llu slab reads, %llu wrong\n", static_cast<unsigned long long>(check_n), static_cast<unsigned long long>(check_fail));
+        if (!mirror.empty()) std::printf("tier store: QUASAR_L32_TIER_CHECK compared %llu slab reads, %llu wrong\n", static_cast<unsigned long long>(check_n), static_cast<unsigned long long>(check_fail));
         stop = true;
         df.wake();
         if (worker.joinable()) worker.join();
@@ -1065,24 +1065,24 @@ struct ExpertStore::Impl {
         if (cpu_stub) cudaFree(cpu_stub);
         for (float* p : {h_ah, xT_ah, h_gu, h_actp, xT_act, h_ye}) if (p) cudaFreeHost(p);
         if (cpu_stream) cudaStreamDestroy(cpu_stream);
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
         for (uint8_t* b : vram_cs.base) cudaFree(b);
 #else
         if (vram) cudaFree(vram);
 #endif
         for (uint8_t* cp : dyn_chunks) if (cp) cudaFree(cp);
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
         for (uint8_t* b : dynbig_cs.base) cudaFree(b);
 #else
         if (dynb_big) cudaFree(dynb_big);
 #endif
         if (d_tab) cudaFree(d_tab);
-#if defined(STRATA_USE_HIP) && defined(_WIN32)
+#if defined(QUASAR_USE_HIP) && defined(_WIN32)
         if (host) {
             cudaHostUnregister(host);
             VirtualFree(host, 0, MEM_RELEASE);
         }
-#elif defined(STRATA_USE_SYCL)
+#elif defined(QUASAR_USE_SYCL)
         for (uint8_t* b : host_cs.base) { if (host_fallback) free_host_region(b, host_pageable, host_pinned_bytes); else cudaFreeHost(b); }
 #else
         free_host_region(host, host_pageable, host_pinned_bytes);
@@ -1142,7 +1142,7 @@ struct ExpertStore::Impl {
     // and at most MAX_BYTES.  The new slots start empty (state 0: the prefetch and the demand copies fill them).  Called between forwards, like release_bytes.
     size_t grow_bytes(size_t max_bytes) {
         if (dyn_dead == 0 || slot_small == 0 || dyn_chunks.empty()) return 0;
-        static const size_t reserve = [] { const char* e = std::getenv("STRATA_L32_REGROW_RESERVE_MB"); return static_cast<size_t>(e && e[0] ? std::atoi(e) : 192) * 1048576ull; }();
+        static const size_t reserve = [] { const char* e = std::getenv("QUASAR_L32_REGROW_RESERVE_MB"); return static_cast<size_t>(e && e[0] ? std::atoi(e) : 192) * 1048576ull; }();
         std::unique_lock<std::mutex> lk(mu);
         size_t taken = 0;
         int slots = 0;
@@ -1531,7 +1531,7 @@ struct ExpertStore::Impl {
             it.off = ed[static_cast<size_t>(it.gi)].off;
             it.bytes = ed[static_cast<size_t>(it.gi)].body_bytes;
             if (it.off + it.bytes <= vp) { it.kind = 0; it.ptr = vram + it.off; ++S.hit_vram; S.b_vram_prefix += it.bytes; continue; }
-            if (fake_floor && !mtl) {   // STRATA_L32_TIER_FAKE=1 (timing only, the answers are garbage): every expert is read from rank 0's slab of its layer on the card: the compute floor without any transfer
+            if (fake_floor && !mtl) {   // QUASAR_L32_TIER_FAKE=1 (timing only, the answers are garbage): every expert is read from rank 0's slab of its layer on the card: the compute floor without any transfer
                 it.kind = 0; it.ptr = vram + ed[static_cast<size_t>(base + fake_eid[static_cast<size_t>(il - first_k)])].off; ++S.hit_vram; continue;
             }
             int ds = dyn_of[static_cast<size_t>(it.gi)];
@@ -1900,7 +1900,7 @@ struct ExpertStore::Impl {
         return d_tab;
     }
 
-    // STRATA_L32_TIER_CHECK=1 (small files only): after the pass's copies, every slab it will read is compared with the file's bytes
+    // QUASAR_L32_TIER_CHECK=1 (small files only): after the pass's copies, every slab it will read is compared with the file's bytes
     std::vector<uint8_t> mirror;
     uint64_t check_fail = 0, check_n = 0;
     void check_pass(int j, const std::vector<int>& mem, cudaStream_t st) {
@@ -1927,7 +1927,7 @@ struct ExpertStore::Impl {
         mirror.resize(n);
         std::string e2;
         if (!f.reader().read_at(sec4_off, mirror.data(), n, e2)) mirror.clear();
-        else std::printf("tier store: STRATA_L32_TIER_CHECK on (%llu B mirror)\n", static_cast<unsigned long long>(n));
+        else std::printf("tier store: QUASAR_L32_TIER_CHECK on (%llu B mirror)\n", static_cast<unsigned long long>(n));
     }
 
     void begin_forward(int n) {
@@ -2142,7 +2142,7 @@ struct ExpertStore::Impl {
         }
         df.wake();
     }
-    bool span_hint_off = false;   // STRATA_L32_SPAN_HINT=0
+    bool span_hint_off = false;   // QUASAR_L32_SPAN_HINT=0
 
     void handle(const Req& r) {
         if (r.full) { handle_full(r); return; }
@@ -2418,4 +2418,4 @@ std::string ExpertStore::report() const {
     return out;
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

@@ -1,5 +1,5 @@
 // engine/src/inkling2/hip/ink_hip_moe_topup.hip.h
-// Grouped-MoE kernels for small prefill chunks (64 <= B <= STRATA_INK_TOPUP_MAXB rows), e.g. the few hundred
+// Grouped-MoE kernels for small prefill chunks (64 <= B <= QUASAR_INK_TOPUP_MAXB rows), e.g. the few hundred
 // tokens an agent turn appends to a cached conversation.
 //
 // The B >= 64 kernels k_moe_grouped_{w13_situ,w2}_wmma_sf4_i8_128 (ink_hip_codecs.hip.h) lay 8 waves out as
@@ -7,13 +7,13 @@
 // compute; the other 6 only load. These variants use BM = 32, BN = 128 and split the columns over all 8 waves.
 // LDS layout, fragment loads, accumulation order and epilogues are unchanged, so every stored value is
 // bit-identical to the BM = 128 kernels. Grid z (row tiles of 32) fans hot experts out like m_tiles.
-// Switch: STRATA_INK_TOPUP_MOE=1 (default off), STRATA_INK_TOPUP_MAXB (default 256); SF4 int8 layers only.
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
+// Switch: QUASAR_INK_TOPUP_MOE=1 (default off), QUASAR_INK_TOPUP_MAXB (default 256); SF4 int8 layers only.
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors.
 #pragma once
 
 #include "ink_hip_ops.hip.h"
 
-namespace strata::inkling2::hip {
+namespace quasar::inkling2::hip {
 
 constexpr int kTopupBM = 32;
 
@@ -317,4 +317,4 @@ inline int moe_topup_ztiles(int B) {
     return z < 1 ? 1 : (z > 8 ? 8 : z);
 }
 
-}  // namespace strata::inkling2::hip
+}  // namespace quasar::inkling2::hip

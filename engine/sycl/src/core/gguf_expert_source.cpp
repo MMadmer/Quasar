@@ -1,7 +1,7 @@
 // src/core/gguf_expert_source.cpp - see the header. Plain C++, no device code.
-#include "strata/core/gguf_expert_source.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/core/gguf_expert_source.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/sycl_queue.hpp"
 #include "b60_layout_state.hpp"
 
 #include <algorithm>
@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <utility>
-#include "strata/platform/posix_io_compat.hpp"
+#include "quasar/platform/posix_io_compat.hpp"
 #include <dpct/dpct.hpp>
 #include <sycl/sycl.hpp>
 #include <thread>
@@ -22,7 +22,7 @@
 #include <fcntl.h>
 #endif
 
-namespace strata::core {
+namespace quasar::core {
 
 namespace {
 constexpr size_t kRing = 512;   // blobs alive at once: the prompt path holds a layer's worth of streamed experts
@@ -46,14 +46,14 @@ void GgufExpertSource::close() {
     for (uint8_t* c : mirror_chunks_) if (c) sycl::free(c, dpct::get_in_order_queue());
     mirror_chunks_.clear();
     mirror_bytes_ = 0; mirror_ptr_.clear(); layer_first_.clear();
-    for (int fd : fds_) if (fd >= 0) strata::platform::posix_close(fd);
+    for (int fd : fds_) if (fd >= 0) quasar::platform::posix_close(fd);
     fds_.clear(); names_.clear(); layer_fd_.clear(); ring_.clear(); ring_key_.clear(); where_.clear();
     ring_next_ = 0;
 }
 
 bool GgufExpertSource::open(const std::string& shard1, int64_t n_layers, int64_t n_expert, std::string& err) {
     close();
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     if (!lay.native || lay.gguf_off.size() < (size_t) (3 * n_layers)) {
         err = "--stream-experts needs a native (IQ) pack whose native_experts.txt carries the GGUF tensor offsets";
         return false;
@@ -85,12 +85,12 @@ bool GgufExpertSource::open(const std::string& shard1, int64_t n_layers, int64_t
 int GgufExpertSource::fd_of(int64_t layer, int role, std::string& err) {
     const size_t i = (size_t) (3 * layer + role);
     if (layer_fd_[i] >= 0) return fds_[(size_t) layer_fd_[i]];
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     std::string name = shard_;
     if (lay.gguf_file.size() > i && !lay.gguf_file[i].empty()) name = dir_ + lay.gguf_file[i];
     for (size_t k = 0; k < names_.size(); ++k)
         if (names_[k] == name) { layer_fd_[i] = (int) k; return fds_[k]; }
-    const int fd = strata::platform::posix_open_ro(name.c_str());
+    const int fd = quasar::platform::posix_open_ro(name.c_str());
     if (fd < 0) { err = "--stream-experts: cannot open " + name; return -1; }
     names_.push_back(name);
     fds_.push_back(fd);
@@ -104,7 +104,7 @@ const uint8_t* GgufExpertSource::blob(int64_t layer, int64_t expert) {
         const uint8_t* p = mirror_ptr_[(size_t) (layer * n_expert_ + expert)];
         if (p != nullptr) return p;
     }
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     const auto& fm = lay.fmt[(size_t) layer];
     const uint64_t blob = lay.bytes[(size_t) layer];
     // the arena loader's gather, for one expert: [gate | up | down] from the three tensors
@@ -128,7 +128,7 @@ const uint8_t* GgufExpertSource::blob(int64_t layer, int64_t expert) {
         const uint64_t src = lay.gguf_off[(size_t) (3 * layer + r)] + per[r] * (uint64_t) expert;
         uint64_t done = 0;
         while (done < per[r]) {
-            const int64_t n = strata::platform::posix_pread(fd, buf.data() + at[r] + done, (size_t) (per[r] - done), src + done);
+            const int64_t n = quasar::platform::posix_pread(fd, buf.data() + at[r] + done, (size_t) (per[r] - done), src + done);
             if (n <= 0) { std::lock_guard<std::mutex> lk(mu_); where_.erase(key); ring_key_[slot] = -1; return nullptr; }
             done += (uint64_t) n;
         }
@@ -140,7 +140,7 @@ const uint8_t* GgufExpertSource::blob(int64_t layer, int64_t expert) {
 int64_t GgufExpertSource::mirror(const std::vector<std::pair<int64_t, int64_t>>& pairs, uint64_t cap, int threads,
                                  std::string& err) {
     err.clear();
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     std::vector<std::pair<int64_t, int64_t>> take;
     uint64_t total = 0;
     for (const auto& [l, e] : pairs) {
@@ -153,14 +153,14 @@ int64_t GgufExpertSource::mirror(const std::vector<std::pair<int64_t, int64_t>>&
     if (take.empty()) return 0;
     // Bounded USM host slabs: Alchemist (Arc A-series, i915 / WDDM) limits GTT-pinned host memory and fragments
     // large multi-GiB single allocations, so we use 128 MiB slabs on Alchemist (512 MiB on Battlemage; overridable
-    // via STRATA_USM_HOST_CHUNK_MIB) and an optional STRATA_USM_HOST_CAP_MIB cap.  If the driver reaches its pinned
+    // via QUASAR_USM_HOST_CHUNK_MIB) and an optional QUASAR_USM_HOST_CAP_MIB cap.  If the driver reaches its pinned
     // host ceiling after at least one slab is allocated, we keep the pinned prefix and leave cold tail experts to the
     // unpinned pread ring instead of failing startup.
-    const bool is_alch = strata::intel_gpu_gen(dpct::get_in_order_queue().get_device()) == strata::IntelGpuGen::Alchemist;
+    const bool is_alch = quasar::intel_gpu_gen(dpct::get_in_order_queue().get_device()) == quasar::IntelGpuGen::Alchemist;
     uint64_t chunk_bytes = is_alch ? (128ull << 20) : (512ull << 20);
-    if (const char* cm = std::getenv("STRATA_USM_HOST_CHUNK_MIB"); cm && std::atoll(cm) > 0)
+    if (const char* cm = std::getenv("QUASAR_USM_HOST_CHUNK_MIB"); cm && std::atoll(cm) > 0)
         chunk_bytes = static_cast<uint64_t>(std::atoll(cm)) << 20;
-    if (const char* cap_m = std::getenv("STRATA_USM_HOST_CAP_MIB"); cap_m && std::atoll(cap_m) > 0) {
+    if (const char* cap_m = std::getenv("QUASAR_USM_HOST_CAP_MIB"); cap_m && std::atoll(cap_m) > 0) {
         const uint64_t env_cap = static_cast<uint64_t>(std::atoll(cap_m)) << 20;
         if (total > env_cap) {
             uint64_t trimmed = 0;
@@ -176,15 +176,15 @@ int64_t GgufExpertSource::mirror(const std::vector<std::pair<int64_t, int64_t>>&
         }
     }
 #if !defined(_WIN32)
-    // STRATA_MIRROR_DROP_CACHE=before (#3681): drop the GGUF files' page cache before the pinned chunks are allocated,
+    // QUASAR_MIRROR_DROP_CACHE=before (#3681): drop the GGUF files' page cache before the pinned chunks are allocated,
     // so they come out of free memory rather than reclaim. The start-up reads before this point leave the files cached;
     // chunks the xe driver hands out while the kernel reclaims that cache were read by an Arc Pro B70 at 55-85% of the
     // bandwidth of chunks from free memory (CPU reads of the same chunks were unaffected). The mirror's own reads below
     // then come from the disk (+1.4 s for 25.7 GiB on NVMe).
-    if (const char* v = std::getenv("STRATA_MIRROR_DROP_CACHE"); v != nullptr && std::strcmp(v, "before") == 0) {
+    if (const char* v = std::getenv("QUASAR_MIRROR_DROP_CACHE"); v != nullptr && std::strcmp(v, "before") == 0) {
         const double free0 = mem_free_gib();
         for (int fd : fds_) if (fd >= 0) (void) posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
-        std::fprintf(stderr, "strata generate: mirror: STRATA_MIRROR_DROP_CACHE=before: MemFree %.1f -> %.1f GiB "
+        std::fprintf(stderr, "quasar generate: mirror: QUASAR_MIRROR_DROP_CACHE=before: MemFree %.1f -> %.1f GiB "
                              "(the mirror needs %.1f GiB)\n", free0, mem_free_gib(), (double) total / 1073741824.0);
     }
 #endif
@@ -214,7 +214,7 @@ int64_t GgufExpertSource::mirror(const std::vector<std::pair<int64_t, int64_t>>&
             }
             if (nc == nullptr) {
                 if (!chunks.empty() && j > 0) {
-                    std::fprintf(stderr, "strata: USM host mirror reached driver pinned ceiling at %llu MiB (%zu experts); "
+                    std::fprintf(stderr, "quasar: USM host mirror reached driver pinned ceiling at %llu MiB (%zu experts); "
                                          "remaining cold experts stay on disk/ring\n",
                                  (unsigned long long) (placed >> 20), j);
                     take.resize(j);
@@ -285,7 +285,7 @@ const uint8_t* GgufExpertSource::device_alias(int64_t layer, int64_t expert) con
 
 bool GgufExpertSource::read_into(int64_t layer, int64_t expert, uint8_t* dst, size_t bytes) const {
     if (layer < 0 || layer >= n_layers_ || expert < 0 || expert >= n_expert_ || dst == nullptr) return false;
-    const auto& lay = strata::kernels::cpu::expert_layout();
+    const auto& lay = quasar::kernels::cpu::expert_layout();
     const auto& fm = lay.fmt[(size_t) layer];
     const uint64_t blob = lay.bytes[(size_t) layer];
     if (bytes < blob) return false;
@@ -296,7 +296,7 @@ bool GgufExpertSource::read_into(int64_t layer, int64_t expert, uint8_t* dst, si
         const uint64_t src = lay.gguf_off[(size_t) (3 * layer + r)] + per[r] * (uint64_t) expert;
         uint64_t done = 0;
         while (done < per[r]) {
-            const int64_t n = strata::platform::posix_pread(fd, dst + at[r] + done, (size_t) (per[r] - done), src + done);
+            const int64_t n = quasar::platform::posix_pread(fd, dst + at[r] + done, (size_t) (per[r] - done), src + done);
             if (n <= 0) return false;
             done += (uint64_t) n;
         }
@@ -346,10 +346,10 @@ bool GgufExpertSource::exchange_cached_expert(int64_t layer, int32_t incoming, i
     }
     try {
         auto* memory = const_cast<uint8_t*>(mirror_ptr_[in]);
-        const auto& layout = strata::kernels::cpu::expert_layout();
-        if (strata::kernels::b60_weights_packed()) {
+        const auto& layout = quasar::kernels::cpu::expert_layout();
+        if (quasar::kernels::b60_weights_packed()) {
             const auto& f = layout.fmt.at((size_t)layer);
-            strata::kernels::b60_exchange_single_expert(static_cast<uint8_t*>(device_slot), memory,
+            quasar::kernels::b60_exchange_single_expert(static_cast<uint8_t*>(device_slot), memory,
                 f.gu_type, (size_t)f.up_off, (size_t)f.down_off, (size_t)layout.blob_bytes(layer), stream);
         } else {
             exchange_mirror_bytes(static_cast<uint8_t*>(device_slot), memory,
@@ -360,4 +360,4 @@ bool GgufExpertSource::exchange_cached_expert(int64_t layer, int32_t incoming, i
         return true;
     } catch (const std::exception& e) { err = e.what(); return false; }
 }
-}  // namespace strata::core
+}  // namespace quasar::core

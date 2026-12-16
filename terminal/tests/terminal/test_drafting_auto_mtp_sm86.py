@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from strata_control import drafting
+from quasar_control import drafting
 
 IQ3S = "qwen3.8-flash-next-iq3_s"
 Q4 = "qwen3.8-flash-next-unsloth-ud-q4_k_xl"

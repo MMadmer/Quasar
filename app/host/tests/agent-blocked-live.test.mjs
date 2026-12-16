@@ -13,15 +13,15 @@ import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 import { buildProfile } from '../server/agent/profile.mjs';
 import { createAgentTools } from '../server/agent/tools-settings.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.QUASAR_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 const cleanup = dir => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* best effort */ } };
 
 function makeTools(dir) { let saved = {}; return createAgentTools({ read: () => saved, write: v => { saved = v; }, dataDir: dir }); }
 const sigOf = tools => buildProfile({ local: [], connections: [], tools: tools.profileView() }).toolsSignature;
 
 test('the signature that decides a restart for the next message moves with the gate\'s settings: a blocked folder, the web switch, the search service', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-blocksig-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-blocksig-'));
   try {
     const tools = makeTools(dir);
     const base = sigOf(tools);
@@ -38,7 +38,7 @@ test('the signature that decides a restart for the next message moves with the g
 
 test('real Harness: a block added in Settings refuses the next message in every chat (read, write, list, command), a removed block allows them again, and nothing is restarted by hand', { skip }, async t => {
   const worker = await startScriptedWorker({});
-  const dir = mkdtempSync(join(tmpdir(), 'strata-blocklive-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-blocklive-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   const priv = join(dir, 'private'); mkdirSync(priv, { recursive: true });
   writeFileSync(join(priv, 'secret.txt'), 'the secret words\n');

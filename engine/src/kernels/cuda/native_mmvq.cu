@@ -23,27 +23,27 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/dense_i8_tc.hpp"
-#include "strata/kernels/dp4a.hpp"
-#include "strata/kernels/q8_1_finite.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/gfx_arch.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/core/sm75_series.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/nv8211.hpp"
-#include "strata/core/dispatch_stats.hpp"
-#include "strata/core/defaults_026.hpp"
-#include "strata/core/rdna23_opt.hpp"
-#include "strata/core/halo_q4.hpp"
-#include "strata/core/q4_opt.hpp"
-#include "strata/core/r9700_q4.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/dense_i8_tc.hpp"
+#include "quasar/kernels/dp4a.hpp"
+#include "quasar/kernels/q8_1_finite.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/gfx_arch.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/core/sm75_series.hpp"
+#include "quasar/core/sm120_series.hpp"
+#include "quasar/core/nv8211.hpp"
+#include "quasar/core/dispatch_stats.hpp"
+#include "quasar/core/defaults_026.hpp"
+#include "quasar/core/rdna23_opt.hpp"
+#include "quasar/core/halo_q4.hpp"
+#include "quasar/core/q4_opt.hpp"
+#include "quasar/core/r9700_q4.hpp"
 #include "s26_tsum.cuh"
-#if !defined(STRATA_HIP_GFX906)
+#if !defined(QUASAR_HIP_GFX906)
 #include "q8_1_il.cuh"
 #endif
-#include "strata/kernels/pdl.hpp"
+#include "quasar/kernels/pdl.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -61,7 +61,7 @@
 #include <cstdio>
 #include <vector>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 
 bool rdna_q6k_enabled();
 bool rdna_q6k_mmvq(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream);
@@ -172,8 +172,8 @@ __device__ __forceinline__ float warp_max(float x) {
 
 __launch_bounds__(QUANT_THREADS, 1)
 __global__ void native_quantize_q8_1_kernel(const float* x_, Q81Block* y_, int n_in) {
-    const float* STRATA_PDL_RESTRICT x = x_;   // __restrict__ below sm_70 only (pdl.hpp, #1469)
-    Q81Block* STRATA_PDL_RESTRICT y = y_;
+    const float* QUASAR_PDL_RESTRICT x = x_;   // __restrict__ below sm_70 only (pdl.hpp, #1469)
+    Q81Block* QUASAR_PDL_RESTRICT y = y_;
     pdl_trigger();   // PDL (pdl.hpp): the projection after this one may start loading its weights
     pdl_wait();
     const int i = int(blockIdx.x) * QUANT_THREADS + int(threadIdx.x);
@@ -218,8 +218,8 @@ __device__ __forceinline__ float q5_q8_dot_impl(
         const int vh1i = ((vh[1] >> i) << 4) & 0x10101010;
         const int v0i = vl0i | vh0i;
         const int v1i = vl1i | vh1i;
-        const int dot1 = STRATA_DP4A(v0i, u[2 * i], STRATA_DP4A(v1i, u[2 * i + 1], 0));
-        const int dot2 = STRATA_DP4A(0x01010101, u[2 * i], STRATA_DP4A(0x01010101, u[2 * i + 1], 0));
+        const int dot1 = QUASAR_DP4A(v0i, u[2 * i], QUASAR_DP4A(v1i, u[2 * i + 1], 0));
+        const int dot2 = QUASAR_DP4A(0x01010101, u[2 * i], QUASAR_DP4A(0x01010101, u[2 * i + 1], 0));
         sumf_d += d8[i] * (dot1 * sc[i]);
         sumf_m += d8[i] * (dot2 * m[i]);
     }
@@ -327,8 +327,8 @@ __device__ __forceinline__ float q2_q8_dot(const Q20Block* __restrict__ w,
         const int qo = __byte_perm(0x020100ff, 0x020100ff, q >> 2);
         const int qx = __byte_perm(qe, qo, 0x5140);
         const int qy = __byte_perm(qe, qo, 0x7362);
-        sumi = STRATA_DP4A(u, qx, sumi);
-        sumi = STRATA_DP4A(v, qy, sumi);
+        sumi = QUASAR_DP4A(u, qx, sumi);
+        sumi = QUASAR_DP4A(v, qy, sumi);
     }
     const float d8 = __low2float(chunk->ds);
     return d2 * d8 * sumi;
@@ -409,7 +409,7 @@ __device__ __forceinline__ float q3_q8_dot_impl(int vl, int vh, const int* __res
         const int vil = (vl >> (2 * i)) & 0x03030303;
         const int vih = ((vh >> i) << 2) & 0x04040404;
         const int vi = __vsubss4(vil, vih);
-        sumf += d8[i] * (STRATA_DP4A(vi, u[i], 0) * sc);
+        sumf += d8[i] * (QUASAR_DP4A(vi, u[i], 0) * sc);
     }
     return d3 * sumf;
 }
@@ -477,7 +477,7 @@ __device__ __align__(4) int8_t iq4nl_values[16] = {
 };
 
 __device__ __forceinline__ int2 iq4_table_lookup(int q4) {
-#if defined(__HIPCC__) || defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) || defined(QUASAR_HIP_GFX906)
     // AMD: llama.cpp's HIP lookup (see iq_kernels.cu get_int_from_table_16): 4 v_perm_b32 per 8 values
     const uint32_t* v32 = reinterpret_cast<const uint32_t*>(iq4nl_values);
     const uint32_t q_even = (uint32_t) q4, q_odd = (uint32_t) q4 >> 4;
@@ -514,8 +514,8 @@ __device__ __forceinline__ float iq4_xs_q8_dot(const IQ4XSBlock* __restrict__ w,
         const int2 v = iq4_table_lookup(aux_q4);
         const int u0 = reinterpret_cast<const int*>(x[iqs / 4].qs)[j];
         const int u1 = reinterpret_cast<const int*>(x[iqs / 4].qs)[j + 4];
-        sumi = STRATA_DP4A(v.x, u0, sumi);
-        sumi = STRATA_DP4A(v.y, u1, sumi);
+        sumi = QUASAR_DP4A(v.x, u0, sumi);
+        sumi = QUASAR_DP4A(v.y, u1, sumi);
     }
     const int ls = ((w->scales_l[iqs / 8] >> (iqs & 0x04)) & 0x0f) |
                    (((w->scales_h >> (iqs / 2)) & 0x03) << 4);
@@ -574,8 +574,8 @@ __device__ __forceinline__ float q4_q8_dot_impl(
     for (int i = 0; i < 2; ++i) {
         const int v0i = (v[0] >> (4 * i)) & 0x0f0f0f0f;
         const int v1i = (v[1] >> (4 * i)) & 0x0f0f0f0f;
-        const int dot1 = STRATA_DP4A(v1i, u[2 * i + 1], STRATA_DP4A(v0i, u[2 * i], 0));
-        const int dot2 = STRATA_DP4A(0x01010101, u[2 * i + 1], STRATA_DP4A(0x01010101, u[2 * i], 0));
+        const int dot1 = QUASAR_DP4A(v1i, u[2 * i + 1], QUASAR_DP4A(v0i, u[2 * i], 0));
+        const int dot2 = QUASAR_DP4A(0x01010101, u[2 * i + 1], QUASAR_DP4A(0x01010101, u[2 * i], 0));
         sumf_d += d8[i] * (dot1 * sc[i]);
         sumf_m += d8[i] * (dot2 * m[i]);
     }
@@ -672,7 +672,7 @@ __device__ __forceinline__ float q6_q8_dot_impl(int vl, int vh, const int* __res
         const int vil = (vl >> (4 * i)) & 0x0f0f0f0f;
         const int vih = ((vh >> (4 * i)) << 4) & 0x30303030;
         const int vi = __vsubss4(vil | vih, 0x20202020);
-        sumf += d8[i] * (STRATA_DP4A(vi, u[i], 0) * sc);
+        sumf += d8[i] * (QUASAR_DP4A(vi, u[i], 0) * sc);
     }
     return d * sumf;
 }
@@ -688,7 +688,7 @@ __device__ __forceinline__ float q6_q8_dot_sc(int vl, int vh, const int* __restr
         const int vil = (vl >> (4 * i)) & 0x0f0f0f0f;
         const int vih = ((vh >> (4 * i)) << 4) & 0x30303030;
         const int vi = __vsubss4(vil | vih, 0x20202020);
-        sumf += d8[i] * (STRATA_DP4A(vi, u[i], 0) * sc);
+        sumf += d8[i] * (QUASAR_DP4A(vi, u[i], 0) * sc);
     }
     return d * sumf;
 }
@@ -739,7 +739,7 @@ __device__ __forceinline__ float q6_q8_dot_fast(int vl, int vh, const int* __res
         const int vil = (vl >> (4 * i)) & 0x0f0f0f0f;
         const int vih = ((vh >> (4 * i)) << 4) & 0x30303030;
         const int vi = sub32_bytes(vil | vih);
-        sumf += d8[i] * i2f_small(STRATA_DP4A(vi, u[i], 0) * scs[i] + kI2fMagic);
+        sumf += d8[i] * i2f_small(QUASAR_DP4A(vi, u[i], 0) * scs[i] + kI2fMagic);
     }
     return d * sumf;
 }
@@ -811,8 +811,8 @@ __device__ __forceinline__ float small_q8_dot(const Q40Block* __restrict__ w,
         const int v = load_int_b2(w->qs, iqs + i);
         const int vi0 = (v >> 0) & 0x0f0f0f0f;
         const int vi1 = (v >> 4) & 0x0f0f0f0f;
-        sumi = STRATA_DP4A(vi0, reinterpret_cast<const int*>(x->qs)[iqs + i], sumi);
-        sumi = STRATA_DP4A(vi1, reinterpret_cast<const int*>(x->qs)[iqs + i + 4], sumi);
+        sumi = QUASAR_DP4A(vi0, reinterpret_cast<const int*>(x->qs)[iqs + i], sumi);
+        sumi = QUASAR_DP4A(vi1, reinterpret_cast<const int*>(x->qs)[iqs + i + 4], sumi);
     }
     const float2 ds = __half22float2(x->ds);
     const float d = w->d;
@@ -831,13 +831,13 @@ __device__ __forceinline__ float small_q8_dot(const Q50Block* __restrict__ w,
         vi0 |= (vh << 11) & 0x00001000;
         vi0 |= (vh << 18) & 0x00100000;
         vi0 |= (vh << 25) & 0x10000000;
-        sumi = STRATA_DP4A(vi0, reinterpret_cast<const int*>(x->qs)[iqs + i], sumi);
+        sumi = QUASAR_DP4A(vi0, reinterpret_cast<const int*>(x->qs)[iqs + i], sumi);
         int vi1 = (vl >> 4) & 0x0f0f0f0f;
         vi1 |= (vh >> 12) & 0x00000010;
         vi1 |= (vh >> 5) & 0x00001000;
         vi1 |= (vh << 2) & 0x00100000;
         vi1 |= (vh << 9) & 0x10000000;
-        sumi = STRATA_DP4A(vi1, reinterpret_cast<const int*>(x->qs)[iqs + i + 4], sumi);
+        sumi = QUASAR_DP4A(vi1, reinterpret_cast<const int*>(x->qs)[iqs + i + 4], sumi);
     }
     const float2 ds = __half22float2(x->ds);
     const float d = w->d;
@@ -851,7 +851,7 @@ __device__ __forceinline__ float small_q8_dot(const Q80Block* __restrict__ w,
     for (int i = 0; i < 2; ++i) {
         const int v = load_int_b2(w->qs, iqs + i);
         const int u = reinterpret_cast<const int*>(x->qs)[iqs + i];
-        sumi = STRATA_DP4A(v, u, sumi);
+        sumi = QUASAR_DP4A(v, u, sumi);
     }
     const float d0 = w->d;
     const float d1 = __low2float(x->ds);
@@ -865,8 +865,8 @@ __device__ __forceinline__ float small_q8_dot(const IQ4NLBlock* __restrict__ w,
 #pragma unroll
     for (int i = 0; i < 2; ++i) {
         const int2 v = iq4_table_lookup(load_int_b2(w->qs, iqs + i));
-        sumi = STRATA_DP4A(v.x, q8[i], sumi);
-        sumi = STRATA_DP4A(v.y, q8[i + 4], sumi);
+        sumi = QUASAR_DP4A(v.x, q8[i], sumi);
+        sumi = QUASAR_DP4A(v.y, q8[i + 4], sumi);
     }
     const float d = __half2float(w->d) * __low2float(x->ds);
     return d * sumi;
@@ -920,10 +920,10 @@ __global__ void native_small_mmvq_kernel(const Weight* __restrict__ w,
 // the same warp tree as the ncols = 1 kernel, so every column is BITWISE equal to a single-column call on that
 // column (checked by bench/micro/native_mmvq_multi.cpp). The ncols = 1 kernels are untouched.
 // Columns one launch takes: 8, the 0.2.7 limit, or 16 where windows are wide (window_limits.hpp: the cases 9..16 are
-// compiled only then, so an engine built with STRATA_WINDOW_MAX_T=8 has exactly the kernels it had).  A window has one
+// compiled only then, so an engine built with QUASAR_WINDOW_MAX_T=8 has exactly the kernels it had).  A window has one
 // column per row.  The wide launches read every weight once for all their columns; running 16 columns as two 8-column
 // passes (native_mmvq below does it for more than MAX_NCOLS) reads the dense weights twice and measured slower than 8 rows.
-constexpr int MAX_NCOLS = STRATA_VERIFY_MAX_T > 16 ? 16 : (STRATA_VERIFY_MAX_T > 8 ? STRATA_VERIFY_MAX_T : 8);
+constexpr int MAX_NCOLS = QUASAR_VERIFY_MAX_T > 16 ? 16 : (QUASAR_VERIFY_MAX_T > 8 ? QUASAR_VERIFY_MAX_T : 8);
 
 // Each format splits its dot product into `load` (everything that depends only on the weight block: codes,
 // unpacked scales, block scale) and `apply` (the activation loads and the original *_impl expression). `load` runs
@@ -931,9 +931,9 @@ constexpr int MAX_NCOLS = STRATA_VERIFY_MAX_T > 16 ? 16 : (STRATA_VERIFY_MAX_T >
 // the same impl functions, in the same order, with the same values as the ncols = 1 dot, which is what keeps
 // every column bitwise equal to it.
 #if defined(__HIPCC__) || (defined(__CUDA_ARCH__) && (__CUDA_ARCH__ < 900))
-#define STRATA_PDL_RESTRICT_SM90 __restrict__
+#define QUASAR_PDL_RESTRICT_SM90 __restrict__
 #else
-#define STRATA_PDL_RESTRICT_SM90
+#define QUASAR_PDL_RESTRICT_SM90
 #endif
 
 struct Q5KTraits {
@@ -963,7 +963,7 @@ struct Q5KTraits {
         r.dm = bq5->dm;
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 bq8, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 bq8, int iqs) {
         int u[4];
         float d8[2];
 #pragma unroll
@@ -1002,7 +1002,7 @@ struct Q4KTraits {
         r.dm = bq4->dm;
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 bq8, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 bq8, int iqs) {
         int u[4];
         float d8[2];
 #pragma unroll
@@ -1036,14 +1036,14 @@ struct Q20Traits {
         }
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 x, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 x, int iqs) {
         const Q81Block* chunk = x + iqs;
         const int* q8 = reinterpret_cast<const int*>(chunk->qs);
         int sumi = 0;
 #pragma unroll
         for (int j = 0; j < 4; ++j) {
-            sumi = STRATA_DP4A(q8[j * 2], r.qx[j], sumi);
-            sumi = STRATA_DP4A(q8[j * 2 + 1], r.qy[j], sumi);
+            sumi = QUASAR_DP4A(q8[j * 2], r.qx[j], sumi);
+            sumi = QUASAR_DP4A(q8[j * 2 + 1], r.qy[j], sumi);
         }
         const float d8 = __low2float(chunk->ds);
         return r.d2 * d8 * sumi;
@@ -1065,7 +1065,7 @@ struct Q3KTraits {
         r.scales = w->scales;
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 x, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 x, int iqs) {
         int u[4];
         float d8[4];
 #pragma unroll
@@ -1094,7 +1094,7 @@ struct Q6KTraits {
         r.d = w->d;
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 x, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 x, int iqs) {
         int u[2];
         float d8[2];
 #pragma unroll
@@ -1119,14 +1119,14 @@ struct IQ4XSTraits {
         r.dw = __half2float(w->d);
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 x, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 x, int iqs) {
         int sumi = 0;
 #pragma unroll
         for (int j = 0; j < 4; ++j) {
             const int u0 = reinterpret_cast<const int*>(x[iqs / 4].qs)[j];
             const int u1 = reinterpret_cast<const int*>(x[iqs / 4].qs)[j + 4];
-            sumi = STRATA_DP4A(r.v[j].x, u0, sumi);
-            sumi = STRATA_DP4A(r.v[j].y, u1, sumi);
+            sumi = QUASAR_DP4A(r.v[j].x, u0, sumi);
+            sumi = QUASAR_DP4A(r.v[j].y, u1, sumi);
         }
         sumi *= r.ls - 32;
         const float d = r.dw * __low2float(x[iqs / 4].ds);
@@ -1134,7 +1134,7 @@ struct IQ4XSTraits {
     }
 };
 // The four 32-element formats: `load` decodes the two 32-bit weight chunks and block scale once per (row, block),
-// and `apply` runs the exact same STRATA_DP4A and scale arithmetic per activation column as `small_q8_dot`.
+// and `apply` runs the exact same QUASAR_DP4A and scale arithmetic per activation column as `small_q8_dot`.
 template<typename Weight, int Qi>
 struct SmallTraits;
 
@@ -1155,12 +1155,12 @@ struct SmallTraits<Q40Block, 4> {
         r.d = w->d;
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 x, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 x, int iqs) {
         int sumi = 0;
 #pragma unroll
         for (int i = 0; i < 2; ++i) {
-            sumi = STRATA_DP4A(r.vi0[i], reinterpret_cast<const int*>(x->qs)[iqs + i], sumi);
-            sumi = STRATA_DP4A(r.vi1[i], reinterpret_cast<const int*>(x->qs)[iqs + i + 4], sumi);
+            sumi = QUASAR_DP4A(r.vi0[i], reinterpret_cast<const int*>(x->qs)[iqs + i], sumi);
+            sumi = QUASAR_DP4A(r.vi1[i], reinterpret_cast<const int*>(x->qs)[iqs + i + 4], sumi);
         }
         const float2 ds = __half22float2(x->ds);
         return r.d * (sumi * ds.x - 4 * ds.y);
@@ -1196,12 +1196,12 @@ struct SmallTraits<Q50Block, 4> {
         r.d = w->d;
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 x, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 x, int iqs) {
         int sumi = 0;
 #pragma unroll
         for (int i = 0; i < 2; ++i) {
-            sumi = STRATA_DP4A(r.vi0[i], reinterpret_cast<const int*>(x->qs)[iqs + i], sumi);
-            sumi = STRATA_DP4A(r.vi1[i], reinterpret_cast<const int*>(x->qs)[iqs + i + 4], sumi);
+            sumi = QUASAR_DP4A(r.vi0[i], reinterpret_cast<const int*>(x->qs)[iqs + i], sumi);
+            sumi = QUASAR_DP4A(r.vi1[i], reinterpret_cast<const int*>(x->qs)[iqs + i + 4], sumi);
         }
         const float2 ds = __half22float2(x->ds);
         return r.d * (sumi * ds.x - 8 * ds.y);
@@ -1221,12 +1221,12 @@ struct SmallTraits<Q80Block, 8> {
         r.d0 = w->d;
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 x, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 x, int iqs) {
         int sumi = 0;
 #pragma unroll
         for (int i = 0; i < 2; ++i) {
             const int u = reinterpret_cast<const int*>(x->qs)[iqs + i];
-            sumi = STRATA_DP4A(r.v[i], u, sumi);
+            sumi = QUASAR_DP4A(r.v[i], u, sumi);
         }
         const float d1 = __low2float(x->ds);
         return r.d0 * d1 * float(sumi);
@@ -1246,13 +1246,13 @@ struct SmallTraits<IQ4NLBlock, 4> {
         r.dw = __half2float(w->d);
         return r;
     }
-    __device__ static float apply(const W& r, const Q81Block* STRATA_PDL_RESTRICT_SM90 x, int iqs) {
+    __device__ static float apply(const W& r, const Q81Block* QUASAR_PDL_RESTRICT_SM90 x, int iqs) {
         const int* q8 = reinterpret_cast<const int*>(x->qs) + iqs;
         int sumi = 0;
 #pragma unroll
         for (int i = 0; i < 2; ++i) {
-            sumi = STRATA_DP4A(r.v[i].x, q8[i], sumi);
-            sumi = STRATA_DP4A(r.v[i].y, q8[i + 4], sumi);
+            sumi = QUASAR_DP4A(r.v[i].x, q8[i], sumi);
+            sumi = QUASAR_DP4A(r.v[i].y, q8[i + 4], sumi);
         }
         const float d = r.dw * __low2float(x->ds);
         return d * sumi;
@@ -1264,26 +1264,26 @@ struct SmallTraits<IQ4NLBlock, 4> {
 // llama.cpp's generic multi-column table (ncols 2-4: 4 warps; 5-8: 2 warps; always 2 rows per block): faster,
 // equal to ncols = 1 only to float rounding (the cross-warp reduction groups partial sums differently).
 bool g_multi_exact = true;   // until the upstream layout is timed on an idle GPU (plan rule: default only what is measured)
-// B6 STRATA_B6_MMVQ_ROWS (lab, default 0 = off): see native_mmvq_set_b6_rows
+// B6 QUASAR_B6_MMVQ_ROWS (lab, default 0 = off): see native_mmvq_set_b6_rows
 // read at first use (not at load): a per-architecture default set at start (nv_defaults.hpp) must be seen
 int g_b6_rows = -1;
-int b6_rows_mode() { if (g_b6_rows < 0) { const char* v = std::getenv("STRATA_B6_MMVQ_ROWS"); g_b6_rows = v ? std::atoi(v) : 0; } return g_b6_rows; }
+int b6_rows_mode() { if (g_b6_rows < 0) { const char* v = std::getenv("QUASAR_B6_MMVQ_ROWS"); g_b6_rows = v ? std::atoi(v) : 0; } return g_b6_rows; }
 
-// S26 STRATA_TSUM=1 (TS): warp 0's NCOLS x ROWS sums as one transposed butterfly (s26_tsum.cuh), bitwise the same
+// S26 QUASAR_TSUM=1 (TS): warp 0's NCOLS x ROWS sums as one transposed butterfly (s26_tsum.cuh), bitwise the same
 static bool s26_tsum_on() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_TSUM"); return v && v[0] == '1'; }();
+    static const bool on = [] { const char* v = std::getenv("QUASAR_TSUM"); return v && v[0] == '1'; }();
     return on;
 }
 
-// S26 STRATA_LFUSE (PAIR): blocks n_out.. compute the same rows of w2 into y2 (two matrices of one shape on one
+// S26 QUASAR_LFUSE (PAIR): blocks n_out.. compute the same rows of w2 into y2 (two matrices of one shape on one
 // input in one launch; each output's code is the single matrix's)
 template<typename F, int NCOLS, int NW, int ROWS, bool TS = false, bool PAIR = false>
 __launch_bounds__(NW * WARP, (ROWS <= 2 ? 4 : 1))
 __global__ void native_mmvq_multi_kernel(const typename F::Block* __restrict__ w, const Q81Block* x_, float* y_,
                                          int n_in, int n_out,
                                          const typename F::Block* __restrict__ w2 = nullptr, float* __restrict__ y2 = nullptr) {
-    const Q81Block* STRATA_PDL_RESTRICT x = x_;   // __restrict__ below sm_70 only (pdl.hpp, #1469)
-    float* STRATA_PDL_RESTRICT y = y_;
+    const Q81Block* QUASAR_PDL_RESTRICT x = x_;   // __restrict__ below sm_70 only (pdl.hpp, #1469)
+    float* QUASAR_PDL_RESTRICT y = y_;
     constexpr int BPI = F::BPI * NW / WARPS;           // blocks per iteration scale with the warp count
     const int tid = WARP * int(threadIdx.y) + int(threadIdx.x);
     int bxi = int(blockIdx.x);
@@ -1380,9 +1380,9 @@ __global__ void native_mmvq_multi_kernel(const typename F::Block* __restrict__ w
 //   gfx1201 (R9700): n_in <= 4096 with n_out >= 4096 (qkv 2560->10240 73-79% -> 83-84% of the 644 GB/s, gate 2560->6144
 //     51-68% -> 76-78%, q 2560->12288 74-80% -> 85-86%); 6144->2560 is slower there (79% -> 55-59%) and keeps two rows.
 //   sm_86 (RTX A4000): every n_out >= 2048 (+1-4% at 2-4 columns, 6144->2560 at 6 columns 70% -> 76%).
-//   sm_120 (RTX 5090, BW-6a, STRATA_Q80_ROWS1=1, opt-in): every shape the one-row kernel exists for (n_in / 32 >= 4 blocks per
+//   sm_120 (RTX 5090, BW-6a, QUASAR_Q80_ROWS1=1, opt-in): every shape the one-row kernel exists for (n_in / 32 >= 4 blocks per
 //     iteration); the gains are in the 2-6 column table of q8_gemv_bench (phaseA-tests/bw/RESULTS-BW-C.md).
-// Other cards keep two rows until measured (STRATA_NO_MMVQ_ROWS2=1 forces one row everywhere; =0 keeps two everywhere).
+// Other cards keep two rows until measured (QUASAR_NO_MMVQ_ROWS2=1 forces one row everywhere; =0 keeps two everywhere).
 int dev_class() {   // 1 = gfx12, 2 = sm_86, 3 = sm_120, 0 = the rest; per device
     static int cls[16];   // 0 unknown, else class + 1
     int dev = 0;
@@ -1391,7 +1391,7 @@ int dev_class() {   // 1 = gfx12, 2 = sm_86, 3 = sm_120, 0 = the rest; per devic
         int c = 0;
 #if defined(__HIPCC__)
         cudaDeviceProp p;
-        if (cudaGetDeviceProperties(&p, dev) == cudaSuccess && strata::kernels::gfx_arch_is_gfx12(p.gcnArchName)) c = 1;
+        if (cudaGetDeviceProperties(&p, dev) == cudaSuccess && quasar::kernels::gfx_arch_is_gfx12(p.gcnArchName)) c = 1;
 #else
         int major = 0, minor = 0;
         if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
@@ -1412,20 +1412,20 @@ bool q8_0_rows1(int n_in, int n_out) {
         return false;
     } else {
         static const int env = [] {
-            const char* v = std::getenv("STRATA_NO_MMVQ_ROWS2");
+            const char* v = std::getenv("QUASAR_NO_MMVQ_ROWS2");
             return v == nullptr || v[0] == '\0' ? -1 : v[0] != '0';
         }();
         if (env == 0) return false;
         const int c = dev_class();
         static const bool sm120_rows1 = [] {   // BW-6a: opt-in until the engine A/B is read
-            const char* v = std::getenv("STRATA_Q80_ROWS1");
+            const char* v = std::getenv("QUASAR_Q80_ROWS1");
             return v != nullptr && v[0] != '\0' && v[0] != '0';
         }();
         return (c == 1 && n_in <= 4096 && n_out >= 4096) || (c == 2 && n_out >= 2048) || (c == 3 && sm120_rows1);
     }
 }
 
-// ---- B6 STRATA_B6_MMVQ_ROWS (lab, opt-in): the exact multi-column layout with each column's activation fragment
+// ---- B6 QUASAR_B6_MMVQ_ROWS (lab, opt-in): the exact multi-column layout with each column's activation fragment
 // loaded ONCE per weight block and reused across ROWS rows of the block (the default kernel reloads it for every row
 // it applies it to, and the K-quant scales once per column).  A thread keeps the same blocks (kbx = tid / T, stride
 // BPI with WARPS warps), each (row, column) sum adds the same per-block values in the same order, and the cross-warp
@@ -1463,7 +1463,7 @@ template<> struct B6X<Q6KTraits> {
             const int vil = (w.vl >> (4 * i)) & 0x0f0f0f0f;
             const int vih = ((w.vh >> (4 * i)) << 4) & 0x30303030;
             const int vi = __vsubss4(vil | vih, 0x20202020);
-            sumf += x.d8[i] * (STRATA_DP4A(vi, x.u[i], 0) * w.sc[i]);
+            sumf += x.d8[i] * (QUASAR_DP4A(vi, x.u[i], 0) * w.sc[i]);
         }
         return w.d * sumf;
     }
@@ -1513,8 +1513,8 @@ template<> struct B6X<IQ4XSTraits> {
         int sumi = 0;
 #pragma unroll
         for (int j = 0; j < 4; ++j) {
-            sumi = STRATA_DP4A(w.v[j].x, x.u0[j], sumi);
-            sumi = STRATA_DP4A(w.v[j].y, x.u1[j], sumi);
+            sumi = QUASAR_DP4A(w.v[j].x, x.u0[j], sumi);
+            sumi = QUASAR_DP4A(w.v[j].y, x.u1[j], sumi);
         }
         sumi *= w.ls - 32;
         const float d = w.dw * x.dx;
@@ -1538,8 +1538,8 @@ template<> struct B6X<SmallTraits<Q80Block, 8>> {
     }
     __device__ static float dot(const W& w, const X& x) {
         int sumi = 0;
-        sumi = STRATA_DP4A(w.v[0], x.u0, sumi);
-        sumi = STRATA_DP4A(w.v[1], x.u1, sumi);
+        sumi = QUASAR_DP4A(w.v[0], x.u0, sumi);
+        sumi = QUASAR_DP4A(w.v[1], x.u1, sumi);
         return w.d0 * x.dx * float(sumi);
     }
 };
@@ -1613,16 +1613,16 @@ bool b6_launch(const typename F::Block* w, const Q81Block* x, float* y, int n_in
         return false;
     } else {
         if constexpr (std::is_same_v<F, SmallTraits<Q80Block, 8>>) {
-            if (!strata::core::rdna23_active() && !strata::core::r9700_q4_active()) return false;
+            if (!quasar::core::rdna23_active() && !quasar::core::r9700_q4_active()) return false;
         }
-        // b6_rows_mode() > 0 takes precedence over s26_tsum_on() on B6 formats so STRATA_TSUM=1 stays active on
+        // b6_rows_mode() > 0 takes precedence over s26_tsum_on() on B6 formats so QUASAR_TSUM=1 stays active on
         // HC Q8 (fused_gr.cu), BF16, and non-B6 MMVQ formats.
         if (b6_rows_mode() <= 0 || !g_multi_exact || n_in / F::DIV < 1) return false;
         const int rows = b6_rows_mode() == 1 ? 2 : b6_rows_mode();
         const dim3 threads(WARP, WARPS);
         if (rows == 2) {
 #if defined(__HIPCC__)
-            if (strata::core::rdna23_active() || strata::core::r9700_q4_active())
+            if (quasar::core::rdna23_active() || quasar::core::r9700_q4_active())
                 b6_mmvq_rows_hip_occ_kernel<F, NCOLS, 2><<<unsigned((n_out + 1) / 2), threads, 0, s>>>(w, x, y, n_in, n_out);
             else
                 b6_mmvq_rows_kernel<F, NCOLS, 2><<<unsigned((n_out + 1) / 2), threads, 0, s>>>(w, x, y, n_in, n_out);
@@ -1638,7 +1638,7 @@ bool b6_launch(const typename F::Block* w, const Q81Block* x, float* y, int n_in
 }
 
 #if !defined(__HIPCC__)
-// ---- STRATA_Q8_V70=1 (opt-in, sm_70, and sm_86 in the q4_lite build): the dense Q8_0 GEMV of 2..4 columns with its block loop unrolled.
+// ---- QUASAR_Q8_V70=1 (opt-in, sm_70, and sm_86 in the q4_lite build): the dense Q8_0 GEMV of 2..4 columns with its block loop unrolled.
 // The default multi-column kernel (native_mmvq_multi_kernel<SmallTraits<Q80Block, 8>, NCOLS, WARPS, 2>) walks a row's
 // blocks in a loop whose trip count is only known at run time, so a thread has one block of weights in flight at a time;
 // with the 34-byte blocks (16-bit loads) a V100 reads Flash-Next's 6144 -> 2560 projections (ssm_out, attn_output) at
@@ -1646,12 +1646,12 @@ bool b6_launch(const typename F::Block* w, const Q81Block* x, float* y, int n_in
 // weights are loaded (F::load) before the first dot.  Each thread keeps the default kernel's blocks (kbx = tid / 4 +
 // 32 it, the same two ints), adds F::apply's values in the same order per (column, row), and the cross-warp sum and xor
 // tree are the default's, so every output is bitwise the default kernel's (and so a single-column call's).
-// Taken for 2..4 columns, n_in a multiple of 1024 (2..8 x 1024) and an even n_out, not with STRATA_TSUM (another
-// reduction; STRATA_B6_MMVQ_ROWS has no Q8_0 kernel, b6_launch declines it first).  Device code for sm_70 and sm_86 only
+// Taken for 2..4 columns, n_in a multiple of 1024 (2..8 x 1024) and an even n_out, not with QUASAR_TSUM (another
+// reduction; QUASAR_B6_MMVQ_ROWS has no Q8_0 kernel, b6_launch declines it first).  Device code for sm_70 and sm_86 only
 // (an empty kernel elsewhere, never launched: q8_v70_on asks for compute capability 7.0 or 8.6 and device code compiled
 // from that architecture).
 //
-// sm_86 (RTX 3090) with the Qwen4 path (q4_opt_enabled) takes it with STRATA_Q8_V70=1: the Qwen4-35B-A3B
+// sm_86 (RTX 3090) with the Qwen4 path (q4_opt_enabled) takes it with QUASAR_Q8_V70=1: the Qwen4-35B-A3B
 // UD-IQ4_XS Q8_0 projections at 2-4 columns run 0.3-3.2 us a call faster (attn_q 2048 -> 8192 T4 26.3 -> 23.1 us, shexp
 // 2048 -> 512 T4 5.3 -> 4.0), MTP decode +1.1-1.3%.  PAIR: blocks n_out / 2.. compute the same rows of w2 into y2, as
 // native_mmvq_pair's kernel (each row's sums are its own, so a row's bits do not depend on the pairing or rows a block).
@@ -1661,12 +1661,12 @@ __global__ void q8_v70_kernel(const typename F::Block* __restrict__ w_, const Q8
                               int n_in, int n_out, const typename F::Block* __restrict__ w2 = nullptr, float* __restrict__ y2 = nullptr) {
     static_assert(F::BPI == 32 && F::T == 4, "the Q8_0 traits' thread layout");
     static_assert(NCOLS >= 2 && NCOLS <= 4 && NIT >= 2 && NIT <= 8, "q8_v70_launch's instantiations");
-#if defined(STRATA_Q4_OPT)
-#define STRATA_Q8_V70_86 1
+#if defined(QUASAR_Q4_OPT)
+#define QUASAR_Q8_V70_86 1
 #else
-#define STRATA_Q8_V70_86 0
+#define QUASAR_Q8_V70_86 0
 #endif
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ != 700 && !(STRATA_Q8_V70_86 && __CUDA_ARCH__ == 860)
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ != 700 && !(QUASAR_Q8_V70_86 && __CUDA_ARCH__ == 860)
     (void) w_; (void) x; (void) y_; (void) n_in; (void) n_out; (void) w2; (void) y2;
 #else
     constexpr int ROWS = 2;
@@ -1719,8 +1719,8 @@ __global__ void q8_v70_kernel(const typename F::Block* __restrict__ w_, const Q8
 }
 int g_q8v_force = -1;   // native_mmvq_set_q8_unroll (tests): 0 / 1 forces the unrolled Q8_0 kernel off / on (its shapes only)
 bool q8_v70_on() {
-    // STRATA_Q8_V70=1 (opt-in): Volta (sm_70), and sm_86 with the Qwen4 path (the measured configuration)
-    static const bool env = [] { const char* v = std::getenv("STRATA_Q8_V70"); return v != nullptr && std::atoi(v) != 0; }();
+    // QUASAR_Q8_V70=1 (opt-in): Volta (sm_70), and sm_86 with the Qwen4 path (the measured configuration)
+    static const bool env = [] { const char* v = std::getenv("QUASAR_Q8_V70"); return v != nullptr && std::atoi(v) != 0; }();
     if (g_q8v_force == 0 || (g_q8v_force < 0 && !env)) return false;
     static std::atomic<int> cap[16];   // the cards whose device code has the kernel: 0 unknown, 1 none, 2 sm_70, 3 sm_86
     int dev = 0;
@@ -1731,7 +1731,7 @@ bool q8_v70_on() {
         const bool ok = cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                         cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
         if (!ok) cudaGetLastError();
-        c = !ok ? 1 : (maj == 7 && mnr == 0) ? 2 : (STRATA_Q8_V70_86 && maj == 8 && mnr == 6) ? 3 : 1;
+        c = !ok ? 1 : (maj == 7 && mnr == 0) ? 2 : (QUASAR_Q8_V70_86 && maj == 8 && mnr == 6) ? 3 : 1;
         if (c != 1) {   // the body is compiled for sm_70 / sm_86 only: the code this card runs must come from that
             // architecture (an sm_80 cubin or compute_80 PTX on a 3090 holds the empty body); ptxVersion is the virtual
             // architecture the card's code was compiled from (binaryVersion would read 86 after a compute_80 JIT)
@@ -1744,11 +1744,11 @@ bool q8_v70_on() {
             }
         }
         cap[dev].store(c, std::memory_order_relaxed);   // once, with the final answer
-        if (c == 2 && env) std::fprintf(stderr, "strata: STRATA_Q8_V70=1: the unrolled Q8_0 GEMV for 2-4 columns on CUDA%d "
+        if (c == 2 && env) std::fprintf(stderr, "quasar: QUASAR_Q8_V70=1: the unrolled Q8_0 GEMV for 2-4 columns on CUDA%d "
                                                             "(bitwise the default kernel)\n", dev);
     }
     if (c == 1) return false;
-    return g_q8v_force == 1 || c == 2 || strata::core::q4_opt_enabled();   // the tests; Volta; sm_86
+    return g_q8v_force == 1 || c == 2 || quasar::core::q4_opt_enabled();   // the tests; Volta; sm_86
 }
 template<typename F, int NCOLS>
 bool q8_v70_launch(const typename F::Block* w, const Q81Block* x, float* y, int n_in, int n_out, cudaStream_t s) {
@@ -1778,7 +1778,7 @@ template<int NCOLS>
 bool q8_v70_pair_launch(const Q80Block* w1, const Q80Block* w2, const Q81Block* x, float* y1, float* y2, int n_in, int n_out,
                         cudaStream_t s) {
     using F = SmallTraits<Q80Block, 8>;
-    // sm_86 only: Volta's STRATA_Q8_V70=1 opt-in keeps the pair call on q8_0_pair_launch, as before the pair form
+    // sm_86 only: Volta's QUASAR_Q8_V70=1 opt-in keeps the pair call on q8_0_pair_launch, as before the pair form
     if (s26_tsum_on() || n_out % 2 != 0 || n_in != 2048 || !q8_v70_on() || dev_class() != 2) return false;
     const dim3 threads(WARP, WARPS), blocks{unsigned(n_out)};   // n_out / 2 blocks a matrix
     q8_v70_kernel<F, NCOLS, 2, true><<<blocks, threads, 0, s>>>(w1, x, y1, n_in, n_out, w2, y2);
@@ -1789,9 +1789,9 @@ template<typename F, int NCOLS>
 void launch_multi_n(const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, cudaStream_t s) {
     const auto* w = static_cast<const typename F::Block*>(weights);
     const auto* x = static_cast<const Q81Block*>(x_q8_1);
-    if (b6_launch<F, NCOLS>(w, x, y, n_in, n_out, s)) return;   // STRATA_B6_MMVQ_ROWS
+    if (b6_launch<F, NCOLS>(w, x, y, n_in, n_out, s)) return;   // QUASAR_B6_MMVQ_ROWS
 #if !defined(__HIPCC__)
-    if (q8_v70_launch<F, NCOLS>(w, x, y, n_in, n_out, s)) return;   // STRATA_Q8_V70
+    if (q8_v70_launch<F, NCOLS>(w, x, y, n_in, n_out, s)) return;   // QUASAR_Q8_V70
 #endif
     if (!g_multi_exact) {
         constexpr int NW = NCOLS <= 4 ? 4 : 2;
@@ -1805,9 +1805,9 @@ void launch_multi_n(const void* weights, const void* x_q8_1, float* y, int n_in,
     const typename F::Block* const no_w2 = nullptr;
     float* const no_y2 = nullptr;
     // #783 PR-h (stuchapin909): two rows per block for every K, not only small K - each row keeps its own partial sums and
-    // reduction, so a row's result does not depend on its neighbour; STRATA_NO_MMVQ_ROWS2=1 keeps one row for large K
+    // reduction, so a row's result does not depend on its neighbour; QUASAR_NO_MMVQ_ROWS2=1 keeps one row for large K
     static const bool rows1 = [] {
-        const char* v = std::getenv("STRATA_NO_MMVQ_ROWS2");
+        const char* v = std::getenv("QUASAR_NO_MMVQ_ROWS2");
         return v != nullptr && v[0] != '\0' && v[0] != '0';
     }();
     if ((rows1 || q8_0_rows1<F>(n_in, n_out)) && n_in / F::DIV >= F::BPI) {
@@ -1821,7 +1821,7 @@ void launch_multi_n(const void* weights, const void* x_q8_1, float* y, int n_in,
     else launch_pdl(native_mmvq_multi_kernel<F, NCOLS, WARPS, ROWS, false, false>, dim3(blocks), threads, 0, s, w, x, y, n_in, n_out, no_w2, no_y2);
 }
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 template<typename F>
 constexpr bool kR97WideDenseFmt =
     std::is_same_v<F, SmallTraits<Q80Block, 8>> ||
@@ -1865,7 +1865,7 @@ template<> struct R97Pre<Q6KTraits> {
         const int scs[2] = { r.sc0, r.sc1 };
         float sumf = 0.0f;
 #pragma unroll
-        for (int i = 0; i < 2; ++i) sumf += d8[i] * (STRATA_DP4A(vi[i], u[i], 0) * scs[i]);
+        for (int i = 0; i < 2; ++i) sumf += d8[i] * (QUASAR_DP4A(vi[i], u[i], 0) * scs[i]);
         return r.d * sumf;
     }
 };
@@ -1899,8 +1899,8 @@ template<> struct R97Pre<Q5KTraits> {
             const float d8 = __low2float(bi->ds);
             const int* q8 = reinterpret_cast<const int*>(bi->qs) + off;
             const int u0 = q8[0], u1 = q8[4];
-            const int dot1 = STRATA_DP4A(r.v0[i], u0, STRATA_DP4A(r.v1[i], u1, 0));
-            const int dot2 = STRATA_DP4A(0x01010101, u0, STRATA_DP4A(0x01010101, u1, 0));
+            const int dot1 = QUASAR_DP4A(r.v0[i], u0, QUASAR_DP4A(r.v1[i], u1, 0));
+            const int dot2 = QUASAR_DP4A(0x01010101, u0, QUASAR_DP4A(0x01010101, u1, 0));
             sumf_d += d8 * (dot1 * r.sc[i]);
             sumf_m += d8 * (dot2 * r.m[i]);
         }
@@ -1938,8 +1938,8 @@ template<> struct R97Pre<Q4KTraits> {
             const float d8 = __low2float(bi->ds);
             const int* q8 = reinterpret_cast<const int*>(bi->qs) + off;
             const int u0 = q8[0], u1 = q8[4];
-            const int dot1 = STRATA_DP4A(r.v1[i], u1, STRATA_DP4A(r.v0[i], u0, 0));
-            const int dot2 = STRATA_DP4A(0x01010101, u1, STRATA_DP4A(0x01010101, u0, 0));
+            const int dot1 = QUASAR_DP4A(r.v1[i], u1, QUASAR_DP4A(r.v0[i], u0, 0));
+            const int dot2 = QUASAR_DP4A(0x01010101, u1, QUASAR_DP4A(0x01010101, u0, 0));
             sumf_d += d8 * (dot1 * r.sc[i]);
             sumf_m += d8 * (dot2 * r.m[i]);
         }
@@ -2191,14 +2191,14 @@ __device__ __forceinline__ void iq4xs_r97_stage_and_apply(
         auto one = [&](int c) -> float {
             const int* sq = &sxq[c][sub_tid][0];
             int sumi = 0;
-            sumi = STRATA_DP4A(wv.v[0].x, sq[0], sumi);
-            sumi = STRATA_DP4A(wv.v[0].y, sq[4], sumi);
-            sumi = STRATA_DP4A(wv.v[1].x, sq[1], sumi);
-            sumi = STRATA_DP4A(wv.v[1].y, sq[5], sumi);
-            sumi = STRATA_DP4A(wv.v[2].x, sq[2], sumi);
-            sumi = STRATA_DP4A(wv.v[2].y, sq[6], sumi);
-            sumi = STRATA_DP4A(wv.v[3].x, sq[3], sumi);
-            sumi = STRATA_DP4A(wv.v[3].y, sq[7], sumi);
+            sumi = QUASAR_DP4A(wv.v[0].x, sq[0], sumi);
+            sumi = QUASAR_DP4A(wv.v[0].y, sq[4], sumi);
+            sumi = QUASAR_DP4A(wv.v[1].x, sq[1], sumi);
+            sumi = QUASAR_DP4A(wv.v[1].y, sq[5], sumi);
+            sumi = QUASAR_DP4A(wv.v[2].x, sq[2], sumi);
+            sumi = QUASAR_DP4A(wv.v[2].y, sq[6], sumi);
+            sumi = QUASAR_DP4A(wv.v[3].x, sq[3], sumi);
+            sumi = QUASAR_DP4A(wv.v[3].y, sq[7], sumi);
             sumi *= (wv.ls - 32);
             const float d = wv.dw * sxd[c][sub_tid];
             return d * sumi;
@@ -2352,12 +2352,12 @@ __global__ void native_mmvq_q8_0_k512_r97_kernel(const Q80Block* __restrict__ w,
         for (int c = 0; c < NCOLS; ++c) {
             const int* sq = &sm.lds.sxq[c][my_kbx][kqs];
             const float dx = sm.lds.sxd[c][my_kbx];
-            int s0 = STRATA_DP4A(wv0.v[0], sq[0], 0);
-            s0 = STRATA_DP4A(wv0.v[1], sq[1], s0);
+            int s0 = QUASAR_DP4A(wv0.v[0], sq[0], 0);
+            s0 = QUASAR_DP4A(wv0.v[1], sq[1], s0);
             tmp0[c] += wv0.d0 * dx * float(s0);
             if (r1_ok) {
-                int s1 = STRATA_DP4A(wv1.v[0], sq[0], 0);
-                s1 = STRATA_DP4A(wv1.v[1], sq[1], s1);
+                int s1 = QUASAR_DP4A(wv1.v[0], sq[0], 0);
+                s1 = QUASAR_DP4A(wv1.v[1], sq[1], s1);
                 tmp1[c] += wv1.d0 * dx * float(s1);
             }
         }
@@ -2395,12 +2395,12 @@ __device__ __forceinline__ void q8_0_grp_lds_apply4(
     auto one = [&](int c) {
         const int* sq = &sxq[c][my_kbx0][kqs];
         const float dx = sxd[c][my_kbx0];
-        int s0 = STRATA_DP4A(wv0.v[0], sq[0], 0);
-        s0 = STRATA_DP4A(wv0.v[1], sq[1], s0);
+        int s0 = QUASAR_DP4A(wv0.v[0], sq[0], 0);
+        s0 = QUASAR_DP4A(wv0.v[1], sq[1], s0);
         tmp0[c] += wv0.d0 * dx * float(s0);
         if (r1_ok) {
-            int s1 = STRATA_DP4A(wv1.v[0], sq[0], 0);
-            s1 = STRATA_DP4A(wv1.v[1], sq[1], s1);
+            int s1 = QUASAR_DP4A(wv1.v[0], sq[0], 0);
+            s1 = QUASAR_DP4A(wv1.v[1], sq[1], s1);
             tmp1[c] += wv1.d0 * dx * float(s1);
         }
     };
@@ -2518,7 +2518,7 @@ void launch_multi_r97_wide_n(const void* weights, const void* x_q8_1, float* y, 
     const auto* w = static_cast<const typename F::Block*>(weights);
     const auto* x = static_cast<const Q81Block*>(x_q8_1);
     if constexpr (std::is_same_v<F, IQ4XSTraits>) {
-        if (strata::core::r9700_q4_mmvq_grp()) {
+        if (quasar::core::r9700_q4_mmvq_grp()) {
             if (n_in == 2048) {
                 const unsigned grid = unsigned((n_out + 7) / 8);
                 native_mmvq_iq4xs_r97_grp_kernel<NCOLS, true><<<dim3(grid), dim3(512), 0, s>>>(w, x, y, n_in, n_out);
@@ -2533,7 +2533,7 @@ void launch_multi_r97_wide_n(const void* weights, const void* x_q8_1, float* y, 
     }
 
     if constexpr (std::is_same_v<F, SmallTraits<Q80Block, 8>>) {
-        if (strata::core::r9700_q4_mmvq_lds()) {
+        if (quasar::core::r9700_q4_mmvq_lds()) {
             if constexpr (NCOLS == 16) {
                 if (n_in == 512) {
                     const unsigned grid = unsigned((n_out + 7) / 8);
@@ -2552,7 +2552,7 @@ void launch_multi_r97_wide_n(const void* weights, const void* x_q8_1, float* y, 
     }
     const dim3 threads(WARP, WARPS);
     if constexpr (kR97LdsDenseFmt<F>) {
-        if (strata::core::r9700_q4_mmvq_lds()) {
+        if (quasar::core::r9700_q4_mmvq_lds()) {
             const unsigned grid = unsigned((n_out + 1) / 2);
             native_mmvq_r97_lds_kernel<F, NCOLS><<<dim3(grid), threads, 0, s>>>(w, x, y, n_in, n_out);
             return;
@@ -2566,9 +2566,9 @@ template<typename F>
 void launch_multi(const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, int ncols,
                   void* stream) {
     const auto s = static_cast<cudaStream_t>(stream);
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     if constexpr (kR97WideDenseFmt<F>) {
-        if (ncols > 16 && g_multi_exact && strata::core::r9700_q4_mmvq_wide()) {
+        if (ncols > 16 && g_multi_exact && quasar::core::r9700_q4_mmvq_wide()) {
             const std::size_t x_col_bytes = std::size_t(n_in / 32) * sizeof(Q81Block);
             const auto* xb = static_cast<const uint8_t*>(x_q8_1);
             for (int c0 = 0; c0 < ncols; c0 += 16) {
@@ -2579,10 +2579,10 @@ void launch_multi(const void* weights, const void* x_q8_1, float* y, int n_in, i
             return;
         }
         constexpr bool kR97GrpFmt = std::is_same_v<F, SmallTraits<Q80Block, 8>> || std::is_same_v<F, IQ4XSTraits>;
-        if (g_multi_exact && strata::core::r9700_q4_mmvq_wide() &&
+        if (g_multi_exact && quasar::core::r9700_q4_mmvq_wide() &&
             ((ncols >= 9 && ncols <= 16) ||
-             (ncols >= 4 && ncols <= 8 && ((kR97GrpFmt && strata::core::r9700_q4_mmvq_grp()) ||
-                                           (kR97LdsDenseFmt<F> && strata::core::r9700_q4_mmvq_lds()))))) {
+             (ncols >= 4 && ncols <= 8 && ((kR97GrpFmt && quasar::core::r9700_q4_mmvq_grp()) ||
+                                           (kR97LdsDenseFmt<F> && quasar::core::r9700_q4_mmvq_lds()))))) {
             switch (ncols) {
                 case 4:  launch_multi_r97_wide_n<F, 4> (weights, x_q8_1, y, n_in, n_out, s); return;
                 case 5:  launch_multi_r97_wide_n<F, 5> (weights, x_q8_1, y, n_in, n_out, s); return;
@@ -2630,7 +2630,7 @@ void launch_multi(const void* weights, const void* x_q8_1, float* y, int n_in, i
     }
 }
 
-#if !defined(STRATA_HIP_GFX906)   // Wave32 (CUDA + HIP RDNA Wave32 opt-in)
+#if !defined(QUASAR_HIP_GFX906)   // Wave32 (CUDA + HIP RDNA Wave32 opt-in)
 // ============================ ncols = 2..4 from interleaved activations (fork F4, Eddoursul) ============================
 //
 // `native_quantize_q8_1_il` also writes the columns interleaved (native_mmvq.hpp), so one load reads the same int of
@@ -2658,8 +2658,8 @@ struct IlIQ4XS {
             int sumi = 0;
 #pragma unroll
             for (int j = 0; j < 4; ++j) {
-                sumi = STRATA_DP4A(r.v[j].x, u0[j][c], sumi);
-                sumi = STRATA_DP4A(r.v[j].y, u1[j][c], sumi);
+                sumi = QUASAR_DP4A(r.v[j].x, u0[j][c], sumi);
+                sumi = QUASAR_DP4A(r.v[j].y, u1[j][c], sumi);
             }
             sumi *= r.ls - 32;
             const float d = r.dw * d8[c];
@@ -2723,8 +2723,8 @@ struct IlIQ4XS {
                 int sumi = 0;
 #pragma unroll
                 for (int j = 0; j < 4; ++j) {
-                    sumi = STRATA_DP4A(r.v[j].x, u0[j][c], sumi);
-                    sumi = STRATA_DP4A(r.v[j].y, u1[j][c], sumi);
+                    sumi = QUASAR_DP4A(r.v[j].x, u0[j][c], sumi);
+                    sumi = QUASAR_DP4A(r.v[j].y, u1[j][c], sumi);
                 }
                 const float fsumi = i2f_small(sumi + kI2fMagic) * fls;
                 const float d = r.dw * d8[c];
@@ -2796,8 +2796,8 @@ struct IlQ4K {
                 for (int i = 0; i < 2; ++i) {
                     const int v0i = (r.v[0] >> (4 * i)) & 0x0f0f0f0f;
                     const int v1i = (r.v[1] >> (4 * i)) & 0x0f0f0f0f;
-                    const int dot1 = STRATA_DP4A(v1i, u[2 * i + 1][c], STRATA_DP4A(v0i, u[2 * i][c], 0));
-                    const int dot2 = STRATA_DP4A(0x01010101, u[2 * i + 1][c], STRATA_DP4A(0x01010101, u[2 * i][c], 0));
+                    const int dot1 = QUASAR_DP4A(v1i, u[2 * i + 1][c], QUASAR_DP4A(v0i, u[2 * i][c], 0));
+                    const int dot2 = QUASAR_DP4A(0x01010101, u[2 * i + 1][c], QUASAR_DP4A(0x01010101, u[2 * i][c], 0));
                     sumf_d += d8[i][c] * i2f_small(dot1 * sc[i] + kI2fMagic);
                     sumf_m += d8[i][c] * i2f_small(dot2 * m[i] + kI2fMagic);
                 }
@@ -2895,8 +2895,8 @@ struct IlQ5K {
                     const int vh1i = ((r.vh[1] >> i) << 4) & 0x10101010;
                     const int v0i = vl0i | vh0i;
                     const int v1i = vl1i | vh1i;
-                    const int dot1 = STRATA_DP4A(v0i, u[2 * i][c], STRATA_DP4A(v1i, u[2 * i + 1][c], 0));
-                    const int dot2 = STRATA_DP4A(0x01010101, u[2 * i][c], STRATA_DP4A(0x01010101, u[2 * i + 1][c], 0));
+                    const int dot1 = QUASAR_DP4A(v0i, u[2 * i][c], QUASAR_DP4A(v1i, u[2 * i + 1][c], 0));
+                    const int dot2 = QUASAR_DP4A(0x01010101, u[2 * i][c], QUASAR_DP4A(0x01010101, u[2 * i + 1][c], 0));
                     sumf_d += d8[i][c] * i2f_small(dot1 * sc[i] + kI2fMagic);
                     sumf_m += d8[i][c] * i2f_small(dot2 * m[i] + kI2fMagic);
                 }
@@ -2960,7 +2960,7 @@ struct IlQ3K {
         for (int c = 0; c < NC; ++c) {
             float sumf = 0.0f;
 #pragma unroll
-            for (int i = 0; i < 4; ++i) sumf += d8[i][c] * (STRATA_DP4A(vi[i], u[i][c], 0) * sc[i]);
+            for (int i = 0; i < 4; ++i) sumf += d8[i][c] * (QUASAR_DP4A(vi[i], u[i][c], 0) * sc[i]);
             out[c] = r.d * sumf;
         }
     }
@@ -3038,7 +3038,7 @@ struct IlQ6K {
 // clamped to the row's last block (a tail re-reads it; its dot is skipped), and with DB the next group's loads are
 // issued before this group's dots (two register sets, ping-pong, no copies).  The per-lane accumulation order is the
 // kernel below's: acc[v] += block(4m + v) in ascending m, ((acc0 + acc1) + acc2) + acc3, warp_sum - the same bits.
-// STRATA_MMVQ_IL_PF=1: hoisted group loads (4 blocks a SM); =3: + P2's exact integer forms (the traits' applyr<FAST>);
+// QUASAR_MMVQ_IL_PF=1: hoisted group loads (4 blocks a SM); =3: + P2's exact integer forms (the traits' applyr<FAST>);
 // =4: as 3 at 5 blocks a SM; =2 / =5: as 3 / 4 with the ring (DB 2: a section's registers reloaded with the next group's
 // blocks right after its dots); unset / 0: the kernel below.
 template <typename I, int NC, int R, int DB, int MINB, bool FAST>
@@ -3188,7 +3188,7 @@ __global__ void native_mmvq_il_pf_kernel(const typename I::F::Block* __restrict_
     }
 }
 
-// NOUT < NC (BW-NEXT, STRATA_IL_PAD): the kernel of NC columns computes a column that is not wanted and stores only the first NOUT; each column's value is
+// NOUT < NC (BW-NEXT, QUASAR_IL_PAD): the kernel of NC columns computes a column that is not wanted and stores only the first NOUT; each column's value is
 // its own sum, so the stored ones are bitwise those of the NOUT-column kernel.  5 columns of IQ4_XS run as 6 (the 5-column instantiation is 15-40% slower).
 template <typename I, int NC, int R, int NOUT = NC>
 __launch_bounds__(4 * WARP)
@@ -3243,15 +3243,15 @@ __global__ void native_mmvq_il_kernel(const typename I::F::Block* __restrict__ w
     }
 }
 
-int g_il_pf = -1;   // native_mmvq_il_pf (tests, benchmarks): the variant for every launch; -1: STRATA_MMVQ_IL_PF
+int g_il_pf = -1;   // native_mmvq_il_pf (tests, benchmarks): the variant for every launch; -1: QUASAR_MMVQ_IL_PF
 int il_pf_env() {
-    static const int env = [] { const char* v = std::getenv("STRATA_MMVQ_IL_PF"); return v ? std::atoi(v) : -1; }();
+    static const int env = [] { const char* v = std::getenv("QUASAR_MMVQ_IL_PF"); return v ? std::atoi(v) : -1; }();
     return env;
 }
 int il_pf_table(int type, int ncols, int n_out);   // per-arch table below: pf << 4 | rows, 0 = today's kernel and table
 bool il_pf_default_on(int type, int ncols);
-int il_pf_86_q4(int type, int ncols, int n_out);   // the sm_86 Qwen4 cells below (STRATA_MMVQ_IL_86Q=1)
-// the variant of one launch (g_il_pf, else STRATA_MMVQ_IL_PF: 0 today's kernel, 1 the measured table, 2-6 that variant
+int il_pf_86_q4(int type, int ncols, int n_out);   // the sm_86 Qwen4 cells below (QUASAR_MMVQ_IL_86Q=1)
+// the variant of one launch (g_il_pf, else QUASAR_MMVQ_IL_PF: 0 today's kernel, 1 the measured table, 2-6 that variant
 // for every type and shape; unset takes the card's default table where enabled), and with the table its rows a warp
 int il_pf_for(int type, int ncols, int n_out, int* rows) {
     *rows = 0;
@@ -3287,9 +3287,9 @@ void launch_il_one(unsigned blocks, const typename I::F::Block* w, const int* xq
     native_mmvq_il_kernel<I, NC, R, NOUT><<<blocks, 4 * WARP, 0, s>>>(w, xq, xd, y, n_in, n_out);
 }
 
-// STRATA_IL_PAD (bit 0: IQ4_XS 5 columns as 6; default on, 0 off): bitwise, see native_mmvq_il_kernel
+// QUASAR_IL_PAD (bit 0: IQ4_XS 5 columns as 6; default on, 0 off): bitwise, see native_mmvq_il_kernel
 int il_pad() {
-    static const int v = [] { const char* e = std::getenv("STRATA_IL_PAD"); return e != nullptr ? std::atoi(e) : 1; }();
+    static const int v = [] { const char* e = std::getenv("QUASAR_IL_PAD"); return e != nullptr ? std::atoi(e) : 1; }();
     return v;
 }
 
@@ -3305,13 +3305,13 @@ void launch_il(const void* weights, const void* x_il, float* y, int n_in, int n_
     const int* xq = I::PM ? parts.pm : parts.bm;
     const float* xd = parts.d;
     switch (ncols) {
-#define STRATA_IL_CASE(N) case N: launch_il_one<I, N, R>(blocks, w, xq, xd, y, n_in, n_out, s, pf); break;
-        STRATA_IL_CASE(2) STRATA_IL_CASE(3) STRATA_IL_CASE(4)
-#undef STRATA_IL_CASE
+#define QUASAR_IL_CASE(N) case N: launch_il_one<I, N, R>(blocks, w, xq, xd, y, n_in, n_out, s, pf); break;
+        QUASAR_IL_CASE(2) QUASAR_IL_CASE(3) QUASAR_IL_CASE(4)
+#undef QUASAR_IL_CASE
         // 147-verify: 5..8 columns (the cp = 8 copy) at 1 or 2 rows a warp; launch_il_rows maps 4 rows to 2 there
-#define STRATA_IL_CASE(N) case N: if constexpr (R <= 2) launch_il_one<I, N, R>(blocks, w, xq, xd, y, n_in, n_out, s, pf); break;
-        STRATA_IL_CASE(6) STRATA_IL_CASE(7) STRATA_IL_CASE(8)
-#undef STRATA_IL_CASE
+#define QUASAR_IL_CASE(N) case N: if constexpr (R <= 2) launch_il_one<I, N, R>(blocks, w, xq, xd, y, n_in, n_out, s, pf); break;
+        QUASAR_IL_CASE(6) QUASAR_IL_CASE(7) QUASAR_IL_CASE(8)
+#undef QUASAR_IL_CASE
     case 5:
         if constexpr (R <= 2) {
             if constexpr (std::is_same_v<I, IlIQ4XS>) {
@@ -3378,7 +3378,7 @@ __global__ void native_quantize_q8_1_il_kernel(const float* __restrict__ x, Q81B
     if (lane == 0) dl[std::size_t(b) * cp + c] = __low2float(ds);
 }
 
-#endif  // !STRATA_HIP_GFX906
+#endif  // !QUASAR_HIP_GFX906
 
 void validate_shape(int n_in, int ncols, int block_elems = Q8K, int max_cols = MAX_NCOLS) {
     if (n_in <= 0 || n_in % block_elems != 0) {
@@ -3402,13 +3402,13 @@ void launch_check() {
 }
 
 
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
 // ---- AMD (wave64) layout: one wavefront per R rows, four wavefronts per block, the row's blocks strided over the
 // 64 lanes exactly as the CUDA kernels stride them over a block (kbx = lane / T, stride 64 / T), and a 64-lane
 // butterfly instead of the LDS partials and __syncthreads of the one-block-per-row layout: on gfx906 a block per
 // 2 KB row spent most of its time being launched and joined.  The SAME kernel serves every column count 1..8, so a
-// column's sums do not depend on how many columns (verify tokens) ride along.  STRATA_MMVQ_WAVE=0: the CUDA layout.
-bool g_wave_off = std::getenv("STRATA_MMVQ_WAVE") && std::string(std::getenv("STRATA_MMVQ_WAVE")) == "0";
+// column's sums do not depend on how many columns (verify tokens) ride along.  QUASAR_MMVQ_WAVE=0: the CUDA layout.
+bool g_wave_off = std::getenv("QUASAR_MMVQ_WAVE") && std::string(std::getenv("QUASAR_MMVQ_WAVE")) == "0";
 template<typename F, int NCOLS, int R>
 __launch_bounds__(256)
 __global__ void native_mmvq_wave_kernel(const typename F::Block* __restrict__ w, const Q81Block* __restrict__ x,
@@ -3463,12 +3463,12 @@ void wave_launch(const void* weights, const void* x_q8_1, float* y, int n_in, in
         case 6: wave_launch_n<F, 6>(weights, x_q8_1, y, n_in, n_out, s); break;
         case 7: wave_launch_n<F, 7>(weights, x_q8_1, y, n_in, n_out, s); break;
         case 8: wave_launch_n<F, 8>(weights, x_q8_1, y, n_in, n_out, s); break;
-#if STRATA_VERIFY_MAX_T > 8
+#if QUASAR_VERIFY_MAX_T > 8
         case 9: wave_launch_n<F, 9>(weights, x_q8_1, y, n_in, n_out, s); break;
         case 10: wave_launch_n<F, 10>(weights, x_q8_1, y, n_in, n_out, s); break;
         case 11: wave_launch_n<F, 11>(weights, x_q8_1, y, n_in, n_out, s); break;
         case 12: wave_launch_n<F, 12>(weights, x_q8_1, y, n_in, n_out, s); break;
-#if STRATA_VERIFY_MAX_T > 12
+#if QUASAR_VERIFY_MAX_T > 12
         case 13: wave_launch_n<F, 13>(weights, x_q8_1, y, n_in, n_out, s); break;
         case 14: wave_launch_n<F, 14>(weights, x_q8_1, y, n_in, n_out, s); break;
         case 15: wave_launch_n<F, 15>(weights, x_q8_1, y, n_in, n_out, s); break;
@@ -3478,10 +3478,10 @@ void wave_launch(const void* weights, const void* x_q8_1, float* y, int n_in, in
         default: throw std::invalid_argument("native MMVQ (wave) requires 1 <= ncols <= MAX_NCOLS");
     }
 }
-#define STRATA_WAVE_MMVQ(...) \
+#define QUASAR_WAVE_MMVQ(...) \
     if (!g_wave_off) { wave_launch<__VA_ARGS__>(weights, x_q8_1, y, n_in, n_out, ncols, stream); launch_check(); return; }
 #else
-#define STRATA_WAVE_MMVQ(...)
+#define QUASAR_WAVE_MMVQ(...)
 #endif
 
 template<typename Weight, int Qi>
@@ -3493,7 +3493,7 @@ void small_mmvq(const void* weights, const void* x_q8_1, float* y,
     validate_pointer(x_q8_1);
     validate_pointer(y);
     validate_stream(stream);
-    STRATA_WAVE_MMVQ(SmallTraits<Weight, Qi>)
+    QUASAR_WAVE_MMVQ(SmallTraits<Weight, Qi>)
     if (ncols > 1) {
         launch_multi<SmallTraits<Weight, Qi>>(weights, x_q8_1, y, n_in, n_out, ncols, stream);
         launch_check();
@@ -3526,16 +3526,16 @@ void small_f32(const void* weights, const float* x, void* scratch_q8_1,
     small_mmvq<Weight, Qi>(weights, scratch_q8_1, y, n_in, n_out, ncols, stream);
 }
 
-// STRATA_Q8_SM60=1 (opt-in, written for Pascal GP100): every Q8_0 dense matrix and the head get the packed planes
+// QUASAR_Q8_SM60=1 (opt-in, written for Pascal GP100): every Q8_0 dense matrix and the head get the packed planes
 // below and run q8sm60::kernel on them (q8_sm60.cuh) instead of the exact kernels.
 bool q8_sm60_on() {
 #if defined(__HIPCC__)
     return false;   // a CUDA kernel for one NVIDIA chip: HIP builds never compile it
 #else
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_Q8_SM60");
+        const char* v = std::getenv("QUASAR_Q8_SM60");
         const bool yes = v && v[0] == '1' && v[1] == '\0';
-        if (yes) std::fprintf(stderr, "strata q8 sm60: Q8_0 decode GEMVs on the Pascal kernel (STRATA_Q8_SM60=1)\n");
+        if (yes) std::fprintf(stderr, "quasar q8 sm60: Q8_0 decode GEMVs on the Pascal kernel (QUASAR_Q8_SM60=1)\n");
         return yes;
     }();
     return on;
@@ -3546,9 +3546,9 @@ bool q8_inplace_on() {
     return false;
 #else
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_Q8_INPLACE");
+        const char* v = std::getenv("QUASAR_Q8_INPLACE");
         const bool yes = v && v[0] == '1' && v[1] == '\0';
-        if (yes) std::fprintf(stderr, "strata q8 inplace: eligible dense Q8_0 matrices packed in-place (+0 MiB VRAM)\n");
+        if (yes) std::fprintf(stderr, "quasar q8 inplace: eligible dense Q8_0 matrices packed in-place (+0 MiB VRAM)\n");
         return yes;
     }();
     return on;
@@ -3556,7 +3556,7 @@ bool q8_inplace_on() {
 }
 int q8_inplace_min_out() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_Q8_INPLACE_MIN_OUT");
+        const char* e = std::getenv("QUASAR_Q8_INPLACE_MIN_OUT");
         const int n = e ? std::atoi(e) : 0;
         return n >= 1 ? n : 640;
     }();
@@ -3566,7 +3566,7 @@ int q8_inplace_min_out() {
 #include "q8_sm60.cuh"
 #endif
 
-// ============================ STRATA_Q8_PACKED=1: the packed Q8_0 decode layout (opt-in) ============================
+// ============================ QUASAR_Q8_PACKED=1: the packed Q8_0 decode layout (opt-in) ============================
 //
 // A lossless load-time repack of a Q8_0 matrix: the SAME int8 values in a qs plane (row-major, n_in bytes per row)
 // followed by the SAME fp16 scales in a d plane (row-major, n_in / 32 per row) - no requantization, same bytes.
@@ -3580,9 +3580,9 @@ int q8_inplace_min_out() {
 // 6144/10240/12288 +10-12% per call (engine trace: -10.7% on those calls). 6144 -> 2560 (one workgroup per row)
 // was +2-4% standalone but -3% in the engine, and rows < 2048 lose: neither is packed.
 #if defined(__HIPCC__)
-#define STRATA_Q8P_LOAD(p) __builtin_nontemporal_load(p)
+#define QUASAR_Q8P_LOAD(p) __builtin_nontemporal_load(p)
 #else
-#define STRATA_Q8P_LOAD(p) __ldcs(p)
+#define QUASAR_Q8P_LOAD(p) __ldcs(p)
 #endif
 constexpr int Q8P_PERSIST_GRID = 640;
 constexpr int Q8P_PERSIST_MAX_IN = 4096;
@@ -3602,16 +3602,16 @@ __global__ void native_q8_0_packed_kernel(const int8_t* __restrict__ qs, const h
         for (int kbx = tid / 4; kbx < nb; kbx += 2 * WARPS * WARP / 8) {
             const std::size_t block = std::size_t(row) * nb + kbx;
             const int* p = reinterpret_cast<const int*>(qs + block * 32) + kqs;
-            const int v0 = STRATA_Q8P_LOAD(p);
-            const int v1 = STRATA_Q8P_LOAD(p + 1);
+            const int v0 = QUASAR_Q8P_LOAD(p);
+            const int v1 = QUASAR_Q8P_LOAD(p + 1);
             const float d0 = dpl[block];
 #pragma unroll
             for (int j = 0; j < NCOLS; ++j) {
                 const Q81Block* xb = x + std::size_t(j) * nb + kbx;
                 const int* u = reinterpret_cast<const int*>(xb->qs);
                 int sumi = 0;
-                sumi = STRATA_DP4A(v0, u[kqs], sumi);
-                sumi = STRATA_DP4A(v1, u[kqs + 1], sumi);
+                sumi = QUASAR_DP4A(v0, u[kqs], sumi);
+                sumi = QUASAR_DP4A(v1, u[kqs + 1], sumi);
                 const float d1 = __low2float(xb->ds);
                 tmp[j] += d0 * d1 * float(sumi);
             }
@@ -3621,7 +3621,7 @@ __global__ void native_q8_0_packed_kernel(const int8_t* __restrict__ qs, const h
             for (int j = 0; j < NCOLS; ++j) partial[buf][threadIdx.y - 1][j][threadIdx.x] = tmp[j];
         }
         __syncthreads();
-        if (TS && threadIdx.y == 0) {   // S26 STRATA_TSUM=1: one transposed butterfly, bitwise the same sums
+        if (TS && threadIdx.y == 0) {   // S26 QUASAR_TSUM=1: one transposed butterfly, bitwise the same sums
             constexpr int P = s26ts::pow2_ceil(NCOLS);
             float v[P];
 #pragma unroll
@@ -3693,7 +3693,7 @@ bool q8_packed_mmvq(const void* weights, const void* x_q8_1, float* y, int n_in,
                 return true;
             }
             if (static_cast<const void*>(found->second.qs) == weights) {
-                std::fprintf(stderr, "strata q8 inplace: q8sm60 declined in-place tensor (%d x %d, ncols=%d)\n",
+                std::fprintf(stderr, "quasar q8 inplace: q8sm60 declined in-place tensor (%d x %d, ncols=%d)\n",
                              n_out, n_in, ncols);
                 std::abort();
             }
@@ -3720,12 +3720,12 @@ bool q8_packed_mmvq(const void* weights, const void* x_q8_1, float* y, int n_in,
         case 6: q8_packed_launch<6>(found->second, x, y, s); break;
         case 7: q8_packed_launch<7>(found->second, x, y, s); break;
         case 8: q8_packed_launch<8>(found->second, x, y, s); break;
-#if STRATA_VERIFY_MAX_T > 8
+#if QUASAR_VERIFY_MAX_T > 8
         case 9: q8_packed_launch<9>(found->second, x, y, s); break;
         case 10: q8_packed_launch<10>(found->second, x, y, s); break;
         case 11: q8_packed_launch<11>(found->second, x, y, s); break;
         case 12: q8_packed_launch<12>(found->second, x, y, s); break;
-#if STRATA_VERIFY_MAX_T > 12
+#if QUASAR_VERIFY_MAX_T > 12
         case 13: q8_packed_launch<13>(found->second, x, y, s); break;
         case 14: q8_packed_launch<14>(found->second, x, y, s); break;
         case 15: q8_packed_launch<15>(found->second, x, y, s); break;
@@ -3739,7 +3739,7 @@ bool q8_packed_mmvq(const void* weights, const void* x_q8_1, float* y, int n_in,
 }
 
 
-// ============================ STRATA_Q6_PACKED=1: the packed Q6_K head layout (opt-in) ============================
+// ============================ QUASAR_Q6_PACKED=1: the packed Q6_K head layout (opt-in) ============================
 //
 // The output heads (the main head, 248320 rows, and the MTP draft head's row subset) are Q6_K matrices of 2560-wide
 // rows: 10 blocks of 210 bytes each, so every int load is 2-byte aligned and a row is 2100 bytes. The packed copy
@@ -3747,11 +3747,11 @@ bool q8_packed_mmvq(const void* weights, const void* x_q8_1, float* y, int n_in,
 // two words are aligned dword loads (non-temporal). Thread ownership (block tid / 32 + 4 i, word tid % 32), the
 // q6_q8_dot_impl expression, the per-thread order and the reduction are those of native_q6_k_mmvq_kernel<false> /
 // native_mmvq_multi_kernel<Q6KTraits, NC, 4, 1>: every output is bitwise equal. Persistent workgroups.
-int g_q6p_grid_override = 0;   // the self-test's grid sweep (STRATA_Q6P_SELFTEST=2)
+int g_q6p_grid_override = 0;   // the self-test's grid sweep (QUASAR_Q6P_SELFTEST=2)
 int q6p_grid() {
     if (g_q6p_grid_override > 0) return g_q6p_grid_override;
     static const int grid = [] {
-        const char* v = std::getenv("STRATA_Q6P_GRID");
+        const char* v = std::getenv("QUASAR_Q6P_GRID");
         const int g = v ? std::atoi(v) : 0;
         return g > 0 ? g : 640;
     }();
@@ -3778,8 +3778,8 @@ __global__ void native_q6_k_packed_kernel(const int* __restrict__ ql, const int*
         float tmp[NCOLS] = {};
         for (int kbx = tid / 32; kbx < nb; kbx += WARPS * WARP / 32) {
             const std::size_t block = std::size_t(row) * nb + kbx;
-            const int vl = STRATA_Q8P_LOAD(ql + block * 32 + iqs);
-            const int vh = STRATA_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
+            const int vl = QUASAR_Q8P_LOAD(ql + block * 32 + iqs);
+            const int vh = QUASAR_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
             const int8_t* scales = sc + block * 16 + scale_offset;
             const float d = dpl[block];
             const int kby = kbx * 8;
@@ -3801,7 +3801,7 @@ __global__ void native_q6_k_packed_kernel(const int* __restrict__ ql, const int*
             for (int j = 0; j < NCOLS; ++j) partial[buf][threadIdx.y - 1][j][threadIdx.x] = tmp[j];
         }
         __syncthreads();
-        if (TS && threadIdx.y == 0) {   // S26 STRATA_TSUM=1: one transposed butterfly, bitwise the same sums
+        if (TS && threadIdx.y == 0) {   // S26 QUASAR_TSUM=1: one transposed butterfly, bitwise the same sums
             constexpr int P = s26ts::pow2_ceil(NCOLS);
             float v[P];
 #pragma unroll
@@ -3836,7 +3836,7 @@ std::unordered_map<const void*, Q6Packed>& q6_packed_registry() {
     return registry;
 }
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 template<int J0, int NCOLS>
 __device__ __forceinline__ void r97_q6p_apply4_lds(float* __restrict__ tmp, int vi0, int vi1, int sc0, int sc1, float d,
                                                    const Q81Block* __restrict__ sx, int local_kby, int bq8_offset, int iqs8) {
@@ -3851,7 +3851,7 @@ __device__ __forceinline__ void r97_q6p_apply4_lds(float* __restrict__ tmp, int 
         const int scs[2] = { sc0, sc1 };
         float sumf = 0.0f;
 #pragma unroll
-        for (int i = 0; i < 2; ++i) sumf += d8[i] * (STRATA_DP4A(vi[i], u[i], 0) * scs[i]);
+        for (int i = 0; i < 2; ++i) sumf += d8[i] * (QUASAR_DP4A(vi[i], u[i], 0) * scs[i]);
         tmp[j] += d * sumf;
     };
     if constexpr (J0 + 0 < NCOLS) one(J0 + 0);
@@ -3909,8 +3909,8 @@ __global__ void native_q6_k_packed_r97_kernel(const int* __restrict__ ql, const 
             if (kbx < nb) {
                 {
                     const std::size_t block = std::size_t(row0) * nb + kbx;
-                    const int vl = STRATA_Q8P_LOAD(ql + block * 32 + iqs);
-                    const int vh = STRATA_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
+                    const int vl = QUASAR_Q8P_LOAD(ql + block * 32 + iqs);
+                    const int vh = QUASAR_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
                     const int vi0 = __vsubss4((vl & 0x0f0f0f0f) | ((vh << 4) & 0x30303030), 0x20202020);
                     const int vi1 = __vsubss4(((vl >> 4) & 0x0f0f0f0f) | (((vh >> 4) << 4) & 0x30303030), 0x20202020);
                     const int8_t* scales = sc + block * 16 + scale_offset;
@@ -3923,8 +3923,8 @@ __global__ void native_q6_k_packed_r97_kernel(const int* __restrict__ ql, const 
                 }
                 if (r1_ok) {
                     const std::size_t block = std::size_t(row1) * nb + kbx;
-                    const int vl = STRATA_Q8P_LOAD(ql + block * 32 + iqs);
-                    const int vh = STRATA_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
+                    const int vl = QUASAR_Q8P_LOAD(ql + block * 32 + iqs);
+                    const int vh = QUASAR_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
                     const int vi0 = __vsubss4((vl & 0x0f0f0f0f) | ((vh << 4) & 0x30303030), 0x20202020);
                     const int vi1 = __vsubss4(((vl >> 4) & 0x0f0f0f0f) | (((vh >> 4) << 4) & 0x30303030), 0x20202020);
                     const int8_t* scales = sc + block * 16 + scale_offset;
@@ -3976,7 +3976,7 @@ __device__ __forceinline__ void r97_q6p_apply4_dir(float* __restrict__ tmp, int 
         const int scs[2] = { sc0, sc1 };
         float sumf = 0.0f;
 #pragma unroll
-        for (int i = 0; i < 2; ++i) sumf += d8[i] * (STRATA_DP4A(vi[i], u[i], 0) * scs[i]);
+        for (int i = 0; i < 2; ++i) sumf += d8[i] * (QUASAR_DP4A(vi[i], u[i], 0) * scs[i]);
         tmp[j] += d * sumf;
     };
     if constexpr (J0 + 0 < NCOLS) one(J0 + 0);
@@ -4015,8 +4015,8 @@ __global__ void native_q6_k_packed_r97_direct_kernel(const int* __restrict__ ql,
 #pragma unroll 1
         for (int kbx = tid / 32; kbx < nb; kbx += WARPS * WARP / 32) {
             const std::size_t block = std::size_t(row) * nb + kbx;
-            const int vl = STRATA_Q8P_LOAD(ql + block * 32 + iqs);
-            const int vh = STRATA_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
+            const int vl = QUASAR_Q8P_LOAD(ql + block * 32 + iqs);
+            const int vh = QUASAR_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
             const int vi0 = __vsubss4((vl & 0x0f0f0f0f) | ((vh << 4) & 0x30303030), 0x20202020);
             const int vi1 = __vsubss4(((vl >> 4) & 0x0f0f0f0f) | (((vh >> 4) << 4) & 0x30303030), 0x20202020);
             const int8_t* scales = sc + block * 16 + scale_offset;
@@ -4050,9 +4050,9 @@ __global__ void native_q6_k_packed_r97_direct_kernel(const int* __restrict__ ql,
 
 template<int NCOLS>
 void q6_packed_launch(const Q6Packed& w, const Q81Block* x, float* y, cudaStream_t s) {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     if constexpr (NCOLS >= 4 && NCOLS <= 16) {
-        if (strata::core::r9700_q4_q6p_r97()) {
+        if (quasar::core::r9700_q4_q6p_r97()) {
             const int grid = (std::min)(w.n_out, q6p_grid());
             native_q6_k_packed_r97_direct_kernel<NCOLS><<<unsigned(grid), dim3(WARP, WARPS), 0, s>>>(
                 w.ql, w.qh, w.sc, w.d, x, y, w.n_in, w.n_out, grid);
@@ -4089,12 +4089,12 @@ bool q6_packed_mmvq(const void* weights, const void* x_q8_1, float* y, int n_in,
         case 6: q6_packed_launch<6>(found->second, x, y, s); break;
         case 7: q6_packed_launch<7>(found->second, x, y, s); break;
         case 8: q6_packed_launch<8>(found->second, x, y, s); break;
-#if STRATA_VERIFY_MAX_T > 8
+#if QUASAR_VERIFY_MAX_T > 8
         case 9: q6_packed_launch<9>(found->second, x, y, s); break;
         case 10: q6_packed_launch<10>(found->second, x, y, s); break;
         case 11: q6_packed_launch<11>(found->second, x, y, s); break;
         case 12: q6_packed_launch<12>(found->second, x, y, s); break;
-#if STRATA_VERIFY_MAX_T > 12
+#if QUASAR_VERIFY_MAX_T > 12
         case 13: q6_packed_launch<13>(found->second, x, y, s); break;
         case 14: q6_packed_launch<14>(found->second, x, y, s); break;
         case 15: q6_packed_launch<15>(found->second, x, y, s); break;
@@ -4110,7 +4110,7 @@ bool q6_packed_mmvq(const void* weights, const void* x_q8_1, float* y, int n_in,
 
 bool native_q8_0_packed_enabled() {
     static const bool enabled = [] {
-        const char* v = std::getenv("STRATA_Q8_PACKED");
+        const char* v = std::getenv("QUASAR_Q8_PACKED");
         return v && v[0] == '1' && v[1] == '\0';
     }();
     return enabled || q8_sm60_on();
@@ -4182,7 +4182,7 @@ bool q8_sm60_pack_impl(const void* weights, int n_in, int n_out, const char* wha
     void* packed = nullptr;
     if (cudaMalloc(&packed, bytes) != cudaSuccess) {
         cudaGetLastError();
-        std::fprintf(stderr, "strata q8 sm60: no VRAM for the packed %s (%.0f MiB); it keeps the GGUF layout\n", what,
+        std::fprintf(stderr, "quasar q8 sm60: no VRAM for the packed %s (%.0f MiB); it keeps the GGUF layout\n", what,
                      double(bytes) / 1048576.0);
         return false;
     }
@@ -4192,13 +4192,13 @@ bool q8_sm60_pack_impl(const void* weights, int n_in, int n_out, const char* wha
     if (cudaDeviceSynchronize() != cudaSuccess) {
         cudaGetLastError();
         cudaFree(packed);
-        std::fprintf(stderr, "strata q8 sm60: packing the %s failed; it keeps the GGUF layout\n", what);
+        std::fprintf(stderr, "quasar q8 sm60: packing the %s failed; it keeps the GGUF layout\n", what);
         return false;
     }
     q8_packed_registry()[weights] = Q8Packed{qs, d, n_in, n_out};
     q8_sm60_owned()[weights] = packed;
     if (!quiet)
-        std::fprintf(stderr, "strata q8 sm60: packed %s (%d x %d, %.0f MiB more VRAM)\n", what, n_out, n_in,
+        std::fprintf(stderr, "quasar q8 sm60: packed %s (%d x %d, %.0f MiB more VRAM)\n", what, n_out, n_in,
                      double(bytes) / 1048576.0);
     return true;
 #endif
@@ -4251,7 +4251,7 @@ bool native_q8_0_sm60_pack_in_place(void* weights, int n_in, int n_out, const ch
     std::vector<uint8_t> blocks(bytes), planes(bytes);
     if (cudaMemcpy(blocks.data(), weights, bytes, cudaMemcpyDeviceToHost) != cudaSuccess) {
         cudaGetLastError();
-        std::fprintf(stderr, "strata q8 sm60: reading the %s failed; it keeps the GGUF layout\n", what);
+        std::fprintf(stderr, "quasar q8 sm60: reading the %s failed; it keeps the GGUF layout\n", what);
         return false;
     }
     native_q8_0_pack_host(blocks.data(), planes.data(), n_in, n_out);
@@ -4260,7 +4260,7 @@ bool native_q8_0_sm60_pack_in_place(void* weights, int n_in, int n_out, const ch
         // a partial write leaves neither layout: put the blocks back
         const bool restored = cudaMemcpy(weights, blocks.data(), bytes, cudaMemcpyHostToDevice) == cudaSuccess;
         cudaGetLastError();
-        std::fprintf(stderr, "strata q8 sm60: writing the packed %s failed; %s\n", what,
+        std::fprintf(stderr, "quasar q8 sm60: writing the packed %s failed; %s\n", what,
                      restored ? "it keeps the GGUF layout" : "its GGUF blocks could not be restored either");
         return false;
     }
@@ -4272,7 +4272,7 @@ bool native_q8_0_sm60_pack_in_place(void* weights, int n_in, int n_out, const ch
 
 bool native_q6_k_packed_enabled() {
     static const bool enabled = [] {
-        const char* v = std::getenv("STRATA_Q6_PACKED");
+        const char* v = std::getenv("QUASAR_Q6_PACKED");
         return v && v[0] == '1' && v[1] == '\0';
     }();
     return enabled;
@@ -4307,10 +4307,10 @@ bool native_q6_k_pack(const void* weights, int n_in, int n_out, const char* what
                                              reinterpret_cast<const int*>(base + o_qh),
                                              reinterpret_cast<const int8_t*>(base + o_sc),
                                              reinterpret_cast<const half*>(base + o_d), n_in, n_out};
-    std::fprintf(stderr, "strata: STRATA_Q6_PACKED=1 packed the %s (%d x %d, +%.1f MiB)\n", what, n_out, n_in,
+    std::fprintf(stderr, "quasar: QUASAR_Q6_PACKED=1 packed the %s (%d x %d, +%.1f MiB)\n", what, n_out, n_in,
                  total / 1048576.0);
-    // STRATA_Q6P_SELFTEST=1: bitwise check against the GGUF-layout kernels (1..4 columns) and paired timings
-    if (const char* v = std::getenv("STRATA_Q6P_SELFTEST"); v && (v[0] == '1' || v[0] == '2')) {
+    // QUASAR_Q6P_SELFTEST=1: bitwise check against the GGUF-layout kernels (1..4 columns) and paired timings
+    if (const char* v = std::getenv("QUASAR_Q6P_SELFTEST"); v && (v[0] == '1' || v[0] == '2')) {
         cudaStream_t s = nullptr;
         cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking);
         const int nq = n_in / Q8K;
@@ -4356,10 +4356,10 @@ bool native_q6_k_pack(const void* weights, int n_in, int n_out, const char* what
             }
             g_q6_bypass = false;
             std::sort(tb.begin(), tb.end()); std::sort(tc.begin(), tc.end());
-            std::fprintf(stderr, "strata: Q6_K packed self-test %s ncols %d: GGUF %.1f us (%.1f-%.1f), packed %.1f us "
+            std::fprintf(stderr, "quasar: Q6_K packed self-test %s ncols %d: GGUF %.1f us (%.1f-%.1f), packed %.1f us "
                          "(%.1f-%.1f), 11 paired samples\n", what, nc, tb[5], tb[0], tb[10], tc[5], tc[0], tc[10]);
         }
-        std::fprintf(stderr, "strata: Q6_K packed self-test %s: outputs %s (1-4 columns)\n", what,
+        std::fprintf(stderr, "quasar: Q6_K packed self-test %s: outputs %s (1-4 columns)\n", what,
                      same ? "BITWISE EQUAL" : "DIFFER");
         if (v[0] == '2') {   // grid sweep of the packed kernel
             for (int grid : {160, 320, 640, 1280, 2560, 5120, 20480}) {
@@ -4375,7 +4375,7 @@ bool native_q6_k_pack(const void* weights, int n_in, int n_out, const char* what
                         tc.push_back(ms * 1000.0f / 5);
                     }
                     std::sort(tc.begin(), tc.end());
-                    std::fprintf(stderr, "strata: Q6_K packed grid sweep %s grid %d ncols %d: %.1f us (%.1f-%.1f)\n",
+                    std::fprintf(stderr, "quasar: Q6_K packed grid sweep %s grid %d ncols %d: %.1f us (%.1f-%.1f)\n",
                                  what, grid, nc, tc[3], tc[0], tc[6]);
                 }
             }
@@ -4403,12 +4403,12 @@ void native_mmvq_set_b6_rows(int mode) { g_b6_rows = mode; }
 int native_mmvq_b6_rows() { return b6_rows_mode(); }
 
 std::size_t native_q8_1_bytes(int n_in, int ncols) {
-    validate_shape(n_in, ncols, Q8K, STRATA_VERIFY_MAX_T);
+    validate_shape(n_in, ncols, Q8K, QUASAR_VERIFY_MAX_T);
     return std::size_t(ncols) * std::size_t(n_in / Q8K) * sizeof(Q81Block);
 }
 
 void native_quantize_q8_1(const float* x, void* x_q8_1, int n_in, int ncols, void* stream) {
-    validate_shape(n_in, ncols, Q8K, STRATA_VERIFY_MAX_T);
+    validate_shape(n_in, ncols, Q8K, QUASAR_VERIFY_MAX_T);
     validate_pointer(x);
     validate_pointer(x_q8_1);
     validate_stream(stream);
@@ -4423,7 +4423,7 @@ void native_quantize_q8_1(const float* x, void* x_q8_1, int n_in, int ncols, voi
 
 void native_swiglu_quantize_q8_1(const float* gate, const float* up, void* x_q8_1,
                                  int n_in, int ncols, void* stream) {
-    validate_shape(n_in, ncols, Q8K, STRATA_VERIFY_MAX_T);
+    validate_shape(n_in, ncols, Q8K, QUASAR_VERIFY_MAX_T);
     validate_pointer(gate);
     validate_pointer(up);
     validate_pointer(x_q8_1);
@@ -4445,7 +4445,7 @@ void native_q5_k_mmvq(const void* weights, const void* x_q8_1, float* y,
     validate_pointer(y);
     validate_stream(stream);
     if (rdna_kq_mmvq(13, weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
-    STRATA_WAVE_MMVQ(Q5KTraits)
+    QUASAR_WAVE_MMVQ(Q5KTraits)
     if (ncols > 1) {
         launch_multi<Q5KTraits>(weights, x_q8_1, y, n_in, n_out, ncols, stream);
         launch_check();
@@ -4485,7 +4485,7 @@ namespace {
 // an RTX 2080 Ti).  Here lane l runs the chunks of the exact kernel's threads l, 32+l, 64+l and 96+l in their loop
 // order, adds the four sums as warp 0 adds the other warps' partials, then the same warp_sum: every output is bit for
 // bit native_q2_0_mmvq_kernel's (one column) and launch_multi's exact layout (two to four).  80 -> 31 us at three
-// columns, 37 -> 25 us at one.  STRATA_Q2_WARP=0 keeps the old kernels; =1 takes this one on any CUDA card.
+// columns, 37 -> 25 us at one.  QUASAR_Q2_WARP=0 keeps the old kernels; =1 takes this one on any CUDA card.
 constexpr int kQ20WarpRows = 4;
 template <int NCOLS>
 __global__ void __launch_bounds__(WARPS * WARP) q2_0_warp_rows_kernel(const Q20Block* __restrict__ w,
@@ -4530,7 +4530,7 @@ __global__ void __launch_bounds__(WARPS * WARP) q2_0_warp_rows_kernel(const Q20B
 }
 bool q2_0_warp_rows_on() {
     static int on[16] = {};   // by device ordinal: 0 unknown, 1 yes, -1 no
-    static const int env = [] { const char* v = std::getenv("STRATA_Q2_WARP"); return v ? (v[0] == '0' ? 0 : 1) : -1; }();
+    static const int env = [] { const char* v = std::getenv("QUASAR_Q2_WARP"); return v ? (v[0] == '0' ? 0 : 1) : -1; }();
     if (env >= 0) return env == 1;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 16) return false;
@@ -4539,7 +4539,7 @@ bool q2_0_warp_rows_on() {
         const bool ok = cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                         cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
         if (!ok) cudaGetLastError();
-        on[dev] = ok && strata::sm75_default(maj, mnr) ? 1 : -1;   // Turing only, with STRATA_SM75_PERF=1
+        on[dev] = ok && quasar::sm75_default(maj, mnr) ? 1 : -1;   // Turing only, with QUASAR_SM75_PERF=1
     }
     return on[dev] > 0;
 }
@@ -4553,7 +4553,7 @@ void native_q2_0_mmvq(const void* weights, const void* x_q8_1, float* y,
     validate_pointer(x_q8_1);
     validate_pointer(y);
     validate_stream(stream);
-    STRATA_WAVE_MMVQ(Q20Traits)
+    QUASAR_WAVE_MMVQ(Q20Traits)
 #if !defined(__HIPCC__)
     // one column always (bitwise the single-column kernel); two to four only where the exact layout is the one in use
     if (ncols <= 4 && (ncols == 1 || g_multi_exact) && q2_0_warp_rows_on()) {
@@ -4611,7 +4611,7 @@ void native_q3_k_mmvq(const void* weights, const void* x_q8_1, float* y,
     validate_pointer(x_q8_1);
     validate_pointer(y);
     validate_stream(stream);
-    STRATA_WAVE_MMVQ(Q3KTraits)
+    QUASAR_WAVE_MMVQ(Q3KTraits)
     if (ncols > 1) {
         launch_multi<Q3KTraits>(weights, x_q8_1, y, n_in, n_out, ncols, stream);
         launch_check();
@@ -4652,7 +4652,7 @@ void native_iq4_xs_mmvq(const void* weights, const void* x_q8_1, float* y,
     validate_pointer(y);
     validate_stream(stream);
     if (rdna_kq_mmvq(23, weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
-    STRATA_WAVE_MMVQ(IQ4XSTraits)
+    QUASAR_WAVE_MMVQ(IQ4XSTraits)
     if (ncols > 1) {
         launch_multi<IQ4XSTraits>(weights, x_q8_1, y, n_in, n_out, ncols, stream);
         launch_check();
@@ -4693,7 +4693,7 @@ void native_q4_k_mmvq(const void* weights, const void* x_q8_1, float* y,
     validate_pointer(y);
     validate_stream(stream);
     if (rdna_kq_mmvq(12, weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
-    STRATA_WAVE_MMVQ(Q4KTraits)
+    QUASAR_WAVE_MMVQ(Q4KTraits)
     if (ncols > 1) {
         launch_multi<Q4KTraits>(weights, x_q8_1, y, n_in, n_out, ncols, stream);
         launch_check();
@@ -4727,10 +4727,10 @@ void native_q4_k_f32(const void* weights, const float* x, void* scratch_q8_1,
 
 void native_q6_k_mmvq(const void* weights, const void* x_q8_1, float* y,
                       int n_in, int n_out, int ncols, void* stream) {
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::halo_q4_fast() && rdna_q6k_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::halo_q4_fast() && rdna_q6k_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
 #endif
-    if (q6_packed_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) return;   // STRATA_Q6_PACKED=1 heads
+    if (q6_packed_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) return;   // QUASAR_Q6_PACKED=1 heads
     validate_shape(n_in, ncols, 256);
     if (n_out <= 0) throw std::invalid_argument("native MMVQ requires n_out > 0");
     validate_pointer(weights);
@@ -4738,7 +4738,7 @@ void native_q6_k_mmvq(const void* weights, const void* x_q8_1, float* y,
     validate_pointer(y);
     validate_stream(stream);
     if (rdna_q6k_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
-    STRATA_WAVE_MMVQ(Q6KTraits)
+    QUASAR_WAVE_MMVQ(Q6KTraits)
     if (ncols > 1) {
         launch_multi<Q6KTraits>(weights, x_q8_1, y, n_in, n_out, ncols, stream);
         launch_check();
@@ -4806,14 +4806,14 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
     using F = SmallTraits<Q80Block, 8>;
     // only where both calls would run native_mmvq_multi_kernel<F, ncols, WARPS, 1> (exact layout, not packed)
     const int max_pair =
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-        strata::core::r9700_q4_mmvq_wide() ? 16 : 8;
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+        quasar::core::r9700_q4_mmvq_wide() ? 16 : 8;
 #else
         8;
 #endif
     const int min_pair =
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-        strata::core::r9700_q4_mmvq_lds() ? 1 : 2;
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+        quasar::core::r9700_q4_mmvq_lds() ? 1 : 2;
 #else
         2;
 #endif
@@ -4834,8 +4834,8 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
         default: break;
     }
 #endif
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if ((ncols == 1 || ncols == 16) && strata::core::r9700_q4_mmvq_lds()) {
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if ((ncols == 1 || ncols == 16) && quasar::core::r9700_q4_mmvq_lds()) {
         const unsigned grid = unsigned(2 * ((n_out + 3) / 4));
         if (ncols == 1)
             native_mmvq_q8_0_grp_lds_r97_kernel<1,  true><<<grid, 256, 0, s>>>(a, x, y1, n_in, n_out, b, y2);
@@ -4844,7 +4844,7 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
         launch_check();
         return true;
     }
-    if (ncols >= 4 && ncols <= 15 && strata::core::r9700_q4_mmvq_lds()) {
+    if (ncols >= 4 && ncols <= 15 && quasar::core::r9700_q4_mmvq_lds()) {
         const unsigned grid = unsigned(2 * ((n_out + 1) / 2));
         const dim3 threads(WARP, WARPS);
         switch (ncols) {
@@ -4873,7 +4873,7 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
         case 6: q8_0_pair_launch<6>(a, b, x, y1, y2, n_in, n_out, s); break;
         case 7: q8_0_pair_launch<7>(a, b, x, y1, y2, n_in, n_out, s); break;
         case 8: q8_0_pair_launch<8>(a, b, x, y1, y2, n_in, n_out, s); break;
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
         case 9:  native_mmvq_r97_wide_kernel<F, 9,  true><<<unsigned(2 * n_out), dim3(WARP, WARPS), 0, s>>>(a, x, y1, n_in, n_out, b, y2); break;
         case 10: native_mmvq_r97_wide_kernel<F, 10, true><<<unsigned(2 * n_out), dim3(WARP, WARPS), 0, s>>>(a, x, y1, n_in, n_out, b, y2); break;
         case 11: native_mmvq_r97_wide_kernel<F, 11, true><<<unsigned(2 * n_out), dim3(WARP, WARPS), 0, s>>>(a, x, y1, n_in, n_out, b, y2); break;
@@ -4891,24 +4891,24 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
 
 void native_q8_0_mmvq(const void* weights, const void* x_q8_1, float* y,
                        int n_in, int n_out, int ncols, void* stream) {
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::halo_q4_fast()) {
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::halo_q4_fast()) {
         if (ncols >= 8 && rdna_q80_wmma_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
         if (ncols >= 1 && ncols <= 7 && rdna_q80_dpp_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
     }
 #endif
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::r9700_q4_active() && !strata::core::r9700_q4_exact()) {
-        if (ncols >= 4 && strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_Q8_WMMA", false) &&
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::r9700_q4_active() && !quasar::core::r9700_q4_exact()) {
+        if (ncols >= 4 && quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_Q8_WMMA", false) &&
             rdna_q80_wmma_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
-        if (ncols >= 1 && ncols <= 3 && strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_Q8_DPP", false) &&
+        if (ncols >= 1 && ncols <= 3 && quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_Q8_DPP", false) &&
             rdna_q80_dpp_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
     }
 #endif
-    if (q8_packed_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) return;   // STRATA_Q8_PACKED=1 tensors
+    if (q8_packed_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) return;   // QUASAR_Q8_PACKED=1 tensors
     if (ncols >= 8 && rdna_q80_wmma_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (ncols == 1 && n_in == 512 && n_out > 0 && strata::core::r9700_q4_mmvq_lds()) {
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (ncols == 1 && n_in == 512 && n_out > 0 && quasar::core::r9700_q4_mmvq_lds()) {
         const auto* w = static_cast<const Q80Block*>(weights);
         const auto* x = static_cast<const Q81Block*>(x_q8_1);
         const unsigned grid = unsigned((n_out + 7) / 8);
@@ -4922,8 +4922,8 @@ void native_q8_0_mmvq(const void* weights, const void* x_q8_1, float* y,
 
 void native_q8_0_f32(const void* weights, const float* x, void* scratch_q8_1,
                       float* y, int n_in, int n_out, int ncols, void* stream) {
-#if defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::halo_q4_fast()) {
+#if defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::halo_q4_fast()) {
         validate_shape(n_in, ncols, 32);
         if (n_out <= 0) throw std::invalid_argument("native MMVQ requires n_out > 0");
         validate_pointer(weights);
@@ -4997,20 +4997,20 @@ std::size_t native_mmvq_weight_bytes(int ggml_type, int n_in, int n_out) {
 
 static int dense_i8_tc_min_t() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_DENSE_I8_TC_MIN_T");
+        const char* e = std::getenv("QUASAR_DENSE_I8_TC_MIN_T");
         if (e != nullptr && e[0] != '\0') return std::max(1, std::atoi(e));
         return -1;
     }();
     if (v > 0) return v;
 #if defined(__HIPCC__)
-    if (strata::core::r9700_q4_dense_wmma()) return strata::core::r9700_q4_dense_wmma_min_t();
+    if (quasar::core::r9700_q4_dense_wmma()) return quasar::core::r9700_q4_dense_wmma_min_t();
 #endif
     return 9;
 }
 
 static bool dense_i8_tc_q8_only_allow(int ggml_type, int n_out, int ncols) {
     static const bool q8_only = [] {
-        const char* e = std::getenv("STRATA_DENSE_I8_TC_Q8_ONLY");
+        const char* e = std::getenv("QUASAR_DENSE_I8_TC_Q8_ONLY");
         return e != nullptr && e[0] != '\0' && std::atoi(e) != 0;
     }();
     if (!q8_only || ncols > 8) return true;
@@ -5020,7 +5020,7 @@ static bool dense_i8_tc_q8_only_allow(int ggml_type, int n_out, int ncols) {
 void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* y,
                  int n_in, int n_out, int ncols, void* stream) {
     // Clean-room MIT coalesced INT8 Tensor Core path (sm_80+: RTX 3090 & RTX 5090):
-    // Evaluates T >= min_t (default 3; STRATA_DENSE_I8_TC=0 disables; STRATA_DENSE_I8_TC_MIN_T overrides)
+    // Evaluates T >= min_t (default 3; QUASAR_DENSE_I8_TC=0 disables; QUASAR_DENSE_I8_TC_MIN_T overrides)
     // up to T=16 in a single coalesced smem-staged weight pass using mma.m16n8k32/k16.
     if (n_out >= 256 && ncols >= dense_i8_tc_min_t() && ncols <= 64 &&
         dense_i8_tc_type_ok(ggml_type) && dense_i8_tc_decode_enabled() &&
@@ -5031,15 +5031,15 @@ void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* 
         const bool inplace = ggml_type == 8 && native_q8_0_packed_lookup(weights, &qs, nullptr, nullptr, nullptr) &&
                              qs == weights;
         if (!inplace && dense_i8_tc_mmvq(ggml_type, weights, x_q8_1, y, n_in, n_out, ncols, stream)) {
-            strata::dispatch::kernel(strata::dispatch::kDense, 30, ggml_type, n_in, n_out, ncols);
+            quasar::dispatch::kernel(quasar::dispatch::kDense, 30, ggml_type, n_in, n_out, ncols);
             return;
         }
     }
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (n_out >= 256 && ncols >= strata::core::r9700_q4_dense_wmma_min_t() && ncols <= 64 &&
-        strata::core::r9700_q4_dense_exact_wmma()) {
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (n_out >= 256 && ncols >= quasar::core::r9700_q4_dense_wmma_min_t() && ncols <= 64 &&
+        quasar::core::r9700_q4_dense_exact_wmma()) {
         if (dense_i8_tc_mmvq_exact_r97(ggml_type, weights, x_q8_1, y, n_in, n_out, ncols, stream)) {
-            strata::dispatch::kernel(strata::dispatch::kDense, 30, ggml_type, n_in, n_out, ncols);
+            quasar::dispatch::kernel(quasar::dispatch::kDense, 30, ggml_type, n_in, n_out, ncols);
             return;
         }
     }
@@ -5057,7 +5057,7 @@ void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* 
         }
         return;
     }
-    strata::dispatch::kernel(strata::dispatch::kDense, 0, ggml_type, n_in, n_out, ncols);   // BW-MEASURE: the multi-column MMVQ kernels
+    quasar::dispatch::kernel(quasar::dispatch::kDense, 0, ggml_type, n_in, n_out, ncols);   // BW-MEASURE: the multi-column MMVQ kernels
     switch (ggml_type) {
     case 2: native_q4_0_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream); break;
     case 6: native_q5_0_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream); break;
@@ -5079,9 +5079,9 @@ void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* 
     }
 }
 
-#if !defined(STRATA_HIP_GFX906)
+#if !defined(QUASAR_HIP_GFX906)
 std::size_t native_q8_1_il_bytes(int n_in, int ncols) {
-    validate_shape(n_in, ncols, Q8K, STRATA_VERIFY_MAX_T);
+    validate_shape(n_in, ncols, Q8K, QUASAR_VERIFY_MAX_T);
     return std::size_t(n_in / Q8K) * std::size_t(native_q8_1_il_cp(ncols)) * (16 * sizeof(int) + sizeof(float));
 }
 
@@ -5132,10 +5132,10 @@ constexpr IlRows kIlRowsShared[] = {   // sm_86 + sm_120, and the fallback for e
     {14, {{0, 0, 1, 1, 0}, {0, 0, 1, 1, 2}, {0, 0, 1, 1, 1}}},   // Q6_K
 };
 // Per-architecture tables (P10).  A card whose compute capability (major * 10 + minor) is listed here uses its own table;
-// every other sm_80+ card uses kIlRowsShared.  sm_89 (Ada) has an opt-in table (kIlRows_89, below; STRATA_MMVQ_IL_89=1).  To add one, run
+// every other sm_80+ card uses kIlRowsShared.  sm_89 (Ada) has an opt-in table (kIlRows_89, below; QUASAR_MMVQ_IL_89=1).  To add one, run
 // `mmvq_il_parity --bench --emit-table` on the card (docs/MMVQ_IL_TABLE.md), paste the printed block as a
 // `constexpr IlRows kIlRows_<cc>[]` and add {<cc>, kIlRows_<cc>, sizeof(kIlRows_<cc>) / sizeof(IlRows)} below.  Each choice
-// is bitwise the same output, so a table is only speed.  Without a rebuild: STRATA_MMVQ_IL_ROWS (see il_env_rows).
+// is bitwise the same output, so a table is only speed.  Without a rebuild: QUASAR_MMVQ_IL_ROWS (see il_env_rows).
 // Volta (sm_70): read off mmvq_il_parity --bench on a V100-SXM2-32GB (two runs, mean) and re-verified on a
 // V100-SXM2-16GB (200W/1020MHz, two runs agree; Q3_K added), the same 3% rule. Bitwise equal to native_mmvq.
 constexpr IlRows kIlRows_70[] = {
@@ -5146,7 +5146,7 @@ constexpr IlRows kIlRows_70[] = {
     {11, {{0, 1, 2, 2, 2}, {0, 1, 2, 2, 2}, {0, 1, 1, 2, 2}}},   // Q3_K
 };
 // Pascal (sm_60), read off mmvq_il_parity --bench --emit-table on a Tesla P100-PCIE-16GB (three runs, identical
-// tables), the same 3% rule.  Pascal has no dp4a (strata_dp4a: four vmad), so the kernels are compute-bound and more rows a
+// tables), the same 3% rule.  Pascal has no dp4a (quasar_dp4a: four vmad), so the kernels are compute-bound and more rows a
 // warp (weights and activations reused across rows) win 15-35% on the large shapes.  Bitwise equal to native_mmvq.
 constexpr IlRows kIlRows_60[] = {
     {23, {{0, 4, 4, 4, 4}, {2, 4, 2, 4, 4}, {1, 1, 1, 1, 1}}},   // IQ4_XS
@@ -5209,7 +5209,7 @@ constexpr IlRows kIlRows_80[] = {
 };
 // sm_80 P1/P2: the hoisted-load / exact-integer kernel variant and its rows a warp per cell, pf << 4 | rows
 // (0x32 = variant 3 at 2 rows a warp; 0 = today's kernel with kIlRows_80), read off mmvq_il_parity --bench --emit-table
-// --pf 0,3,4 on the CMP 170HX with the same 3% rule against native_mmvq; STRATA_MMVQ_IL_PF=1 takes it.  Every variant is
+// --pf 0,3,4 on the CMP 170HX with the same 3% rule against native_mmvq; QUASAR_MMVQ_IL_PF=1 takes it.  Every variant is
 // bitwise native_mmvq (the tool checks every case, T 1-8, rows 1/2/4, each variant).
 struct IlPf { int type; uint8_t v[3][5]; };
 struct IlPf58 { int type; uint8_t v[4][5]; };
@@ -5222,7 +5222,7 @@ constexpr IlPf58 kIlPf58_80[] = {   // (rows 4 runs as 2 at 5+ columns, so the e
     {14, {{0x31, 0x42, 0x32, 0x32, 0x32}, {0x31, 0x31, 0x32, 0x32, 0x32}, {0x31, 0x31, 0x02, 0x32, 0x02}, {0x31, 0x31, 0x31, 0x31, 0x31}}},   // Q6_K
 };
 // Volta (sm_70): V100-SXM2-16GB (200W/1020MHz), mmvq_il_parity --bench --emit-table --pf 0,3,4; cells take pf3/pf4 where
-// it beats both native_mmvq and pf0, else pf0 (0x02). Opt-in via STRATA_MMVQ_IL_PF=1 (+ STRATA_SM70_TABLE=1).
+// it beats both native_mmvq and pf0, else pf0 (0x02). Opt-in via QUASAR_MMVQ_IL_PF=1 (+ QUASAR_SM70_TABLE=1).
 constexpr IlPf kIlPf_70[] = {
     {14, {{0x31, 0x32, 0x32, 0x32, 0x32}, {0x31, 0x31, 0x02, 0x02, 0x02}, {0x31, 0x32, 0x41, 0x41, 0x41}}},   // Q6_K
 };
@@ -5252,7 +5252,7 @@ constexpr IlRows kIlRows_75[] = {
 // 147-verify: 5-8 columns (a verify window of 5+ rows) by n_out class, per architecture; 0 = native_mmvq's kernels.  Every
 // choice is bitwise native_mmvq's output (mmvq_il_parity, T 1-8), so a table is only speed.  Measured on an RTX PRO 5000
 // Blackwell (sm_120) with mmvq_il_parity --bench --emit-table; other cards have no table yet and keep native_mmvq's
-// kernels at 5+ columns.  STRATA_MMVQ_IL_WIDE=0 turns the 5-8 column path off.
+// kernels at 5+ columns.  QUASAR_MMVQ_IL_WIDE=0 turns the 5-8 column path off.
 struct IlRows58 { int type; uint8_t r[4][5]; };
 constexpr IlRows58 kIlRows58_120[] = {   // 4 = 2 rows a warp here (launch_il_rows)
     {23, {{0, 4, 4, 4, 4}, {0, 4, 2, 4, 2}, {0, 4, 2, 4, 2}, {0, 4, 2, 2, 2}}},   // IQ4_XS
@@ -5282,7 +5282,7 @@ constexpr Il58Arch kIl58Arch[] = {
     {120, kIlRows58_120, sizeof(kIlRows58_120) / sizeof(IlRows58)},
     {1201, kIlRows58_120, sizeof(kIlRows58_120) / sizeof(IlRows58)},   // a 12.0 card with 80+ SMs (il_cc)
 };
-// One column: rows a warp by n_out class, 0 = native_mmvq's single-column kernels (STRATA_MMVQ_IL_T1=0 turns this off).
+// One column: rows a warp by n_out class, 0 = native_mmvq's single-column kernels (QUASAR_MMVQ_IL_T1=0 turns this off).
 struct Il1Rows { int type; uint8_t r[5]; };
 constexpr Il1Rows kIl1Rows_86[] = {
     {11, {0, 1, 1, 1, 1}},   // Q3_K: 2560x10240 60 -> 43 us, 6144x2560 30 -> 26 us on the A4000
@@ -5321,14 +5321,14 @@ bool il_env_on(const char* name) {
     const char* v = std::getenv(name);
     return v == nullptr || v[0] != '0';
 }
-bool il_t1_on() { static const bool on = il_env_on("STRATA_MMVQ_IL_T1"); return on; }
-bool il_q3k_on() { static const bool on = il_env_on("STRATA_MMVQ_IL_Q3K"); return on; }
+bool il_t1_on() { static const bool on = il_env_on("QUASAR_MMVQ_IL_T1"); return on; }
+bool il_q3k_on() { static const bool on = il_env_on("QUASAR_MMVQ_IL_Q3K"); return on; }
 // #3453: sm_89's own tables (kIlRows_89 / kIl1Rows_89) are ON by default on compute capability 8.9 only (owner decision, 0.2.7; no sm_89 card
-// has run mmvq_il_parity or an end-to-end A/B for us, the reporter tests and reports back).  STRATA_MMVQ_IL_89=0 gives an Ada card what it
-// answered before (the shared table, no one-column row) and so does STRATA_DEFAULTS=026; STRATA_MMVQ_IL_89=1 wins over that master switch
+// has run mmvq_il_parity or an end-to-end A/B for us, the reporter tests and reports back).  QUASAR_MMVQ_IL_89=0 gives an Ada card what it
+// answered before (the shared table, no one-column row) and so does QUASAR_DEFAULTS=026; QUASAR_MMVQ_IL_89=1 wins over that master switch
 // (sm120_series.hpp mmvq_il_89_resolve).  Cached once; the lookup runs on the host once a launch.
 bool il_89_opt_in() {
-    static const bool on = strata::mmvq_il_89_resolve(std::getenv("STRATA_MMVQ_IL_89"), false, 89, strata::qwen_defaults_026());
+    static const bool on = quasar::mmvq_il_89_resolve(std::getenv("QUASAR_MMVQ_IL_89"), false, 89, quasar::qwen_defaults_026());
     return on;
 }
 struct IlArch { int cc; const IlRows* t; size_t n; };
@@ -5344,13 +5344,13 @@ constexpr IlArch kIlArch[] = {
     // was measured on an RTX 5070 (48 SMs) and stays that card's
     {1201, kIlRows_120, sizeof(kIlRows_120) / sizeof(IlRows)},
 };
-// STRATA_MMVQ_IL_ROWS="type:ncols:r0,r1,r2,r3,r4;..." overrides single rows of the table for every card (type = ggml
+// QUASAR_MMVQ_IL_ROWS="type:ncols:r0,r1,r2,r3,r4;..." overrides single rows of the table for every card (type = ggml
 // type 23/12/13/14, ncols 2-4, r* = rows a warp 0/1/2/4 for the five n_out classes).  Parsed once.
 struct IlEnvRow { int type, ncols; uint8_t r[5]; };
 const std::vector<IlEnvRow>& il_env_rows() {
     static const std::vector<IlEnvRow> v = [] {
         std::vector<IlEnvRow> out;
-        const char* e = std::getenv("STRATA_MMVQ_IL_ROWS");
+        const char* e = std::getenv("QUASAR_MMVQ_IL_ROWS");
         if (!e) return out;
         std::string str(e);
         size_t pos = 0;
@@ -5364,9 +5364,9 @@ const std::vector<IlEnvRow>& il_env_rows() {
                 bool ok = true;
                 for (int i = 0; i < 5; ++i) { ok = ok && (r[i] == 0 || r[i] == 1 || r[i] == 2 || r[i] == 4); x.r[i] = (uint8_t) r[i]; }
                 if (ok) out.push_back(x);
-                else std::fprintf(stderr, "strata: STRATA_MMVQ_IL_ROWS: rows must be 0/1/2/4 - entry ignored\n");
+                else std::fprintf(stderr, "quasar: QUASAR_MMVQ_IL_ROWS: rows must be 0/1/2/4 - entry ignored\n");
             } else {
-                std::fprintf(stderr, "strata: STRATA_MMVQ_IL_ROWS: cannot read '%s' (type:ncols:r0,r1,r2,r3,r4) - ignored\n",
+                std::fprintf(stderr, "quasar: QUASAR_MMVQ_IL_ROWS: cannot read '%s' (type:ncols:r0,r1,r2,r3,r4) - ignored\n",
                              str.substr(pos, end - pos).c_str());
             }
             pos = end + 1;
@@ -5382,7 +5382,7 @@ int native_mmvq_il_rows_for(int cc, int type, int ncols, int n_out) {
     if (ncols < 1 || ncols > 8) return 0;
     const int cls = n_out < 2048 ? 0 : n_out < 4096 ? 1 : n_out < 8192 ? 2 : n_out < 12288 ? 3 : 4;
     if (ncols > 4) {   // 147-verify: 5..8 columns, only where a card measured its table
-        static const bool wide = il_env_on("STRATA_MMVQ_IL_WIDE");
+        static const bool wide = il_env_on("QUASAR_MMVQ_IL_WIDE");
         if (!wide) return 0;
         if (type == 11 && !il_q3k_on()) return 0;
         for (const Il58Arch& a : kIl58Arch)
@@ -5393,7 +5393,7 @@ int native_mmvq_il_rows_for(int cc, int type, int ncols, int n_out) {
     }
     for (const IlEnvRow& e : il_env_rows())
         if (e.type == type && e.ncols == ncols) return e.r[cls];
-    if (ncols == 1) {   // 143-dense: one column (the plain q8_1 blocks, no interleaved copy); STRATA_MMVQ_IL_T1=0 turns it off
+    if (ncols == 1) {   // 143-dense: one column (the plain q8_1 blocks, no interleaved copy); QUASAR_MMVQ_IL_T1=0 turns it off
         if (!il_t1_on()) return 0;
         for (const Il1Arch& a : kIl1Arch)
             if (a.cc == cc && (cc != 89 || il_89_opt_in()))
@@ -5401,10 +5401,10 @@ int native_mmvq_il_rows_for(int cc, int type, int ncols, int n_out) {
                     if (a.t[i].type == type) return a.t[i].r[cls];
         return 0;
     }
-    if (type == 11 && !il_q3k_on()) return 0;   // STRATA_MMVQ_IL_Q3K=0: Q3_K keeps native_mmvq's kernels
+    if (type == 11 && !il_q3k_on()) return 0;   // QUASAR_MMVQ_IL_Q3K=0: Q3_K keeps native_mmvq's kernels
     const IlRows* t = kIlRowsShared;
     size_t n = sizeof(kIlRowsShared) / sizeof(IlRows);
-    static const bool own120 = il_env_on("STRATA_MMVQ_IL_120");   // 147-verify: =0 gives a big 12.0 card the shared table again
+    static const bool own120 = il_env_on("QUASAR_MMVQ_IL_120");   // 147-verify: =0 gives a big 12.0 card the shared table again
     for (const IlArch& a : kIlArch)
         if (a.cc == cc && a.t != nullptr && (cc != 1201 || own120) && (cc != 89 || il_89_opt_in())) { t = a.t; n = a.n; }
     for (size_t i = 0; i < n; ++i)
@@ -5415,7 +5415,7 @@ namespace {
 int il_cc() {
 #if defined(__HIPCC__)
     static const int hip_cc = [] {
-        const char* v = std::getenv("STRATA_HIP_MMVQ_IL");
+        const char* v = std::getenv("QUASAR_HIP_MMVQ_IL");
         return (v != nullptr && std::atoi(v) != 0) ? 80 : 0;
     }();
     return hip_cc;
@@ -5433,8 +5433,8 @@ int il_cc() {
         int sms = 0;
         if (cc[dev] == 120 && cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev) == cudaSuccess && sms >= 80)
             cc[dev] = 1201;
-        // STRATA_MMVQ_IL_SM80=0: an sm_80 card takes the shared table as before kIlRows_80 (A/B)
-        if (cc[dev] == 80 && !strata::sm80_default_on(std::getenv("STRATA_MMVQ_IL_SM80"), strata::qwen_defaults_026())) cc[dev] = 81;   // =0 or STRATA_DEFAULTS=026
+        // QUASAR_MMVQ_IL_SM80=0: an sm_80 card takes the shared table as before kIlRows_80 (A/B)
+        if (cc[dev] == 80 && !quasar::sm80_default_on(std::getenv("QUASAR_MMVQ_IL_SM80"), quasar::qwen_defaults_026())) cc[dev] = 81;   // =0 or QUASAR_DEFAULTS=026
         if (cc[dev] == 72) cc[dev] = 70;   // Jetson Xavier (sm_72) uses the Volta (sm_70) interleaved tables
         cudaGetLastError();
     }
@@ -5443,7 +5443,7 @@ int il_cc() {
 }
 int il_rows(int type, int ncols, int n_out) {
     // the sm_86 Qwen4 cells carry their own rows (a cell may take the interleaved kernel where the rows table has 0,
-    // e.g. the Q6_K head at 2 columns); STRATA_MMVQ_IL_PF set (=0 included) keeps the rows table
+    // e.g. the Q6_K head at 2 columns); QUASAR_MMVQ_IL_PF set (=0 included) keeps the rows table
     if (const int t = il_pf_86_q4(type, ncols, n_out); t != 0) return t & 15;
     return native_mmvq_il_rows_for(il_cc(), type, ncols, n_out);
 }
@@ -5464,21 +5464,21 @@ int il_pf_table(int type, int ncols, int n_out) {
     }
     return 0;
 }
-// sm_86 (RTX 3090), the Qwen4-35B-A3B UD-IQ4_XS shapes, STRATA_MMVQ_IL_86Q=1 (opt-in; a STRATA_MMVQ_IL_PF or
-// STRATA_MMVQ_IL_ROWS that is set and STRATA_MMVQ_IL_WIDE=0 win): the dense Q5_K ones (attn_gate 2048 -> 4096, class 2; attn_qkv
+// sm_86 (RTX 3090), the Qwen4-35B-A3B UD-IQ4_XS shapes, QUASAR_MMVQ_IL_86Q=1 (opt-in; a QUASAR_MMVQ_IL_PF or
+// QUASAR_MMVQ_IL_ROWS that is set and QUASAR_MMVQ_IL_WIDE=0 win): the dense Q5_K ones (attn_gate 2048 -> 4096, class 2; attn_qkv
 // 2048 -> 8192, class 3), back-to-back calls, median of 3 passes, every variant x rows 1/2/4 checked bitwise against today's:
 //   2 columns: variant 4 (pf 0, 5 loads, exact) qkv 19.5 -> 17.0 us, gate 10.6 -> 9.8
 //   3 columns: today's kernel (no variant or rows count beat it)
 //   4 columns: variant 6 (pf 0, 4 loads)          qkv 22.2 -> 20.4 us, gate 13.6 -> 12.3
 // and the verify LM head (Q6_K 2048 -> 248320, class 4), one call each, median of 3: variant 3 at 2 rows a warp,
-//   2 columns 555 -> 483 us (today: b6_mmvq_rows, STRATA_B6_MMVQ_ROWS=1), 3 columns 534 -> 490, 4 columns 561 -> 511
+//   2 columns 555 -> 483 us (today: b6_mmvq_rows, QUASAR_B6_MMVQ_ROWS=1), 3 columns 534 -> 490, 4 columns 561 -> 511
 // (b6 is bitwise the default exact layout, the interleaved kernels bitwise native_mmvq: the same bits throughout)
 constexpr IlPf kIlPf_86_q4[] = {
     {13, {{0, 0, 0x41, 0x41, 0}, {0, 0, 0, 0, 0}, {0, 0, 0x61, 0x61, 0}}},   // Q5_K
     {14, {{0, 0, 0, 0, 0x32}, {0, 0, 0, 0, 0x32}, {0, 0, 0, 0, 0x32}}},      // Q6_K (the head)
 };
 // 5..8 columns (MTP windows of 5+, lookup windows, and the batch server's windows of 5..8 slots; without these cells
-// native_mmvq_il has no sm_86 cell past 4 columns, and the call runs b6_mmvq_rows; STRATA_MMVQ_IL_WIDE=0 turns them off too): today's kernel
+// native_mmvq_il has no sm_86 cell past 4 columns, and the call runs b6_mmvq_rows; QUASAR_MMVQ_IL_WIDE=0 turns them off too): today's kernel
 // (variant 0) at 2 rows a warp (launch_il_rows maps 4 to 2 past 4 columns; the bench rows 2 / 4 / 8 tie).  RTX 3090 at 350 W, lowt_bench (cold weights), median of 3, b6 rows -> il:
 //   Q5_K 2048 -> 4096  T5 14.9 -> 13.6 us, T6 18.2 -> 16.3, T7 19.8 -> 17.1, T8 24.0 -> 18.8
 //   Q5_K 2048 -> 8192  T5 27.1 -> 23.3,    T6 32.9 -> 28.1, T7 35.9 -> 29.5, T8 44.6 -> 31.8
@@ -5490,11 +5490,11 @@ constexpr IlPf58 kIlPf58_86_q4[] = {
 };
 int g_tune_rows = 0;   // native_mmvq_il_tune (tests, benchmarks): rows a warp for every shape (0: the table)
 int il_pf_86_q4(int type, int ncols, int n_out) {
-    if (!strata::core::q4_opt_enabled()) return 0;
-    static const bool env = [] { const char* v = std::getenv("STRATA_MMVQ_IL_86Q"); return v != nullptr && std::atoi(v) != 0; }();
-    static const bool wide = il_env_on("STRATA_MMVQ_IL_WIDE");
+    if (!quasar::core::q4_opt_enabled()) return 0;
+    static const bool env = [] { const char* v = std::getenv("QUASAR_MMVQ_IL_86Q"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool wide = il_env_on("QUASAR_MMVQ_IL_WIDE");
     if (!env || g_tune_rows != 0 || il_pf_env() >= 0 || (ncols > 4 && !wide) || ncols < 2 || ncols > 8 || il_cc() != 86) return 0;
-    for (const IlEnvRow& e : il_env_rows())   // a STRATA_MMVQ_IL_ROWS cell wins
+    for (const IlEnvRow& e : il_env_rows())   // a QUASAR_MMVQ_IL_ROWS cell wins
         if (e.type == type && e.ncols == ncols) return 0;
     const int cls = n_out < 2048 ? 0 : n_out < 4096 ? 1 : n_out < 8192 ? 2 : n_out < 12288 ? 3 : 4;
     if (ncols > 4) {
@@ -5507,8 +5507,8 @@ int il_pf_86_q4(int type, int ncols, int n_out) {
     return 0;
 }
 bool il_pf_default_on(int type, int ncols) {
-    if (g_tune_rows != 0 || il_cc() != 1201 || strata::qwen_defaults_026() || !strata::sm120_series() || !strata::nv8211_current()) return false;
-    static const bool own120 = il_env_on("STRATA_MMVQ_IL_120");
+    if (g_tune_rows != 0 || il_cc() != 1201 || quasar::qwen_defaults_026() || !quasar::sm120_series() || !quasar::nv8211_current()) return false;
+    static const bool own120 = il_env_on("QUASAR_MMVQ_IL_120");
     if (!own120) return false;
     for (const IlEnvRow& e : il_env_rows())
         if (e.type == type && e.ncols == ncols) return false;
@@ -5521,21 +5521,21 @@ bool native_mmvq_set_q8_unroll(int on) { g_q8v_force = on; return q8_v70_on() &&
 
 namespace {
 // sm_80 and newer (measured on sm_86 and sm_120), Volta (sm_70) and Pascal (sm_60, sm_61), each with its own table
-// above; Turing keeps native_mmvq's kernels unless STRATA_SM75_PERF=1 (kIlRows_75)
-// Volta (PR 1401): opt-in with STRATA_SM70_TABLE=1 until the author confirms on a V100 with the final code
-bool sm70_opt_in() { const char* v = std::getenv("STRATA_SM70_TABLE"); return v != nullptr && std::atoi(v) != 0; }
+// above; Turing keeps native_mmvq's kernels unless QUASAR_SM75_PERF=1 (kIlRows_75)
+// Volta (PR 1401): opt-in with QUASAR_SM70_TABLE=1 until the author confirms on a V100 with the final code
+bool sm70_opt_in() { const char* v = std::getenv("QUASAR_SM70_TABLE"); return v != nullptr && std::atoi(v) != 0; }
 // Pascal (sm_60, GP100): the same interleaved kernels (bitwise equal to native_mmvq's, mmvq_il_parity), its own table
-// kIlRows_60.  STRATA_SM60_TABLE=0 keeps native_mmvq's kernels on a P100; any other value (or unset) uses the table.
-// STRATA_SM75_IL=0 / 1 forces the table off / on; unset it follows STRATA_SM75_PERF=1 (Turing only)
-bool sm75_il_on(int major, int minor) { return strata::sm75_switch("STRATA_SM75_IL", major, minor); }
-bool sm60_table_on() { const char* v = std::getenv("STRATA_SM60_TABLE"); return v == nullptr || std::atoi(v) != 0; }
+// kIlRows_60.  QUASAR_SM60_TABLE=0 keeps native_mmvq's kernels on a P100; any other value (or unset) uses the table.
+// QUASAR_SM75_IL=0 / 1 forces the table off / on; unset it follows QUASAR_SM75_PERF=1 (Turing only)
+bool sm75_il_on(int major, int minor) { return quasar::sm75_switch("QUASAR_SM75_IL", major, minor); }
+bool sm60_table_on() { const char* v = std::getenv("QUASAR_SM60_TABLE"); return v == nullptr || std::atoi(v) != 0; }
 // Pascal (sm_61: Tesla P40 / P4, GTX 10 series; native dp4a): the same interleaved kernels (bitwise equal to
-// native_mmvq's, mmvq_il_parity), its own table kIlRows_61.  STRATA_SM61_TABLE=0 keeps native_mmvq's kernels.
-bool sm61_table_on() { const char* v = std::getenv("STRATA_SM61_TABLE"); return v == nullptr || std::atoi(v) != 0; }
+// native_mmvq's, mmvq_il_parity), its own table kIlRows_61.  QUASAR_SM61_TABLE=0 keeps native_mmvq's kernels.
+bool sm61_table_on() { const char* v = std::getenv("QUASAR_SM61_TABLE"); return v == nullptr || std::atoi(v) != 0; }
 bool il_arch_ok() {
 #if defined(__HIPCC__)
     static const bool opt = [] {
-        const char* v = std::getenv("STRATA_HIP_MMVQ_IL");
+        const char* v = std::getenv("QUASAR_HIP_MMVQ_IL");
         return v != nullptr && std::atoi(v) != 0;
     }();
     if (!opt) return false;
@@ -5584,7 +5584,7 @@ void native_mmvq_il(int ggml_type, const void* weights, const void* x_q8_1, cons
         return;
     }
     const int r = g_tune_rows ? g_tune_rows : il_rows(ggml_type, ncols, n_out);
-    strata::dispatch::kernel(strata::dispatch::kDense, 10 + r, ggml_type, n_in, n_out, ncols);   // BW-MEASURE: the interleaved MMVQ, r rows a warp
+    quasar::dispatch::kernel(quasar::dispatch::kDense, 10 + r, ggml_type, n_in, n_out, ncols);   // BW-MEASURE: the interleaved MMVQ, r rows a warp
     validate_shape(n_in, ncols, QK);
     validate_pointer(weights);
     if (ncols == 1) x_il = x_q8_1;   // one column: the plain blocks, no interleaved copy
@@ -5602,7 +5602,7 @@ void native_mmvq_il(int ggml_type, const void* weights, const void* x_q8_1, cons
     launch_check();
 }
 
-#else  // STRATA_HIP_GFX906: no interleaved path
+#else  // QUASAR_HIP_GFX906: no interleaved path
 std::size_t native_q8_1_il_bytes(int n_in, int ncols) { return native_q8_1_bytes(n_in, ncols) * 2; }
 void native_quantize_q8_1_il(const float*, void*, void*, int, int, void*) {
     throw std::invalid_argument("native_quantize_q8_1_il is CUDA only");
@@ -5619,6 +5619,6 @@ void native_mmvq_il(int ggml_type, const void* weights, const void* x_q8_1, cons
 void native_mmvq_il_tune(int) {}
 bool native_mmvq_set_q8_unroll(int) { return false; }
 void native_mmvq_il_pf(int) {}
-#endif  // !STRATA_HIP_GFX906
+#endif  // !QUASAR_HIP_GFX906
 
-} // namespace strata::kernels
+} // namespace quasar::kernels

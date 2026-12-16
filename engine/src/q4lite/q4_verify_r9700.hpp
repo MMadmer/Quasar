@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_verify_r9700.hpp - Radeon AI PRO R9700 (gfx1201, RDNA4 Wave32 INT8 WMMA 16x16x16)
@@ -16,7 +16,7 @@
 
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 using ling32::ExpertDesc;
 
@@ -43,4 +43,4 @@ bool r9700_verify_moe(const uint8_t* sec4, const ExpertDesc* desc, int layer_bas
                       int device, cudaStream_t s,
                       unsigned dn_code_mask = 0u);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

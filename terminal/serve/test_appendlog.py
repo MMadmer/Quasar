@@ -18,7 +18,7 @@ def child(handle, text: str):
 
 class SharedLog(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-appendlog-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-appendlog-")
         self.addCleanup(self.temp.cleanup)
         self.log = Path(self.temp.name) / "server.log"
         self.log.write_text("previous session\n", encoding="utf-8")

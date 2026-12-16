@@ -1,8 +1,8 @@
 /**
- * A speed switch with a value to choose instead of on / off (owner, 0.2.16: STRATA_ROUTE_TAIL_SKIP in Expert settings). The choices come from
- * strata_control/speed_switches.py through policy-generated.mjs, so the app's dropdown and the Terminal's sentence are one list.
- * The default ('') writes no entry at all. 0.2.17 (owner 11-19): the default is Off; every engine start sets STRATA_ROUTE_TAIL_SKIP=0 when no entry says
- * otherwise (strata_control/speed_switches.py engine_env_defaults), and On is the choice 7, written as STRATA_ROUTE_TAIL_SKIP=7. Every other choice
+ * A speed switch with a value to choose instead of on / off (owner, 0.2.16: QUASAR_ROUTE_TAIL_SKIP in Expert settings). The choices come from
+ * quasar_control/speed_switches.py through policy-generated.mjs, so the app's dropdown and the Terminal's sentence are one list.
+ * The default ('') writes no entry at all. 0.2.17 (owner 11-19): the default is Off; every engine start sets QUASAR_ROUTE_TAIL_SKIP=0 when no entry says
+ * otherwise (quasar_control/speed_switches.py engine_env_defaults), and On is the choice 7, written as QUASAR_ROUTE_TAIL_SKIP=7. Every other choice
  * writes its value. A value the list does not know (a file edited by hand, setup's own 0) shows as the default and is left as it is until a choice is made.
  */
 export interface ChoiceSwitch {

@@ -1,7 +1,7 @@
-#include "strata/prefill/bmg_gate_up.hpp"
-#include "strata/prefill/gemm.hpp"
-#include "strata/prefill/kernels.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/prefill/bmg_gate_up.hpp"
+#include "quasar/prefill/gemm.hpp"
+#include "quasar/prefill/kernels.hpp"
+#include "quasar/sycl_queue.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -10,11 +10,11 @@
 #include <vector>
 
 int main() {
-    namespace gu = strata::prefill::bmg_gate_up;
+    namespace gu = quasar::prefill::bmg_gate_up;
     auto& queue = dpct::get_in_order_queue();
     if (!gu::supported(queue)) return 77;
     constexpr int k = 2560, n = 1280, max_rows = 769, guard = 128;
-    strata::prefill::Gemm gemm;
+    quasar::prefill::Gemm gemm;
     std::string error;
     if (!gemm.init(&queue, 0, error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
@@ -46,7 +46,7 @@ int main() {
         const bool wanted = rows >= 33 && rows <= 768;
         if (used) {
             gemm.f16(x, w, projected, rows, n, k);
-            strata::prefill::swiglu_interleaved(projected, reference + guard, rows, &queue);
+            quasar::prefill::swiglu_interleaved(projected, reference + guard, rows, &queue);
         }
         queue.memcpy(got.data(), hidden, size * sizeof(uint16_t));
         queue.memcpy(expected.data(), reference, size * sizeof(uint16_t));

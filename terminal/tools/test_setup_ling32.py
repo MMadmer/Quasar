@@ -1,4 +1,4 @@
-"""inclusionAI Ling-3.2-Air in setup.py and the catalog (tools/strata_mcp.py): the family table, when it is offered, the file fetch from a configured source (and never without one),
+"""inclusionAI Ling-3.2-Air in setup.py and the catalog (tools/quasar_mcp.py): the family table, when it is offered, the file fetch from a configured source (and never without one),
 the engine arguments from the memory-tier plan, the model row and the install plan, the config choices read back, the setup flags.
 
     python -m pytest tools/test_setup_ling32.py
@@ -25,8 +25,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-import strata_mcp as M  # noqa: E402
-from strata_control import ling32_family, ling32_fit  # noqa: E402
+import quasar_mcp as M  # noqa: E402
+from quasar_control import ling32_family, ling32_fit  # noqa: E402
 
 GIB = ling32_fit.GIB
 
@@ -40,10 +40,10 @@ def ns(**kw) -> argparse.Namespace:
 @contextlib.contextmanager
 def ling32_switch(released: bool):
     """The shipped release switch (terminal/data/ling32-sources.json "released") pinned to one value, so a test does not depend on what the repository ships today.  0.2.25 ships it
-    `true`; `false` is the fixture for the behaviour of a build that does not publish the model: no source set by hand, no STRATA_LING32_SHOW, one prepared (and, unreleased, ignored) source."""
+    `true`; `false` is the fixture for the behaviour of a build that does not publish the model: no source set by hand, no QUASAR_LING32_SHOW, one prepared (and, unreleased, ignored) source."""
     with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {}):
         os.environ.pop(ling32_family.SOURCE_ENV, None)
-        os.environ.pop("STRATA_LING32_SHOW", None)
+        os.environ.pop("QUASAR_LING32_SHOW", None)
         f = Path(d) / "ling32-sources.json"
         f.write_text(json.dumps({"released": released, "sources": [{"kind": "http", "base": "https://example.invalid/ling"}]}), encoding="utf-8")
         with mock.patch.object(ling32_family, "SOURCES_FILE", f):
@@ -87,15 +87,15 @@ class Table(unittest.TestCase):
 class Offered(unittest.TestCase):
     def test_nothing_is_offered_without_a_source_or_a_file(self):
         # the UNRELEASED behaviour (switch false): a build that does not publish the model offers it only for a source set by hand or files on the disk
-        with ling32_switch(False), tempfile.TemporaryDirectory() as d, mock.patch.object(M.Strata, "data_dir", return_value=Path(d) / "no-such-strata-dir"):
+        with ling32_switch(False), tempfile.TemporaryDirectory() as d, mock.patch.object(M.Quasar, "data_dir", return_value=Path(d) / "no-such-quasar-dir"):
             self.assertFalse(setup.ling32_offered(ns(models_dir=d)))
-            self.assertFalse(M.Strata(HERE.parent).ling32_visible())
+            self.assertFalse(M.Quasar(HERE.parent).ling32_visible())
 
     def test_released_it_is_offered_with_no_source_and_no_file(self):
         # the RELEASED behaviour (0.2.25): the shipped source counts, so the model is in every list on a PC that has nothing of it
-        with ling32_switch(True), tempfile.TemporaryDirectory() as d, mock.patch.object(M.Strata, "data_dir", return_value=Path(d) / "no-such-strata-dir"):
+        with ling32_switch(True), tempfile.TemporaryDirectory() as d, mock.patch.object(M.Quasar, "data_dir", return_value=Path(d) / "no-such-quasar-dir"):
             self.assertTrue(setup.ling32_offered(ns(models_dir=d)))
-            self.assertTrue(M.Strata(HERE.parent).ling32_visible())
+            self.assertTrue(M.Quasar(HERE.parent).ling32_visible())
             self.assertEqual([s["base"] for s in ling32_family.sources()], ["https://example.invalid/ling"])
 
     def test_a_source_or_a_whole_file_offers_it(self):
@@ -349,10 +349,10 @@ class Fetch(unittest.TestCase):
         self.assertEqual([(x["kind"], x["base"]) for x in s], [("http-parts", "https://huggingface.co/strata-engine/Ling-3.2-Air-Strata/resolve/main")])
         urls = ling32_family.urls_for(ling32_family.MODEL_FILE, s[0])
         self.assertEqual([u.rsplit("/", 1)[-1] for u in urls], [ling32_family.MODEL_FILE + ".part-aa", ling32_family.MODEL_FILE + ".part-ab"])
-        from strata_control import transfer
+        from quasar_control import transfer
         env = {"HF_TOKEN": "hf_testtoken"}
         self.assertEqual(transfer.hf_auth_headers(urls[0], env), {"Authorization": "Bearer hf_testtoken"})            # the private repo, token from the environment only
-        self.assertEqual(transfer.hf_auth_headers("https://b34733d1.r2.cloudflarestorage.com/strata-models/x?X-Amz-Signature=1", env), {})
+        self.assertEqual(transfer.hf_auth_headers("https://b34733d1.r2.cloudflarestorage.com/quasar-models/x?X-Amz-Signature=1", env), {})
         self.assertEqual(ling32_family.sources(env={ling32_family.SOURCE_ENV: "parts+ftp://nope"}, shipped=Path("nowhere.json")), [])
 
     def test_a_link_that_refuses_head_with_403_downloads_with_a_ranged_get(self):
@@ -457,10 +457,10 @@ class Install(unittest.TestCase):
                 (eng / ling32_family.EXE).write_bytes(b"exe")
             tok = root / "data" / "packs" / "ling-3.2-air-sq-96" / "tokenizer"
             patches = dict(say=lambda *x, **y: says.append(" ".join(map(str, x))), ok=lambda t="": says.append("ok " + t), warn=lambda t="", *x: says.append("warn " + t), step=lambda *x: None,
-                           pip_install=lambda *x, **y: None, runtime_packages=lambda: [], own_strata_check=lambda p: None,
+                           pip_install=lambda *x, **y: None, runtime_packages=lambda: [], own_quasar_check=lambda p: None,
                            engine_step=lambda *x, **y: (None, eng, {"version": "9"}, [], gpu, "none"), data_folder_for=lambda a: (root / "data", False), home=lambda: root,
                            write_setup_config=lambda path, cfg, *x, **y: written.update(path=path, cfg=cfg), write_run_script=lambda *x, **y: Path("run.bat"),
-                           engine_exe=lambda e: "component:strata-ling32", run_tag=lambda a, family, fam, model: fam["tag"] + model,
+                           engine_exe=lambda e: "component:quasar-ling32", run_tag=lambda a, family, fam, model: fam["tag"] + model,
                            ling32_tokenizer_dir=lambda *x, **y: tok, hy4_pc=(lambda g, r: (None, float(r), True)) if igpu_cap else (lambda g, r: (g.get("vram_gb"), float(r), False)), explicit_args=lambda a: [], WIN=bool(igpu_cap))
             if backend:
                 patches["ling32_backend"] = lambda *x, **y: backend
@@ -474,13 +474,13 @@ class Install(unittest.TestCase):
         rc, w, says, mine = self.run_install()
         self.assertEqual(rc, 0)
         cfg = w["cfg"]
-        self.assertEqual((cfg["arch"], cfg["exe"], cfg["model_name"], cfg["drafting"], cfg["thinking"]), ("ling32", "component:strata-ling32", "ling-3.2-air-sq-96", "off", "off"))
+        self.assertEqual((cfg["arch"], cfg["exe"], cfg["model_name"], cfg["drafting"], cfg["thinking"]), ("ling32", "component:quasar-ling32", "ling-3.2-air-sq-96", "off", "off"))
         self.assertEqual(cfg["args"][:2], ["--model", str(mine)])
         self.assertEqual(cfg["args"][cfg["args"].index("--ctx") + 1], "65536")
         self.assertIn("--graph", cfg["args"])
         for flag in ("--tier", "--turbo-ssd", "--cpu-coexec"):
             self.assertNotIn(flag, cfg["args"])                                   # nothing the person did not ask for
-        self.assertEqual(w["path"].name, "strata-ling-3.2-air-sq-96.json")
+        self.assertEqual(w["path"].name, "quasar-ling-3.2-air-sq-96.json")
         self.assertFalse(any("Memory plan" in s or "never wrong" in s for s in says), says)        # the owner's rule: setup prints no memory-plan paragraph
 
     def test_an_intel_arc_install_uses_the_sycl_engine_words_and_no_cuda_flags(self):
@@ -544,7 +544,7 @@ class Install(unittest.TestCase):
                     {"vendor": "8086", "device": 0x7D55, "name": "Intel(R) Arc(TM) Graphics", "vram_gb": 0.12},          # the integrated one: no memory of its own
                     {"vendor": "8086", "device": 0x9A49, "name": "Intel(R) Iris(R) Xe Graphics", "vram_gb": 8.0},
                     {"vendor": "10de", "device": 0x2684, "name": "NVIDIA GeForce RTX 4090", "vram_gb": 24.0}]
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         with mock.patch.object(ec, "windows_display_adapters", return_value=adapters):
             cards = setup.ling32_intel_cards("win32")
         self.assertEqual([(c["name"], c["vram_gb"], c["index"]) for c in cards], [("Intel(R) Arc(TM) Pro B70 Graphics", 32.0, 0)])
@@ -676,7 +676,7 @@ class Install(unittest.TestCase):
     def test_pascal_and_volta_cards_run_ling_without_the_experimental_opt_in(self):
         found = [{"index": 0, "arch": "61", "name": "GTX 1070 Ti", "vram_gb": 8.0}, {"index": 1, "arch": "70", "name": "Tesla V100", "vram_gb": 32.0}]
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("STRATA_EXPERIMENTAL_SM60", None)
+            os.environ.pop("QUASAR_EXPERIMENTAL_SM60", None)
             self.assertEqual(setup.old_gpus_opt_in(found, ling=True), setup.LING_OLD_GPUS)                 # no switch for Ling
             self.assertEqual(setup.old_gpus_opt_in([{"index": 0, "arch": "86", "name": "RTX 3060", "vram_gb": 12.0}], ling=True), None)    # a new card: nothing to admit
             self.assertIsNone(setup.old_gpus_opt_in(found + [{"index": 2, "arch": "86", "name": "RTX 3090", "vram_gb": 24.0}], ling=False))   # every other family keeps the opt-in
@@ -700,7 +700,7 @@ class Install(unittest.TestCase):
 
     def test_the_amd_cards_of_the_hip_release_list_are_admitted_by_setup(self):
         for arch in ling32_family.HIP_RELEASE_ARCHS:                                               # RDNA2 / RDNA3 are targets: setup must not call them unsupported
-            self.assertIn(arch, setup.AMD_ARCHS, arch)                                             # (gfx1103 / gfx1150: "first-class by default", STRATA_EXPERIMENTAL_GFX1150=0 switches it off, unset = on)
+            self.assertIn(arch, setup.AMD_ARCHS, arch)                                             # (gfx1103 / gfx1150: "first-class by default", QUASAR_EXPERIMENTAL_GFX1150=0 switches it off, unset = on)
             self.assertIsNone(setup.amd_problem({"arch": arch}), arch)
         self.assertIn("gfx906", setup.AMD_ARCHS)
 
@@ -760,15 +760,15 @@ class Install(unittest.TestCase):
 class ConfigAndCatalog(unittest.TestCase):
     def test_choices_are_read_back_from_a_ling_config(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "strata-ling-3.2-air-sq-96.json"
-            p.write_text(json.dumps({"exe": "component:strata-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8080, "host": "127.0.0.1",
+            p = Path(d) / "quasar-ling-3.2-air-sq-96.json"
+            p.write_text(json.dumps({"exe": "component:quasar-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8080, "host": "127.0.0.1",
                                      "args": ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata", "--ctx", "65536", "--chunk", "256"]}), encoding="utf-8")
             got = setup.choices_from_config(p)
             self.assertEqual((got["family"], got["model"], got["context"]), ("ling-3.2-air", "SQ-96", 65536))
 
     def test_the_catalog_lists_the_family_when_shown(self):
-        with mock.patch.dict(os.environ, {"STRATA_LING32_SHOW": "1"}):
-            s = M.Strata(HERE.parent)
+        with mock.patch.dict(os.environ, {"QUASAR_LING32_SHOW": "1"}):
+            s = M.Quasar(HERE.parent)
             fams = s.own_families()
             self.assertTrue(fams["ling-3.2-air"]["ling32"])
             self.assertIn("SQ-96", s.own_size_names())
@@ -776,13 +776,13 @@ class ConfigAndCatalog(unittest.TestCase):
             self.assertEqual(size["download_gb"], 88.7)                # the model, the Vision shard and the MTP sidecar
             self.assertGreater(size["footprint_gb"], 82.0)
         with ling32_switch(False):                                  # unreleased, nothing shown, set or on the disk: not in the list
-            with mock.patch.object(M.Strata, "data_dir", return_value=Path(tempfile.gettempdir()) / "no-such-strata-dir"):
-                self.assertNotIn("ling-3.2-air", M.Strata(HERE.parent).own_families())
+            with mock.patch.object(M.Quasar, "data_dir", return_value=Path(tempfile.gettempdir()) / "no-such-quasar-dir"):
+                self.assertNotIn("ling-3.2-air", M.Quasar(HERE.parent).own_families())
 
     def test_the_catalog_lists_the_family_once_released(self):
-        with ling32_switch(True):                                   # 0.2.25: no STRATA_LING32_SHOW needed
-            with mock.patch.object(M.Strata, "data_dir", return_value=Path(tempfile.gettempdir()) / "no-such-strata-dir"):
-                self.assertTrue(M.Strata(HERE.parent).own_families()["ling-3.2-air"]["ling32"])
+        with ling32_switch(True):                                   # 0.2.25: no QUASAR_LING32_SHOW needed
+            with mock.patch.object(M.Quasar, "data_dir", return_value=Path(tempfile.gettempdir()) / "no-such-quasar-dir"):
+                self.assertTrue(M.Quasar(HERE.parent).own_families()["ling-3.2-air"]["ling32"])
 
     def test_expected_files_are_the_one_model_file(self):
         with tempfile.TemporaryDirectory() as d:

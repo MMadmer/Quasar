@@ -1,8 +1,8 @@
-#include "strata/tp/nccl_session.hpp"
+#include "quasar/tp/nccl_session.hpp"
 #include <stdexcept>
 #include <thread>
 
-namespace strata::tp {
+namespace quasar::tp {
 namespace {
 void cuda_check(cudaError_t error, const char* operation) {
     if (error != cudaSuccess) throw std::runtime_error(std::string(operation) + ": " + cudaGetErrorString(error));
@@ -124,4 +124,4 @@ void NcclSession::synchronize(cudaStream_t stream) {
     }
     cuda_check(cudaEventDestroy(event), "TP event destroy");
 }
-} // namespace strata::tp
+} // namespace quasar::tp

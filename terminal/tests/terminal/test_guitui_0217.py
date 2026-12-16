@@ -56,13 +56,13 @@ class AdvancedTunerNote(unittest.TestCase):
             self.default, self.tuned = default, tuned
 
     def test_a_value_equal_to_the_default_is_not_called_a_choice_of_the_tuner(self):
-        from strata_cli.launch.screens import tuned_sentence
+        from quasar_cli.launch.screens import tuned_sentence
         self.assertEqual(tuned_sentence(self.Row("off", "off")), "")
         self.assertEqual(tuned_sentence(self.Row("", "-")), "")
         self.assertEqual(tuned_sentence(self.Row("off", "")), "")
 
     def test_a_value_the_tuner_changed_is_named(self):
-        from strata_cli.launch.screens import tuned_sentence
+        from quasar_cli.launch.screens import tuned_sentence
         self.assertEqual(tuned_sentence(self.Row("off", "on")), " The tuner chose on.")
         self.assertEqual(tuned_sentence(self.Row("", "8")), " The tuner chose 8.")
 

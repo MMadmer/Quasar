@@ -1,7 +1,7 @@
 // Load a real DFly and target GGUF pair. Skip when the files or CUDA are unavailable.
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/hy4flash_gguf/dfly.hpp"
-#include "strata/hy4flash_gguf/geometry.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/hy4flash_gguf/dfly.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
 
 #include <cuda_runtime.h>
 
@@ -10,13 +10,13 @@
 #include <functional>
 #include <string>
 
-using namespace strata::hy4_flash;
+using namespace quasar::hy4_flash;
 
 int main() {
-    const char* dp = std::getenv("STRATA_DFLY_GGUF");
-    const char* tp = std::getenv("STRATA_HY4_FLASH_GGUF");
+    const char* dp = std::getenv("QUASAR_DFLY_GGUF");
+    const char* tp = std::getenv("QUASAR_HY4_FLASH_GGUF");
     if (dp == nullptr || tp == nullptr) {
-        std::printf("SKIP: set STRATA_DFLY_GGUF and STRATA_HY4_FLASH_GGUF\n");
+        std::printf("SKIP: set QUASAR_DFLY_GGUF and QUASAR_HY4_FLASH_GGUF\n");
         return 77;
     }
     int devices = 0;
@@ -26,7 +26,7 @@ int main() {
     }
     Geometry g;
     try {
-        const strata::GgufFile meta(tp);
+        const quasar::GgufFile meta(tp);
         const std::string e = read_geometry(meta, g, 0);
         if (!e.empty()) { std::printf("FAIL: target geometry: %s\n", e.c_str()); return 1; }
     } catch (const std::exception& e) {

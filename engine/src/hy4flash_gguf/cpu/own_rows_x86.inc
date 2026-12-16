@@ -1,9 +1,9 @@
-// The x86 vector tiers of Strata's own CPU row kernels.  Included by own_rows_avx2.cpp (OWN_VNNI 0: AVX2 + F16C + FMA) and
+// The x86 vector tiers of Quasar's own CPU row kernels.  Included by own_rows_avx2.cpp (OWN_VNNI 0: AVX2 + F16C + FMA) and
 // own_rows_vnni.cpp (OWN_VNNI 1: the same with AVX-512 VNNI byte dot products on 256-bit registers).  Clean-room, see
 // own_rows.hpp for the arithmetic they must reproduce bit for bit: exact int32 sums, then the fixed fp32 sequence of
 // 32 lane partials fed by fused multiply-adds and added by the xor-butterfly of the GPU decode kernels.  The including
 // files compile with -ffp-contract=off / #pragma fp_contract(off): every fma below is an explicit intrinsic.
-#include "strata/hy4flash_gguf/cpu/own_rows.hpp"
+#include "quasar/hy4flash_gguf/cpu/own_rows.hpp"
 
 #include "own/act_format.hpp"
 
@@ -16,7 +16,7 @@
 #error "define OWN_VNNI to 0 or 1 before including own_rows_x86.inc"
 #endif
 
-namespace strata::hy4_flash::cpu::own_rows {
+namespace quasar::hy4_flash::cpu::own_rows {
 using own::ActBlock;
 namespace {
 
@@ -301,4 +301,4 @@ void q8_0_rows(const std::uint8_t* w, std::size_t rb, std::int64_t k, const void
 }
 
 }  // namespace
-}  // namespace strata::hy4_flash::cpu::own_rows
+}  // namespace quasar::hy4_flash::cpu::own_rows

@@ -201,14 +201,14 @@ export function ComposerControls({ session, onPreview, onAttach, onAttachFile, o
             if (!streaming && !reading) { void addFilesLatest.current(incoming); return; }
             // #5960: not taken while an answer is written or a file is read; it used to vanish without a word.
             const kind = busyDropKind(incoming);
-            if (kind === 'picture') pushToast('warn', tr('Picture not added'), tr('Strata is still busy with this chat. Add the picture again when it is done.'));
+            if (kind === 'picture') pushToast('warn', tr('Picture not added'), tr('Quasar is still busy with this chat. Add the picture again when it is done.'));
             else if (kind === 'file') pushToast('warn', tr('The file was not added'), tr('Try dropping it again.'));
         };
-        window.addEventListener('strata:drop-files', dropped);
+        window.addEventListener('quasar:drop-files', dropped);
         window.addEventListener('keydown', key);
-        window.addEventListener('strata:open-website', website);
-        window.addEventListener('strata:open-preview', preview);
-        return () => { window.removeEventListener('strata:drop-files', dropped); window.removeEventListener('keydown', key); window.removeEventListener('strata:open-website', website); window.removeEventListener('strata:open-preview', preview); };
+        window.addEventListener('quasar:open-website', website);
+        window.addEventListener('quasar:open-preview', preview);
+        return () => { window.removeEventListener('quasar:drop-files', dropped); window.removeEventListener('keydown', key); window.removeEventListener('quasar:open-website', website); window.removeEventListener('quasar:open-preview', preview); };
     }, [streaming, reading]);
     return <>
     <Dialog open={toolsOpen} compact title={tr("Enable connected tools?")} onClose={() => setToolsOpen(false)} actions={<><Btn onClick={() => setToolsOpen(false)}>{tr("Keep tools off")}</Btn><Btn variant="primary" onClick={() => { setChatPreferences(session?.id, mode.value === 'chat' || mode.value === 'plan' ? { useTools: true, mode: 'manual' } : { useTools: true }); setToolsOpen(false); }}>{tr("Enable tools")}</Btn></>}><p>{tr("Connected servers can act on the resources you configured. Calls run automatically when the model chooses them, and their results appear in chat.")}</p><p className="small muted">{tr(mode.value === 'chat' || mode.value === 'plan' ? "This switches this conversation to Ask first mode. Servers:" : "Uses your current conversation mode. Servers:")}{' '}{tr((nativeModel?.metrics?.mcp?.servers ?? []).map((s: any) => s.name).join(', '))}.</p></Dialog>

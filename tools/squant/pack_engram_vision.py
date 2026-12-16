@@ -17,12 +17,12 @@ import numpy as np
 import torch
 from safetensors import safe_open
 
-from .strata_format import (
+from .quasar_format import (
     PAGE_SIZE,
     PROFILE_ENGRAM_SHARD,
     PROFILE_VISION_SHARD,
-    StrataWriter,
-    verify_strata_file,
+    QuasarWriter,
+    verify_quasar_file,
 )
 
 ENGRAM_SEED_STRIDE = 10007
@@ -132,7 +132,7 @@ def pack_engram_q8(model_dir: Path, out_path: Path, device: str = "cuda", chunk_
     use_dev = device if (device.startswith("cuda") and torch.cuda.is_available()) else "cpu"
     print(f"[Engram-Q8] Packing {meta['total_rows']:,} rows ({meta['total_pages']:,} 4K pages) on {use_dev} -> {out_path}")
 
-    writer = StrataWriter(str(out_path), profile=PROFILE_ENGRAM_SHARD)
+    writer = QuasarWriter(str(out_path), profile=PROFILE_ENGRAM_SHARD)
     writer.write_manifest(meta)
     sec = writer.begin_streaming_section(section_id=4)  # Section 4 holds the 4K-page-framed Engram table
 
@@ -190,7 +190,7 @@ def pack_engram_q8(model_dir: Path, out_path: Path, device: str = "cuda", chunk_
     dt = time.time() - t0
     sz = os.path.getsize(out_path)
     print(f"[Engram-Q8] DONE in {dt:.1f}s: {sz/1e9:.2f} GB ({sz/(1024**3):.2f} GiB), section4_sha256={entry.sha256.hex()}")
-    info = verify_strata_file(str(out_path), verify_hashes=False)
+    info = verify_quasar_file(str(out_path), verify_hashes=False)
     return {"path": str(out_path), "size_bytes": sz, "section4_sha256": entry.sha256.hex(), "pages": pages_written}
 
 
@@ -241,11 +241,11 @@ def pack_vision_shard(model_dir: Path, out_path: Path) -> Dict:
         "image_newline_token_id": cfg.get("image_newline_token_id", 120121),
         "tensors": tensor_index,
     }
-    writer = StrataWriter(str(out_path), profile=PROFILE_VISION_SHARD)
+    writer = QuasarWriter(str(out_path), profile=PROFILE_VISION_SHARD)
     writer.write_manifest(manifest)
     writer.write_section_bytes(1, bytes(blobs))
     writer.finalize()
-    verify_strata_file(str(out_path), verify_hashes=True)
+    verify_quasar_file(str(out_path), verify_hashes=True)
     sz = os.path.getsize(out_path)
     print(f"[Vision] DONE in {time.time()-t0:.1f}s: {sz/1e9:.3f} GB ({sz/(1024**3):.3f} GiB), {len(tensor_index)} tensors verified.")
     return {"path": str(out_path), "size_bytes": sz, "n_tensors": len(tensor_index)}

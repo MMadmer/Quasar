@@ -1,5 +1,5 @@
 /**
- * Strata's correction for the staged Harness search tools (#5964): one unreadable folder no longer blanks a whole glob / grep.
+ * Quasar's correction for the staged Harness search tools (#5964): one unreadable folder no longer blanks a whole glob / grep.
  *
  * @deepseek-ai/dsh-tool-fs-search 0.2.1-alpha.3 treats every ripgrep exit code other than 0 and 1 as a failure. ripgrep exits 2 when it
  * walked past a folder it may not read (on Windows an ordinary case: "rg: C:\...\locked: IO error for operation on ...: Access is denied.
@@ -16,7 +16,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 export const HARNESS_SEARCH_PATCH = Object.freeze({
-  id: 'strata-fs-search-partial-v1',
+  id: 'quasar-fs-search-partial-v1',
   package: '@deepseek-ai/dsh-tool-fs-search',
   version: '0.2.1-alpha.3',
   file: 'node_modules/@deepseek-ai/dsh-tool-fs-search/lib/index.js',
@@ -27,25 +27,25 @@ export const HARNESS_SEARCH_PATCH = Object.freeze({
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 const HELPERS = `/**
-* Strata patch ${HARNESS_SEARCH_PATCH.id} (#5964): ripgrep exits 2 when it walked past a folder it may not read and still prints what it
+* Quasar patch ${HARNESS_SEARCH_PATCH.id} (#5964): ripgrep exits 2 when it walked past a folder it may not read and still prints what it
 * found. When every stderr line is such an access error, the found results are returned and marked partial; anything else fails as before.
 */
-const strataPartialSearches = new WeakMap();
-const STRATA_UNREADABLE_LINE = /^rg: (.+?): (?:IO error for operation on .+|.*\\(os error (?:5|13)\\)\\s*|.*(?:Permission denied|Access is denied).*)$/;
-function strataUnreadablePaths(text, lossy) {
+const quasarPartialSearches = new WeakMap();
+const QUASAR_UNREADABLE_LINE = /^rg: (.+?): (?:IO error for operation on .+|.*\\(os error (?:5|13)\\)\\s*|.*(?:Permission denied|Access is denied).*)$/;
+function quasarUnreadablePaths(text, lossy) {
 	if (lossy || /regex parse error|error parsing glob/i.test(text)) return null;
 	const lines = String(text).split(/\\r?\\n/).filter((line) => line.trim().length > 0);
 	if (lines.length === 0) return null;
 	const paths = [];
 	for (const line of lines) {
-		const match = STRATA_UNREADABLE_LINE.exec(line.trimEnd());
+		const match = QUASAR_UNREADABLE_LINE.exec(line.trimEnd());
 		if (match === null) return null;
 		if (!paths.includes(match[1])) paths.push(match[1]);
 	}
 	return paths;
 }
-function strataPartialText(args) {
-	const paths = args !== null && typeof args === "object" ? strataPartialSearches.get(args) : void 0;
+function quasarPartialText(args) {
+	const paths = args !== null && typeof args === "object" ? quasarPartialSearches.get(args) : void 0;
 	if (paths === void 0 || paths.length === 0) return "";
 	const one = paths.length === 1, shown = paths.slice(0, 5).join(", ") + (paths.length > 5 ? ", ..." : "");
 	return one ? \`\\n\\n(Partial result: 1 folder could not be read and was skipped: \${shown}. Matches inside it are not listed.)\`
@@ -57,15 +57,15 @@ function strataPartialText(args) {
 const EDITS = [
   ['let rgPathPromise;\n', `${HELPERS}let rgPathPromise;\n`],
   ['\tif (outcome.exitCode !== 0 && outcome.exitCode !== 1) throw classifyRunFailure(toolName, outcome.exitCode, stderr.text, stderr.lossy);\n\treturn {\n\t\tstdout: completeStdout(toolName, stdout, rawOutputMaxBytes),\n\t\tnoMatches: outcome.exitCode === 1,\n\t\tworkdir\n\t};',
-   '\tconst unreadable = outcome.exitCode === 2 ? strataUnreadablePaths(stderr.text, stderr.lossy) : null;\n\tif (outcome.exitCode !== 0 && outcome.exitCode !== 1 && unreadable === null) throw classifyRunFailure(toolName, outcome.exitCode, stderr.text, stderr.lossy);\n\tconst complete = completeStdout(toolName, stdout, rawOutputMaxBytes);\n\treturn {\n\t\tstdout: complete,\n\t\tnoMatches: outcome.exitCode === 1 || unreadable !== null && complete.trim().length === 0,\n\t\tworkdir,\n\t\t...unreadable !== null ? { unreadable } : {}\n\t};'],
+   '\tconst unreadable = outcome.exitCode === 2 ? quasarUnreadablePaths(stderr.text, stderr.lossy) : null;\n\tif (outcome.exitCode !== 0 && outcome.exitCode !== 1 && unreadable === null) throw classifyRunFailure(toolName, outcome.exitCode, stderr.text, stderr.lossy);\n\tconst complete = completeStdout(toolName, stdout, rawOutputMaxBytes);\n\treturn {\n\t\tstdout: complete,\n\t\tnoMatches: outcome.exitCode === 1 || unreadable !== null && complete.trim().length === 0,\n\t\tworkdir,\n\t\t...unreadable !== null ? { unreadable } : {}\n\t};'],
   ['\t\t\tconst run = await runRipgrep(ctx, exec, "glob", buildGlobCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n',
-   '\t\t\tconst run = await runRipgrep(ctx, exec, "glob", buildGlobCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n\t\t\tif (run.unreadable !== void 0 && args !== null && typeof args === "object") strataPartialSearches.set(args, run.unreadable);\n'],
+   '\t\t\tconst run = await runRipgrep(ctx, exec, "glob", buildGlobCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n\t\t\tif (run.unreadable !== void 0 && args !== null && typeof args === "object") quasarPartialSearches.set(args, run.unreadable);\n'],
   ['\t\t\tconst run = await runRipgrep(ctx, exec, "grep", buildGrepCommand(parseGrepArgs(args)), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n',
-   '\t\t\tconst run = await runRipgrep(ctx, exec, "grep", buildGrepCommand(parseGrepArgs(args)), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n\t\t\tif (run.unreadable !== void 0 && args !== null && typeof args === "object") strataPartialSearches.set(args, run.unreadable);\n'],
-  ['\t\t\t\ttext: renderGlobPaths(value.paths, caps, value.root)\n', '\t\t\t\ttext: renderGlobPaths(value.paths, caps, value.root) + strataPartialText(_args)\n'],
-  ['\t\t\t\ttext: renderGlobPaths(paths, caps, value.root, spillRef)\n', '\t\t\t\ttext: renderGlobPaths(paths, caps, value.root, spillRef) + strataPartialText(exec.arguments)\n'],
-  ['\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes))\n', '\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes)) + strataPartialText(_args)\n'],
-  ['\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef)\n', '\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef) + strataPartialText(exec.arguments)\n'],
+   '\t\t\tconst run = await runRipgrep(ctx, exec, "grep", buildGrepCommand(parseGrepArgs(args)), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n\t\t\tif (run.unreadable !== void 0 && args !== null && typeof args === "object") quasarPartialSearches.set(args, run.unreadable);\n'],
+  ['\t\t\t\ttext: renderGlobPaths(value.paths, caps, value.root)\n', '\t\t\t\ttext: renderGlobPaths(value.paths, caps, value.root) + quasarPartialText(_args)\n'],
+  ['\t\t\t\ttext: renderGlobPaths(paths, caps, value.root, spillRef)\n', '\t\t\t\ttext: renderGlobPaths(paths, caps, value.root, spillRef) + quasarPartialText(exec.arguments)\n'],
+  ['\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes))\n', '\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes)) + quasarPartialText(_args)\n'],
+  ['\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef)\n', '\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef) + quasarPartialText(exec.arguments)\n'],
 ];
 
 /** The patched text of the pinned source (exported for the tests). Throws when an edit does not find its text exactly once. */

@@ -1,5 +1,5 @@
-"""0.2.2: the words for a model download and its preparation are plain and true (strata_control/progress_words.py), and the app's
-and the Terminal's progress read the same lines the same way (tools/strata_mcp.py install_progress / combined_progress).
+"""0.2.2: the words for a model download and its preparation are plain and true (quasar_control/progress_words.py), and the app's
+and the Terminal's progress read the same lines the same way (tools/quasar_mcp.py install_progress / combined_progress).
 
 The excerpts are from real setup logs (Gyro-S on the RTX 5070 PC, 2026-10-19) and from the steps a Q2_0 install adds."""
 
@@ -13,21 +13,21 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-import strata_mcp  # noqa: E402
-from strata_control import progress_words as W  # noqa: E402
+import quasar_mcp  # noqa: E402
+from quasar_control import progress_words as W  # noqa: E402
 
-HEAD = ["Strata - Qwen3.8-Flash-Next on a normal PC", "=== Step 1: checking your PC ===", "  [ok] GPU: NVIDIA GeForce RTX 5070",
+HEAD = ["Quasar - Qwen3.8-Flash-Next on a normal PC", "=== Step 1: checking your PC ===", "  [ok] GPU: NVIDIA GeForce RTX 5070",
         "=== Step 2: your choices ===", "  [ok] size: Gyro-S", "=== Step 3: Python packages ===", "  [ok] numpy ...",
-        "=== Step 4: the Strata engine ==="]
+        "=== Step 4: the Quasar engine ==="]
 STEP5 = ["=== Step 5: downloading Qwen3.8-Flash-Next (Gyro) Gyro-S ===",
-         "  The model files go in C:\\Users\\x\\Documents\\Strata\\models\\gyro-Gyro-S"]
+         "  The model files go in C:\\Users\\x\\Documents\\Quasar\\models\\gyro-Gyro-S"]
 MODEL_PROGRESS = "  Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf:  30.53 / 58.49 GB (52%)   "
 CHECK = "  checking Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf (SHA-256, 58.5 GB) ..."
-STEP6 = ["=== Step 6: preparing the model for Strata ==="]
+STEP6 = ["=== Step 6: preparing the model for Quasar ==="]
 
 
 def prog(lines):
-    p = strata_mcp.install_progress(lines)
+    p = quasar_mcp.install_progress(lines)
     return p, p.get("label"), p.get("phase")
 
 
@@ -38,7 +38,7 @@ class StepWords(unittest.TestCase):
     def test_the_engine_and_the_helper_download_have_their_own_words(self):
         self.assertEqual(prog(HEAD + ["  llama.cpp source:   0.01 / 0.04 GB (21%)   "])[2], "helpers")
         self.assertIn("small tools", prog(HEAD + ["  llama.cpp source:   0.01 / 0.04 GB (21%)   "])[1])
-        self.assertEqual(prog(HEAD + ["  Strata engine:   0.20 / 0.90 GB (22%)   "])[1], "Downloading the engine for this PC")
+        self.assertEqual(prog(HEAD + ["  Quasar engine:   0.20 / 0.90 GB (22%)   "])[1], "Downloading the engine for this PC")
         self.assertEqual(prog(HEAD)[2], "engine")
 
     def test_the_model_download(self):
@@ -82,10 +82,10 @@ class StepWords(unittest.TestCase):
 
     def test_step_six_packing_the_experts(self):
         lines = HEAD + STEP5 + STEP6 + ["  Converting the Q2_0 experts for the AVX-512 kernel (one time, ~40 GB written, 2-5 min) ...",
-                                        "  > python tools/strata_pack.py build --gguf x --out y --skip-hash --force"]
+                                        "  > python tools/quasar_pack.py build --gguf x --out y --skip-hash --force"]
         self.assertEqual(prog(lines)[1:], ("Packing the model's experts for your processor (one time, a few minutes)", "pack"))
         self.assertEqual(prog(lines + ["  > python tools/pack_index.py --pack y"])[1], "Indexing the packed experts")
-        self.assertEqual(prog(lines + ["  > python tools/strata_tokenizer.py --gguf x --out y"])[1], "Preparing the tokenizer")
+        self.assertEqual(prog(lines + ["  > python tools/quasar_tokenizer.py --gguf x --out y"])[1], "Preparing the tokenizer")
 
     def test_step_six_the_draft_layer_download_then_its_preparation(self):
         fetch = ["  [ok] model prepared: y", "  The MTP draft layer (speculative decoding, ~2x faster output) comes from the original Qwen checkpoint:",
@@ -109,11 +109,11 @@ class StepWords(unittest.TestCase):
                 self.assertEqual((label, phase), ("The model files are on this computer; checking them", "verify"))
 
     def test_step_six_claims_preparation_only_while_it_runs(self):
-        # 0.2.14.1 check (M5 Max): "Preparing your model for Strata (one time)" on every launch, also a 4-5 s restart with the model prepared
+        # 0.2.14.1 check (M5 Max): "Preparing your model for Quasar (one time)" on every launch, also a 4-5 s restart with the model prepared
         self.assertEqual(prog(HEAD + STEP5 + STEP6)[1:], ("The model files are on this computer; checking them", "verify"))
         self.assertEqual(prog(HEAD + STEP5 + STEP6 + ["  > python tools/iq_pack.py --gguf x --out y"])[1:],
                          ("Preparing the model data for the engine (one time)", "pack"))
-        self.assertEqual(prog(HEAD + STEP5 + STEP6 + ["  > python tools/strata_pack.py --gguf x --out y"])[2], "pack")
+        self.assertEqual(prog(HEAD + STEP5 + STEP6 + ["  > python tools/quasar_pack.py --gguf x --out y"])[2], "pack")
 
     def test_step_six_with_everything_already_there(self):
         lines = HEAD + STEP5 + STEP6 + ["  [ok] model prepared: y", "  [ok] MTP draft layer: z"]
@@ -133,7 +133,7 @@ class StepWords(unittest.TestCase):
         self.assertEqual(prog(lines)[2], "pack")
 
     def test_no_step_yet(self):
-        self.assertEqual(prog(["Strata - Qwen3.8-Flash-Next"])[1:], ("Getting your model ready", "working"))
+        self.assertEqual(prog(["Quasar - Qwen3.8-Flash-Next"])[1:], ("Getting your model ready", "working"))
 
     def test_with_numbers(self):
         w = W.describe(5, STEP5, {"file": "x.gguf", "done_gb": 12.34, "total_gb": 58.49, "percent": 21})
@@ -156,14 +156,14 @@ class CombinedFigure(unittest.TestCase):
             import os
             with open(part, "r+b") as f:
                 f.truncate(1_000_000_000)
-            out = strata_mcp.files_progress(prog_, {"total_gb": 1.0}, files)
+            out = quasar_mcp.files_progress(prog_, {"total_gb": 1.0}, files)
             self.assertAlmostEqual(out["download"]["done_gb"], 0.5, places=2)
             self.assertEqual(out["download"]["percent"], 50)
 
     def test_the_hash_check_has_its_own_figure(self):
         lines = HEAD + STEP5 + [CHECK, "  checking Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf:  12.00 / 58.49 GB (20%)   "]
-        p = strata_mcp.install_progress(lines)
-        out = strata_mcp.combined_progress(p, {"folder": None, "total_gb": 58.5})
+        p = quasar_mcp.install_progress(lines)
+        out = quasar_mcp.combined_progress(p, {"folder": None, "total_gb": 58.5})
         self.assertEqual(out["download"]["file"], "checking files")
         self.assertEqual(out["download"]["percent"], 20)
 
@@ -197,12 +197,12 @@ class CombinedFigure(unittest.TestCase):
             (folder / (name + ".part-02.part.src")).write_text("x" * 50)
             files = [{"path": str(model), "bytes": 100_000_000, "role": "model"}]
             prog_ = {"step": "5/7: downloading X", "download": {"file": name + " (part 2 of 3)", "done_gb": 0.005, "total_gb": 0.03, "percent": 16}}
-            out = strata_mcp.files_progress(prog_, {"total_gb": 0.1}, files)
+            out = quasar_mcp.files_progress(prog_, {"total_gb": 0.1}, files)
             self.assertAlmostEqual(out["download"]["done_gb"], 0.045, places=3)
             self.assertAlmostEqual(out["download"]["total_gb"], 0.1, places=3)
             self.assertEqual(out["download"]["percent"], 45)
             self.assertEqual(out["parts"][0]["state"], "downloading")
-            self.assertEqual(strata_mcp.split_file_bytes(folder / "other.strata"), 0)
+            self.assertEqual(quasar_mcp.split_file_bytes(folder / "other.strata"), 0)
 
     def test_the_picture_reader_counts_by_its_own_figure(self):
         """DL99: setup names the picture reader "vision encoder" in its progress line, not by its file name, so its .part (filled ahead by
@@ -212,7 +212,7 @@ class CombinedFigure(unittest.TestCase):
             files = self._qwen36_files(Path(tmp), reader_done=False)
             prog_ = {"step": "5/7: downloading Qwen3.6-35B-A3B UD-Q4_K_XL",
                      "download": {"file": "vision encoder", "done_gb": 0.43, "total_gb": 0.9, "percent": 48}}
-            out = strata_mcp.files_progress(prog_, {"total_gb": 22.9}, files)
+            out = quasar_mcp.files_progress(prog_, {"total_gb": 22.9}, files)
             reader = next(p for p in out["parts"] if p["kind"] == "vision")
             self.assertAlmostEqual(reader["done_gb"], 0.43, places=2)
             self.assertEqual(reader["state"], "downloading")
@@ -226,19 +226,19 @@ class CombinedFigure(unittest.TestCase):
             files = self._qwen36_files(Path(tmp), reader_done=True)
             job = {"folder": tmp, "total_gb": 22.9, "files": files}
             for lines in (HEAD + STEP5 + STEP6, HEAD + STEP5 + STEP6 + ["=== Step 7: writing the start script ==="]):
-                out = strata_mcp.combined_progress(strata_mcp.install_progress(lines), job)
+                out = quasar_mcp.combined_progress(quasar_mcp.install_progress(lines), job)
                 self.assertEqual([(p["kind"], p["state"]) for p in out.get("parts", [])], [("model", "done"), ("vision", "done")])
                 self.assertAlmostEqual(sum(p["done_gb"] for p in out["parts"]), 23.753, places=2)
                 self.assertNotIn("download", out)
             # the download step itself, every file in: 100
-            out = strata_mcp.combined_progress(strata_mcp.install_progress(HEAD + STEP5 + ["  [ok] vision encoder downloaded"]), job)
+            out = quasar_mcp.combined_progress(quasar_mcp.install_progress(HEAD + STEP5 + ["  [ok] vision encoder downloaded"]), job)
             self.assertEqual(out["download"]["percent"], 100)
             # while a file is still missing the figure stays below 100
             Path(files[1]["path"]).rename(files[1]["path"] + ".part")
-            out = strata_mcp.combined_progress(strata_mcp.install_progress(HEAD + STEP5 + [MODEL_PROGRESS]), job)
+            out = quasar_mcp.combined_progress(quasar_mcp.install_progress(HEAD + STEP5 + [MODEL_PROGRESS]), job)
             self.assertLessEqual(out["download"]["percent"], 99)
             # before the download step nothing is counted
-            self.assertNotIn("parts", strata_mcp.combined_progress(strata_mcp.install_progress(HEAD), job))
+            self.assertNotIn("parts", quasar_mcp.combined_progress(quasar_mcp.install_progress(HEAD), job))
 
 
 if __name__ == "__main__":

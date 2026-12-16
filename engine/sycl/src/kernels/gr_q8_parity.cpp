@@ -1,11 +1,11 @@
-// sycl/src/kernels/gr_q8_parity.cpp - STRATA_HC_Q8=1 on SYCL: fused_gr_read_multi's Q8_0 read (q8_down / q8_up
+// sycl/src/kernels/gr_q8_parity.cpp - QUASAR_HC_Q8=1 on SYCL: fused_gr_read_multi's Q8_0 read (q8_down / q8_up
 // set) against a CPU FP64 reference on the very Q8_0 values it reads, and against the port's BF16 read.  Real
 // geometry (n_embd 2560, hc 4, hc_lr 320), T = 1..8, with and without the pending write and the inject rows (a layer
 // read / the final mixer), direct and as a captured graph replayed.  GPU, synthetic, no model.
 //
 // What it checks:
 //   1. the Q8_0 read is observable: its `mixed` differs from the BF16 read's by about the Q8_0 rounding of the
-//      weights, and not more (the port used to ignore the Q8_0 copies and read BF16 whatever STRATA_HC_Q8 said);
+//      weights, and not more (the port used to ignore the Q8_0 copies and read BF16 whatever QUASAR_HC_Q8 said);
 //   2. lo, rs, inject and mixed match an FP64 reference computed from the Q8_0 bytes (d * q) within FP32 summation
 //      rounding; R_out (the pending write, the same fma as the BF16 read) is bitwise the BF16 read's;
 //   3. a captured graph replayed twice gives bitwise the direct call's outputs (the arrival counters reset);
@@ -13,9 +13,9 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/fused_gr_q8.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/fused_gr.hpp"
+#include "quasar/kernels/fused_gr_q8.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -27,11 +27,11 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
-constexpr int N = (int) strata::core::kCompiledGeometry.n_embd, HC = (int) strata::core::kCompiledGeometry.hc,
-              LR = (int) strata::core::kCompiledGeometry.hc_lr, D = N * HC, TM = k::kFusedGrMaxT;
+constexpr int N = (int) quasar::core::kCompiledGeometry.n_embd, HC = (int) quasar::core::kCompiledGeometry.hc,
+              LR = (int) quasar::core::kCompiledGeometry.hc_lr, D = N * HC, TM = k::kFusedGrMaxT;
 
 template <typename T>
 T* up(const std::vector<T>& h) {

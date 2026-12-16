@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import handover
+from quasar_cli import handover
 
 
 def git_init(folder: Path) -> None:
@@ -20,8 +20,8 @@ class CheckoutDetection(unittest.TestCase):
         self.base = Path(self.tmp.name)
 
     def checkout(self) -> Path:
-        repo = self.base / "Strata"
-        (repo / "terminal" / "strata_cli").mkdir(parents=True)
+        repo = self.base / "Quasar"
+        (repo / "terminal" / "quasar_cli").mkdir(parents=True)
         (repo / "engine").mkdir()
         git_init(repo)
         return repo
@@ -37,19 +37,19 @@ class CheckoutDetection(unittest.TestCase):
 
     def test_an_install_inside_somebody_elses_repository_is_not(self):
         other = self.base / "dotfiles"
-        (other / "strata" / "terminal").mkdir(parents=True)
+        (other / "quasar" / "terminal").mkdir(parents=True)
         git_init(other)
-        self.assertIsNone(handover.checkout_root(other / "strata" / "terminal"))
+        self.assertIsNone(handover.checkout_root(other / "quasar" / "terminal"))
         (other / "terminal").mkdir()
-        self.assertIsNone(handover.checkout_root(other / "terminal"), "no engine/ beside it: not Strata's layout")
+        self.assertIsNone(handover.checkout_root(other / "terminal"), "no engine/ beside it: not Quasar's layout")
 
     def test_running_from_checkout_uses_the_real_location_of_the_module(self):
         repo = self.checkout()
-        fake_module = repo / "terminal" / "strata_cli" / "handover.py"
+        fake_module = repo / "terminal" / "quasar_cli" / "handover.py"
         fake_module.write_text("")
         with mock.patch.object(handover, "__file__", str(fake_module)):
             self.assertTrue(handover.running_from_checkout())
-        bundle = self.base / "bundle" / "terminal" / "strata_cli"
+        bundle = self.base / "bundle" / "terminal" / "quasar_cli"
         bundle.mkdir(parents=True)
         (bundle / "handover.py").write_text("")
         with mock.patch.object(handover, "__file__", str(bundle / "handover.py")):

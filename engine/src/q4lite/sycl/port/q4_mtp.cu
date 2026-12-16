@@ -4,8 +4,8 @@
 #include "q4_engine.hpp"
 #include "q4_glue.hpp"
 #include "ling32_kernels.hpp"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/ling32/ling32_json.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/ling32/ling32_json.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -14,9 +14,9 @@
 #include <cstring>
 #include <map>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
-namespace L = strata::ling32::gpu;
+namespace L = quasar::ling32::gpu;
 
 namespace {
 
@@ -65,16 +65,16 @@ void MtpModel::release() {
 
 bool MtpModel::load(const std::string& path, int device, std::string& err) {
     release();
-    artifact::StrataFileReader rd;
+    artifact::QuasarFileReader rd;
     if (!rd.open(path, err)) return false;
-    if (rd.header().layout != artifact::StrataLayout::Page16K) {
+    if (rd.header().layout != artifact::QuasarLayout::Page16K) {
         err = "MTP file is not a 16 KiB .strata v1.1/v1.2 shard: " + path;
         return false;
     }
 
     std::map<std::string, MtpTInfo> T;
     try {
-        const auto m = strata::ling32::json::json_parse(rd.manifest_json());
+        const auto m = quasar::ling32::json::json_parse(rd.manifest_json());
         const auto* role = m.get("shard_role");
         if (!role || role->str() != "mtp_drafter_1L") {
             err = "MTP manifest shard_role is not 'mtp_drafter_1L'";
@@ -514,7 +514,7 @@ bool MtpEngine::generate_greedy(Q4Engine& main_eng, int first_tok, const float* 
     const size_t HD = main_->cfg.hcD();
     if (!cu_ok(cudaMemcpyAsync(p_->d_r39_cur, d_last_r39, HD * sizeof(float), cudaMemcpyDeviceToDevice, p_->s), "MTP init r39", err)) return false;
 
-    static const bool use_pld = (!std::getenv("STRATA_Q4_PLD") || std::atoi(std::getenv("STRATA_Q4_PLD")) != 0);
+    static const bool use_pld = (!std::getenv("QUASAR_Q4_PLD") || std::atoi(std::getenv("QUASAR_Q4_PLD")) != 0);
     std::vector<int> hist;
     if (use_pld && prompt_ids && prompt_len > 0) {
         const int tail = std::min(prompt_len, 16384);
@@ -779,7 +779,7 @@ bool MtpEngine::generate_serve(Q4Engine& main_eng, int first_tok, const float* d
     if (!cu_ok(cudaMemcpyAsync(p_->d_r39_cur, d_last_r39, HD * sizeof(float), cudaMemcpyDeviceToDevice, p_->s), "MTP serve init r39", err))
         return false;
 
-    static const bool use_pld = (!std::getenv("STRATA_Q4_PLD") || std::atoi(std::getenv("STRATA_Q4_PLD")) != 0);
+    static const bool use_pld = (!std::getenv("QUASAR_Q4_PLD") || std::atoi(std::getenv("QUASAR_Q4_PLD")) != 0);
     const bool greedy_plain = sp.is_greedy_plain();
 
     int cur_tok = first_tok;
@@ -966,4 +966,4 @@ bool MtpEngine::generate_serve(Q4Engine& main_eng, int first_tok, const float* d
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

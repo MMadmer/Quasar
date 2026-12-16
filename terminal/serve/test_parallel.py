@@ -1,7 +1,7 @@
 """#465: "parallel": N - several requests decode together in the engine's batch slots (--batch N).
 
 A fake engine (a Python script speaking the engine's GEN / BGEN / BT / BDONE / BADM / BSTOP lines) runs behind the
-real StrataEngine and Service, so the server's side is tested without a GPU: requests up to N run at once, more
+real QuasarEngine and Service, so the server's side is tested without a GPU: requests up to N run at once, more
 wait for a slot, /metrics shows the slots, each request's history row is its own, and a conversation's next turn
 goes back to the slot that holds it."""
 import json
@@ -18,9 +18,9 @@ from unittest import mock
 
 from serve.frontend import ChatTemplate
 from serve import server
-from serve.server import ByteTokenizer, Service, StrataEngine, engine_args, parallel_args, serve
-from strata_cli import bench
-from strata_cli.client import Endpoint
+from serve.server import ByteTokenizer, Service, QuasarEngine, engine_args, parallel_args, serve
+from quasar_cli import bench
+from quasar_cli.client import Endpoint
 
 # The fake engine: one token every STEP seconds per active slot (a "window" serves every active slot at once);
 # GEN (solo) streams T lines; BGEN reads the prompt (one T line, DONE), answers BADM and continues in the slot.
@@ -53,7 +53,7 @@ print("INFO engine=0.1.39" + (f" batch_slots={fit}" if fit >= 2 else "") +
       (" slot_cache=1" if "--slotcache" in args else "") + (f" batch_groups={groups}" if groups > 1 else "") +
       (" slot_read=1" if SR else ""), flush=True)
 if "--fake-stage-plan" in args:
-    print("strata serve: layer split: layers 0-11 (CUDA0), 12-23 (CUDA1), 24-35 (CUDA2), "
+    print("quasar serve: layer split: layers 0-11 (CUDA0), 12-23 (CUDA1), 24-35 (CUDA2), "
           "36-47 (CUDA3), one hand-off per window", file=sys.stderr, flush=True)
 print("READY 4096 stop", flush=True)
 LONG = list(b"LONGREPLY")
@@ -240,19 +240,19 @@ class ParallelArgs(unittest.TestCase):
         import contextlib, io, os
         def said(args, env):
             buf = io.StringIO()
-            old = os.environ.get("STRATA_BATCH_MTP")
+            old = os.environ.get("QUASAR_BATCH_MTP")
             if env is None:
-                os.environ.pop("STRATA_BATCH_MTP", None)
+                os.environ.pop("QUASAR_BATCH_MTP", None)
             else:
-                os.environ["STRATA_BATCH_MTP"] = env
+                os.environ["QUASAR_BATCH_MTP"] = env
             try:
                 with contextlib.redirect_stdout(buf):
                     r = parallel_args({"parallel": 12}, args)
             finally:
                 if old is None:
-                    os.environ.pop("STRATA_BATCH_MTP", None)
+                    os.environ.pop("QUASAR_BATCH_MTP", None)
                 else:
-                    os.environ["STRATA_BATCH_MTP"] = old
+                    os.environ["QUASAR_BATCH_MTP"] = old
             self.assertEqual(r, ["--batch", "12"])
             return "at most" in buf.getvalue()
         self.assertTrue(said([], None))                  # 0.1.39: the window holds 8 rows
@@ -273,7 +273,7 @@ class DFlash2ChosenWithRequests(unittest.TestCase):
     def build(self, **cfg):
         import contextlib
         import io
-        from strata_control import drafting
+        from quasar_control import drafting
         shaped = {"model_name": "qwen3.8-flash-next-gyro-gyro-s", "args": list(self.BASE), **cfg}
         patches = (mock.patch.object(drafting, "detect_hardware", return_value=("cuda", ["sm_120"])), mock.patch.object(drafting, "pack_ready", return_value=True),
                    mock.patch.object(drafting, "vocab_path", return_value=Path("/d/draft_vocab.bin")), mock.patch.object(drafting, "mtp_ready", return_value=True),
@@ -338,7 +338,7 @@ class DFlash2ChosenWithRequests(unittest.TestCase):
 
 class PickSlot(unittest.TestCase):
     def engine(self, n):
-        e = StrataEngine("missing-executable", [], lazy=True)
+        e = QuasarEngine("missing-executable", [], lazy=True)
         e.batch = n
         e.slot_order = list(range(n))
         e.slot_busy = [False] * n
@@ -383,7 +383,7 @@ class PickSlot(unittest.TestCase):
         self.assertEqual(e.pick_slot([1] * 5000 + [2]), 0)
 
     def test_a_real_conversation_keeps_its_slot_a_short_one_does_not(self):
-        n = StrataEngine.SLOT0_PREFIX_MAX
+        n = QuasarEngine.SLOT0_PREFIX_MAX
         e = self.inkling(3)
         e.slot_held = [[], [], list(range(1, n + 100))]             # a held start of n + 99 tokens in slot 2
         self.assertEqual(e.pick_slot(list(range(1, n + 100)) + [7]), 2)
@@ -393,12 +393,12 @@ class PickSlot(unittest.TestCase):
 
     def test_a_long_chat_in_slot_zero_is_kept_from_a_cold_request_while_another_slot_is_free(self):
         # #7226: the drafter's preference for slot 0 gave way only for a conversation that continued the request, so a cold request (of any size)
-        # wiped the long chat in slot 0 although slot 1 was empty.  STRATA_INKLING_KEEP_CHATS=0 brings the old rule back.
-        big = StrataEngine.SIDE_REQUEST_MIN
-        for env, want_cold in (({}, 1), ({"STRATA_INKLING_KEEP_CHATS": "0"}, 0), ({"STRATA_INKLING_KEEP_CHATS": "off"}, 0), ({"STRATA_INKLING_KEEP_CHATS": "1"}, 1)):
+        # wiped the long chat in slot 0 although slot 1 was empty.  QUASAR_INKLING_KEEP_CHATS=0 brings the old rule back.
+        big = QuasarEngine.SIDE_REQUEST_MIN
+        for env, want_cold in (({}, 1), ({"QUASAR_INKLING_KEEP_CHATS": "0"}, 0), ({"QUASAR_INKLING_KEEP_CHATS": "off"}, 0), ({"QUASAR_INKLING_KEEP_CHATS": "1"}, 1)):
             with self.subTest(env=env), mock.patch.dict("os.environ", env):
                 if not env:
-                    os.environ.pop("STRATA_INKLING_KEEP_CHATS", None)
+                    os.environ.pop("QUASAR_INKLING_KEEP_CHATS", None)
                 e = self.inkling(3)
                 e.slot_held = [[1] * big, [], []]
                 e.slot_used = [time.time(), 0.0, 1.0]                                  # the chat in slot 0 was used just now
@@ -411,15 +411,15 @@ class PickSlot(unittest.TestCase):
                 e.slot_busy[1] = e.slot_busy[2] = True                                 # no other slot free: slot 0 as before
                 self.assertEqual(e.pick_slot([7, 8]), 0)
                 e.slot_busy = [False] * 3
-                e.slot_used[0] = time.time() - StrataEngine.KEEP_IDLE_S - 60           # a chat nobody has used for a long time is not kept: the lone client
+                e.slot_used[0] = time.time() - QuasarEngine.KEEP_IDLE_S - 60           # a chat nobody has used for a long time is not kept: the lone client
                 self.assertEqual(e.pick_slot([7, 8]), 0)                               # that starts a new conversation drafts in slot 0, as in 0.2.22
 
     def test_the_keep_switch_is_on_unless_it_is_set_to_zero(self):
         for val, want in ((None, True), ("", True), ("1", True), ("0", False), ("false", False), ("No", False), ("off", False)):
-            with self.subTest(val=val), mock.patch.dict("os.environ", {} if val is None else {"STRATA_INKLING_KEEP_CHATS": val}):
+            with self.subTest(val=val), mock.patch.dict("os.environ", {} if val is None else {"QUASAR_INKLING_KEEP_CHATS": val}):
                 if val is None:
-                    os.environ.pop("STRATA_INKLING_KEEP_CHATS", None)
-                self.assertEqual(StrataEngine.inkling_keep_chats(), want)
+                    os.environ.pop("QUASAR_INKLING_KEEP_CHATS", None)
+                self.assertEqual(QuasarEngine.inkling_keep_chats(), want)
 
     def test_nothing_changes_without_the_drafter_or_for_another_engine(self):
         for make in (lambda: self.engine(3), lambda: self.inkling(3, "off")):
@@ -435,7 +435,7 @@ class PickSlot(unittest.TestCase):
         # assistant header, so the held stream (prompt + reply) is no start of it.  The engine's turn checkpoint sits at
         # the last <|im_start|> of the old prompt: the prompt that agrees up to there belongs to that slot.  Before, both
         # went to the least recently used slot in turn, and the first one overwrote the other chat's cache.
-        T = StrataEngine.TURN_ID
+        T = QuasarEngine.TURN_ID
         hist_a, hist_b = list(range(1000, 1600)), list(range(2000, 2600))
         held_a = hist_a + [T, 7, 8, 9] + [50, 51, 52]                  # prompt (ends with the assistant header) + reply
         held_b = hist_b + [T, 7, 8, 9] + [60, 61]
@@ -463,7 +463,7 @@ class PickSlot(unittest.TestCase):
     def chat(base, turns=12, per=800):
         """A chat history of `turns` messages of `per` tokens each (every one opens with the turn marker), token ids
         distinct from any other chat's; ~9600 tokens, so its earlier message boundaries are past 8192."""
-        T = StrataEngine.TURN_ID
+        T = QuasarEngine.TURN_ID
         out = []
         for m in range(turns):
             out += [T] + list(range(base + m * per, base + m * per + per - 1))
@@ -471,15 +471,15 @@ class PickSlot(unittest.TestCase):
 
     def held_of(self, hist, q, reply):
         """what a slot holds after a request: the prompt (history, the question, the assistant header) and the reply"""
-        T = StrataEngine.TURN_ID
+        T = QuasarEngine.TURN_ID
         return hist + [T] + q + [T, 7, 8, 9] + reply
 
     def branch_of(self, hist, q):
-        T = StrataEngine.TURN_ID
+        T = QuasarEngine.TURN_ID
         return hist + [T] + q + [T, 7, 8, 9]
 
     def test_a_branch_goes_to_its_earlier_message_boundary(self):
-        T = StrataEngine.TURN_ID
+        T = QuasarEngine.TURN_ID
         hists = [self.chat(100000 * (i + 1)) for i in range(4)]
         e = self.engine(4)
         e.slot_held = [self.held_of(h, [31, 32, 33], [50, 51]) for h in hists]
@@ -504,7 +504,7 @@ class PickSlot(unittest.TestCase):
     def test_a_boundary_every_chat_shares_is_no_owner(self):
         # one client's chats share a long system prompt: its end is a boundary every slot agrees on, so it names
         # nobody; a new chat keeps the empty slot, then the least recent one
-        T = StrataEngine.TURN_ID
+        T = QuasarEngine.TURN_ID
         root = self.chat(500000, turns=11)                              # ~8800 shared tokens
         e = self.engine(4)
         e.slot_held = [self.held_of(root + self.chat(100000 * (i + 1), turns=1), [31], [50]) for i in range(3)] + [[]]
@@ -520,7 +520,7 @@ class PickSlot(unittest.TestCase):
         # the best source among ALL slots (copying it into the slot pick_slot chose, overwriting that one), so a
         # follow-up keeps its prefix only while its chat's slot was not overwritten.  Measured: the tokens reused.
         def old_pick(e, prompt):
-            T = StrataEngine.TURN_ID
+            T = QuasarEngine.TURN_ID
             free = [b for b in e.slot_order if not e.slot_busy[b]]
             def hp(b):
                 h = e.slot_held[b]
@@ -536,7 +536,7 @@ class PickSlot(unittest.TestCase):
             return min(free, key=lambda b: (bool(e.slot_held[b]), e.slot_used[b]))
 
         def run(pick):
-            T = StrataEngine.TURN_ID
+            T = QuasarEngine.TURN_ID
             hists = [self.chat(100000 * (i + 1)) for i in range(4)]
             e = self.engine(4)
             clock = [0.0]
@@ -591,13 +591,13 @@ class PickSlot(unittest.TestCase):
 
 
 class FakeEngineCase(unittest.TestCase):
-    """The real StrataEngine and Service over HTTP, the fake engine behind them."""
+    """The real QuasarEngine and Service over HTTP, the fake engine behind them."""
 
     def start(self, slots, fit=None, slot_cache=False, fail=False, reuse=False, says_groups=0,
               more=(), stage_plan=False, batch_sample=False, stage_sample=False):
         import serve.server as server
         self.tmp = tempfile.TemporaryDirectory()
-        script = Path(self.tmp.name) / "fake_strata.py"
+        script = Path(self.tmp.name) / "fake_quasar.py"
         script.write_text(FAKE_BATCH, encoding="utf-8")
         self.log = Path(self.tmp.name) / "requests.log"
         real = server.subprocess.Popen
@@ -612,7 +612,7 @@ class FakeEngineCase(unittest.TestCase):
         extra += list(more)
         with mock.patch.object(server.subprocess, "Popen",
                                lambda cmd, **kw: real([sys.executable, str(script), *cmd[1:]], **kw)):
-            self.engine = StrataEngine("strata", extra, log=str(Path(self.tmp.name) / "engine.log") if stage_plan else None)
+            self.engine = QuasarEngine("quasar", extra, log=str(Path(self.tmp.name) / "engine.log") if stage_plan else None)
         tok = ByteTokenizer()
         self.svc = Service(self.engine, tok, ChatTemplate(Path(__file__).parent / "chat_template.jinja"))
         self.httpd = serve(self.svc, port=0)
@@ -781,7 +781,7 @@ class BatchLegAccounting(FakeEngineCase):
 
 
 class ParallelService(FakeEngineCase):
-    """The real StrataEngine and Service over HTTP, the fake engine behind them: slots, queues, benchmarks, telemetry.
+    """The real QuasarEngine and Service over HTTP, the fake engine behind them: slots, queues, benchmarks, telemetry.
     The yielding, restart and failure tests are in serve/test_parallel_yield.py (this file alone ran past 100 s)."""
 
     def test_bgen_refused_by_the_engine_is_retried_not_a_400(self):
@@ -1151,7 +1151,7 @@ class ParallelService(FakeEngineCase):
 
     def test_a_burst_of_connections_is_not_reset(self):
         """30-40 clients at once got "connection reset by peer" with the listen backlog of 5 (4 x R9700 burst): the
-        server listens with a deep backlog (STRATA_HTTP_BACKLOG, 256), so 60 simultaneous requests all get answers."""
+        server listens with a deep backlog (QUASAR_HTTP_BACKLOG, 256), so 60 simultaneous requests all get answers."""
         import serve.server as server
         self.assertGreaterEqual(server.Server.request_queue_size, 64)
         self.start(2)
@@ -1330,9 +1330,9 @@ class BatchDraftCounters(FakeEngineCase):
 class EngineOwnedDefaults(unittest.TestCase):
     """The parallel stack, the GDN speedups, the Q8_0 hyper-connection read and the Metal fp16 windows are the engine's own defaults
     (src/core/arch_defaults.cpp, generate.cpp): the server adds none of them, and a value the config or the shell sets still reaches the engine."""
-    NAMES = ("STRATA_CKPT_POOL", "STRATA_CKPT_POOL_READY", "STRATA_SLOT_CKPT_MOVE", "STRATA_SLOT_COPY_DIRECT", "STRATA_SLOT_COPY_BATCHSYNC",
-             "STRATA_BATCH_GDN_GROUPS", "STRATA_BATCH_ATTN_ROWS", "STRATA_BATCH_SELF_COMMIT", "STRATA_QSA_SLOTS",
-             "STRATA_GDN_TC", "STRATA_GDN_CONVL2", "STRATA_GDN_CHUNKED", "STRATA_HC_Q8", "STRATA_METAL_F16")
+    NAMES = ("QUASAR_CKPT_POOL", "QUASAR_CKPT_POOL_READY", "QUASAR_SLOT_CKPT_MOVE", "QUASAR_SLOT_COPY_DIRECT", "QUASAR_SLOT_COPY_BATCHSYNC",
+             "QUASAR_BATCH_GDN_GROUPS", "QUASAR_BATCH_ATTN_ROWS", "QUASAR_BATCH_SELF_COMMIT", "QUASAR_QSA_SLOTS",
+             "QUASAR_GDN_TC", "QUASAR_GDN_CONVL2", "QUASAR_GDN_CHUNKED", "QUASAR_HC_Q8", "QUASAR_METAL_F16")
 
     def env_for(self, cfg, base=None):
         import os
@@ -1350,9 +1350,9 @@ class EngineOwnedDefaults(unittest.TestCase):
                 self.assertNotIn(k, env, (k, cfg))
 
     def test_explicit_values_reach_the_engine(self):
-        env = self.env_for({"parallel": 8, "args": [], "env": {"STRATA_BATCH_GDN_GROUPS": "0"}}, {"STRATA_CKPT_POOL": "0"})
-        self.assertEqual(env["STRATA_BATCH_GDN_GROUPS"], "0")
-        self.assertEqual(env["STRATA_CKPT_POOL"], "0")
+        env = self.env_for({"parallel": 8, "args": [], "env": {"QUASAR_BATCH_GDN_GROUPS": "0"}}, {"QUASAR_CKPT_POOL": "0"})
+        self.assertEqual(env["QUASAR_BATCH_GDN_GROUPS"], "0")
+        self.assertEqual(env["QUASAR_CKPT_POOL"], "0")
 
 
 if __name__ == "__main__":

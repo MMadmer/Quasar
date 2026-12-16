@@ -2,8 +2,8 @@
 // tests/core/dot_x4_test.cpp - bit-exact parity tests for 4-row shared-activation VPDPBUSD dot kernels
 // (dot_q4_0_q8_0_x4, dot_mxfp4_q8_0_x4, dot_q4_K_q8_K_x4, dot_iq4_xs_q8_K_x4) against 1-row Arith::Avx2 kernels.
 
-#include "strata/quant/dot.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/quant/dot.hpp"
+#include "quasar/quant/types.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -17,11 +17,11 @@
 
 namespace {
 
-using namespace strata::quant;
+using namespace quasar::quant;
 
 void verify_x4_type(Type wt, Type at, int n) {
-    const TypeInfo* wi = strata::quant::type_info(wt);
-    const TypeInfo* ai = strata::quant::type_info(at);
+    const TypeInfo* wi = quasar::quant::type_info(wt);
+    const TypeInfo* ai = quasar::quant::type_info(at);
     assert(wi != nullptr && ai != nullptr);
 
     const DotKernel* k1 = dot_kernel(wt, Arith::Avx2);

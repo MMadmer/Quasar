@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 constexpr float kFltMax = 3.402823466e+38f;
@@ -177,4 +177,4 @@ void router_fused(const float*, const float*, float, float*, const float*, const
     std::abort();
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

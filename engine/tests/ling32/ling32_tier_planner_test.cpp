@@ -1,6 +1,6 @@
 // ling32_tier_planner_test: the memory-tier planner on a synthetic Section 3 and on the fixture's directory.
-#include "strata/ling32/ling32_file.hpp"
-#include "strata/ling32/ling32_tier_planner.hpp"
+#include "quasar/ling32/ling32_file.hpp"
+#include "quasar/ling32/ling32_tier_planner.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 static int g_fail = 0;
 #define CHECK(c)                                                                  \
@@ -17,8 +17,8 @@ static int g_fail = 0;
     } while (0)
 
 // n_moe layers x n_exp experts, rank r slab = (3 + r % 3) * 16 KiB * scale; physical order (rank, layer); expert id = (rank * 7 + layer) % n_exp
-static std::vector<strata::artifact::StrataExpertEntry> synth(int n_moe, int n_exp, uint64_t scale, bool break_order) {
-    std::vector<strata::artifact::StrataExpertEntry> d(static_cast<size_t>(n_moe) * n_exp);
+static std::vector<quasar::artifact::QuasarExpertEntry> synth(int n_moe, int n_exp, uint64_t scale, bool break_order) {
+    std::vector<quasar::artifact::QuasarExpertEntry> d(static_cast<size_t>(n_moe) * n_exp);
     uint64_t off = 0;
     for (int r = 0; r < n_exp; ++r)
         for (int l = 0; l < n_moe; ++l) {
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
     }
     {   // plans on a real-sized synthetic table: 512 ranks x 40 layers, slabs 3.0..5.8 MiB (about 77 GiB), rank sizes growing towards the hot ranks
         const int n_moe = 40, n_exp = 512;
-        std::vector<strata::artifact::StrataExpertEntry> d(static_cast<size_t>(n_moe) * n_exp);
+        std::vector<quasar::artifact::QuasarExpertEntry> d(static_cast<size_t>(n_moe) * n_exp);
         uint64_t off = 0;
         for (int r = 0; r < n_exp; ++r)
             for (int l = 0; l < n_moe; ++l) {

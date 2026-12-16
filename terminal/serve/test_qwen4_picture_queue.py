@@ -1,7 +1,7 @@
-"""Qwen4 pictures on strata-q4-lite with --parallel N: the engine reads a picture request only as the single request (GEN, image= keys) while no slot runs, and answers a BGEN with image keys with
+"""Qwen4 pictures on quasar-q4-lite with --parallel N: the engine reads a picture request only as the single request (GEN, image= keys) while no slot runs, and answers a BGEN with image keys with
 `ERR image: ...`, which the client got as an HTTP 400.  The server makes such a request wait for the running ones, and lets it finish once it runs.
 
-A fake engine with q4_serve_batch.hpp's rules runs behind the real StrataEngine (no GPU).
+A fake engine with q4_serve_batch.hpp's rules runs behind the real QuasarEngine (no GPU).
 
     python -m pytest serve/test_qwen4_picture_queue.py
 """
@@ -36,7 +36,7 @@ threading.Thread(target=reader, daemon=True).start()
 def say(x): print(x, flush=True)
 def rest(ids):
     return REPLY[max(k for k in range(len(REPLY)) if k == 0 or ids[-k:] == REPLY[:k]):]
-say("INFO engine=strata-q4-lite-serve-0 images=1 image_solo=1 loop=0 batch_slots=2")
+say("INFO engine=quasar-q4-lite-serve-0 images=1 image_solo=1 loop=0 batch_slots=2")
 say("READY 4096 stop")
 active = {}
 while True:
@@ -88,7 +88,7 @@ while True:
             say(f"BDONE {k} {active.pop(k)[1]} stop 1.0")
     if active: time.sleep(0.03)
 '''
-PICTURE = {"strata_hy4_images": ["/tmp/a.png"]}
+PICTURE = {"quasar_hy4_images": ["/tmp/a.png"]}
 
 
 class PictureQueue(unittest.TestCase):
@@ -99,7 +99,7 @@ class PictureQueue(unittest.TestCase):
         fake.write_text(FAKE, encoding="utf-8")
         real = server.subprocess.Popen
         with mock.patch.object(server.subprocess, "Popen", lambda cmd, **kw: real([sys.executable, str(fake), *cmd[1:]], **kw)):
-            self.engine = server.StrataEngine("strata-q4-lite", ["--parallel", "2", "--log", str(self.log)])
+            self.engine = server.QuasarEngine("quasar-q4-lite", ["--parallel", "2", "--log", str(self.log)])
         self.addCleanup(self.engine.unload)
         self.assertTrue(self.engine.q4s_engine)
 

@@ -26,18 +26,18 @@ if(ZSTD_LIBRARY AND ZSTD_INCLUDE_DIR)
   set(_zstd_inc "${ZSTD_INCLUDE_DIR}")
 else()
   set(_zd "${engine_root}/third_party/zstd-dec")
-  add_library(strata_zstd_dec STATIC
+  add_library(quasar_zstd_dec STATIC
     ${_zd}/common/debug.c ${_zd}/common/entropy_common.c ${_zd}/common/error_private.c ${_zd}/common/fse_decompress.c
     ${_zd}/common/xxhash.c ${_zd}/common/zstd_common.c ${_zd}/decompress/huf_decompress.c ${_zd}/decompress/zstd_ddict.c
     ${_zd}/decompress/zstd_decompress.c ${_zd}/decompress/zstd_decompress_block.c)
-  target_include_directories(strata_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
-  target_compile_definitions(strata_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
-  set(_zstd_link strata_zstd_dec)
+  target_include_directories(quasar_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
+  target_compile_definitions(quasar_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
+  set(_zstd_link quasar_zstd_dec)
   set(_zstd_inc "")
 endif()
 
 # --- CPU core: the .strata reader, the CPU reference of the experts, Ling's CPU expert kernel (cross-check of codes 4 / 5 / 6 / 8) ---
-add_library(q4k_core STATIC ${engine_root}/src/artifact/strata_reader.cpp ${engine_root}/src/platform/direct_file.cpp ${q4_src}/q4_moe_cpu.cpp ${l32_src}/ling32_cpu_expert.cpp)
+add_library(q4k_core STATIC ${engine_root}/src/artifact/quasar_reader.cpp ${engine_root}/src/platform/direct_file.cpp ${q4_src}/q4_moe_cpu.cpp ${l32_src}/ling32_cpu_expert.cpp)
 target_include_directories(q4k_core PUBLIC ${engine_root}/include ${q4_src} ${l32_src} ${_zstd_inc})
 target_link_libraries(q4k_core PUBLIC ${_zstd_link} Threads::Threads)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT MSVC)

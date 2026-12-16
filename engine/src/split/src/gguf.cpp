@@ -121,11 +121,11 @@ int64_t read_int(Cur& c, uint32_t t) {
 }
 }  // namespace
 
-// Threads for the load-time conversion: STRATA_CONVERT_THREADS (1 = the single-threaded loop), else the machine's threads up to 8 (each holds one tensor as
+// Threads for the load-time conversion: QUASAR_CONVERT_THREADS (1 = the single-threaded loop), else the machine's threads up to 8 (each holds one tensor as
 // floats, 2 GB for the embedding table), never more than there are tensors to convert.
 static int convert_threads(int jobs) {
     int n = 0;
-    if (const char* v = std::getenv("STRATA_CONVERT_THREADS")) n = std::atoi(v);
+    if (const char* v = std::getenv("QUASAR_CONVERT_THREADS")) n = std::atoi(v);
     if (n <= 0) n = (int) std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
     return std::max(1, std::min(n, jobs));
 }
@@ -146,7 +146,7 @@ Gguf::Gguf(const std::string& first) {
     convert_small_tensors();
 }
 
-// A file with routed experts in the IQ types or Strata's 2-bit type (the ISTA IQ3_S set) also keeps its dense matrices, routers,
+// A file with routed experts in the IQ types or Quasar's 2-bit type (the ISTA IQ3_S set) also keeps its dense matrices, routers,
 // embeddings and projections in K-quants, IQ4_XS and BF16, which the engine does not read. Those are dequantized and written
 // again as Q8_0 (F32 for the small ones), once, here; the routed experts are left as they are. A file without such experts
 // (UD-Q4_K_XL, Q8_0) is not touched at all: the check below is the only difference for it.
@@ -158,7 +158,7 @@ void Gguf::convert_small_tensors() {
     if (!mixed) return;
     // #5800: every tensor is converted on its own (its own input, its own output vector), so the conversions run on several threads: one thread took 62 s of
     // a 122 s cold load of the ISTA IQ3_S set on a 12-core Xeon.  The jobs and their output slots are made in the map's order first, so owned_ holds
-    // the same vectors in the same order as before and the bytes do not depend on the thread count.  STRATA_CONVERT_THREADS=1 is the old single-threaded loop.
+    // the same vectors in the same order as before and the bytes do not depend on the thread count.  QUASAR_CONVERT_THREADS=1 is the old single-threaded loop.
     struct Job {
         Tensor* t;
         uint32_t want;   // the type to convert to

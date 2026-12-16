@@ -49,7 +49,7 @@ void skip_value(uint32_t t) {
     }
 }
 
-// the GGUF type numbers: name, and whether src/gguf.cpp type_info() takes it (Q2_0 = 42 is Strata's)
+// the GGUF type numbers: name, and whether src/gguf.cpp type_info() takes it (Q2_0 = 42 is Quasar's)
 struct TN { int id; const char* name; bool known; };
 const TN kTypes[] = {{0, "F32", true}, {1, "F16", true}, {2, "Q4_0", true}, {3, "Q4_1", true}, {6, "Q5_0", true}, {7, "Q5_1", true}, {8, "Q8_0", true},
                      {10, "Q2_K", true}, {11, "Q3_K", true}, {12, "Q4_K", true}, {13, "Q5_K", true}, {14, "Q6_K", true}, {15, "Q8_K", false},

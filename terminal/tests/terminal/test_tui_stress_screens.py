@@ -10,9 +10,9 @@ from pathlib import Path
 from unittest import mock
 
 import setup
-from strata_control import folders
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import setup_failure
+from quasar_control import folders
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import setup_failure
 from tests.terminal.launch_support import run_cli
 from tests.terminal.test_launch_tui import Base, FakeRunner, flat, press, text_of, typed
 
@@ -65,7 +65,7 @@ class FolderRules(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows system folders")
     def test_system_folders_are_refused(self):
-        for p in (r"C:\Windows\System32", r"C:\Windows", r"C:\Program Files\Strata", r"C:\Program Files (x86)\x"):
+        for p in (r"C:\Windows\System32", r"C:\Windows", r"C:\Program Files\Quasar", r"C:\Program Files (x86)\x"):
             with self.subTest(p=p):
                 what, nxt = folders.problem(p)
                 self.assertIn("system folder", what)
@@ -106,7 +106,7 @@ class FolderScreen(Base):
         async def case(app, pilot, ctx):
             await press(pilot, *("enter",) * 7, "n", "enter")
             t = flat(app)
-            self.assertIn("Strata data", t)
+            self.assertIn("Quasar data", t)
             folder = Path(ctx.default_folder())
             # the end of the path: a long one is shortened in the middle on the screen (macOS: /private/var/folders/...)
             self.assertIn(folder.parent.name + os.sep + folder.name, t)
@@ -144,7 +144,7 @@ class QuitKeys(Base):
         self.run_app(case)
 
     def test_escape_in_the_stop_dialog_only_closes_it(self):
-        from strata_cli.launch import store
+        from quasar_cli.launch import store
         async def case(app, pilot, ctx):
             store.save(S.LaunchSettings(name="T", family="qwen", model="IQ3_XXS", context=32768))
             FakeRunner.behaviour = "wait"
@@ -182,12 +182,12 @@ class SetupGuard(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
-        self.root = self.base / "Strata"
+        self.root = self.base / "Quasar"
         self.root.mkdir()
         env = mock.patch.dict(os.environ, {"APPDATA": str(self.base / "appdata"), "XDG_CONFIG_HOME": str(self.base / "appdata")})
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("STRATA_SETTINGS_FILE", None)
+        os.environ.pop("QUASAR_SETTINGS_FILE", None)
         for patcher in (mock.patch.object(setup, "ROOT", self.root), mock.patch.object(setup, "_CONTROL_HOME", None)):
             patcher.start()
             self.addCleanup(patcher.stop)

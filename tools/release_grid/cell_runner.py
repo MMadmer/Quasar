@@ -6,15 +6,15 @@
 PLAN.json (written by grid.py, never by hand) is {"cells": [spec, ...]}; every spec carries everything the cell needs (see grid.py `plan`).
 The cells run one after the other (one engine at a time); every cell writes RESULTS_DIR/<label>/<cell id>.json whatever happens.
 
-What a cell does, through the USER path (the released installer and `strata launch`, in a separate test HOME):
-  1. install    install.sh of the release folder (a URL, or a folder this runner serves on loopback) into HOME/.local/share/strata
-  2. start      `strata launch --yes --no-tui --restart ...` with the model files, drafter on or off; the engine comes from the feed
+What a cell does, through the USER path (the released installer and `quasar launch`, in a separate test HOME):
+  1. install    install.sh of the release folder (a URL, or a folder this runner serves on loopback) into HOME/.local/share/quasar
+  2. start      `quasar launch --yes --no-tui --restart ...` with the model files, drafter on or off; the engine comes from the feed
   3. first chat six fixed questions at temperature 0: answers right (>= min_correct) and never empty
   4. 4K / 32K   needle-in-a-haystack prompts of about 4000 and about 30000 tokens: the needle is found, the reply is not empty
   5. agent      a scripted session of about 10 turns with tools: no empty reply, no endless reply, the prompt cache reused from turn to turn
   6. speed      decode and prefill tok/s (the server's own timings), several repeats, with the spread
   7. fingerprint a hash of the greedy replies, compared by grid.py with the previous release's
-The server is stopped at the end (`strata launch --stop`); a memory guard stops it when the box runs short of RAM or starts to swap.
+The server is stopped at the end (`quasar launch --stop`); a memory guard stops it when the box runs short of RAM or starts to swap.
 Standard library only, Python 3.8+. No keys or tokens are read or printed.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ QUESTIONS = [
     ("What is the chemical symbol for gold? Answer with just the symbol.", [r"\bau\b"]),
     ("How many days are in a leap year? Answer with just the number.", [r"\b366\b"]),
     ("Which planet is the largest in our solar system? Answer with one word.", [r"jupiter"]),
-    ("Spell the word 'strata' backwards. Answer with just the word.", [r"atarts"]),
+    ("Spell the word 'quasar' backwards. Answer with just the word.", [r"atarts"]),
 ]
 
 NOTES = {
@@ -92,7 +92,7 @@ CAUSES = [
     (r"begin capture failed", "CUDA graph capture failed"),
     (r"out of memory|cudaErrorMemoryAllocation|hipErrorOutOfMemory|failed to allocate|alloc(ation)? failed|VRAM exhausted", "out of memory"),
     (r"missing (dspark )?tensor", "a tensor the engine asks for is missing in the file (drafter or model)"),
-    (r"invalid \.strata magic", "Invalid .strata magic (a GGUF read as a Strata pack)"),
+    (r"invalid \.strata magic", "Invalid .strata magic (a GGUF read as a Quasar pack)"),
     (r"illegal instruction", "illegal instruction (CPU features)"),
     (r"segmentation fault|sigsegv|core dumped|signal 11", "segmentation fault"),
     (r"did not become ready", "the server did not become ready"),
@@ -544,7 +544,7 @@ def our_anon_rss_gib(home) -> float:
 
 
 class Guard(threading.Thread):
-    """Watches free RAM and swap while a model runs; when either leaves its limit it stops the server (strata launch --stop) and says why."""
+    """Watches free RAM and swap while a model runs; when either leaves its limit it stops the server (quasar launch --stop) and says why."""
 
     def __init__(self, min_free_gib, max_swap_growth_gib, stop_fn, rss_cap_gib=None, home=None):
         super().__init__(daemon=True)
@@ -756,16 +756,16 @@ def run_cell(spec: dict, out_root: Path) -> dict:
     grid_dir = Path(os.path.expanduser(spec["grid_dir"]))
     home = grid_dir / ("home-" + label)
     home.mkdir(parents=True, exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("STRATA_") and k not in ("LD_LIBRARY_PATH",)}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("QUASAR_") and k not in ("LD_LIBRARY_PATH",)}
     env.update({"HOME": str(home), "XDG_STATE_HOME": str(home / ".local" / "state"), "XDG_DATA_HOME": str(home / ".local" / "share"),
                 "XDG_CONFIG_HOME": str(home / ".config"), "XDG_CACHE_HOME": str(home / ".cache"),
-                "STRATA_DATA_DIR": str(home / ".local" / "share" / "strata"), "STRATA_BIN_DIR": str(home / ".local" / "bin"),
+                "QUASAR_DATA_DIR": str(home / ".local" / "share" / "quasar"), "QUASAR_BIN_DIR": str(home / ".local" / "bin"),
                 "PYTHONUNBUFFERED": "1", "NO_COLOR": "1"})
     env.update({k: str(v) for k, v in (spec.get("env") or {}).items()})
     feed_server = None
     guard = None
     hog = None
-    strata = str(home / ".local" / "bin" / "strata")
+    quasar = str(home / ".local" / "bin" / "quasar")
     try:
         # ---- feed
         feed = spec["feed"]
@@ -776,16 +776,16 @@ def run_cell(spec: dict, out_root: Path) -> dict:
                 trust = os.path.join(feed_dir, "test-trust.json")          # a test feed carries its own public key (install.sh in test mode reads it from there)
             feed_server = FeedServer(feed_dir)
             feed = feed_server.url
-        env["STRATA_UPDATE_FEED"] = feed
+        env["QUASAR_UPDATE_FEED"] = feed
         if trust:
             if not os.path.isfile(os.path.expanduser(trust)):
                 steps["install"] = step(FAIL, "the trust file %s of the test feed does not exist (a test feed needs test-trust.json in its folder: grid.py stage-feed)" % trust)
                 raise StopCell()
-            env["STRATA_UPDATE_TRUSTED_KEYS"] = os.path.expanduser(trust)
-            env["STRATA_INSTALL_TEST_TRUST"] = "1"
+            env["QUASAR_UPDATE_TRUSTED_KEYS"] = os.path.expanduser(trust)
+            env["QUASAR_INSTALL_TEST_TRUST"] = "1"
         # ---- install (once per release label and box; later cells reuse it)
         mark = home / ".grid-install-ok"
-        if mark.exists() and os.path.exists(strata):
+        if mark.exists() and os.path.exists(quasar):
             steps["install"] = step(PASS, note="already installed by an earlier cell of this pass", version=mark.read_text().strip())
         else:
             t0 = now()
@@ -796,12 +796,12 @@ def run_cell(spec: dict, out_root: Path) -> dict:
             except Exception as e:  # noqa: BLE001
                 steps["install"] = step(FAIL, "could not fetch install.sh from %s: %s" % (feed, e))
                 raise StopCell()
-            ienv = dict(env, STRATA_FEED=feed)
+            ienv = dict(env, QUASAR_FEED=feed)
             rc, secs = run_cmd(["sh", str(inst)], ienv, str(log_path), 900)
-            if rc != 0 or not os.path.exists(strata):
+            if rc != 0 or not os.path.exists(quasar):
                 steps["install"] = step(FAIL, "install.sh exited %s: %s" % (rc, clip(tail(log_path, 6), 300)), seconds=round(secs))
                 raise StopCell()
-            ver = subprocess.run([strata, "--version"], env=env, capture_output=True, text=True, timeout=60).stdout.strip()
+            ver = subprocess.run([quasar, "--version"], env=env, capture_output=True, text=True, timeout=60).stdout.strip()
             mark.write_text(ver or "installed")
             steps["install"] = step(PASS, seconds=round(secs), version=ver)
         # ---- model folder
@@ -822,7 +822,7 @@ def run_cell(spec: dict, out_root: Path) -> dict:
         else:
             model_path = os.path.expanduser(model["path"])
         if profile.get("vision", "off") != "off" and model.get("vision_files"):
-            # `strata launch --model-path` takes pictures from files BESIDE the model (Inkling-2-Mini-Vision.strata, or mmproj*.gguf for a GGUF) and
+            # `quasar launch --model-path` takes pictures from files BESIDE the model (Inkling-2-Mini-Vision.strata, or mmproj*.gguf for a GGUF) and
             # starts without the picture reader when there are none, whatever --vision says; so the grid puts them there.
             for vf in model["vision_files"]:
                 if not os.path.exists(os.path.expanduser(vf)):
@@ -842,18 +842,18 @@ def run_cell(spec: dict, out_root: Path) -> dict:
             return finish(SKIP, steps["launch"]["reason"])
         # ---- launch
         port = free_port(int(spec.get("port", 18770)))
-        cmd = [strata, "launch", "--yes", "--no-tui", "--restart", "--no-api-key", "--port", str(port), "--feed", feed,
+        cmd = [quasar, "launch", "--yes", "--no-tui", "--restart", "--no-api-key", "--port", str(port), "--feed", feed,
                "--data-dir", str(grid_dir / "data"), "--context", str(profile.get("context", "32k")), "--vision", str(profile.get("vision", "off")), "--tune", "skip", "--model-path", model_path]
         cmd += list(model.get("launch_args") or [])
         if spec["drafter"] == "off":
             cmd += ["--drafting", "off"]
         cmd += list(spec.get("launch_extra") or [])
         res["launch_cmd"] = " ".join(cmd).replace(str(home), "$HOME")
-        subprocess.run([strata, "launch", "--stop"], env=env, capture_output=True, timeout=120)
+        subprocess.run([quasar, "launch", "--stop"], env=env, capture_output=True, timeout=120)
 
         def stop_server():
             try:
-                subprocess.run([strata, "launch", "--stop"], env=env, capture_output=True, timeout=180)
+                subprocess.run([quasar, "launch", "--stop"], env=env, capture_output=True, timeout=180)
             except Exception as e:  # noqa: BLE001
                 say("launch --stop: %s" % e)
 
@@ -875,12 +875,12 @@ def run_cell(spec: dict, out_root: Path) -> dict:
         launch_txt = tail(out_dir / (cid + ".launch.txt"), 30)
         if rc != 0:
             cause = find_cause(launch_txt, tail(elog, 80) if elog else "") or ("timed out" if rc is None else "")
-            if not cause:                                   # no known pattern: the Terminal's own last "strata:" line is the best reason there is
-                last = [ln for ln in launch_txt.splitlines() if ln.startswith("strata")]
+            if not cause:                                   # no known pattern: the Terminal's own last "quasar:" line is the best reason there is
+                last = [ln for ln in launch_txt.splitlines() if ln.startswith("quasar")]
                 cause = clip(last[-1], 300) if last else ""
             if "out of memory" in cause:
                 cause += " (box RAM available before the start: %.0f GiB%s)" % (mi.get("MemAvailable", 0), "; VRAM class %s GiB" % spec["vram_class_gib"] if spec.get("vram_class_gib") else "")
-            steps["launch"] = step(FAIL, "strata launch exited %s%s" % (rc, (": " + cause) if cause else ""), seconds=round(secs),
+            steps["launch"] = step(FAIL, "quasar launch exited %s%s" % (rc, (": " + cause) if cause else ""), seconds=round(secs),
                                    log_tail=clip(launch_txt, 600), engine_log_tail=clip(tail(elog, 8), 600) if elog else "")
             raise StopCell()
         if guard.tripped:
@@ -919,7 +919,7 @@ def run_cell(spec: dict, out_root: Path) -> dict:
         if hog:
             hog.stop()
         try:
-            subprocess.run([strata, "launch", "--stop"], env=env, capture_output=True, timeout=180)
+            subprocess.run([quasar, "launch", "--stop"], env=env, capture_output=True, timeout=180)
         except Exception:  # noqa: BLE001
             pass
         if feed_server:

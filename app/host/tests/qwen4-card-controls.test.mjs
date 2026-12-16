@@ -42,6 +42,6 @@ test('every paragraph of the card is kept away from a Qwen4 selection (or is ano
 
 test('the Qwen4 plan and its strings are not in the card any more', () => {
   assert.doesNotMatch(card, /q4\.notes|q4\.mode === 'short'|installedMtp|mtpPaused/);
-  const terminal = readFileSync(join(root, '../../terminal/strata_cli/launch/settings.py'), 'utf8');
+  const terminal = readFileSync(join(root, '../../terminal/quasar_cli/launch/settings.py'), 'utf8');
   assert.doesNotMatch(terminal, /short = mode == "drive"/, 'the launch screen has no short-memory line for the GGUF builds');
 });

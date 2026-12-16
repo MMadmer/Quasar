@@ -1,9 +1,9 @@
 // #5519 (SYCL): the Intel engine's arena memory reader (sycl/src/core/expert_source.cpp detail::host_available_memory) counts the
 // ZFS ARC's share above its floor as available RAM, as ENG-1116's reader does (src/core/expert_source.cpp, the shared
-// strata::core::zfs_arc_reclaimable_bytes): MemAvailable leaves the ARC out though ZFS gives it back. A container's memory limit
+// quasar::core::zfs_arc_reclaimable_bytes): MemAvailable leaves the ARC out though ZFS gives it back. A container's memory limit
 // still bounds the result. Fixture files only (meminfo, cgroup, arcstats); no GPU, never the real /proc.
-#include "strata/core/expert_source.hpp"
-#include "strata/core/conversation_memory.hpp"
+#include "quasar/core/expert_source.hpp"
+#include "quasar/core/conversation_memory.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -16,8 +16,8 @@
 #endif
 
 namespace fs = std::filesystem;
-using strata::core::detail::HostMemory;
-using strata::core::detail::host_available_memory;
+using quasar::core::detail::HostMemory;
+using quasar::core::detail::host_available_memory;
 
 static int failures = 0;
 static void require(bool ok, const char* what) {
@@ -52,7 +52,7 @@ int main() {
 
     arcstats(4 * GiB, 24 * GiB);
     require(host_available_memory(m, mi, cg, root, arc) && m.available == 120 * GiB, "ZFS: MemAvailable + the ARC above its floor (20 GiB)");
-    require(strata::core::zfs_arc_reclaimable_bytes(arc) == 20 * GiB, "the shared reader says the same 20 GiB");
+    require(quasar::core::zfs_arc_reclaimable_bytes(arc) == 20 * GiB, "the shared reader says the same 20 GiB");
 
     arcstats(8 * GiB, 6 * GiB);
     require(host_available_memory(m, mi, cg, root, arc) && m.available == 100 * GiB, "an ARC at or below its floor gives nothing");

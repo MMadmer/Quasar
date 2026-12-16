@@ -1,4 +1,4 @@
-// hy4_main.hip.cpp - strata-hy4: Hy4-Flash runner for gfx1151 (Windows HIP)
+// hy4_main.hip.cpp - quasar-hy4: Hy4-Flash runner for gfx1151 (Windows HIP)
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -11,15 +11,15 @@
 #include "hy4_graph.hip.h"
 #include "hy4_spec.hip.h"
 #include "hy4_serve.hip.h"
-#include "strata/core/volta_forever.hpp"
+#include "quasar/core/volta_forever.hpp"
 #if defined(__linux__) && !HY4_CUDA
-#include "strata/platform/numa_balancing.hpp"
+#include "quasar/platform/numa_balancing.hpp"
 #endif
 
 using namespace hy4;
 
 #if HY4_CUDA
-#include "strata/core/arch_probe.hpp"
+#include "quasar/core/arch_probe.hpp"
 // Never launched: cudaFuncGetAttributes() on it says whether this binary holds GPU code for the card (#6759).
 __global__ void k_hy4_arch_probe(int* p) {
     if (p) *p = 1;
@@ -30,10 +30,10 @@ __global__ void k_hy4_arch_probe(int* p) {
 #define HY4_VERSION "0.1.81"  // the engine numbering of the 0.2.21 release (engines: 0.1.67; app and Terminal: 0.2.21)
 #endif
 
-// `strata-hy4 --export-tokenizer FILE.strata DIR`: Section 0's tokenizer_json and chat_template to DIR/tokenizer.hf.json and DIR/chat_template.jinja (Python builds serve's tokenizer
+// `quasar-hy4 --export-tokenizer FILE.strata DIR`: Section 0's tokenizer_json and chat_template to DIR/tokenizer.hf.json and DIR/chat_template.jinja (Python builds serve's tokenizer
 // directory from them: terminal/tools/hy4_tokenizer.py convert_files), so Python needs no zstd.
 static int export_tokenizer(const std::string& file, const std::string& dir) {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(file, err)) {
         fprintf(stderr, "open: %s\n", err.c_str());
@@ -57,15 +57,15 @@ static int export_tokenizer(const std::string& file, const std::string& dir) {
     return 0;
 }
 
-// `strata-hy4 --info FILE.strata`: one line of key=value facts, no GPU needed
+// `quasar-hy4 --info FILE.strata`: one line of key=value facts, no GPU needed
 static int print_info(const std::string& file, const std::string& vision) {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(file, err)) {
         fprintf(stderr, "open: %s\n", err.c_str());
         return 1;
     }
-    if (rd.header().profile == strata::artifact::StrataProfile::VisionShard) {  // HY4-VISION: the Vision shard itself
+    if (rd.header().profile == quasar::artifact::QuasarProfile::VisionShard) {  // HY4-VISION: the Vision shard itself
         rd.close();
         VisionShardInfo vi;
         if (!vision_probe(file, vi, err)) {
@@ -343,12 +343,12 @@ int main(int argc, char** argv) {
 #if defined(__linux__) && !HY4_CUDA
     // Must run before any worker thread is created: hipHostRegister on Linux HIP creates KFD userptr mappings that
     // kernel.numa_balancing=1 otherwise invalidates, stalling AMD GPU queues for 77-236 s (numa_balancing.hpp).
-    if (const std::string nb = strata::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
+    if (const std::string nb = quasar::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
         std::fprintf(stderr, "%s\n", nb.c_str());
     }
 #endif
 #if HY4_CUDA
-    if (strata::core::apply_default_cuda_module_loading()) {
+    if (quasar::core::apply_default_cuda_module_loading()) {
         std::fprintf(stderr, "[gpu] volta-forever detected: setting CUDA_MODULE_LOADING=LAZY\n");
     }
 #endif
@@ -359,7 +359,7 @@ int main(int argc, char** argv) {
     bool load_only = false, dump = false, save_logits = false, all_logits = false, no_engram = false, no_index = false, prof = false, prof2 = false;
     int gen = 0, max_ctx = 0, chunk = 0 /* 0: auto from the card */, index_topk = 2048;
     bool serve = false, session_reuse = false;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     bool mpi_experts = false;
 #endif
     std::string cc_dir;
@@ -391,7 +391,7 @@ int main(int argc, char** argv) {
             return std::string(argv[++i]);
         };
         if (a == "--version") {
-            printf("strata-hy4 %s\n", HY4_VERSION);
+            printf("quasar-hy4 %s\n", HY4_VERSION);
             return 0;
         }
         if (a == "--info") {  // answered after the whole command line is read, so `--info MODEL --vision SHARD` can check the shard
@@ -403,7 +403,7 @@ int main(int argc, char** argv) {
             return export_tokenizer(f, nxt());
         }
         if (a == "--serve") serve = true;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         else if (a == "--mpi-experts") mpi_experts = true;
 #endif
         else if (a == "--model" || a == "--native") model = nxt();
@@ -463,14 +463,14 @@ int main(int argc, char** argv) {
         else if (a == "--ram-experts-gb") {
             const std::string v = nxt();
             ram_experts_gb = atof(v.c_str());
-            if (ram_experts_gb >= 0.0) hy4_setenv("STRATA_HY4_RAM_GB", v.c_str(), 1);
+            if (ram_experts_gb >= 0.0) hy4_setenv("QUASAR_HY4_RAM_GB", v.c_str(), 1);
         }
         else if (a == "--ssd-experts") {
             // First-class GPU+SSD Only mode: 0 GiB full host arena, bounded O_DIRECT/FILE_FLAG_NO_BUFFERING ColdStore!
             ram_experts_gb = 0.0;
             hy4_setenv("HY4_RAM_BUDGET_GB", "0", 1);
-            hy4_setenv("STRATA_HY4_RAM_GB", "0", 1);
-            hy4_setenv("STRATA_CPUEXP_COLD_IO", "direct", 1);
+            hy4_setenv("QUASAR_HY4_RAM_GB", "0", 1);
+            hy4_setenv("QUASAR_CPUEXP_COLD_IO", "direct", 1);
         }
         else if (a == "--engram-cache-mib") {
             const std::string v = nxt();
@@ -513,7 +513,7 @@ int main(int argc, char** argv) {
         }
     }
     if (!info_file.empty()) return print_info(info_file, vision_path);
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     if (mpi_experts && (!serve || !gpus_csv.empty() || gpu > 0)) {
         fprintf(stderr, "--mpi-experts requires --serve and a single visible CUDA device per host\n");
         return 2;
@@ -563,7 +563,7 @@ int main(int argc, char** argv) {
             cudaGetLastError();
             cudaDeviceProp cp{};
             cudaGetDeviceProperties(&cp, d);
-            const std::string msg = strata::core::no_gpu_code_message("strata-hy4", cp.name, cp.major, cp.minor, cudaGetErrorString(pe));
+            const std::string msg = quasar::core::no_gpu_code_message("quasar-hy4", cp.name, cp.major, cp.minor, cudaGetErrorString(pe));
             if (serve) {
                 printf("ERR %s\n", msg.c_str());
                 fflush(stdout);
@@ -608,10 +608,10 @@ int main(int argc, char** argv) {
         so.vram_experts_gb = vram_experts_gb;
         so.ram_experts_gb = ram_experts_gb;
         so.layer_split = layer_split;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
         if (mpi_experts) {
             try {
-                strata::tp::MpiRuntime mpi(argc, argv, std::chrono::minutes(10));
+                quasar::tp::MpiRuntime mpi(argc, argv, std::chrono::minutes(10));
                 if (mpi.size() != 2 || mpi.minimum(mpi.local_rank() == 0 ? 1 : 0) != 1)
                     mpi.fail("Hy4 expert parallelism requires two hosts with one MPI rank each");
                 try {
@@ -644,7 +644,7 @@ int main(int argc, char** argv) {
         return hy4_serve_main(so);
     }
     if (model.empty()) {
-        fprintf(stderr, "usage: strata-hy4 --model SQ64.strata --engram Engram-Q8.strata --tokens ids.txt [--gen N] [--chunk N] [--ctx N] [--gpus 0,1] [--dump] [--all-logits] [--out dir]\n");
+        fprintf(stderr, "usage: quasar-hy4 --model SQ64.strata --engram Engram-Q8.strata --tokens ids.txt [--gen N] [--chunk N] [--ctx N] [--gpus 0,1] [--dump] [--all-logits] [--out dir]\n");
         return 2;
     }
     hipDeviceProp_t p;

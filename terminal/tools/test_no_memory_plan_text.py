@@ -17,19 +17,19 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import test_setup_qwen4 as T4  # noqa: E402
 import test_setup_ling32 as TL  # noqa: E402
-from strata_control import qwen4_fit  # noqa: E402
+from quasar_control import qwen4_fit  # noqa: E402
 
 BANNED = re.compile(r"memory plan|never wrong|least-used|replies get slower|read from the drive: ", re.I)
 
 
 class SetupSaysNone(unittest.TestCase):
     def test_every_qwen4_install_says_no_plan_paragraph(self):
-        for name, build in (("strata", T4.Install), ("gguf", T4.GgufBuild)):
-            for kw in ({"model": "Balanced"} if name == "strata" else {"model": "UD-Q4_K_XL"},
-                       {"model": "Ultra", "vram_gb": 12.0, "ram": 16} if name == "strata" else {"model": "UD-Q4_K_XL", "vram_gb": 8.0, "ram": 16}):
+        for name, build in (("quasar", T4.Install), ("gguf", T4.GgufBuild)):
+            for kw in ({"model": "Balanced"} if name == "quasar" else {"model": "UD-Q4_K_XL"},
+                       {"model": "Ultra", "vram_gb": 12.0, "ram": 16} if name == "quasar" else {"model": "UD-Q4_K_XL", "vram_gb": 8.0, "ram": 16}):
                 with self.subTest(build=name, **kw):
                     run = build()
-                    out = run.run_install(**kw) if name == "strata" else run.run_install(source=True, **kw)
+                    out = run.run_install(**kw) if name == "quasar" else run.run_install(source=True, **kw)
                     says = out[2]
                     self.assertFalse([s for s in says if BANNED.search(s)], says)
 

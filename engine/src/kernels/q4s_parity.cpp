@@ -2,7 +2,7 @@
 // (CUDA sm_60..sm_121 and HIP wave32 via hip_compat).
 //
 // Tests:
-//   1. q4s_fwht128 (out-of-place and in-place) vs strata::q4lite::cpu::fwht128 -> 0 ULP.
+//   1. q4s_fwht128 (out-of-place and in-place) vs quasar::q4lite::cpu::fwht128 -> 0 ULP.
 //   2. q4s_expert_grouped across all 8 S_K codes (1..8), mixed (gu_code, dn_code) groups,
 //      sxd_off = 0 (main model) AND sxd_off = -1 (MTP.strata), empty/null groups,
 //      permuted ent_dst/ent_tok, device n_groups_dev & strided grid_groups -> 0 ULP.
@@ -12,8 +12,8 @@
 //      (b) large batch (n_entries >= 64) with q4s_prefill_prep_x + Tensor-Core path on CUDA sm_70+
 //          (tight FP32 rel-L2 tolerance on TC codes {1,3..8}, 0 ULP on code 2 S2_K; 0 ULP on HIP/sm_60).
 
-#include "strata/core/q4s_header.hpp"
-#include "strata/kernels/q4s_expert.hpp"
+#include "quasar/core/q4s_header.hpp"
+#include "quasar/kernels/q4s_expert.hpp"
 #include "q4_moe_cpu.hpp"
 
 #include <cuda_runtime.h>
@@ -83,7 +83,7 @@ uint32_t ulp_diff(float a, float b) {
 
 void fill_sk_matrix(uint8_t* dst, int rows, int K, int code, SplitMix64& rng) {
     const int nsb = K / 256;
-    const int sbb = strata::q4lite::sb_bytes(code);
+    const int sbb = quasar::q4lite::sb_bytes(code);
     for (int r = 0; r < rows; ++r) {
         for (int s = 0; s < nsb; ++s) {
             uint8_t* blk = dst + (static_cast<size_t>(r) * nsb + s) * sbb;
@@ -112,7 +112,7 @@ struct SynthExpert {
     bool has_sxd = true;
     std::vector<uint8_t> gpu_blob;       // [256-B Q4sBlobHeader | body]
     std::vector<uint8_t> cpu_ref_body;   // Always has fp16 S_xd[I] prefix (1.0 when !has_sxd) for cpu::expert_forward
-    strata::q4lite::cpu::ExpertSlab cpu_slab{};
+    quasar::q4lite::cpu::ExpertSlab cpu_slab{};
 };
 
 SynthExpert make_expert(int D, int I, int gu_code, int dn_code, bool has_sxd, int expert_id, SplitMix64& rng) {
@@ -122,22 +122,22 @@ SynthExpert make_expert(int D, int I, int gu_code, int dn_code, bool has_sxd, in
     ex.has_sxd = has_sxd;
 
     const size_t sxd_bytes = static_cast<size_t>(2 * I);
-    const size_t gu_bytes = static_cast<size_t>(2 * I) * (D / 256) * strata::q4lite::sb_bytes(gu_code);
-    const size_t dn_bytes = static_cast<size_t>(D) * (I / 256) * strata::q4lite::sb_bytes(dn_code);
+    const size_t gu_bytes = static_cast<size_t>(2 * I) * (D / 256) * quasar::q4lite::sb_bytes(gu_code);
+    const size_t dn_bytes = static_cast<size_t>(D) * (I / 256) * quasar::q4lite::sb_bytes(dn_code);
 
     const uint32_t gu_off = has_sxd ? static_cast<uint32_t>(sxd_bytes) : 0u;
     const uint32_t dn_off = static_cast<uint32_t>((gu_off + gu_bytes + 255u) & ~255u);
     const uint32_t body_bytes = static_cast<uint32_t>((dn_off + dn_bytes + 255u) & ~255u);
 
-    ex.gpu_blob.assign(strata::core::kQ4sHeaderBytes + body_bytes, 0);
-    const auto hdr = strata::core::make_q4s_blob_header(
+    ex.gpu_blob.assign(quasar::core::kQ4sHeaderBytes + body_bytes, 0);
+    const auto hdr = quasar::core::make_q4s_blob_header(
         static_cast<uint8_t>(gu_code), static_cast<uint8_t>(dn_code),
         dn_off, body_bytes,
         has_sxd ? 0 : -1, gu_off,
         0u, static_cast<uint32_t>(expert_id));
     std::memcpy(ex.gpu_blob.data(), &hdr, sizeof(hdr));
 
-    uint8_t* body = ex.gpu_blob.data() + strata::core::kQ4sHeaderBytes;
+    uint8_t* body = ex.gpu_blob.data() + quasar::core::kQ4sHeaderBytes;
     if (has_sxd) {
         uint16_t* sxd = reinterpret_cast<uint16_t*>(body);
         for (int i = 0; i < I; ++i) sxd[i] = f32_to_f16(rng.next_f32(0.5f, 2.0f));
@@ -173,7 +173,7 @@ bool test_fwht128(cudaStream_t stream) {
 
         std::vector<float> ref(hx.size());
         for (int m = 0; m < M; ++m)
-            strata::q4lite::cpu::fwht128(hx.data() + static_cast<size_t>(m) * K,
+            quasar::q4lite::cpu::fwht128(hx.data() + static_cast<size_t>(m) * K,
                                          ref.data() + static_cast<size_t>(m) * K, K);
 
         float *dx = nullptr, *dy = nullptr;
@@ -182,7 +182,7 @@ bool test_fwht128(cudaStream_t stream) {
         CU_CHECK(cudaMemcpy(dx, hx.data(), hx.size() * sizeof(float), cudaMemcpyHostToDevice));
 
         // Out-of-place
-        strata::kernels::q4s_fwht128(dx, dy, M, K, stream);
+        quasar::kernels::q4s_fwht128(dx, dy, M, K, stream);
         CU_CHECK(cudaStreamSynchronize(stream));
         std::vector<float> got(hx.size());
         CU_CHECK(cudaMemcpy(got.data(), dy, hx.size() * sizeof(float), cudaMemcpyDeviceToHost));
@@ -197,7 +197,7 @@ bool test_fwht128(cudaStream_t stream) {
         }
 
         // In-place (dx -> dx)
-        strata::kernels::q4s_fwht128(dx, dx, M, K, stream);
+        quasar::kernels::q4s_fwht128(dx, dx, M, K, stream);
         CU_CHECK(cudaStreamSynchronize(stream));
         CU_CHECK(cudaMemcpy(got.data(), dx, hx.size() * sizeof(float), cudaMemcpyDeviceToHost));
         for (size_t i = 0; i < got.size(); ++i) {
@@ -279,7 +279,7 @@ bool test_grouped_and_graph(cudaStream_t stream) {
     CU_CHECK(cudaMalloc(&d_x, static_cast<size_t>(n_tok) * D * sizeof(float)));
     CU_CHECK(cudaMalloc(&d_xr, static_cast<size_t>(n_tok) * D * sizeof(float)));
     CU_CHECK(cudaMalloc(&d_out, static_cast<size_t>(total_entries) * D * sizeof(float)));
-    CU_CHECK(cudaMalloc(&d_scratch, strata::kernels::q4s_expert_scratch_bytes(total_entries, I)));
+    CU_CHECK(cudaMalloc(&d_scratch, quasar::kernels::q4s_expert_scratch_bytes(total_entries, I)));
 
     const int32_t h_ng = 12;
     CU_CHECK(cudaMemcpy(d_grp_ptr, h_grp_ptr.data(), h_grp_ptr.size() * sizeof(unsigned long long), cudaMemcpyHostToDevice));
@@ -291,7 +291,7 @@ bool test_grouped_and_graph(cudaStream_t stream) {
     auto verify_run = [&](const std::vector<float>& hx, const char* label, const std::vector<float>& got) -> bool {
         std::vector<float> hxr(hx.size());
         for (int t = 0; t < n_tok; ++t)
-            strata::q4lite::cpu::fwht128(hx.data() + static_cast<size_t>(t) * D,
+            quasar::q4lite::cpu::fwht128(hx.data() + static_cast<size_t>(t) * D,
                                          hxr.data() + static_cast<size_t>(t) * D, D);
         std::vector<float> ref_row(D);
         uint32_t max_ulp = 0;
@@ -309,7 +309,7 @@ bool test_grouped_and_graph(cudaStream_t stream) {
                 continue;
             }
             const int tok = h_ent_tok[e];
-            strata::q4lite::cpu::expert_forward(
+            quasar::q4lite::cpu::expert_forward(
                 experts[ex_id].cpu_slab, D, I,
                 hxr.data() + static_cast<size_t>(tok) * D,
                 0.0f, false, false, ref_row.data());
@@ -335,8 +335,8 @@ bool test_grouped_and_graph(cudaStream_t stream) {
     for (float& v : hx_a) v = rng.next_f32(-1.5f, 1.5f);
     CU_CHECK(cudaMemcpy(d_x, hx_a.data(), hx_a.size() * sizeof(float), cudaMemcpyHostToDevice));
     CU_CHECK(cudaMemsetAsync(d_out, 0, static_cast<size_t>(total_entries) * D * sizeof(float), stream));
-    strata::kernels::q4s_fwht128(d_x, d_xr, n_tok, D, stream);
-    strata::kernels::q4s_expert_grouped(d_grp_ptr, d_grp_start, d_n_groups, d_ent_dst, d_ent_tok,
+    quasar::kernels::q4s_fwht128(d_x, d_xr, n_tok, D, stream);
+    quasar::kernels::q4s_expert_grouped(d_grp_ptr, d_grp_start, d_n_groups, d_ent_dst, d_ent_tok,
                                         12, total_entries, d_xr, d_scratch, d_out, D, I, stream, /*grid_groups=*/4);
     CU_CHECK(cudaStreamSynchronize(stream));
     std::vector<float> got(static_cast<size_t>(total_entries) * D);
@@ -348,8 +348,8 @@ bool test_grouped_and_graph(cudaStream_t stream) {
         cudaGraph_t graph = nullptr;
         cudaGraphExec_t exec = nullptr;
         CU_CHECK(cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal));
-        strata::kernels::q4s_fwht128(d_x, d_xr, n_tok, D, stream);
-        strata::kernels::q4s_expert_grouped(d_grp_ptr, d_grp_start, d_n_groups, d_ent_dst, d_ent_tok,
+        quasar::kernels::q4s_fwht128(d_x, d_xr, n_tok, D, stream);
+        quasar::kernels::q4s_expert_grouped(d_grp_ptr, d_grp_start, d_n_groups, d_ent_dst, d_ent_tok,
                                             12, total_entries, d_xr, d_scratch, d_out, D, I, stream, /*grid_groups=*/0);
         CU_CHECK(cudaStreamEndCapture(stream, &graph));
         CU_CHECK(cudaGraphInstantiate(&exec, graph, 0));
@@ -432,7 +432,7 @@ bool test_prefill(cudaStream_t stream) {
     for (float& v : hx) v = rng.next_f32(-1.2f, 1.2f);
     std::vector<float> hxr(hx.size());
     for (int t = 0; t < n_tok; ++t)
-        strata::q4lite::cpu::fwht128(hx.data() + static_cast<size_t>(t) * D,
+        quasar::q4lite::cpu::fwht128(hx.data() + static_cast<size_t>(t) * D,
                                      hxr.data() + static_cast<size_t>(t) * D, D);
 
     // Compute CPU reference for all n_entries
@@ -441,7 +441,7 @@ bool test_prefill(cudaStream_t stream) {
         for (int k = 0; k < kPerExp; ++k) {
             const int e = g * kPerExp + k;
             const int tok = h_tok[e];
-            strata::q4lite::cpu::expert_forward(
+            quasar::q4lite::cpu::expert_forward(
                 experts[g].cpu_slab, D, I,
                 hxr.data() + static_cast<size_t>(tok) * D,
                 0.0f, false, false, ref.data() + static_cast<size_t>(e) * D);
@@ -460,12 +460,12 @@ bool test_prefill(cudaStream_t stream) {
     CU_CHECK(cudaMemcpy(d_tok, h_tok.data(), h_tok.size() * sizeof(int32_t), cudaMemcpyHostToDevice));
     CU_CHECK(cudaMemcpy(d_x, hx.data(), hx.size() * sizeof(float), cudaMemcpyHostToDevice));
 
-    strata::kernels::q4s_fwht128(d_x, d_xr, n_tok, D, stream);
-    strata::kernels::q4s_prefill_prep_x(d_xr, n_tok, D, stream);
+    quasar::kernels::q4s_fwht128(d_x, d_xr, n_tok, D, stream);
+    quasar::kernels::q4s_prefill_prep_x(d_xr, n_tok, D, stream);
 
     // 4a: force_exact = true (scalar tile-grouped fallback across all 8 codes + MTP -> 0 ULP)
     CU_CHECK(cudaMemsetAsync(d_out, 0, ref.size() * sizeof(float), stream));
-    strata::kernels::q4s_prefill_grouped_host(
+    quasar::kernels::q4s_prefill_grouped_host(
         h_ptr.data(), h_start.data(), nullptr, d_tok,
         n_groups, n_entries, n_tok, d_xr, d_gu, d_act, d_out,
         D, I, stream, gu_mask, dn_mask, /*prep_x=*/false, /*force_exact=*/true);
@@ -495,14 +495,14 @@ bool test_prefill(cudaStream_t stream) {
     // 4b: default fast path (CUDA sm_70+ FP16 hi+lo Tensor Core for {1,3..8}, scalar 0-ULP for code 2 / HIP / sm_60)
     if (ok) {
         CU_CHECK(cudaMemsetAsync(d_out, 0, ref.size() * sizeof(float), stream));
-        strata::kernels::q4s_prefill_grouped_host(
+        quasar::kernels::q4s_prefill_grouped_host(
             h_ptr.data(), h_start.data(), nullptr, d_tok,
             n_groups, n_entries, n_tok, d_xr, d_gu, d_act, d_out,
             D, I, stream, gu_mask, dn_mask, /*prep_x=*/false, /*force_exact=*/false);
         CU_CHECK(cudaStreamSynchronize(stream));
         CU_CHECK(cudaMemcpy(got.data(), d_out, got.size() * sizeof(float), cudaMemcpyDeviceToHost));
 
-        const bool tc_on = strata::kernels::q4s_prefill_tc_available();
+        const bool tc_on = quasar::kernels::q4s_prefill_tc_available();
         double max_rel_l2 = 0.0;
         double max_abs = 0.0;
         for (int g = 0; g < n_groups && ok; ++g) {
@@ -561,7 +561,7 @@ int main() {
         return 77;
     }
     CU_CHECK(cudaSetDevice(0));
-    if (!strata::kernels::q4s_init(0)) {
+    if (!quasar::kernels::q4s_init(0)) {
         std::fprintf(stderr, "q4s_parity: q4s_init failed\n");
         return 1;
     }

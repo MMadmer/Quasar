@@ -8,14 +8,14 @@
 #include <random>
 #include <vector>
 
-#include "strata/quant/dot.hpp"
+#include "quasar/quant/dot.hpp"
 
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 #define DECL(N) void dot_##N(int, float*, const void*, const void*); void dot_##N##_opt(int, float*, const void*, const void*);
 DECL(q8_0_q8_0) DECL(q4_K_q8_K) DECL(q5_K_q8_K) DECL(iq4_xs_q8_K)
-}  // namespace strata::quant::neon
+}  // namespace quasar::quant::neon
 
-using namespace strata::quant;
+using namespace quasar::quant;
 
 static std::mt19937_64 rng(20261201);
 static bool g_nonfinite = false;   // --nonfinite: half scales / float scales may be inf or NaN

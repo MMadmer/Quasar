@@ -14,7 +14,7 @@
 #include "q4_attn.hpp"
 #include "q4_gdn.hpp"
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 // Device-side batched GDN step for B slots (1 <= B <= 64) on a single stream (100% graph-capturable!).
 //   - d_S_tab[slot]:    float* GDN state [HV][128][128] for each slot 0..S_max-1
@@ -40,4 +40,4 @@ bool bw_attn_batch_step(const AttnShape& as, const AttnWeights& w,
                         const float* q_proj, const float* k_proj, const float* v_proj, const float* idx_qk,
                         float* out, cudaStream_t stream);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

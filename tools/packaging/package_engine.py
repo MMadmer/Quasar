@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Make a local, unpublished engine package for the component folder (strata_control/engine_component.py).
+"""Make a local, unpublished engine package for the component folder (quasar_control/engine_component.py).
 
-    python packaging/package_engine.py --src <folder with strata[.exe] and its libraries> --backend cuda \
+    python packaging/package_engine.py --src <folder with quasar[.exe] and its libraries> --backend cuda \
         --version 0.1.45 --out <components>/engine --arch sm_86 --arch compute_89 \
         --min-driver nvidia=580.65 [--build-id <id>] [--platform linux-x86_64] [--tree] [--include GLOB ...]
 
@@ -14,9 +14,9 @@ checks and starts; it is not signed, not published, and nothing here uploads it.
 (`engine_component.register_signature_verifier`); `--sign-with` is deliberately absent until then.
 
 Files taken from --src, by default: the entrypoint, every `*.dll` / `*.so` / `*.so.*` / `*.dylib` / `*.metallib`
-beside it, `BUILD.json`, `LICENSE*`, the picture reader `strata-vision[.exe]` when the build has one (without it the
+beside it, `BUILD.json`, `LICENSE*`, the picture reader `quasar-vision[.exe]` when the build has one (without it the
 engine answers text only: setup.py Control mode keeps the person's picture choice only when it is there). `--include GLOB` (repeatable, relative to --src, `**` allowed) adds more, for
-example `strata-vision.exe`, `strata-device.exe` or `rocm/**`. `--tree` takes every regular file under --src (the HIP
+example `quasar-vision.exe`, `quasar-device.exe` or `rocm/**`. `--tree` takes every regular file under --src (the HIP
 package ships a `rocm/` tree of kernels). Symlinks are never followed or copied.
 """
 
@@ -42,8 +42,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import binary_deps  # noqa: E402
 import lib_notices  # noqa: E402
 import elf_check  # noqa: E402
-from strata_control import engine_component as ec, shape_engine  # noqa: E402
-from strata_control.components import BACKEND_MATRIX, host_platform  # noqa: E402
+from quasar_control import engine_component as ec, shape_engine  # noqa: E402
+from quasar_control.components import BACKEND_MATRIX, host_platform  # noqa: E402
 
 
 
@@ -59,10 +59,10 @@ def sha256(path: Path) -> str:
 def wanted(path: Path) -> bool:
     name = path.name.lower()
     return (name.endswith((".dll", ".so", ".dylib", ".metallib")) or ".so." in name or name == "build.json"
-            or name.startswith("license") or name in ("strata-vision", "strata-vision.exe", "strata-vision-hip", "strata-vision-hip.exe"))   # the picture readers (CPU, AMD GPU) beside the engine
+            or name.startswith("license") or name in ("quasar-vision", "quasar-vision.exe", "quasar-vision-hip", "quasar-vision-hip.exe"))   # the picture readers (CPU, AMD GPU) beside the engine
 
 
-READER_NAMES = ("strata-vision", "strata-vision.exe")
+READER_NAMES = ("quasar-vision", "quasar-vision.exe")
 
 
 def _arch_numbers(value) -> set[int]:
@@ -82,7 +82,7 @@ def check_picture_reader(src: Path, backend: str, target: str, archs: tuple[str,
     """The picture reader of a package must run on every card and Mac the package does (tools tests: I1, I2, #3669, #3697).
 
     * CUDA package with a reader: BUILD.json (beside the engine) must list `vision_archs`, and every `sm_NN` the package carries
-      code for must be there. A reader reused from an older build (the Windows zips' strata-vision.exe, unchanged since 0.1.44, had no
+      code for must be there. A reader reused from an older build (the Windows zips' quasar-vision.exe, unchanged since 0.1.44, had no
       sm_60) stops with "device kernel image is invalid" on a Pascal card while the engine runs. Refused, unless allow_stale.
     * macOS package without a reader: refused (a Mac with this package cannot read a picture), unless allow_none.
     * CUDA package without a reader: allowed (text-only), reported in the returned notes so the build log says it.
@@ -92,7 +92,7 @@ def check_picture_reader(src: Path, backend: str, target: str, archs: tuple[str,
     if target.startswith("macos"):
         if reader is None and not allow_none:
             raise SystemExit("refusing to package the macOS engine without its picture reader: a Mac with this package could not read "
-                             "a picture (#3697). Build it with packaging/build_vision_mac.sh and copy strata-vision beside strata "
+                             "a picture (#3697). Build it with packaging/build_vision_mac.sh and copy quasar-vision beside quasar "
                              "(or give --no-picture-reader to ship a text-only package on purpose).")
         if reader is None:
             notes.append("no picture reader in this macOS package: pictures are off for it")
@@ -124,7 +124,7 @@ def check_picture_reader(src: Path, backend: str, target: str, archs: tuple[str,
 
 def stamp_vision_archs(stage: Path, archs: str) -> None:
     """Record the architectures the picture reader in `stage` was built for as BUILD.json `vision_archs` (the build recipes for Windows
-    call this after building strata-vision.exe; check_picture_reader compares it with the package's archs)."""
+    call this after building quasar-vision.exe; check_picture_reader compares it with the package's archs)."""
     path = stage / "BUILD.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
@@ -159,48 +159,48 @@ def select(src: Path, entrypoint: str, *, tree: bool, include: list[str]) -> lis
         if tree or (top_level and wanted(path)) or any(fnmatch.fnmatch(rel, pattern) for pattern in include):
             chosen.add(rel)
     for path in sorted((src / "tuning").glob("*.txt")) if (src / "tuning").is_dir() else []:
-        if path.is_file() and not path.is_symlink():      # the hipBLASLt tuning tables of an AMD package (strata_control/hipblaslt_tuning.py)
+        if path.is_file() and not path.is_symlink():      # the hipBLASLt tuning tables of an AMD package (quasar_control/hipblaslt_tuning.py)
             chosen.add(path.relative_to(src).as_posix())
     chosen.discard(entrypoint)
     return [entrypoint] + sorted(chosen)
 
 
-#: the capability word of the engine package whose `strata` runs the Qwen4-35B-A3B .strata tiers on the main route (the Control's default route rule needs it: terminal/strata_control/qwen4_family.py)
-MAIN_ROUTE_FEATURE = "strata_on_main"
+#: the capability word of the engine package whose `quasar` runs the Qwen4-35B-A3B .strata tiers on the main route (the Control's default route rule needs it: terminal/quasar_control/qwen4_family.py)
+MAIN_ROUTE_FEATURE = "quasar_on_main"
 Q4_LITE_SHAPE = "q4_lite"
 MAIN_ROUTE_BACKENDS = ("cuda", "hip", "sycl")
 #: the capability word of a CUDA q4_lite package whose main route keeps the experts without a cache slot in a page-locked RAM tier (engine 0.1.80+, oneeng-0232): the Control moves an
 #: installed v2 .strata file to the main route only when the engine declares it (qwen4_family.MAIN_ROUTE_FOR_LEGACY_BACKENDS)
-Q4S_TIER_FEATURE = "strata_q4s_tier"
+Q4S_TIER_FEATURE = "quasar_q4s_tier"
 Q4S_TIER_BACKENDS = ("cuda",)
-#: the capability word of a CUDA q4_lite package whose `strata` takes --spec-long-ctx N (oneeng-0232): the Control's main route then runs --spec 3 --spec-long-ctx 3072 (qwen4_family.MAIN_SPEC_DEEP)
-SPEC_LONG_FEATURE = "strata_spec_long_ctx"
+#: the capability word of a CUDA q4_lite package whose `quasar` takes --spec-long-ctx N (oneeng-0232): the Control's main route then runs --spec 3 --spec-long-ctx 3072 (qwen4_family.MAIN_SPEC_DEEP)
+SPEC_LONG_FEATURE = "quasar_spec_long_ctx"
 SPEC_LONG_BACKENDS = ("cuda",)
-#: THE PACKAGING SWITCH of the one-engine decision (owner, 2026-12-14, release 0.2.32): only these backends' q4_lite packages may carry the program `strata-q4-lite`.  cuda, sycl and metal packages hold `strata` alone
+#: THE PACKAGING SWITCH of the one-engine decision (owner, 2026-12-14, release 0.2.32): only these backends' q4_lite packages may carry the program `quasar-q4-lite`.  cuda, sycl and metal packages hold `quasar` alone
 #: (every Qwen4 .strata tier runs on it, qwen4_family.Q4LITE_BACKENDS / PACKAGE_PROGRAMS); build() refuses a q4_lite package of another backend that contains it, and the CUDA and SYCL build scripts do not build it.
 #: terminal/tools/test_qwen4_offered_builds.py pins the three tables to each other.
-Q4LITE_PROGRAM = "strata-q4-lite"
+Q4LITE_PROGRAM = "quasar-q4-lite"
 Q4LITE_PACKAGE_BACKENDS = ("hip",)
 
 
-#: the capability word of a q4_lite SYCL package that carries the picture reader `strata-vision`: its main `strata` route reads pictures (qwen4_family.ENGINE_CAPABILITY_FLAGS["main_pictures"]).  A package without the reader
-#: (0.1.79, 0.1.80) declares no such word, and the Control keeps Read pictures on strata-q4-lite there.
-MAIN_PICTURES_FEATURE = "strata_vision"
+#: the capability word of a q4_lite SYCL package that carries the picture reader `quasar-vision`: its main `quasar` route reads pictures (qwen4_family.ENGINE_CAPABILITY_FLAGS["main_pictures"]).  A package without the reader
+#: (0.1.79, 0.1.80) declares no such word, and the Control keeps Read pictures on quasar-q4-lite there.
+MAIN_PICTURES_FEATURE = "quasar_vision"
 MAIN_PICTURES_BACKENDS = ("sycl",)
 
 
 def capability_words(shape: str, backend: str, features: list[str] | None = None, has_reader: bool = False) -> list[str]:
-    """The manifest's `features` words: the ones the caller names, plus `strata_on_main` for every q4_lite shape package on cuda / hip / sycl (the SYCL `port` variant too: its `strata` is the same q4_lite
-    geometry engine, with the Q4S expert route compiled in, and the Control's default main route on Intel needs the word; the port's own word `strata_tiers` is added by build_sycl_port_*)."""
+    """The manifest's `features` words: the ones the caller names, plus `quasar_on_main` for every q4_lite shape package on cuda / hip / sycl (the SYCL `port` variant too: its `quasar` is the same q4_lite
+    geometry engine, with the Q4S expert route compiled in, and the Control's default main route on Intel needs the word; the port's own word `quasar_tiers` is added by build_sycl_port_*)."""
     words = list(features or [])
     if shape == Q4_LITE_SHAPE and backend in MAIN_ROUTE_BACKENDS and MAIN_ROUTE_FEATURE not in words:
-        words.append(MAIN_ROUTE_FEATURE)               # the q4_lite package's `strata` runs the Qwen4 .strata tiers on the main route (Q4S): the Control reads this word (qwen4_family.ENGINE_CAPABILITY_FLAGS["strata_on_main"])
+        words.append(MAIN_ROUTE_FEATURE)               # the q4_lite package's `quasar` runs the Qwen4 .strata tiers on the main route (Q4S): the Control reads this word (qwen4_family.ENGINE_CAPABILITY_FLAGS["quasar_on_main"])
     if shape == Q4_LITE_SHAPE and backend in Q4S_TIER_BACKENDS and Q4S_TIER_FEATURE not in words:
-        words.append(Q4S_TIER_FEATURE)                 # its strata has the page-locked tier (generate.cpp, Q4sExpertSource::pin_tier)
+        words.append(Q4S_TIER_FEATURE)                 # its quasar has the page-locked tier (generate.cpp, Q4sExpertSource::pin_tier)
     if shape == Q4_LITE_SHAPE and backend in SPEC_LONG_BACKENDS and SPEC_LONG_FEATURE not in words:
-        words.append(SPEC_LONG_FEATURE)                # its strata takes --spec-long-ctx (generate.cpp)
+        words.append(SPEC_LONG_FEATURE)                # its quasar takes --spec-long-ctx (generate.cpp)
     if has_reader and shape == Q4_LITE_SHAPE and backend in MAIN_PICTURES_BACKENDS and MAIN_PICTURES_FEATURE not in words:
-        words.append(MAIN_PICTURES_FEATURE)            # the package holds strata-vision: the main route reads pictures with it (CUDA / HIP packages need no word: the table says it)
+        words.append(MAIN_PICTURES_FEATURE)            # the package holds quasar-vision: the main route reads pictures with it (CUDA / HIP packages need no word: the table says it)
     return sorted(set(words))
 
 
@@ -222,16 +222,16 @@ def build(src: Path, backend: str, version: str, target: str, out: Path, *, entr
         # sm_75 and up starts a restart loop on those cards ("this PC's GPU is sm_60")
         # (not for the Ling-3.2-Air engine: it is built for Turing (sm_75) and newer, so its CUDA 12 package has no Pascal / Volta card to restart-loop on)
         raise SystemExit("refusing to package the cuda12 engine without sm_60, sm_61 or sm_70: it is the Pascal and Volta build "
-                         "(CUDA 12.9, -DSTRATA_EXPERIMENTAL_SM60=ON, --arch sm_60 --arch sm_61 --arch sm_70 ...; see packaging/build_cuda_linux.sh)")
+                         "(CUDA 12.9, -DQUASAR_EXPERIMENTAL_SM60=ON, --arch sm_60 --arch sm_61 --arch sm_70 ...; see packaging/build_cuda_linux.sh)")
     if backend == "hip" and shape not in shape_engine.CUSTOM_SHAPES:         # custom shape runners (Hy4-Flash, Inkling-2-Mini) carry their own kernels (no hipBLASLt)
-        from strata_control import hipblaslt_tuning
+        from quasar_control import hipblaslt_tuning
         problems = hipblaslt_tuning.check_stage(src, archs)
         if problems:
             raise SystemExit("refusing to package the AMD engine:\n  " + "\n  ".join(problems))
-    entrypoint = entry or (shape_engine.exe_name(shape, target=target) if shape in shape_engine.CUSTOM_SHAPES else ("strata.exe" if target.startswith("windows") else "strata"))
+    entrypoint = entry or (shape_engine.exe_name(shape, target=target) if shape in shape_engine.CUSTOM_SHAPES else ("quasar.exe" if target.startswith("windows") else "quasar"))
     if not (src / entrypoint).is_file():
         raise SystemExit(f"{src / entrypoint} does not exist")
-    if check_reader and shape not in shape_engine.CUSTOM_SHAPES:   # custom shape runners (Hy4-Flash, Inkling-2-Mini) read pictures inside their runner (no strata-vision)
+    if check_reader and shape not in shape_engine.CUSTOM_SHAPES:   # custom shape runners (Hy4-Flash, Inkling-2-Mini) read pictures inside their runner (no quasar-vision)
         for note in check_picture_reader(src, backend, target, archs, variant=variant, allow_stale=allow_stale_vision,
                                          allow_none=allow_no_reader):
             print("note: " + note)
@@ -247,7 +247,7 @@ def build(src: Path, backend: str, version: str, target: str, out: Path, *, entr
         chosen = select(src, entrypoint, tree=tree, include=include or [])
         if shape == Q4_LITE_SHAPE and backend not in Q4LITE_PACKAGE_BACKENDS and any(Path(rel).name.lower() in (Q4LITE_PROGRAM, Q4LITE_PROGRAM + ".exe") for rel in chosen):
             raise SystemExit(f"refusing to package {Q4LITE_PROGRAM} in a {backend} {shape} package: one engine (owner decision 2026-12-14), only {', '.join(Q4LITE_PACKAGE_BACKENDS)} packages carry it; "
-                             "every Qwen4 .strata tier runs on `strata` there")
+                             "every Qwen4 .strata tier runs on `quasar` there")
         for rel in chosen:
             destination = staging / rel
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -263,7 +263,7 @@ def build(src: Path, backend: str, version: str, target: str, out: Path, *, entr
                                  + "\n  ".join(bad) + "\nBuild with -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH='$ORIGIN' (see tools/packaging/elf_check.py).")
         if target.startswith("macos"):
             _refuse_too_new_for_mac(staging)
-        component_id = shape_engine.component_id(shape) if shape else ec.COMPONENT_ID     # the engine of a model shape is its own component (strata_control/shape_engine.py)
+        component_id = shape_engine.component_id(shape) if shape else ec.COMPONENT_ID     # the engine of a model shape is its own component (quasar_control/shape_engine.py)
         manifest = {"schema_version": ec.SCHEMA_VERSION, "id": component_id, "name": component_id,
                     "version": version, "platform": target, "backend": backend, "archs": list(archs),
                     "min_driver": dict(min_driver or {}), "build_id": build_id or git_build_id(),
@@ -281,7 +281,7 @@ def build(src: Path, backend: str, version: str, target: str, out: Path, *, entr
             manifest["notes"] = notes
         (staging / ec.MANIFEST).write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
         if os.name != "nt":
-            for exe_name in (entrypoint, "strata-vision", "strata-vision-hip", *shape_engine.extra_programs(shape)):      # the programs setup starts (a shape's second program too): executable in the tar
+            for exe_name in (entrypoint, "quasar-vision", "quasar-vision-hip", *shape_engine.extra_programs(shape)):      # the programs setup starts (a shape's second program too): executable in the tar
                 if (staging / exe_name).is_file():
                     (staging / exe_name).chmod(0o755)
         ec.verify(ec.read_manifest(staging, component_id), full=True)
@@ -416,15 +416,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--allow-lib", action="append", default=[], metavar="NAME",
                     help="an imported library that really is provided by the target system (rare; named so the check passes)")
     ap.add_argument("--shape", default="", metavar="GEOMETRY",
-                    help="package the engine of a model shape (the name the engine was compiled for, -DSTRATA_GEOMETRY=q4_lite): its own component strata-q4-lite, installed "
-                         "next to the Strata engine and never in place of it (strata_control/shape_engine.py)")
-    ap.add_argument("--feature", action="append", default=[], metavar="WORD", help="a capability word for the manifest's features list (repeatable); a q4_lite shape package on cuda / hip / sycl always names strata_on_main")
+                    help="package the engine of a model shape (the name the engine was compiled for, -DQUASAR_GEOMETRY=q4_lite): its own component quasar-q4-lite, installed "
+                         "next to the Quasar engine and never in place of it (quasar_control/shape_engine.py)")
+    ap.add_argument("--feature", action="append", default=[], metavar="WORD", help="a capability word for the manifest's features list (repeatable); a q4_lite shape package on cuda / hip / sycl always names quasar_on_main")
     ap.add_argument("--include", action="append", default=[], metavar="GLOB", help="more files, relative to --src")
     ap.add_argument("--stamp-vision", type=Path, metavar="STAGE", help="write --vision-archs into STAGE/BUILD.json and exit")
     ap.add_argument("--vision-archs", default="", help="with --stamp-vision: the architectures the reader was built for, e.g. '60;61;70;75;80;86;89'")
     ap.add_argument("--allow-stale-vision", action="store_true",
                     help="package a CUDA picture reader whose BUILD.json vision_archs do not cover the package's archs (it will fail on those cards)")
-    ap.add_argument("--no-picture-reader", action="store_true", help="ship a macOS package without strata-vision on purpose (pictures stay off)")
+    ap.add_argument("--no-picture-reader", action="store_true", help="ship a macOS package without quasar-vision on purpose (pictures stay off)")
     a = ap.parse_args(argv)
     if a.verify:
         try:

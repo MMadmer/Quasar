@@ -1,4 +1,4 @@
-// Packaged-app walkthrough (GUI-VIS-1117 A15 / A16): after "Only connect to Strata on another computer" and a custom model API (Fetch, tick, Apply), the sidebar chip
+// Packaged-app walkthrough (GUI-VIS-1117 A15 / A16): after "Only connect to Quasar on another computer" and a custom model API (Fetch, tick, Apply), the sidebar chip
 // stayed "No model loaded / View model versions" although the model was picked in the header and chats worked. The chip, the placeholder and the "No model is loaded"
 // line (b60358f27) must all count a picked API model as a model to chat with.
 import test from 'node:test';

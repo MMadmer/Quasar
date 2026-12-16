@@ -18,8 +18,8 @@
 #include <random>
 #include <vector>
 
-namespace u = strata::comm::uniep;
-namespace ug = strata::comm::uniep::gpu;
+namespace u = quasar::comm::uniep;
+namespace ug = quasar::comm::uniep::gpu;
 
 static int g_fail = 0;
 #define CHECK(c)                                                                    \

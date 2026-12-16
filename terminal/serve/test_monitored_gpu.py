@@ -58,7 +58,7 @@ class MonitoredGpu(unittest.TestCase):
 
     def test_the_server_sets_its_card_through_monitored_gpu(self):
         src = Path(server.__file__).read_text(encoding="utf-8")
-        self.assertIn('svc.gpu_index = monitored_gpu(gpu_list(cfg), env if a.engine == "strata" else None, cfg.get("backend"))', src)
+        self.assertIn('svc.gpu_index = monitored_gpu(gpu_list(cfg), env if a.engine == "quasar" else None, cfg.get("backend"))', src)
 
 
 if __name__ == "__main__":

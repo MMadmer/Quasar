@@ -1,7 +1,7 @@
 // src/kernels/cuda/vhead_bitplane.cu - Clean-room MIT exact 2-stage bit-plane LM head (Q8_0, Q6_K, Q4_K, Q5_K).
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Derived strictly from NVIDIA PTX ISA mma.sync.aligned.m16n8k32 (sm_80+) and group-wise Cauchy-Schwarz interval
 // bounds on exact 4-bit bit-plane decompositions (ALL types packed as 4-bit nibbles -> 254 MiB for 248K x 2048):
@@ -20,14 +20,14 @@
 //   - Stage 2 scans `tile_hi[t][tile] >= d_max_lo[t]` across all SMs (in L2, ~3 us) and evaluates the exact dot
 //     product ONLY on the surviving 16-row tiles, reducing the exact argmax via an order-preserving 64-bit atomicMax
 //     (lowest row index wins ties). Zero false negatives, 100.000% exact greedy argmax in EXACT=1 & FAST.
-#include "strata/kernels/vhead_bitplane.hpp"
-#include "strata/core/bw_q4.hpp"
-#include "strata/core/r9700_q4.hpp"
-#include "strata/core/emulate.hpp"
+#include "quasar/kernels/vhead_bitplane.hpp"
+#include "quasar/core/bw_q4.hpp"
+#include "quasar/core/r9700_q4.hpp"
+#include "quasar/core/emulate.hpp"
 #if !defined(__HIPCC__)
-#include "strata/cuda/blackwell_sm120_common.cuh"
+#include "quasar/cuda/blackwell_sm120_common.cuh"
 #endif
-#include "strata/kernels/dp4a.hpp"
+#include "quasar/kernels/dp4a.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -39,7 +39,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 
 struct BitplaneHeadHandle {
     int type = 0;            // 8 = Q8_0, 12 = Q4_K, 13 = Q5_K, 14 = Q6_K
@@ -47,7 +47,7 @@ struct BitplaneHeadHandle {
     int n_out = 0;
     int n_tiles = 0;         // (n_out + 15) / 16
     int nb32 = 0;            // n_in / 32
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     static constexpr int kMaxT = 32;
 #else
     static constexpr int kMaxT = 16;
@@ -84,9 +84,9 @@ struct Q81Block {
 static_assert(sizeof(Q81Block) == 36);
 
 #if !defined(__HIPCC__) && (!defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800)
-#define STRATA_VHEAD_SM80 1
+#define QUASAR_VHEAD_SM80 1
 #else
-#define STRATA_VHEAD_SM80 0
+#define QUASAR_VHEAD_SM80 0
 #endif
 
 __device__ __forceinline__ int32_t float_to_ordered(float f) {
@@ -126,7 +126,7 @@ __device__ __forceinline__ uint32_t unpack_s4x4(uint16_t p) {
     return v | ((v & 0x08080808u) * 0x1Eu);
 }
 
-#if STRATA_VHEAD_SM80
+#if QUASAR_VHEAD_SM80
 __device__ __forceinline__ void mma_s8_m16n8k32(int32_t (&d)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3,
                                                 uint32_t b0, uint32_t b1) {
     asm volatile(
@@ -507,7 +507,7 @@ __global__ void __launch_bounds__(128) vhead_stage1_tc_kernel(
     const float* __restrict__ x_sum, int n_in, int n_out, int T,
     int32_t* __restrict__ d_max_lo, float* __restrict__ d_tile_hi,
     unsigned long long* __restrict__ d_seed_best) {
-#if STRATA_VHEAD_SM80
+#if QUASAR_VHEAD_SM80
     constexpr bool IS_Q6K = (MODE == 1);
     constexpr bool HAS_OFF = (MODE == 2);
     constexpr int WARPS = 4;
@@ -603,10 +603,10 @@ __global__ void __launch_bounds__(128) vhead_stage1_tc_kernel(
 
                 const int t0 = nt * 8 + 2 * tig;
                 const int t1 = t0 + 1;
-                const float f0 = strata::blackwell_sm120::i32_to_f32_fast_0x4B400000(d[0]);
-                const float f1 = strata::blackwell_sm120::i32_to_f32_fast_0x4B400000(d[1]);
-                const float f2 = strata::blackwell_sm120::i32_to_f32_fast_0x4B400000(d[2]);
-                const float f3 = strata::blackwell_sm120::i32_to_f32_fast_0x4B400000(d[3]);
+                const float f0 = quasar::blackwell_sm120::i32_to_f32_fast_0x4B400000(d[0]);
+                const float f1 = quasar::blackwell_sm120::i32_to_f32_fast_0x4B400000(d[1]);
+                const float f2 = quasar::blackwell_sm120::i32_to_f32_fast_0x4B400000(d[2]);
+                const float f3 = quasar::blackwell_sm120::i32_to_f32_fast_0x4B400000(d[3]);
                 if constexpr (IS_Q6K) {
                     acc[nt][0] = fmaf(dw0 * s_dx[t0 * 8 + b], f0, acc[nt][0]);
                     acc[nt][1] = fmaf(dw0 * s_dx[t1 * 8 + b], f1, acc[nt][1]);
@@ -709,7 +709,7 @@ __global__ void __launch_bounds__(128) vhead_stage1_tc_kernel(
     (void) n_in; (void) n_out; (void) T; (void) d_max_lo; (void) d_tile_hi; (void) d_seed_best;
 #endif
 }
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 #include "vhead_bitplane_r9700.cuh"
 #endif
 
@@ -728,7 +728,7 @@ __device__ __forceinline__ float exact_dot_q8_0_warp(const uint8_t* __restrict__
         for (int j = 0; j < 8; ++j) {
             const uint8_t* p = blk + 2 + j * 4;
             const int wv = (int) ((uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24));
-            dot = STRATA_DP4A(wv, x4[j], dot);
+            dot = QUASAR_DP4A(wv, x4[j], dot);
         }
         sum = fmaf(dw * dx, (float) dot, sum);
     }
@@ -773,7 +773,7 @@ __device__ __forceinline__ float exact_dot_q6_k_warp(const uint8_t* __restrict__
             const uint32_t vi = ((u4 | 0x80808080u) - 0x20202020u) ^ 0x80808080u;
             const int u = reinterpret_cast<const int*>(xb[bq8_offset + 2 * i].qs)[u_idx];
             const float d8 = __low2float(xb[bq8_offset + 2 * i].ds);
-            sumf += d8 * (float) (STRATA_DP4A((int) vi, u, 0) * sc);
+            sumf += d8 * (float) (QUASAR_DP4A((int) vi, u, 0) * sc);
         }
 #if defined(__HIPCC__)
         ps[sb & 3] += d_all * sumf;
@@ -826,8 +826,8 @@ __device__ __forceinline__ float exact_dot_q45_k_warp(const uint8_t* __restrict_
                 uint32_t h4 = (uint32_t) hp[0] | ((uint32_t) hp[1] << 8) | ((uint32_t) hp[2] << 16) | ((uint32_t) hp[3] << 24);
                 wv |= ((h4 >> sub) & 0x01010101u) << 4;
             }
-            dot1 = STRATA_DP4A((int) wv, x4[j], dot1);
-            sumq = STRATA_DP4A(0x01010101, x4[j], sumq);
+            dot1 = QUASAR_DP4A((int) wv, x4[j], dot1);
+            sumq = QUASAR_DP4A(0x01010101, x4[j], sumq);
         }
         sum = fmaf(d_sub * dx, (float) dot1, fmaf(-m_sub * dx, (float) sumq, sum));
     }
@@ -932,15 +932,15 @@ int current_cc() {
         (void) cudaGetLastError();
         return 0;
     }
-    return strata::cc_of(mj, mn);
+    return quasar::cc_of(mj, mn);
 #endif
 }
 
 }  // namespace
 
 bool vhead_bitplane_supported() {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    return strata::core::r9700_q4_active();
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    return quasar::core::r9700_q4_active();
 #else
     return current_cc() >= 80;
 #endif
@@ -948,22 +948,22 @@ bool vhead_bitplane_supported() {
 
 bool vhead_bitplane_enabled() {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_VHEAD_BITPLANE");
+        const char* v = std::getenv("QUASAR_VHEAD_BITPLANE");
         if (v == nullptr || v[0] == '\0') return -1;
         return std::atoi(v) != 0 ? 1 : 0;
     }();
     if (env == 0) return false;
     if (env == 1) return vhead_bitplane_supported();
-    // Auto-enable under STRATA_R9700_Q4=1 on Radeon AI PRO R9700 (gfx1201, >=30 GiB).
-    if (strata::core::r9700_q4_active() && strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_VHEAD", true) &&
+    // Auto-enable under QUASAR_R9700_Q4=1 on Radeon AI PRO R9700 (gfx1201, >=30 GiB).
+    if (quasar::core::r9700_q4_active() && quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_VHEAD", true) &&
         vhead_bitplane_supported()) {
         return true;
     }
-    // Auto-enable under STRATA_BW_Q4=1 (when not disabled by STRATA_BW_Q4_BITPLANE=0) on >=28 GiB Blackwell cards.
-    if (strata::core::bw_q4_active() && strata::core::bw_q4_sub_enabled("STRATA_BW_Q4_BITPLANE", true) &&
+    // Auto-enable under QUASAR_BW_Q4=1 (when not disabled by QUASAR_BW_Q4_BITPLANE=0) on >=28 GiB Blackwell cards.
+    if (quasar::core::bw_q4_active() && quasar::core::bw_q4_sub_enabled("QUASAR_BW_Q4_BITPLANE", true) &&
         vhead_bitplane_supported()) {
-        const auto prof = strata::core::bw_q4_current_profile();
-        return prof.vram_bytes >= 28ULL * strata::core::kBwGiB;
+        const auto prof = quasar::core::bw_q4_current_profile();
+        return prof.vram_bytes >= 28ULL * quasar::core::kBwGiB;
     }
     return false;
 }
@@ -1016,7 +1016,7 @@ BitplaneHeadHandle* vhead_bitplane_create(int ggml_type, const void* d_weights, 
                      scratch_xsum + scratch_maxlo + scratch_tilehi + scratch_seed + scratch_best;
 
     const unsigned grid = (unsigned) ((h->n_tiles + 7) / 8);
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     if (ggml_type == kTypeQ8_0) {
         repack_q8_0_r97_kernel<<<grid, 256>>>(reinterpret_cast<const uint8_t*>(d_weights),
                                               h->hi_tiled, h->d_tiled, h->rho_sb, n_in, n_out);
@@ -1099,7 +1099,7 @@ bool vhead_bitplane_argmax(BitplaneHeadHandle* h, const void* x_q8_1, int T, int
                                                    h->d_x_sum, h->d_max_lo, h->d_seed_best, h->d_best);
 
     const unsigned grid_s1 = (unsigned) ((h->n_tiles + 3) / 4);
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     if (T <= 16) {
         if (is_q6k) {
             vhead_stage1_r97_kernel<1, 1><<<grid_s1, 128, 0, s>>>(h->hi_tiled, h->d_tiled, nullptr, h->rho_sb, xq,
@@ -1191,4 +1191,4 @@ bool vhead_bitplane_argmax(BitplaneHeadHandle* h, const void* x_q8_1, int T, int
     return cudaGetLastError() == cudaSuccess;
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

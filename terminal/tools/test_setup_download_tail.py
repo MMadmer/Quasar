@@ -53,10 +53,10 @@ class ProgressFigures(unittest.TestCase):
         self.assertEqual(setup.progress_figures(24_719_106_144, 24_719_106_144), " 24.72 / 24.72 GB (100%)")        # only the whole file says so
 
     def test_the_form_is_the_one_the_app_parses(self):
-        import strata_mcp
-        p = strata_mcp.install_progress(["=== Step 5: downloading ===", "  the model: " + setup.progress_figures(12_340_000_000, 24_000_000_000)])
+        import quasar_mcp
+        p = quasar_mcp.install_progress(["=== Step 5: downloading ===", "  the model: " + setup.progress_figures(12_340_000_000, 24_000_000_000)])
         self.assertEqual(p["download"]["percent"], 51)
-        p = strata_mcp.install_progress(["=== Step 5: downloading ===", "  the model: " + setup.progress_figures(23_990_000_000, 24_000_000_000)])
+        p = quasar_mcp.install_progress(["=== Step 5: downloading ===", "  the model: " + setup.progress_figures(23_990_000_000, 24_000_000_000)])
         self.assertEqual(p["download"]["percent"], 99)
 
 

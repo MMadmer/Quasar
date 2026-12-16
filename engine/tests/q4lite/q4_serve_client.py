@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Small client for `strata-q4-lite --serve` (the Ling line protocol).  No tokenizer: the prompt is a list of token ids.
+"""Small client for `quasar-q4-lite --serve` (the Ling line protocol).  No tokenizer: the prompt is a list of token ids.
 
-  python3 q4_serve_client.py --ids-file p00_ids.txt -- /path/strata-q4-lite --model X.strata --ple-gguf P.gguf --max-ctx 8192
+  python3 q4_serve_client.py --ids-file p00_ids.txt -- /path/quasar-q4-lite --model X.strata --ple-gguf P.gguf --max-ctx 8192
 
 Checks: READY line, a greedy request (T lines, PP, STAT, DONE), the same request again with a longer prompt (prompt + generated + more ids)
 -> RESUME, greedy tokens equal to a from-scratch run of the same long prompt, a seeded sampled request twice (same tokens), a STOP mid request,

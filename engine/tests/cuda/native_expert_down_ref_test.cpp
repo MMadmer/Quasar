@@ -12,7 +12,7 @@
 // in line with the error of the down types that were already supported (at most kRatio times the worst of them) and under
 // kCeil, and against `ref_q` (the same rounding, done on the host) it must be small (kCeilQ): that one catches a wrong
 // decoding of the down weights even where the q8_1 rounding of H would hide it.
-#include "strata/kernels/iq_kernels.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
 
 #include "ggml.h"
 
@@ -27,7 +27,7 @@
 #include <random>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 

@@ -1,6 +1,6 @@
-# One engine (owner decision 2026-12-14): the standalone strata-q4-lite is AMD's only, so the flag-gate cases of its tiers name hip (a tier on NVIDIA is on the main route).
-"""0.2.28 ships with the RELEASED engines (strata-q4-lite 0.1.74 and its `strata` program).  A feature that is new in the engine head is gated on the INSTALLED engine's version
-(qwen4_family.ENGINE_FEATURE_MIN): the released engine gets exactly the 0.2.27 flag set (strata-q4-lite ends a start with exit 2 on a flag it does not know), the same Control
+# One engine (owner decision 2026-12-14): the standalone quasar-q4-lite is AMD's only, so the flag-gate cases of its tiers name hip (a tier on NVIDIA is on the main route).
+"""0.2.28 ships with the RELEASED engines (quasar-q4-lite 0.1.74 and its `quasar` program).  A feature that is new in the engine head is gated on the INSTALLED engine's version
+(qwen4_family.ENGINE_FEATURE_MIN): the released engine gets exactly the 0.2.27 flag set (quasar-q4-lite ends a start with exit 2 on a flag it does not know), the same Control
 switches the features on when the feed delivers a newer engine."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from strata_control import qwen4_family as q4, qwen4_fit  # noqa: E402
+from quasar_control import qwen4_family as q4, qwen4_fit  # noqa: E402
 
 RELEASED = ("0.1.74", "0.1.73", "0.1.70")
 NEW = q4.ENGINE_FEATURE_MIN["parallel"]
@@ -39,18 +39,18 @@ class ReleasedEngine(unittest.TestCase):
             with on_engine(version):
                 cfg = {"model_name": q4.model_key("Compact"), "backend": "hip",
                        "args": ["--model", "m.strata", "--parallel", "8", "--ram-reserve-mib", "4096", "--max-ctx", "131072"]}
-                out = qwen4_kind.strata_engine_args(cfg, announce=False)
+                out = qwen4_kind.quasar_engine_args(cfg, announce=False)
                 for flag in NEW_FLAGS:
                     self.assertNotIn(flag, out, version)
                 self.assertIn("--max-ctx", out)
 
-    def test_the_strata_context_stops_at_512k(self):
+    def test_the_quasar_context_stops_at_512k(self):
         for version in RELEASED + (None,):
             with on_engine(version):
                 for build in q4.BUILDS:
                     self.assertEqual(qwen4_fit.max_context_for(build), 524288, (version, build))
                     self.assertEqual(qwen4_fit.clamp_context(build, 1048576), 524288)
-                self.assertEqual(qwen4_fit.max_context_for("UD-Q4_K_XL"), 1048576)       # the GGUF builds run on `strata`, which takes 1M
+                self.assertEqual(qwen4_fit.max_context_for("UD-Q4_K_XL"), 1048576)       # the GGUF builds run on `quasar`, which takes 1M
 
     def test_a_mac_offers_no_ud_quant_that_needs_the_new_metal_engine(self):
         for version in RELEASED + (None,):
@@ -59,7 +59,7 @@ class ReleasedEngine(unittest.TestCase):
                 for quant in q4.METAL_NEW_ENGINE_QUANTS:
                     self.assertNotIn(quant, offered, version)
                 self.assertIn("UD-Q4_K_XL", offered)
-                for backend in ("cuda", "hip"):                                      # CUDA / HIP run them on the released strata (Q4-UD's matrix)
+                for backend in ("cuda", "hip"):                                      # CUDA / HIP run them on the released quasar (Q4-UD's matrix)
                     for quant in q4.METAL_NEW_ENGINE_QUANTS:
                         self.assertIn(quant, q4.offered_builds(backend))
 
@@ -88,7 +88,7 @@ class FourPartVersions(unittest.TestCase):
     """0.1.74.1 is the new Mac package (released 0.1.74 Metal engine + the hyper-connection and 40-block streaming fixes) and the HIP engine with one fix: it is newer than 0.1.74 and older than 0.1.75."""
 
     def test_the_compare_is_part_by_part(self):
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         self.assertGreater(ec._version_key("0.1.74.1"), ec._version_key("0.1.74"))
         self.assertLess(ec._version_key("0.1.74.1"), ec._version_key("0.1.75"))
         self.assertLess(ec._version_key("0.1.74.1"), ec._version_key("0.1.74.2"))
@@ -136,9 +136,9 @@ class NewEngine(unittest.TestCase):
         cfg = {"model_name": q4.model_key("Compact"), "backend": "hip", "parallel": 4, "args": q4.engine_args("/m/Qwen4-Compact.strata", ple="/m/ple.gguf", ctx=32768, device=0, backend="hip")}
         with mock.patch.object(q4, "card_vram_gib", lambda device=None, *, models=None: 24.0):
             with on_engine("0.1.74"):
-                self.assertNotIn("--parallel", qwen4_kind.strata_engine_args(cfg, announce=False))     # REL's real start: "unknown option --parallel" on the released engine
+                self.assertNotIn("--parallel", qwen4_kind.quasar_engine_args(cfg, announce=False))     # REL's real start: "unknown option --parallel" on the released engine
             with on_engine(NEW):
-                out = qwen4_kind.strata_engine_args(cfg, announce=False)
+                out = qwen4_kind.quasar_engine_args(cfg, announce=False)
                 self.assertEqual(out[out.index("--parallel") + 1], "4")
 
     def test_gguf_builds_and_the_mac_never_take_the_standalone_flags(self):
@@ -148,13 +148,13 @@ class NewEngine(unittest.TestCase):
             self.assertEqual(q4.ram_reserve_args("UD-Q4_K_XL", "hip", 4096), [])
 
     def test_a_table_flag_still_turns_a_feature_on_for_a_development_engine(self):
-        with on_engine("0.1.74"), mock.patch.dict(q4.STRATA_BUILD_FLAG_READY, {"parallel": True, "ram_reserve": True}):
+        with on_engine("0.1.74"), mock.patch.dict(q4.QUASAR_BUILD_FLAG_READY, {"parallel": True, "ram_reserve": True}):
             self.assertEqual(q4.parallel_args(4, "Compact", "hip"), ["--parallel", "4"])
             self.assertEqual(q4.ram_reserve_args("Compact", "hip", 4096), ["--ram-reserve-mib", "4096"])
 
     def test_the_tables_are_off_for_the_released_engines(self):
-        self.assertFalse(q4.STRATA_BUILD_FLAG_READY["parallel"])
-        self.assertFalse(q4.STRATA_BUILD_FLAG_READY["ram_reserve"])
+        self.assertFalse(q4.QUASAR_BUILD_FLAG_READY["parallel"])
+        self.assertFalse(q4.QUASAR_BUILD_FLAG_READY["ram_reserve"])
 
 
 if __name__ == "__main__":

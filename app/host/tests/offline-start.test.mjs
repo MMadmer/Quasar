@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /**
- * Strata works without internet. The host is started with every non-loopback fetch failing (and logged), the way a PC with the cable
+ * Quasar works without internet. The host is started with every non-loopback fetch failing (and logged), the way a PC with the cable
  * pulled behaves. Starting, reading the screens' data and loading a model make no outside call. The update check is the one
  * thing that reaches out, and only when it is asked for: opening Settings does not ask.
  */
@@ -20,13 +20,13 @@ const delay = ms => new Promise(r => setTimeout(r, ms));
 async function freePort() { const s = createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
 
 async function startOfflineHost() {
-  const home = await mkdtemp(join(tmpdir(), 'strata-offline-'));
+  const home = await mkdtemp(join(tmpdir(), 'quasar-offline-'));
   const log = join(home, 'net.log');
   const port = await freePort();
   let output = '';
   const host = spawn(process.execPath, ['--import', preload, 'server/index.mjs'], {
     cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_PORT: String(port), STRATA_SHARE_PORT: String(await freePort()), STRATA_TUNNEL_PORT: String(await freePort()), STRATA_PACKAGED: '1', STRATA_COMPONENTS_DIR: join(home, 'components'), STRATA_NET_LOG: log, STRATA_NO_ACQUIRE: '1', STRATA_REAL_ENGINE: '0', STRATA_TEST_HARDWARE: ROOMY_HOST },
+    env: { ...process.env, QUASAR_HOME: home, QUASAR_MODELS_DIR: join(home, 'models'), QUASAR_PORT: String(port), QUASAR_SHARE_PORT: String(await freePort()), QUASAR_TUNNEL_PORT: String(await freePort()), QUASAR_PACKAGED: '1', QUASAR_COMPONENTS_DIR: join(home, 'components'), QUASAR_NET_LOG: log, QUASAR_NO_ACQUIRE: '1', QUASAR_REAL_ENGINE: '0', QUASAR_TEST_HARDWARE: ROOMY_HOST },
   });
   host.stdout.on('data', d => { output += d; }); host.stderr.on('data', d => { output += d; });
   let up = false;
@@ -66,6 +66,6 @@ test('the update check reaches out only when it is asked for, and offline it ans
   assert.equal(checked.status, 200);
   assert.equal(h.calls().length, 1, 'one check, from the click');
   assert.equal(checked.data.strata.status, 'error');
-  assert.equal(checked.data.strata.message, "No internet connection. Try again when you're online.");
+  assert.equal(checked.data.quasar.message, "No internet connection. Try again when you're online.");
   assert.doesNotMatch(JSON.stringify(checked.data), /fetch failed/);
 });

@@ -1,5 +1,5 @@
 // src/core/pcie_share_rule_test.cpp - the decode miss share's rule, its ceiling and the 0.2.10.1 defaults (no GPU needed).
-#include "strata/core/pcie_share_rule.hpp"
+#include "quasar/core/pcie_share_rule.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -9,7 +9,7 @@ static int fails = 0;
 static bool near(double a, double b) { return std::fabs(a - b) < 1e-9; }
 
 int main() {
-    using namespace strata;
+    using namespace quasar;
     // k: the shipped 1.85 from 30 GB/s up and whenever the rule is off; 0.8 at 12 and below; linear between
     CHECK(near(pcie_pool_k(30.0, true), 1.85));
     CHECK(near(pcie_pool_k(65.0, true), 1.85));
@@ -80,7 +80,7 @@ int main() {
     CHECK(!pcie_auto_hip_default(nullptr, true, false, nullptr));
     CHECK(pcie_auto_hip_default("gfx1100", true, false, "auto"));
     CHECK(pcie_auto_hip_default("gfx1036", false, true, "auto"));
-    // STRATA_PCIE_FAST_LINK=1 (opt-in): fast discrete link (>= 20 GB/s) jumps to 1.0 when link >= 0.75 * r; slow links / APU / 026 / unset stay unchanged
+    // QUASAR_PCIE_FAST_LINK=1 (opt-in): fast discrete link (>= 20 GB/s) jumps to 1.0 when link >= 0.75 * r; slow links / APU / 026 / unset stay unchanged
     CHECK(!pcie_fast_link_on(true, false, nullptr));
     CHECK(!pcie_fast_link_on(true, false, "0"));
     CHECK(pcie_fast_link_on(true, false, "1"));

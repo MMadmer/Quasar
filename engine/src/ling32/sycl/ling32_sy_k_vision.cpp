@@ -16,7 +16,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 namespace {
 
@@ -490,4 +490,4 @@ bool VisionGpu::encode(const PreparedImage& img, std::vector<float>& out, std::s
     return true;
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

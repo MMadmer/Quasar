@@ -1,5 +1,5 @@
 // Read hand-written v3 and v4 pack indices to exercise both layouts.
-#include "strata/core/weights.hpp"
+#include "quasar/core/weights.hpp"
 
 #include <cstdio>
 #include <filesystem>
@@ -8,7 +8,7 @@
 #include <string>
 
 namespace fs = std::filesystem;
-using strata::core::WeightTable;
+using quasar::core::WeightTable;
 
 namespace {
 int g_fail = 0;
@@ -44,7 +44,7 @@ void write_index(const fs::path& dir, const std::string& header, const std::vect
 }  // namespace
 
 int main() {
-    const fs::path dir = fs::temp_directory_path() / "strata_hy4_flash_pack_index_test";
+    const fs::path dir = fs::temp_directory_path() / "quasar_hy4_flash_pack_index_test";
     fs::remove_all(dir);
 
     // The same three tensors in both versions: one float row with bytes, one quantized row the GGUF serves

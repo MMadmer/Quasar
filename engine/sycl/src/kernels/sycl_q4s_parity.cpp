@@ -3,25 +3,25 @@
 //
 // Checks:
 //   1. `native_expert_supported(kNativeTypeQ4s, kNativeTypeQ4s)` is true.
-//   2. `q4s_fwht128` bit-for-bit (0 ULP) vs `strata::q4lite::cpu::fwht128` (out-of-place and in-place).
+//   2. `q4s_fwht128` bit-for-bit (0 ULP) vs `quasar::q4lite::cpu::fwht128` (out-of-place and in-place).
 //   3. `q4s_expert_grouped` with all 8 S_K codes (1..8) mixed in one grouped launch, multi-token sharing (T=4),
-//      `sxd_off = 0` (`flags = kQ4sFlagHasSxd`): 0 ULP bit-for-bit vs `strata::q4lite::cpu::expert_forward`.
+//      `sxd_off = 0` (`flags = kQ4sFlagHasSxd`): 0 ULP bit-for-bit vs `quasar::q4lite::cpu::expert_forward`.
 //   4. `q4s_expert_grouped` in MTP mode (`sxd_off = -1`, `flags = 0`, `gu_off = 0`): 0 ULP bit-for-bit vs
-//      `strata::kernels::cpu::q4s_gu_rows` + `fwht128` + `q4s_down_rows`.
-//   5. SYCL command-graph capture & replay (`strata::core::CapturedGraph`) of `q4s_fwht128` + `q4s_expert_grouped`
+//      `quasar::kernels::cpu::q4s_gu_rows` + `fwht128` + `q4s_down_rows`.
+//   5. SYCL command-graph capture & replay (`quasar::core::CapturedGraph`) of `q4s_fwht128` + `q4s_expert_grouped`
 //      with dynamic input/group-count updates across replays: 0 ULP bit-for-bit.
 //   6. `q4s_prefill_grouped` (T=24 tokens, 4 mixed-code experts):
-//      - `force_exact = true`: 0 ULP bit-for-bit vs `strata::q4lite::cpu::expert_forward`.
+//      - `force_exact = true`: 0 ULP bit-for-bit vs `quasar::q4lite::cpu::expert_forward`.
 //      - `force_exact = false` (Xe2 XMX joint_matrix path on Battlemage, SG32 exact on Alchemist): tight FP32 bound.
 //
 // Exits 77 (CTest SKIP) when no SYCL GPU device is available.
 
-#include "strata/core/graph.hpp"
-#include "strata/core/q4s_header.hpp"
-#include "strata/kernels/cpu/native_expert.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/q4s_expert_sycl.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/core/graph.hpp"
+#include "quasar/core/q4s_header.hpp"
+#include "quasar/kernels/cpu/native_expert.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/q4s_expert_sycl.hpp"
+#include "quasar/sycl_queue.hpp"
 
 #include "q4_codec.hpp"
 #include "q4_moe_cpu.hpp"
@@ -65,7 +65,7 @@ int32_t ulp_diff(float a, float b) {
 }
 
 void fill_random_sk_matrix(std::mt19937& rng, int code, int rows, int K, uint8_t* dst) {
-    const int sb_b = strata::q4lite::sb_bytes(code);
+    const int sb_b = quasar::q4lite::sb_bytes(code);
     const int n_sb = K / 256;
     std::uniform_real_distribution<float> d_dist(0.01f, 0.25f);
     std::uniform_int_distribution<int> u_dist(1, 255);
@@ -80,16 +80,16 @@ void fill_random_sk_matrix(std::mt19937& rng, int code, int rows, int K, uint8_t
             blk[1] = static_cast<uint8_t>(d16 >> 8);
             for (int g = 0; g < 4; ++g) blk[2 + g] = static_cast<uint8_t>(u_dist(rng));
             for (int b = 6; b < sb_b; ++b) {
-                blk[b] = static_cast<uint8_t>(code == strata::q4lite::kCodeS15 ? s15_dist(rng) : byte_dist(rng));
+                blk[b] = static_cast<uint8_t>(code == quasar::q4lite::kCodeS15 ? s15_dist(rng) : byte_dist(rng));
             }
         }
     }
 }
 
 struct SynthExpert {
-    strata::core::Q4sBlobHeader hdr{};
+    quasar::core::Q4sBlobHeader hdr{};
     std::vector<uint8_t> blob;   // [256-B Q4sBlobHeader | Section 4 body]
-    const uint8_t* body() const { return blob.data() + strata::core::kQ4sHeaderBytes; }
+    const uint8_t* body() const { return blob.data() + quasar::core::kQ4sHeaderBytes; }
 };
 
 SynthExpert make_synthetic_expert(std::mt19937& rng, int gu_code, int dn_code, bool has_sxd) {
@@ -97,25 +97,25 @@ SynthExpert make_synthetic_expert(std::mt19937& rng, int gu_code, int dn_code, b
     const uint32_t sxd_bytes = has_sxd ? static_cast<uint32_t>(2 * kI) : 0u;
     const uint32_t gu_off = sxd_bytes;
     const uint32_t gu_bytes = static_cast<uint32_t>(2 * kI) * static_cast<uint32_t>(kD / 256) *
-                              static_cast<uint32_t>(strata::q4lite::sb_bytes(gu_code));
+                              static_cast<uint32_t>(quasar::q4lite::sb_bytes(gu_code));
     const uint32_t dn_off = gu_off + gu_bytes;
     const uint32_t dn_bytes = static_cast<uint32_t>(kD) * static_cast<uint32_t>(kI / 256) *
-                              static_cast<uint32_t>(strata::q4lite::sb_bytes(dn_code));
+                              static_cast<uint32_t>(quasar::q4lite::sb_bytes(dn_code));
     const uint32_t body_bytes = (dn_off + dn_bytes + 255u) & ~255u;
 
-    ex.hdr = strata::core::Q4sBlobHeader{};
-    ex.hdr.magic = strata::core::kQ4sBlobMagic;
+    ex.hdr = quasar::core::Q4sBlobHeader{};
+    ex.hdr.magic = quasar::core::kQ4sBlobMagic;
     ex.hdr.gu_code = static_cast<uint8_t>(gu_code);
     ex.hdr.dn_code = static_cast<uint8_t>(dn_code);
     ex.hdr.gu_off = gu_off;
     ex.hdr.dn_off = dn_off;
     ex.hdr.sxd_off = has_sxd ? 0 : -1;
-    ex.hdr.flags = has_sxd ? strata::core::kQ4sFlagHasSxd : 0u;
+    ex.hdr.flags = has_sxd ? quasar::core::kQ4sFlagHasSxd : 0u;
     ex.hdr.body_bytes = body_bytes;
 
-    ex.blob.assign(strata::core::kQ4sHeaderBytes + body_bytes, 0);
+    ex.blob.assign(quasar::core::kQ4sHeaderBytes + body_bytes, 0);
     std::memcpy(ex.blob.data(), &ex.hdr, sizeof(ex.hdr));
-    uint8_t* body = ex.blob.data() + strata::core::kQ4sHeaderBytes;
+    uint8_t* body = ex.blob.data() + quasar::core::kQ4sHeaderBytes;
 
     if (has_sxd) {
         std::uniform_real_distribution<float> sxd_dist(0.5f, 2.5f);
@@ -233,11 +233,11 @@ int main() {
         return 77;
     }
 
-    if (!strata::kernels::native_expert_supported(strata::core::kNativeTypeQ4s, strata::core::kNativeTypeQ4s, kD, kI)) {
+    if (!quasar::kernels::native_expert_supported(quasar::core::kNativeTypeQ4s, quasar::core::kNativeTypeQ4s, kD, kI)) {
         std::fprintf(stderr, "FAIL: native_expert_supported(kNativeTypeQ4s, kNativeTypeQ4s, %d, %d) returned false\n", kD, kI);
         return 1;
     }
-    if (!strata::kernels::q4s_init(*q)) {
+    if (!quasar::kernels::q4s_init(*q)) {
         std::fprintf(stderr, "FAIL: q4s_init failed\n");
         return 1;
     }
@@ -251,17 +251,17 @@ int main() {
         constexpr int M = 5;
         std::vector<float> h_x(M * kD), h_ref(M * kD), h_got(M * kD);
         for (float& v : h_x) v = x_dist(rng);
-        for (int m = 0; m < M; ++m) strata::q4lite::cpu::fwht128(h_x.data() + m * kD, h_ref.data() + m * kD, kD);
+        for (int m = 0; m < M; ++m) quasar::q4lite::cpu::fwht128(h_x.data() + m * kD, h_ref.data() + m * kD, kD);
 
         float* d_x = sycl::malloc_device<float>(h_x.size(), *q);
         float* d_y = sycl::malloc_device<float>(h_x.size(), *q);
         q->memcpy(d_x, h_x.data(), h_x.size() * sizeof(float)).wait();
-        strata::kernels::q4s_fwht128(d_x, d_y, M, kD, q);
+        quasar::kernels::q4s_fwht128(d_x, d_y, M, kD, q);
         q->memcpy(h_got.data(), d_y, h_got.size() * sizeof(float)).wait();
         all_ok &= check_exact("q4s_fwht128_oop", h_got, h_ref);
 
         // In-place (x == y)
-        strata::kernels::q4s_fwht128(d_x, d_x, M, kD, q);
+        quasar::kernels::q4s_fwht128(d_x, d_x, M, kD, q);
         q->memcpy(h_got.data(), d_x, h_got.size() * sizeof(float)).wait();
         all_ok &= check_exact("q4s_fwht128_inplace", h_got, h_ref);
 
@@ -283,7 +283,7 @@ int main() {
 
         std::vector<float> h_x(T * kD), h_xr(T * kD);
         for (float& v : h_x) v = x_dist(rng);
-        for (int t = 0; t < T; ++t) strata::q4lite::cpu::fwht128(h_x.data() + t * kD, h_xr.data() + t * kD, kD);
+        for (int t = 0; t < T; ++t) quasar::q4lite::cpu::fwht128(h_x.data() + t * kD, h_xr.data() + t * kD, kD);
 
         std::vector<int32_t> grp_start(G + 1, 0), ent_tok, ent_dst;
         for (int g = 0; g < G; ++g) {
@@ -300,13 +300,13 @@ int main() {
         // CPU reference
         std::vector<float> h_ref(static_cast<size_t>(E) * kD, 0.0f);
         for (int g = 0; g < G; ++g) {
-            strata::q4lite::cpu::ExpertSlab slab{};
+            quasar::q4lite::cpu::ExpertSlab slab{};
             slab.body = exs[g].body();
             slab.gu_code = exs[g].hdr.gu_code;
             slab.dn_code = exs[g].hdr.dn_code;
             slab.dn_off = exs[g].hdr.dn_off;
             for (int e = grp_start[g]; e < grp_start[g + 1]; ++e) {
-                strata::q4lite::cpu::expert_forward(
+                quasar::q4lite::cpu::expert_forward(
                     slab, kD, kI, h_xr.data() + static_cast<size_t>(ent_tok[e]) * kD,
                     0.0f, false, false, h_ref.data() + static_cast<size_t>(ent_dst[e]) * kD);
             }
@@ -328,8 +328,8 @@ int main() {
         int32_t* d_tok = sycl::malloc_device<int32_t>(E, *q);
         float* d_x = sycl::malloc_device<float>(h_x.size(), *q);
         float* d_xr = sycl::malloc_device<float>(h_x.size(), *q);
-        float* d_gu = sycl::malloc_device<float>(strata::kernels::q4s_gu_scratch_floats(E, kI), *q);
-        float* d_act = sycl::malloc_device<float>(strata::kernels::q4s_act_scratch_floats(E, kI), *q);
+        float* d_gu = sycl::malloc_device<float>(quasar::kernels::q4s_gu_scratch_floats(E, kI), *q);
+        float* d_act = sycl::malloc_device<float>(quasar::kernels::q4s_act_scratch_floats(E, kI), *q);
         float* d_out = sycl::malloc_device<float>(h_ref.size(), *q);
 
         const int32_t h_count = G;
@@ -341,22 +341,22 @@ int main() {
         q->memcpy(d_x, h_x.data(), h_x.size() * sizeof(float));
         q->wait();
 
-        strata::kernels::q4s_fwht128(d_x, d_xr, T, kD, q);
-        strata::kernels::q4s_expert_grouped(d_ptr, d_start, d_count, d_dst, d_tok, G, E,
+        quasar::kernels::q4s_fwht128(d_x, d_xr, T, kD, q);
+        quasar::kernels::q4s_expert_grouped(d_ptr, d_start, d_count, d_dst, d_tok, G, E,
                                             d_xr, d_gu, d_act, d_out, kD, kI, q);
         std::vector<float> h_got(h_ref.size(), 0.0f);
         q->memcpy(h_got.data(), d_out, h_got.size() * sizeof(float)).wait();
         all_ok &= check_exact("q4s_expert_grouped_all8_codes", h_got, h_ref);
 
         // ---- 4. SYCL command-graph capture & replay with updated input and active group count ----
-        strata::core::CapturedGraph graph;
+        quasar::core::CapturedGraph graph;
         std::string gerr;
         if (!graph.begin(q, gerr)) {
             std::fprintf(stderr, "FAIL [q4s_graph_capture]: begin failed: %s\n", gerr.c_str());
             all_ok = false;
         } else {
-            strata::kernels::q4s_fwht128(d_x, d_xr, T, kD, q);
-            strata::kernels::q4s_expert_grouped(d_ptr, d_start, d_count, d_dst, d_tok, G, E,
+            quasar::kernels::q4s_fwht128(d_x, d_xr, T, kD, q);
+            quasar::kernels::q4s_expert_grouped(d_ptr, d_start, d_count, d_dst, d_tok, G, E,
                                                 d_xr, d_gu, d_act, d_out, kD, kI, q);
             if (!graph.end(q, gerr)) {
                 std::fprintf(stderr, "FAIL [q4s_graph_capture]: end failed: %s\n", gerr.c_str());
@@ -365,18 +365,18 @@ int main() {
                 // Replay 1: new inputs, only first 5 groups active
                 std::vector<float> h_x2(T * kD), h_xr2(T * kD);
                 for (float& v : h_x2) v = x_dist(rng);
-                for (int t = 0; t < T; ++t) strata::q4lite::cpu::fwht128(h_x2.data() + t * kD, h_xr2.data() + t * kD, kD);
+                for (int t = 0; t < T; ++t) quasar::q4lite::cpu::fwht128(h_x2.data() + t * kD, h_xr2.data() + t * kD, kD);
                 const int32_t active_g = 5;
                 const int active_e = grp_start[active_g];
                 std::vector<float> h_ref2(static_cast<size_t>(active_e) * kD, 0.0f);
                 for (int g = 0; g < active_g; ++g) {
-                    strata::q4lite::cpu::ExpertSlab slab{};
+                    quasar::q4lite::cpu::ExpertSlab slab{};
                     slab.body = exs[g].body();
                     slab.gu_code = exs[g].hdr.gu_code;
                     slab.dn_code = exs[g].hdr.dn_code;
                     slab.dn_off = exs[g].hdr.dn_off;
                     for (int e = grp_start[g]; e < grp_start[g + 1]; ++e) {
-                        strata::q4lite::cpu::expert_forward(
+                        quasar::q4lite::cpu::expert_forward(
                             slab, kD, kI, h_xr2.data() + static_cast<size_t>(ent_tok[e]) * kD,
                             0.0f, false, false, h_ref2.data() + static_cast<size_t>(ent_dst[e]) * kD);
                     }
@@ -418,16 +418,16 @@ int main() {
 
         std::vector<float> h_x(T * kD), h_xr(T * kD);
         for (float& v : h_x) v = x_dist(rng);
-        for (int t = 0; t < T; ++t) strata::q4lite::cpu::fwht128(h_x.data() + t * kD, h_xr.data() + t * kD, kD);
+        for (int t = 0; t < T; ++t) quasar::q4lite::cpu::fwht128(h_x.data() + t * kD, h_xr.data() + t * kD, kD);
 
         std::vector<int32_t> grp_start = {0, 2, 3, 5};
         std::vector<int32_t> ent_tok = {0, 1, 1, 0, 1};
         std::vector<int32_t> ent_dst = {0, 1, 2, 3, 4};
         const int E = static_cast<int>(ent_tok.size());
 
-        strata::kernels::cpu::NativeFmt nf{};
+        quasar::kernels::cpu::NativeFmt nf{};
         std::string ferr;
-        if (!strata::kernels::cpu::native_fmt(strata::core::kNativeTypeQ4s, strata::core::kNativeTypeQ4s, kD, kI, nf, ferr)) {
+        if (!quasar::kernels::cpu::native_fmt(quasar::core::kNativeTypeQ4s, quasar::core::kNativeTypeQ4s, kD, kI, nf, ferr)) {
             std::fprintf(stderr, "FAIL [q4s_mtp_no_sxd]: native_fmt failed: %s\n", ferr.c_str());
             all_ok = false;
         } else {
@@ -444,12 +444,12 @@ int main() {
                     ff_p[k] = ff_v[k].data();
                     out_p[k] = h_ref.data() + static_cast<size_t>(ent_dst[e]) * kD;
                 }
-                strata::kernels::cpu::q4s_gu_rows(nf, exs[g].hdr, exs[g].body(), act_p.data(), n_e, ff_p.data(), 0, kI);
+                quasar::kernels::cpu::q4s_gu_rows(nf, exs[g].hdr, exs[g].body(), act_p.data(), n_e, ff_p.data(), 0, kI);
                 for (int k = 0; k < n_e; ++k) {
-                    strata::q4lite::cpu::fwht128(ff_v[k].data(), hrot_v[k].data(), kI);
+                    quasar::q4lite::cpu::fwht128(ff_v[k].data(), hrot_v[k].data(), kI);
                     hrot_p[k] = hrot_v[k].data();
                 }
-                strata::kernels::cpu::q4s_down_rows(nf, exs[g].hdr, exs[g].body(), hrot_p.data(), n_e, out_p.data(), 0, kD);
+                quasar::kernels::cpu::q4s_down_rows(nf, exs[g].hdr, exs[g].body(), hrot_p.data(), n_e, out_p.data(), 0, kD);
             }
 
             std::vector<uint8_t*> d_blobs(G, nullptr);
@@ -465,8 +465,8 @@ int main() {
             int32_t* d_dst = sycl::malloc_device<int32_t>(E, *q);
             int32_t* d_tok = sycl::malloc_device<int32_t>(E, *q);
             float* d_xr = sycl::malloc_device<float>(h_xr.size(), *q);
-            float* d_gu = sycl::malloc_device<float>(strata::kernels::q4s_gu_scratch_floats(E, kI), *q);
-            float* d_act = sycl::malloc_device<float>(strata::kernels::q4s_act_scratch_floats(E, kI), *q);
+            float* d_gu = sycl::malloc_device<float>(quasar::kernels::q4s_gu_scratch_floats(E, kI), *q);
+            float* d_act = sycl::malloc_device<float>(quasar::kernels::q4s_act_scratch_floats(E, kI), *q);
             float* d_out = sycl::malloc_device<float>(h_ref.size(), *q);
 
             const int32_t h_count = G;
@@ -478,7 +478,7 @@ int main() {
             q->memcpy(d_xr, h_xr.data(), h_xr.size() * sizeof(float));
             q->wait();
 
-            strata::kernels::q4s_expert_grouped(d_ptr, d_start, d_count, d_dst, d_tok, G, E,
+            quasar::kernels::q4s_expert_grouped(d_ptr, d_start, d_count, d_dst, d_tok, G, E,
                                                 d_xr, d_gu, d_act, d_out, kD, kI, q);
             std::vector<float> h_got(h_ref.size(), 0.0f);
             q->memcpy(h_got.data(), d_out, h_got.size() * sizeof(float)).wait();
@@ -508,7 +508,7 @@ int main() {
 
         std::vector<float> h_x(T * kD), h_xr(T * kD);
         for (float& v : h_x) v = x_dist(rng);
-        for (int t = 0; t < T; ++t) strata::q4lite::cpu::fwht128(h_x.data() + t * kD, h_xr.data() + t * kD, kD);
+        for (int t = 0; t < T; ++t) quasar::q4lite::cpu::fwht128(h_x.data() + t * kD, h_xr.data() + t * kD, kD);
 
         std::vector<int32_t> grp_start(G + 1, 0), ent_tok, ent_dst;
         int max_rows = 0;
@@ -525,13 +525,13 @@ int main() {
 
         std::vector<float> h_ref(static_cast<size_t>(E) * kD, 0.0f);
         for (int g = 0; g < G; ++g) {
-            strata::q4lite::cpu::ExpertSlab slab{};
+            quasar::q4lite::cpu::ExpertSlab slab{};
             slab.body = exs[g].body();
             slab.gu_code = exs[g].hdr.gu_code;
             slab.dn_code = exs[g].hdr.dn_code;
             slab.dn_off = exs[g].hdr.dn_off;
             for (int e = grp_start[g]; e < grp_start[g + 1]; ++e) {
-                strata::q4lite::cpu::expert_forward(
+                quasar::q4lite::cpu::expert_forward(
                     slab, kD, kI, h_xr.data() + static_cast<size_t>(ent_tok[e]) * kD,
                     0.0f, false, false, h_ref.data() + static_cast<size_t>(ent_dst[e]) * kD);
             }
@@ -549,8 +549,8 @@ int main() {
         int32_t* d_tok = sycl::malloc_device<int32_t>(E, *q);
         int32_t* d_dst = sycl::malloc_device<int32_t>(E, *q);
         float* d_xr = sycl::malloc_device<float>(h_xr.size(), *q);
-        float* d_gu = sycl::malloc_device<float>(strata::kernels::q4s_gu_scratch_floats(E, kI), *q);
-        float* d_act = sycl::malloc_device<float>(strata::kernels::q4s_act_scratch_floats(E, kI), *q);
+        float* d_gu = sycl::malloc_device<float>(quasar::kernels::q4s_gu_scratch_floats(E, kI), *q);
+        float* d_act = sycl::malloc_device<float>(quasar::kernels::q4s_act_scratch_floats(E, kI), *q);
         float* d_out = sycl::malloc_device<float>(h_ref.size(), *q);
 
         q->memcpy(d_ptr, h_ptrs.data(), G * sizeof(const uint8_t*));
@@ -561,7 +561,7 @@ int main() {
         q->wait();
 
         // Exact mode (0 ULP)
-        strata::kernels::q4s_prefill_grouped(d_ptr, d_start, d_tok, d_dst, G, E, max_rows,
+        quasar::kernels::q4s_prefill_grouped(d_ptr, d_start, d_tok, d_dst, G, E, max_rows,
                                              d_xr, d_gu, d_act, d_out, kD, kI, q, /*force_exact=*/true);
         std::vector<float> h_got(h_ref.size(), 0.0f);
         q->memcpy(h_got.data(), d_out, h_got.size() * sizeof(float)).wait();
@@ -569,7 +569,7 @@ int main() {
 
         // Auto mode (Xe2 XMX on Battlemage, SG32 exact on Alchemist)
         q->memset(d_out, 0, h_ref.size() * sizeof(float));
-        strata::kernels::q4s_prefill_grouped(d_ptr, d_start, d_tok, d_dst, G, E, max_rows,
+        quasar::kernels::q4s_prefill_grouped(d_ptr, d_start, d_tok, d_dst, G, E, max_rows,
                                              d_xr, d_gu, d_act, d_out, kD, kI, q, /*force_exact=*/false);
         q->memcpy(h_got.data(), d_out, h_got.size() * sizeof(float)).wait();
         all_ok &= check_close("q4s_prefill_grouped_auto", h_got, h_ref, 5e-3, 1e-5, 1e-3);

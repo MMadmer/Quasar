@@ -78,7 +78,7 @@ class Http(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         expert_heat._cache.clear()
-        self.cfg = Path(self.dir.name) / "strata-q2_0.json"
+        self.cfg = Path(self.dir.name) / "quasar-q2_0.json"
         tok = ByteTokenizer()
         self.svc = Service(MockEngine(tok, "ok", max_context=4096), tok, ChatTemplate(ROOT / "serve/chat_template.jinja"))
         self.svc.config_path = str(self.cfg)
@@ -134,7 +134,7 @@ class Page(unittest.TestCase):
         self.assertLess(html.index("web/experts.js"), html.index("web/app.js"))
         app = (WEB / "app.js").read_text(encoding="utf-8")
         self.assertIn('$("tab-btn-experts").hidden = !on;', app)
-        self.assertIn('if (tab === "experts") StrataExperts.start($("view-experts")); else StrataExperts.stop();', app)
+        self.assertIn('if (tab === "experts") QuasarExperts.start($("view-experts")); else QuasarExperts.stop();', app)
 
 
 if __name__ == "__main__":

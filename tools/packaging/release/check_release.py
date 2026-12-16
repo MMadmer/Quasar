@@ -4,7 +4,7 @@
     python -I check_release.py --plan release-plan.json --upload <UPLOAD folder> [--pub <feed-key.pub.json>] [--heads] [--src <release worktree>]
                                [--win-folder <install folder>] [--appimage-log <log>] [--manifest docs/data/release.json]
 
-For both feeds (strata-feed.json, strata-feed-linux-aarch64.json):
+For both feeds (quasar-feed.json, quasar-feed-linux-aarch64.json):
   * the signature, with the release keys built into the tree, or with the public key file of a test run (--pub); a release run (no --pub) also needs the
     feed to be signed by the plan's release_key_id;
   * the sequence against feed_sequence_min (never go down: Control ignores a feed with a lower or equal sequence);
@@ -20,7 +20,7 @@ the feeds name; the plan's required_packages are in the feeds; install-manifest.
 release commit holds; no file named like a forbidden part; the plan's planned_families are released (tools/release_manifest.py release_switch_problems);
 and the Harness gate (check_harness.py: every installer ships the pinned Harness) unless the plan says `without: [installers]`.
 Exit 0 and "CHECK RELEASE OK" only if nothing failed. Nothing is written, nothing is signed, no key is read except a public key file.
-Standard library plus the release tree's strata_control modules.
+Standard library plus the release tree's quasar_control modules.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def manifest_sha(tgz: Path):
 
 
 def head_length(url):
-    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "strata-release-check"})
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "quasar-release-check"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.status, int(r.headers.get("Content-Length") or -1)
 
@@ -63,7 +63,7 @@ def carried_rule(plan, name):
 
 def archive_release_problems(path: Path, families) -> list:
     """The release switch INSIDE a shipped archive: for every family in `families`, every `data/<family>-sources.json` of the archive (a Control, a Terminal, or the Mac app's
-    Strata.app.tar.gz; .tar.gz or .zip) must say `"released": true` (what strata_control reads at run time), and there must be at least one. [] = nothing to say."""
+    Quasar.app.tar.gz; .tar.gz or .zip) must say `"released": true` (what quasar_control reads at run time), and there must be at least one. [] = nothing to say."""
     families = list(families or [])
     if not families:
         return []
@@ -105,7 +105,7 @@ def check(up: Path, plan: dict, pub=None, heads=False, src=None, win_folder=None
     src = Path(src) if src else rp.REPO
     sys.path.insert(0, str(src / "terminal"))
     sys.path.insert(0, str(src / "tools"))
-    from strata_control import feed as feedmod, signing  # noqa: E402
+    from quasar_control import feed as feedmod, signing  # noqa: E402
     import release_manifest as rm  # noqa: E402
 
     bad: list = []
@@ -123,7 +123,7 @@ def check(up: Path, plan: dict, pub=None, heads=False, src=None, win_folder=None
     uploaded: set = set()
     carried_n = 0
     parsed: dict = {}
-    feeds = [f for f in rp.FEEDS if not (f == "strata-feed-linux-aarch64.json" and "aarch64" in without)]
+    feeds = [f for f in rp.FEEDS if not (f == "quasar-feed-linux-aarch64.json" and "aarch64" in without)]
     for fname in feeds:
         seq_min = plan["feed_sequence_min"][fname]
         try:
@@ -199,7 +199,7 @@ def check(up: Path, plan: dict, pub=None, heads=False, src=None, win_folder=None
                 bad += archive_release_problems(p, plan.get("shipped_families", []))
         if f.app and "installers" not in without:
             lj = json.loads((up / "latest.json").read_text(encoding="utf-8"))
-            if fname == "strata-feed.json":
+            if fname == "quasar-feed.json":
                 if f.app.version != av or lj.get("version") != av or lj.get("platforms") != json.loads((up / fname).read_text(encoding="utf-8"))["app"]["platforms"]:
                     bad.append("latest.json differs from the feed's app member or is not " + av)
                 for plat, ent in lj["platforms"].items():
@@ -211,7 +211,7 @@ def check(up: Path, plan: dict, pub=None, heads=False, src=None, win_folder=None
                         bad.append("app %s: %s.sig differs from the feed's signature" % (plat, name))
                     if not ent["url"].startswith(latest):
                         bad.append("app %s: url %s" % (plat, ent["url"]))
-        elif "installers" not in without and fname == "strata-feed.json":
+        elif "installers" not in without and fname == "quasar-feed.json":
             bad.append("%s has no app member, but the plan ships installers" % fname)
         raw = json.loads((up / fname).read_text(encoding="utf-8"))
         live = live_f

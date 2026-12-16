@@ -1,8 +1,8 @@
-// #6054 / #6073: how a kernel library's error check ends the engine (strata/core/device_error_exit.hpp).  The test runs
+// #6054 / #6073: how a kernel library's error check ends the engine (quasar/core/device_error_exit.hpp).  The test runs
 // itself as a child: under --serve (set_serve_error_line(true)) the child prints the protocol line the server reads as an
 // engine death ("ERR fatal GPU error: <what>: <error>") on stdout and ends at once with exit code 3; without it, the old
 // stderr line and exit code 1, and nothing on stdout.  No GPU, no model.
-#include "strata/core/device_error_exit.hpp"
+#include "quasar/core/device_error_exit.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -34,9 +34,9 @@ struct Destructor {   // a static whose destructor must NOT run under --serve (s
 
 int main(int argc, char** argv) {
     if (argc == 2 && (std::strcmp(argv[1], "child-serve") == 0 || std::strcmp(argv[1], "child-cli") == 0)) {
-        if (std::strcmp(argv[1], "child-serve") == 0) strata::core::set_serve_error_line(true);
+        if (std::strcmp(argv[1], "child-serve") == 0) quasar::core::set_serve_error_line(true);
         std::printf("before\n");
-        strata::core::exit_device_error("prefill copy_i32", "out of memory");
+        quasar::core::exit_device_error("prefill copy_i32", "out of memory");
     }
 #if defined(_WIN32)
     std::puts("device_error_exit_test: the child runs are POSIX-only here; skipped");

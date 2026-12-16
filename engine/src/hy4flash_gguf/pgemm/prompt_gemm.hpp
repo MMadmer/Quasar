@@ -1,4 +1,4 @@
-// Strata's own prompt GEMM for the Hy4-Flash GGUF engine: quantised weights times a batch of activation rows.
+// Quasar's own prompt GEMM for the Hy4-Flash GGUF engine: quantised weights times a batch of activation rows.
 //
 // Clean-room module. Written from the call contracts of the engine (mat.cu, prefill_moe.cu, forward.cu) and from
 // phaseA-tests/hy4gguf/FORMAT-SPEC.md; no third-party kernel source was read for it.
@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <memory>
 
-namespace strata::hy4_flash::pgemm {
+namespace quasar::hy4_flash::pgemm {
 
 /// The weight type ids are the GGUF ones: Q8_0 = 8, Q4_K = 12, Q6_K = 14.
 constexpr int kTypeQ8_0 = 8;
@@ -34,10 +34,10 @@ bool fits(int ggml_type, std::int64_t w_rows);
 /// shape of the model, and 1.7 times faster at the 1024-token chunk; the int8 kernel only wins below ~100 tokens, and only on
 /// large matrices. The answer does not depend on the token count on purpose: a token must not get different rounding
 /// (int8 activation blocks vs fp16 inputs) because it landed in a short last chunk. K-quant dense weights (none occur in the model) take the
-/// cuBLAS path as well (it handles them). STRATA_PGEMM_DENSE_INT8=1 sends every dense projection to the int8 kernel (A/B).
+/// cuBLAS path as well (it handles them). QUASAR_PGEMM_DENSE_INT8=1 sends every dense projection to the int8 kernel (A/B).
 bool dense_fits(int ggml_type, std::int64_t w_rows, std::int64_t w_cols);
 
-/// Whether any dense projection can take the int8 prompt GEMM in this process. Only STRATA_PGEMM_DENSE_INT8=1 makes it so: dense Q8_0 goes to
+/// Whether any dense projection can take the int8 prompt GEMM in this process. Only QUASAR_PGEMM_DENSE_INT8=1 makes it so: dense Q8_0 goes to
 /// cuBLAS, and no dense K-quant weight occurs in the model (should one, its projection takes the cuBLAS path too, which handles K-quants).
 /// The caller (mat_ctx) allocates the int8 activation images only when this is true.
 bool dense_int8_possible();
@@ -100,4 +100,4 @@ public:
 /// configuration, 0..2 = force one. Every combination gives the same bits.
 void test_force(int path, int cfg);
 
-}  // namespace strata::hy4_flash::pgemm
+}  // namespace quasar::hy4_flash::pgemm

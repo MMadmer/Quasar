@@ -1,4 +1,4 @@
-"""W1-16: the engine and Control packages of the updater (strata_control/transfer.py `download`) come over the SAME parallel ranged downloader the model files use (setup.parallel_download), not one stream.
+"""W1-16: the engine and Control packages of the updater (quasar_control/transfer.py `download`) come over the SAME parallel ranged downloader the model files use (setup.parallel_download), not one stream.
 
 A local threaded server that answers Range stands in for GitHub's release assets (they answer ranged 206).  Resume, the SHA-256 check, the one-stream fallback and the streaming hash are what
 `transfer.download` always did; the new part is the pieces: several connections, the finished pieces kept in <partial>.chunks, a server without Range read as one stream, cancel keeps the pieces.
@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import setup  # noqa: E402
 import test_setup_download as base  # noqa: E402
-from strata_control import transfer  # noqa: E402
+from quasar_control import transfer  # noqa: E402
 
 
 def sha(data: bytes) -> str:
@@ -97,7 +97,7 @@ class Parallel(unittest.TestCase):
             self.assertIn((100_000, len(base.DATA) - 1), srv.gets, "it asked for the rest, not for pieces")
 
     def test_the_one_connection_variable_and_a_small_file_are_one_stream(self):
-        with base.Server() as srv, mock.patch.dict(os.environ, {"STRATA_DL_CONNECTIONS": "1"}):
+        with base.Server() as srv, mock.patch.dict(os.environ, {"QUASAR_DL_CONNECTIONS": "1"}):
             self.assertEqual(Path(self.go(srv)).read_bytes(), base.DATA)
             self.assertEqual(srv.max_streams, 1)
         self.partial.unlink()

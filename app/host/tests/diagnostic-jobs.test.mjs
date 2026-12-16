@@ -31,7 +31,7 @@ test('jobs without a model are settled by a later success of the same kind', () 
 });
 
 test('every engine change settles all earlier failures; a failure after it stays', () => {
-  for (const kind of ['update-engine', 'rollback', 'install-engine-file', 'update-strata']) {
+  for (const kind of ['update-engine', 'rollback', 'install-engine-file', 'update-quasar']) {
     const before = job('load', 'error', { model: 'x' }), change = job(kind, 'done'), after = job('load', 'error', { model: 'y' });
     assert.deepEqual(ids([before, change, after]), [after.id], kind);
   }

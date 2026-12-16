@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest import mock
 
-from strata_control import drafting, drafting_fetch
+from quasar_control import drafting, drafting_fetch
 
 
 class DrafterHost(unittest.TestCase):

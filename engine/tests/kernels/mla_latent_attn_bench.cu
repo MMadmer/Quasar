@@ -1,7 +1,7 @@
-// mla_latent_attn_bench.cu - speed of strata::kernels::mla_latent_attn against Ling's current mla_attn kernel at the real shapes
+// mla_latent_attn_bench.cu - speed of quasar::kernels::mla_latent_attn against Ling's current mla_attn kernel at the real shapes
 // (H = 32, R = 512, P = 64, fp32 latent cache [max_ctx][576], position in a device scalar).  Also checks that both agree.
 //   mla_latent_attn_bench [ctx ...]
-#include "strata/kernels/mla_latent_attn.hpp"
+#include "quasar/kernels/mla_latent_attn.hpp"
 #include "ling32/ling32_kernels.hpp"
 
 #include <cuda_fp16.h>
@@ -18,7 +18,7 @@
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { std::printf("CUDA error %s at %d: %s\n", #x, __LINE__, cudaGetErrorString(e_)); std::exit(2); } } while (0)
 
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 template <class F> static double time_ms(F f, int reps) {
     cudaEvent_t a, b;
@@ -81,7 +81,7 @@ int main(int argc, char** argv) {
         if (only && !std::strstr(s.name, only)) continue;
         CK(cudaMemcpy(dpos, &s.pos0, 4, cudaMemcpyHostToDevice));
         const int L = s.pos0 + s.N;
-        auto old_run = [&] { strata::ling32::gpu::mla_attn(dqa, dq, dc, dpos, dctx_old, s.N, H, NOPE, P, R, scale, true, 0); };
+        auto old_run = [&] { quasar::ling32::gpu::mla_attn(dqa, dq, dc, dpos, dctx_old, s.N, H, NOPE, P, R, scale, true, 0); };
         const double t_old = noold ? 1.0 : time_ms(old_run, s.reps_old);
         old_run(); CK(cudaDeviceSynchronize());
         std::vector<float> o((size_t)s.N * H * R), n(o.size());

@@ -1,15 +1,15 @@
 # Qwen4-35B-A3B on an RTX 3070 Laptop (8 GB)
 
 This branch collects engine changes and settings for one kind of computer: an NVIDIA RTX 30 card with 8 GB of VRAM
-and 64 GB of RAM. It is based on Strata's engine 0.1.78. Most of the speed comes from other contributors' branches,
+and 64 GB of RAM. It is based on Quasar's engine 0.1.78. Most of the speed comes from other contributors' branches,
 listed under [Credits](#credits); they are kept here as their own commits.
 
-It is an unofficial build. Please report problems with it in this fork, not to the Strata project.
+It is an unofficial build. Please report problems with it in this fork, not to the Quasar project.
 
 ## Results
 
 Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11. Qwen4-35B-A3B Q4_K_M with MTP drafts,
-temperature 1, 128K context. "Before" is Strata 0.1.78 as its setup configured it. One run per cell, tokens per second.
+temperature 1, 128K context. "Before" is Quasar 0.1.78 as its setup configured it. One run per cell, tokens per second.
 
 | Prompt | Before | This branch |
 | --- | ---: | ---: |
@@ -26,15 +26,15 @@ equal runs, and lower figures on a hot laptop. Long everyday agent sessions are 
 ## Settings
 
 Every engine change is off until its variable is set. They go into `"env"` of the model's file
-`install\strata-<model>.json`; all values are strings.
+`install\quasar-<model>.json`; all values are strings.
 
 | Variable | Value | Effect | Source |
 | --- | --- | --- | --- |
-| `STRATA_Q8_V70`, `STRATA_MMVQ_IL_86Q`, `STRATA_ATTN_PF`, `STRATA_MOE_SH9`, `STRATA_HC_Q8_UP32`, `STRATA_UC_SWZ`, `STRATA_I8_MMA` | `1` | Kernels for RTX 30 (sm_86), described by their author as bit-exact | NentoR |
-| `STRATA_NATIVE_DENSE_ARENA` | `1` | One allocation for the dense weights, which leaves more VRAM for experts | Zachary Blasczyk |
-| `STRATA_CUDA_STACK_BYTES` | `256` | A smaller CUDA stack, for the same purpose | Zachary Blasczyk |
-| `STRATA_KQ512_DIRECT` | `1` | AVX-512 expert rows for one and two tokens on any CPU with VNNI and VBMI, checked bit for bit before first use | this fork |
-| `STRATA_HIGH_QOS` | `1` | Opts the engine out of Windows power throttling and restores normal priority | this fork |
+| `QUASAR_Q8_V70`, `QUASAR_MMVQ_IL_86Q`, `QUASAR_ATTN_PF`, `QUASAR_MOE_SH9`, `QUASAR_HC_Q8_UP32`, `QUASAR_UC_SWZ`, `QUASAR_I8_MMA` | `1` | Kernels for RTX 30 (sm_86), described by their author as bit-exact | NentoR |
+| `QUASAR_NATIVE_DENSE_ARENA` | `1` | One allocation for the dense weights, which leaves more VRAM for experts | Zachary Blasczyk |
+| `QUASAR_CUDA_STACK_BYTES` | `256` | A smaller CUDA stack, for the same purpose | Zachary Blasczyk |
+| `QUASAR_KQ512_DIRECT` | `1` | AVX-512 expert rows for one and two tokens on any CPU with VNNI and VBMI, checked bit for bit before first use | this fork |
+| `QUASAR_HIGH_QOS` | `1` | Opts the engine out of Windows power throttling and restores normal priority | this fork |
 
 Arguments that differ from the ones setup writes, in `"args"` of the same file:
 
@@ -56,26 +56,26 @@ Arguments that differ from the ones setup writes, in `"args"` of the same file:
 Windows, Visual Studio with the MSVC 14.44 toolset, CUDA 13.0, Ninja, from a Visual Studio x64 prompt:
 
 ```text
-cmake -S engine -B build-rtx30 -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_PORTABLE=ON -DSTRATA_GEOMETRY=q4_lite -DSTRATA_BUILD_TESTS=OFF -DCMAKE_CUDA_ARCHITECTURES=86-real
-cmake --build build-rtx30 --target strata
+cmake -S engine -B build-rtx30 -G Ninja -DCMAKE_BUILD_TYPE=Release -DQUASAR_ENABLE_CUDA=ON -DQUASAR_PORTABLE=ON -DQUASAR_GEOMETRY=q4_lite -DQUASAR_BUILD_TESTS=OFF -DCMAKE_CUDA_ARCHITECTURES=86-real
+cmake --build build-rtx30 --target quasar
 ```
 
 `86-real` builds for RTX 30 only. Other cards need their own architecture here and have not been tested.
 
 ## Use the built engine
 
-1. Install Strata and the model as usual, and stop the model.
+1. Install Quasar and the model as usual, and stop the model.
 2. Copy the folder `components\shapes\q4_lite\engine\<version>-windows-x86_64-cuda-cuda13` to a new place. It holds the
    NVIDIA and Microsoft libraries the engine needs.
-3. Replace `strata.exe` in the copy.
-4. Back up `install\strata-<model>.json`, then set `"exe"` in it to the new file and add the settings above.
+3. Replace `quasar.exe` in the copy.
+4. Back up `install\quasar-<model>.json`, then set `"exe"` in it to the new file and add the settings above.
 
-To go back, restore the saved file. Strata's updates do not change the copied folder. Tested with terminal 0.1.78 only.
+To go back, restore the saved file. Quasar's updates do not change the copied folder. Tested with terminal 0.1.78 only.
 
 ## Credits
 
-- [Niko1221](https://github.com/Niko1221/Strata) and the Strata contributors: the engine.
+- [Niko1221](https://github.com/Niko1221/Strata) and the Quasar contributors: the engine.
 - [NentoR](https://github.com/nentor): the sm_86 kernels, [pull request 8778](https://github.com/Niko1221/Strata/pull/8778).
 - [Zachary Blasczyk](https://github.com/zacharyblasczyk): the dense arena and the CUDA stack setting.
 
-Strata is under the MIT license, and so is this branch.
+Quasar is under the MIT license, and so is this branch.

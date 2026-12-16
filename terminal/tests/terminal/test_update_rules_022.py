@@ -10,8 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from strata_cli import handover
-from strata_control import feed as feedmod, signing, updater
+from quasar_cli import handover
+from quasar_control import feed as feedmod, signing, updater
 from tests.terminal import update_fixture as fx
 from tests.terminal.test_handover import make_control
 from tests.terminal.test_update_feed import document, signed
@@ -25,7 +25,7 @@ class ControlVersionTest(unittest.TestCase):
 
     def test_a_first_run_that_times_out_is_tried_once_more_with_more_time(self):
         ctx, said = self.ctx()
-        good = SimpleNamespace(returncode=0, stdout="strata 0.2.2\n")
+        good = SimpleNamespace(returncode=0, stdout="quasar 0.2.2\n")
         calls = []
 
         def fake(cmd, **kw):
@@ -34,7 +34,7 @@ class ControlVersionTest(unittest.TestCase):
                 raise subprocess.TimeoutExpired(cmd, kw["timeout"])
             return good
         with mock.patch.object(updater.subprocess, "run", fake):
-            done = updater._control_version("py", Path("strata.py"), Path("."), ctx, "0.2.2")
+            done = updater._control_version("py", Path("quasar.py"), Path("."), ctx, "0.2.2")
         self.assertIs(done, good)
         self.assertEqual(calls, list(updater.CONTROL_VERSION_TIMEOUTS))
         self.assertGreater(calls[0], 120)
@@ -44,7 +44,7 @@ class ControlVersionTest(unittest.TestCase):
         ctx, _ = self.ctx()
         with mock.patch.object(updater.subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 1)):
             with self.assertRaises(updater.TestStartFailed):
-                updater._control_version("py", Path("strata.py"), Path("."), ctx, "0.2.2")
+                updater._control_version("py", Path("quasar.py"), Path("."), ctx, "0.2.2")
 
 
 class BusyCardTest(test_updater.UpdaterCase):
@@ -76,11 +76,11 @@ class BusyCardTest(test_updater.UpdaterCase):
 
 class HandoverPreRelease(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-rc-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-rc-")
         self.addCleanup(self.temp.cleanup)
         self.comp = Path(self.temp.name) / "components"
         self.comp.mkdir()
-        self.env = {"STRATA_COMPONENTS_DIR": str(self.comp)}
+        self.env = {"QUASAR_COMPONENTS_DIR": str(self.comp)}
 
     def target(self, running):
         return handover.find_target(running, self.env)
@@ -121,7 +121,7 @@ class ClockTest(unittest.TestCase):
 
     def load(self, **guards):
         payload, sig = signed(document(expires_at="2026-10-01T00:00:00Z"), self.key)
-        return feedmod.verify_and_parse(payload, sig, source="/feeds/strata-feed.json", trusted=self.trusted, **guards)
+        return feedmod.verify_and_parse(payload, sig, source="/feeds/quasar-feed.json", trusted=self.trusted, **guards)
 
     def test_the_server_clock_proves_the_pc_clock_wrong(self):
         pc = dt.datetime(2027, 3, 1, tzinfo=dt.timezone.utc)
@@ -144,11 +144,11 @@ class ClockTest(unittest.TestCase):
 
     def test_a_certificate_error_hints_at_the_clock(self):
         import urllib.error
-        from strata_control import transfer
+        from quasar_control import transfer
         err = urllib.error.URLError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
         with mock.patch.object(transfer._opener, "open", side_effect=err):
             with self.assertRaisesRegex(transfer.TransferError, "date and time"):
-                transfer.read_small("https://example.org/strata-feed.json")
+                transfer.read_small("https://example.org/quasar-feed.json")
 
 
 if __name__ == "__main__":

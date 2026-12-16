@@ -1,8 +1,8 @@
 // src/core/device_hits_plan_test.cpp - CPU unit tests for partial-VRAM device hit planning and tail-skip weight renormalization.
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
-#include "strata/core/device_hits_plan.hpp"
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
+#include "quasar/core/device_hits_plan.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -15,7 +15,7 @@ static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 
 int main() {
-    using namespace strata::core;
+    using namespace quasar::core;
 
     CHECK(!device_hits_env_on(nullptr));
     CHECK(!device_hits_env_on(""));

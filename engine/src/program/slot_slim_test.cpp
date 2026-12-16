@@ -1,10 +1,10 @@
-// src/program/slot_slim_test.cpp - STRATA_SLOT_SLIM env parsing and RoPE sharing byte math (header-only, CPU).
-#include "strata/program/slot_slim.hpp"
+// src/program/slot_slim_test.cpp - QUASAR_SLOT_SLIM env parsing and RoPE sharing byte math (header-only, CPU).
+#include "quasar/program/slot_slim.hpp"
 
 #include <cstdio>
 
-using strata::program::slot_slim_enabled;
-using strata::program::slot_slim_rope_bytes;
+using quasar::program::slot_slim_enabled;
+using quasar::program::slot_slim_rope_bytes;
 
 namespace {
 int g_fail = 0;

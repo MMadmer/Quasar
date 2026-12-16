@@ -1,5 +1,5 @@
 // hy4_kernel_test - checks the linear kernels of hy4.metal (GEMV M=1/8 and the simdgroup_matrix GEMM) against a CPU double-precision dequant+dot reference on real trunk tensors.
-// usage: hy4_kernel_test hy4.metal model.strata   (needs model.strata.manifest.json; trunk only is read)
+// usage: hy4_kernel_test hy4.metal model.strata   (needs model.quasar.manifest.json; trunk only is read)
 #include <sys/mman.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -11,7 +11,7 @@
 
 #include "hy4_manifest.h"
 #include "mtl_rt.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 using namespace hy4;
 
@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
     if (argc < 3) return 2;
     mtl::Context cx;
     int lib = cx.compile({argv[1]}, "#define NO_GGML_COMMON 1\n", false);
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(argv[2], err)) { printf("open: %s\n", err.c_str()); return 1; }
     Manifest man;

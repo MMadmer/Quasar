@@ -3,15 +3,15 @@ tokenizer.json, chat_template.jinja: the same directory the Qwen packs keep in `
 
 A Hy4-Flash `.strata` file carries the Hugging Face `tokenizer.json` and the Jinja chat template inside Section 0 (a zstd-compressed JSON manifest, docs of the
 quantization pack: 04 section 2.2).  Hy4's tokenizer is byte-level BPE whose pre-tokenizer is a sequence of three splits (digits in runs of 1..3, CJK runs, then a
-word / punctuation / whitespace rule) followed by the GPT-2 byte mapping: the rule `strata_tokenizer` already has as "deepseek3".  `convert()` checks that the
+word / punctuation / whitespace rule) followed by the GPT-2 byte mapping: the rule `quasar_tokenizer` already has as "deepseek3".  `convert()` checks that the
 file really says that, and refuses anything else (never splits with another model's rule).
 
 Where the manifest comes from:
   * `read_manifest(path)` reads Section 0 itself when this Python has a zstd module (3.14 `compression.zstd`, or the `zstandard` package);
-  * otherwise the engine exports it: `strata-hy4 --export-tokenizer FILE.strata DIR` writes DIR/tokenizer.hf.json and DIR/chat_template.jinja (the runner links zstd
+  * otherwise the engine exports it: `quasar-hy4 --export-tokenizer FILE.strata DIR` writes DIR/tokenizer.hf.json and DIR/chat_template.jinja (the runner links zstd
     anyway), and `convert_files()` turns those into the directory.  setup.py uses this route, so the Python side needs no zstd.
 
-Token types follow the GGUF's convention that `strata_tokenizer` reads: 3 (CONTROL) for the added tokens the file marks `special`, 4 (USER_DEFINED) for the added tokens it
+Token types follow the GGUF's convention that `quasar_tokenizer` reads: 3 (CONTROL) for the added tokens the file marks `special`, 4 (USER_DEFINED) for the added tokens it
 does not (`<think:opensource>`, the tool-call tags: always matched in text, as Qwen's `<think>` is), 1 (NORMAL) for the rest.
 """
 from __future__ import annotations
@@ -21,8 +21,8 @@ import struct
 import sys
 from pathlib import Path
 
-PRE = "deepseek3"            # tools/strata_tokenizer.py pre_tokenizer_kind(): the three-split sequence
-#: the three Split patterns of the file, as the Hugging Face JSON spells them; they must be these (strata_tokenizer.DEEPSEEK3_PATTERNS is the same rule in llama.cpp's spelling)
+PRE = "deepseek3"            # tools/quasar_tokenizer.py pre_tokenizer_kind(): the three-split sequence
+#: the three Split patterns of the file, as the Hugging Face JSON spells them; they must be these (quasar_tokenizer.DEEPSEEK3_PATTERNS is the same rule in llama.cpp's spelling)
 _SPLITS = ("\\p{N}{1,3}", "[一-龥぀-ゟ゠-ヿ]+")
 _WORDS_HEAD = "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+"
 
@@ -38,7 +38,7 @@ def _section0(frame: bytes, file_size: int) -> tuple[int, int]:
     re-adjusted Inkling SQ-20 and Vision) at 0x20, with a u16 tile_layout_id at 0x10.  Nothing in the header names the layout, so a
     table is taken only when it is valid: every section_id is its index, every non-empty section is aligned to the layout's page
     (4 KiB / 16 KiB), starts after the first 4 KiB, lies inside the file and overlaps no other.  Same rule as the engine's reader
-    (engine/include/strata/artifact/strata_layout.hpp).  A header that reads as both, or whose table points nowhere, raises ValueError; one that fits neither layout exactly is read as the 4 KiB layout, as before."""
+    (engine/include/quasar/artifact/quasar_layout.hpp).  A header that reads as both, or whose table points nowhere, raises ValueError; one that fits neither layout exactly is read as the 4 KiB layout, as before."""
     if len(frame) < 0x20 + 6 * 64 + 32:
         raise ValueError("a .strata header frame is 4096 bytes; this one is shorter")
     entry = struct.Struct("<QQ32sIIQ")
@@ -67,7 +67,7 @@ def read_manifest(path) -> dict:
     with open(path, "rb") as f:
         frame = f.read(4096)
         if frame[:8] != b"STRATA\x00\x01":
-            raise ValueError(f"{path} is not a .strata file (no STRATA\\x00\\x01 magic)")
+            raise ValueError(f"{path} is not a .strata file (no QUASAR\\x00\\x01 magic)")
         f.seek(0, 2)
         size = f.tell()
         off, length = _section0(frame, size)   # either header layout (4 KiB or 16 KiB aligned)
@@ -82,7 +82,7 @@ def read_manifest(path) -> dict:
             import zstandard
             text = zstandard.ZstdDecompressor().decompress(raw, max_output_size=1 << 30)
         except ImportError:
-            raise RuntimeError("this Python cannot read zstd: run `strata-hy4 --export-tokenizer FILE.strata DIR` and use convert_files()") from None
+            raise RuntimeError("this Python cannot read zstd: run `quasar-hy4 --export-tokenizer FILE.strata DIR` and use convert_files()") from None
     return json.loads(text.decode("utf-8"))
 
 
@@ -94,17 +94,17 @@ def _check_pre(tok: dict) -> None:
     for i, want in enumerate(_SPLITS):
         p = parts[i]
         if p.get("type") != "Split" or (p.get("pattern") or {}).get("Regex") != want or p.get("behavior") != "Isolated":
-            raise NotHy4Tokenizer(f"split {i + 1} of the pre-tokenizer is not the rule this Strata knows")
+            raise NotHy4Tokenizer(f"split {i + 1} of the pre-tokenizer is not the rule this Quasar knows")
     third = parts[2]
     rx = (third.get("pattern") or {}).get("Regex", "")
     if third.get("type") != "Split" or not rx.startswith(_WORDS_HEAD) or third.get("behavior") != "Isolated":
-        raise NotHy4Tokenizer("split 3 of the pre-tokenizer is not the rule this Strata knows")
+        raise NotHy4Tokenizer("split 3 of the pre-tokenizer is not the rule this Quasar knows")
     if parts[3].get("type") != "ByteLevel" or parts[3].get("add_prefix_space") or parts[3].get("use_regex"):
         raise NotHy4Tokenizer("the byte mapping is not the plain GPT-2 one")
     if (tok.get("model") or {}).get("type") != "BPE" or tok["model"].get("byte_fallback") or tok["model"].get("ignore_merges"):
         raise NotHy4Tokenizer("the model is not plain byte-level BPE")
     if (tok.get("normalizer") or {}).get("normalizers"):
-        raise NotHy4Tokenizer("the file has a text normalizer; this Strata applies none")
+        raise NotHy4Tokenizer("the file has a text normalizer; this Quasar applies none")
 
 
 def convert(tokenizer_json, chat_template: str, out_dir, *, bos: int | None = None, eos: int | None = None, pad: int | None = None) -> dict:
@@ -152,17 +152,17 @@ def convert_files(hf_json_path, template_path, out_dir, *, bos: int = 120000, eo
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--strata", help="a Hy4-Flash .strata file (needs a zstd module)")
-    ap.add_argument("--hf-json", help="tokenizer.hf.json (the engine's export) instead of --strata")
+    ap.add_argument("--quasar", help="a Hy4-Flash .strata file (needs a zstd module)")
+    ap.add_argument("--hf-json", help="tokenizer.hf.json (the engine's export) instead of --quasar")
     ap.add_argument("--template", help="chat_template.jinja that goes with --hf-json")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    if a.strata:
-        cfg = convert_manifest(read_manifest(a.strata), a.out)
+    if a.quasar:
+        cfg = convert_manifest(read_manifest(a.quasar), a.out)
     elif a.hf_json and a.template:
         cfg = convert_files(a.hf_json, a.template, a.out)
     else:
-        ap.error("give --strata, or --hf-json and --template")
+        ap.error("give --quasar, or --hf-json and --template")
     print(f"tokenizer: vocab {cfg['vocab_size']}, merges {cfg['n_merges']}, pre {cfg['pre']}, specials {cfg['special_ids']}")
     return 0
 

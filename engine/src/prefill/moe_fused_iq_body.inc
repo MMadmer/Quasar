@@ -80,9 +80,9 @@
         const bool wrow_al16 = ((uintptr_t) wrow & 15u) == 0u;
 #endif
         // gate/up in Q2_0 (64-value blocks): a block per stage, as the down rows read theirs; in Q8_0 (32-value blocks, CUDA
-        // STRATA_PF_FUSED_Q8GU=1): two blocks a stage, as the Q8_0 down rows read theirs
+        // QUASAR_PF_FUSED_Q8GU=1): two blocks a stage, as the Q8_0 down rows read theirs
         constexpr bool GU256 = (GU || ((WT == T_Q4_K || WT == T_Q5_K || WT == T_Q6_K || WT == T_IQ4_XS || iq_down_format(WT)) && D_ROWS_K % 256 == 0)) && WT != T_Q2_0 && WT != T_Q8_0 && WT != T_NVFP4 && !is_tq(WT);   // (a K-quant DOWN walks its 256-value super-blocks too, when n_ff is a multiple of 256: Qwen3.6's 512)
-        constexpr bool B128 = is_tq(WT);   // (CUDA, STRATA_PF_FUSED_TQ=1) 128-value blocks, gate/up and down: a block per two stages, sub-blocks 0-3
+        constexpr bool B128 = is_tq(WT);   // (CUDA, QUASAR_PF_FUSED_TQ=1) 128-value blocks, gate/up and down: a block per two stages, sub-blocks 0-3
         auto unit = [&](int s) -> const uint8_t* {                  // the block of stage s's sub-block
             if (B128) return wrow + (s >> 1) * BS;
             if (GU256) return wrow + (s >> 2) * BS;
@@ -254,7 +254,7 @@
         // the rows past the item's end are not loaded: a warp entirely past it skips the products, and the columns
         // of a partial one are never written (no reduction mixes columns)
 // The newer ring is the existing sm_120+ path. Earlier targets require an explicit build opt-in.
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200 || (__CUDA_ARCH__ >= 800 && defined(STRATA_CUDA_IQ_CUR_SLOT)))
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200 || (__CUDA_ARCH__ >= 800 && defined(QUASAR_CUDA_IQ_CUR_SLOT)))
         auto load_act = [&](int s, int slot) {
             uint8_t* st = stages + slot * ACT_STAGE;
             for (int c = tid; c < TR * 5; c += NT) {
@@ -301,7 +301,7 @@
         };
 #pragma unroll
         for (int s = 0; s < AST - 1; ++s) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200 || (__CUDA_ARCH__ >= 800 && defined(STRATA_CUDA_IQ_CUR_SLOT)))
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200 || (__CUDA_ARCH__ >= 800 && defined(QUASAR_CUDA_IQ_CUR_SLOT)))
             if (s < NS) load_act(s, s);
 #else
             if (s < NS) load_act(s);
@@ -335,7 +335,7 @@
             for (int n = 0; n < 2; ++n)
 #pragma unroll
                 for (int q = 0; q < 4; ++q) acc[i][n][q] = 0.0f;
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200 || (__CUDA_ARCH__ >= 800 && defined(STRATA_CUDA_IQ_CUR_SLOT)))
+#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200 || (__CUDA_ARCH__ >= 800 && defined(QUASAR_CUDA_IQ_CUR_SLOT)))
         static_assert(AST == 2 || AST == 3 || AST == 4, "AST ring depth");
         int cur_slot = 0;
         for (int s = 0; s < NS; ++s) {
@@ -638,7 +638,7 @@
                     const float inv = (am > 0.0f && isfinite(am)) ? 127.0f / am : 0.0f;
                     const int r = nb0 + 8 * n + 2 * tig + c;
                     if constexpr (is_tq(WT)) {
-                        // (CUDA, STRATA_PF_FUSED_TQ=1, a Hadamard-folded down: set_down_rotation) H as FP32, n_ff values at the start of the row's
+                        // (CUDA, QUASAR_PF_FUSED_TQ=1, a Hadamard-folded down: set_down_rotation) H as FP32, n_ff values at the start of the row's
                         // own down-output row in `dm` (n_embd floats a row; the down product rewrites it only after rot_quant_h_kernel has read
                         // it): rotated and quantized there before the down product (the rotation needs the whole 128-feature block of the row)
                         if (dm != nullptr) {
@@ -650,7 +650,7 @@
                         }
                     }
                     if constexpr (has_min(WT) || (kKqDownGeo && WT == T_IQ4_XS)) {   // (kKqDownGeo: UD-IQ4_XS's IQ4_XS gate/up feeds a Q4_K down, which has a minimum: the sums are written behind it too)
-                        // (K-quant gate/up, STRATA_PF_FUSED_KQ=1, CUDA) the down formats with a minimum (Q5_1) read the codes' sum
+                        // (K-quant gate/up, QUASAR_PF_FUSED_KQ=1, CUDA) the down formats with a minimum (Q5_1) read the codes' sum
                         // per 32 values from the H block's spare bytes 72-79, as quant_act_nat_kernel writes them for the
                         // activations and HIP's native_w11_kernel for H: the same codes, summed over the warp's 32 features
                         int code[4], cs = 0;

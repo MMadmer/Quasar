@@ -1,9 +1,9 @@
-"""tools/inkling_tokenizer.py - build Strata's serve tokenizer directory (vocab.json, merges.txt, token_type.json,
+"""tools/inkling_tokenizer.py - build Quasar's serve tokenizer directory (vocab.json, merges.txt, token_type.json,
 tokenizer.json, chat_template.jinja) for Thinking Machines Inkling-2-Mini (o200k byte-level BPE, 200,058 tokens).
 
 Sources supported:
   * Section 0 manifest of an Inkling-2-Mini `.strata` v1.1 file (provides `chat_template` + `config`, and `tokenizer_json` if embedded);
-  * Explicit HF `tokenizer.json` + `chat_template.jinja` files (hosted beside the `.strata` files on HF or exported via `strata-inkling --export-tokenizer`).
+  * Explicit HF `tokenizer.json` + `chat_template.jinja` files (hosted beside the `.strata` files on HF or exported via `quasar-inkling --export-tokenizer`).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _section0(frame: bytes, file_size: int) -> tuple[int, int]:
     re-adjusted Inkling SQ-20 and Vision) at 0x20, with a u16 tile_layout_id at 0x10.  Nothing in the header names the layout, so a
     table is taken only when it is valid: every section_id is its index, every non-empty section is aligned to the layout's page
     (4 KiB / 16 KiB), starts after the first 4 KiB, lies inside the file and overlaps no other.  Same rule as the engine's reader
-    (engine/include/strata/artifact/strata_layout.hpp).  A header that reads as both, or whose table points nowhere, raises ValueError; one that fits neither layout exactly is read as the 4 KiB layout, as before."""
+    (engine/include/quasar/artifact/quasar_layout.hpp).  A header that reads as both, or whose table points nowhere, raises ValueError; one that fits neither layout exactly is read as the 4 KiB layout, as before."""
     if len(frame) < 0x20 + 6 * 64 + 32:
         raise ValueError("a .strata header frame is 4096 bytes; this one is shorter")
     entry = struct.Struct("<QQ32sIIQ")
@@ -58,7 +58,7 @@ def read_manifest(path) -> dict:
     with open(path, "rb") as f:
         frame = f.read(4096)
         if frame[:8] != b"STRATA\x00\x01":
-            raise ValueError(f"{path} is not a .strata file (no STRATA\\x00\\x01 magic)")
+            raise ValueError(f"{path} is not a .strata file (no QUASAR\\x00\\x01 magic)")
         f.seek(0, 2)
         size = f.tell()
         off, length = _section0(frame, size)   # either header layout (4 KiB or 16 KiB aligned)
@@ -72,7 +72,7 @@ def read_manifest(path) -> dict:
             import zstandard
             text = zstandard.ZstdDecompressor().decompress(raw, max_output_size=1 << 30)
         except ImportError:
-            raise RuntimeError("this Python cannot read zstd: use --hf-json and --template or strata-inkling --export-tokenizer") from None
+            raise RuntimeError("this Python cannot read zstd: use --hf-json and --template or quasar-inkling --export-tokenizer") from None
     return json.loads(text.decode("utf-8"))
 
 
@@ -93,7 +93,7 @@ def _check_pre(tok: dict) -> None:
 
 def convert(tokenizer_json, chat_template: str, out_dir, *, bos: int | None = DEFAULT_BOS,
             eos: int | None = DEFAULT_EOS, pad: int | None = DEFAULT_PAD) -> dict:
-    """Write Strata's tokenizer directory from HF tokenizer.json and chat_template.jinja."""
+    """Write Quasar's tokenizer directory from HF tokenizer.json and chat_template.jinja."""
     tok = json.loads(tokenizer_json) if isinstance(tokenizer_json, (str, bytes)) else tokenizer_json
     _check_pre(tok)
     base = tok["model"]["vocab"]
@@ -161,17 +161,17 @@ def convert_files(hf_json_path, template_path, out_dir, *, bos: int = DEFAULT_BO
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--strata", help="an Inkling-2-Mini .strata file")
+    ap.add_argument("--quasar", help="an Inkling-2-Mini .strata file")
     ap.add_argument("--hf-json", help="Hugging Face tokenizer.json")
     ap.add_argument("--template", help="chat_template.jinja")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    if a.strata:
-        cfg = convert_manifest(read_manifest(a.strata), a.out, tokenizer_json_path=a.hf_json)
+    if a.quasar:
+        cfg = convert_manifest(read_manifest(a.quasar), a.out, tokenizer_json_path=a.hf_json)
     elif a.hf_json and a.template:
         cfg = convert_files(a.hf_json, a.template, a.out)
     else:
-        ap.error("give --strata (optionally with --hf-json), or --hf-json and --template")
+        ap.error("give --quasar (optionally with --hf-json), or --hf-json and --template")
     print(f"tokenizer: vocab {cfg['vocab_size']}, merges {cfg['n_merges']}, pre {cfg['pre']}, specials {cfg['special_ids']}")
     return 0
 

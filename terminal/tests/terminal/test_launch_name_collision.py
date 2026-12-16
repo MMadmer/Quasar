@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from strata_cli.launch.runner import LaunchError, refuse_other_models_launch
+from quasar_cli.launch.runner import LaunchError, refuse_other_models_launch
 
 
 PATH = Path("/state/launch/ud-iq4_xs-256k.json")

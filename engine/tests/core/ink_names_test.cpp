@@ -1,14 +1,14 @@
-// strata-inkling: the DSpark drafter tensors a GGUF / safetensors drafter hands to a backend carry the "dspark." prefix, the
+// quasar-inkling: the DSpark drafter tensors a GGUF / safetensors drafter hands to a backend carry the "dspark." prefix, the
 // spelling the CUDA / HIP / SYCL / Metal runners look up (#6762, #6784, #6717: "missing tensor 'dspark.layers.0.self_attn.o_proj.weight'").
 // The 54 tensor names of Unsloth's dspark-Inkling-2-Mini-Q8_0.gguf (arch "dflash") are checked against the names the runners ask for.
-#include "strata/core/ink_names.hpp"
+#include "quasar/core/ink_names.hpp"
 
 #include <cstdio>
 #include <set>
 #include <string>
 #include <vector>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <string>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 std::string rejected_env() {
     // The arithmetic switches: ONE list, in mtl_rt, because `Context::lock_safe_math` ends the process on the same
@@ -22,8 +22,8 @@ std::string rejected_env() {
     // slot 0 and nothing is read, so the answers are whatever that slot held.  That is a LOSSY path, and no lossy
     // path is allowed outside the MTP layer, so it is refused rather than tolerated.  (The Qwen engine keeps it:
     // there it is an explicit "wrong answers, measure the schedule" switch.)
-    if (const char* f = std::getenv("STRATA_METAL_STREAM_FAKE"); f != nullptr && *f && std::atoi(f) != 0)
-        return "STRATA_METAL_STREAM_FAKE=" + std::string(f) +
+    if (const char* f = std::getenv("QUASAR_METAL_STREAM_FAKE"); f != nullptr && *f && std::atoi(f) != 0)
+        return "QUASAR_METAL_STREAM_FAKE=" + std::string(f) +
                " is set, which makes the expert arena point every missing expert at slot 0 and read nothing "
                "(metal/src/engine/stream.cpp): the expert kernels would then multiply by whatever that slot holds. "
                "It is a timing path with WRONG answers, and rule R0 allows no lossy path outside the MTP layer, so "
@@ -31,4 +31,4 @@ std::string rejected_env() {
     return {};
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

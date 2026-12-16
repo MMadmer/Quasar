@@ -6,14 +6,14 @@
 #include "q4_specmoeoff.hpp"
 #include "q4_tier.hpp"
 #include "q4_halo.hpp"
-#include "strata/core/q4_arch_switch.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 namespace {
 constexpr size_t kAlign = 256;
@@ -282,29 +282,29 @@ bool GpuModel::load(const Q4File& f, const LoadOptions& opt, std::string& err) {
     device_ = opt.device;
     LoaderImpl L(*this, f, opt, err);
     {
-        const bool pack_on = strata::core::q4_arch_flag("STRATA_Q4_PACK_S8");
-        const char* np1 = std::getenv("STRATA_Q4_NO_PACKED");
-        const char* np2 = std::getenv("STRATA_Q4_NO_PACK");
-        const char* pf = std::getenv("STRATA_Q4_PF_I8");
-        const char* pft = std::getenv("STRATA_Q4_PF_I8_TRUNK");
+        const bool pack_on = quasar::core::q4_arch_flag("QUASAR_Q4_PACK_S8");
+        const char* np1 = std::getenv("QUASAR_Q4_NO_PACKED");
+        const char* np2 = std::getenv("QUASAR_Q4_NO_PACK");
+        const char* pf = std::getenv("QUASAR_Q4_PF_I8");
+        const char* pft = std::getenv("QUASAR_Q4_PF_I8_TRUNK");
         bool ok = pack_on && !(np1 && np1[0] == '1') && !np2;
-#if defined(STRATA_USE_HIP)
-        // HIP: stream-pack inline when the register-direct int8 WMMA trunk path is active (gfx11 / gfx12 default); keep Strix Halo wire-direct unless STRATA_Q4_PACK_S8=1 explicitly
+#if defined(QUASAR_USE_HIP)
+        // HIP: stream-pack inline when the register-direct int8 WMMA trunk path is active (gfx11 / gfx12 default); keep Strix Halo wire-direct unless QUASAR_Q4_PACK_S8=1 explicitly
         cudaDeviceProp dp{};
         const bool wmma_card = cudaGetDeviceProperties(&dp, device_) == cudaSuccess && (std::strncmp(dp.gcnArchName, "gfx11", 5) == 0 || std::strncmp(dp.gcnArchName, "gfx12", 5) == 0);
-        const bool halo_keep_raw = halo_q4_mode(device_) != 0 && !strata::core::q4_arch_env_set("STRATA_Q4_PACK_S8");
+        const bool halo_keep_raw = halo_q4_mode(device_) != 0 && !quasar::core::q4_arch_env_set("QUASAR_Q4_PACK_S8");
         ok = ok && wmma_card && !halo_keep_raw && !(pf && pf[0] == '0') && !(pft && pft[0] == '0');
 #else
         (void) pf; (void) pft;
 #endif
         L.stream_pack = ok;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
         // On RDNA3/4 wave32 HIP, FP32 k_router outperforms BF16 k_router_bf16 unless explicitly requested.
-        L.bf16_gates = strata::core::q4_arch_env_set("STRATA_Q4_BF16_GATES")
-                           ? strata::core::q4_arch_flag("STRATA_Q4_BF16_GATES", /*lossy=*/true)
+        L.bf16_gates = quasar::core::q4_arch_env_set("QUASAR_Q4_BF16_GATES")
+                           ? quasar::core::q4_arch_flag("QUASAR_Q4_BF16_GATES", /*lossy=*/true)
                            : false;
 #else
-        L.bf16_gates = strata::core::q4_arch_flag("STRATA_Q4_BF16_GATES", /*lossy=*/true);
+        L.bf16_gates = quasar::core::q4_arch_flag("QUASAR_Q4_BF16_GATES", /*lossy=*/true);
 #endif
     }
     // pass 1: size
@@ -368,8 +368,8 @@ bool GpuModel::load(const Q4File& f, const LoadOptions& opt, std::string& err) {
         d_slab_ptrs = slab_tab_;
     }
     const bool bw_s8f = bw::s8f_on(device_);
-    // STRATA_HALO_Q4 fast form: S8_K gdn.qkv and gdn.z (Ultra) run on gemv_s8f instead of 1-warp gemv_sk (EXACT mode and switch-off keep s8f_skip unchanged)
-    const bool halo_s8f_gdn = halo_q4_fast(device_) && halo_q4_env_sub("STRATA_HALO_Q4_S8F_GDN", true);
+    // QUASAR_HALO_Q4 fast form: S8_K gdn.qkv and gdn.z (Ultra) run on gemv_s8f instead of 1-warp gemv_sk (EXACT mode and switch-off keep s8f_skip unchanged)
+    const bool halo_s8f_gdn = halo_q4_fast(device_) && halo_q4_env_sub("QUASAR_HALO_Q4_S8F_GDN", true);
     for (const Layer& Ly : layers) {   // the S8_K matrices that never had a packed copy (build_packed_s8 skips them): the file-form decode GEMV is no better than Ling's generic one there (Ultra GDN in-projections: 0.975), so S8F leaves them alone
         if (!bw_s8f && !halo_s8f_gdn) {
             for (const DevMat* dm : {&Ly.gdn.qkv, &Ly.gdn.z, &Ly.moe.sh_gate, &Ly.moe.sh_up}) if (dm->p) s8f_skip().insert(dm->p);
@@ -385,9 +385,9 @@ bool GpuModel::load(const Q4File& f, const LoadOptions& opt, std::string& err) {
 }
 
 bool GpuModel::build_packed_s8(uint64_t keep_free, std::string& err) {
-    if (const char* np = std::getenv("STRATA_Q4_NO_PACKED")) if (np[0] == '1') return true;   // test switch: no packed copies (the file-form kernels run)
+    if (const char* np = std::getenv("QUASAR_Q4_NO_PACKED")) if (np[0] == '1') return true;   // test switch: no packed copies (the file-form kernels run)
     const bool r97_on = r9700::enabled(device_);
-    if (r97_on && std::getenv("STRATA_R9700_Q4_PACK_S8") != nullptr && !r9700::pack_s8_on(device_)) return true;
+    if (r97_on && std::getenv("QUASAR_R9700_Q4_PACK_S8") != nullptr && !r9700::pack_s8_on(device_)) return true;
     std::vector<DevMat*> mats;
     auto add = [&](DevMat& m) { if (m.p && !m.qp && m.code == 8 && m.cols % 64 == 0) { mats.push_back(&m); } };
     if (!(r97_on && r9700::vhead_on(device_))) add(head);
@@ -495,7 +495,7 @@ bool GpuModel::load_ple_hot_seed(const Q4File& f, std::string& err) {
 }
 
 void GpuModel::release() {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     gpu::r9700_vhead_release(vhead_bp);
 #else
     gpu::bw_vhead_release(vhead_bp);
@@ -540,4 +540,4 @@ std::string GpuModel::report() const {
     return b;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

@@ -1,4 +1,4 @@
-"""The desktop app's installer: tools/strata_mcp.py and setup.py run on Control's Python in STRATA_CONTROL_INSTALL mode.
+"""The desktop app's installer: tools/quasar_mcp.py and setup.py run on Control's Python in QUASAR_CONTROL_INSTALL mode.
 
 What the owner asked for: a user installs the app, picks a model in it and downloads and prepares it, like any normal user.
 What must stay true: a start or a serve never acquires anything (tests/terminal/test_no_acquisition.py), and the install
@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 def load_setup(home: Path, name: str = "setup_control_mode"):
     """setup.py imported as the app's installer: the mode is read when the module loads."""
-    env = {"STRATA_CONTROL_INSTALL": "1", "STRATA_INSTALL_DIR": str(home)}
+    env = {"QUASAR_CONTROL_INSTALL": "1", "QUASAR_INSTALL_DIR": str(home)}
     with mock.patch.dict(os.environ, env):
         spec = importlib.util.spec_from_file_location(name, ROOT / "setup.py")
         module = importlib.util.module_from_spec(spec)
@@ -47,7 +47,7 @@ class ControlModeTests(unittest.TestCase):
         # without the mode nothing moves: HOME is the source folder, as it always was
         spec = importlib.util.spec_from_file_location("setup_plain_mode", ROOT / "setup.py")
         plain = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(os.environ, {"STRATA_CONTROL_INSTALL": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_CONTROL_INSTALL": "0"}):
             spec.loader.exec_module(plain)
         self.assertFalse(plain.CONTROL)
         self.assertEqual(plain.home(), plain.ROOT)
@@ -121,7 +121,7 @@ class ControlModeTests(unittest.TestCase):
         empty = Path(self.tmp.name) / "components"
         empty.mkdir()
         gpu = {"index": 0, "vram_gb": 12.0}
-        with mock.patch.dict(os.environ, {"STRATA_COMPONENTS_DIR": str(empty)}), \
+        with mock.patch.dict(os.environ, {"QUASAR_COMPONENTS_DIR": str(empty)}), \
                 mock.patch.object(S, "download", side_effect=AssertionError("fetched")), \
                 mock.patch.object(S, "build_engine", side_effect=AssertionError("built")), \
                 mock.patch.object(S, "get_prebuilt", side_effect=AssertionError("fetched an engine")):
@@ -131,18 +131,18 @@ class ControlModeTests(unittest.TestCase):
         self.assertEqual(libs, [])
         self.assertEqual(vision, "none")                                   # images are not in the first app release
         self.assertEqual(meta["source"], "local")
-        self.assertEqual(S.engine_exe(eng), "component:strata-engine")
+        self.assertEqual(S.engine_exe(eng), "component:quasar-engine")
 
     def test_the_run_config_goes_to_the_install_folder_and_the_data_folder_sits_beside_it(self):
         S = self.S
         self.assertEqual(S.installed_configs(), [])
-        (self.home / "strata-q2_0.json").write_text(json.dumps({"exe": "component:strata-engine", "args": ["--native", "x.gguf"],
+        (self.home / "quasar-q2_0.json").write_text(json.dumps({"exe": "component:quasar-engine", "args": ["--native", "x.gguf"],
                                                                 "tokenizer": "t"}), encoding="utf-8")
         with mock.patch.object(S, "model_config", return_value=True):
-            self.assertEqual([p.name for p in S.installed_configs()], ["strata-q2_0.json"])
+            self.assertEqual([p.name for p in S.installed_configs()], ["quasar-q2_0.json"])
         with mock.patch.dict(os.environ, {"APPDATA": self.tmp.name, "XDG_CONFIG_HOME": self.tmp.name}):
             data, _ = S.data_folder_in_place()
-        self.assertEqual(data, self.home.resolve().parent / "Strata-data")
+        self.assertEqual(data, self.home.resolve().parent / "Quasar-data")
 
     @unittest.skipIf(os.name == "nt", "a launcher is a shell script: Linux and macOS bundles")
     def test_the_bundle_keeps_one_real_python_and_launchers_for_the_other_names(self):
@@ -185,35 +185,35 @@ class ControlModeTests(unittest.TestCase):
         finally:
             sys.path.pop(0)
         tools = stage.local_imports(ROOT, stage.INSTALLER_TOOLS)
-        for need in ("strata_mcp", "iq_pack", "strata_pack", "canonical_xcheck", "pack_layer", "gguf_reader", "gguf_writer", "_paths",
-                     "strata_gguf", "strata_quants", "strata_quant_tables"):
+        for need in ("quasar_mcp", "iq_pack", "quasar_pack", "canonical_xcheck", "pack_layer", "gguf_reader", "gguf_writer", "_paths",
+                     "quasar_gguf", "quasar_quants", "quasar_quant_tables"):
             self.assertIn(need, tools)
         out = Path(self.tmp.name) / "control"
         out.mkdir()
         record = stage.add_installer(out)
-        for name in ("setup.py", "ref/load.py", "tools/strata_mcp.py", "tools/iq_pack.py", "data/draft_vocab.bin"):
+        for name in ("setup.py", "ref/load.py", "tools/quasar_mcp.py", "tools/iq_pack.py", "data/draft_vocab.bin"):
             self.assertTrue((out / name).is_file(), name)
-        self.assertIn("tools/strata_pack.py", record["files"])
+        self.assertIn("tools/quasar_pack.py", record["files"])
         # every module setup.py's preparation steps run exists in the bundle
-        for tool in ("iq_pack", "strata_pack", "pack_index", "strata_tokenizer", "mtp_fetch", "mtp_pack", "mtp_rt"):
+        for tool in ("iq_pack", "quasar_pack", "pack_index", "quasar_tokenizer", "mtp_fetch", "mtp_pack", "mtp_rt"):
             self.assertTrue((out / "tools" / f"{tool}.py").is_file(), tool)
 
 
 class InstallerServerTests(unittest.TestCase):
-    """tools/strata_mcp.py with its source (setup.py, serve/) apart from the install folder, as the app runs it."""
+    """tools/quasar_mcp.py with its source (setup.py, serve/) apart from the install folder, as the app runs it."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / "install"
         self.root.mkdir()
-        spec = importlib.util.spec_from_file_location("strata_mcp_for_test", ROOT / "tools" / "strata_mcp.py")
+        spec = importlib.util.spec_from_file_location("quasar_mcp_for_test", ROOT / "tools" / "quasar_mcp.py")
         self.mcp = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(os.environ, {"STRATA_CONTROL_INSTALL": "1", "STRATA_INSTALL_DIR": str(self.root)}):
+        with mock.patch.dict(os.environ, {"QUASAR_CONTROL_INSTALL": "1", "QUASAR_INSTALL_DIR": str(self.root)}):
             spec.loader.exec_module(self.mcp)
 
     def test_the_catalog_comes_from_setup_py_in_the_bundle(self):
-        s = self.mcp.Strata(self.root, ROOT)
+        s = self.mcp.Quasar(self.root, ROOT)
         self.assertEqual(s.root, self.root.resolve())
         self.assertEqual(s.src, ROOT)
         models, families, contexts, source = s.tables()
@@ -223,7 +223,7 @@ class InstallerServerTests(unittest.TestCase):
         self.assertEqual(s.python_override, sys.executable)               # Control's own Python runs the install
 
     def test_the_install_job_runs_on_control_python_without_a_venv_and_may_fetch_only_for_itself(self):
-        s = self.mcp.Strata(self.root, ROOT)
+        s = self.mcp.Quasar(self.root, ROOT)
         spec_path = self.root / "job.json"
         spec = {"job": "j1", "root": str(self.root), "src": str(ROOT), "control": True, "python": sys.executable,
                 "base_python": sys.executable, "create_venv": False, "args": ["--yes", "--no-start"],
@@ -240,16 +240,16 @@ class InstallerServerTests(unittest.TestCase):
             def wait(self):
                 return 0
 
-        with mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": "1", "PYTHONPATH": "x", "PYTHONHOME": "y"}), \
+        with mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": "1", "PYTHONPATH": "x", "PYTHONHOME": "y"}), \
                 mock.patch.object(self.mcp.subprocess, "Popen", FakePopen), \
                 mock.patch.object(self.mcp, "proc_identity", return_value=None):
             self.assertEqual(self.mcp.install_job(str(spec_path)), 0)
-            self.assertEqual(os.environ["STRATA_NO_ACQUIRE"], "1", "this process keeps the switch")
+            self.assertEqual(os.environ["QUASAR_NO_ACQUIRE"], "1", "this process keeps the switch")
         self.assertEqual(seen["cmd"][:2], [sys.executable, str(ROOT / "setup.py")])
         env = seen["kw"]["env"]
-        self.assertEqual(env["STRATA_CONTROL_INSTALL"], "1")
-        self.assertEqual(env["STRATA_INSTALL_DIR"], str(self.root))
-        self.assertNotIn("STRATA_NO_ACQUIRE", env, "the explicit install job may fetch the chosen model's files")
+        self.assertEqual(env["QUASAR_CONTROL_INSTALL"], "1")
+        self.assertEqual(env["QUASAR_INSTALL_DIR"], str(self.root))
+        self.assertNotIn("QUASAR_NO_ACQUIRE", env, "the explicit install job may fetch the chosen model's files")
         self.assertNotIn("PYTHONPATH", env)
         self.assertNotIn("PYTHONHOME", env)
         self.assertFalse((self.root / ".venv").exists(), "no virtual environment, no pip")
@@ -257,7 +257,7 @@ class InstallerServerTests(unittest.TestCase):
 
     def test_a_two_file_model_has_one_combined_progress(self):
         """The bar went 70 GB -> 0 -> up again because each file reported its own total. One total for the whole model now."""
-        folder = self.root / "Strata-data" / "models" / "IQ3_S"
+        folder = self.root / "Quasar-data" / "models" / "IQ3_S"
         folder.mkdir(parents=True)
         job = {"folder": str(folder), "total_gb": 0.004}
         step5 = {"step": "5/7: downloading Qwen3.8-Flash-Next IQ3_S"}
@@ -277,7 +277,7 @@ class InstallerServerTests(unittest.TestCase):
         self.assertAlmostEqual(seen[-1]["remaining_gb"], 0.004 - seen[-1]["done_gb"], places=2)
         self.assertTrue(all(d["file"] == "model files" for d in seen))
         # not a download any more once setup is preparing the files
-        self.assertNotIn("download", self.mcp.combined_progress({"step": "6/7: preparing the model for Strata", "download": {"x": 1}}, job))
+        self.assertNotIn("download", self.mcp.combined_progress({"step": "6/7: preparing the model for Quasar", "download": {"x": 1}}, job))
         # a resumed install counts what is already on disk
         self.assertGreater(self.mcp.combined_progress(dict(step5), job)["download"]["done_gb"], 0)
 
@@ -336,8 +336,8 @@ class InstallerServerTests(unittest.TestCase):
     def test_a_model_in_parts_counts_every_part_and_the_picture_reader(self):
         """QA 2026-10-18 (6): the bar stopped at 99 % while the picture reader downloaded, and a first whole part looked like a finished
         model. Every part is counted, the picture reader is a part of its own, and 'done' needs all of them."""
-        S = self.mcp.Strata(self.root, ROOT).setup_module()
-        models = self.root / "Strata-data" / "models"
+        S = self.mcp.Quasar(self.root, ROOT).setup_module()
+        models = self.root / "Quasar-data" / "models"
         files = self.mcp.expected_files(S, "qwen", "IQ3_S", models, True)
         self.assertEqual([f["role"] for f in files], ["model", "model", "vision"])
         self.assertEqual(Path(files[2]["path"]).parent, models, "the picture reader sits beside the model folders")
@@ -368,10 +368,10 @@ class InstallerServerTests(unittest.TestCase):
         self.assertTrue(all(x["state"] == "done" for x in three["parts"]))
         self.assertEqual(three["download"]["done_gb"], three["download"]["total_gb"])
         # not a download once setup prepares the files
-        self.assertNotIn("download", self.mcp.combined_progress({"step": "6/7: preparing the model for Strata", "download": {"x": 1}}, job))
+        self.assertNotIn("download", self.mcp.combined_progress({"step": "6/7: preparing the model for Quasar", "download": {"x": 1}}, job))
 
     def test_a_pack_with_many_files_reports_the_whole_pack(self):
-        S = self.mcp.Strata(self.root, ROOT).setup_module()
+        S = self.mcp.Quasar(self.root, ROOT).setup_module()
         files = self.mcp.expected_files(S, "nvfp4", "NVFP4", self.root / "models", False)
         self.assertGreater(len(files), 5)
         self.assertTrue(all(f["bytes"] for f in files), "a ready-made pack pins every file's size")
@@ -421,9 +421,9 @@ class InstallerServerTests(unittest.TestCase):
             else:
                 (shims / tool).write_text(f"#!/bin/sh\necho {tool} \"$@\" >> '{log}'\n", encoding="utf-8")
                 (shims / tool).chmod(0o755)
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_NO_ACQUIRE", "PYTHONPATH", "VIRTUAL_ENV")}
-        env.update(STRATA_CONTROL_INSTALL="1", STRATA_INSTALL_DIR=str(home), APPDATA=str(Path(self.tmp.name) / "appdata"),
-                   XDG_CONFIG_HOME=str(Path(self.tmp.name) / "xdg"), STRATA_COMPONENTS_DIR=str(Path(self.tmp.name) / "components"),
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_NO_ACQUIRE", "PYTHONPATH", "VIRTUAL_ENV")}
+        env.update(QUASAR_CONTROL_INSTALL="1", QUASAR_INSTALL_DIR=str(home), APPDATA=str(Path(self.tmp.name) / "appdata"),
+                   XDG_CONFIG_HOME=str(Path(self.tmp.name) / "xdg"), QUASAR_COMPONENTS_DIR=str(Path(self.tmp.name) / "components"),
                    HF_ENDPOINT=(Path(self.tmp.name) / "no-such-hf").as_uri(), PATH=str(shims) + os.pathsep + env.get("PATH", ""),
                    PYTHONIOENCODING="utf-8")
         done = subprocess.run([sys.executable, str(ROOT / "setup.py"), "--yes", "--no-start", "--family", "qwen", "--model", "Q2_0",
@@ -444,7 +444,7 @@ if __name__ == "__main__":
 class FailedStartTests(unittest.TestCase):
     def test_a_failed_start_carries_the_last_lines_the_server_wrote(self):
         """The app turns `server_exited` into words and keeps the reason under Details: Control reports the log's last lines."""
-        from strata_control import runtime
+        from quasar_control import runtime
         owner = [c for _, c in vars(runtime).items() if isinstance(c, type) and hasattr(c, "_log_tail")][0]
         with tempfile.TemporaryDirectory() as directory:
             fake = mock.Mock()
@@ -467,18 +467,18 @@ class DeleteModelTests(unittest.TestCase):
         base = Path(self.tmp.name)
         self.root = base / "install"
         self.root.mkdir()
-        self.data = base / "Strata-data"
-        # The data folder Control may delete from is the one the settings file names (strata_mcp.Strata.data_dir): without this a PC that has its own settings
-        # file (Windows: %APPDATA%\Strata\settings.json, the person's data_dir) made every folder of this test's fake data "outside Strata's folders".
-        isolated = mock.patch.dict(os.environ, {"STRATA_SETTINGS_FILE": str(base / "no-settings.json"),
+        self.data = base / "Quasar-data"
+        # The data folder Control may delete from is the one the settings file names (quasar_mcp.Quasar.data_dir): without this a PC that has its own settings
+        # file (Windows: %APPDATA%\Quasar\settings.json, the person's data_dir) made every folder of this test's fake data "outside Quasar's folders".
+        isolated = mock.patch.dict(os.environ, {"QUASAR_SETTINGS_FILE": str(base / "no-settings.json"),
                                                 "LOCALAPPDATA": str(base / "state"), "XDG_STATE_HOME": str(base / "state")})     # the provenance ledger lives in the state folder
         isolated.start()
         self.addCleanup(isolated.stop)
-        spec = importlib.util.spec_from_file_location("strata_mcp_for_delete", ROOT / "tools" / "strata_mcp.py")
+        spec = importlib.util.spec_from_file_location("quasar_mcp_for_delete", ROOT / "tools" / "quasar_mcp.py")
         self.mcp = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(os.environ, {"STRATA_CONTROL_INSTALL": "1", "STRATA_INSTALL_DIR": str(self.root)}):
+        with mock.patch.dict(os.environ, {"QUASAR_CONTROL_INSTALL": "1", "QUASAR_INSTALL_DIR": str(self.root)}):
             spec.loader.exec_module(self.mcp)
-        self.s = self.mcp.Strata(self.root, ROOT)
+        self.s = self.mcp.Quasar(self.root, ROOT)
         self.tools = self.mcp.Tools(self.s)
 
         def make(path: Path, size: int):
@@ -489,116 +489,116 @@ class DeleteModelTests(unittest.TestCase):
         mtp = self.data / "mtp" / "rt"
         make(mtp / "experts.bin", 3000)
         shared_ple = make(self.data / "models" / "Q2_0" / "shard-2.gguf", 2000)     # the same second shard in both models
-        make(shared_ple.with_name(shared_ple.name + ".done"), 1)                    # Strata downloaded it (only such files are deleted)
+        make(shared_ple.with_name(shared_ple.name + ".done"), 1)                    # Quasar downloaded it (only such files are deleted)
         for tag, size in (("iq3_s", 10000), ("q2_0", 4000)):
             folder = self.data / "models" / tag
             first = make(folder / "shard-1.gguf", size)
             make(first.with_name(first.name + ".done"), 1)
             pack = self.data / "packs" / tag
             make(pack / "tokenizer" / "vocab.json", 500)
-            (self.root / f"strata-{tag}.json").write_text(json.dumps({"exe": "component:strata-engine", "args": [
+            (self.root / f"quasar-{tag}.json").write_text(json.dumps({"exe": "component:quasar-engine", "args": [
                 "--pack", str(pack), "--native", str(first), "--ple-gguf", str(shared_ple), "--mtp", str(mtp), "--max-context", "32768"]}), encoding="utf-8")
-            (self.root / f"strata-{tag}.log").write_text("log", encoding="utf-8")
+            (self.root / f"quasar-{tag}.log").write_text("log", encoding="utf-8")
 
     def test_the_plan_names_what_goes_and_what_stays(self):
-        plan = self.tools.strata_remove(model="iq3_s")["plan"]
+        plan = self.tools.quasar_remove(model="iq3_s")["plan"]
         removed = {Path(x["path"]).name for x in plan["remove"]}
         kept = {Path(x["path"]).name for x in plan["keep"]}
         self.assertIn("shard-1.gguf", removed)
         self.assertIn("iq3_s", removed)                                    # its pack folder
-        self.assertIn("strata-iq3_s.json", removed)
+        self.assertIn("quasar-iq3_s.json", removed)
         self.assertEqual(kept, {"shard-2.gguf", "rt"})                     # the shared PLE shard and the shared MTP draft
-        self.assertEqual(plan["bytes"], 10000 + 1 + 500 + 3 + (self.root / "strata-iq3_s.json").stat().st_size)
+        self.assertEqual(plan["bytes"], 10000 + 1 + 500 + 3 + (self.root / "quasar-iq3_s.json").stat().st_size)
 
     def test_the_plan_lists_why_each_file_goes(self):
-        plan = self.tools.strata_remove(model="iq3_s")["plan"]
+        plan = self.tools.quasar_remove(model="iq3_s")["plan"]
         for item in plan["remove"]:
             self.assertTrue(item.get("why"), item)
         by_name = {Path(x["path"]).name: x["why"] for x in plan["remove"]}
-        self.assertIn("downloaded by Strata", by_name["shard-1.gguf"])
+        self.assertIn("downloaded by Quasar", by_name["shard-1.gguf"])
 
-    def test_only_files_strata_downloaded_are_deleted(self):
-        """A file the person dropped into Strata's models folder (no finish mark, no record) and a file they pointed Strata at are kept."""
-        from strata_control import provenance
+    def test_only_files_quasar_downloaded_are_deleted(self):
+        """A file the person dropped into Quasar's models folder (no finish mark, no record) and a file they pointed Quasar at are kept."""
+        from quasar_control import provenance
         folder = self.data / "models" / "iq3_s"
         mine = self.make(folder / "shard-3.gguf", 123)                      # nobody recorded it
         theirs = self.make(folder / "shard-4.gguf", 456)
         provenance.record_user(theirs)                                      # pointed at with "Use model files I have"
-        cfg = self.root / "strata-iq3_s.json"
+        cfg = self.root / "quasar-iq3_s.json"
         data = json.loads(cfg.read_text())
         data["args"] += ["--ple-gguf", str(mine), "--mmproj", str(theirs)]
         cfg.write_text(json.dumps(data), encoding="utf-8")
-        plan = self.tools.strata_remove(model="iq3_s")["plan"]
+        plan = self.tools.quasar_remove(model="iq3_s")["plan"]
         kept = {Path(x["path"]).name: x["reason"] for x in plan["keep"]}
         self.assertIn("no record", kept["shard-3.gguf"])
         self.assertIn("your own file", kept["shard-4.gguf"])
-        self.tools.strata_remove(model="iq3_s", confirm=True)
+        self.tools.quasar_remove(model="iq3_s", confirm=True)
         self.assertTrue(mine.is_file())
         self.assertTrue(theirs.is_file())
 
     def test_the_prepared_files_of_an_own_folder_install_go_but_the_users_shards_stay(self):
-        """Own files in place: the model view for the engine is in Strata's prepared/<quant> folder (deleted with the version), the shards are the person's."""
-        from strata_control import provenance
+        """Own files in place: the model view for the engine is in Quasar's prepared/<quant> folder (deleted with the version), the shards are the person's."""
+        from quasar_control import provenance
         theirs = self.make(self.root / "elsewhere" / "q4-first-part.gguf", 5000)
         provenance.record_user(theirs)
         prepared = self.make(self.data / "models" / "qwen4-35b-a3b" / "prepared" / "UD-Q4_K_XL" / "trunk40.gguf", 700)
-        cfg = self.root / "strata-q4own.json"
-        cfg.write_text(json.dumps({"exe": "component:strata-q4-lite", "own_gguf_dir": str(theirs.parent),
+        cfg = self.root / "quasar-q4own.json"
+        cfg.write_text(json.dumps({"exe": "component:quasar-q4-lite", "own_gguf_dir": str(theirs.parent),
                                    "args": ["--native", str(prepared), "--native-dense-gguf", str(prepared), "--ple-gguf", str(theirs)]}), encoding="utf-8")
-        plan = self.tools.strata_remove(model="q4own")["plan"]
+        plan = self.tools.quasar_remove(model="q4own")["plan"]
         removed = {Path(x["path"]).name: x["why"] for x in plan["remove"]}
         kept = {Path(x["path"]).name: x["reason"] for x in plan["keep"]}
-        self.assertEqual(removed["trunk40.gguf"], "prepared by Strata")
+        self.assertEqual(removed["trunk40.gguf"], "prepared by Quasar")
         self.assertIn("your own file", kept["q4-first-part.gguf"])
-        self.tools.strata_remove(model="q4own", confirm=True)
+        self.tools.quasar_remove(model="q4own", confirm=True)
         self.assertFalse(prepared.exists())
         self.assertTrue(theirs.is_file())
 
     def test_a_recorded_download_is_deleted_until_it_changes(self):
-        from strata_control import provenance
+        from quasar_control import provenance
         folder = self.data / "models" / "iq3_s"
         extra = self.make(folder / "shard-5.gguf", 321)
         provenance.record_download(extra, what="test")
-        cfg = self.root / "strata-iq3_s.json"
+        cfg = self.root / "quasar-iq3_s.json"
         data = json.loads(cfg.read_text())
         data["args"] += ["--ple-gguf", str(extra)]
         cfg.write_text(json.dumps(data), encoding="utf-8")
-        plan = self.tools.strata_remove(model="iq3_s")["plan"]
+        plan = self.tools.quasar_remove(model="iq3_s")["plan"]
         self.assertIn("shard-5.gguf", {Path(x["path"]).name for x in plan["remove"]})
         extra.write_bytes(b"y" * 321 + b"changed")                           # the person edited it since
-        plan = self.tools.strata_remove(model="iq3_s")["plan"]
+        plan = self.tools.quasar_remove(model="iq3_s")["plan"]
         self.assertIn("changed since", {Path(x["path"]).name: x["reason"] for x in plan["keep"]}["shard-5.gguf"])
 
     def test_confirm_deletes_only_that_model_and_the_other_still_has_everything(self):
-        result = self.tools.strata_remove(model="iq3_s", confirm=True)
+        result = self.tools.quasar_remove(model="iq3_s", confirm=True)
         self.assertEqual(result["failed"], [])
         self.assertFalse((self.data / "models" / "iq3_s").exists())        # its folder is gone with its file
         self.assertFalse((self.data / "packs" / "iq3_s").exists())
-        self.assertFalse((self.root / "strata-iq3_s.json").exists())
+        self.assertFalse((self.root / "quasar-iq3_s.json").exists())
         self.assertTrue((self.data / "models" / "Q2_0" / "shard-2.gguf").is_file())
         self.assertTrue((self.data / "mtp" / "rt" / "experts.bin").is_file())
         self.assertTrue((self.data / "models" / "q2_0" / "shard-1.gguf").is_file())
         self.assertTrue((self.data / "packs" / "q2_0" / "tokenizer" / "vocab.json").is_file())
-        self.assertTrue((self.root / "strata-q2_0.json").is_file())
+        self.assertTrue((self.root / "quasar-q2_0.json").is_file())
 
     def test_the_last_model_takes_its_shared_files_with_it(self):
-        self.tools.strata_remove(model="iq3_s", confirm=True)
-        self.tools.strata_remove(model="q2_0", confirm=True)
+        self.tools.quasar_remove(model="iq3_s", confirm=True)
+        self.tools.quasar_remove(model="q2_0", confirm=True)
         self.assertFalse((self.data / "mtp" / "rt").exists())
         self.assertFalse((self.data / "models" / "Q2_0" / "shard-2.gguf").exists())
 
-    def test_nothing_outside_strata_s_folders_is_touched_and_each_model_reports_its_own_disk_use(self):
+    def test_nothing_outside_quasar_s_folders_is_touched_and_each_model_reports_its_own_disk_use(self):
         outside = Path(self.tmp.name) / "elsewhere" / "mine.gguf"
         self.make(outside, 777)
-        cfg = self.root / "strata-q2_0.json"
+        cfg = self.root / "quasar-q2_0.json"
         data = json.loads(cfg.read_text())
         data["args"] += ["--ple-gguf", str(outside)]
         cfg.write_text(json.dumps(data), encoding="utf-8")
-        plan = self.tools.strata_remove(model="q2_0")["plan"]
+        plan = self.tools.quasar_remove(model="q2_0")["plan"]
         self.assertIn("mine.gguf", {Path(x["path"]).name for x in plan["keep"]})
-        self.tools.strata_remove(model="q2_0", confirm=True)
+        self.tools.quasar_remove(model="q2_0", confirm=True)
         self.assertTrue(outside.is_file())
-        described = self.s.describe_config(self.root / "strata-iq3_s.json")
+        described = self.s.describe_config(self.root / "quasar-iq3_s.json")
         self.assertGreater(described["disk_bytes"], 10000)
 
     def test_read_only_files_and_an_empty_read_only_folder_do_not_stop_the_delete(self):
@@ -618,7 +618,7 @@ class DeleteModelTests(unittest.TestCase):
             for p in (ro_dir, pack / "cache"):
                 self.assertTrue(ctypes.windll.kernel32.SetFileAttributesW(str(p), 0x1 | 0x10))   # FILE_ATTRIBUTE_READONLY | DIRECTORY
         self.addCleanup(lambda: os.chmod(outside, st.S_IREAD | st.S_IWRITE))
-        result = self.tools.strata_remove(model="iq3_s", confirm=True)
+        result = self.tools.quasar_remove(model="iq3_s", confirm=True)
         self.assertEqual(result["failed"], [])
         self.assertFalse(pack.exists())
         self.assertFalse(first.exists())
@@ -626,21 +626,21 @@ class DeleteModelTests(unittest.TestCase):
         self.assertTrue(outside.is_file())
         self.assertFalse(os.stat(outside).st_mode & st.S_IWRITE, "a file outside the plan keeps its read-only mark")
         self.assertTrue((self.data / "packs" / "q2_0" / "tokenizer" / "vocab.json").is_file())
-        again = self.tools.strata_remove(model="q2_0", confirm=True)
+        again = self.tools.quasar_remove(model="q2_0", confirm=True)
         self.assertEqual(again["failed"], [])
 
-    def test_files_strata_downloaded_into_another_models_folder_are_deleted_too(self):
+    def test_files_quasar_downloaded_into_another_models_folder_are_deleted_too(self):
         # The app installs into its own Models folder while settings.json names another data folder (#3716).
-        other = Path(self.tmp.name) / "Documents" / "Strata"
+        other = Path(self.tmp.name) / "Documents" / "Quasar"
         shard = self.make(other / "Models" / "IQ3" / "m-00001.gguf", 5000)
         self.make(shard.with_name(shard.name + ".done"), 1)
         pack = other / "packs" / "iq3"
         self.make(pack / "dense.bin", 300)
         self.make(pack / "conversions.json", 2)
         mine = self.make(Path(self.tmp.name) / "mine" / "own.gguf", 99)
-        (self.root / "strata-iq3x.json").write_text(json.dumps({"exe": "component:strata-engine", "args": [
+        (self.root / "quasar-iq3x.json").write_text(json.dumps({"exe": "component:quasar-engine", "args": [
             "--pack", str(pack), "--native", str(shard), "--ple-gguf", str(mine)]}), encoding="utf-8")
-        result = self.tools.strata_remove(model="iq3x", confirm=True)
+        result = self.tools.quasar_remove(model="iq3x", confirm=True)
         self.assertEqual(result["failed"], [])
         self.assertFalse(shard.exists())
         self.assertFalse(pack.exists())
@@ -652,12 +652,12 @@ class DeleteModelTests(unittest.TestCase):
         parts = [self.make(folder / f"Big-0000{i}-of-00003.gguf", 5000) for i in (1, 2, 3)]
         for part in parts:
             self.make(part.with_name(part.name + ".done"), 1)
-        (self.root / "strata-iq3xxs.json").write_text(json.dumps({"exe": "component:strata-engine", "args": [
+        (self.root / "quasar-iq3xxs.json").write_text(json.dumps({"exe": "component:quasar-engine", "args": [
             "--native", str(parts[0]), "--max-context", "32768"]}), encoding="utf-8")
-        plan = self.tools.strata_remove(model="iq3xxs")["plan"]
+        plan = self.tools.quasar_remove(model="iq3xxs")["plan"]
         removed = {Path(x["path"]).name for x in plan["remove"]}
         self.assertTrue({p.name for p in parts} <= removed, removed)
-        result = self.tools.strata_remove(model="iq3xxs", confirm=True)
+        result = self.tools.quasar_remove(model="iq3xxs", confirm=True)
         self.assertEqual(result["failed"], [])
         self.assertEqual([p.exists() for p in parts], [False, False, False])
         self.assertFalse(folder.exists())
@@ -667,9 +667,9 @@ class DeleteModelTests(unittest.TestCase):
         parts = [self.make(folder / f"Big-0000{i}-of-00002.gguf", 5000) for i in (1, 2)]
         for part in parts:
             self.make(part.with_name(part.name + ".done"), 1)
-        (self.root / "strata-iq3xxs.json").write_text(json.dumps({"exe": "component:strata-engine", "args": ["--native", str(parts[0])]}), encoding="utf-8")
-        (self.root / "strata-twin.json").write_text(json.dumps({"exe": "component:strata-engine", "args": ["--native", str(parts[0])]}), encoding="utf-8")
-        self.tools.strata_remove(model="iq3xxs", confirm=True)
+        (self.root / "quasar-iq3xxs.json").write_text(json.dumps({"exe": "component:quasar-engine", "args": ["--native", str(parts[0])]}), encoding="utf-8")
+        (self.root / "quasar-twin.json").write_text(json.dumps({"exe": "component:quasar-engine", "args": ["--native", str(parts[0])]}), encoding="utf-8")
+        self.tools.quasar_remove(model="iq3xxs", confirm=True)
         self.assertTrue(all(p.is_file() for p in parts), "the twin config still uses every part")
 
 
@@ -680,11 +680,11 @@ class LocalGgufInstallTests(unittest.TestCase):
             root.mkdir()
             local = Path(tmp) / "mine"
             local.mkdir()
-            spec = importlib.util.spec_from_file_location("strata_mcp_for_local", ROOT / "tools" / "strata_mcp.py")
+            spec = importlib.util.spec_from_file_location("quasar_mcp_for_local", ROOT / "tools" / "quasar_mcp.py")
             mcp = importlib.util.module_from_spec(spec)
-            with mock.patch.dict(os.environ, {"STRATA_CONTROL_INSTALL": "1", "STRATA_INSTALL_DIR": str(root)}):
+            with mock.patch.dict(os.environ, {"QUASAR_CONTROL_INSTALL": "1", "QUASAR_INSTALL_DIR": str(root)}):
                 spec.loader.exec_module(mcp)
-            tools = mcp.Tools(mcp.Strata(root, ROOT))
+            tools = mcp.Tools(mcp.Quasar(root, ROOT))
             plan, args = tools.install_plan("qwen", "IQ3_S", 32768, "no", None, None, None, None, None, None, None, str(local))
             self.assertIn("--gguf-dir", args)
             self.assertEqual(args[args.index("--gguf-dir") + 1], str(local))

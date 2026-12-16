@@ -1,4 +1,4 @@
-"""Release 0.2.4 TUI stability walk: every screen of `strata launch`, every key, for a Qwen pick, at 80x24 and a wide
+"""Release 0.2.4 TUI stability walk: every screen of `quasar launch`, every key, for a Qwen pick, at 80x24 and a wide
 terminal, on several computers, with back/escape on each screen and a seeded random-key fuzz. Nothing may raise, hang or leave a blank
 screen; the app must still be alive after every key. The same file runs on Windows and Linux."""
 
@@ -10,9 +10,9 @@ import random
 import unittest
 from unittest import mock
 
-from strata_cli.launch import access, store
-from strata_cli.launch import settings as S
-from strata_cli.launch.app import LaunchApp
+from quasar_cli.launch import access, store
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.app import LaunchApp
 from tests.terminal.launch_support import HW_12, HW_24, HW_2X16, Home, text_of
 from tests.terminal.test_launch_tui import FakeRunner, make_ctx
 
@@ -53,7 +53,7 @@ class Walk(unittest.TestCase):
         FakeRunner.instances.clear()
         FakeRunner.behaviour = "ok"
         FakeRunner.download = 0.0
-        for p in (mock.patch("strata_cli.launch.app.Runner", FakeRunner),
+        for p in (mock.patch("quasar_cli.launch.app.Runner", FakeRunner),
                   mock.patch.object(access, "lan_ips", return_value=["192.168.1.5"])):
             p.start()
             self.addCleanup(p.stop)
@@ -297,7 +297,7 @@ class ErrorPaths(unittest.TestCase):
                 await pilot.pause(settle_s)
                 return text_of(app), app._exception, app.is_running
 
-        with mock.patch("strata_cli.launch.app.Runner", runner):
+        with mock.patch("quasar_cli.launch.app.Runner", runner):
             return asyncio.run(go())
 
     def test_runner_raising_anything_is_shown_in_words(self):

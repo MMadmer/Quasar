@@ -7,8 +7,8 @@ import { transform } from 'esbuild';
 const { code } = await transform(await readFile(new URL('../src/lib/session-workspace.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'esm' });
 const { moveSessionToWorkspace, workspaceIdForSession } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
-const workspaces = [{ id: 'root', name: 'Strata', path: 'C:\\Docs\\Strata\\Workspace', aliases: ['C:\\old\\Workspace'] }, { id: 'b', name: 'LocalLLM presentation', path: 'D:\\Projects\\LocalLLM presentation' }];
-const sessions = [{ id: 'one', workspace: 'C:\\Docs\\Strata\\Workspace', title: 'A', messages: [{ id: 'm1' }] }, { id: 'two', workspace: 'C:\\old\\Workspace', title: 'B' }];
+const workspaces = [{ id: 'root', name: 'Quasar', path: 'C:\\Docs\\Quasar\\Workspace', aliases: ['C:\\old\\Workspace'] }, { id: 'b', name: 'LocalLLM presentation', path: 'D:\\Projects\\LocalLLM presentation' }];
+const sessions = [{ id: 'one', workspace: 'C:\\Docs\\Quasar\\Workspace', title: 'A', messages: [{ id: 'm1' }] }, { id: 'two', workspace: 'C:\\old\\Workspace', title: 'B' }];
 // the sidebar's own grouping rule (Sidebar.tsx): a chat is under a workspace when its saved path is the workspace's path or one of its aliases
 const listedUnder = (list, w) => list.filter(s => s.workspace === w.path || !!w.aliases?.includes(s.workspace)).map(s => s.id);
 
@@ -20,7 +20,7 @@ test('moving a chat lists it under the destination only, and keeps everything el
   assert.equal(workspaceIdForSession(workspaces, after.find(s => s.id === 'one')), 'b');
   const moved = after.find(s => s.id === 'one');
   assert.deepEqual({ ...moved, workspace: sessions[0].workspace }, sessions[0]);       // title, messages and ids unchanged
-  assert.equal(sessions[0].workspace, 'C:\\Docs\\Strata\\Workspace');                 // the input list is not changed in place
+  assert.equal(sessions[0].workspace, 'C:\\Docs\\Quasar\\Workspace');                 // the input list is not changed in place
 });
 
 test('the move survives saving and reading the chat list back (restart)', () => {
@@ -29,7 +29,7 @@ test('the move survives saving and reading the chat list back (restart)', () => 
   assert.equal(workspaceIdForSession(workspaces, reread.find(s => s.id === 'two')), 'b');
   // and back again: the chat now sits on the workspace's own path, not on the old alias
   const back = moveSessionToWorkspace(reread, 'two', workspaces, 'root').sessions;
-  assert.equal(back.find(s => s.id === 'two').workspace, 'C:\\Docs\\Strata\\Workspace');
+  assert.equal(back.find(s => s.id === 'two').workspace, 'C:\\Docs\\Quasar\\Workspace');
 });
 
 test('a working chat, an unknown chat or destination, and the workspace it is already in change nothing', () => {

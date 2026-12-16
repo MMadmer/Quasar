@@ -5,8 +5,8 @@ PAIRS=${1:-7}
 CPU=${2:-3}
 ROWS=${3:-1024}
 OPTS="-std=c++20 -O2 -mfma -ffp-contract=off -Iengine/include -Iengine/src/quant -Iengine/tests/clean_p2"
-g++ $OPTS engine/tests/clean_p2/dot_avx2_bench.cpp qb/libstrata_quant.a -o bench_old
-g++ $OPTS engine/tests/clean_p2/dot_avx2_bench.cpp qbn/libstrata_quant.a -o bench_new
+g++ $OPTS engine/tests/clean_p2/dot_avx2_bench.cpp qb/libquasar_quant.a -o bench_old
+g++ $OPTS engine/tests/clean_p2/dot_avx2_bench.cpp qbn/libquasar_quant.a -o bench_new
 rm -f bench_old.txt bench_new.txt
 for i in $(seq 1 $PAIRS); do
   if [ $((i % 2)) -eq 1 ]; then

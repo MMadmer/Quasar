@@ -1,4 +1,4 @@
-// src/kernels/ple_iq4nl_dequant_test.cpp - STRATA_PLE_COMPACT: ple_iq4nl_dequant (raw IQ4_NL PLE rows to floats on the
+// src/kernels/ple_iq4nl_dequant_test.cpp - QUASAR_PLE_COMPACT: ple_iq4nl_dequant (raw IQ4_NL PLE rows to floats on the
 // device) against iq4nl_dequant_row (the host decode the prompt path used before), bit for bit.  Synthetic bytes, no model.
 //
 //   - every one of the 65,536 fp16 scale patterns (infinities and NaNs included: those are compared as "both NaN") in
@@ -8,9 +8,9 @@
 //     writes for such a row);
 //   - an odd row count (not a multiple of the 256-thread block).
 // Exit 77 without a CUDA device.
-#include "strata/artifact/dequant.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/ple.hpp"
+#include "quasar/artifact/dequant.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/ple.hpp"
 
 #include <cuda_runtime.h>
 
@@ -22,7 +22,7 @@
 #include <vector>
 
 namespace {
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 int check(const std::vector<uint8_t>& raw, int64_t rows, const char* what) {
     float* dout = nullptr;
@@ -72,7 +72,7 @@ int check_q8_0(const std::vector<uint8_t>& raw, int64_t rows, const char* what) 
     cudaFree(draw);
     for (int64_t r = 0; r < rows; ++r) {
         for (int b = 0; b < PLE_HEAD_DIM / 32; ++b) {
-            strata::dequantize_q8_0(raw.data() + (size_t) r * PLE_ROW_BYTES_Q8_0 + (size_t) b * 34,
+            quasar::dequantize_q8_0(raw.data() + (size_t) r * PLE_ROW_BYTES_Q8_0 + (size_t) b * 34,
                                     want.data() + (size_t) r * PLE_HEAD_DIM + (size_t) b * 32);
         }
     }
@@ -187,7 +187,7 @@ int main() {
         bad += check_q8_0(raw, rows, "Q8_0 out-of-table row (zero-filled)");
         std::vector<float> want(PLE_HEAD_DIM);
         for (int b = 0; b < PLE_HEAD_DIM / 32; ++b)
-            strata::dequantize_q8_0(raw.data() + (size_t) b * 34, want.data() + (size_t) b * 32);
+            quasar::dequantize_q8_0(raw.data() + (size_t) b * 34, want.data() + (size_t) b * 32);
         for (float v : want) {
             uint32_t a;
             std::memcpy(&a, &v, 4);

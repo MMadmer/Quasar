@@ -26,7 +26,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from squant.hy_v4_flash import ENGRAM_EPS, Hy4FlashStreamedModel, apply_interleaved_rope, rms_norm
-from squant.scale_qat_eval import StrataHy4Runner
+from squant.scale_qat_eval import QuasarHy4Runner
 
 
 def capture_teacher_targets(
@@ -119,7 +119,7 @@ def topk_tail_kl_loss(cand_logits: torch.Tensor, top_idx: torch.Tensor, top_logp
 
 def run_scale_qat_for_build(
     build: str,
-    strata_path: Path,
+    quasar_path: Path,
     engram_q8_path: Path,
     model_dir: Path,
     teacher_path: Path,
@@ -131,10 +131,10 @@ def run_scale_qat_for_build(
     """Run lightweight Scale-QAT tuning Sandwich post-norms, output norm, and per-layer LatentMoE output scales."""
     t0 = time.time()
     torch.cuda.set_device(int(device.split(":")[1]) if ":" in device else 0)
-    print(f"[Scale-QAT {build}] Starting on {device} from {strata_path.name}...", flush=True)
+    print(f"[Scale-QAT {build}] Starting on {device} from {quasar_path.name}...", flush=True)
 
     teacher_recs = torch.load(teacher_path, map_location="cpu", weights_only=False)
-    runner = StrataHy4Runner(strata_path, engram_q8_path, model_dir, device=device)
+    runner = QuasarHy4Runner(quasar_path, engram_q8_path, model_dir, device=device)
 
     # Pre-cache quantized hidden states entering the final output_norm + lm_head, AND learnable per-layer
     # post-norm / output-norm / hc-head refinement parameters!
@@ -239,7 +239,7 @@ if __name__ == "__main__":
 
     pq = sub.add_parser("qat")
     pq.add_argument("--build", required=True)
-    pq.add_argument("--strata", required=True)
+    pq.add_argument("--quasar", required=True)
     pq.add_argument("--engram-q8", required=True)
     pq.add_argument("--model-dir", required=True)
     pq.add_argument("--teacher", required=True)
@@ -253,4 +253,4 @@ if __name__ == "__main__":
     elif args.cmd == "eval-ref":
         capture_eval_ref(Path(args.model_dir), Path(args.engram_q8), Path(args.splits_dir), args.split, Path(args.out), n_seqs=args.n_seqs, device=args.device)
     elif args.cmd == "qat":
-        run_scale_qat_for_build(args.build, Path(args.strata), Path(args.engram_q8), Path(args.model_dir), Path(args.teacher), Path(args.out), device=args.device, epochs=args.epochs)
+        run_scale_qat_for_build(args.build, Path(args.quasar), Path(args.engram_q8), Path(args.model_dir), Path(args.teacher), Path(args.out), device=args.device, epochs=args.epochs)

@@ -1,23 +1,23 @@
 // src/hy4flash_gguf/head.cu - the graph's two ends: the token embedding into the 4 streams, and the output head.
 //
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/ihc.hpp"
-#include "strata/hy4flash_gguf/mat.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/ihc.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
 
-#include "strata/kernels/elementwise.hpp"
-#include "strata/hy4flash_gguf/own.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 
 #include <stdexcept>
 #include <string>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #else
 #include <cuda_runtime.h>
 #endif
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 constexpr int kBlock = 256;
@@ -139,4 +139,4 @@ void output_head(const float* x, const void* hc_fn, int hc_fn_type, const float*
     if (e != cudaSuccess) throw std::runtime_error(std::string("output_head: ") + cudaGetErrorString(e));
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

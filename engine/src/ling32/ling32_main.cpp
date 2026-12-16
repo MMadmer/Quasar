@@ -1,20 +1,20 @@
-// src/ling32/ling32_main.cpp - strata-ling32: the Ling-3.2-Air (.strata v1.1) runner (CUDA, Mode A: everything resident).
+// src/ling32/ling32_main.cpp - quasar-ling32: the Ling-3.2-Air (.strata v1.1) runner (CUDA, Mode A: everything resident).
 //
-//   strata-ling32 --info FILE.strata                     config, layer kinds, sections, tensor counts
-//   strata-ling32 --selfcheck FILE.strata                Section 5 golden vectors (codecs + FWHT-128), the start-up check
-//   strata-ling32 --export-tokenizer FILE.strata DIR     DIR/tokenizer.hf.json, DIR/chat_template.jinja, DIR/ling32_tokens.json
+//   quasar-ling32 --info FILE.strata                     config, layer kinds, sections, tensor counts
+//   quasar-ling32 --selfcheck FILE.strata                Section 5 golden vectors (codecs + FWHT-128), the start-up check
+//   quasar-ling32 --export-tokenizer FILE.strata DIR     DIR/tokenizer.hf.json, DIR/chat_template.jinja, DIR/ling32_tokens.json
 //                                                        (text <-> ids is the Python side's job, as for Hy4: terminal/tools/ling32_tokenizer.py)
-//   strata-ling32 --model FILE.strata (--ids 1,2,3 | --tokens ids.txt) [--gen N] [options]       prefill + generate, token ids in / out
-//   strata-ling32 --model FILE.strata --jobs jobs.jsonl --out DIR [options]                          the golden-set run (one model load, many prompts)
+//   quasar-ling32 --model FILE.strata (--ids 1,2,3 | --tokens ids.txt) [--gen N] [options]       prefill + generate, token ids in / out
+//   quasar-ling32 --model FILE.strata --jobs jobs.jsonl --out DIR [options]                          the golden-set run (one model load, many prompts)
 //
 // options: --act f32|q8 (default f32)  --clamp after|before (default after silu, as upstream)  --ctx N  --chunk N  --device N  --lookahead
 //          --temp T --top-p P --top-k K --seed S (default greedy)  --stop ID (repeatable; default 156895 156892)  --no-selfcheck
 // jobs: one JSON object per line {"id": "p01", "prompt_ids": [..], "cont_ids": [..], "gen": 128, "tf": 64}: teacher-forced top-K per position for
 //       prompt + the first `tf` of cont_ids (decode steps one token at a time) and the greedy continuation, written to DIR/<id>.tf.bin / <id>.gen.json.
-#include "strata/ling32/ling32_file.hpp"
-#include "strata/ling32/ling32_selfcheck.hpp"
-#include "strata/ling32/ling32_vision.hpp"
-#include "strata/ling32/ling32_tier_planner.hpp"
+#include "quasar/ling32/ling32_file.hpp"
+#include "quasar/ling32/ling32_selfcheck.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_tier_planner.hpp"
 #include "ling32_latent.hpp"
 #ifdef LING32_HAVE_CUDA
 #include "ling32_engine.hpp"
@@ -51,7 +51,7 @@
 #include <memory>
 #include <thread>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 namespace {
 
@@ -65,7 +65,7 @@ double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock:
 int cmd_info(const std::string& file) {
     Ling32File f;
     std::string err;
-    if (!f.open(file, err, false)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!f.open(file, err, false)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     const Cfg& c = f.cfg();
     int mla = 0;
     for (int il = 0; il < c.n_layers; ++il) mla += c.is_mla(il);
@@ -87,7 +87,7 @@ int cmd_info(const std::string& file) {
 int cmd_info_kv(const std::string& file) {
     Ling32File f;
     std::string err;
-    if (!f.open(file, err, false)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!f.open(file, err, false)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     // vision=gpu: pictures are encoded on the GPU by default on this machine (the GPU encoder exists in this build and device 0 has 24 GB or more: vision_default_backend); vision=cpu: the CPU encoder.
     // The launcher drops its pixel cap for the CPU encoder on the word gpu.
 #ifdef LING32_HAVE_CUDA
@@ -102,7 +102,7 @@ int cmd_info_kv(const std::string& file) {
 int cmd_selfcheck(const std::string& file) {
     Ling32File f;
     std::string err;
-    if (!f.open(file, err, false)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!f.open(file, err, false)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     const SelfcheckResult r = verify_section5_selfcheck(f);
     for (const auto& rec : r.records) {
         if (rec.skipped) { std::printf("  code %d: no decoder in this engine (skipped)\n", rec.code_id); continue; }
@@ -116,18 +116,18 @@ int cmd_selfcheck(const std::string& file) {
 int cmd_export_tokenizer(const std::string& file, const std::string& dir) {
     Ling32File f;
     std::string err;
-    if (!f.open(file, err, true)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!f.open(file, err, true)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     const std::filesystem::path d(dir);
     if (f.man().tokenizer_json.empty() || f.man().chat_template.empty()) {
-        std::fprintf(stderr, "strata-ling32: this file's Section 0 has no tokenizer_json / chat_template\n");
+        std::fprintf(stderr, "quasar-ling32: this file's Section 0 has no tokenizer_json / chat_template\n");
         return 1;
     }
     char tok[256];
     std::snprintf(tok, sizeof tok, "{\"eos\":[%d,156892],\"pad\":%d,\"sampling\":{\"temperature\":0.6,\"top_p\":0.95,\"top_k\":20,\"repetition_penalty\":1.0}}\n", f.cfg().eos_id, f.cfg().pad_id);
     if (!write_text(d / "tokenizer.hf.json", f.man().tokenizer_json) || !write_text(d / "chat_template.jinja", f.man().chat_template) || !write_text(d / "ling32_tokens.json", tok)) {
-        std::fprintf(stderr, "strata-ling32: cannot write into %s\n", dir.c_str());
+        std::fprintf(stderr, "quasar-ling32: cannot write into %s\n", dir.c_str());
         return 1;
     }
     std::printf("tokenizer: %zu bytes, chat template: %zu bytes\n", f.man().tokenizer_json.size(), f.man().chat_template.size());
@@ -188,7 +188,7 @@ struct RunOpts {
     int mla_exp_slab = 2048;            // --mla-exp-slab N
     int mla_prefill_kernel = -1;        // --mla-prefill off|simt|tc|tcfast: the MLA kernel of prefill chunks (default: by the device, default_mla_prefill_kernel(): tc where the mma kernel is built and sm_80+, else simt)
     bool mla_kernel_set = false;        // --mla-kernel given on the command line (else a reserved context of 64K+ picks the tensor-core split kernel where it exists)
-    int mla_kernel = 1;                // --mla-kernel old|simt|tc|tcfast (default simt: Strata's multi-head latent-attention kernel, fp32)
+    int mla_kernel = 1;                // --mla-kernel old|simt|tc|tcfast (default simt: Quasar's multi-head latent-attention kernel, fp32)
     bool latent_set = false;           // --latent given (else gfx11 / gfx12 builds default to the pre-split f16x2 cache and the WMMA kernel)
     LatentFmt latent = LatentFmt::F32; // --latent f32|f16|q8 (default f32, the exact cache; q8 = int8 + fp16 block scales, 672 B per position and layer)
     int age_recent = 0;                // --age-mix N: the newest N positions exact, older ones rounded by --latent-emul (study)
@@ -215,17 +215,17 @@ struct RunOpts {
     std::string hidden_jobs;            // --dump-hidden-jobs FILE --out DIR: for every {"id","prompt_ids"[,"cont_ids"]} line the sequence prompt ++ cont: DIR/<id>.hpre.f32 [n][D] (residual after the last layer), .hfin.f32 [n][D] (after the final norm), .ids.i32; no drafter needed
     std::string genjobs;                // --genjobs FILE: {"id","prompt_ids","gen"} per line: greedy / sampled continuation only (no teacher-forced pass), spec on or off
     int logits_rows_opt = -1;           // --logits-rows N: rows of the engine's logits buffer (0 = a whole chunk; -1 = 32 for --serve / --genjobs, which ask for few rows, else a whole chunk: the teacher-forced modes dump every row)
-    int kv_init_opt = -1;               // --kv-init N: lazy latent KV, initial capacity in rows (0 = reserve the whole context up front; -1 = 16384 in tier B / C, the cache then grows with the conversation and the tier store gives pool slots back); STRATA_L32_LAZY_KV=0 also switches it off
+    int kv_init_opt = -1;               // --kv-init N: lazy latent KV, initial capacity in rows (0 = reserve the whole context up front; -1 = 16384 in tier B / C, the cache then grows with the conversation and the tier store gives pool slots back); QUASAR_L32_LAZY_KV=0 also switches it off
     int kv_plan_rows = 0;               // set by make_plan: the rows make_sizes counts for the latent cache (0 = o.ctx)
-    float skip_tau = -1.0f;             // --skip-tau T: dynamic expert skip threshold (< 0: STRATA_L32_SKIP_TAU, default off)
-    int regrow_opt = -1;                // --regrow on|off: scratch regrow (the activation scratch of a chunk only while a prompt is prefilled, the memory goes back to the expert pool for decode); -1 = STRATA_L32_REGROW (default off), tier B / C with lazy KV only
+    float skip_tau = -1.0f;             // --skip-tau T: dynamic expert skip threshold (< 0: QUASAR_L32_SKIP_TAU, default off)
+    int regrow_opt = -1;                // --regrow on|off: scratch regrow (the activation scratch of a chunk only while a prompt is prefilled, the memory goes back to the expert pool for decode); -1 = QUASAR_L32_REGROW (default off), tier B / C with lazy KV only
     int decode_rows_opt = 64;           // --decode-rows N: rows of the always-resident scratch set of scratch regrow
     bool regrow_plan = false;           // set by make_plan: make_sizes counts decode_rows_opt rows of activation scratch instead of the chunk
     bool regrow() const {
         if (regrow_opt >= 0) return regrow_opt > 0 && kv_init_rows() > 0 && chunk > decode_rows_opt;
-        const char* e = std::getenv("STRATA_L32_REGROW");
+        const char* e = std::getenv("QUASAR_L32_REGROW");
         if (e && e[0]) return e[0] == '1' && kv_init_rows() > 0 && chunk > decode_rows_opt;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
         return false;   // AMD: opt-in until it has run on a Radeon
 #else
         // default ON on NVIDIA wherever the chunk is 2048 or more: the 1.2 GiB of chunk-sized activations are given back to the pool for decode (RTX 3090, quiet host: chunk 2048 with regrow 55.1 tok/s
@@ -234,7 +234,7 @@ struct RunOpts {
 #endif
     }
     int kv_init_rows() const {
-        const char* e = std::getenv("STRATA_L32_LAZY_KV");
+        const char* e = std::getenv("QUASAR_L32_LAZY_KV");
         if (e && e[0] == '0') return 0;
         const int n = kv_init_opt >= 0 ? kv_init_opt : 16384;
         return n > 0 && n < ctx ? n : 0;
@@ -257,7 +257,7 @@ std::vector<int> parse_ids(const std::string& s) {
 // ---- device defaults (the same rule for every backend; each flag stays an override)
 // MLA kernel of prefill chunks: the tensor-core kernel (mma.sync, hi/lo split) exists for NVIDIA sm_80+ only; on AMD (and on older cards) the scalar fp32 kernel serves.
 int default_mla_prefill_kernel(int device) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)device;
     return 1;
 #else
@@ -277,7 +277,7 @@ int default_prefill_chunk(int device) {
     if (cudaGetDeviceProperties(&dp, device) == cudaSuccess) gib = static_cast<double>(dp.totalGlobalMem) / 1073741824.0;
     cudaGetLastError();
     int chunk = gib >= 70.0 ? 4096 : gib >= 30.0 ? 2048 : 1024;   // measured on the PRO 6000: 4096 prefills ~5 % faster than 2048 (the expert weights are streamed once per chunk) at twice the activation memory
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     // gfx12 (R9700): 2048 (the wide expert tiles of the WMMA kernels fill from about 32 pairs per expert, i.e. from 2048 tokens: 4K prefill 918 -> 1,084 tok/s, 16K 918 -> 1,095, bit-identical; the
     // planner takes the 1.8 GiB of activations from the expert pool: decode -4 % in a short measurement, --chunk 1024 gives it back).  Other AMD cards (gfx11 iGPUs) stay at 1024: not measured.
     {
@@ -311,18 +311,18 @@ uint64_t host_ram_available() {
 uint64_t probe_gpu_alloc_cap(int device) {
     cudaSetDevice(device);
     constexpr size_t kGiB = 1ull << 30;
-    {   // what the runtime says before anything is allocated (diagnosis of the Windows iGPU stall); STRATA_L32_GPU_CAP_GIB=N: use N GiB and skip the allocate-and-free probe
+    {   // what the runtime says before anything is allocated (diagnosis of the Windows iGPU stall); QUASAR_L32_GPU_CAP_GIB=N: use N GiB and skip the allocate-and-free probe
         size_t fr = 0, tot = 0;
         cudaMemGetInfo(&fr, &tot);
         l32::trace("probe: cudaMemGetInfo before the probe: free %.2f GiB of %.2f GiB", fr / double(kGiB), tot / double(kGiB));
-        if (const char* ov = std::getenv("STRATA_L32_GPU_CAP_GIB")) if (std::atof(ov) > 0) return static_cast<uint64_t>(std::atof(ov) * double(kGiB));
-#if defined(STRATA_USE_HIP) && defined(_WIN32)
+        if (const char* ov = std::getenv("QUASAR_L32_GPU_CAP_GIB")) if (std::atof(ov) > 0) return static_cast<uint64_t>(std::atof(ov) * double(kGiB));
+#if defined(QUASAR_USE_HIP) && defined(_WIN32)
         // Windows integrated GPU (Strix Halo): DO NOT allocate and free the whole memory to find the cap.  Measured on the Strix with the 96 GB carve-out (2026-12-03): the probe "succeeded" with 111 GiB,
         // more than the 107.87 GiB the runtime reports (the driver overcommits into shared system memory), and after the free cudaMemGetInfo said 0.00 GiB free; the next device allocation worked but its first
         // copy then stalled for good (1 thread, 14 GB working set, no events).  Without the probe the same load takes 20 s.  The cap is what the runtime reports before anything is allocated; a single
-        // allocation that fails later falls back to chunked experts (ling32_model.cu).  STRATA_L32_PROBE_ALLOC=1 brings the old probe back.
+        // allocation that fails later falls back to chunked experts (ling32_model.cu).  QUASAR_L32_PROBE_ALLOC=1 brings the old probe back.
         cudaDeviceProp prop;
-        const char* pa = std::getenv("STRATA_L32_PROBE_ALLOC");
+        const char* pa = std::getenv("QUASAR_L32_PROBE_ALLOC");
         if (cudaGetDeviceProperties(&prop, device) == cudaSuccess && prop.integrated && !(pa && pa[0] == '1') && fr > 0)
             return static_cast<uint64_t>(std::min(fr, tot));
 #endif
@@ -386,9 +386,9 @@ TierRequestOpts make_request(const RunOpts& o) {
         std::error_code ec;
         const auto sz = std::filesystem::file_size(o.mtp_file, ec);
         if (!ec) rq.mtp_bytes = static_cast<uint64_t>(sz);
-        const char* mp = std::getenv("STRATA_L32_MTP_POOL");   // =0: the sidecar's experts stay a resident block on the card
+        const char* mp = std::getenv("QUASAR_L32_MTP_POOL");   // =0: the sidecar's experts stay a resident block on the card
         rq.mtp_in_pool = !(mp && mp[0] == '0');
-        strata::artifact::StrataFileReader rd;
+        quasar::artifact::QuasarFileReader rd;
         std::string e2;
         if (rq.mtp_bytes && rd.open(o.mtp_file, e2)) rq.mtp_expert_bytes = rd.header().sections[4].byte_length;
     }
@@ -457,14 +457,14 @@ bool make_plan(const Ling32File& f, const RunOpts& o, uint64_t vram_free, uint64
     return true;
 }
 
-// strata-ling32 --plan FILE [--tier ..] [--vram-budget-gib N] [--ram-budget-gib N] [--hw-vram-gib N --hw-ram-gib N | --plan-table]: what the planner would do
+// quasar-ling32 --plan FILE [--tier ..] [--vram-budget-gib N] [--ram-budget-gib N] [--hw-vram-gib N --hw-ram-gib N | --plan-table]: what the planner would do
 int cmd_plan(const RunOpts& o) {
     std::string err;
     Ling32File f;
-    if (!f.open(o.model, err, false)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!f.open(o.model, err, false)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     const auto& dir = f.reader().expert_directory();
     RankTable rt;
-    if (!build_rank_table(dir.data(), dir.size(), f.cfg().n_exp, rt, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!build_rank_table(dir.data(), dir.size(), f.cfg().n_exp, rt, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     std::printf("Section 4: %.2f GiB, %d ranks x %d layers, slab %.2f..%.2f MiB; ranks are %.1f..%.1f MiB per layer-set (rank 0 %.1f, rank 511 %.1f)\n", rt.total / kGiB, rt.n_exp, rt.n_moe,
                 rt.min_slab / 1048576.0, rt.max_slab / 1048576.0, (rt.prefix[1] - rt.prefix[0]) / 1048576.0, (rt.prefix[rt.n_exp] - rt.prefix[rt.n_exp - 1]) / 1048576.0,
                 (rt.prefix[1] - rt.prefix[0]) / 1048576.0, (rt.prefix[rt.n_exp] - rt.prefix[rt.n_exp - 1]) / 1048576.0);
@@ -682,7 +682,7 @@ void print_spec_stats(const SpecStats& s, double t_gen, size_t ntok) {
 
 // one pinned 256 MiB host-to-device copy, three repeats (after a warm-up), the median in GB/s (1e9 bytes per second); 0 when it cannot be measured
 double measure_h2d_gbps(int device) {
-    if (const char* ov = std::getenv("STRATA_L32_H2D_GBPS")) return std::atof(ov);   // test hook: the link figure by hand (ling32_mtp_auto_regress)
+    if (const char* ov = std::getenv("QUASAR_L32_H2D_GBPS")) return std::atof(ov);   // test hook: the link figure by hand (ling32_mtp_auto_regress)
     constexpr size_t n = 256ull << 20;
     if (cudaSetDevice(device) != cudaSuccess) return 0.0;
     void* h = nullptr;
@@ -734,11 +734,11 @@ int cmd_run(const RunOpts& o_in) {
     }
     std::string err;
     Ling32File f;
-    if (!f.open(o.model, err, false)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!f.open(o.model, err, false)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     if (o.selfcheck) {
         const SelfcheckResult r = verify_section5_selfcheck(f);
         std::printf("Section 5 self-check: %s (max relative error %.2e)\n", r.ok ? "PASS" : "FAIL", r.max_rel_err);
-        if (!r.ok) { std::fprintf(stderr, "strata-ling32: %s\n", r.error.c_str()); return 1; }
+        if (!r.ok) { std::fprintf(stderr, "quasar-ling32: %s\n", r.error.c_str()); return 1; }
     }
     // ---- the memory tiers (P2): plan from what the card and the RAM have and from the overrides
     TierPlan plan;
@@ -752,12 +752,12 @@ int cmd_run(const RunOpts& o_in) {
             cudaError_t qe = cudaMemGetInfo(&fr, &tot);
             for (int attempt = 0; attempt < 5 && (qe != cudaSuccess || tot == 0 || fr == 0); ++attempt) {
                 (void)cudaGetLastError();
-                std::fprintf(stderr, "strata-ling32: cudaMemGetInfo failed (%s, total %zu bytes); retrying\n", cudaGetErrorString(qe), tot);
+                std::fprintf(stderr, "quasar-ling32: cudaMemGetInfo failed (%s, total %zu bytes); retrying\n", cudaGetErrorString(qe), tot);
                 std::this_thread::sleep_for(std::chrono::milliseconds(300));
                 fr = tot = 0;
                 qe = cudaMemGetInfo(&fr, &tot);
             }
-            if (qe != cudaSuccess || tot == 0 || fr == 0) { std::fprintf(stderr, "strata-ling32: the GPU reports no usable memory (cudaMemGetInfo: %s, free %zu of %zu bytes); not planning with 0 bytes\n", cudaGetErrorString(qe), fr, tot); return 1; }
+            if (qe != cudaSuccess || tot == 0 || fr == 0) { std::fprintf(stderr, "quasar-ling32: the GPU reports no usable memory (cudaMemGetInfo: %s, free %zu of %zu bytes); not planning with 0 bytes\n", cudaGetErrorString(qe), fr, tot); return 1; }
         }
         if (!o.vis.file.empty() && (o.vis.backend == "gpu" || (o.vis.backend == "auto" && vision_default_backend(tot)[0] == 'g')))
             fr = fr > (1600ull << 20) ? fr - (1600ull << 20) : 0;   // the GPU picture encoder (829 MiB of weights + the activations of one picture) is not the planner's to give to experts
@@ -765,17 +765,17 @@ int cmd_run(const RunOpts& o_in) {
         const bool integrated = cudaGetDeviceProperties(&prop, o.device) == cudaSuccess && prop.integrated != 0;
         const bool asked = o.tier == "hybrid" || o.tier == "nvme";
         bool win_igpu = false;   // Windows + HIP + integrated: plan with the probed allocation cap and the RAM floor, whatever --tier says (auto included)
-#if defined(STRATA_USE_HIP) && defined(_WIN32)
+#if defined(QUASAR_USE_HIP) && defined(_WIN32)
         win_igpu = integrated;
 #endif
         igpu_zero_copy = win_igpu && o.tier != "vram";
         uint64_t plan_vram = fr, plan_ram = host_ram_available(), win_ram_budget = 0;
-#if defined(_WIN32) && !defined(STRATA_USE_HIP)
+#if defined(_WIN32) && !defined(QUASAR_USE_HIP)
         if (!integrated && o.tier != "vram") {
             // Windows (WDDM) with a discrete card: the planner filled the card to the last 0.4 GiB (a 12 GB RTX 5070: "GPU memory 11.54 / 11.91 GiB used" at ready), and WDDM does not fail an allocation
             // beyond the dedicated memory, it pages it into shared system memory: the prefill scratch, the graphs and the desktop's own use ended up there and a 33,784-token prompt took 620 s instead of 100 s.
-            // Plan against the free memory minus a headroom (STRATA_L32_WDDM_HEADROOM_MB, default 1536; 0 switches it off).
-            static const uint64_t headroom = [] { const char* e = std::getenv("STRATA_L32_WDDM_HEADROOM_MB"); return static_cast<uint64_t>(e && e[0] ? std::max(0, std::atoi(e)) : 1536) << 20; }();
+            // Plan against the free memory minus a headroom (QUASAR_L32_WDDM_HEADROOM_MB, default 1536; 0 switches it off).
+            static const uint64_t headroom = [] { const char* e = std::getenv("QUASAR_L32_WDDM_HEADROOM_MB"); return static_cast<uint64_t>(e && e[0] ? std::max(0, std::atoi(e)) : 1536) << 20; }();
             if (headroom > 0) {
                 plan_vram = fr > headroom ? fr - headroom : 0;
                 std::printf("Windows: the card is planned within %.2f of its %.2f GiB free (%.2f GiB headroom against WDDM paging)\n", plan_vram / 1073741824.0, fr / 1073741824.0, headroom / 1073741824.0);
@@ -840,7 +840,7 @@ int cmd_run(const RunOpts& o_in) {
                     plan_opts.ram_budget_gib = cap_gib;
                 }
             }
-            if (!make_plan(f, plan_opts, plan_vram, plan_ram, plan, rt, perr)) { std::fprintf(stderr, "strata-ling32: %s\n", perr.c_str()); return 1; }
+            if (!make_plan(f, plan_opts, plan_vram, plan_ram, plan, rt, perr)) { std::fprintf(stderr, "quasar-ling32: %s\n", perr.c_str()); return 1; }
             std::printf("%s\n", plan.describe().c_str());
             for (const auto& n : plan.notes) std::printf("  note: %s\n", n.c_str());
             tiered = plan.mode != TierMode::A;
@@ -849,7 +849,7 @@ int cmd_run(const RunOpts& o_in) {
             std::string why;
             if (tiered) h2d_gbps = measure_h2d_gbps(o.device);
             int min_card = kMtpAutoMinCardExperts;
-            if (const char* ev = std::getenv("STRATA_L32_MTP_AUTO_MIN_CARD")) if (ev[0]) min_card = std::atoi(ev);   // test hook: the pool-size cut by hand (0: off; ling32_mtp_auto_regress)
+            if (const char* ev = std::getenv("QUASAR_L32_MTP_AUTO_MIN_CARD")) if (ev[0]) min_card = std::atoi(ev);   // test hook: the pool-size cut by hand (0: off; ling32_mtp_auto_regress)
             bool pays = mtp_auto_pays(tiered ? plan.mode : TierMode::A, integrated, h2d_gbps, &why, tiered ? plan.dyn_slots + plan.vram_ranks * 40 : -1, min_card);   // 40 routed layers
             if (tiered) std::printf("tier store: host-to-device link moved %.1f GB/s (pinned 256 MiB copies, median of 3)\n", h2d_gbps);
             std::printf("MTP sidecar (--mtp-auto): %s: %s\n", pays ? "loaded" : "not loaded (--mtp FILE forces it)", why.c_str());
@@ -881,8 +881,8 @@ int cmd_run(const RunOpts& o_in) {
     GpuModel M;
     LoadOptions lo;
     lo.load_lookahead = o.lookahead || o.coverage || (tiered && plan.prefetch);
-    int la_ks_env = -1;   // STRATA_L32_LA_KS (measurement): bit mask of the lookahead predictors to compute (1: k=2, 2: k=4, 3: both), e.g. with STRATA_L32_PF_K=2 in a tier B run
-    if (const char* e = std::getenv("STRATA_L32_LA_KS")) if (e[0]) la_ks_env = std::atoi(e) & 3;
+    int la_ks_env = -1;   // QUASAR_L32_LA_KS (measurement): bit mask of the lookahead predictors to compute (1: k=2, 2: k=4, 3: both), e.g. with QUASAR_L32_PF_K=2 in a tier B run
+    if (const char* e = std::getenv("QUASAR_L32_LA_KS")) if (e[0]) la_ks_env = std::atoi(e) & 3;
     if (tiered) lo.lookahead_ks = la_ks_env >= 0 ? la_ks_env : (o.lookahead || o.coverage) ? 3 : (plan.lookahead_k == 4 ? 2 : 1);
     lo.load_experts = !tiered;
     lo.verify_upload = false;
@@ -897,14 +897,14 @@ int cmd_run(const RunOpts& o_in) {
         lo.reserve_bytes += 1600ull << 20;   // the GPU picture encoder: ~830 MiB of weights plus the activations of one picture
     const double t0 = now_s();
     l32::trace("main: M.load starts (load_experts=%d)", lo.load_experts ? 1 : 0);
-    if (!M.load(f, lo, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!M.load(f, lo, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     std::printf("%s\n", M.report().c_str());
     {   // the sidecar's experts become slots of the pool (pinned RAM -> card on demand) when the plan is a pool plan; otherwise they stay a resident block
-        const char* mp = std::getenv("STRATA_L32_MTP_POOL");
+        const char* mp = std::getenv("QUASAR_L32_MTP_POOL");
         M.mtp_pool = tiered && plan.pool_mode && !(mp && mp[0] == '0');
     }
-    if (!o.mtp_file.empty() && !M.load_mtp(o.mtp_file, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
-    if (o.spec_mtp && !M.mtp.loaded) { std::fprintf(stderr, "strata-ling32: --spec mtp needs --mtp FILE (the Ling-3.2-Air-MTP.strata sidecar)\n"); return 2; }
+    if (!o.mtp_file.empty() && !M.load_mtp(o.mtp_file, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
+    if (o.spec_mtp && !M.mtp.loaded) { std::fprintf(stderr, "quasar-ling32: --spec mtp needs --mtp FILE (the Ling-3.2-Air-MTP.strata sidecar)\n"); return 2; }
     std::unique_ptr<ExpertStore> store;
     if (tiered) {
         StoreOptions so;
@@ -918,9 +918,9 @@ int cmd_run(const RunOpts& o_in) {
         if (o.turbo_ssd && plan.mode != TierMode::C) std::printf("note: --turbo-ssd is ignored: this plan has no SSD tier (Mode %s)\n", plan.mode == TierMode::B ? "B" : "A");
         so.cpu_coexec = o.cpu_coexec;
         so.cpu_threads = o.cpu_threads;
-        if (o.cpu_coexec > 0 && (o.act_q8 || o.moe_q8)) { std::fprintf(stderr, "strata-ling32: --cpu-coexec needs float activations (no --act q8, no --moe-q8)\n"); return 2; }
+        if (o.cpu_coexec > 0 && (o.act_q8 || o.moe_q8)) { std::fprintf(stderr, "quasar-ling32: --cpu-coexec needs float activations (no --act q8, no --moe-q8)\n"); return 2; }
         store = ExpertStore::create(f, M, plan, rt, so, err);
-        if (!store) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!store) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         M.drop_mtp_host();   // the store holds its own copy of the sidecar's experts
         if (store->serves_mtp()) std::printf("tier store: the MTP layer's 512 experts are slots of the pool (%.2f GiB pinned in RAM)\n", M.mtp.sec4_bytes / kGiB);
         g_cached0_kb = proc_kb("/proc/meminfo", "Cached");
@@ -935,7 +935,7 @@ int cmd_run(const RunOpts& o_in) {
     eo.logits_rows = o.logits_rows();
     if (tiered && plan.kv_rows > 0) eo.kv_init_ctx = plan.kv_rows;   // lazy latent KV (the plan counted only this)
     if (o.skip_tau >= 0.0f) eo.skip_tau = o.skip_tau;
-    else if (const char* e = std::getenv("STRATA_L32_SKIP_TAU")) { if (e[0]) eo.skip_tau = static_cast<float>(std::atof(e)); }
+    else if (const char* e = std::getenv("QUASAR_L32_SKIP_TAU")) { if (e[0]) eo.skip_tau = static_cast<float>(std::atof(e)); }
     if (eo.skip_tau > 0.0f) std::printf("expert skip: tau %.3f (NOT exact: routed experts below that share of a token's routing weight are dropped at decode)\n", eo.skip_tau);
     if (tiered && plan.kv_rows > 0 && o.regrow()) { eo.scratch_regrow = true; eo.decode_rows = o.decode_rows_opt; }   // the plan counted decode_rows rows of scratch only
     eo.lookahead = o.lookahead || o.coverage || (tiered && plan.prefetch);
@@ -945,7 +945,7 @@ int cmd_run(const RunOpts& o_in) {
     eo.profile = o.profile;
     eo.tc_min_n = o.tc_min_n;
     eo.cuda_graph = o.graph;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     // AMD with a tier store: the shared expert on a second stream costs four cross-stream event operations per MoE layer (about 300 per token); on the R9700 that is 30 % of the plain decode
     // step (4K prompt, pool default: 30.4 tok/s with it, 39.5 without), the overlap with the host-side prepare() wait does not pay it back.  The single-stream order is also the reference arithmetic
     // of --exact.  --dual brings the second stream back; the Windows iGPU keeps it until measured there.
@@ -963,8 +963,8 @@ int cmd_run(const RunOpts& o_in) {
     eo.tc_moe_min_n = o.tc_moe_min_n;
     eo.mla_hipx = o.mla_hipx;
     eo.mla_hipx_slab = o.mla_hipx_slab;
-    eo.tier_grouped = !o.no_tier_tc && std::getenv("STRATA_L32_TIER_GROUPED_OFF") == nullptr;   // default ON: the tiers run the same grouped tensor-core experts as a resident model (--no-tier-tc-moe: the per-pair kernels)
-#if !defined(STRATA_USE_HIP)
+    eo.tier_grouped = !o.no_tier_tc && std::getenv("QUASAR_L32_TIER_GROUPED_OFF") == nullptr;   // default ON: the tiers run the same grouped tensor-core experts as a resident model (--no-tier-tc-moe: the per-pair kernels)
+#if !defined(QUASAR_USE_HIP)
     {   // Turing (sm_75) runs the tensor-core kernels with the k16 step as two mma.sync m16n8k8 (ling32_dev.cuh), ldmatrix as is, cp.async as a register copy.  Volta (sm_70) runs the trunk GEMM and
         // the grouped experts on WMMA 16x16x16 (volta_group_step).  Pascal has no tensor cores: every path that uses them is switched to its SIMT kernel (what --exact selects); the decode kernels are the same on every card
         int ccmaj = 0, ccmin = 0;
@@ -972,7 +972,7 @@ int cmd_run(const RunOpts& o_in) {
         cudaDeviceGetAttribute(&ccmin, cudaDevAttrComputeCapabilityMinor, o.device);
         cudaGetLastError();
         const bool no_mma = ccmaj > 0 && ccmaj < 7;   // Pascal and below: no tensor cores (sm_70 runs the WMMA group step of the trunk GEMM and the grouped experts; its MLA stays on the scalar kernels)
-        if (no_mma && std::getenv("STRATA_L32_TC_FORCE") == nullptr) {
+        if (no_mma && std::getenv("QUASAR_L32_TC_FORCE") == nullptr) {
             eo.tc_min_n = 0;
             eo.tc_moe_min_n = 0;
             eo.tier_grouped = false;
@@ -982,7 +982,7 @@ int cmd_run(const RunOpts& o_in) {
 #endif
     eo.capture = !o.layer_out.empty();
     eo.latent = o.latent;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     // AMD gfx11 / gfx12: the default MLA cache is the pre-split fp16 hi / lo planes (same bytes as fp32, fp32-class accuracy) read by the WMMA kernel: 1.8x (gfx1151) to 3x (gfx1201) faster
     // attention than the scalar fp32 kernel at long context, golden-neutral (P8-LONGCTX-RESULTS.md).  --latent f32 selects the scalar kernel, --exact too.
     if (!o.latent_set && o.latent == LatentFmt::F32 && o.mla_kernel > 0) {
@@ -1005,7 +1005,7 @@ int cmd_run(const RunOpts& o_in) {
     eo.mla_exp_min_n = o.mla_exp_min_n;
     eo.mla_exp_slab = o.mla_exp_slab;
     eo.device = o.device;
-    if (!E.init(M, eo, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!E.init(M, eo, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     if (store) {
         E.set_expert_provider(store.get());
         E.set_demand_sink(plan.prefetch ? static_cast<DemandSink*>(store.get()) : nullptr);
@@ -1020,7 +1020,7 @@ int cmd_run(const RunOpts& o_in) {
         VisionRunOpts vo = o.vis;
         vo.device = o.device;
         const int rc = run_mm_batch(E, o.mm_runs, vo, o.chunk, f.cfg().D, err);
-        if (rc) std::fprintf(stderr, "strata-ling32: %s\n", err.c_str());
+        if (rc) std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str());
         return rc;
     }
     // the speculative parameters of a run: the command line, overridden by one entry of --spec-sweep ("tap=in,ctx=0,cut=0.3,rerank=0,block=4,label=x")
@@ -1046,7 +1046,7 @@ int cmd_run(const RunOpts& o_in) {
         return sp;
     };
     auto init_spec = [&](const SpecParams& sp) -> bool {
-        if (!E.spec_init(sp, err)) { std::fprintf(stderr, "strata-ling32: spec: %s\n", err.c_str()); return false; }
+        if (!E.spec_init(sp, err)) { std::fprintf(stderr, "quasar-ling32: spec: %s\n", err.c_str()); return false; }
         std::printf("speculative decoding: MTP (%s), K_max %d%s; greedy %s\n", M.mtp.build.c_str(), sp.block, sp.adaptive ? ", adaptive K" : ", fixed K", sp.temp <= 0 ? "yes" : "no");
         return true;
     };
@@ -1097,7 +1097,7 @@ int cmd_run(const RunOpts& o_in) {
             vo.device = o.device;
             vo.images.clear();
             serve_vr.reset(new VisionRun(vo));
-            if (!serve_vr->init(err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+            if (!serve_vr->init(err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
             std::fprintf(stderr, "[vision] picture encoder: %s (idle unload %.0f s)\n", serve_vr->backend().c_str(), vo.idle_s);
             sc.vision = serve_vr.get();
             sc.vopts = vo;
@@ -1277,7 +1277,7 @@ int cmd_run(const RunOpts& o_in) {
                 if (!prefill(E, o, prompt, nullptr, &last, err)) { std::fprintf(stderr, "job %s: %s\n", id.c_str(), err.c_str()); return 1; }
                 const double t_pre = now_s() - tp;
                 if (o.profile) std::printf("[%s: prefill of %zu tokens]\n%s", id.c_str(), prompt.size(), E.profile_report().c_str());
-                if (std::getenv("STRATA_L32_DUMP_LAST")) {   // the logits of the last prompt position (bit-identity gates: compare the files)
+                if (std::getenv("QUASAR_L32_DUMP_LAST")) {   // the logits of the last prompt position (bit-identity gates: compare the files)
                     std::ofstream lf(std::filesystem::path(outdir) / (id + ".last.f32"), std::ios::binary);
                     lf.write(reinterpret_cast<const char*>(last.data()), static_cast<std::streamsize>(last.size() * 4));
                 }
@@ -1424,7 +1424,7 @@ int cmd_run(const RunOpts& o_in) {
                 else if (part == "mlatc") e2.mla_kernel = 2;
                 else if (part.rfind("el-", 0) == 0 || part.rfind("ep-", 0) == 0) {   // el-q8 / ep-f16: an fp32 cache with rounded latent / rope values (study)
                     int cl = 0, cp = 0;
-                    if (!emul_parse(std::string(part[1] == 'l' ? "lat=" : "pe=") + part.substr(3), &cl, &cp)) { std::fprintf(stderr, "strata-ling32: bad config part '%s'\n", part.c_str()); return 2; }
+                    if (!emul_parse(std::string(part[1] == 'l' ? "lat=" : "pe=") + part.substr(3), &cl, &cp)) { std::fprintf(stderr, "quasar-ling32: bad config part '%s'\n", part.c_str()); return 2; }
                     e2.latent = LatentFmt::F32;
                     if (part[1] == 'l') e2.emul_lat = cl; else e2.emul_pe = cp;
                 }
@@ -1452,22 +1452,22 @@ int cmd_run(const RunOpts& o_in) {
                 else if (part == "tb0" || part == "tb1") { if (store) store->set_turbo(part == "tb1"); }   // --turbo-ssd off / on for this config (needs the flag)
                 else if (part == "mstage" || part == "mzc") { if (store) store->set_miss_stage(part == "mstage"); }
                 else if (part == "pfnull") {   // the lookahead predictors run, nothing is prefetched: the engine's own cost of the feature
-                    if (!store) { std::fprintf(stderr, "strata-ling32: config 'pfnull' needs a tiered run\n"); return 2; }
+                    if (!store) { std::fprintf(stderr, "quasar-ling32: config 'pfnull' needs a tiered run\n"); return 2; }
                     pf_on = false;
                     e2.lookahead = true;
                 }
                 else if (part == "pfon" || part == "pfoff") {   // tiers: lookahead prefetch on / off (the A/B switch, in one process, same caches)
-                    if (!store) { std::fprintf(stderr, "strata-ling32: config '%s' needs a tiered run\n", part.c_str()); return 2; }
+                    if (!store) { std::fprintf(stderr, "quasar-ling32: config '%s' needs a tiered run\n", part.c_str()); return 2; }
                     pf_on = part == "pfon";
-                    if (pf_on && !plan.prefetch) { std::fprintf(stderr, "strata-ling32: pfon needs --prefetch on\n"); return 2; }
+                    if (pf_on && !plan.prefetch) { std::fprintf(stderr, "quasar-ling32: pfon needs --prefetch on\n"); return 2; }
                     e2.lookahead = pf_on || o.lookahead;
                 }
                 else if (part.rfind("chunk", 0) == 0) { o2.chunk = std::max(1, std::atoi(part.c_str() + 5)); e2.max_tokens = o2.chunk; }
-                else if (part != "base") { std::fprintf(stderr, "strata-ling32: unknown config part '%s'\n", part.c_str()); return 2; }
+                else if (part != "base") { std::fprintf(stderr, "quasar-ling32: unknown config part '%s'\n", part.c_str()); return 2; }
             }
             e2.capture = !o.layers_for.empty();
             Ling32Engine Ek;
-            if (!Ek.init(M, e2, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+            if (!Ek.init(M, e2, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
             Ek.opt.capture = false;
             if (store) {
                 Ek.set_expert_provider(store.get());
@@ -1488,19 +1488,19 @@ int cmd_run(const RunOpts& o_in) {
         ss << tf.rdbuf();
         ids = parse_ids(ss.str());
     }
-    if (ids.empty()) { std::fprintf(stderr, "strata-ling32: no token ids (--ids or --tokens)\n"); return 2; }
+    if (ids.empty()) { std::fprintf(stderr, "quasar-ling32: no token ids (--ids or --tokens)\n"); return 2; }
     const bool mm_run = !o.vis.images.empty();
     std::unique_ptr<VisionRun> vrun;
     MmPrompt mmp;
     if (mm_run) {
-        if (o.invariance > 0) { std::fprintf(stderr, "strata-ling32: --invariance does not take pictures\n"); return 2; }
+        if (o.invariance > 0) { std::fprintf(stderr, "quasar-ling32: --invariance does not take pictures\n"); return 2; }
         VisionRunOpts vo = o.vis;
         vo.device = o.device;
         vrun.reset(new VisionRun(vo));
-        if (!vrun->init(err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!vrun->init(err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         std::printf("pictures: %zu, encoder: %s (%s)\n", vo.images.size(), vrun->backend().c_str(), vo.backend.c_str());
         const double tv = now_s();
-        if (!build_mm_prompt(*vrun, vo, ids, f.cfg().D, mmp, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!build_mm_prompt(*vrun, vo, ids, f.cfg().D, mmp, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         std::printf("prompt with pictures: %zu tokens (%zu picture rows), rope delta %d, pictures ready in %.2f s\n", mmp.ids.size(), mmp.emb.size() / static_cast<size_t>(f.cfg().D), mmp.pos.delta, now_s() - tv);
         if (!o.vision_dump.empty()) {
             std::ofstream df(o.vision_dump, std::ios::binary);
@@ -1510,18 +1510,18 @@ int cmd_run(const RunOpts& o_in) {
     }
     if (o.invariance > 0) {
         const int K = o.invariance, T = static_cast<int>(ids.size());
-        if (T <= K) { std::fprintf(stderr, "strata-ling32: --invariance K needs more than K ids\n"); return 2; }
+        if (T <= K) { std::fprintf(stderr, "quasar-ling32: --invariance K needs more than K ids\n"); return 2; }
         E.reset();
         std::vector<int> head(ids.begin(), ids.end() - K);
         std::vector<float> l0;
-        if (!prefill(E, o, head, nullptr, &l0, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!prefill(E, o, head, nullptr, &l0, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         E.checkpoint();
         std::vector<std::vector<float>> la(K);
         for (int i = 0; i < K; ++i)
-            if (!E.forward(&ids[T - K + i], 1, 1, &la[i], err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+            if (!E.forward(&ids[T - K + i], 1, 1, &la[i], err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         E.restore();
         std::vector<float> lb;
-        if (!E.forward(&ids[T - K], K, K, &lb, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!E.forward(&ids[T - K], K, K, &lb, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         int same = 0;
         double worst = 0;
         for (int i = 0; i < K; ++i) {
@@ -1543,7 +1543,7 @@ int cmd_run(const RunOpts& o_in) {
         if (o.dist_n > 0) {   // N sampled continuations of the prompt: histogram of the first dist_len tokens (a distribution check against the no-spec sampler)
             std::vector<std::vector<int>> toks;
             for (int s = 0; s < o.dist_n; ++s) {
-                if (!spec_generate(E, o, ids, o.dist_len, out, t_pre, t_gen, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+                if (!spec_generate(E, o, ids, o.dist_len, out, t_pre, t_gen, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
                 out.resize(o.dist_len, -1);
                 toks.push_back(out);
             }
@@ -1552,7 +1552,7 @@ int cmd_run(const RunOpts& o_in) {
             print_spec_stats(E.spec_stats(), 1.0, 1);
             return 0;
         }
-        if (!spec_generate(E, o, ids, o.gen, out, t_pre, t_gen, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!spec_generate(E, o, ids, o.gen, out, t_pre, t_gen, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         std::printf("prefill: %zu tokens in %.2f s (%.0f tok/s)\n", ids.size(), t_pre, ids.size() / std::max(1e-9, t_pre));
         std::printf("generated %zu tokens in %.2f s (%.1f tok/s)\nGEN:", out.size(), t_gen, out.size() / std::max(1e-9, t_gen));
         for (int t : out) std::printf(" %d", t);
@@ -1566,12 +1566,12 @@ int cmd_run(const RunOpts& o_in) {
         for (int s = 0; s < o.dist_n; ++s) {
             E.reset();
             std::vector<float> last;
-            if (!prefill(E, o, ids, nullptr, &last, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+            if (!prefill(E, o, ids, nullptr, &last, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
             out.clear();
             for (int i = 0; i < o.dist_len; ++i) {
                 const int next = S.pick(last.data(), V);
                 out.push_back(next);
-                if (i + 1 < o.dist_len && !E.forward(&next, 1, 1, &last, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+                if (i + 1 < o.dist_len && !E.forward(&next, 1, 1, &last, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
             }
             for (int v : out) std::printf("%d ", v);
             std::printf("\n");
@@ -1581,7 +1581,7 @@ int cmd_run(const RunOpts& o_in) {
     E.reset();
     std::vector<float> last;
     const double tp = now_s();
-    if (!(mm_run ? prefill_mm(E, o.chunk, mmp, &last, err) : prefill(E, o, ids, nullptr, &last, err))) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!(mm_run ? prefill_mm(E, o.chunk, mmp, &last, err) : prefill(E, o, ids, nullptr, &last, err))) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     const double t_pre = now_s() - tp;
     std::printf("prefill: %zu tokens in %.2f s (%.0f tok/s)\n", ids.size(), t_pre, ids.size() / std::max(1e-9, t_pre));
     if (!o.layer_out.empty()) {   // the residual after each layer at the last prompt position (the last chunk's captures)
@@ -1599,7 +1599,7 @@ int cmd_run(const RunOpts& o_in) {
         const int next = S.pick(last.data(), V);
         out.push_back(next);
         if (is_stop(o, next)) break;
-        if (!E.forward(&next, 1, 1, &last, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!E.forward(&next, 1, 1, &last, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     }
     const double t_gen = now_s() - td;
     if (o.profile) std::printf("%s", E.profile_report().c_str());
@@ -1629,12 +1629,12 @@ int cmd_run(const RunOpts& o_in) {
 
 #else
 int cmd_run(const RunOpts&) {
-    std::fprintf(stderr, "strata-ling32: this build has no CUDA (configure with -DLING32_CUDA=ON)\n");
+    std::fprintf(stderr, "quasar-ling32: this build has no CUDA (configure with -DLING32_CUDA=ON)\n");
     return 1;
 }
 #endif
 
-// strata-ling32 --vision-encode VISION.strata IMAGE [IMAGE ...] [--vision-device auto|cpu|gpu] [--device N] [--vision-threads N] [--out FILE] : picture -> embeddings, no language model loaded
+// quasar-ling32 --vision-encode VISION.strata IMAGE [IMAGE ...] [--vision-device auto|cpu|gpu] [--device N] [--vision-threads N] [--out FILE] : picture -> embeddings, no language model loaded
 int cmd_vision_encode(int argc, char** argv) {
     VisionRunOpts vo;
     vo.file = argv[2];
@@ -1653,25 +1653,25 @@ int cmd_vision_encode(int argc, char** argv) {
     if (!out.empty()) of.open(out, std::ios::binary);
 #ifdef LING32_HAVE_CUDA
     VisionRun vr(vo);
-    if (!vr.init(err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!vr.init(err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     std::printf("encoder: %s\n", vr.backend().c_str());
     const VisionCfg c = vr.cfg();
 #else
-    if (vo.backend == "gpu") { std::fprintf(stderr, "strata-ling32: this build has no CUDA\n"); return 1; }
+    if (vo.backend == "gpu") { std::fprintf(stderr, "quasar-ling32: this build has no CUDA\n"); return 1; }
     VisionWeights W;
-    if (!W.load(vo.file, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+    if (!W.load(vo.file, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
     const VisionCfg c = W.c;
     std::printf("encoder: cpu\n");
 #endif
     for (const std::string& img : vo.images) {
         PreparedImage im;
-        if (!vision_prepare_file(c, img, im, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!vision_prepare_file(c, img, im, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
         std::vector<float> e;
         const double t0 = now_s();
 #ifdef LING32_HAVE_CUDA
-        if (!vr.encode(im, e, err)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!vr.encode(im, e, err)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
 #else
-        if (!vision_encode_cpu(W, im, e, err, vo.threads)) { std::fprintf(stderr, "strata-ling32: %s\n", err.c_str()); return 1; }
+        if (!vision_encode_cpu(W, im, e, err, vo.threads)) { std::fprintf(stderr, "quasar-ling32: %s\n", err.c_str()); return 1; }
 #endif
         double ss = 0;
         size_t bad = 0;
@@ -1694,7 +1694,7 @@ int cmd_vision_encode(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // unbuffered even when redirected to a file (job logs; the MSVC CRT has no line buffering and rejects _IOLBF with size 0)
-    if (argc >= 2 && !std::strcmp(argv[1], "--version")) { std::printf("strata-ling32 %s\n", LING32_VERSION); return 0; }   // no GPU, no model: the engine installer probes this
+    if (argc >= 2 && !std::strcmp(argv[1], "--version")) { std::printf("quasar-ling32 %s\n", LING32_VERSION); return 0; }   // no GPU, no model: the engine installer probes this
     if (argc >= 4 && !std::strcmp(argv[1], "--info") && !std::strcmp(argv[3], "--kv")) return cmd_info_kv(argv[2]);
     if (argc >= 2 && !std::strcmp(argv[1], "--probe-cap")) {   // one line for launchers: the GPU allocation cap of this process in GiB (and what the runtime reports)
         const uint64_t cap = probe_gpu_alloc_cap(0);
@@ -1796,14 +1796,14 @@ int main(int argc, char** argv) {
         else if (a == "--mm-runs") o.mm_runs = nx();
         else if (a == "--layer-out") o.layer_out = nx();
         else if (a == "--configs") o.configs = nx();
-        else if (a == "--latent") { o.latent_set = true; const std::string v = nx(); if (!latent_parse(v, &o.latent)) { std::fprintf(stderr, "strata-ling32: --latent f32|f16|q8|f16x2, not '%s'\n", v.c_str()); return 2; } }
+        else if (a == "--latent") { o.latent_set = true; const std::string v = nx(); if (!latent_parse(v, &o.latent)) { std::fprintf(stderr, "quasar-ling32: --latent f32|f16|q8|f16x2, not '%s'\n", v.c_str()); return 2; } }
         else if (a == "--age-mix") o.age_recent = std::atoi(nx().c_str());
-        else if (a == "--latent-emul") { const std::string v = nx(); if (!emul_parse(v, &o.emul_lat, &o.emul_pe)) { std::fprintf(stderr, "strata-ling32: --latent-emul lat=f16|q8|bf16|q10|q12|q14,pe=f16|bf16, not '%s'\n", v.c_str()); return 2; } }
+        else if (a == "--latent-emul") { const std::string v = nx(); if (!emul_parse(v, &o.emul_lat, &o.emul_pe)) { std::fprintf(stderr, "quasar-ling32: --latent-emul lat=f16|q8|bf16|q10|q12|q14,pe=f16|bf16, not '%s'\n", v.c_str()); return 2; } }
         else if (a == "--mla-prefill") { const std::string v = nx(); o.mla_prefill_kernel = v == "simt" ? 1 : (v == "tc" || v == "expanded") ? 2 : v == "tcfast" ? 3 : 0; o.mla_expanded = v == "expanded"; o.mla_prefill_set = true; }
         else if (a == "--mla-exp-slab") o.mla_exp_slab = std::atoi(nx().c_str());
         else if (a == "--mla-kernel") { o.mla_kernel_set = true; const std::string v = nx(); o.mla_kernel = v == "simt" ? 1 : v == "tc" ? 2 : v == "tcfast" ? 3 : 0; }
         else if (a == "--layers-for") o.layers_for = nx();
-        else if (a == "--spec") { const std::string v = nx(); if (v == "dfly") { std::fprintf(stderr, "strata-ling32: --spec dfly was removed: the speculative drafter is the MTP layer (--mtp Ling-3.2-Air-MTP.strata --spec mtp)\n"); return 2; } o.spec = v == "mtp"; o.spec_mtp = v == "mtp"; }
+        else if (a == "--spec") { const std::string v = nx(); if (v == "dfly") { std::fprintf(stderr, "quasar-ling32: --spec dfly was removed: the speculative drafter is the MTP layer (--mtp Ling-3.2-Air-MTP.strata --spec mtp)\n"); return 2; } o.spec = v == "mtp"; o.spec_mtp = v == "mtp"; }
         else if (a == "--mtp") o.mtp_file = nx();
         else if (a == "--mtp-auto") { o.mtp_file = nx(); o.mtp_auto = true; }
         else if (a == "--spec-block") { o.spec_block = std::atoi(nx().c_str()); o.spec_block_set = true; }
@@ -1821,7 +1821,7 @@ int main(int argc, char** argv) {
         else if (a == "--top-k") o.top_k = std::atoi(nx().c_str());
         else if (a == "--seed") o.seed = std::strtoull(nx().c_str(), nullptr, 10);
         else if (a == "--stop") { if (o.stop.size() == 2 && o.stop[0] == 156895) o.stop.clear(); o.stop.push_back(std::atoi(nx().c_str())); }
-        else { std::fprintf(stderr, "strata-ling32: unknown option %s\n", a.c_str()); return 2; }
+        else { std::fprintf(stderr, "quasar-ling32: unknown option %s\n", a.c_str()); return 2; }
     }
     if (o.chunk == 0) {
         o.chunk = default_prefill_chunk(o.device);
@@ -1831,16 +1831,16 @@ int main(int argc, char** argv) {
     }
     if (o.mla_prefill_kernel < 0) o.mla_prefill_kernel = default_mla_prefill_kernel(o.device);
     if (!o.mla_prefill_set && o.mla_prefill_kernel == 2 && !o.mla_expanded) {   // NVIDIA sm_80+ (the tensor-core MLA is the default there): the expanded-form MLA for prefill chunks of 1024+ tokens (3.4x fewer flop; not bit-identical to the absorbed form, inside the golden bands)
-        const char* ev = std::getenv("STRATA_L32_MLA_EXPANDED");   // =0: back to the absorbed form without a rebuild
+        const char* ev = std::getenv("QUASAR_L32_MLA_EXPANDED");   // =0: back to the absorbed form without a rebuild
         if (!(ev && ev[0] == '0')) { o.mla_expanded = true; o.mla_exp_min_n = 1024; }
     }
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     if (!o.mla_prefill_set && !o.mla_expanded) {   // Intel Battlemage (XMX): the expanded-form MLA prefill (joint_matrix, hi/lo fp16 splits, about fp32) for every prefill chunk; the absorbed original kernel is far slower there
-        const char* ev = std::getenv("STRATA_L32_MLA_EXPANDED");   // =0: back to the absorbed form without a rebuild
+        const char* ev = std::getenv("QUASAR_L32_MLA_EXPANDED");   // =0: back to the absorbed form without a rebuild
         if (!(ev && ev[0] == '0') && gpu::mla_exp_ok(128, 64, 128, 512)) { o.mla_expanded = true; o.mla_exp_min_n = 32; }
     }
 #endif
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     {   // gfx12: the expanded-form WMMA MLA for prefill chunks is the default (owner decision 2026-12-02, after the R9700 goldens); gfx11 and the other AMD cards keep the absorbed kernel
         cudaDeviceProp dpx{};
         if (!o.no_hipx && cudaGetDeviceProperties(&dpx, o.device) == cudaSuccess && std::strncmp(dpx.gcnArchName, "gfx12", 5) == 0) o.mla_hipx = true;
@@ -1848,14 +1848,14 @@ int main(int argc, char** argv) {
     }
 #endif
     if (o.plan_only) return cmd_plan(o);
-    if (o.tier != "auto" && o.tier != "vram" && o.tier != "hybrid" && o.tier != "nvme") { std::fprintf(stderr, "strata-ling32: --tier must be auto, vram, hybrid or nvme\n"); return 2; }
+    if (o.tier != "auto" && o.tier != "vram" && o.tier != "hybrid" && o.tier != "nvme") { std::fprintf(stderr, "quasar-ling32: --tier must be auto, vram, hybrid or nvme\n"); return 2; }
     if (o.model.empty() || (o.ids_csv.empty() && o.tokens_file.empty() && o.jobs.empty() && o.genjobs.empty() && o.hidden_jobs.empty() && !o.serve && o.mm_runs.empty())) {
         std::fprintf(stderr,
-                     "usage: strata-ling32 --info FILE | --selfcheck FILE | --export-tokenizer FILE DIR\n"
-                     "       strata-ling32 --model FILE (--ids 1,2,3 | --tokens ids.txt) [--gen N] [--act f32|q8] [--clamp after|before] [--ctx N] [--chunk N] [--lookahead] [--temp T --top-p P --top-k K]\n"
-                     "       strata-ling32 --model FILE --jobs jobs.jsonl --out DIR [--topk 64] [--lookahead --lookahead-json F]\n");
+                     "usage: quasar-ling32 --info FILE | --selfcheck FILE | --export-tokenizer FILE DIR\n"
+                     "       quasar-ling32 --model FILE (--ids 1,2,3 | --tokens ids.txt) [--gen N] [--act f32|q8] [--clamp after|before] [--ctx N] [--chunk N] [--lookahead] [--temp T --top-p P --top-k K]\n"
+                     "       quasar-ling32 --model FILE --jobs jobs.jsonl --out DIR [--topk 64] [--lookahead --lookahead-json F]\n");
         return 2;
     }
-    if (o.chunk < 1 || o.chunk > 4096) { std::fprintf(stderr, "strata-ling32: --chunk must be 1..4096\n"); return 2; }
+    if (o.chunk < 1 || o.chunk > 4096) { std::fprintf(stderr, "quasar-ling32: --chunk must be 1..4096\n"); return 2; }
     return cmd_run(o);
 }

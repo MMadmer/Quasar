@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))                       # terminal/
 
 from serve import qwen4_kind                                     # noqa: E402
-from strata_control import qwen4_family, qwen4_fit               # noqa: E402
+from quasar_control import qwen4_family, qwen4_fit               # noqa: E402
 
 GOLDEN = HERE.parent / "data" / "qwen4" / "mac_argv_ca1be5afc2.json"
 BUILDS = ("Compact", "Balanced", "Ultra")
@@ -45,7 +45,7 @@ def mac_argvs() -> dict:
                     except Exception as e:                       # noqa: BLE001 - recorded, so a change in what it does shows up
                         rec["extra"] = f"{type(e).__name__}"
                     try:
-                        rec["serve"] = qwen4_kind.strata_engine_args(dict(cfg), announce=False)
+                        rec["serve"] = qwen4_kind.quasar_engine_args(dict(cfg), announce=False)
                     except Exception as e:                       # noqa: BLE001
                         rec["serve"] = f"{type(e).__name__}"
                     out[key] = rec
@@ -63,7 +63,7 @@ def start(build, gib, *, engine_new=True, backend="cuda", mine=(), vision=True, 
             mock.patch.object(qwen4_family, "vision_ready", lambda build=None, backend=None: True), \
             mock.patch.object(qwen4_kind, "engine_reads_pictures", lambda exe=None, cfg=None: True), \
             mock.patch.object(qwen4_family, "vram_reserve_args", lambda *a, **k: []):
-        return qwen4_kind.strata_engine_args(cfg, announce=False)
+        return qwen4_kind.quasar_engine_args(cfg, announce=False)
 
 
 def value(args, flag):

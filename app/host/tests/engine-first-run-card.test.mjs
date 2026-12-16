@@ -8,16 +8,16 @@ test('the card: offline keeps its card, an unreadable list has its own words and
   const card = readFileSync(new URL('../src/components/EngineFirstRun.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const offline = card.slice(card.indexOf("else if (info.status === 'offline')"), card.indexOf("else if (info.status === 'error')"));
   const error = card.slice(card.indexOf("else if (info.status === 'error')"), card.indexOf("else if (info.status === 'wrong-make')"));
-  assert.ok(offline.includes('Strata could not reach github.com.'));
+  assert.ok(offline.includes('Quasar could not reach github.com.'));
   assert.ok(offline.includes('{withoutEngine}'));
-  assert.ok(error.includes('Strata couldn’t read its download list, so it can’t pick an engine yet. Press Try again, or choose another way below.'));
+  assert.ok(error.includes('Quasar couldn’t read its download list, so it can’t pick an engine yet. Press Try again, or choose another way below.'));
   assert.ok(!/Settings|update list/.test(error.replace(/\/\/.*\n/g, '')), 'no word of Settings or the update list');
   assert.ok(error.includes('{withoutEngine}') && error.includes('onClick={look}') && error.includes('{pick("Choose a downloaded file…")}'));
   assert.ok(card.includes('const withoutEngine = <button type="button" className="onboard-continue-anyway" onClick={onDone}>{tr("Continue without an engine")}</button>;'));
 });
 
 test('the new line exists in all ten languages', () => {
-  const LINE = 'Strata couldn’t read its download list, so it can’t pick an engine yet. Press Try again, or choose another way below.';
+  const LINE = 'Quasar couldn’t read its download list, so it can’t pick an engine yet. Press Try again, or choose another way below.';
   const en = JSON.parse(readFileSync(new URL('../src/locales/guic-en.json', import.meta.url), 'utf8'));
   const key = Object.keys(en).find(k => en[k] === LINE);
   assert.ok(key, 'the English key');

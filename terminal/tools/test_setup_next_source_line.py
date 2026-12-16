@@ -85,7 +85,7 @@ class TheFallbackPath(unittest.TestCase):
         self.assertIn("trying the next one", text)
         self.assertNotIn(STOP, text)
 
-    def test_qa_s_case_the_mtp_strata_through_qwen4_fetch(self):
+    def test_qa_s_case_the_mtp_quasar_through_qwen4_fetch(self):
         """QA, Linux 0.2.32, the Load repair of the main route: Qwen4-35B-A3B-MTP.strata, ModelScope ended with an SSL EOF, Hugging Face worked
         (phaseA-tests/rel0232/evidence-mtp/linux-vast-lin5-setup-log-load1.txt).  qwen4_fetch -> qwen4_download over the two hosts."""
         name = setup.qwen4_family.MTP_FILE

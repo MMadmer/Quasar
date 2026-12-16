@@ -1,7 +1,7 @@
 """0.2.32 QA (Vast RTX 5080 16 GB, Linux): a fresh public 0.2.31 install of Qwen4-35B-A3B Compact on the main route, then the 0.2.32 update, loaded with Drafting Auto, never repaired its missing
 draft layer.  Two causes, both on the app's side (app/host/tests/mtp-repair-0232.test.mjs): the app's draftPlan asks Control nothing for a Qwen4 model whose drafter is not DFlash2, and the
 Models screen's Load carries values.drafting 'auto'.  This file pins Control's half with the run config exactly as 0.2.31's install_qwen4_main wrote it ("drafting": "off" = DFlash2's word,
-no "backend" key on CUDA, no qwen4_mtp keys, the MTP file absent): `strata drafting plan --mode auto` says mtp_needed and mtp_repair with the layer's size.
+no "backend" key on CUDA, no qwen4_mtp keys, the MTP file absent): `quasar drafting plan --mode auto` says mtp_needed and mtp_repair with the layer's size.
 """
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from strata_cli import drafting_cmd  # noqa: E402
-from strata_control import drafting, qwen4_family as F, qwen4_mtp_repair as Q  # noqa: E402
+from quasar_cli import drafting_cmd  # noqa: E402
+from quasar_control import drafting, qwen4_family as F, qwen4_mtp_repair as Q  # noqa: E402
 
 
 def config_0231(root: Path, build: str = "Compact") -> dict:
@@ -30,8 +30,8 @@ def config_0231(root: Path, build: str = "Compact") -> dict:
     ple.write_bytes(b"p")
     args = ["--pack", str(d / "pack"), "--native", str(gguf), "--native-dense-gguf", str(gguf), "--ple-gguf", str(ple), "--expert-profile", str(d / "profile.bin"),
             "--ple-io", "direct", "--expert-cache", "auto", "--kv-grow", "--prefill", "4096", "--kv", "int8", "--spec", "2", "--max-context", "131072"]
-    return {"exe": str(root / "engine" / "strata"), "args": args, "cwd": str(root), "tokenizer": str(d / "pack" / "tokenizer"), "model_name": F.model_key(build), "arch": F.ARCH,
-            "log": str(root / "strata-qwen4-35b-a3b-compact.log"), "lib_dirs": [], "port": 8080, "drafting": "off", "env": {"STRATA_PREFILL_CPU_SHARE": "auto"},
+    return {"exe": str(root / "engine" / "quasar"), "args": args, "cwd": str(root), "tokenizer": str(d / "pack" / "tokenizer"), "model_name": F.model_key(build), "arch": F.ARCH,
+            "log": str(root / "quasar-qwen4-35b-a3b-compact.log"), "lib_dirs": [], "port": 8080, "drafting": "off", "env": {"QUASAR_PREFILL_CPU_SHARE": "auto"},
             "effort": "high", "thinking": "on"}
 
 
@@ -48,7 +48,7 @@ class TheConfig0231(unittest.TestCase):
     def test_the_plan_with_mode_auto_says_repair(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            cfg_file = root / "strata-qwen4-35b-a3b-compact.json"
+            cfg_file = root / "quasar-qwen4-35b-a3b-compact.json"
             cfg_file.write_text(json.dumps(config_0231(root)), encoding="utf-8")
             for vram_mib in (16303.0, None):
                 with mock.patch.object(drafting, "hardware_for", return_value=("cuda", ["sm_120"])), mock.patch.object(drafting, "card_vram_mib", return_value=vram_mib), \

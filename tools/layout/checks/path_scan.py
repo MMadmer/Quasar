@@ -131,7 +131,7 @@ def main():
                     if not exists(ta, pa):
                         hits.append("string %s -> %s (before) is not there after (%s)" % (rel, pb, pa))
             if f.endswith(".cmake") or f.endswith("CMakeLists.txt"):
-                # 3. CMAKE VARIABLE PATHS: ${STRATA_ROOT}/ref/x.c, ${CMAKE_CURRENT_SOURCE_DIR}/../cmake/y.cmake. The variable's value is not
+                # 3. CMAKE VARIABLE PATHS: ${QUASAR_ROOT}/ref/x.c, ${CMAKE_CURRENT_SOURCE_DIR}/../cmake/y.cmake. The variable's value is not
                 #    known, so the rest of the path is tried from the file's folder, its parent and the repository root (and engine/): it
                 #    is a HIT when the path exists from one of them before the move and from none of them after it.
                 for m in CMAKEVAR.finditer(line):

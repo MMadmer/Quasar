@@ -15,10 +15,10 @@
 //
 // The caller checks cpu_avx512_ok() (F/BW/VL/DQ/VNNI/VBMI); native_expert.cpp checks the first use against the quant layer's dot.
 // #795: this file is compiled for AVX-512, so it holds kernels only: no std:: container or algorithm (their instances are COMDAT, and the linker
-// may keep this file's copy for every caller), no shared inline header code (STRATA_RDNA23's `direct` rows are a parameter, decided by
+// may keep this file's copy for every caller), no shared inline header code (QUASAR_RDNA23's `direct` rows are a parameter, decided by
 // native_expert.cpp), heap scratch from calloc / free.
-#include "strata/kernels/cpu/kq_avx512.hpp"
-#include "strata/kernels/cpu/kq_avx2.hpp"
+#include "quasar/kernels/cpu/kq_avx512.hpp"
+#include "quasar/kernels/cpu/kq_avx2.hpp"
 
 #define GGML_COMMON_DECL_CPP
 #define GGML_COMMON_IMPL_CPP
@@ -30,7 +30,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::kernels::cpu {
+namespace quasar::kernels::cpu {
 namespace {
 
 constexpr int kTile = 6;     // tokens a tile of the row walk runs on the decoded row
@@ -1530,4 +1530,4 @@ void i8_cpu_avx512_expert_wide(int gu_type, int d_type, int n_embd, int n_ff, co
     }
 }
 
-}  // namespace strata::kernels::cpu
+}  // namespace quasar::kernels::cpu

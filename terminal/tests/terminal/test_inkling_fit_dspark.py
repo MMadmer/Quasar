@@ -1,6 +1,6 @@
 """Inkling-2-Mini fit planner: what the DSpark drafter takes off a discrete card.
 
-Measured on an RTX 3060 Ti 8 GB (7.66 GiB free, ctx 32768, screen reserve, planner flags, the same plan with the drafter off and on; strata-inkling
+Measured on an RTX 3060 Ti 8 GB (7.66 GiB free, ctx 32768, screen reserve, planner flags, the same plan with the drafter off and on; quasar-inkling
 memory ledger): the engine places 81 fewer experts for SQ-10 (968 -> 887, 0.23 GB) and 41 fewer for UD-Q4_K_XL (489 -> 448, 0.19 GB) with the
 drafter on, and the ledger shows `DSpark took 78-80 MiB`. The planner used to charge 0.25 GB for SQ and 0.65 GB for GGUF (0.40 GB of it the
 drafter file), 0.45 GB too much for a GGUF build on a tight card."""
@@ -14,7 +14,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import inkling_fit as F
+from quasar_control import inkling_fit as F
 
 # experts the engine placed on the card, and the bytes one of them takes (SF4 body of the first, loop-weighted, layers)
 ENGINE = {"SQ-10": {"off": 968, "on": 887, "mb": 8.60e3 / 3072}, "UD-Q4_K_XL": {"off": 489, "on": 448, "mb": 4.57}}

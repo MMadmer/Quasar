@@ -1,4 +1,4 @@
-// sy_serve.h - the `strata-hy4 --serve` front end of the Intel Arc (SYCL) runner: Strata's engine line protocol over Runner.
+// sy_serve.h - the `quasar-hy4 --serve` front end of the Intel Arc (SYCL) runner: Quasar's engine line protocol over Runner.
 // SYCL port of the HY4-STRIX hy4_serve.hip.h (f-hy4-dfly2 a70c0e8fc); protocol: phaseA-tests/hy4/HY4-INTEGRATION-DESIGN.md section 1.
 //
 //   stdout, at start:        INFO engine=... arch=hy4flash ... drafter=dfly2|off draft_window=N   then exactly one   READY <max_context> stop
@@ -149,7 +149,7 @@ inline bool parse_gen(const std::string& line, GenReq& r, std::string& err) {
         else if (key == "seed") r.s.seed = (uint64_t)strtoull(val.c_str(), nullptr, 10);
         else if (key == "prefill") r.prefill_only = d != 0;
         else if (key == "image") r.images.push_back(hy4::pct_decode(val));
-        else if (key == "pcie_frac" || key == "spec_min_p" || key == "prefill_pipe") continue;  // tuning keys of the Strata engine: not ours
+        else if (key == "pcie_frac" || key == "spec_min_p" || key == "prefill_pipe") continue;  // tuning keys of the Quasar engine: not ours
         else {
             err = "unsupported key " + key;
             return false;

@@ -55,15 +55,15 @@ test('EventHub.send short-circuits before JSON serialization when 0 clients are 
 });
 
 test('native-control caches sourceMeta & diskSpace, throttles poll(), clears timer on unload(), tracks hasActiveWork(), and reaps idle MCP client', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-lw-native-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-lw-native-'));
   const repo = join(root, 'repo');
   const directory = join(root, 'data');
   const venvBin = process.platform === 'win32' ? '.venv/Scripts' : '.venv/bin';
   const venvPy = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
-  for (const rel of ['tools', 'serve', venvBin, 'Strata-data']) mkdirSync(join(repo, rel), { recursive: true });
-  mkdirSync(join(root, 'Strata-data'), { recursive: true });
+  for (const rel of ['tools', 'serve', venvBin, 'Quasar-data']) mkdirSync(join(repo, rel), { recursive: true });
+  mkdirSync(join(root, 'Quasar-data'), { recursive: true });
   writeFileSync(join(repo, 'setup.py'), '# setup\n');
-  writeFileSync(join(repo, 'tools/strata_mcp.py'), 'fixture');
+  writeFileSync(join(repo, 'tools/quasar_mcp.py'), 'fixture');
   writeFileSync(join(repo, venvPy), 'fixture');
   writeFileSync(join(repo, 'serve/server.py'), `${NATIVE_FIELDS.map(f => f.id).join('\n')}\n/v1/responses\n`);
 
@@ -79,11 +79,11 @@ test('native-control caches sourceMeta & diskSpace, throttles poll(), clears tim
     recommendation: { family: 'qwen', model: 'IQ2_XS', context: 32768 },
   };
   const installed = {
-    models: [{ model: 'iq2_xs', config: 'strata-iq2_xs.json', model_name: 'Qwen iq2_xs', context: 32768, images: 'gpu', ready: true, kv: 'int8' }],
-    data_folder: join(root, 'Strata-data'),
+    models: [{ model: 'iq2_xs', config: 'quasar-iq2_xs.json', model_name: 'Qwen iq2_xs', context: 32768, images: 'gpu', ready: true, kv: 'int8' }],
+    data_folder: join(root, 'Quasar-data'),
     engine: { version: 'v0.1.70' },
   };
-  writeFileSync(join(repo, 'strata-iq2_xs.json'), JSON.stringify({ model: 'iq2_xs', gpu: 0, args: ['--max-context', '32768'] }));
+  writeFileSync(join(repo, 'quasar-iq2_xs.json'), JSON.stringify({ model: 'iq2_xs', gpu: 0, args: ['--max-context', '32768'] }));
 
   let statfsCalls = 0;
   let mcpSpawns = 0;
@@ -102,7 +102,7 @@ test('native-control caches sourceMeta & diskSpace, throttles poll(), clears tim
       queueMicrotask(() => child.emit('exit', 0));
       return true;
     };
-    if (args[0]?.endsWith('strata_mcp.py')) {
+    if (args[0]?.endsWith('quasar_mcp.py')) {
       mcpSpawns++;
       child.stdin = {
         write(line) {
@@ -110,9 +110,9 @@ test('native-control caches sourceMeta & diskSpace, throttles poll(), clears tim
           if (!msg.id) return;
           let result;
           if (msg.method === 'initialize') result = { protocolVersion: '2024-11-05' };
-          else if (msg.method === 'tools/list') result = { tools: ['strata_models', 'strata_status', 'strata_install'].map(name => ({ name })) };
-          else if (msg.params.name === 'strata_models') result = { structuredContent: catalog };
-          else if (msg.params.name === 'strata_status') result = { structuredContent: { installed, hardware: { ram_gb: 64, gpus: [{ index: 0, name: 'RTX 4090', vram_gb: 24 }] }, running: [], summary: 'ok' } };
+          else if (msg.method === 'tools/list') result = { tools: ['quasar_models', 'quasar_status', 'quasar_install'].map(name => ({ name })) };
+          else if (msg.params.name === 'quasar_models') result = { structuredContent: catalog };
+          else if (msg.params.name === 'quasar_status') result = { structuredContent: { installed, hardware: { ram_gb: 64, gpus: [{ index: 0, name: 'RTX 4090', vram_gb: 24 }] }, running: [], summary: 'ok' } };
           else result = { structuredContent: { summary: 'ok', install: { running: false, exit_code: 0 } } };
           queueMicrotask(() => child.stdout.emit('data', Buffer.from(`${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result })}\n`)));
         },
@@ -177,9 +177,9 @@ test('native-control caches sourceMeta & diskSpace, throttles poll(), clears tim
     assert.equal(s2.fields.length, s3.fields.length);
     assert.ok(statfsCalls <= 1, `expected statfs to be cached across state() calls, got ${statfsCalls}`);
 
-    // Wait for MCP idle reaper (60ms) to disconnect idle strata_mcp.py process
+    // Wait for MCP idle reaper (60ms) to disconnect idle quasar_mcp.py process
     await new Promise(r => setTimeout(r, 110));
-    assert.equal(control.hasMcpClient(), false, 'idle strata_mcp.py client should be reaped');
+    assert.equal(control.hasMcpClient(), false, 'idle quasar_mcp.py client should be reaped');
 
     // Reconnects transparently on next refresh(true)
     await control.refresh(true);
@@ -217,7 +217,7 @@ test('native-control caches sourceMeta & diskSpace, throttles poll(), clears tim
 });
 
 test('two-phase workspace_search hydrates winning snippets, caps openDbs LRU, and removeWorkspace + forgetWorkspace clean disk', () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'strata-lw-ws-'));
+  const dataDir = mkdtempSync(join(tmpdir(), 'quasar-lw-ws-'));
   const workspaces = [];
   for (let i = 0; i < 6; i++) {
     const ws = join(dataDir, `proj-${i}`);
@@ -272,7 +272,7 @@ test('two-phase workspace_search hydrates winning snippets, caps openDbs LRU, an
 });
 
 test('chatStore.remove(id) deletes matching conflicts/<id>.rev*.json files without touching other chats', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-lw-chats-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-lw-chats-'));
   try {
     const store = createChatStore({ dir: root });
     await store.save('chat-alpha', JSON.stringify({ id: 'chat-alpha', title: 'Alpha', messages: ['v1'] }));
@@ -293,7 +293,7 @@ test('chatStore.remove(id) deletes matching conflicts/<id>.rev*.json files witho
 });
 
 test('sweepPreviews, sweepIncomingEngines, cloneOrCopyFile, archiveSkillFolder byte cap, timeskip-fork cleanup, and browser probe cache', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-lw-sweep-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-lw-sweep-'));
   try {
     // 1. sweepPreviews & sweepIncomingEngines
     const previewsDir = join(root, 'previews');
@@ -401,10 +401,10 @@ test('sweepPreviews, sweepIncomingEngines, cloneOrCopyFile, archiveSkillFolder b
     assert.equal(whichCount, 1, 'which lookup cached across repeated status checks');
     clearBrowserCache();
 
-    // 6. visual-browser sweepTempDirs cleans stale strata-vbrowser-* directories
+    // 6. visual-browser sweepTempDirs cleans stale quasar-vbrowser-* directories
     const vbTmp = join(root, 'vb-tmp');
     mkdirSync(vbTmp, { recursive: true });
-    const staleVb = join(vbTmp, 'strata-vbrowser-stale');
+    const staleVb = join(vbTmp, 'quasar-vbrowser-stale');
     mkdirSync(staleVb, { recursive: true });
     utimesSync(staleVb, oldDate, oldDate);
     assert.equal(sweepTempDirs({ baseDir: vbTmp, maxAgeMs: 2 * 3600_000 }), 1);

@@ -2,7 +2,7 @@
 #include "q4_kv_elastic.hpp"
 #include "q4_halo.hpp"
 
-#include "strata/core/vmm.hpp"
+#include "quasar/core/vmm.hpp"
 
 #include <cuda_runtime.h>
 
@@ -10,7 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 namespace {
 constexpr uint64_t kDriverKeepBytes = 1ull << 30;   // free card memory the KV growth leaves alone (graphs, scratch, driver)
@@ -134,15 +134,15 @@ bool KvElastic::ensure(int64_t cells, std::string& err) {
 
 void KvElastic::shrink_to_initial() {
     Impl& I = *p_;
-#if defined(STRATA_USE_HIP)
-    // STRATA_HALO_Q4: never call hipMemUnmap on Strix Halo (#7884 WDDM remap fault), regardless of src_.
+#if defined(QUASAR_USE_HIP)
+    // QUASAR_HALO_Q4: never call hipMemUnmap on Strix Halo (#7884 WDDM remap fault), regardless of src_.
     if (halo_q4_on()) return;
     // HIP, #7884: when a context ends the grown KV chunks used to go back to the expert range (src_->give: hipMemMap of the chunk under the experts again).  On the ROCm 7.13 runtime of the hip-rx6000 and hip-rx9070 packages
     // (also 7.10 and 7.12 on gfx103x) the first device operation after that remap faults (illegal memory access, the next request dies).  The chunks now STAY mapped as KV: nothing is handed back and nothing is
     // remapped under the experts, the next growth reuses them, and the experts the KV took stay in pinned RAM (bounded by the largest context used, not by the number of requests).
-    // STRATA_Q4_ELASTIC_KEEP=0 restores the hand-back (a runtime without the fault).
+    // QUASAR_Q4_ELASTIC_KEEP=0 restores the hand-back (a runtime without the fault).
     if (src_) {
-        static const bool keep = [] { const char* e = std::getenv("STRATA_Q4_ELASTIC_KEEP"); return !(e != nullptr && e[0] == '0'); }();
+        static const bool keep = [] { const char* e = std::getenv("QUASAR_Q4_ELASTIC_KEEP"); return !(e != nullptr && e[0] == '0'); }();
         if (keep) return;
     }
 #endif
@@ -168,4 +168,4 @@ std::string KvElastic::report() const {
     return b;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

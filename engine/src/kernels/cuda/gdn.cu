@@ -1,9 +1,9 @@
 // src/kernels/cuda/gdn.cu - P2.S2: the gated delta-net's non-projection parts.
 //
-// See include/strata/kernels/gdn.hpp for the state layout (S, h_v, S) and for why the recurrence needs no
+// See include/quasar/kernels/gdn.hpp for the state layout (S, h_v, S) and for why the recurrence needs no
 // barrier at all: every line of it touches only one (j, h) column, so one thread owns a column end to end.
-#include "strata/kernels/gdn.hpp"
-#include "strata/kernels/gdn_pairing.hpp"
+#include "quasar/kernels/gdn.hpp"
+#include "quasar/kernels/gdn_pairing.hpp"
 
 #include <cuda_runtime.h>
 
@@ -11,7 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int JTHREADS = 32;   ///< threads along j, the state's fast axis
@@ -57,7 +57,7 @@ __global__ void gdn_step_kernel(float* __restrict__ state, const float* __restri
     // stage this block's q/k rows and its per-head scalars
     for (int hi = 0; hi < nh; ++hi) {
         const int h = h0 + hi;
-        const int src = STRATA_GDN_QH(h, h_k, h_v);                     // MODULO head pairing
+        const int src = QUASAR_GDN_QH(h, h_k, h_v);                     // MODULO head pairing
         for (int i = threadIdx.x; i < S; i += JTHREADS) {
             ks[hi][i] = k[src * S + i];
             qs[hi][i] = q[src * S + i];
@@ -246,4 +246,4 @@ void gdn_out_norm(const float* o, const float* z, const float* ssm_norm, float* 
     }
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

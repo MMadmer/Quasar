@@ -24,8 +24,8 @@ import { homedir } from 'node:os';
 import { requireChromium } from './browser.mjs';
 
 const run = promisify(execFile);
-const BASE = process.env.STRATA_URL ?? 'http://localhost:5199';
-const ROOT = resolve(process.env.STRATA_SHOTS ?? '.shots');
+const BASE = process.env.QUASAR_URL ?? 'http://localhost:5199';
+const ROOT = resolve(process.env.QUASAR_SHOTS ?? '.shots');
 const TMP = join(ROOT, 'motion-frames');
 mkdirSync(TMP, { recursive: true });
 

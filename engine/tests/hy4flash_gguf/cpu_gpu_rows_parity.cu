@@ -9,7 +9,7 @@
 // usage: cpu_gpu_rows_parity     (exit 77: no GPU)
 #include "own_rows_oracle.hpp"
 
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include "own/swiglu_math.hpp"
 #include "own/act_quant.cuh"
 

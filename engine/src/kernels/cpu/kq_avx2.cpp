@@ -6,7 +6,7 @@
 // rows and the BF16 router dots (an estimate only: no bit contract).
 //
 // The gain over one-token dots is the weight-side work and the weight bytes, read once per verify window instead of once per token.
-#include "strata/kernels/cpu/kq_avx2.hpp"
+#include "quasar/kernels/cpu/kq_avx2.hpp"
 #include "kq_dots_avx2.hpp"   // kqd::q4k_dot, q5_1_dot_nt, q8_0_dot_nt (and the block types)
 
 #include <immintrin.h>
@@ -14,7 +14,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace strata::kernels::cpu {
+namespace quasar::kernels::cpu {
 namespace {
 
 constexpr int MAXT = 8;   // the verify window's tokens per group (kVerifyMaxT)
@@ -111,4 +111,4 @@ void kq256_rows(int type, const uint8_t* w, size_t row_bytes, int n, const void*
     }
 }
 
-}  // namespace strata::kernels::cpu
+}  // namespace quasar::kernels::cpu

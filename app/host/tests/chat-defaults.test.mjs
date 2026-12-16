@@ -41,7 +41,7 @@ async function load(seed = {}) {
     },
   };
   const result = await build({ entryPoints: [here('../src/lib/store.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent', alias: { react: here('./helpers/react-stub.mjs') }, loader: { '.json': 'json' }, plugins: [mockClient] });
-  const salted = `${result.outputFiles[0].text}\n/* strata-store-copy ${++loads} */\n`;
+  const salted = `${result.outputFiles[0].text}\n/* quasar-store-copy ${++loads} */\n`;
   const store = await import(`data:text/javascript;base64,${Buffer.from(salted).toString('base64')}`);
   return { store, memory };
 }

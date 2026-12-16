@@ -1,19 +1,19 @@
 // src/q4lite/q4_gdn.cu - see q4_gdn.hpp.  The recurrence kernels are Flash-Next's (fused_gdn.cu, verify_kernels.cu, prefill/gdn_chunk.cu) compiled at the
-// q4_lite geometry with STRATA_GDN_PAIR_GROUPED; this file adds the small glue kernels whose contract differs from the GGUF engine's (gates from raw projections,
+// q4_lite geometry with QUASAR_GDN_PAIR_GROUPED; this file adds the small glue kernels whose contract differs from the GGUF engine's (gates from raw projections,
 // a prefill-form conv + silu + l2 kernel, the gated norm of the chunk path).  Plain CUDA: no tensor cores, no PTX, warp size 32 only in the reductions.
 #include "q4_gdn.hpp"
 
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/fused_gdn.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/prefill/gdn_chunk.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/fused_gdn.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/prefill/gdn_chunk.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 
 constexpr int S = 128;       // head dim == the kernels' compile-time state size
@@ -109,7 +109,7 @@ bool launch_ok(std::string& err, const char* what) {
     return false;
 }
 bool shape_ok(const GdnShape& s, std::string& err) {
-    const auto& g = strata::core::kCompiledGeometry;
+    const auto& g = quasar::core::kCompiledGeometry;
     if (s.S != g.ssm_state_size || s.hk != g.ssm_k_heads || s.hv != g.ssm_v_heads || s.conv_k != 4 || s.S != S) {
         err = "gdn: the shape differs from the compiled geometry (core/geometry.hpp)";
         return false;
@@ -174,7 +174,7 @@ bool gdn_run(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnScra
     if (!shape_ok(s, err)) return false;
     if (N < 1 || N > sc.max_n) return fail(err, "gdn_run: N out of range of the scratch");
     const int C = s.conv_dim(), qk_heads = 2 * s.hk;
-    namespace K = strata::kernels;
+    namespace K = quasar::kernels;
     gates(s, w, a, b, sc.gate, sc.beta, N, stream);
     if (N == 1) {   // decode: the fused Flash-Next kernels
         K::fused_gdn_conv_l2(st.hist, qkv, w.conv, sc.h, C, qk_heads, kEps, stream);
@@ -187,7 +187,7 @@ bool gdn_run(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnScra
     // the 64-token chunks (FP32 chunk-parallel scan, prefill/gdn_chunk.cu) then the remainder through the window kernels in groups of <= 16
     const int T64 = N / 64 * 64;
     if (T64 > 0) {
-        strata::prefill::gdn_chunk_recurrence(st.S, sc.h, sc.gate, sc.beta, sc.oc, T64, stream);
+        quasar::prefill::gdn_chunk_recurrence(st.S, sc.h, sc.gate, sc.beta, sc.oc, T64, stream);
         out_norm_kernel<<<T64 * s.hv, S, 0, stream>>>(sc.oc, z, w.norm, y, kEps);
         if (!launch_ok(err, "gdn_run(chunk)")) return false;
     }
@@ -207,7 +207,7 @@ bool gdn_verify(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnS
     if (!shape_ok(s, err)) return false;
     if (N < 1 || N > kGdnVerifyMax) return fail(err, "gdn_verify: N out of range");
     const int C = s.conv_dim(), qk_heads = 2 * s.hk;
-    namespace K = strata::kernels;
+    namespace K = quasar::kernels;
     gates(s, w, a, b, vb.gate, vb.beta, N, stream);
     cudaMemcpyAsync(vb.qkv, qkv, (size_t) N * C * sizeof(float), cudaMemcpyDeviceToDevice, stream);
     cudaMemcpyAsync(vb.z, z, (size_t) N * s.val_dim() * sizeof(float), cudaMemcpyDeviceToDevice, stream);
@@ -222,7 +222,7 @@ bool gdn_commit(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnS
     if (!shape_ok(s, err)) return false;
     if (n_keep < 0 || n_keep > vb.n) return fail(err, "gdn_commit: n_keep out of range");
     if (n_keep == 0) { vb.n = 0; return true; }
-    namespace K = strata::kernels;
+    namespace K = quasar::kernels;
     const int C = s.conv_dim();
     set_keep(sc, n_keep, stream);
     K::gdn_conv_commit(st.hist, vb.qkv, C, sc.keep, stream);
@@ -231,4 +231,4 @@ bool gdn_commit(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnS
     return launch_ok(err, "gdn_commit");
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

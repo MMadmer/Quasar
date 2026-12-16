@@ -20,11 +20,11 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-#include "strata/kernels/native_moe.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/core/nv8211.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/core/geometry.hpp"
+#include "quasar/kernels/native_moe.hpp"
+#include "quasar/kernels/pdl.hpp"
+#include "quasar/core/nv8211.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/core/geometry.hpp"
 #include <cuda_runtime.h>
 #include <atomic>
 #include <cstddef>
@@ -32,12 +32,12 @@
 #include <limits>
 #include <stdexcept>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
-constexpr int KU = strata::core::kCompiledGeometry.n_expert_used;   // 10 for Flash-Next: the combine kernels below are written for exactly this many ranks (<= 16: the hit mask is an int)
+constexpr int KU = quasar::core::kCompiledGeometry.n_expert_used;   // 10 for Flash-Next: the combine kernels below are written for exactly this many ranks (<= 16: the hit mask is an int)
 static_assert(KU >= 1 && KU <= 16, "native_moe: top-k must be 1..16");
 std::atomic<bool> enabled{false};
-// GATED (S26 STRATA_LFUSE): `shared` is the shared expert's unscaled output and sg its raw gate logit per token;
+// GATED (S26 QUASAR_LFUSE): `shared` is the shared expert's unscaled output and sg its raw gate logit per token;
 // the row is scaled here as shared_expert_multi did (native_scalar_sigmoid_multi_kernel's expression, then one
 // rounded multiply = scale_rows_kernel's `out *= g`), then added as before
 template<bool ZADD = false, bool GATED = false>
@@ -46,11 +46,11 @@ __global__ void combine(const float* parts_, const float* weights_,
                         int64_t n_embd, int k, const float* sg_ = nullptr) {
     pdl_trigger();
     pdl_wait();
-    const float* STRATA_PDL_RESTRICT parts = parts_;
-    const float* STRATA_PDL_RESTRICT weights = weights_;
-    const float* STRATA_PDL_RESTRICT shared = shared_;
-    float* STRATA_PDL_RESTRICT output = output_;
-    const float* STRATA_PDL_RESTRICT sg = sg_;
+    const float* QUASAR_PDL_RESTRICT parts = parts_;
+    const float* QUASAR_PDL_RESTRICT weights = weights_;
+    const float* QUASAR_PDL_RESTRICT shared = shared_;
+    float* QUASAR_PDL_RESTRICT output = output_;
+    const float* QUASAR_PDL_RESTRICT sg = sg_;
     // blockIdx.y = the token of a multi-token launch (0 for the single one)
     const int64_t tk = blockIdx.y;
     parts += tk * k * n_embd; weights += tk * k; if (shared) shared += tk * n_embd; output += tk * n_embd;
@@ -88,11 +88,11 @@ __global__ void combine_k_vec4(const float4* parts4_, const float* weights_,
                                int64_t n4, const float* sg_ = nullptr) {
     pdl_trigger();
     pdl_wait();
-    const float4* STRATA_PDL_RESTRICT parts4 = parts4_;
-    const float* STRATA_PDL_RESTRICT weights = weights_;
-    const float4* STRATA_PDL_RESTRICT shared4 = shared4_;
-    float4* STRATA_PDL_RESTRICT output4 = output4_;
-    const float* STRATA_PDL_RESTRICT sg = sg_;
+    const float4* QUASAR_PDL_RESTRICT parts4 = parts4_;
+    const float* QUASAR_PDL_RESTRICT weights = weights_;
+    const float4* QUASAR_PDL_RESTRICT shared4 = shared4_;
+    float4* QUASAR_PDL_RESTRICT output4 = output4_;
+    const float* QUASAR_PDL_RESTRICT sg = sg_;
     const int64_t tk = blockIdx.y;
     parts4 += tk * KU * n4;
     weights += tk * KU;
@@ -159,13 +159,13 @@ __global__ void combine_k10_vec4_hits(const float4* parts4_, const float4* hits4
                                       float4* output4_, int64_t n4) {
     pdl_trigger();
     pdl_wait();
-    const float4* STRATA_PDL_RESTRICT parts4 = parts4_;
-    const float4* STRATA_PDL_RESTRICT hits4 = hits4_;
-    const int32_t* STRATA_PDL_RESTRICT dst = dst_;
-    const int32_t* STRATA_PDL_RESTRICT count = count_;
-    const float* STRATA_PDL_RESTRICT weights = weights_;
-    const float4* STRATA_PDL_RESTRICT shared4 = shared4_;
-    float4* STRATA_PDL_RESTRICT output4 = output4_;
+    const float4* QUASAR_PDL_RESTRICT parts4 = parts4_;
+    const float4* QUASAR_PDL_RESTRICT hits4 = hits4_;
+    const int32_t* QUASAR_PDL_RESTRICT dst = dst_;
+    const int32_t* QUASAR_PDL_RESTRICT count = count_;
+    const float* QUASAR_PDL_RESTRICT weights = weights_;
+    const float4* QUASAR_PDL_RESTRICT shared4 = shared4_;
+    float4* QUASAR_PDL_RESTRICT output4 = output4_;
     const int64_t tk = blockIdx.y;
     __shared__ int hit_mask;
     if (threadIdx.x == 0) hit_mask = 0;
@@ -220,9 +220,9 @@ bool vec4_combine_supported(const float* parts, const float* shared, const float
 template<bool ZADD, bool GATED>
 void launch_combine(const float* parts, const float* weights, const float* shared, float* output,
                     int64_t n_embd, int64_t k, int n_tok, cudaStream_t s, const float* sg = nullptr) {
-    // 0.1.75.1 ran the zero-add / gated combines on the scalar kernel; their vec4 forms are #8211 parts (opt-in, strata/core/nv8211.hpp)
+    // 0.1.75.1 ran the zero-add / gated combines on the scalar kernel; their vec4 forms are #8211 parts (opt-in, quasar/core/nv8211.hpp)
     if (vec4_combine_supported(parts, shared, output, n_embd, k) && (!GATED || shared != nullptr) &&
-        ((!ZADD && !GATED) || strata::nv8211_current())) {
+        ((!ZADD && !GATED) || quasar::nv8211_current())) {
         const int64_t n4 = n_embd >> 2;
         launch_pdl(combine_k_vec4<ZADD, GATED>, dim3(unsigned((n4 + 127) / 128), (unsigned) n_tok), dim3(128), 0, s,
                    reinterpret_cast<const float4*>(parts), weights, reinterpret_cast<const float4*>(shared),

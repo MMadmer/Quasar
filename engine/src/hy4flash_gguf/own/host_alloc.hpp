@@ -9,7 +9,7 @@
 
 #include <atomic>
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 
 namespace detail {
 inline std::atomic<bool>& peer_portable_slot() {
@@ -26,4 +26,4 @@ inline unsigned host_alloc_flags(unsigned base) { return peer_portable() ? (base
 /// `base` for cudaHostRegister (Default, Mapped, ReadOnly), plus Portable when a peer is configured.
 inline unsigned host_register_flags(unsigned base) { return peer_portable() ? (base | cudaHostRegisterPortable) : base; }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

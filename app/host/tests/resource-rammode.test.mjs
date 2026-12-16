@@ -1,10 +1,10 @@
 /**
  * 0.2.17 RAMMODE (owner 11-19): setup writes the RAM budget of the new rule (the RAM less 17 GB, 47 on 64 GB) in "args" and, beside it, the number of the old rule (the RAM less
  * 24 GB, 40) as "ui_budget_work_gib". "Leave 20% for my work" starts the engine with the second number; the swap is made on the started copy only and is never saved, so the run
- * config keeps setup's number for `strata launch`, `strata serve`, Docker and "Full performance". The app holds no copy of the rule. Nothing here starts an engine; Control is a
+ * config keeps setup's number for `quasar launch`, `quasar serve`, Docker and "Full performance". The app holds no copy of the rule. Nothing here starts an engine; Control is a
  * fake that records the run file the host saved and asked it to start (`f.saved`), and `f.read()` is the run config on disk (what a Terminal start reads).
  */
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,17 +25,17 @@ const fresh = (extra = {}) => ({ args: withBudget(47), args_written: withBudget(
 const old0216 = (extra = {}) => ({ args: withBudget(40), args_written: withBudget(40), ...extra });
 
 function fixture(config = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-rammode-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-rammode-test-'));
   const install = join(root, 'install'), data = join(root, 'data');
   mkdirSync(install, { recursive: true });
-  process.env.STRATA_INSTALL_DIR = install;
-  const path = join(install, 'strata-q2_0.json');
-  writeFileSync(path, JSON.stringify({ exe: 'component:strata-engine', tokenizer: join(install, 'tok'), args: BASE, model_name: 'Qwen q2_0', port: 8080, ...config }));
+  process.env.QUASAR_INSTALL_DIR = install;
+  const path = join(install, 'quasar-q2_0.json');
+  writeFileSync(path, JSON.stringify({ exe: 'component:quasar-engine', tokenizer: join(install, 'tok'), args: BASE, model_name: 'Qwen q2_0', port: 8080, ...config }));
   const saved = [];
   const control = {
     control: { dir: join(root, 'control') }, version: '0.2.0',
     async installedModels() { return { install_dir: install, models: [{ id: 'q2_0', name: 'Qwen q2_0', source_config: path, component_status: 'present', context_tokens: 40000 }] }; },
-    async engine() { return { usable: true, backend: 'cuda', components_dir: 'E:\\c', engine: { version: '0.2.0', platform: 'windows-x86_64', backend: 'cuda', exe: 'E:\\e\\strata.exe', root: 'E:\\e' } }; },
+    async engine() { return { usable: true, backend: 'cuda', components_dir: 'E:\\c', engine: { version: '0.2.0', platform: 'windows-x86_64', backend: 'cuda', exe: 'E:\\e\\quasar.exe', root: 'E:\\e' } }; },
     async saveProfile(name, file) { saved.push(JSON.parse(readFileSync(file, 'utf8'))); return {}; },
     async start() { return { ok: true, state: 'ready' }; },
     async stop() { return { ok: true }; },
@@ -106,8 +106,8 @@ test('the person\'s own budget wins in both modes: user_args, a hand edit of arg
   }
 });
 
-test('a --ram-keep-gib, STRATA_RAM_KEEP_GIB or STRATA_RESIDENT_HEADROOM_GIB of the person\'s: no number of ours in work mode', async () => {
-  for (const config of [fresh({ env: { STRATA_RAM_KEEP_GIB: '12' } }), fresh({ env: { STRATA_RESIDENT_HEADROOM_GIB: '20' } }),
+test('a --ram-keep-gib, QUASAR_RAM_KEEP_GIB or QUASAR_RESIDENT_HEADROOM_GIB of the person\'s: no number of ours in work mode', async () => {
+  for (const config of [fresh({ env: { QUASAR_RAM_KEEP_GIB: '12' } }), fresh({ env: { QUASAR_RESIDENT_HEADROOM_GIB: '20' } }),
                         fresh({ args: [...withBudget(47), '--ram-keep-gib', '10'], user_args: ['--ram-keep-gib', '10'] })]) {
     await withFixture(config, async f => {
       assert.equal(budgetOf((await load(f, 'work')).args), '47', JSON.stringify(config.env ?? config.user_args));
@@ -149,5 +149,5 @@ test('resourceSettings, which every write of the run config takes, never touches
 test('the other rules are unchanged: an older engine and no RAM mode still gets the 0.2.9 rule, a new engine the keep setting', () => {
   const plain = { gpu: 0, args: [...BASE] };
   assert.equal(flag(resourceSettings(plain, pc64, 'work', { arenaGb: 50.3, engineVersion: '0.1.55' }).args, '--resident-budget-gib'), '40');
-  assert.equal(resourceSettings(plain, pc64, 'work', { arenaGb: 50.3, engineVersion: '0.1.57' }).env.STRATA_RAM_KEEP_GIB, '8');
+  assert.equal(resourceSettings(plain, pc64, 'work', { arenaGb: 50.3, engineVersion: '0.1.57' }).env.QUASAR_RAM_KEEP_GIB, '8');
 });

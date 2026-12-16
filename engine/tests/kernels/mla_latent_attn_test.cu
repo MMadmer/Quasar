@@ -1,10 +1,10 @@
-// mla_latent_attn_test.cu - unit tests of strata::kernels::mla_latent_attn against a float64 CPU reference.
+// mla_latent_attn_test.cu - unit tests of quasar::kernels::mla_latent_attn against a float64 CPU reference.
 //   mla_latent_attn_test [quick|full|bench]
 // Random queries and cache with large score magnitudes (the std of scale * q.k is `sd`, Ling-like 8..12).  Reports per case the worst
 // relative L2 error and worst absolute error over all (token, head) rows, and the number of rows where the argmax of the context vector
 // differs.  The "probe" cases use one-hot latent rows so that ctx == the softmax weights themselves: that gives max |p - p_ref| and the
 // argmax of the softmax.
-#include "strata/kernels/mla_latent_attn.hpp"
+#include "quasar/kernels/mla_latent_attn.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { std::printf("CUDA error %s at %d: %s\n", #x, __LINE__, cudaGetErrorString(e_)); std::exit(2); } } while (0)
 

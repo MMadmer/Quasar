@@ -1,6 +1,6 @@
-# Strata for RTX 30 laptops
+# Quasar for RTX 30 laptops
 
-A fork of the [Strata](https://github.com/Niko1221/Strata) engine, tuned to run **Qwen4-35B-A3B Q4_K_M** on a laptop with
+A fork of the [Quasar](https://github.com/Niko1221/Strata) engine, tuned to run **Qwen4-35B-A3B Q4_K_M** on a laptop with
 an 8 GB RTX 30 card and 64 GB of RAM. On the RTX 3070 Laptop it was made for, a code prompt went from 62 to 92 tokens per
 second.
 
@@ -10,7 +10,7 @@ second.
 ## Results
 
 Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11. Tokens per second, one run per cell. "Before" is
-Strata 0.1.78 as its setup configured it.
+Quasar 0.1.78 as its setup configured it.
 
 | Prompt | Before | This fork |
 | --- | ---: | ---: |
@@ -37,13 +37,13 @@ The engine changes are off until their settings are added.
 
 - Windows x64 and an RTX 30 card. Other cards are not supported by the ready-made file.
 - 64 GB of RAM for the settings as written.
-- An installed [Strata](https://github.com/Niko1221/Strata/releases) with the model. Tested with terminal 0.1.78.
+- An installed [Quasar](https://github.com/Niko1221/Strata/releases) with the model. Tested with terminal 0.1.78.
 
 ## Install
 
 1. Download the archive from the [latest release](https://github.com/MMadmer/Strata/releases/latest).
-2. Stop the model and copy Strata's engine folder to a new place.
-3. Replace `strata.exe` in the copy with the one from the archive.
+2. Stop the model and copy Quasar's engine folder to a new place.
+3. Replace `quasar.exe` in the copy with the one from the archive.
 4. Point the model's settings file to it and add the settings.
 
 The exact paths, the settings and the way back are in
@@ -56,12 +56,12 @@ The exact paths, the settings and the way back are in
 
 ## Credits
 
-- [Niko1221](https://github.com/Niko1221/Strata) and the Strata contributors: the engine this fork is based on.
+- [Niko1221](https://github.com/Niko1221/Strata) and the Quasar contributors: the engine this fork is based on.
 - [NentoR](https://github.com/nentor): the RTX 30 kernels, [pull request 8778](https://github.com/Niko1221/Strata/pull/8778).
 - [Zachary Blasczyk](https://github.com/zacharyblasczyk): the dense weight arena and the CUDA stack setting.
 - [Madmer](https://github.com/MMadmer): this fork, its settings, changes and measurements.
 
-This fork is not affiliated with the Strata project. Please report its problems [here](https://github.com/MMadmer/Strata/issues).
+This fork is not affiliated with the Quasar project. Please report its problems [here](https://github.com/MMadmer/Strata/issues).
 
 ## License
 

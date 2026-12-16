@@ -1,11 +1,11 @@
-// Unit test of the ONE drafter on/off rule (strata/core/ink_draft_rule.hpp): residency first at load time, plain steps by context on hybrid cards.
+// Unit test of the ONE drafter on/off rule (quasar/core/ink_draft_rule.hpp): residency first at load time, plain steps by context on hybrid cards.
 #include <cstdio>
 #include <cstring>
 #include <string>
 
-#include "strata/core/ink_draft_rule.hpp"
+#include "quasar/core/ink_draft_rule.hpp"
 
-using namespace strata::core;
+using namespace quasar::core;
 
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
 

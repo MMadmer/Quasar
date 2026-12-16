@@ -1,4 +1,4 @@
-// src/q4lite/sycl/q4_sy_glue.cpp - SYCL kernels for strata-q4-lite on Intel Arc Pro B70 (bmg_g31 Xe2):
+// src/q4lite/sycl/q4_sy_glue.cpp - SYCL kernels for quasar-q4-lite on Intel Arc Pro B70 (bmg_g31 Xe2):
 //   * Fused hyper-connection + FWHT-128 / Q8_1 kernels (eliminating ~400 Level Zero launches/token)
 //   * Aligned packed S8_K & S6_K SG32 dp4a / FP32 decode GEMVs (1..8 tokens)
 //   * 1-pass Block-FP16 Xe2 XMX systolic trunk GEMM (joint_matrix<half, 8, 16>, grf_size<256>)
@@ -34,12 +34,12 @@
 #include <limits>
 #include <vector>
 
-namespace strata::ling32::gpu { int moe_is_xe2(cudaStream_t s); }
+namespace quasar::ling32::gpu { int moe_is_xe2(cudaStream_t s); }
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-namespace L = strata::ling32::gpu;
-namespace sy = strata::ling32::gpu::sy;
+namespace L = quasar::ling32::gpu;
+namespace sy = quasar::ling32::gpu::sy;
 
 namespace {
 
@@ -742,7 +742,7 @@ void launch_s8p_xmx_tn(const int8_t* q, const float* ep, int rows, int K, const 
     const int gx = (rows + kXmxBmr - 1) / kXmxBmr;
     const int ntt = (N + TN - 1) / TN;
     const size_t smem = static_cast<size_t>(32) * kXmxLdb * 2 + static_cast<size_t>(TN) * kXmxXld * 2 + 32 * 4 + kXmxBmr * 4 + 64;
-    sycl::queue& sq = strata::sy::queue_of(s);
+    sycl::queue& sq = quasar::sy::queue_of(s);
     sq.submit([&](sycl::handler& h) {
         sycl::local_accessor<char, 1> lm(sycl::range<1>(smem), h);
         const size_t total = static_cast<size_t>(gx) * ntt * kXmxWg;
@@ -759,7 +759,7 @@ void launch_s8p_xmx_tn(const int8_t* q, const float* ep, int rows, int K, const 
 }  // namespace
 
 bool gemm_s8p_xmx(const int8_t* q, const float* ep, int rows, int K, const float* x, int N, float* out, int out_stride, cudaStream_t s) {
-    static const int en = std::getenv("STRATA_Q4_TRUNK_1PASS") ? std::atoi(std::getenv("STRATA_Q4_TRUNK_1PASS")) : 1;
+    static const int en = std::getenv("QUASAR_Q4_TRUNK_1PASS") ? std::atoi(std::getenv("QUASAR_Q4_TRUNK_1PASS")) : 1;
     if (!en || !q || !ep || N < 16 || (K & 63) != 0) return false;
 #if Q4_HAVE_JM
     if (!L::moe_is_xe2(s)) return false;
@@ -1211,7 +1211,7 @@ void vit_attention(cudaStream_t s, const float* qkv, float* out, int S, int H, i
 
 }  // namespace
 
-bool vision_gpu_upload(const strata::ling32::VisionWeights& w, const std::vector<float>& fc1_w, const std::vector<float>& fc1_b,
+bool vision_gpu_upload(const quasar::ling32::VisionWeights& w, const std::vector<float>& fc1_w, const std::vector<float>& fc1_b,
                        const std::vector<float>& fc2_w, const std::vector<float>& fc2_b, int device, Q4VisionGpuArena& out, std::string& err) {
     vision_gpu_free(out, device);
     if (cudaSetDevice(device) != cudaSuccess) { err = "vision_gpu_upload: cudaSetDevice failed"; return false; }
@@ -1308,7 +1308,7 @@ void vision_gpu_free(Q4VisionGpuArena& a, int device) {
     a.blk.clear();
 }
 
-bool vision_gpu_encode(const strata::ling32::VisionCfg& c, const Q4VisionGpuArena& a, const strata::ling32::PreparedImage& img,
+bool vision_gpu_encode(const quasar::ling32::VisionCfg& c, const Q4VisionGpuArena& a, const quasar::ling32::PreparedImage& img,
                        int device, std::vector<float>& out_embeds, std::string& err) {
     if (!a.arena) { err = "vision_gpu_encode: GPU weights not uploaded"; return false; }
     if (c.head_dim() != kVitAHD || c.hidden % 4 || c.ffn % 4 || img.gh % c.merge || img.gw % c.merge || img.pix.empty()) {
@@ -1417,4 +1417,4 @@ bool vision_gpu_encode(const strata::ling32::VisionCfg& c, const Q4VisionGpuAren
     return true;
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

@@ -1,4 +1,4 @@
-// SYCL port: tables for the STRATA_IQ_DECODE_FAST expert decodes (iq_kernels.dp.cpp).  Written by the formulas
+// SYCL port: tables for the QUASAR_IQ_DECODE_FAST expert decodes (iq_kernels.dp.cpp).  Written by the formulas
 // below; native_grouped_parity --iq checks the kernels that read them bit for bit against the current ones.
 //
 // kIqKsignMask[4 * c .. 4 * c + 3], c = a 7-bit ksigns code (IQ2_XXS, IQ2_XS): {m_lo, m_hi, m_lo & 0x01010101,

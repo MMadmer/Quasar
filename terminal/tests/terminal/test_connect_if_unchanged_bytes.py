@@ -11,12 +11,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.cli import main
+from quasar_cli.cli import main
 
 
 class IfUnchangedBytes(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="strata-connect-bytes-")
+        temp = tempfile.TemporaryDirectory(prefix="quasar-connect-bytes-")
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
         self.target = self.dir / "app.toml"
@@ -24,7 +24,7 @@ class IfUnchangedBytes(unittest.TestCase):
     def cli(self, *flags, json_out=False):
         rendered = {"files": [{"path": str(self.target), "text": "keep = true\n", "merge": False, "kind": "toml"}], "env": {}, "limits": []}
         out = io.StringIO()
-        with mock.patch("strata_cli.launch.harness.render", return_value=rendered), redirect_stdout(out), \
+        with mock.patch("quasar_cli.launch.harness.render", return_value=rendered), redirect_stdout(out), \
                 mock.patch("sys.stdin", io.StringIO("")):
             code = main(["connect", "opencode", "--url", "http://127.0.0.1:1", "--write", "--yes", *flags]
                         + (["--output", "json"] if json_out else []))

@@ -7,7 +7,7 @@
  * step is a long re-read (reproc, RTX 3060: cached 0 on every step, 31 to 36 s a step). The window has to leave room for at least a couple of tool
  * results after the fixed part before the agent is worth starting.
  *
- * `STRATA_AGENT_MIN_WINDOW` (tokens; 0 or `off` turns the check off) moves the floor for a person who wants to run a small window anyway.
+ * `QUASAR_AGENT_MIN_WINDOW` (tokens; 0 or `off` turns the check off) moves the floor for a person who wants to run a small window anyway.
  */
 import { compactionThreshold, localOutputBudget } from './profile.mjs';
 
@@ -18,7 +18,7 @@ export const AGENT_MIN_WORK_TOKENS = 4096;
 
 /** The least window (tokens) that leaves AGENT_MIN_WORK_TOKENS after the fixed part, in steps of 1,024. */
 export function agentMinWindow(env = process.env) {
-  const set = String(env?.STRATA_AGENT_MIN_WINDOW ?? '').trim().toLowerCase();
+  const set = String(env?.QUASAR_AGENT_MIN_WINDOW ?? '').trim().toLowerCase();
   if (set === 'off' || set === '0') return 0;
   const n = Number(set);
   if (set && Number.isFinite(n) && n > 0) return Math.floor(n);

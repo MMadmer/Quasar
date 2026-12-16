@@ -163,7 +163,7 @@ test('#6516 visible conversation thread orders user messages and helper replies 
 });
 
 test('#6516 idle-parent follow-up tracks helper replies and supports per-helper interrupt without stopping parent', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-idle-helper-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-idle-helper-'));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
 
   const rpcs = [];

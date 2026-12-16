@@ -50,7 +50,7 @@ test('the monitor uses the pace, the Monitor screen asks while it is open, and /
 
 test('the drive-temperature reader starts only while the Monitor is watched and ends after it is gone (#4661)', async () => {
   const monitor = await readFile(new URL('../server/monitor.mjs', import.meta.url), 'utf8');
-  assert.match(monitor, /STRATA_REAL_ENGINE==='1'&&Date\.now\(\)<drivesUntil&&Date\.now\(\)-hostStartedAt>DRIVES_AFTER_MS\?readTemperatures\(\)/);
+  assert.match(monitor, /QUASAR_REAL_ENGINE==='1'&&Date\.now\(\)<drivesUntil&&Date\.now\(\)-hostStartedAt>DRIVES_AFTER_MS\?readTemperatures\(\)/);
   assert.match(monitor, /stopTemperatures\(\)/);
   const { readTemperatures, stopTemperatures } = await import('../server/temperature-telemetry.mjs');
   assert.equal(typeof stopTemperatures, 'function');
@@ -59,14 +59,14 @@ test('the drive-temperature reader starts only while the Monitor is watched and 
   assert.deepEqual(await readTemperatures({ platform: 'darwin' }), { cpuTempC: null, ssdTempC: null });
 });
 
-test('#7682: on Windows no drive is asked for its temperature (no PowerShell, no marker) unless STRATA_DRIVE_TEMP=1', async () => {
+test('#7682: on Windows no drive is asked for its temperature (no PowerShell, no marker) unless QUASAR_DRIVE_TEMP=1', async () => {
   const { readTemperatures, stopTemperatures } = await import('../server/temperature-telemetry.mjs');
   stopTemperatures();
-  for (const env of [{}, { STRATA_DRIVE_TEMP: '' }, { STRATA_DRIVE_TEMP: '0' }, { STRATA_DRIVE_TEMP: 'true' }]) {
+  for (const env of [{}, { QUASAR_DRIVE_TEMP: '' }, { QUASAR_DRIVE_TEMP: '0' }, { QUASAR_DRIVE_TEMP: 'true' }]) {
     assert.deepEqual(await readTemperatures({ platform: 'win32', env }), { cpuTempC: null, ssdTempC: null }, JSON.stringify(env));
   }
   const source = await readFile(new URL('../server/temperature-telemetry.mjs', import.meta.url), 'utf8');
-  assert.match(source, /STRATA_DRIVE_TEMP \?\? ''\) !== '1'\) return \{ cpuTempC: null, ssdTempC: null \}/);
+  assert.match(source, /QUASAR_DRIVE_TEMP \?\? ''\) !== '1'\) return \{ cpuTempC: null, ssdTempC: null \}/);
   stopTemperatures();
 });
 

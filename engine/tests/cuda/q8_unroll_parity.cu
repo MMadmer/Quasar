@@ -3,8 +3,8 @@
 // native_mmvq (Q8_0) and native_mmvq_pair at 1-5 columns on the Qwen4-35B-A3B UD-IQ4_XS Q8_0 shapes and a few others,
 // with the unrolled kernel forced off and on (native_mmvq_set_q8_unroll), compared bit for bit.  The kernel is built
 // for sm_70 and sm_86 only: exit 77 (skip) on every other card.
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -16,7 +16,7 @@
 #include <random>
 #include <vector>
 
-namespace K = strata::kernels;
+namespace K = quasar::kernels;
 
 namespace {
 
@@ -58,7 +58,7 @@ int main() {
         return 77;
     }
     if (!K::native_mmvq_set_q8_unroll(1)) {
-        std::printf("q8_unroll_parity: this binary has no code of the kernel for the card (or STRATA_TSUM is set), skipped\n");
+        std::printf("q8_unroll_parity: this binary has no code of the kernel for the card (or QUASAR_TSUM is set), skipped\n");
         return 77;
     }
     struct S { int in, out; } shapes[] = {{2048, 8192}, {4096, 2048}, {2048, 512}, {2048, 1024}, {3072, 256}, {8192, 130}, {512, 2048}};

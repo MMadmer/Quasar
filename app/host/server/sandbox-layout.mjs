@@ -1,15 +1,15 @@
 /**
  * A host started with a relocated profile (a sandbox, a QA run, a test) must not touch the real one.
  *
- * The packaged host takes its state from STRATA_HOME (default ~/.strata), its models folder and its chat workspace from the user's Documents folder
- * (<Documents>\Strata\Models and \Workspace, Documents as the SYSTEM names it, not as the environment says), and Control's data folder from STRATA_DATA_DIR.
- * A start with only some of these pinned (owner\sandbox.cmd pins LOCALAPPDATA, APPDATA, STRATA_DATA_DIR and STRATA_COMPONENTS_DIR) used to read and write the
- * real ~/.strata and the real Documents\Strata (INCIDENT-0224-owner-data).
+ * The packaged host takes its state from QUASAR_HOME (default ~/.strata), its models folder and its chat workspace from the user's Documents folder
+ * (<Documents>\Quasar\Models and \Workspace, Documents as the SYSTEM names it, not as the environment says), and Control's data folder from QUASAR_DATA_DIR.
+ * A start with only some of these pinned (owner\sandbox.cmd pins LOCALAPPDATA, APPDATA, QUASAR_DATA_DIR and QUASAR_COMPONENTS_DIR) used to read and write the
+ * real ~/.strata and the real Documents\Quasar (INCIDENT-0224-owner-data).
  *
  * Rule: when the process runs with a relocated profile (Windows: LOCALAPPDATA, APPDATA or USERPROFILE is not the account's own; elsewhere HOME or an XDG
- * folder is not; or STRATA_SANDBOX=1), a folder the host owns that the person did not pin and that would still be the real profile's (the state folder, the
- * Documents folder the models and the workspace go under) is derived next to Strata's data folder and exported into the environment, so Control, the engine and
- * every module read the same answer; and the start is REFUSED when any folder, pinned or derived, would still be inside the real profile's Strata folders.
+ * folder is not; or QUASAR_SANDBOX=1), a folder the host owns that the person did not pin and that would still be the real profile's (the state folder, the
+ * Documents folder the models and the workspace go under) is derived next to Quasar's data folder and exported into the environment, so Control, the engine and
+ * every module read the same answer; and the start is REFUSED when any folder, pinned or derived, would still be inside the real profile's Quasar folders.
  * A normal start (nothing relocated) is not touched, and neither is a relocated one whose folders are already elsewhere.
  */
 import { homedir, userInfo } from 'node:os';
@@ -27,21 +27,21 @@ export function windowsKnownFolders() {
 
 const TRUE = new Set(['1', 'true', 'yes', 'on']);
 
-/** The account's real home and the Strata folders in it, from the system's own answer (os.userInfo), not from the environment. */
+/** The account's real home and the Quasar folders in it, from the system's own answer (os.userInfo), not from the environment. */
 export function realProfile({ platform = process.platform, home = (() => { try { return userInfo().homedir; } catch { return homedir(); } })(), documents, known = null } = {}) {
   const p = platform === 'win32' ? win32 : posix;
   const folders = [p.join(home, '.strata')];
   if (platform === 'win32') {
-    folders.push(p.join(home, 'AppData', 'Local', 'Strata'), p.join(home, 'AppData', 'Roaming', 'Strata'));
-    if (known?.localAppData) folders.push(p.join(known.localAppData, 'Strata'));      // the account's own folders when Windows redirects them
-    if (known?.appData) folders.push(p.join(known.appData, 'Strata'));
+    folders.push(p.join(home, 'AppData', 'Local', 'Quasar'), p.join(home, 'AppData', 'Roaming', 'Quasar'));
+    if (known?.localAppData) folders.push(p.join(known.localAppData, 'Quasar'));      // the account's own folders when Windows redirects them
+    if (known?.appData) folders.push(p.join(known.appData, 'Quasar'));
   }
-  else if (platform === 'darwin') folders.push(p.join(home, 'Library', 'Application Support', 'Strata'));
-  else folders.push(p.join(home, '.local', 'share', 'strata'), p.join(home, '.config', 'strata'));
+  else if (platform === 'darwin') folders.push(p.join(home, 'Library', 'Application Support', 'Quasar'));
+  else folders.push(p.join(home, '.local', 'share', 'quasar'), p.join(home, '.config', 'quasar'));
   const standard = p.join(home, 'Documents');
   const docs = documents ?? standard;
-  folders.push(p.join(docs, 'Strata'));
-  if (docs !== standard) folders.push(p.join(standard, 'Strata'));
+  folders.push(p.join(docs, 'Quasar'));
+  if (docs !== standard) folders.push(p.join(standard, 'Quasar'));
   return { platform, home, documents: docs, folders, known };
 }
 
@@ -55,9 +55,9 @@ const inside = (platform, child, parent) => {
 };
 const insideReal = (real, value) => real.folders.find(folder => inside(real.platform, value, folder)) ?? null;
 
-/** True when the process runs with a relocated profile: a sandbox, a QA run or a test, or STRATA_SANDBOX=1. */
+/** True when the process runs with a relocated profile: a sandbox, a QA run or a test, or QUASAR_SANDBOX=1. */
 export function isRelocated(env, real) {
-  if (TRUE.has(String(env.STRATA_SANDBOX ?? '').trim().toLowerCase())) return true;
+  if (TRUE.has(String(env.QUASAR_SANDBOX ?? '').trim().toLowerCase())) return true;
   const p = real.platform === 'win32' ? win32 : posix;
   const differs = (value, expected) => !!value && norm(real.platform, value) !== norm(real.platform, expected);
   if (real.platform === 'win32') {
@@ -75,29 +75,29 @@ export function sandboxLayout(env = process.env, real = realProfile(), { documen
   if (!isRelocated(env, real)) return { relocated: false, base: null, derived: {}, folders: {}, problems: [] };
   const p = real.platform === 'win32' ? win32 : posix;
   const local = env.LOCALAPPDATA || env.XDG_DATA_HOME || env.HOME;
-  const base = env.STRATA_DATA_DIR || (local ? p.join(local, env.LOCALAPPDATA ? 'Strata' : 'strata') : null);
+  const base = env.QUASAR_DATA_DIR || (local ? p.join(local, env.LOCALAPPDATA ? 'Quasar' : 'quasar') : null);
   const derived = {};
   const want = (name, value) => { if (!env[name] && !derived[name] && value) derived[name] = value; };
   const userHome = env.USERPROFILE || env.HOME || real.home;
-  // the state folder: STRATA_HOME, else ~/.strata of whatever home the environment names
-  if (!env.STRATA_HOME && base && insideReal(real, p.join(userHome, '.strata'))) want('STRATA_HOME', p.join(base, 'host'));
-  // Documents, which the models folder and the chat workspace are under: the system's Documents folder, unless STRATA_DOCUMENTS_DIR names one
+  // the state folder: QUASAR_HOME, else ~/.strata of whatever home the environment names
+  if (!env.QUASAR_HOME && base && insideReal(real, p.join(userHome, '.strata'))) want('QUASAR_HOME', p.join(base, 'host'));
+  // Documents, which the models folder and the chat workspace are under: the system's Documents folder, unless QUASAR_DOCUMENTS_DIR names one
   let docs;
-  try { docs = env.STRATA_DOCUMENTS_DIR || documents(env); } catch { docs = null; }
-  if (!env.STRATA_DOCUMENTS_DIR && base && docs && insideReal(real, p.join(docs, 'Strata'))) want('STRATA_DOCUMENTS_DIR', p.join(base, 'Documents'));
-  const effectiveDocs = env.STRATA_DOCUMENTS_DIR || derived.STRATA_DOCUMENTS_DIR || docs;
+  try { docs = env.QUASAR_DOCUMENTS_DIR || documents(env); } catch { docs = null; }
+  if (!env.QUASAR_DOCUMENTS_DIR && base && docs && insideReal(real, p.join(docs, 'Quasar'))) want('QUASAR_DOCUMENTS_DIR', p.join(base, 'Documents'));
+  const effectiveDocs = env.QUASAR_DOCUMENTS_DIR || derived.QUASAR_DOCUMENTS_DIR || docs;
   const folders = {};
-  for (const name of ['STRATA_HOME', 'STRATA_DATA_DIR', 'STRATA_COMPONENTS_DIR', 'STRATA_MODELS_DIR', 'STRATA_WORKSPACE']) {
+  for (const name of ['QUASAR_HOME', 'QUASAR_DATA_DIR', 'QUASAR_COMPONENTS_DIR', 'QUASAR_MODELS_DIR', 'QUASAR_WORKSPACE']) {
     const value = env[name] || derived[name];
     if (value) folders[name] = value;
   }
-  if (!folders.STRATA_HOME) folders.STRATA_HOME = p.join(userHome, '.strata');
-  if (!folders.STRATA_MODELS_DIR && effectiveDocs) folders.STRATA_MODELS_DIR = p.join(effectiveDocs, 'Strata', 'Models');
-  if (!folders.STRATA_WORKSPACE && effectiveDocs) folders.STRATA_WORKSPACE = p.join(effectiveDocs, 'Strata', 'Workspace');
+  if (!folders.QUASAR_HOME) folders.QUASAR_HOME = p.join(userHome, '.strata');
+  if (!folders.QUASAR_MODELS_DIR && effectiveDocs) folders.QUASAR_MODELS_DIR = p.join(effectiveDocs, 'Quasar', 'Models');
+  if (!folders.QUASAR_WORKSPACE && effectiveDocs) folders.QUASAR_WORKSPACE = p.join(effectiveDocs, 'Quasar', 'Workspace');
   const problems = [];
   for (const [name, value] of Object.entries(folders)) {
     const hit = insideReal(real, value);
-    if (hit) problems.push(`${name}=${value} is inside the real Strata folder ${hit}`);
+    if (hit) problems.push(`${name}=${value} is inside the real Quasar folder ${hit}`);
   }
   return { relocated: true, base, derived, folders, problems };
 }
@@ -122,8 +122,8 @@ export function applySandboxLayout(env = process.env, real = null, options = {})
   const layout = sandboxLayout(env, real, options);
   if (!layout.relocated) return layout;
   if (layout.problems.length) {
-    throw new Error('Strata was started with a relocated profile (a sandbox), but its own folders would still be the real ones, so it did not start: '
-      + layout.problems.join('; ') + '. Pin STRATA_HOME and STRATA_DOCUMENTS_DIR (or STRATA_MODELS_DIR and STRATA_WORKSPACE), or STRATA_DATA_DIR, inside the sandbox.');
+    throw new Error('Quasar was started with a relocated profile (a sandbox), but its own folders would still be the real ones, so it did not start: '
+      + layout.problems.join('; ') + '. Pin QUASAR_HOME and QUASAR_DOCUMENTS_DIR (or QUASAR_MODELS_DIR and QUASAR_WORKSPACE), or QUASAR_DATA_DIR, inside the sandbox.');
   }
   for (const [name, value] of Object.entries(layout.derived)) env[name] = value;
   return layout;

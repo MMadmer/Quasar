@@ -10,7 +10,7 @@ import json
 import unittest
 from unittest import mock
 
-from strata_control import runtime, updater
+from quasar_control import runtime, updater
 from tests.terminal import update_fixture as fx
 from tests.terminal.test_updater import UpdaterCase
 
@@ -56,7 +56,7 @@ class LowMemoryUpdate(UpdaterCase):
         self.assertIsNotNone(updater.unproven_in_use(self.components, self.hardware))
         back = updater.fall_back_from_unproven(self.components, hardware=self.hardware, serving=lambda: [])
         self.assertEqual((back["from"], back["to"]), ("0.1.46", "0.1.45"))
-        self.assertEqual(back["message"], "The new engine 0.1.46 could not start your model, so Strata went back to engine 0.1.45. "
+        self.assertEqual(back["message"], "The new engine 0.1.46 could not start your model, so Quasar went back to engine 0.1.45. "
                                           "Your settings are unchanged; the update will be offered again.")
         self.assertEqual(self.resolved(), "0.1.45")
         st = self.engine_state()
@@ -137,12 +137,12 @@ class MemoryRule(unittest.TestCase):
     def test_the_light_test_reads_the_ple_table_from_the_file(self):
         self.assertEqual(updater.light_test_args(["--ple-gguf", "p", "--ple-io", "ram", "--max-context", "131072"]),
                          ["--ple-gguf", "p", "--ple-io", "direct", "--max-context", "4096"])
-        self.assertEqual(updater.TEST_ENV, {"STRATA_PLE_AUTO_RAM": "0"}, "the engine's own choice of ram is off in the test start")
+        self.assertEqual(updater.TEST_ENV, {"QUASAR_PLE_AUTO_RAM": "0"}, "the engine's own choice of ram is off in the test start")
         self.assertEqual(updater.light_test_args(["--ple-io", "mmap"]), ["--ple-io", "mmap"])
 
 
 class StartFallsBack(unittest.TestCase):
-    """runtime.start (the Terminal's launch and the app's `strata runtime start` both come here)."""
+    """runtime.start (the Terminal's launch and the app's `quasar runtime start` both come here)."""
 
     def run_start(self, results, *, unproven=True, back=True):
         calls = []
@@ -199,13 +199,13 @@ class StartFallsBack(unittest.TestCase):
 
 
 class TheAppsStartPath(unittest.TestCase):
-    """The app starts a model with `strata runtime start --profile P --wait N --output json` (app/host/server/control-runtime.mjs): the same
+    """The app starts a model with `quasar runtime start --profile P --wait N --output json` (app/host/server/control-runtime.mjs): the same
     runtime.start, and its JSON carries the fallback and its line."""
 
     def test_runtime_start_from_the_command_line(self):
         import tempfile
         from pathlib import Path
-        from strata_control import profiles
+        from quasar_control import profiles
         from tests.terminal.launch_support import Home, run_cli
         results = [StartFallsBack.FAILED, StartFallsBack.READY]
         calls = []
@@ -216,7 +216,7 @@ class TheAppsStartPath(unittest.TestCase):
         with Home(), tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp) / "run.json"
             (Path(tmp) / "tok").mkdir()
-            cfg.write_text(json.dumps({"exe": "/nowhere/strata", "args": [], "model_name": "fake", "port": 18555, "cwd": tmp,
+            cfg.write_text(json.dumps({"exe": "/nowhere/quasar", "args": [], "model_name": "fake", "port": 18555, "cwd": tmp,
                                        "tokenizer": str(Path(tmp) / "tok")}), encoding="utf-8")
             profiles.create("appslot", str(cfg))
             back = {"from": "0.1.46", "to": "0.1.45", "message": "went back"}

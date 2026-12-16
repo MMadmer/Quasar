@@ -1,8 +1,8 @@
 // tests/cuda/moe_w64_tc_test.cpp - Parity, graph determinism & 40L DRAM-cold benchmark for
-// Spec K7-2 (STRATA_MOE_W64_TC): Blackwell sm_120 O(1) tile-split Swap-AB INT8 TC K-quant MoE (T=16..64).
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/window_limits.hpp"
-#include "strata/core/emulate.hpp"
+// Spec K7-2 (QUASAR_MOE_W64_TC): Blackwell sm_120 O(1) tile-split Swap-AB INT8 TC K-quant MoE (T=16..64).
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/window_limits.hpp"
+#include "quasar/core/emulate.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 
@@ -124,18 +124,18 @@ void build_zipf_plan(int T, int n_blobs, const uint8_t* d_blobs, size_t slot,
 }  // namespace
 
 int main(int argc, char** argv) {
-#if !defined(STRATA_Q4_OPT) || (STRATA_VERIFY_MAX_T <= 8) || defined(__HIPCC__)
+#if !defined(QUASAR_Q4_OPT) || (QUASAR_VERIFY_MAX_T <= 8) || defined(__HIPCC__)
     (void) argc; (void) argv;
     std::printf("moe_w64_tc_test: requires CUDA q4_lite W64 build (skipped)\n");
     return 77;
 #else
-    set_env("STRATA_EXP_MODE", "8");
+    set_env("QUASAR_EXP_MODE", "8");
     int dev = 0;
     int maj = 0, mnr = 0;
     if (cudaGetDevice(&dev) != cudaSuccess ||
         cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess ||
         cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) != cudaSuccess ||
-        strata::cc_major_of(maj) < 8) {
+        quasar::cc_major_of(maj) < 8) {
         std::printf("moe_w64_tc_test: sm_80+ CUDA GPU required (skipped)\n");
         return 77;
     }
@@ -177,7 +177,7 @@ int main(int argc, char** argv) {
 
     const std::pair<int, int> pairs[] = {
         {12, 13},
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
         {12, 14}, {13, 14}, {14, 14},
 #endif
         {12, 12}, {13, 13},
@@ -219,7 +219,7 @@ int main(int argc, char** argv) {
             const size_t n_el = (size_t) cap * (size_t) n_embd;
             ck(cudaMemsetAsync(d_out0, 0, n_el * 4, s), "z0");
             k::native_expert_set_mode(8, 0);
-            set_env("STRATA_MOE_W64_TC", "0");
+            set_env("QUASAR_MOE_W64_TC", "0");
             k::native_expert_grouped(L, d_ptr, d_start, d_ng, d_dst, d_tok, cap, cap, d_xq, d_scr, d_out0, s, 0);
             ck(cudaStreamSynchronize(s), "sync0");
             std::vector<float> o0(n_el), o1(n_el), o2(n_el);
@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
                 ck(cudaMemsetAsync(d_out1, 0, n_el * 4, s), "z1");
                 ck(cudaMemsetAsync(d_out2, 0, n_el * 4, s), "z2");
                 k::native_expert_set_mode(-1, 0);
-                set_env("STRATA_MOE_W64_TC", mode_s);
+                set_env("QUASAR_MOE_W64_TC", mode_s);
                 // Verify inside CUDA Graph + 5 replays + eager determinism
                 cudaGraph_t gr = nullptr; cudaGraphExec_t ge = nullptr;
                 ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "cap0");
@@ -272,7 +272,7 @@ int main(int argc, char** argv) {
                 cudaEventCreate(&e0); cudaEventCreate(&e1);
                 auto run_b = [&](const char* m) {
                     k::native_expert_set_mode(m[0] == '0' ? 8 : -1, 0);
-                    set_env("STRATA_MOE_W64_TC", m);
+                    set_env("QUASAR_MOE_W64_TC", m);
                     cudaGraph_t bg = nullptr; cudaGraphExec_t bge = nullptr;
                     ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "bc0");
                     k::native_expert_grouped(L, d_ptr, d_start, d_ng, d_dst, d_tok, cap, cap, d_xq, d_scr, d_out1, s, 0);
@@ -339,7 +339,7 @@ int main(int argc, char** argv) {
                 ck(cudaMemsetAsync(d_out0, 0, bcap * (size_t) n_embd * 4, s), "bz0");
                 ck(cudaMemsetAsync(d_out1, 0, bcap * (size_t) n_embd * 4, s), "bz1");
                 k::native_expert_set_mode(8, 0);
-                set_env("STRATA_MOE_W64_TC", "0");
+                set_env("QUASAR_MOE_W64_TC", "0");
                 k::native_expert_grouped(L, d_ptr, d_start, d_ng, d_dst, d_tok, bcap, bcap, d_xq, d_scr, d_out0, s, 0);
                 ck(cudaStreamSynchronize(s), "bsync0");
                 std::vector<float> bo0(nel), bo1(nel);
@@ -347,7 +347,7 @@ int main(int argc, char** argv) {
                 for (const char* bm : {"1", "5"}) {
                     ck(cudaMemsetAsync(d_out1, 0, bcap * (size_t) n_embd * 4, s), "bz1");
                     k::native_expert_set_mode(-1, 0);
-                    set_env("STRATA_MOE_W64_TC", bm);
+                    set_env("QUASAR_MOE_W64_TC", bm);
                     k::native_expert_grouped(L, d_ptr, d_start, d_ng, d_dst, d_tok, bcap, bcap, d_xq, d_scr, d_out1, s, 0);
                     ck(cudaStreamSynchronize(s), "bsync");
                     ck(cudaMemcpy(bo1.data(), d_out1, nel * 4, cudaMemcpyDeviceToHost), "br1");
@@ -374,7 +374,7 @@ int main(int argc, char** argv) {
             const int32_t zng = 0;
             ck(cudaMemcpy(d_ng, &zng, 4, cudaMemcpyHostToDevice), "zng");
             k::native_expert_set_mode(-1, 0);
-            set_env("STRATA_MOE_W64_TC", "1");
+            set_env("QUASAR_MOE_W64_TC", "1");
             k::native_expert_grouped(L, d_ptr, d_start, d_ng, d_dst, d_tok, 256, 256, d_xq, d_scr, d_out1, s, 0);
             ck(cudaStreamSynchronize(s), "zng sync");
         }
@@ -388,7 +388,7 @@ int main(int argc, char** argv) {
     }
 
     k::native_expert_set_mode(-1, 0);
-    set_env("STRATA_MOE_W64_TC", nullptr);
+    set_env("QUASAR_MOE_W64_TC", nullptr);
     cudaFree(d_xf); cudaFree(d_xq); cudaFree(d_scr); cudaFree(d_out0); cudaFree(d_out1); cudaFree(d_out2);
     cudaFree(d_ptr); cudaFree(d_start); cudaFree(d_ng); cudaFree(d_dst); cudaFree(d_tok);
     cudaStreamDestroy(s);

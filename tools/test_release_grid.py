@@ -98,28 +98,28 @@ class CellList(unittest.TestCase):
         data = gl.load_cells()
         box = data["boxes"]["p1006"]
         cmd = grid.prep_cmd(box, ["/x/bin-1"])
-        self.assertIn("/root/strata-locks", cmd)                                     # root
-        self.assertIn("$HOME/strata-locks", cmd)                                     # any other user
+        self.assertIn("/root/quasar-locks", cmd)                                     # root
+        self.assertIn("$HOME/quasar-locks", cmd)                                     # any other user
         self.assertIn('id -u', cmd)
         self.assertIn('mkdir -p "$L"', cmd)
         self.assertIn(box["grid_dir"].rstrip("/") + "/results", cmd)
         self.assertIn("/x/bin-1", cmd)
         own = dict(box, lock_dir="/srv/locks")
         self.assertIn('L="/srv/locks"', grid.prep_cmd(own))
-        self.assertNotIn("/root/strata-locks", grid.prep_cmd(own))
+        self.assertNotIn("/root/quasar-locks", grid.prep_cmd(own))
 
     def test_local_feed_files_and_a_missing_one(self):
         with tempfile.TemporaryDirectory() as d:
             up = Path(d)
-            for n in ("install.sh", "install-manifest.txt", "strata-feed.json", "strata-feed.json.sig", "strata-control-0.1.74-linux-x86_64.tar.gz",
-                      "strata-engine-0.1.74-linux-x86_64-cuda-cuda13.tar.gz", "strata-inkling-0.1.74-linux-x86_64-cuda-cuda13.tar.gz",
-                      "strata-ling32-0.1.74-linux-x86_64-cuda-cuda13.tar.gz", "strata-engine-0.1.74-linux-x86_64-cuda-cuda12.tar.gz", "strata-engine-0.1.74-windows-x86_64-cuda-cuda13.tar.gz"):
+            for n in ("install.sh", "install-manifest.txt", "quasar-feed.json", "quasar-feed.json.sig", "quasar-control-0.1.74-linux-x86_64.tar.gz",
+                      "quasar-engine-0.1.74-linux-x86_64-cuda-cuda13.tar.gz", "quasar-inkling-0.1.74-linux-x86_64-cuda-cuda13.tar.gz",
+                      "quasar-ling32-0.1.74-linux-x86_64-cuda-cuda13.tar.gz", "quasar-engine-0.1.74-linux-x86_64-cuda-cuda12.tar.gz", "quasar-engine-0.1.74-windows-x86_64-cuda-cuda13.tar.gz"):
                 (up / n).write_bytes(b"x")
             got = grid.local_feed_files(up, ["cuda-cuda13"])
-            self.assertIn("strata-ling32-0.1.74-linux-x86_64-cuda-cuda13.tar.gz", got)
-            self.assertNotIn("strata-engine-0.1.74-linux-x86_64-cuda-cuda12.tar.gz", got)      # another variant
-            self.assertNotIn("strata-engine-0.1.74-windows-x86_64-cuda-cuda13.tar.gz", got)    # another OS
-            (up / "strata-feed.json.sig").unlink()
+            self.assertIn("quasar-ling32-0.1.74-linux-x86_64-cuda-cuda13.tar.gz", got)
+            self.assertNotIn("quasar-engine-0.1.74-linux-x86_64-cuda-cuda12.tar.gz", got)      # another variant
+            self.assertNotIn("quasar-engine-0.1.74-windows-x86_64-cuda-cuda13.tar.gz", got)    # another OS
+            (up / "quasar-feed.json.sig").unlink()
             with self.assertRaises(SystemExit):
                 grid.local_feed_files(up, ["cuda-cuda13"])
 
@@ -166,7 +166,7 @@ class Pins(unittest.TestCase):
 
     def test_the_drafter_pin_pairs_the_size_with_the_hash_of_the_same_file(self):
         sys.path.insert(0, str(Path(fm.HERE).parents[1] / "terminal"))
-        from strata_control import inkling_family as ink
+        from quasar_control import inkling_family as ink
         first = ink.pins_for(ink.DFLASH2_FILE)[0]
         for key, spec in fm.load_lock().items():
             for f in spec["files"]:

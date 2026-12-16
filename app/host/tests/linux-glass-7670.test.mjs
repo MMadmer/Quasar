@@ -17,7 +17,7 @@ test('#7670: Linux desktops start with the glass blur off; Windows, macOS and a 
   assert.equal(effectiveTransparency('opaque', true, true), 'opaque');
   assert.equal(effectiveTransparency('translucent', false, false), 'translucent', 'Windows and macOS keep the glass');
   assert.equal(effectiveTransparency('opaque', false, false), 'opaque');
-  assert.equal(TRANSPARENCY_CHOSEN_KEY, 'strata.transparency.chosen');
+  assert.equal(TRANSPARENCY_CHOSEN_KEY, 'quasar.transparency.chosen');
 });
 
 test('#7670: the saved preference goes through it on load, a choice in Settings is remembered, and a reset forgets it', async () => {

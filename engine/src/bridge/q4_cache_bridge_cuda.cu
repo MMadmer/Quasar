@@ -1,15 +1,15 @@
-// src/bridge/q4_cache_bridge_cuda.cu - the GDN state map of Strata Cache Bridge on CUDA: every
+// src/bridge/q4_cache_bridge_cuda.cu - the GDN state map of Quasar Cache Bridge on CUDA: every
 // S'_{l,qh,u} = sum_v A_{l,qh,u,v} S_{s(l),qh,v} B_{l,qh,u,v} of a handoff as two launches of one batched GEMM kernel
 // (T = A S for every live (l, qh, u, v); then S' = sum_v T_v B_v for every (l, qh, u)), reading and writing the
 // states in place in either cache layout (q4_cache_bridge.hpp).  Built only when CUDA is enabled.
-#include "strata/bridge/q4_cache_bridge.hpp"
+#include "quasar/bridge/q4_cache_bridge.hpp"
 
 #include <cuda_runtime.h>
 
 #include <string>
 #include <vector>
 
-namespace strata::bridge {
+namespace quasar::bridge {
 namespace {
 
 constexpr int kTile = 64, kTk = 16, kThreads = 256;
@@ -237,4 +237,4 @@ bool gdn_device_translate(GdnDeviceBridge* d, const float* const* d_src, GdnCach
     return cuda_ok(cudaGetLastError(), "k_batched_gemm launch", err);
 }
 
-}  // namespace strata::bridge
+}  // namespace quasar::bridge

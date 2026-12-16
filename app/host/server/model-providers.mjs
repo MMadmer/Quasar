@@ -210,7 +210,7 @@ export function createModelProviders({ directory, changed = () => {}, fetchImpl 
     if (efforts && Object.hasOwn(efforts, choice)) {
       const effort = efforts[choice];
       switch (connectionReasoningFormat(connection)) {
-        case 'strata':
+        case 'quasar':
           payload.chat_template_kwargs = { enable_thinking: choice !== 'off', ...(effort ? { reasoning_effort: effort } : {}) };
           break;
         case 'openrouter':

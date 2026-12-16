@@ -2,7 +2,7 @@
 // a token mixer call stops with a clear message.
 #include "q4_mixers.hpp"
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 class StubMixers final : public Mixers {
 public:
@@ -14,4 +14,4 @@ public:
 };
 }  // namespace
 std::unique_ptr<Mixers> make_mixers() { return std::make_unique<StubMixers>(); }
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

@@ -1,16 +1,16 @@
-// Copyright (c) 2026 Strata contributors
+// Copyright (c) 2026 Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/hip/hip_unsloth_verify.cu - Standalone multi-arch compile check, parity verifier,
 // and live micro-benchmark harness for hip_unsloth_wmma & hip_unsloth_dp4a across:
 //   Q4_K (12), Q5_K (13), Q6_K (14), Q8_0 (8), IQ4_XS (23), IQ3_XXS (18), NVFP4 (40), FP16, BF16.
 
-#include "strata/kernels/hip_unsloth_wmma.hpp"
-#include "strata/kernels/hip_unsloth_dp4a.hpp"
+#include "quasar/kernels/hip_unsloth_wmma.hpp"
+#include "quasar/kernels/hip_unsloth_dp4a.hpp"
 
 #define GGML_COMMON_DECL_HIP
 #define GGML_COMMON_IMPL_HIP
-#include "strata/quant/strata-quant-common.h"
+#include "quasar/quant/quasar-quant-common.h"
 
 #include <hip/hip_runtime.h>
 #include <hip/hip_fp16.h>
@@ -24,7 +24,7 @@
 #include <random>
 #include <vector>
 
-using namespace strata::kernels::hip_unsloth;
+using namespace quasar::kernels::hip_unsloth;
 
 namespace {
 

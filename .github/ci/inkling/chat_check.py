@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chat0221.py PORT : three non-streaming chats on a local Strata server, the ANSWER TEXT is checked (not only the status code).
+"""chat0221.py PORT : three non-streaming chats on a local Quasar server, the ANSWER TEXT is checked (not only the status code).
 
 1. greedy (temperature 0): the capital of Australia must contain "Canberra";
 2. sampled (temperature 0.8, top_p 0.95): 17 * 23 must contain "391" (the sampler path is the one that uses double precision on the

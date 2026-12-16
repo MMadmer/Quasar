@@ -3,7 +3,7 @@ import {parseEngineVersion} from './engine-version.mjs';
 import {isHy4} from './hy4.mjs';
 import {isLing32} from './ling32.mjs';
 import {isQwen4} from './qwen4.mjs';
-import {isNativeStrata} from './native-strata.mjs';
+import {isNativeQuasar} from './native-quasar.mjs';
 
 /** The engine's own default reserve, and the one setup writes for pictures read on the GPU: neither is a choice of the person. */
 const ENGINE_DEFAULT_RESERVE_MIB=700;
@@ -41,8 +41,8 @@ export function defaultReserves(config,hardware,baselineReserve=0){
   *  through the RAM budget. A fifth of the shared pool here held back 16 GB of expert cache for nothing (#3510); the display floor stays. */
  const shared=placed.length>0&&placed.some(g=>g.uma===true||g.unified===true);
  /* A chip that shares the PC's memory has no memory of its own for the driver to page out of (#2065 is a display card's): the reserve is the one setup wrote into
-  *  the run config (Windows Strix Halo: 700, strata_control/setup_config.py UMA_WIN_RESERVE_MIB, pictures on or off), on both profiles, so the app's Load starts the
-  *  engine as `strata launch` does (QAGUI-STRIX 11-09: the Load made it 1024, 2048 with pictures). A config with none of setup's (an old one): the one setup would
+  *  the run config (Windows Strix Halo: 700, quasar_control/setup_config.py UMA_WIN_RESERVE_MIB, pictures on or off), on both profiles, so the app's Load starts the
+  *  engine as `quasar launch` does (QAGUI-STRIX 11-09: the Load made it 1024, 2048 with pictures). A config with none of setup's (an old one): the one setup would
   *  write for this chip, which Control's hardware report carries (setup_reserve_mib, one-card runs only, as setup's rule); without that (Linux, an older Control)
   *  the floor below, as before (with no reserve at all a Windows engine applies its own 2560 MiB floor, which hung UD-Q4_K_XL on Strix Halo: G16). */
  if(shared){const own=baselineReserve>0?baselineReserve:placement.length===1&&placed.length===1&&wholeMib(placed[0].setup_reserve_mib)>0?wholeMib(placed[0].setup_reserve_mib):null;if(own!==null)return {work:own,performance:own};}
@@ -66,8 +66,8 @@ const computeOnly=g=>g?.drives_display===false;
 /** Headroom is a worker/memory budget, not a hard utilisation throttle. */
 export function resourceSettings(config,hardware,profile,model={},values={}){
  if(!['work','performance'].includes(profile))throw new Error('Choose a resource preference.');
- /* Hy4-Flash (strata-hy4), Inkling-2-Mini (strata-inkling), Ling-3.2-Air (strata-ling32) and Qwen4-35B-A3B (strata-q4-lite) take none of these Flash-Next options: their arguments stay as setup wrote them. */
- if(isNativeStrata(config))return {args:[...(config.args??[])],ui_resource_baseline:{}};
+ /* Hy4-Flash (quasar-hy4), Inkling-2-Mini (quasar-inkling), Ling-3.2-Air (quasar-ling32) and Qwen4-35B-A3B (quasar-q4-lite) take none of these Flash-Next options: their arguments stay as setup wrote them. */
+ if(isNativeQuasar(config))return {args:[...(config.args??[])],ui_resource_baseline:{}};
  const args=[...(config.args??[])];
  const remove=flag=>{for(let at=args.indexOf(flag);at>=0;at=args.indexOf(flag))args.splice(at,2);};
  const value=flag=>{const at=args.indexOf(flag);return at>=0?Number(args[at+1])||0:0;};
@@ -88,49 +88,49 @@ export function resourceSettings(config,hardware,profile,model={},values={}){
  /* A reserve the person set is theirs, 0 included: no floor and no share of the card (#3215 #3270). Without one the card gets the safety default (defaultReserves). */
  const reserve=asked!==null?asked:defaults[profile];
  remove('--vram-reserve-mib');args.push('--vram-reserve-mib',String(reserve));
- // RAM: "leave 20% for my work". An engine that knows the setting (RAM_KEEP_MIN_ENGINE and newer) is asked to keep W GiB of the RAM free, W = ramKeepGib(RAM), as the env STRATA_RAM_KEEP_GIB: it decides from
+ // RAM: "leave 20% for my work". An engine that knows the setting (RAM_KEEP_MIN_ENGINE and newer) is asked to keep W GiB of the RAM free, W = ramKeepGib(RAM), as the env QUASAR_RAM_KEEP_GIB: it decides from
  // the RAM that is free at its start, not from the PC's total, using the full RAM copy of the experts (the arena) only if W GiB stay free after it and otherwise keeping the hottest experts in a RAM copy
  // that leaves max(W, its own safety headroom) free. An env variable and not the flag --ram-keep-gib, so that an engine without the setting never meets an argument it does not know. The engine in use
  // is the one the Engine tab selected (its version, model.engineVersion, or the folder named in the run config's exe); an older engine, or one whose version cannot be read, gets the rule of 0.2.9
  // unchanged, which every engine understands: a RAM budget of 80% of the PC (--resident-budget-gib, which implies --mmap-experts) when the model's experts do not fit there (the setup rule: experts plus
- // 10 GB), and a STRATA_RESIDENT_HEADROOM_GIB of 20% of the RAM. Full performance (and `strata serve`) pass nothing: the whole system, the arena whenever it fits; either rule is taken out again.
+ // 10 GB), and a QUASAR_RESIDENT_HEADROOM_GIB of 20% of the RAM. Full performance (and `quasar serve`) pass nothing: the whole system, the arena whenever it fits; either rule is taken out again.
  if(baseline.ramBudget)remove('--resident-budget-gib');
  let env=null;
  const dropEnv=name=>{if(config.env&&name in config.env){env={...(env??config.env)};delete env[name];}};
- if(baseline.ramHeadroom)dropEnv('STRATA_RESIDENT_HEADROOM_GIB');
- if(baseline.ramKeep)dropEnv('STRATA_RAM_KEEP_GIB');
+ if(baseline.ramHeadroom)dropEnv('QUASAR_RESIDENT_HEADROOM_GIB');
+ if(baseline.ramKeep)dropEnv('QUASAR_RAM_KEEP_GIB');
  const ram=Number(hardware?.ram_gb)||0,arena=Number(model?.arenaGb)||0;let ramKeep=false,ramBudget=false,ramHeadroom=false;
- // The person's own RAM choice wins: a RAM mode or --ram-keep-gib in their args, and STRATA_RAM_KEEP_GIB or STRATA_RESIDENT_HEADROOM_GIB of theirs in the env (the engine reads those first).
- const mineEnv=Boolean((env??config.env)?.STRATA_RAM_KEEP_GIB);
+ // The person's own RAM choice wins: a RAM mode or --ram-keep-gib in their args, and QUASAR_RAM_KEEP_GIB or QUASAR_RESIDENT_HEADROOM_GIB of theirs in the env (the engine reads those first).
+ const mineEnv=Boolean((env??config.env)?.QUASAR_RAM_KEEP_GIB);
  const modes=['--resident-experts','--mmap-experts','--resident-budget-gib','--ram-keep-gib'];
  if(profile==='work'&&ram>0&&arena>0&&!modes.some(f=>args.includes(f))){
   if(engineKnowsRamKeep(engineVersionOfExe(config?.exe)??model?.engineVersion)){
-   if(!mineEnv){env={...(env??config.env??{}),STRATA_RAM_KEEP_GIB:String(ramKeepGib(ram))};ramKeep=true;}
+   if(!mineEnv){env={...(env??config.env??{}),QUASAR_RAM_KEEP_GIB:String(ramKeepGib(ram))};ramKeep=true;}
   }else if(ram*.8<arena+10){
    args.push('--resident-budget-gib',String(Math.max(8,Math.min(Math.floor(ram*.8)-10,Math.floor(arena/1.073741824)))));ramBudget=true;
-   if(!(env??config.env)?.STRATA_RESIDENT_HEADROOM_GIB){env={...(env??config.env??{}),STRATA_RESIDENT_HEADROOM_GIB:String(Math.ceil(ram*.2))};ramHeadroom=true;}
+   if(!(env??config.env)?.QUASAR_RESIDENT_HEADROOM_GIB){env={...(env??config.env??{}),QUASAR_RESIDENT_HEADROOM_GIB:String(Math.ceil(ram*.2))};ramHeadroom=true;}
   }
  }
  return {args,vram_reserve_mib:reserve,...(asked!==null?{}:{ui_reserve_applied:reserve}),...(env?{env}:{}),ui_resource_baseline:{...baseline,ramBudget,ramHeadroom,ramKeep}};
 }
 
 /** The `args` of the config of THIS start, with the RAM budget "Leave 20% for my work" runs with. setup writes two numbers (setup.py resident_budget_gib, the one place of the rule, so the app holds
- *  no copy of it): --resident-budget-gib in "args" is the RAM less 17 GB (47 on 64 GB), which `strata launch`, `strata serve`, Docker and "Full performance" use, and "ui_budget_work_gib" is the
+ *  no copy of it): --resident-budget-gib in "args" is the RAM less 17 GB (47 on 64 GB), which `quasar launch`, `quasar serve`, Docker and "Full performance" use, and "ui_budget_work_gib" is the
  *  earlier rule, the RAM less 24 GB (40; 16.6 GiB really free under a 64 GiB limit, against 9.3 GiB at 47). "work" starts the engine with the second; the swap is made on the started copy only and
  *  is never saved (resourceSettings, which is what every write of the run config takes, does not touch the budget), so a Terminal start of the same file reads setup's number.
  *  Left as it is: any other profile; a config with no work number (a 0.2.16 install that was not moved yet, a budget the person asked setup for, a layer split, unified memory where both rules are 24);
- *  a budget of the person's (user_args, or a change of "args" since the file was written, as capture() reads them); a --ram-keep-gib of theirs, or a STRATA_RAM_KEEP_GIB /
- *  STRATA_RESIDENT_HEADROOM_GIB of theirs in the env (their RAM setting says how much to leave: no number of ours). `cfg` is the config of the start, its env after resourceSettings.
+ *  a budget of the person's (user_args, or a change of "args" since the file was written, as capture() reads them); a --ram-keep-gib of theirs, or a QUASAR_RAM_KEEP_GIB /
+ *  QUASAR_RESIDENT_HEADROOM_GIB of theirs in the env (their RAM setting says how much to leave: no number of ours). `cfg` is the config of the start, its env after resourceSettings.
  *  Returns `cfg.args` itself when nothing changes, else a new list. */
 export function launchBudgetArgs(cfg,profile){
  const args=Array.isArray(cfg?.args)?cfg.args:[],work=Number(cfg?.ui_budget_work_gib),at=args.indexOf('--resident-budget-gib'),have=at>=0?Number(args[at+1]):NaN;
  if(profile!=='work'||!(work>0)||!Number.isFinite(have)||have===work)return cfg?.args;
- if(flagValue(capture(cfg),'--resident-budget-gib')!==null||args.includes('--ram-keep-gib')||cfg.env?.STRATA_RAM_KEEP_GIB||cfg.env?.STRATA_RESIDENT_HEADROOM_GIB)return cfg.args;
+ if(flagValue(capture(cfg),'--resident-budget-gib')!==null||args.includes('--ram-keep-gib')||cfg.env?.QUASAR_RAM_KEEP_GIB||cfg.env?.QUASAR_RESIDENT_HEADROOM_GIB)return cfg.args;
  const next=[...args];next[at+1]=String(work);return next;
 }
 
 /** The RAM, in GiB, "Leave 20% for my work" asks the engine to keep free: a fifth of the PC's RAM rounded up, never under 5 or over 8
- *  (5 at 24 GB, 7 at 32 GB, 8 at 64 GB and above). The engine adds it to the arena's need and, when the arena does not fit, leaves it free beside the RAM copy. It is sent as the env variable STRATA_RAM_KEEP_GIB. */
+ *  (5 at 24 GB, 7 at 32 GB, 8 at 64 GB and above). The engine adds it to the arena's need and, when the arena does not fit, leaves it free beside the RAM copy. It is sent as the env variable QUASAR_RAM_KEEP_GIB. */
 export const ramKeepGib=ram=>Math.min(8,Math.max(5,Math.ceil((Number(ram)||0)*.2)));
 
 export function validRamReserve(value) {
@@ -140,16 +140,16 @@ export function validRamReserve(value) {
 /** Apply the shared reserve to the launch copy. Clearing it restores the saved model options. */
 export function withRamReserve(config,reserve) {
  if(!validRamReserve(reserve))return config;
- const env={...config.env,STRATA_RAM_KEEP_GIB:String(reserve)};
- if(env.STRATA_RESIDENT_HEADROOM_GIB!==undefined&&Number(env.STRATA_RESIDENT_HEADROOM_GIB)<reserve)
-  env.STRATA_RESIDENT_HEADROOM_GIB=String(reserve);
+ const env={...config.env,QUASAR_RAM_KEEP_GIB:String(reserve)};
+ if(env.QUASAR_RESIDENT_HEADROOM_GIB!==undefined&&Number(env.QUASAR_RESIDENT_HEADROOM_GIB)<reserve)
+  env.QUASAR_RESIDENT_HEADROOM_GIB=String(reserve);
  const flag='--ram-keep-gib';
  const args=setFlag(config.args,flag,null);
  const user=Array.isArray(config[USER_KEY])?{[USER_KEY]:setFlag(config[USER_KEY],flag,null)}:{};
  return {...config,...user,args,env};
 }
 
-/** The first engine version that reads STRATA_RAM_KEEP_GIB / --ram-keep-gib (the setting was added in 0.1.56, the engine of the 0.2.9 update; the released 0.2.9 engine is 0.1.55). An engine older than this, or one whose version cannot be read, gets the
+/** The first engine version that reads QUASAR_RAM_KEEP_GIB / --ram-keep-gib (the setting was added in 0.1.56, the engine of the 0.2.9 update; the released 0.2.9 engine is 0.1.55). An engine older than this, or one whose version cannot be read, gets the
  *  rule of 0.2.9 instead. Lower it (or raise the engine's version) only together with the release that carries the setting. */
 export const RAM_KEEP_MIN_ENGINE='0.1.56';
 /** True when the engine with this version string knows the setting. Unknown or unreadable: false (the 0.2.9 rule works on every engine, an ignored env variable would keep no room). */
@@ -159,7 +159,7 @@ export function engineKnowsRamKeep(version){
  for(let i=0;i<4;i++){const a=have[i]??0,b=need[i]??0;if(a!==b)return a>b;}
  return true;
 }
-/** The version in the folder a run config's exe names (.../engine/0.1.55-windows-x86_64-cuda-cuda13/strata.exe), or null (the exe "component:strata-engine" means the active engine, whose version the caller gives). */
+/** The version in the folder a run config's exe names (.../engine/0.1.55-windows-x86_64-cuda-cuda13/quasar.exe), or null (the exe "component:quasar-engine" means the active engine, whose version the caller gives). */
 export const engineVersionOfExe=exe=>{const m=/engine[\\/](\d+(?:\.\d+)+)-/.exec(String(exe??''));return m?m[1]:null;};
 
 
@@ -190,27 +190,27 @@ export function saferStart(config,hardware,model,failure){
    if(next<ctx){args[cx+1]=String(next);notes.push(`a shorter conversation context (${next} tokens, was ${ctx})`);}
   }
   if(!notes.length)return null;
-  return {config:{...config,args},words:`This graphics card had no room left for the model's expert cache, so Strata started again with ${notes.join(' and ')}. Nothing is saved; change it in the model's settings if you want it permanently.`,detail:notes.join('; ')};
+  return {config:{...config,args},words:`This graphics card had no room left for the model's expert cache, so Quasar started again with ${notes.join(' and ')}. Nothing is saved; change it in the model's settings if you want it permanently.`,detail:notes.join('; ')};
  }
  const args=[...(config.args??[])],env={...(config.env??{})};
  const ram=Number(hardware?.ram_gb)||0,arena=Number(model?.arenaGb)||0;
  // Windows lets a program lock only about half the RAM for the graphics card; the engine pins the model's experts up to that.
  // When it ran out of locked memory, pin less of them: they stay in RAM, a little slower to reach.
- if(/pinned-memory-exhausted|mapped staging/i.test(text)&&!env.STRATA_ARENA_PIN_GIB){
-  const hint=Number((text.match(/STRATA_ARENA_PIN_GIB=(\d+)/)??[])[1]);
+ if(/pinned-memory-exhausted|mapped staging/i.test(text)&&!env.QUASAR_ARENA_PIN_GIB){
+  const hint=Number((text.match(/QUASAR_ARENA_PIN_GIB=(\d+)/)??[])[1]);
   const gib=hint>0?hint:ram>0?Math.max(4,Math.floor(ram/2)-8):16;
-  env.STRATA_ARENA_PIN_GIB=String(gib);
-  return {config:{...config,env},words:`Windows would not lock as much memory as the model asked for, so Strata started again and locks ${gib} GB of the model instead of all of it. Replies may start a little slower.`,detail:`STRATA_ARENA_PIN_GIB=${gib}`};
+  env.QUASAR_ARENA_PIN_GIB=String(gib);
+  return {config:{...config,env},words:`Windows would not lock as much memory as the model asked for, so Quasar started again and locks ${gib} GB of the model instead of all of it. Replies may start a little slower.`,detail:`QUASAR_ARENA_PIN_GIB=${gib}`};
  }
  if(['--resident-experts','--mmap-experts'].some(f=>args.includes(f)))return null;
  const at=args.indexOf('--resident-budget-gib');
  if(at>=0){
   const next=Math.floor((Number(args[at+1])||0)*.7);if(next<8)return null;
   args[at+1]=String(next);
-  return {config:{...config,args},words:`${first}, so Strata started again and keeps less of the model in RAM (${next} GB); more of it is read from the SSD, which is slower.`,detail:`--resident-budget-gib ${next}`};
+  return {config:{...config,args},words:`${first}, so Quasar started again and keeps less of the model in RAM (${next} GB); more of it is read from the SSD, which is slower.`,detail:`--resident-budget-gib ${next}`};
  }
  if(!(ram>0&&arena>0))return null;
  const budget=Math.max(8,Math.floor(ram*.5)-4);if(budget>=arena)return null;
  args.push('--resident-budget-gib',String(budget));
- return {config:{...config,args},words:`${first}, so Strata started again in low-memory mode: ${budget} GB of the model stays in RAM and the rest is read from the SSD. It is slower, but it should load.`,detail:`--resident-budget-gib ${budget}`};
+ return {config:{...config,args},words:`${first}, so Quasar started again in low-memory mode: ${budget} GB of the model stays in RAM and the rest is read from the SSD. It is slower, but it should load.`,detail:`--resident-budget-gib ${budget}`};
 }

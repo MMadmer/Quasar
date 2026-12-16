@@ -32,14 +32,14 @@ class _SysAs:
 
 
 #: The engine stub: the strings drafting.engine_form / engine_reads_selector_q4 look for in the program file (a current engine carries them).
-ENGINE_STUB = (b"STRATA ENGINE STUB (config snapshot)\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n"
+ENGINE_STUB = (b"QUASAR ENGINE STUB (config snapshot)\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\n"
                b"--spec 2 or more and --mtp DIR (for DIR/draft_vocab.bin)\nselector codebooks: Q4_0 rows\n"
                # serve.engine_args drops --prompt-cache-spread for an engine program that does not carry the option (#6870); a current engine does, so the stub does too
                b"--prompt-cache-spread\n")
 
 #: Environment variables a developer or CI may have set that would leak into a start; the world starts from a clean list.
-CLEAR = ("STRATA_SETTINGS_FILE", "STRATA_CONNECTION_DIR", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES", "STRATA_API_KEY",
-         "STRATA_ENGINE_BACKEND", "STRATA_DFLASH2_TUNED_URL", "STRATA_UPDATE_FEED", "STRATA_NO_ACQUIRE", "STRATA_COMPONENTS_DIR")
+CLEAR = ("QUASAR_SETTINGS_FILE", "QUASAR_CONNECTION_DIR", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES", "QUASAR_API_KEY",
+         "QUASAR_ENGINE_BACKEND", "QUASAR_DFLASH2_TUNED_URL", "QUASAR_UPDATE_FEED", "QUASAR_NO_ACQUIRE", "QUASAR_COMPONENTS_DIR")
 
 
 def context_for(machine: Machine, model_set: ModelSet) -> int:
@@ -54,7 +54,7 @@ class World:
     def __init__(self, machine: Machine, mset: ModelSet, root: Path | None = None):
         self._tmp = None
         if root is None:
-            self._tmp = tempfile.TemporaryDirectory(prefix="strata-snap-")
+            self._tmp = tempfile.TemporaryDirectory(prefix="quasar-snap-")
             root = Path(self._tmp.name)
         self.machine, self.mset, self.root = machine, mset, Path(root).resolve()
         r = self.root
@@ -64,18 +64,18 @@ class World:
         self.pack = self.data / "packs" / mset.key
         self.mtp = self.data / "mtp" / "rt"
         self.gguf_dir = self.models / mset.model
-        self.exe = self.engine_dir / "strata"
+        self.exe = self.engine_dir / "quasar"
         self.tag = ({"qwen": "", "unsloth": "unsloth-", "ling-3.2-air": "ling-3.2-air-"}[mset.family] + mset.model).lower()
-        self.config_path = self.install / f"strata-{self.tag}.json"
+        self.config_path = self.install / f"quasar-{self.tag}.json"
         self.env = {
             "HOME": str(self.home), "USERPROFILE": str(self.home),
             "APPDATA": str(r / "roaming"), "LOCALAPPDATA": str(r / "local"),
             "XDG_CONFIG_HOME": str(r / "xdg-config"), "XDG_STATE_HOME": str(r / "state"), "XDG_DATA_HOME": str(r / "xdg-data"),
-            "STRATA_PROFILE_DIR": str(r / "config" / "profiles"), "STRATA_PRESET_DIR": str(r / "config" / "presets"),
-            "STRATA_LAUNCH_PRESET_DIR": str(r / "config" / "launch-presets"),
-            "STRATA_INSTALL_DIR": str(self.install), "STRATA_RUNTIME_DIR": str(r / "runtime"),
+            "QUASAR_PROFILE_DIR": str(r / "config" / "profiles"), "QUASAR_PRESET_DIR": str(r / "config" / "presets"),
+            "QUASAR_LAUNCH_PRESET_DIR": str(r / "config" / "launch-presets"),
+            "QUASAR_INSTALL_DIR": str(self.install), "QUASAR_RUNTIME_DIR": str(r / "runtime"),
             "TMPDIR": str(r / "tmp"), "TEMP": str(r / "tmp"), "TMP": str(r / "tmp"),
-            "STRATA_SETTINGS_FILE": str(r / "settings.json"),
+            "QUASAR_SETTINGS_FILE": str(r / "settings.json"),
         }
         self.fetches: list[dict] = []          # what the drafter fetch was asked for (see patches)
 
@@ -119,7 +119,7 @@ class World:
         if s.family == "ling-3.2-air":                          # what setup.py install_ling32_air writes: the model by --model, the context by --ctx, the sidecar by a key of its own
             return {"exe": str(self.exe), "arch": "ling32", "args": ["--model", str(self.gguf_dir / s.shards[0]), "--ctx", str(ctx), "--vision", str(self.gguf_dir / s.shards[1]),
                                                                           "--graph"],
-                    "cwd": str(ROOT), "tokenizer": str(self.pack / "tokenizer"), "model_name": s.model_name, "log": str(self.install / f"strata-{self.tag}.log"), "lib_dirs": [],
+                    "cwd": str(ROOT), "tokenizer": str(self.pack / "tokenizer"), "model_name": s.model_name, "log": str(self.install / f"quasar-{self.tag}.log"), "lib_dirs": [],
                     "port": 8080, "drafting": "off", "thinking": "off", "ling32_mtp": str(self.gguf_dir / s.shards[2]), **({"backend": m.backend} if m.backend != "cuda" else {})}
         shard1 = self.gguf_dir / s.shards[0]
         ple = self.gguf_dir / s.shards[min(1, len(s.shards) - 1)]
@@ -139,7 +139,7 @@ class World:
         if s.family == "unsloth":
             args += ["--resident-budget-gib", "24" if m.ram_gb < 100 else "48"]
         cfg = {"exe": str(self.exe), "args": args, "cwd": str(ROOT), "tokenizer": str(self.pack / "tokenizer"),
-               "model_name": s.model_name, "log": str(self.install / f"strata-{self.tag}.log"), "lib_dirs": [], "port": 8080}
+               "model_name": s.model_name, "log": str(self.install / f"quasar-{self.tag}.log"), "lib_dirs": [], "port": 8080}
         if m.backend in ("hip", "metal", "sycl"):
             cfg["backend"] = m.backend
         if m.cards > 1:
@@ -169,7 +169,7 @@ class World:
     @contextlib.contextmanager
     def patched(self):
         """The Python side of the machine class: engine family, cards, card memory, platform, environment.  Nothing else is replaced."""
-        from strata_control import drafting, drafting_fetch, engine_component
+        from quasar_control import drafting, drafting_fetch, engine_component
         m = self.machine
         archs = list(m.archs)
         vram = self.vram_mib()
@@ -246,8 +246,8 @@ class World:
                 st.enter_context(mock.patch.object(sys, "platform", "darwin"))
             # Two rules read the system they run on and are the simulated machine's, not the test host's: childenv's glibc arena cap (P11, Linux only) and the launch
             # catalog's "no pictures on an Intel Arc on Linux" (T14). Their `sys` answers the machine's platform; everything else is the real sys.
-            from strata_control import childenv
-            from strata_cli.launch import catalog as launch_catalog
+            from quasar_control import childenv
+            from quasar_cli.launch import catalog as launch_catalog
             as_machine = _SysAs({"windows": "win32", "linux": "linux", "macos": "darwin"}[m.os])
             st.enter_context(mock.patch.object(childenv, "sys", as_machine))
             st.enter_context(mock.patch.object(launch_catalog, "sys", as_machine))
@@ -255,8 +255,8 @@ class World:
             # and intel_app.route_here (sys.platform) both read the host. The Windows runner therefore gave a different launch entry for arc_a750 than the goldens, which Linux made
             # and the Windows job must match byte for byte. The goldens are the non-Windows host's answer for every machine: runner.WINDOWS is pinned to that, and intel_app
             # answers for the simulated machine's system, whatever host runs the world.
-            from strata_cli.launch import runner as launch_runner
-            from strata_control import intel_app
+            from quasar_cli.launch import runner as launch_runner
+            from quasar_control import intel_app
             st.enter_context(mock.patch.object(launch_runner, "WINDOWS", False))
             st.enter_context(mock.patch.object(intel_app, "sys", as_machine))
             yield self

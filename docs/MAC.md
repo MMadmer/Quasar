@@ -1,6 +1,6 @@
-# Strata on a Mac (Apple Silicon, Metal)
+# Quasar on a Mac (Apple Silicon, Metal)
 
-This page is for people with an Apple Silicon Mac (M1 or newer). Strata runs there on its own Metal engine: the NVIDIA kernels
+This page is for people with an Apple Silicon Mac (M1 or newer). Quasar runs there on its own Metal engine: the NVIDIA kernels
 are replaced by Metal ones (`metal/`), and the host code and the server are the PC's. Intel Macs cannot run it.
 
 > **On this page:** [What you need](#what-you-need) · [Install](#install) · [Defaults](#defaults-and-options) ·
@@ -11,7 +11,7 @@ are replaced by Metal ones (`metal/`), and the host code and the server are the 
 
 There are two ways in:
 
-- **The Strata app (`.dmg`) and the Terminal (`strata launch`).** The Metal engine comes ready-made: the `.dmg` has it inside and
+- **The Quasar app (`.dmg`) and the Terminal (`quasar launch`).** The Metal engine comes ready-made: the `.dmg` has it inside and
   the Terminal fetches it as an engine component. Nothing is built on your Mac and you need no Command Line Tools. If macOS says
   the app is "damaged", see [Troubleshooting](TROUBLESHOOTING.md#the-desktop-app-and-the-terminal). How the builds are signed:
   [packaging/mac/README.md](../tools/packaging/mac/README.md).
@@ -31,7 +31,7 @@ Intel engines are unchanged.
 - **macOS 15 or newer.** macOS 15 is supported. The engine keeps its buffers resident through a residency set, which macOS 15
   introduced. The fast prompt kernels use Metal's MetalPerformancePrimitives, which only macOS 26 ships. **On macOS 15 the Qwen engine
   reads prompts more slowly (about 10x on our measurement: 635 against 60 tokens a second) because that macOS 26 feature is off.**
-  Strata starts the engine with the prompt read through the decode windows instead (see [Limits](#limits-this-version)); the measured
+  Quasar starts the engine with the prompt read through the decode windows instead (see [Limits](#limits-this-version)); the measured
   generation speed is the same with and without it. This has not been run on a Mac with macOS 15: it was checked on macOS 27 by
   confirming that the engine then compiles none of those kernels. (On macOS 14 only a source build starts.)
 - **For a source build only:** Command Line Tools (`xcode-select --install`).
@@ -67,8 +67,8 @@ rule.
   of the RAM when that is more), whichever is smaller. It counts as free only what macOS can give without swapping, fills the
   arena in 1.5 GB steps and stops early rather than push macOS below its reserve.
 - On a Mac with 64 GB or more, the arena, the Metal buffers and the host memory together stay under 60% of the RAM, and the
-  filled arena is wired (`mlock`) so macOS does not compress it while the GPU is idle. `STRATA_METAL_WIRE_ARENA=0` turns the
-  wiring off. `STRATA_METAL_ARENA_GB` sets the arena yourself, with a warning when it is over the cap. The engine prints the
+  filled arena is wired (`mlock`) so macOS does not compress it while the GPU is idle. `QUASAR_METAL_WIRE_ARENA=0` turns the
+  wiring off. `QUASAR_METAL_ARENA_GB` sets the arena yourself, with a warning when it is over the cap. The engine prints the
   planned footprint (`planned resident footprint ... cap ...`) and the footprint after the fill.
 - Setup writes a second copy of the experts (`<model>.experts`, 40 GB for IQ3_XXS) in which each expert's three matrices sit
   together, so the SSD reads an expert with one request. On the 32 GB M4 that is about 17% faster decoding and 30% faster prompts
@@ -76,7 +76,7 @@ rule.
   it on a Mac with 96 GB or more.
 - Setup skips the MTP draft layer on such a Mac. DFlash2 is still available for compatible packs. If neither drafter is
   available, the model generates one token per step. A streaming Mac with 96 GB or more keeps the MTP layer and writes `--spec 3`.
-- Prompts stream in chunks of 4096 on a streaming Mac with 96 GB or more, and 1024 on a smaller one. `STRATA_METAL_PROMPT_CHUNK=N`
+- Prompts stream in chunks of 4096 on a streaming Mac with 96 GB or more, and 1024 on a smaller one. `QUASAR_METAL_PROMPT_CHUNK=N`
   sets it.
 - The model's file must be on the internal SSD. An external disk is untested and likely much slower.
 
@@ -86,7 +86,7 @@ For everyday use follow [the app or Terminal installation](INSTALL.md). The comm
 builds the Metal engine locally.
 
 ```sh
-git clone https://github.com/Niko1221/Strata && cd Strata
+git clone https://github.com/Niko1221/Strata && cd Quasar
 ./setup.sh                 # asks the size; --yes takes the recommended answers
 ```
 
@@ -96,17 +96,17 @@ What the first run does (each step is skipped when it is already done):
    Python 3.12 (25 MB, pinned by SHA-256) into `.python`. No sudo, no Homebrew.
 2. **Checks your Mac:** the chip, the memory, the macOS version, the Command Line Tools and the free disk.
 3. **Python packages** into `.venv`. CMake and Ninja come from pip too, installed just before the build.
-4. **Builds the engine** (`build-metal/strata`) with Apple's metal-cpp headers (pinned by SHA-256).
+4. **Builds the engine** (`build-metal/quasar`) with Apple's metal-cpp headers (pinned by SHA-256).
 5. **Downloads the model.** The download resumes if interrupted. `--gguf-dir` uses files you already have.
 6. **Prepares the model.** Setup makes the pack (seconds) and prepares the MTP draft layer where it fits (about 5 GB of the
    original checkpoint). A streaming Mac below 96 GB skips MTP and makes the experts' copy (about 3 minutes on the M4).
    Auto also fetches DFlash2 for compatible Qwen3.8-Flash-Next packs. Q2_0 and IQ3_XXS get the stock drafter (1.2 GB).
-   UD-Q4_K_XL and UD-IQ4_XS-v31 prefer the tuned drafter (0.34 GB from Strata's signed update feed) and can use the stock drafter
+   UD-Q4_K_XL and UD-IQ4_XS-v31 prefer the tuned drafter (0.34 GB from Quasar's signed update feed) and can use the stock drafter
    if the tuned one is unavailable. The tuned drafter uses `--spec 6` and `--draft-conf 0.7`. It is based on
    incoai/Qwen3.8-Flash-Next-DFlash2 and licensed under Apache-2.0. IQ3_S selects MTP.
    If DFlash2 is missing, the server uses MTP when it is available. `./setup.sh --setup` can fetch the drafter later.
    [DFlash2 license notice](../terminal/data/dflash2-tuned/NOTICE.md)
-7. **Writes `strata-<model>.json` and `run-<model>.sh`, then starts the server.**
+7. **Writes `quasar-<model>.json` and `run-<model>.sh`, then starts the server.**
 
 After that, `./setup.sh` or `./run-q2_0.sh` starts the model directly. The server is the same as on a PC: the OpenAI-compatible
 API on `http://127.0.0.1:8080/v1`, the Anthropic API on `/v1/messages`, and the chat page on `http://127.0.0.1:8080/`.
@@ -121,14 +121,14 @@ API on `http://127.0.0.1:8080/v1`, the Anthropic API on `/v1/messages`, and the 
 | `--data-dir`, `--models-dir`, `--gguf-dir` | Where files go, or where yours are. |
 | `--setup`, `--no-start`, `--check`, `--build` | Choose another model or settings; install only; only check the Mac; build the engine again. |
 
-### The desktop app and `strata launch` on a Mac
+### The desktop app and `quasar launch` on a Mac
 
-The app and `strata launch` build nothing. The Metal engine comes ready-made as an engine component, from the update feed or
-inside the app's installer. The model install is `setup.py` in its Control mode (`STRATA_CONTROL_INSTALL=1`). It downloads, or
-uses with `--gguf-dir`, and prepares the model files, and writes a run config whose engine is `component:strata-engine`. It does
+The app and `quasar launch` build nothing. The Metal engine comes ready-made as an engine component, from the update feed or
+inside the app's installer. The model install is `setup.py` in its Control mode (`QUASAR_CONTROL_INSTALL=1`). It downloads, or
+uses with `--gguf-dir`, and prepares the model files, and writes a run config whose engine is `component:quasar-engine`. It does
 not run `engine/metal/setup_mac.py`, needs no Command Line Tools, and writes the same Metal flags.
 
-The model list and the recommendation judge a Mac by its unified memory with the rules of `terminal/strata_control/mac_fit.py`, the module
+The model list and the recommendation judge a Mac by its unified memory with the rules of `terminal/quasar_control/mac_fit.py`, the module
 `setup_mac.py` uses too. Q2_0, IQ3_XXS, IQ3_S and the Gyro packs are offered. Unsloth's many-shard files need the source
 installer's repack for now. A pack that does not stay in memory is listed as "read from the SSD", and a Mac under 16 GB of unified
 memory is told the model does not fit.
@@ -142,7 +142,7 @@ The config uses the Mac defaults: `--spec 2` with MTP (best on mixed text; an ex
 or `--spec 3 --spec-min-p 0.5` for the IQ3_S, Q2_0 and Coder sets (M5 Max, 5 interleaved pairs, same tokens, over `--spec 2`: IQ3_S story -0.9%,
 code +2.5%, JSON +16.7%, agent turn +4.9%; Q2_0 story +0.4%, code +11.5%, JSON +6.3%, agent turn +1.9%; Coder story -2.5%, code +7.1%,
 JSON +9.3%, agent turn +12.5%; the other sets are not measured),
-and the Q8_0 hyper-connection read. `STRATA_HC_Q8=0` in the config's `env` gives the exact BF16 read. The Mac engine is
+and the Q8_0 hyper-connection read. `QUASAR_HC_Q8=0` in the config's `env` gives the exact BF16 read. The Mac engine is
 deterministic: two runs give identical numbers.
 
 ### Longer context (`--rope-scaling`)
@@ -163,7 +163,7 @@ like every other pack's, so Gyro-S needs 58.5 GB of disk and about 43 GB of memo
 
 Gyro-M runs on the same kernels (checked tensor by tensor) but no Mac tested here could hold it. `engine/metal/tests/gyro_parity.sh`
 checks the decoder against the format definition and the expert kernels against a double-precision reference.
-`STRATA_METAL_GYRO_TILES=0` turns off the dense-weight tiles.
+`QUASAR_METAL_GYRO_TILES=0` turns off the dense-weight tiles.
 
 ### Looped Flash-Next (`--loop-adapter`, opt-in)
 
@@ -183,7 +183,7 @@ chain or prompt GEMMs, so long prompts are slow), `--batch` is refused, the conv
 
 ## Measured (M5 Max, 128 GB)
 
-**Measured on:** Apple M5 Max, 128 GB, macOS 27.2, Qwen3.8-Flash-Next packs, greedy, 200 generated tokens, Strata engine version
+**Measured on:** Apple M5 Max, 128 GB, macOS 27.2, Qwen3.8-Flash-Next packs, greedy, 200 generated tokens, Quasar engine version
 not recorded. Decode tok/s for a short question and a story ("prompt1 / story").
 
 | | Q2_0 | IQ3_XXS | IQ3_S |
@@ -245,7 +245,7 @@ from each other: top-1 agreement 95.4% against 95.8%, mean KL 0.0207 against 0.0
 The first request after a model loads also waits once while the engine builds its prompt kernels. On one M2 Ultra (a user's report,
 #5369) the first word came after about 20 seconds, 9.2 s of it for the kernels; later requests started in under a second.
 
-- **Images (vision):** on by default. The app and the Terminal use the `strata-vision` that sits beside `strata` in the engine
+- **Images (vision):** on by default. The app and the Terminal use the `quasar-vision` that sits beside `quasar` in the engine
   package; `./setup.sh` builds it and asks "Should the model also read images?" (default yes). With `--gpu` it reads on the Mac's
   GPU (ggml's Metal backend), without it on the CPU. A Mac always gets the GPU reader, whatever its memory. The footprint is about
   1.18 GB on the GPU and 1.05 GB on the CPU. `--vision cpu` is still allowed and prints a note. The CPU reader is slow because
@@ -260,8 +260,8 @@ The first request after a model loads also waits once while the engine builds it
   | 972 tokens (1600x1200) | 2.4 s | 194 s |
 
 - **macOS 15 (below macOS 26): the prompt is slower.** The prompt kernels need MetalPerformancePrimitives (macOS 26), and the engine
-  ends at start when they do not compile (#7082, #3915). Strata therefore adds `STRATA_METAL_PROMPT=window`,
-  `STRATA_METAL_PROMPT_GEMM=0` and `COOP_K4=0` to the engine's environment on macOS below 26 (for each one you have not set), says so
+  ends at start when they do not compile (#7082, #3915). Quasar therefore adds `QUASAR_METAL_PROMPT=window`,
+  `QUASAR_METAL_PROMPT_GEMM=0` and `COOP_K4=0` to the engine's environment on macOS below 26 (for each one you have not set), says so
   in one line at the start, and reads the prompt through the decode windows. A user of an M1 Max measured 8.1 tokens a second of
   generation on macOS 15 with these settings (#3915). On macOS 27, on an M5 Max, Q2_0, the same engine with and without them
   generated at the same speed (20.7 against 20.8 tokens a second, 5 interleaved pairs, resident; 14.0 against 14.1 streaming, 3 pairs;
@@ -293,30 +293,30 @@ For testing. All are off unless set; the defaults are described above.
 
 | Variable | Effect |
 | --- | --- |
-| `STRATA_HC_Q8=0` | The BF16 hyper-connection read (exact) instead of Q8_0 |
-| `STRATA_METAL_PROMPT=window` | Read the prompt through decode windows (slow, exact fallback; about 190 tok/s in an earlier measurement, 58 to 61 on an M5 Max shared with another user in the macOS 15 check). Set by Strata on macOS below 26 |
-| `STRATA_METAL_PROMPT_GEMM=0` | A streaming Mac: no prompt GEMM kernels (they need macOS 26). Set by Strata on macOS below 26 |
-| `COOP_K4=0` | Skip the matrix-layout probe (it compiles a macOS 26 kernel); the M4 tile choice is used. Set by Strata on macOS below 26 |
-| `STRATA_METAL_PROMPT_CHUNK=N` | Prompt chunk size (default 2048 resident; see streaming above) |
-| `STRATA_METAL_MTP_Q8=0` | The draft layer's matrices in BF16 instead of Q8_0 |
-| `STRATA_METAL_MTP_CHAIN=0` | One GPU submission per draft step instead of one per round |
-| `STRATA_METAL_FUSE=0`, `STRATA_METAL_LAZY_FOLD=0` | Turn off two decode fusions (same tokens, slower) |
-| `STRATA_METAL_PROMPT_EXPERTS=v3` | The M5 layout for the prompt's expert GEMMs. Fails on an M1 Max, so it is off there (default v2) |
-| `STRATA_METAL_STREAM=1` / `=0` | Stream the experts from the SSD even when the pack fits / never (the default decides by size) |
-| `STRATA_METAL_CONTIG=0` | Streaming: read the model file even when the experts' copy is there |
-| `STRATA_METAL_ARENA_GB=N`, `STRATA_METAL_KEEP_FREE_GB=N` | Streaming: the arena's size, or the memory left to macOS |
-| `STRATA_METAL_LEAVE_SHARE=0.4` | Streaming, 64 GB or more: the share of the RAM left to macOS when the footprint cap is set |
-| `STRATA_METAL_WIRE_ARENA=0` | Streaming, 64 GB or more: leave the filled arena pageable (default: wired) |
-| `STRATA_METAL_IGNORE_REPACK=1` | Start although a model repack or setup's preparation is running (the engine refuses by default) |
-| `STRATA_METAL_KEEP_HOST_WEIGHTS=1` | Streaming: keep the host code's own copies of the weights (2 to 3 GB) |
-| `STRATA_METAL_F16=1` / `=0` | Decode windows of a resident model: the GEMVs of Q2_0, Q3_K-Q6_K and IQ4_XS and the Q2_0 routed experts in fp16. On in the config setup writes for a resident IQ3_S or Q2_0 pack (M5 Max: decode +9 to +15%, top-1 96-97% and mean KL 0.009-0.016 against fp32; the 61-task quality suite passes the same tasks as with it off); `=0` in the config's `env` turns it off. Other sets: off unless set. M1 Max: a 2-token window's GPU time 56-60 -> 40-41 ms, mean KL 0.009 against fp32 |
-| `STRATA_METAL_TRACE=1`, `STRATA_METAL_PROFILE=1`, `STRATA_METAL_KPROF=T` | Per-window traces, a time breakdown, per-kernel GPU times |
-| `STRATA_MACOS_SENSORS=1` | The Monitor's GPU temperature and power without root (see below) |
+| `QUASAR_HC_Q8=0` | The BF16 hyper-connection read (exact) instead of Q8_0 |
+| `QUASAR_METAL_PROMPT=window` | Read the prompt through decode windows (slow, exact fallback; about 190 tok/s in an earlier measurement, 58 to 61 on an M5 Max shared with another user in the macOS 15 check). Set by Quasar on macOS below 26 |
+| `QUASAR_METAL_PROMPT_GEMM=0` | A streaming Mac: no prompt GEMM kernels (they need macOS 26). Set by Quasar on macOS below 26 |
+| `COOP_K4=0` | Skip the matrix-layout probe (it compiles a macOS 26 kernel); the M4 tile choice is used. Set by Quasar on macOS below 26 |
+| `QUASAR_METAL_PROMPT_CHUNK=N` | Prompt chunk size (default 2048 resident; see streaming above) |
+| `QUASAR_METAL_MTP_Q8=0` | The draft layer's matrices in BF16 instead of Q8_0 |
+| `QUASAR_METAL_MTP_CHAIN=0` | One GPU submission per draft step instead of one per round |
+| `QUASAR_METAL_FUSE=0`, `QUASAR_METAL_LAZY_FOLD=0` | Turn off two decode fusions (same tokens, slower) |
+| `QUASAR_METAL_PROMPT_EXPERTS=v3` | The M5 layout for the prompt's expert GEMMs. Fails on an M1 Max, so it is off there (default v2) |
+| `QUASAR_METAL_STREAM=1` / `=0` | Stream the experts from the SSD even when the pack fits / never (the default decides by size) |
+| `QUASAR_METAL_CONTIG=0` | Streaming: read the model file even when the experts' copy is there |
+| `QUASAR_METAL_ARENA_GB=N`, `QUASAR_METAL_KEEP_FREE_GB=N` | Streaming: the arena's size, or the memory left to macOS |
+| `QUASAR_METAL_LEAVE_SHARE=0.4` | Streaming, 64 GB or more: the share of the RAM left to macOS when the footprint cap is set |
+| `QUASAR_METAL_WIRE_ARENA=0` | Streaming, 64 GB or more: leave the filled arena pageable (default: wired) |
+| `QUASAR_METAL_IGNORE_REPACK=1` | Start although a model repack or setup's preparation is running (the engine refuses by default) |
+| `QUASAR_METAL_KEEP_HOST_WEIGHTS=1` | Streaming: keep the host code's own copies of the weights (2 to 3 GB) |
+| `QUASAR_METAL_F16=1` / `=0` | Decode windows of a resident model: the GEMVs of Q2_0, Q3_K-Q6_K and IQ4_XS and the Q2_0 routed experts in fp16. On in the config setup writes for a resident IQ3_S or Q2_0 pack (M5 Max: decode +9 to +15%, top-1 96-97% and mean KL 0.009-0.016 against fp32; the 61-task quality suite passes the same tasks as with it off); `=0` in the config's `env` turns it off. Other sets: off unless set. M1 Max: a 2-token window's GPU time 56-60 -> 40-41 ms, mean KL 0.009 against fp32 |
+| `QUASAR_METAL_TRACE=1`, `QUASAR_METAL_PROFILE=1`, `QUASAR_METAL_KPROF=T` | Per-window traces, a time breakdown, per-kernel GPU times |
+| `QUASAR_MACOS_SENSORS=1` | The Monitor's GPU temperature and power without root (see below) |
 
 ### Temperature and power in the Monitor
 
 Without a switch the Monitor shows no GPU temperature or power on a Mac: reading them takes root (`powermetrics`).
-`STRATA_MACOS_SENSORS=1` reads them without root, the way the Stats app does: the temperature from the SMC (or the HID
+`QUASAR_MACOS_SENSORS=1` reads them without root, the way the Stats app does: the temperature from the SMC (or the HID
 sensors), the power from IOReport's energy counter. These are macOS's private calls, which Apple does not document and
 can change in any release. A call that goes wrong inside them can stop the server, which is why this is off by default.
 The SMC's temperature keys differ between chips, so the list of keys is a table by chip (M1 to M6 and the A18 Pro,
@@ -332,7 +332,7 @@ The code is in `metal/` (the engine's side in `engine/metal/src/engine`, the ker
   onto a small Metal runtime (`engine/metal/src/gpu`).
 - **Decode and prompt work** run in Metal kernels: one command buffer per verify window, experts read in place from the mapped
   model file, hyper-connections, GDN state and QSA attention on the GPU, and a whole MTP draft round in one command buffer.
-- **The PC builds are byte-identical** with this code present. Every shared file's change is behind `STRATA_GPU_METAL` or `__APPLE__`.
+- **The PC builds are byte-identical** with this code present. Every shared file's change is behind `QUASAR_GPU_METAL` or `__APPLE__`.
 
 ## History / older measurements
 

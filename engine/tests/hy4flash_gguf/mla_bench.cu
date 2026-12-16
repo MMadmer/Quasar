@@ -4,10 +4,10 @@
 //       decode at ctx 4K..128K, verify N = 4 / 8 / 16, prefill chunks N = 256 / 1024 at ctx 4K / 32K, per-query windows.
 // acc : relative L2 / max abs error of the attention output against a float64 reference (includes the 8-bit activation rounding of the grouped wv_b
 //       product, which both trees share: that is the accuracy floor of this interface).
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/pdl.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/pdl.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::hy4_flash;
+using namespace quasar::hy4_flash;
 
 namespace {
 void ck(cudaError_t e) { if (e != cudaSuccess) throw std::runtime_error(cudaGetErrorString(e)); }
@@ -48,7 +48,7 @@ struct Weights {
 Weights make_wv(int heads, unsigned seed) {
     Weights W;
     W.heads = heads;
-    W.w.resize(strata::kernels::native_mmvq_weight_bytes(8, kR, kV) * heads);
+    W.w.resize(quasar::kernels::native_mmvq_weight_bytes(8, kR, kV) * heads);
     std::mt19937 rng(seed);
     for (auto& b : W.w) b = uint8_t(rng());
     for (std::size_t p = 0; p < W.w.size(); p += 34) {
@@ -347,7 +347,7 @@ int main(int argc, char** argv) {
         cudaDeviceProp prop;
         ck(cudaGetDeviceProperties(&prop, 0));
         std::printf("# device %s (sm_%d%d, %d SMs)\n", prop.name, prop.major, prop.minor, prop.multiProcessorCount);
-        strata::kernels::pdl_scope() = strata::kernels::pdl_supported();
+        quasar::kernels::pdl_scope() = quasar::kernels::pdl_supported();
         cudaStream_t st;
         ck(cudaStreamCreateWithFlags(&st, cudaStreamNonBlocking));
         if (mode == "acc" || mode == "all") accuracy(st);

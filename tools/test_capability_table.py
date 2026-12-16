@@ -46,24 +46,24 @@ class CapabilityTable(unittest.TestCase):
         fam = {f["id"]: f for f in self.cap["families"]}["qwen38"]
         ev = self.release["engine_version"]            # the release's engine version, not a literal (the 0.2.26 stamp moved it to 0.1.74 and left this test at 0.1.73)
         self.assertEqual(ct.packages(self.release, fam)["intel_win"], [("sycl", ev)])
-        self.assertIn("strata-engine-%s-windows-x86_64-sycl.tar.gz" % ev, self.release["assets"])
-        self.assertIn("strata-inkling-%s-windows-x86_64-sycl.tar.gz" % ev, self.release["assets"])
-        self.assertIn("strata-ling32-%s-windows-x86_64-sycl.tar.gz" % ev, self.release["assets"])
+        self.assertIn("quasar-engine-%s-windows-x86_64-sycl.tar.gz" % ev, self.release["assets"])
+        self.assertIn("quasar-inkling-%s-windows-x86_64-sycl.tar.gz" % ev, self.release["assets"])
+        self.assertIn("quasar-ling32-%s-windows-x86_64-sycl.tar.gz" % ev, self.release["assets"])
 
     def test_the_version_line_names_carried_packages(self):
         rel = {"product_version": "0.2.14", "control_version": "0.1.60", "engine_version": "0.1.60",
-               "assets": ["strata-engine-0.1.60-linux-x86_64-cuda-cuda13.tar.gz", "strata-engine-0.1.59-linux-x86_64-sycl.tar.gz",
-                          "strata-control-0.1.60-windows-x86_64.zip", "strata-control-0.1.59-linux-aarch64.tar.gz",
-                          "strata-dsv41-0.1.59-macos-arm64-metal.tar.gz", "Strata-0.2.14-macos-arm64.dmg"]}
+               "assets": ["quasar-engine-0.1.60-linux-x86_64-cuda-cuda13.tar.gz", "quasar-engine-0.1.59-linux-x86_64-sycl.tar.gz",
+                          "quasar-control-0.1.60-windows-x86_64.zip", "quasar-control-0.1.59-linux-aarch64.tar.gz",
+                          "quasar-dsv41-0.1.59-macos-arm64-metal.tar.gz", "Quasar-0.2.14-macos-arm64.dmg"]}
         self.assertEqual(ct.versions_line(rel), "App and Terminal 0.2.14, Control and engines 0.1.60; these packages stay at 0.1.59: "
                          "Control linux-aarch64; DeepSeek engines macos-arm64-metal; engines linux-x86_64-sycl. "
                          "App, Control and engine versions differ on purpose.")
         hotfix = {"product_version": "0.2.13", "control_version": "0.1.59.1", "engine_version": "0.1.59",
-                  "assets": ["strata-control-0.1.59.1-linux-x86_64.tar.gz", "strata-engine-0.1.59-linux-x86_64-sycl.tar.gz"]}
+                  "assets": ["quasar-control-0.1.59.1-linux-x86_64.tar.gz", "quasar-engine-0.1.59-linux-x86_64-sycl.tar.gz"]}
         self.assertEqual(ct.versions_line(hotfix), "App and Terminal 0.2.13, Control and engines 0.1.59. "
                          "App, Control and engine versions differ on purpose.")
         carried = {"product_version": "0.2.15", "control_version": "0.1.61", "engine_version": "0.1.60",
-                   "assets": ["strata-control-0.1.61-linux-x86_64.tar.gz", "strata-engine-0.1.60-linux-x86_64-cuda-cuda13.tar.gz"]}
+                   "assets": ["quasar-control-0.1.61-linux-x86_64.tar.gz", "quasar-engine-0.1.60-linux-x86_64-cuda-cuda13.tar.gz"]}
         self.assertEqual(ct.versions_line(carried), "App and Terminal 0.2.15, Control 0.1.61, engines 0.1.60. "
                          "App, Control and engine versions differ on purpose.")
 

@@ -1,4 +1,4 @@
-"""Model downloads of the Intel Linux check: pinned sizes and SHA-256 from the branch's own terminal/strata_control tables (qwen4_family, drafting), a persistent cache, resume, verify after the download.
+"""Model downloads of the Intel Linux check: pinned sizes and SHA-256 from the branch's own terminal/quasar_control tables (qwen4_family, drafting), a persistent cache, resume, verify after the download.
 
 usage: models.py <repo> <cache dir> <set>...       sets: compact, ud, gsq, df2
 Nothing here is uploaded anywhere; the cache stays on the runner.  Never prints a token (none is used: every file is public).
@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 HF = "https://huggingface.co"
-STRATA_REPO_BASE = HF + "/strata-engine/Qwen4-35B-A3B-Strata/resolve/main"
+QUASAR_REPO_BASE = HF + "/strata-engine/Qwen4-35B-A3B-Strata/resolve/main"
 
 
 def sha256_file(p: Path) -> str:
@@ -68,7 +68,7 @@ def main() -> int:
     cache = Path(sys.argv[2]).resolve()
     sets = sys.argv[3:]
     sys.path.insert(0, str(repo / "terminal"))
-    from strata_control import qwen4_family as F
+    from quasar_control import qwen4_family as F
 
     tok_names = list(F.TOKENIZER_FILES)
     for s in sets:
@@ -77,9 +77,9 @@ def main() -> int:
             for name in ("Qwen4-35B-A3B-Compact.strata", "Qwen4-35B-A3B-PLE-Q4.gguf", "Qwen4-35B-A3B-MTP.strata", "Qwen4-35B-A3B-Vision.strata"):
                 size, sha = F.FILES[name]
                 remote = F.REMOTE_NAMES.get(name, name)
-                fetch(f"{STRATA_REPO_BASE}/{remote}", d / name, size, sha)
+                fetch(f"{QUASAR_REPO_BASE}/{remote}", d / name, size, sha)
             for name, (size, sha) in F.TOKENIZER_FILES.items():
-                fetch(f"{STRATA_REPO_BASE}/tokenizer/{name}", d / "tokenizer" / name, size, sha)
+                fetch(f"{QUASAR_REPO_BASE}/tokenizer/{name}", d / "tokenizer" / name, size, sha)
         elif s in ("ud", "gsq"):
             build = "UD-Q4_K_XL" if s == "ud" else "GSQ-RCO-IQ3_S"
             d = cache / "data" / "models" / "qwen4-35b-a3b" / build
@@ -91,9 +91,9 @@ def main() -> int:
                 repo_id, rev = F.gguf_source(build, role)
                 fetch(f"{HF}/{repo_id}/resolve/{rev}/{remote[role]}", d / name, size, sha)
             for name, (size, sha) in F.TOKENIZER_FILES.items():
-                fetch(f"{STRATA_REPO_BASE}/tokenizer/{name}", d / "tokenizer" / name, size, sha)
+                fetch(f"{QUASAR_REPO_BASE}/tokenizer/{name}", d / "tokenizer" / name, size, sha)
         elif s == "df2":
-            from strata_control import drafting
+            from quasar_control import drafting
             d = cache / "dl" / "df2"
             base = drafting.qwen4_base_url()
             for name, size, sha in drafting.QWEN4_FILES:

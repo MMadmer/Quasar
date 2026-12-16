@@ -65,14 +65,14 @@ function fakeHarnessDir(root) {
   return dir;
 }
 async function rig(t, wakeMs) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-wake-gap-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-wake-gap-'));
   const ws = join(root, 'ws'); mkdirSync(ws, { recursive: true });
   const wakes = [];
   const bridge = createAgentBridge({
     dataDir: join(root, 'data'),
     localInstances: () => [{ id: 'inst', label: 'Fake', baseUrl: 'http://127.0.0.1:9', modelId: 'fake-model', context: 32768 }],
     connections: () => [],
-    env: { ...process.env, STRATA_HARNESS_DIR: fakeHarnessDir(root), FAKE_HARNESS_WAKE_MS: String(wakeMs) },
+    env: { ...process.env, QUASAR_HARNESS_DIR: fakeHarnessDir(root), FAKE_HARNESS_WAKE_MS: String(wakeMs) },
     startTimeoutMs: 20_000,
     onWake: (chatId, requestId) => wakes.push({ chatId, requestId }),
   });

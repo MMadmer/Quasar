@@ -14,8 +14,8 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
-using namespace strata::ling32::gpu;
+using namespace quasar::ling32;
+using namespace quasar::ling32::gpu;
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { std::printf("CUDA error %s at %d: %s\n", #x, __LINE__, cudaGetErrorString(e_)); std::exit(2); } } while (0)
 

@@ -1,4 +1,4 @@
-// src/q4lite/q4_mixers_fn.cu - the production Mixers of strata-q4-lite: GatedDeltaNet (q4_gdn) and QSA attention (q4_attn) layers on the Flash-Next kernels at the q4_lite
+// src/q4lite/q4_mixers_fn.cu - the production Mixers of quasar-q4-lite: GatedDeltaNet (q4_gdn) and QSA attention (q4_attn) layers on the Flash-Next kernels at the q4_lite
 // geometry.  The projections are Ling's S_K GEMVs (float activations) / fp32 GEMVs on the GpuModel weights; everything between them is q4_gdn.cu / q4_attn.cu.
 //
 // Speculative verify (checkpoint / rollback): after checkpoint() the next forward of N <= 16 tokens runs every GDN layer in verify mode (outputs only, the recurrent
@@ -29,7 +29,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 
 #define MX_CK(x, err) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { (err) = std::string(#x) + ": " + cudaGetErrorString(e_); return false; } } while (0)
@@ -60,10 +60,10 @@ public:
         slot_ = 0;
         base_ = 0;
         use_halo_ = halo_q4_on(opt.device);
-        use_r9700_reuse_ = r9700_pf_on(opt.device) && r9700_pf_env_sub("STRATA_R9700_Q4_PF_REUSE", true);
-        use_batched_ = use_halo_ && halo_q4_env_sub("STRATA_HALO_Q4_BATCH_MIXERS", true);
+        use_r9700_reuse_ = r9700_pf_on(opt.device) && r9700_pf_env_sub("QUASAR_R9700_Q4_PF_REUSE", true);
+        use_batched_ = use_halo_ && halo_q4_env_sub("QUASAR_HALO_Q4_BATCH_MIXERS", true);
         use_gdn_bf16_ = (S_ >= 2) && gdn_bf16_enabled();
-        use_radix_ = use_halo_ && halo_q4_env_sub("STRATA_HALO_Q4_PAGED_KV", true) && S_ >= 2 && opt.kv_elastic == nullptr;
+        use_radix_ = use_halo_ && halo_q4_env_sub("QUASAR_HALO_Q4_PAGED_KV", true) && S_ >= 2 && opt.kv_elastic == nullptr;
         int n_g = 0, n_a = 0;
         for (int il = 0; il < nl; ++il) (c.is_full[il] ? n_a : n_g)++;
         int kv_fmt = opt.kv_format;
@@ -107,7 +107,7 @@ public:
             for (int il = opt.loop_core_start; il < opt.loop_core_end; ++il) (c.is_full[il] ? x_a : x_g)++;
         // slots 1.. need no verify buffers (MTP runs in slot 0 only)
         const size_t per_gdn_nv = per_gdn - al(gdn_verify_bytes(gs_, max_ver_n_)), per_attn_nv = per_attn - al(attn_verify_bytes(as_, max_ver_n_));
-        KW_ = (S_ > 1 && !use_batched_) ? std::min(8, S_) : 0;   // worker streams of the batched recurrences (0 when STRATA_HALO_Q4 single-stream batched path is active)
+        KW_ = (S_ > 1 && !use_batched_) ? std::min(8, S_) : 0;   // worker streams of the batched recurrences (0 when QUASAR_HALO_Q4 single-stream batched path is active)
         const size_t wscr = static_cast<size_t>(KW_) * (al(gdn_scratch_bytes(gs_, 1)) + al(attn_scratch_bytes(as_, 1, max_ctx_)) + al(attn_decode_dev_bytes()));
         total = (alias_mix ? mix_union : (proj + gsc + asc)) + al(attn_decode_dev_bytes()) + al(attn_win_dev_bytes(as_)) + per_gdn * (n_g + x_g) + per_attn * (n_a + x_a) +
                 static_cast<size_t>(S_ - 1) * (per_gdn_nv * n_g + per_attn_nv * n_a) + wscr;
@@ -351,7 +351,7 @@ public:
                 cudaMemset(pj_k_, 0, (size_t) max_ver_n_ * c.kv_dim() * 4);
                 cudaMemset(pj_v_, 0, (size_t) max_ver_n_ * c.kv_dim() * 4);
                 cudaMemset(pj_ix_, 0, (size_t) max_ver_n_ * as_.ix_width() * 4);
-                // REVIEW-NV M6a: n = 2..4 as in 0.1.75.1 (the MTP K=2 / 3 windows); 8, 12, 16 (and 32 / 64) only when STRATA_NV_Q4 is on for this card
+                // REVIEW-NV M6a: n = 2..4 as in 0.1.75.1 (the MTP K=2 / 3 windows); 8, 12, 16 (and 32 / 64) only when QUASAR_NV_Q4 is on for this card
                 // or when DFlash2 was explicitly selected (`opt.warm_df2_windows`).  A failure above 4 turns off only the windows above 4.
                 std::vector<int> warm_ns = {2, 3, 4};
                 if (bw::enabled(device_) || r9700::enabled(device_) || opt.warm_df2_windows) {
@@ -392,7 +392,7 @@ public:
 
     bool dec_ok_ = true;   // the device-position decode attention passed its warm-up
     bool win_ok_ = true;   // the window kernels (n = 2..4) passed their warm-up
-    bool win_wide_ok_ = true;   // the window kernels above 4 tokens passed theirs (warmed only with STRATA_NV_Q4 on)
+    bool win_wide_ok_ = true;   // the window kernels above 4 tokens passed theirs (warmed only with QUASAR_NV_Q4 on)
     void destroy() override {
         if (d_gdn_S_tab_) { cudaFree(d_gdn_S_tab_); d_gdn_S_tab_ = nullptr; }
         if (d_gdn_hist_tab_) { cudaFree(d_gdn_hist_tab_); d_gdn_hist_tab_ = nullptr; }
@@ -453,7 +453,7 @@ public:
         return true;
     }
     bool gdn_batch_dev(int il, const float* x, const float* xr, int B, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         if (!batch_dev_ok_ || B < 1 || B > maxn_) { err = "gdn_batch_dev: out of range"; return false; }
         const GdnLayer& W = m_->layers[il].gdn;
         const Q4Cfg& c = m_->cfg;
@@ -470,7 +470,7 @@ public:
         return true;
     }
     bool attn_batch_dev(int il, const float* x, const float* xr, int B, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         (void)x;
         if (!batch_dev_ok_ || B < 1 || B > maxn_) { err = "attn_batch_dev: out of range"; return false; }
         const AttnLayer& W = m_->layers[il].attn;
@@ -504,7 +504,7 @@ public:
             for (int r = 0; r < B; ++r) pos_[il + slots_of[r] * nl_ * T_] = pos_of[r] + 1;
             return true;
         }
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         if (B < 1 || B > maxn_) { err = "gdn_batch: B out of range"; return false; }
         const GdnLayer& W = m_->layers[il].gdn;
         const Q4Cfg& c = m_->cfg;
@@ -548,7 +548,7 @@ public:
             for (int r = 0; r < B; ++r) pos_[il + slots_of[r] * nl_ * T_] = pos_of[r] + 1;
             return true;
         }
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         (void) x;
         if (B < 1 || B > maxn_) { err = "attn_batch: B out of range"; return false; }
         if (radix_arena_.active()) {
@@ -605,7 +605,7 @@ public:
     }
 
     bool gdn_seg(int il, const float* x, const float* xr, int N, int nseg, const int* slots_of, const int* row0, const int* nn, const int* pos_of, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         if (N < 1 || N > maxn_) { err = "gdn_seg: N out of range"; return false; }
         const GdnLayer& W = m_->layers[il].gdn;
         const Q4Cfg& c = m_->cfg;
@@ -632,7 +632,7 @@ public:
         return true;
     }
     bool attn_seg(int il, const float* x, const float* xr, int N, int nseg, const int* slots_of, const int* row0, const int* nn, const int* pos_of, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         (void) x;
         if (N < 1 || N > maxn_) { err = "attn_seg: N out of range"; return false; }
         if (radix_arena_.active()) {
@@ -668,7 +668,7 @@ public:
     }
 
     bool gdn(int il, const float* x, const float* xr, int N, int pos0, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         il += pass_ * nl_ + base_;   // the state slot of the current Loop pass (pass 0: the layer itself) and of the current batch slot
         G& g = gdn_[il];
         if (!gdn_state_present(g.st)) { err = "gdn: layer " + std::to_string(il) + " is not a GDN layer"; return false; }
@@ -726,7 +726,7 @@ public:
     }
 
     bool attn(int il, const float* x, const float* xr, int N, int pos0, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         il += pass_ * nl_ + base_;
         A& a = attn_[il];
         if (!attn_state_present(a.st)) { err = "attn: layer " + std::to_string(il) + " is not an attention layer"; return false; }
@@ -777,7 +777,7 @@ public:
 
     // attn() for N = 1 at the device position: capturable (see q4_attn.hpp), the host position argument is gone
     bool attn_decode(int il, const float* x, const float* xr, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         A& a = attn_[il + base_];
         if (!attn_state_present(a.st)) { err = "attn_decode: layer " + std::to_string(il) + " is not an attention layer"; return false; }
         const AttnLayer& W = m_->layers[il % nl_].attn;
@@ -812,12 +812,12 @@ public:
     }
 
     bool gdn_window(int il, const float* x, const float* xr, int n, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         G& g = gdn_[il];
         if (!gdn_state_present(g.st)) { err = "gdn_window: layer " + std::to_string(il) + " is not a GDN layer"; return false; }
         const GdnLayer& W = m_->layers[il].gdn;
         const Q4Cfg& c = m_->cfg;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         if (n >= bw::win_tc_min_n(device_) && (n <= 16 || bw::exact_mode(device_)) && bw::win_tc_on(device_)) {
             for (int off = 0; off < n; off += 16) {
                 const int nb = std::min(16, n - off);
@@ -868,13 +868,13 @@ public:
     }
 
     bool attn_window(int il, const float* x, const float* xr, int n, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         A& a = attn_[il];
         if (!attn_state_present(a.st)) { err = "attn_window: layer " + std::to_string(il) + " is not an attention layer"; return false; }
         const AttnLayer& W = m_->layers[il].attn;
         const Q4Cfg& c = m_->cfg;
         (void) x;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         if (n >= bw::win_tc_min_n(device_) && (n <= 16 || bw::exact_mode(device_)) && bw::win_tc_on(device_)) {
             for (int off = 0; off < n; off += 16) {
                 const int nb = std::min(16, n - off);
@@ -948,12 +948,12 @@ public:
     }
 
     bool gdn_window_tree(int il, const float* x, const float* xr, int n, const int32_t* d_parent, const int32_t* d_gdn_save, const int32_t* d_gdn_load, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         G& g = gdn_[il];
         if (!g.st.S) { err = "gdn_window_tree: layer " + std::to_string(il) + " is not a GDN layer"; return false; }
         const GdnLayer& W = m_->layers[il].gdn;
         const Q4Cfg& c = m_->cfg;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         if (n >= bw::win_tc_min_n(device_) && n <= 16 && bw::win_tc_on(device_) && gpu::bw_verify_dense_prequant(xr, n, D_, device_, s)) {
             if (!gpu::bw_verify_dense_use_x(W.qkv.p, W.qkv.code, W.qkv.rows, W.qkv.cols, W.qkv.qp, W.qkv.ep, n, pj_qkv_, c.conv_dim(), device_, s))
                 gemv_dense(W.qkv, xr, n, pj_qkv_, c.conv_dim(), s);
@@ -982,13 +982,13 @@ public:
     }
 
     bool attn_window_tree(int il, const float* x, const float* xr, int n, const int32_t* d_anc, float* y, cudaStream_t s, std::string& err) override {
-        namespace L = strata::ling32::gpu;
+        namespace L = quasar::ling32::gpu;
         A& a = attn_[il];
         if (!attn_state_present(a.st)) { err = "attn_window_tree: layer " + std::to_string(il) + " is not an attention layer"; return false; }
         const AttnLayer& W = m_->layers[il].attn;
         const Q4Cfg& c = m_->cfg;
         (void) x;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         if (n >= bw::win_tc_min_n(device_) && (n <= 16 || bw::exact_mode(device_)) && bw::win_tc_on(device_)) {
             for (int off = 0; off < n; off += 16) {
                 const int nb = std::min(16, n - off);
@@ -1079,7 +1079,7 @@ public:
         return true;
     }
 
-    // STRATA_RDNA23: stream-ordered rollback on caller's non-null stream without cudaDeviceSynchronize()
+    // QUASAR_RDNA23: stream-ordered rollback on caller's non-null stream without cudaDeviceSynchronize()
     bool rollback_on_stream(int pos0, int n_keep, cudaStream_t s, std::string& err) override {
         for (int il = 0; il < nl_ * T_; ++il) {   // slot 0 only (MTP)
             G& g = gdn_[il];
@@ -1257,4 +1257,4 @@ private:
 
 std::unique_ptr<Mixers> make_mixers() { return std::unique_ptr<Mixers>(new Q4Mixers()); }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite
