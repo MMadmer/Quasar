@@ -10,7 +10,7 @@ debugging and are kept in `terminal/data/settings-register.json`.
 A number or a word is set like any environment variable, for example `QUASAR_KVA=1`. In the Terminal, `quasar launch --set NAME=value`
 puts it in the model's run configuration.
 
-## Switches you can turn on (683)
+## Switches you can turn on (685)
 
 Off unless you set them. The last column says where each one is described.
 
@@ -38,6 +38,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_BATCH_FIXED_GRAPH` | number | NVIDIA and AMD | - |
 | `QUASAR_BATCH_ITL_MIN_CHUNK` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
 | `QUASAR_BATCH_ITL_TARGET_MS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
+| `QUASAR_BATCH_LAYOUT_REUSE` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
 | `QUASAR_BATCH_MTP` | on / off | NVIDIA and AMD, Intel Arc | [BATCHING.md](BATCHING.md), [INTEL.md](INTEL.md) |
 | `QUASAR_BATCH_MTP_ATTN_SLOTS` | number | NVIDIA and AMD | - |
 | `QUASAR_BATCH_MTP_DRAFTS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
@@ -48,6 +49,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_BATCH_QSA_ATTN` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_BATCH_QSA_STREAM_OPT` | text | NVIDIA and AMD | - |
 | `QUASAR_BATCH_SIDE_MIXER` | on / off | NVIDIA and AMD | - |
+| `QUASAR_BATCH_SPLIT` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
 | `QUASAR_BATCH_WIDE_DF2` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_BATCH_YIELD_CHUNKS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [QWEN4_35B.md](QWEN4_35B.md) |
 | `QUASAR_BW_Q4` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |

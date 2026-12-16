@@ -3024,6 +3024,36 @@
    "retired_in": ""
   },
   {
+   "name": "QUASAR_BATCH_LAYOUT_REUSE",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 9005,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "float",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/BATCHING.md:193"
+   ],
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "A layout without window graphs takes the best captured one until the lost drafts repay a capture",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "QUASAR_BATCH_MTP",
    "backends": [
     "cuda-hip",
@@ -3611,6 +3641,36 @@
    "status": "default",
    "owner": "program",
    "note": "[reviewed] Snap batch slot draft rows to canonical ladder {1,4,8,16,24,32} in wide fused speculative mode to bound graph count; set =0 to disable. [engine/src/program/generate.cpp:17417]",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
+   "name": "QUASAR_BATCH_SPLIT",
+   "backends": [
+    "cuda-hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 15913,
+     "backend": "cuda-hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "int",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/BATCHING.md:190"
+   ],
+   "status": "opt-in",
+   "owner": "kernels/cuda",
+   "note": "Two groups of requests share a batch window, so the processor serves one while the card computes the other",
    "retire_after": "",
    "retired_in": ""
   },
