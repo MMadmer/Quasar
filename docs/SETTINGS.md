@@ -49,7 +49,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_BATCH_QSA_ATTN` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_BATCH_QSA_STREAM_OPT` | text | NVIDIA and AMD | - |
 | `QUASAR_BATCH_SIDE_MIXER` | on / off | NVIDIA and AMD | - |
-| `QUASAR_BATCH_SPLIT` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
+| `QUASAR_BATCH_SPLIT` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
 | `QUASAR_BATCH_WIDE_DF2` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_BATCH_YIELD_CHUNKS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [QWEN4_35B.md](QWEN4_35B.md) |
 | `QUASAR_BW_Q4` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |

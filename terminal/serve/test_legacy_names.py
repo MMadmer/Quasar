@@ -15,6 +15,12 @@ class LegacyNames(unittest.TestCase):
             adopt_environment()
             self.assertEqual((os.environ["QUASAR_A"], os.environ["QUASAR_B"]), ("1", "3"))
 
+    def test_places_of_the_other_installation_are_not_taken(self):
+        with mock.patch.dict(os.environ, {"STRATA_DATA_DIR": "x", "STRATA_COMPONENTS_DIR": "y"}, clear=True):
+            adopt_environment()
+            self.assertNotIn("QUASAR_DATA_DIR", os.environ)
+            self.assertNotIn("QUASAR_COMPONENTS_DIR", os.environ)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,8 @@
 import os
 
 OLD, NEW = "STRATA_", "QUASAR_"
+#: names of places and downloads: they describe the Strata installation, which may stand beside this one
+PLACES = ("_DIR", "_FILE", "_HOME", "_ROOT", "_REPO", "_FEED", "_URL")
 
 
 def with_new_names(env: dict) -> dict:
@@ -14,5 +16,5 @@ def with_new_names(env: dict) -> dict:
 
 
 def adopt_environment() -> None:
-    for k in [k for k in os.environ if k.startswith(OLD)]:
+    for k in [k for k in os.environ if k.startswith(OLD) and not k.endswith(PLACES)]:
         os.environ.setdefault(NEW + k[len(OLD):], os.environ[k])

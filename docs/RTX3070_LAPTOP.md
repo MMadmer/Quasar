@@ -45,12 +45,14 @@ Every engine change is off until its variable is set. They go into `"env"` of th
 | `QUASAR_CUDA_STACK_BYTES` | `256` | A smaller CUDA stack, for the same purpose | Zachary Blasczyk |
 | `QUASAR_KQ512_DIRECT` | `1` | AVX-512 expert rows for one and two tokens on any CPU with VNNI and VBMI, checked bit for bit before first use | Quasar |
 | `QUASAR_HIGH_QOS` | `1` | Opts the engine out of Windows power throttling and restores normal priority | Quasar |
+| `QUASAR_ROPE_TABLE_SKIP` | `1` | Leaves out a table of rotary positions that this model does not need, for more VRAM | Strata |
+| `QUASAR_SPEC_COST` | `1` | Chooses the number of drafted tokens by the measured cost of a window | Strata |
 
 Arguments that differ from the ones setup writes, in `"args"` of the same file:
 
 ```text
 --vram-reserve-mib 200 --expert-cache-per-layer --mtp-q4 all --pcie-frac 0.1
---max-context 262144 --ple-io direct
+--max-context 262144 --ple-io direct --lookup-max-t 12
 --conversation-cache-mib 8192 --conversation-cache-slots 12 --conversation-spill-mib 0
 --conversation-cache-min-free-mib 5120
 ```
@@ -106,14 +108,25 @@ cmake --build build --target quasar
 
 ## Install
 
-1. Prepare the model with the setup, as usual, and stop the model.
-2. Create an engine folder with the built `quasar.exe`, and copy into it the NVIDIA and Microsoft libraries from
-   `components\shapes\q4_lite\engine\<version>-windows-x86_64-cuda-cuda13` of the installation.
-3. Back up the model's configuration file in `install`, then set `"exe"` in it to the new file and add the settings
-   above.
+Quasar has no ready packages yet, so its own setup cannot download an engine. The steps below start from an installation
+of [Strata](https://github.com/Niko1221/Strata).
 
-To go back, restore the saved file. An installation of Strata works as well: its configuration and its `STRATA_...`
-settings are accepted.
+1. Prepare the model with the setup of Strata, and stop the model.
+2. Create an engine folder with the built `quasar.exe`. Copy into it, from
+   `components\shapes\q4_lite\engine\<version>-windows-x86_64-cuda-cuda13` of the installation, the NVIDIA and Microsoft
+   libraries and, for pictures, `strata-vision.exe` under the name `quasar-vision.exe`.
+3. Take the server of this branch: `git archive quasar terminal` unpacked into a folder of its own. The server of Strata
+   does not pass its settings on under the names that `quasar.exe` reads.
+4. Copy the model's configuration file from `install`. In the copy, set `"exe"` to the new `quasar.exe`, `"exe"`
+   inside `"vision"` to `quasar-vision.exe` and `"cwd"` to the unpacked `terminal`, and add the settings above.
+5. Start the server with the Python of the installation:
+
+```text
+python terminal\serve\server.py --engine quasar --config <copied file> --port 8091 --lazy --idle-unload 900
+```
+
+`STRATA_...` settings in the configuration file or in the environment count under their new names, except those that name
+folders, files or download addresses. The installation of Strata stays as it was; to go back, start it again.
 
 ## Credits
 

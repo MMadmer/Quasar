@@ -15911,7 +15911,7 @@ int main(int argc, char** argv) {
         if (batch_mtp) ver.set_batch_graph_limit(64);   // --batch-mtp only: slot rotation makes many layouts (LRU); 0.1.39 keeps all
         if (o.batch > 1 && n_stages == 1) {
             const char* bs = std::getenv("QUASAR_BATCH_SPLIT");
-            ver.set_batch_split(bs != nullptr && std::atoi(bs) != 0);
+            ver.set_batch_split(bs != nullptr && bs[0] == '1');
         }
 #if defined(QUASAR_HAVE_DFLASH2)
         if (use_df2) ver.set_taps(df2.tap_layers(), o.draft_tap_block);
@@ -17592,7 +17592,7 @@ int main(int argc, char** argv) {
             split_drive_b.pcie_num[0] = drive.d.pcie_num;
         };
         // the serial windows of one GPU, where the pool can admit (expert_pool_dispatch_multi's fetch_on)
-        // QUASAR_ADAPT_FETCH_BATCH=1 (opt-in): the windows of the batch slots admit too (one group on one GPU: they are serial as well)
+        // QUASAR_ADAPT_FETCH_BATCH=1 (opt-in): the windows of the batch slots admit too (on one GPU they are serial as well; with two groups a window every row is published)
         const char* fetch_batch_env = std::getenv("QUASAR_ADAPT_FETCH_BATCH");
         const bool fetch_batch = fetch_batch_env != nullptr && fetch_batch_env[0] == '1' && o.batch_groups <= 1;
         const char* no_pcie_block = d_res == nullptr ? "no residency table" : xcache.slots() <= 0 ? "0-slot expert cache" : o.spec_split ? "--spec-split"

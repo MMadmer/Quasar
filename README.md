@@ -45,13 +45,13 @@ Most engine changes are off until their settings are added.
 
 - Windows x64 and an NVIDIA RTX 30 card.
 - 64 GB of RAM for the settings as written.
-- The model prepared by the setup of Strata or Quasar.
+- The model prepared by the setup of Strata.
 
 ## Install
 
-There is no ready-made installer yet. [Build the engine](docs/RTX3070_LAPTOP.md#build) and follow
-[the installation steps](docs/RTX3070_LAPTOP.md#install). Configuration files and settings of Strata
-(`STRATA_...`) are accepted.
+There is no ready-made installer yet, and no packages to download. [Build the engine](docs/RTX3070_LAPTOP.md#build) and
+follow [the installation steps](docs/RTX3070_LAPTOP.md#install); they start from an installation of Strata. Its settings
+(`STRATA_...`) are accepted by the server of Quasar.
 
 ## Branches
 
