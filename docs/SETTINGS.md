@@ -10,52 +10,52 @@ debugging and are kept in `terminal/data/settings-register.json`.
 A number or a word is set like any environment variable, for example `QUASAR_KVA=1`. In the Terminal, `quasar launch --set NAME=value`
 puts it in the model's run configuration.
 
-## Switches you can turn on (685)
+## Switches you can turn on (696)
 
 Off unless you set them. The last column says where each one is described.
 
 | Setting | Value | Applies to | Described in |
 |---|---|---|---|
-| `QUASAR_ADAPT_FETCH_BATCH` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
+| `QUASAR_ADAPT_FETCH_BATCH` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_ADAPT_FETCH_MIN` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_ADAPT_OVERLAP` | text | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md), [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_AMD_COMMUNITY_TUNING` | on / off | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_ARENA_COPY_REGISTER` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_ARENA_FALLBACK_RESIDENT` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
-| `QUASAR_ARENA_MMAP` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-03-community-2x-mi50/README.md) |
+| `QUASAR_ARENA_MMAP` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `QUASAR_ARENA_PIN_GIB` | on / off | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [BATCHING.md](BATCHING.md), [DETAILS.md](DETAILS.md) |
 | `QUASAR_ARENA_RAM_WAIT_S` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_ARGMAX_MULTI` | number | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `QUASAR_ARGMAX_ROWS_SM70` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_ATTN_PF` | number | NVIDIA and AMD | [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
-| `QUASAR_ATTN_PRE75` | on / off | NVIDIA and AMD, Intel Arc | [NVIDIA_V100.md](NVIDIA_V100.md), [OLDER_GPUS.md](OLDER_GPUS.md), [README.md](bench-results/2026-10-04-rdna2-pre75-attention/README.md) |
+| `QUASAR_ATTN_PRE75` | on / off | NVIDIA and AMD, Intel Arc | [NVIDIA_V100.md](NVIDIA_V100.md), [OLDER_GPUS.md](OLDER_GPUS.md) |
 | `QUASAR_ATTN_PRE75_SLOTS` | number | NVIDIA and AMD | - |
 | `QUASAR_ATTN_RS` | number | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_AUX_CPUS` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [INTEL.md](INTEL.md) |
-| `QUASAR_AUX_STAGER` | number | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [INTEL.md](INTEL.md), [README.md](bench-results/2026-10-08-community-2x-rtx3080-20gb-ud-q4-k-xl-512k-pool/README.md) |
+| `QUASAR_AUX_STAGER` | number | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [INTEL.md](INTEL.md) |
 | `QUASAR_BATCH_ASYNC_COMMIT` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_BATCH_DECODE_SHARE` | number | NVIDIA and AMD, Intel Arc | [BATCHING.md](BATCHING.md), [QWEN4_35B.md](QWEN4_35B.md) |
 | `QUASAR_BATCH_FIXED_GRAPH` | number | NVIDIA and AMD | - |
 | `QUASAR_BATCH_ITL_MIN_CHUNK` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
 | `QUASAR_BATCH_ITL_TARGET_MS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
-| `QUASAR_BATCH_LAYOUT_REUSE` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
+| `QUASAR_BATCH_LAYOUT_REUSE` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_BATCH_MTP` | on / off | NVIDIA and AMD, Intel Arc | [BATCHING.md](BATCHING.md), [INTEL.md](INTEL.md) |
 | `QUASAR_BATCH_MTP_ATTN_SLOTS` | number | NVIDIA and AMD | - |
-| `QUASAR_BATCH_MTP_DRAFTS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
+| `QUASAR_BATCH_MTP_DRAFTS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_BATCH_MTP_FUSED` | on / off | NVIDIA and AMD | - |
-| `QUASAR_BATCH_MTP_MIN_P` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
+| `QUASAR_BATCH_MTP_MIN_P` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_BATCH_MTP_WIDE` | on / off | NVIDIA and AMD | - |
 | `QUASAR_BATCH_PLE_OVERLAP` | on / off | NVIDIA and AMD | - |
 | `QUASAR_BATCH_QSA_ATTN` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_BATCH_QSA_STREAM_OPT` | text | NVIDIA and AMD | - |
 | `QUASAR_BATCH_SIDE_MIXER` | on / off | NVIDIA and AMD | - |
-| `QUASAR_BATCH_SPLIT` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
+| `QUASAR_BATCH_SPLIT` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_BATCH_WIDE_DF2` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_BATCH_YIELD_CHUNKS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [QWEN4_35B.md](QWEN4_35B.md) |
 | `QUASAR_BW_Q4` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_BW_Q4_DF2_CHAIN_THRESH` | number | NVIDIA and AMD | - |
 | `QUASAR_BW_Q4_DF2_EXACT_HEAD` | text | NVIDIA and AMD | - |
-| `QUASAR_BW_Q4_EXACT` | text | NVIDIA and AMD | - |
+| `QUASAR_BW_Q4_EXACT` | on / off | NVIDIA and AMD | - |
 | `QUASAR_BW_Q4_WIN_NS` | on / off | NVIDIA and AMD | - |
 | `QUASAR_CACHE_DIR` | on / off | Intel Arc | [INTEL_INT8_EXPERTS.md](INTEL_INT8_EXPERTS.md) |
 | `QUASAR_CACHE_MESSAGE_BOUNDARY` | number | NVIDIA and AMD, Intel Arc | [MESSAGE_BOUNDARY_CACHE.md](MESSAGE_BOUNDARY_CACHE.md), [PROMPT_CACHE_TAIL.md](PROMPT_CACHE_TAIL.md) |
@@ -71,13 +71,13 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_CUDA_PEER_PINNED` | number | NVIDIA and AMD | - |
 | `QUASAR_CUDA_STACK_BYTES` | on / off | NVIDIA | [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_DBG_GDN` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
-| `QUASAR_DENSE_F32` | number | NVIDIA | [COMMUNITY_BENCHMARKS.md](COMMUNITY_BENCHMARKS.md), [OLDER_GPUS.md](OLDER_GPUS.md), [README.md](bench-results/2026-10-12-p40-sm61-kernels/README.md) |
+| `QUASAR_DENSE_F32` | number | NVIDIA | [COMMUNITY_BENCHMARKS.md](COMMUNITY_BENCHMARKS.md), [OLDER_GPUS.md](OLDER_GPUS.md) |
 | `QUASAR_DENSE_I8_TC` | number | NVIDIA and AMD | - |
 | `QUASAR_DENSE_I8_TC_FUSE` | on / off | NVIDIA and AMD | - |
 | `QUASAR_DENSE_I8_TC_K512` | on / off | NVIDIA and AMD | - |
 | `QUASAR_DENSE_I8_TC_L2ACT` | on / off | NVIDIA and AMD | - |
 | `QUASAR_DENSE_I8_TC_Q8_ONLY` | number | NVIDIA and AMD | - |
-| `QUASAR_DENSE_MMQ` | on / off | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md), [prefill-ab.md](bench-results/2026-10-05-community-gfx1151/prefill-ab.md) |
+| `QUASAR_DENSE_MMQ` | on / off | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md) |
 | `QUASAR_DENSE_XMX` | on / off | Intel Arc | - |
 | `QUASAR_DEQUANT_SIDE` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_DETERMINISTIC` | on / off | NVIDIA and AMD | [DETERMINISTIC.md](DETERMINISTIC.md) |
@@ -88,7 +88,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_DF2_MAX_ACTIVE_SLOTS` | text | NVIDIA and AMD | - |
 | `QUASAR_DF2_OVERLAP_CTX` | on / off | NVIDIA and AMD | - |
 | `QUASAR_DF2_SM120_GEMM` | on / off | NVIDIA and AMD | - |
-| `QUASAR_DISJOINT_ADAPT` | number | NVIDIA and AMD, Intel Arc | [DISJOINT_EXPERT_CACHE.md](DISJOINT_EXPERT_CACHE.md), [README.md](bench-results/2026-10-09-community-rtx-5080-4060ti-0.1.41/README.md) |
+| `QUASAR_DISJOINT_ADAPT` | number | NVIDIA and AMD, Intel Arc | [DISJOINT_EXPERT_CACHE.md](DISJOINT_EXPERT_CACHE.md) |
 | `QUASAR_DMA_BATCH` | number | NVIDIA and AMD | [BATCHED_DMA.md](BATCHED_DMA.md), [DETAILS.md](DETAILS.md) |
 | `QUASAR_DOWN_WS` | on / off | NVIDIA and AMD | [OLDER_GPUS.md](OLDER_GPUS.md), [release-notes-0.2.7.md](release-notes-0.2.7.md) |
 | `QUASAR_DUMP_FIRST_LOGITS` | on / off | NVIDIA and AMD, Intel Arc | [DGX_SPARK_LINUX.md](DGX_SPARK_LINUX.md) |
@@ -99,7 +99,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_EP_PREFILL_REDUCE` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_EVICT_VRAM_PAGE_CACHE` | on / off | NVIDIA and AMD | - |
 | `QUASAR_EXACT` | on / off | NVIDIA and AMD | - |
-| `QUASAR_EXCHANGE_ROTATE` | on / off | NVIDIA and AMD, Intel Arc, CPU | [DETAILS.md](DETAILS.md), [EXCHANGE_ROTATION.md](EXCHANGE_ROTATION.md), [README.md](bench-results/2026-10-06-community-2x-rx-7900-gre/README.md) |
+| `QUASAR_EXCHANGE_ROTATE` | on / off | NVIDIA and AMD, Intel Arc, CPU | [DETAILS.md](DETAILS.md), [EXCHANGE_ROTATION.md](EXCHANGE_ROTATION.md) |
 | `QUASAR_EXPDEC_MINB` | number | NVIDIA and AMD | [EXPERTDEC.md](EXPERTDEC.md) |
 | `QUASAR_EXPDEC_MINBLK` | number | NVIDIA and AMD | [EXPERTDEC.md](EXPERTDEC.md) |
 | `QUASAR_EXPDEC_RB` | number | NVIDIA and AMD | [EXPERTDEC.md](EXPERTDEC.md) |
@@ -109,13 +109,13 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_EXPERT_NIBBLE_SKIP` | on / off | NVIDIA and AMD | [OLDER_GPUS.md](OLDER_GPUS.md) |
 | `QUASAR_EXPERT_V2K` | on / off | NVIDIA and AMD, Intel Arc | [QUANTS.md](QUANTS.md), [QWEN36.md](QWEN36.md) |
 | `QUASAR_EXP_MODE` | number | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [OLDER_GPUS.md](OLDER_GPUS.md), [QWEN4_35B.md](QWEN4_35B.md) |
-| `QUASAR_F16_RANGE` | on / off | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md), [README.md](bench-results/2026-10-04-rdna2-fp16-prompt/README.md), [README.md](bench-results/2026-10-09-community-2x-rx-6900xt-0.1.41/README.md) |
+| `QUASAR_F16_RANGE` | on / off | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_FETCH_THREADS` | number | NVIDIA and AMD, Intel Arc | [UNSLOTH_Q4.md](UNSLOTH_Q4.md) |
 | `QUASAR_FILE_CACHE_OLD_RULE` | on / off | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
-| `QUASAR_FILE_RELEASE` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-04-windows-mapped-release/README.md) |
+| `QUASAR_FILE_RELEASE` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `QUASAR_FILL_AHEAD` | number | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `QUASAR_FS_SLOTS` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [DETAILS.md](DETAILS.md), [OLDER_GPUS.md](OLDER_GPUS.md) |
-| `QUASAR_GDN_CHUNK` | number | NVIDIA and AMD | [GDN_CONTRACT.md](GDN_CONTRACT.md), [NVIDIA_V100.md](NVIDIA_V100.md), [RESULTS.md](bench-results/2026-10-02-gdn-chunk/RESULTS.md) |
+| `QUASAR_GDN_CHUNK` | number | NVIDIA and AMD | [GDN_CONTRACT.md](GDN_CONTRACT.md), [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_GDN_DEFERRED` | on / off | NVIDIA and AMD | - |
 | `QUASAR_GDN_NORM_WARP` | on / off | NVIDIA and AMD | - |
 | `QUASAR_GDN_PIPELINE` | number | NVIDIA and AMD, Intel Arc | [GDN_CONTRACT.md](GDN_CONTRACT.md) |
@@ -128,13 +128,13 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_GFX11_CHUNK` | on / off | AMD | - |
 | `QUASAR_GFX12_CHUNK` | text | AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_GFX12_RING` | on / off | AMD | [DETAILS.md](DETAILS.md) |
-| `QUASAR_GFX906_ATTN_QUERY_SWIZZLE` | on / off | AMD | [AMD_HIP.md](AMD_HIP.md), [README.md](bench-results/2026-10-08-gfx906-qsa-query-swizzle/README.md) |
+| `QUASAR_GFX906_ATTN_QUERY_SWIZZLE` | on / off | AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_GFX906_ATTN_REDUCE12` | on / off | AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_GREEN_PREFILL_MIN_TOKENS` | number | NVIDIA | [BATCHING.md](BATCHING.md) |
 | `QUASAR_GREEN_PREFILL_SMS` | number | NVIDIA | [BATCHING.md](BATCHING.md) |
 | `QUASAR_GR_DOWN_NOSPILL` | on / off | NVIDIA and AMD | - |
 | `QUASAR_GR_DOWN_TG` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [DGX_SPARK_LINUX.md](DGX_SPARK_LINUX.md) |
-| `QUASAR_GR_FUSED` | on / off | NVIDIA and AMD, Intel Arc | [INTEL.md](INTEL.md), [README.md](bench-results/2026-12-05-community-rx-9070-xt-linux-hip/README.md) |
+| `QUASAR_GR_FUSED` | on / off | NVIDIA and AMD, Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_GR_Q8_DOWN_MODE` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_GR_Q8_UP_COLS` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_GR_Q8_UP_MODE` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [NVIDIA_V100.md](NVIDIA_V100.md) |
@@ -157,7 +157,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_HALO_Q4_TWO_PASS_SB` | text | NVIDIA and AMD | - |
 | `QUASAR_HALO_SF4_TRUNK` | text | AMD | - |
 | `QUASAR_HANDOFF_PIPE` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
-| `QUASAR_HC_PERSIST` | number | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md), [README.md](bench-results/README.md), [README.md](bench-results/2026-10-12-hc-persist-gfx1030/README.md) |
+| `QUASAR_HC_PERSIST` | number | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_HC_Q8_BF16TC` | number | NVIDIA and AMD | - |
 | `QUASAR_HC_Q8_FAST` | text | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_HC_Q8_Q4` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
@@ -171,8 +171,8 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_HIGH_QOS` | on / off | NVIDIA and AMD | [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_HIPBLASLT_MOE_MIN_B` | number | AMD | - |
 | `QUASAR_HIPBLASLT_TUNING` | on / off | AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [AMD_HIP_PERFORMANCE.md](AMD_HIP_PERFORMANCE.md), [RADEON_780M.md](RADEON_780M.md) |
-| `QUASAR_HIPBLASLT_VERBOSE` | text | AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [METHOD-AND-DISCLOSURES.md](bench-results/2026-10-03-community-r9700-windows/METHOD-AND-DISCLOSURES.md), [README.md](bench-results/2026-10-03-community-r9700-windows/README.md) |
-| `QUASAR_HIP_ADAPT_KERNEL_COPY` | on / off | AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-07-rdna2-qsa-select-simt/README.md) |
+| `QUASAR_HIPBLASLT_VERBOSE` | text | AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md) |
+| `QUASAR_HIP_ADAPT_KERNEL_COPY` | on / off | AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md) |
 | `QUASAR_HIP_DYNAMIC_QUEUES` | on / off | NVIDIA and AMD | - |
 | `QUASAR_HIP_GRAPH_1STREAM` | on / off | AMD | - |
 | `QUASAR_HIP_KV_FP8_SMALL` | on / off | AMD | [INKLING_KV.md](INKLING_KV.md) |
@@ -321,7 +321,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_IO_PF_GATE` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [release-notes-0.2.0.md](release-notes-0.2.0.md) |
 | `QUASAR_IO_PF_GATE_LO` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_IO_PF_GATE_USEFUL` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
-| `QUASAR_IO_PF_STAGE` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-08-community-rtx4090-iq3xxs-200k-code/README.md), [README.md](bench-results/2026-10-08-community-rtx4090-iq3xxs-200k-ru/README.md) |
+| `QUASAR_IO_PF_STAGE` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_IO_PF_THREADS` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_IO_PREFETCH` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [DETAILS.md](DETAILS.md), [RADEON_780M.md](RADEON_780M.md) |
 | `QUASAR_IO_PREFETCH_DEPTH` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
@@ -331,7 +331,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_IQ512_FUSED_MAX` | number | CPU | - |
 | `QUASAR_IQ_DECODE_FAST` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_IQ_DECODE_FAST_FMTS` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
-| `QUASAR_IQ_STAGE_GRID` | on / off | NVIDIA and AMD, Intel Arc | [GYRO.md](GYRO.md), [release-notes-0.2.2.md](release-notes-0.2.2.md), [README.md](bench-results/2026-10-04-community-rx-6800-windows/README.md) |
+| `QUASAR_IQ_STAGE_GRID` | on / off | NVIDIA and AMD, Intel Arc | [GYRO.md](GYRO.md), [release-notes-0.2.2.md](release-notes-0.2.2.md) |
 | `QUASAR_IQ_STAGE_TABLES` | on / off | NVIDIA and AMD | [OLDER_GPUS.md](OLDER_GPUS.md) |
 | `QUASAR_KQ512_DIRECT` | on / off | CPU | [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_KVA` | on / off | NVIDIA and AMD | [KVA.md](KVA.md), [release-notes-0.2.7.md](release-notes-0.2.7.md) |
@@ -345,24 +345,24 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_KVA_ORACLE` | on / off | NVIDIA and AMD | [KVA.md](KVA.md) |
 | `QUASAR_KVA_SKIP` | on / off | NVIDIA and AMD | [KVA.md](KVA.md) |
 | `QUASAR_KVA_SUFFIX` | number | NVIDIA and AMD | [KVA.md](KVA.md) |
-| `QUASAR_KV_GROW` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
+| `QUASAR_KV_GROW` | on / off | NVIDIA and AMD, Intel Arc | [BATCHING.md](BATCHING.md), [DETAILS.md](DETAILS.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_KV_GROW_HOLD` | number | NVIDIA and AMD | - |
 | `QUASAR_KV_HOST_LAZY` | on / off | NVIDIA and AMD | - |
 | `QUASAR_KV_HOST_REGISTER` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_KV_HOST_SHRINK` | on / off | NVIDIA and AMD | - |
-| `QUASAR_KV_PREFETCH` | number | NVIDIA and AMD, Intel Arc | [KV_PREFETCH.md](KV_PREFETCH.md), [README.md](bench-results/README.md), [README.md](bench-results/2026-10-06-community-rtx4090-opt-ins/README.md) |
+| `QUASAR_KV_PREFETCH` | number | NVIDIA and AMD, Intel Arc | [KV_PREFETCH.md](KV_PREFETCH.md) |
 | `QUASAR_KV_ROT` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [SPLIT_SERVE.md](SPLIT_SERVE.md) |
 | `QUASAR_KV_STREAM_FAST` | number | NVIDIA and AMD | - |
 | `QUASAR_L32_KDA_SEQ` | number | Intel Arc | - |
 | `QUASAR_L32_MTP_ONLINE` | on / off | NVIDIA and AMD | - |
 | `QUASAR_L32_SEGMENTED` | on / off | NVIDIA and AMD | - |
 | `QUASAR_L32_SKIP_TAU` | number | NVIDIA and AMD | - |
-| `QUASAR_L3_PF` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-12-06-community-rx-6900-xt-qwen4-35b-a3b-q6k-384k/README.md) |
+| `QUASAR_L3_PF` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_L3_PF_TOP` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_LEND_MIRROR` | text | Intel Arc | [INTEL.md](INTEL.md), [INTEL_ARC.md](INTEL_ARC.md) |
 | `QUASAR_LM_HIP` | on / off | AMD | - |
 | `QUASAR_LOGITS_DUMP` | on / off | NVIDIA and AMD, Intel Arc | [DETERMINISTIC.md](DETERMINISTIC.md), [KVA.md](KVA.md) |
-| `QUASAR_LOGPOS_TOPK` | number | NVIDIA and AMD, Intel Arc | [QUANTS.md](QUANTS.md), [UNSLOTH_Q4.md](UNSLOTH_Q4.md), [README.md](bench-results/2026-10-03-v100-prompt-attn/README.md) |
+| `QUASAR_LOGPOS_TOPK` | number | NVIDIA and AMD, Intel Arc | [QUANTS.md](QUANTS.md), [UNSLOTH_Q4.md](UNSLOTH_Q4.md) |
 | `QUASAR_LOOKUP_MAX_T` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_MEGAKERNEL` | number | NVIDIA and AMD | - |
 | `QUASAR_MEMORY_LIMIT_MIB` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
@@ -383,7 +383,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_METAL_TRACE` | on / off | Mac | [MAC.md](MAC.md) |
 | `QUASAR_METAL_WIRE_ARENA` | number | Mac | [MAC.md](MAC.md) |
 | `QUASAR_MIRROR_DROP_CACHE` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
-| `QUASAR_MIRROR_MIB` | number | Intel Arc | [INTEL.md](INTEL.md), [INTEL_ARC.md](INTEL_ARC.md), [README.md](bench-results/2026-10-04-community-2x-arc-pro-b60/README.md) |
+| `QUASAR_MIRROR_MIB` | number | Intel Arc | [INTEL.md](INTEL.md), [INTEL_ARC.md](INTEL_ARC.md) |
 | `QUASAR_MMQ_GROUP_SORT` | text | NVIDIA and AMD | - |
 | `QUASAR_MMVQ_IL_86Q` | number | NVIDIA and AMD | [MMVQ_IL_TABLE.md](MMVQ_IL_TABLE.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_MMVQ_IL_89` | text | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [MMVQ_IL_TABLE.md](MMVQ_IL_TABLE.md), [release-notes-0.2.7.md](release-notes-0.2.7.md) |
@@ -403,13 +403,13 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_MTP_STOCH_TAU` | text | NVIDIA and AMD | - |
 | `QUASAR_NATIVE_DENSE_ARENA` | text | NVIDIA and AMD | [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_NIB_GU_PROTO` | number | NVIDIA and AMD | [OLDER_GPUS.md](OLDER_GPUS.md) |
-| `QUASAR_NO_ARENA_THP` | on / off | NVIDIA and AMD, Intel Arc | [QWEN4_35B.md](QWEN4_35B.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md), [README.md](bench-results/2026-10-12-community-gfx1103/README.md) |
+| `QUASAR_NO_ARENA_THP` | on / off | NVIDIA and AMD, Intel Arc | [QWEN4_35B.md](QWEN4_35B.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | `QUASAR_NO_AVXVNNI` | number | CPU | [DETAILS.md](DETAILS.md) |
 | `QUASAR_NO_TQ_KERNELS` | number | CPU | [GYRO.md](GYRO.md) |
 | `QUASAR_NUMA_ARENA` | on / off | NVIDIA and AMD, CPU | [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_NV8211` | text | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_NVFP4_DEC_SM120` | on / off | NVIDIA | - |
-| `QUASAR_NV_Q4` | text | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [QWEN4_35B.md](QWEN4_35B.md) |
+| `QUASAR_NV_Q4` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [QWEN4_35B.md](QWEN4_35B.md) |
 | `QUASAR_NV_Q4_EXACT` | on / off | NVIDIA and AMD | - |
 | `QUASAR_OWNED_PRICE` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [INTEL.md](INTEL.md) |
 | `QUASAR_PARK_ASYNC` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
@@ -423,9 +423,9 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_PA_V2T` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_PCIE_AUTO_CANON` | on / off | NVIDIA and AMD | - |
 | `QUASAR_PCIE_FAST_LINK` | text | NVIDIA and AMD | - |
-| `QUASAR_PCIE_FRAC_DEFAULT` | on / off | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-20-0.2.1-idle-gpu/README.md) |
+| `QUASAR_PCIE_FRAC_DEFAULT` | on / off | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md) |
 | `QUASAR_PCIE_K_RULE` | text | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
-| `QUASAR_PCIE_MIN1` | number | NVIDIA and AMD | [README.md](bench-results/2026-10-11-community-rtx3090-5600x-arena-pin-by-need/README.md) |
+| `QUASAR_PCIE_MIN1` | number | NVIDIA and AMD | - |
 | `QUASAR_PEER_AUTONOMOUS` | number | NVIDIA and AMD | [SECOND_GPU.md](SECOND_GPU.md) |
 | `QUASAR_PEER_AUTONOMOUS_FORCE` | on / off | NVIDIA and AMD | [SECOND_GPU.md](SECOND_GPU.md) |
 | `QUASAR_PEER_AUTONOMOUS_LOSSY` | on / off | NVIDIA and AMD | [SECOND_GPU.md](SECOND_GPU.md) |
@@ -462,8 +462,8 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_PF_PEER_CPU` | number | NVIDIA and AMD | - |
 | `QUASAR_PF_R16` | on / off | NVIDIA | - |
 | `QUASAR_PF_SG_DOT` | on / off | NVIDIA | - |
-| `QUASAR_PF_SWITCH_MIN_T` | number | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [STRIX_HALO.md](STRIX_HALO.md), [README.md](bench-results/2026-10-09-community-4x-rx-7900-xt/README.md) |
-| `QUASAR_PF_WMMA` | on / off | NVIDIA | [NVIDIA_V100.md](NVIDIA_V100.md), [README.md](bench-results/2026-10-07-v100-prompt-experts/README.md) |
+| `QUASAR_PF_SWITCH_MIN_T` | number | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [STRIX_HALO.md](STRIX_HALO.md) |
+| `QUASAR_PF_WMMA` | on / off | NVIDIA | [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_PF_WMMA2` | on / off | NVIDIA and AMD | [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_PIN_BY_NEED` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [DOCKER.md](DOCKER.md), [TERMINAL_LAUNCH.md](TERMINAL_LAUNCH.md) |
 | `QUASAR_PIN_GUARD` | number | NVIDIA and AMD | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
@@ -479,18 +479,18 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_PIPELINE_DEBUG` | on / off | NVIDIA and AMD, Intel Arc | [MULTI_GPU.md](MULTI_GPU.md) |
 | `QUASAR_PIPE_ADAPT_EVERY` | text | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [release-notes-0.2.7.md](release-notes-0.2.7.md) |
 | `QUASAR_PIPE_BYIELD_NODRAIN` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
-| `QUASAR_PLE_COMPACT` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-12-06-community-rx-6900-xt-qwen4-35b-a3b-q6k-384k/README.md) |
-| `QUASAR_PLE_COPY_STREAM` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-12-06-community-rx-6900-xt-qwen4-35b-a3b-q6k-384k/README.md) |
+| `QUASAR_PLE_COMPACT` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
+| `QUASAR_PLE_COPY_STREAM` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_POOL_CORES` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [release-notes-0.2.2.md](release-notes-0.2.2.md) |
 | `QUASAR_POOL_STATIC` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_PREFILL_ALWAYS_BORROW` | on / off | NVIDIA and AMD | - |
 | `QUASAR_PREFILL_AUTO_MAX` | number | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `QUASAR_PREFILL_BORROW` | on / off | NVIDIA, AMD | [STRIX_HALO.md](STRIX_HALO.md), [STRIX_HALO_WINDOWS.md](STRIX_HALO_WINDOWS.md) |
-| `QUASAR_PREFILL_CPU_SHARE_BATCH` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
+| `QUASAR_PREFILL_CPU_SHARE_BATCH` | on / off | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [DETAILS.md](DETAILS.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_PREFILL_CPU_SHARE_MAX` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_PREFILL_CPU_SHARE_NT` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_PREFILL_DENSE_I8_TC` | number | NVIDIA and AMD | - |
-| `QUASAR_PREFILL_EQUAL` | text | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-08-community-2x-rtx3080-20gb-ud-q4-k-xl-512k-pool/README.md) |
+| `QUASAR_PREFILL_EQUAL` | text | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `QUASAR_PREFILL_FIRST` | number | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_PREFILL_HELP` | number | NVIDIA and AMD, Intel Arc | [BATCHING.md](BATCHING.md), [GYRO.md](GYRO.md), [MULTI_GPU.md](MULTI_GPU.md) |
 | `QUASAR_PREFILL_HELP_FRAC` | number | NVIDIA and AMD, Intel Arc | [MULTI_GPU.md](MULTI_GPU.md) |
@@ -513,7 +513,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_PROMPT_ATTN_UNION` | number | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_PROMPT_DIRECT` | on / off | NVIDIA and AMD | [QUANTS.md](QUANTS.md) |
 | `QUASAR_PW_WITH_BATCH` | on / off | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md), [INTEL.md](INTEL.md) |
-| `QUASAR_Q2_BITPLANE` | on / off | CPU | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-09-community-rtx-5060-ti-e5-2680-v4/README.md) |
+| `QUASAR_Q2_BITPLANE` | on / off | CPU | [DETAILS.md](DETAILS.md) |
 | `QUASAR_Q36_CKPT_EVERY` | on / off | NVIDIA and AMD | - |
 | `QUASAR_Q36_CKPT_N` | on / off | NVIDIA and AMD | - |
 | `QUASAR_Q36_FIXED_SLOTS` | on / off | NVIDIA and AMD | [QWEN36.md](QWEN36.md) |
@@ -566,7 +566,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_Q4_SCRATCH_ALIAS_EXACT` | on / off | NVIDIA and AMD | - |
 | `QUASAR_Q4_SCREEN_AUTO` | on / off | NVIDIA and AMD | - |
 | `QUASAR_Q4_SPECMOEOFF` | text | NVIDIA and AMD | - |
-| `QUASAR_Q4_SPECMOEOFF_EXACT` | text | NVIDIA and AMD | - |
+| `QUASAR_Q4_SPECMOEOFF_EXACT` | on / off | NVIDIA and AMD | - |
 | `QUASAR_Q4_SPEC_GPU` | on / off | NVIDIA and AMD | - |
 | `QUASAR_Q4_STAGE_PROF` | on / off | Intel Arc | - |
 | `QUASAR_Q4_SUBLAYER_MEGA` | on / off | NVIDIA and AMD | - |
@@ -606,14 +606,14 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_RDNA23_SPEC` | number | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_RDNA23_SPEC_K` | number | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_RDNA23_THREADS` | number | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
-| `QUASAR_RDNA2_SGEMM` | number | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md), [README.md](bench-results/2026-10-04-rdna2-fp16-prompt/README.md) |
+| `QUASAR_RDNA2_SGEMM` | number | NVIDIA and AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_RDNA_Q6K` | on / off | NVIDIA and AMD | - |
 | `QUASAR_RDNA_Q80_WMMA` | on / off | NVIDIA and AMD | - |
 | `QUASAR_RESIDENT_HEADROOM_GIB` | number | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | `QUASAR_RESIDENT_PLAN_FAST` | on / off | NVIDIA and AMD | - |
-| `QUASAR_ROCBLAS_TUNING` | on / off | AMD | [AMD_HIP.md](AMD_HIP.md), [README.md](bench-results/2026-10-05-rdna2-rocblas-table/README.md), [README.md](bench-results/2026-10-06-community-2x-rx-6900xt-0.1.40.1/README.md) |
-| `QUASAR_ROCBLAS_VERBOSE` | text | AMD | [AMD_HIP.md](AMD_HIP.md), [README.md](bench-results/2026-10-05-rdna2-rocblas-table/README.md) |
-| `QUASAR_ROPE_TABLE_SKIP` | on / off | NVIDIA and AMD | - |
+| `QUASAR_ROCBLAS_TUNING` | on / off | AMD | [AMD_HIP.md](AMD_HIP.md) |
+| `QUASAR_ROCBLAS_VERBOSE` | text | AMD | [AMD_HIP.md](AMD_HIP.md) |
+| `QUASAR_ROPE_TABLE_SKIP` | on / off | NVIDIA and AMD | [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_ROUTER_FUSED` | number | NVIDIA and AMD | - |
 | `QUASAR_ROUTER_WIDE` | on / off | NVIDIA and AMD | - |
 | `QUASAR_ROUTE_PER_TOKEN` | on / off | NVIDIA and AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md) |
@@ -621,8 +621,19 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_ROUTE_RESIDENT` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_ROUTE_RESIDENT_MTP` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_ROUTE_TAIL_RENORM` | text | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4` | text | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_DEVHITS` | text | NVIDIA | - |
+| `QUASAR_RTX30_Q4_GDN_BV8` | text | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_GDN_RECOV_MS` | number | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_HYST` | number | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_LM` | text | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_LM_BELOW` | on / off | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_LM_T` | on / off | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_SPEC_EV` | on / off | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_STAGE_MIB` | text | NVIDIA and AMD | - |
+| `QUASAR_RTX30_Q4_STAGE_NBUF` | text | NVIDIA and AMD | - |
 | `QUASAR_SCORES_HALVE` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [NVIDIA_V100.md](NVIDIA_V100.md) |
-| `QUASAR_SCORES_THREAD_TRACE` | text | AMD | [AMD_HIP.md](AMD_HIP.md), [README.md](bench-results/2026-10-11-gfx1100-qsa-scores/README.md) |
+| `QUASAR_SCORES_THREAD_TRACE` | text | AMD | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_SELECT_F16` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_SELECT_LONG` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [NVIDIA_V100.md](NVIDIA_V100.md), [OLDER_GPUS.md](OLDER_GPUS.md) |
 | `QUASAR_SELECT_LONG_AT` | number | NVIDIA and AMD | [OLDER_GPUS.md](OLDER_GPUS.md) |
@@ -633,9 +644,9 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_SELECT_XMX` | on / off | Intel Arc | [INTEL.md](INTEL.md) |
 | `QUASAR_SHARED_KV_CELLS` | number | NVIDIA and AMD | - |
 | `QUASAR_SHARED_KV_POOL` | on / off | NVIDIA and AMD | - |
-| `QUASAR_SLOT_KV_ELASTIC` | text | NVIDIA and AMD | - |
-| `QUASAR_SLOT_KV_RESIDENT` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md) |
-| `QUASAR_SLOT_SLIM` | on / off | NVIDIA and AMD | - |
+| `QUASAR_SLOT_KV_ELASTIC` | text | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
+| `QUASAR_SLOT_KV_RESIDENT` | number | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
+| `QUASAR_SLOT_SLIM` | on / off | NVIDIA and AMD | [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_SM100_PERF` | on / off | NVIDIA | - |
 | `QUASAR_SM120_5070` | text | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_SM120_UNMEASURED` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
@@ -648,7 +659,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_SPEC_COUPLED` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_SPEC_FIXED` | on / off | NVIDIA and AMD | [DETERMINISTIC.md](DETERMINISTIC.md) |
 | `QUASAR_SPEC_FIXED_TABLE` | number | NVIDIA and AMD | - |
-| `QUASAR_SPEC_GUMBEL` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-08-community-rtx4090-iq3xxs-200k-code/README.md), [README.md](bench-results/2026-10-08-community-rtx4090-iq3xxs-200k-ru/README.md) |
+| `QUASAR_SPEC_GUMBEL` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_SPEC_MIN_TEMP` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_SPEC_PROB` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [release-notes-0.2.7.md](release-notes-0.2.7.md) |
 | `QUASAR_SPEC_PROB_GATE` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
@@ -657,12 +668,12 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_SPLIT_HEADROOM` | number | Intel Arc | [INTEL_ARC.md](INTEL_ARC.md) |
 | `QUASAR_SPLIT_HEADROOM_TOL` | number | Intel Arc | [INTEL_ARC.md](INTEL_ARC.md) |
 | `QUASAR_SPLIT_LINK_MIN` | text | NVIDIA and AMD | [MULTI_GPU.md](MULTI_GPU.md) |
-| `QUASAR_SPLIT_MTP_BATCH` | text | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [MULTI_GPU.md](MULTI_GPU.md), [README.md](bench-results/2026-10-08-community-2x-rtx3080-20gb-ud-q4-k-xl-512k-pool/README.md) |
-| `QUASAR_SPLIT_OVERLAP` | number | NVIDIA and AMD | [LOOPED_ADAPTER.md](LOOPED_ADAPTER.md), [MULTI_GPU.md](MULTI_GPU.md), [README.md](bench-results/2026-10-20-0.2.1-idle-gpu/README.md) |
+| `QUASAR_SPLIT_MTP_BATCH` | text | NVIDIA and AMD | [BATCHING.md](BATCHING.md), [MULTI_GPU.md](MULTI_GPU.md) |
+| `QUASAR_SPLIT_OVERLAP` | number | NVIDIA and AMD | [LOOPED_ADAPTER.md](LOOPED_ADAPTER.md), [MULTI_GPU.md](MULTI_GPU.md) |
 | `QUASAR_SPLIT_UNIFORM` | on / off | NVIDIA and AMD | [MULTI_GPU.md](MULTI_GPU.md) |
 | `QUASAR_SPLIT_WAIT_MS` | number | NVIDIA and AMD | [MULTI_GPU.md](MULTI_GPU.md) |
 | `QUASAR_SSD_GBPS` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
-| `QUASAR_STAGER_SLEEP` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-08-community-2x-rtx3080-20gb-ud-q4-k-xl-512k-pool/README.md), [README.md](bench-results/2026-10-08-community-rtx4090-iq3xxs-200k-code/README.md) |
+| `QUASAR_STAGER_SLEEP` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_STAGER_SSD` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_STAGE_PIN` | number | NVIDIA and AMD | [DETAILS.md](DETAILS.md) |
 | `QUASAR_STATE_HASH` | on / off | NVIDIA and AMD, Intel Arc | [SPLIT_SERVE.md](SPLIT_SERVE.md) |
@@ -686,7 +697,7 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_UC_SWZ` | on / off | NVIDIA and AMD | [RTX3070_LAPTOP.md](RTX3070_LAPTOP.md) |
 | `QUASAR_UMA_COHERENT` | number | AMD | - |
 | `QUASAR_UMA_HEADROOM_GIB` | number | NVIDIA and AMD, Intel Arc | [INTEL.md](INTEL.md), [INTEL_ARC.md](INTEL_ARC.md), [STRIX_HALO.md](STRIX_HALO.md) |
-| `QUASAR_UNBUFFERED_LOAD` | on / off | NVIDIA and AMD, Intel Arc | [QUANTS.md](QUANTS.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md), [README.md](bench-results/2026-10-01-community-rtx-5090-5950x/README.md) |
+| `QUASAR_UNBUFFERED_LOAD` | on / off | NVIDIA and AMD, Intel Arc | [QUANTS.md](QUANTS.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | `QUASAR_UNIEP_COMM_COMP` | on / off | NVIDIA and AMD | - |
 | `QUASAR_UNIEP_MULTICAST` | on / off | NVIDIA and AMD | - |
 | `QUASAR_UNIEP_MULTICAST_EXACT` | on / off | NVIDIA and AMD | - |
@@ -696,13 +707,13 @@ Off unless you set them. The last column says where each one is described.
 | `QUASAR_VERIFY_EARLY_PLE_FLAG` | number | NVIDIA and AMD | [release-notes-0.2.2.md](release-notes-0.2.2.md) |
 | `QUASAR_VERIFY_NO_HOST` | on / off | Intel Arc | [A770_SPEED_SPEC.md](A770_SPEED_SPEC.md), [INTEL.md](INTEL.md), [INTEL_ARC.md](INTEL_ARC.md) |
 | `QUASAR_VERIFY_TIMEOUT_S` | number | NVIDIA and AMD | - |
-| `QUASAR_VHEAD_BITPLANE` | number | NVIDIA and AMD | - |
+| `QUASAR_VHEAD_BITPLANE` | on / off | NVIDIA and AMD | - |
 | `QUASAR_VOLTA_FOREVER` | text | NVIDIA and AMD | - |
 | `QUASAR_VRAM_FREE` | on / off | NVIDIA and AMD | [DETAILS.md](DETAILS.md), [release-notes-0.2.7.md](release-notes-0.2.7.md) |
 | `QUASAR_WATCHDOG_S` | text | NVIDIA and AMD, Intel Arc | [DETAILS.md](DETAILS.md) |
 | `QUASAR_WDDM_BUDGET` | number | AMD, Intel Arc | [AMD_HIP.md](AMD_HIP.md) |
 
-## Switches that go back to earlier behaviour (276)
+## Switches that go back to earlier behaviour (277)
 
 These behaviours are on by default. Setting the switch returns the earlier behaviour; the notes in the register say which
 version made it the default.
@@ -736,7 +747,7 @@ version made it the default.
 | `QUASAR_GFX12_DEFAULTS` | on / off | NVIDIA and AMD | v0.2.16 | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md) |
 | `QUASAR_GFX12_EXP8` | text | AMD | v0.2.20 | - |
 | `QUASAR_GR_DOWN_RPW` | number | NVIDIA and AMD | v0.2.28 | - |
-| `QUASAR_GR_V3` | number | NVIDIA and AMD, Intel Arc | v0.2.16 | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-03-community-rx7900xtx-rocm102-nightly/README.md), [README.md](bench-results/2026-10-04-community-rx7900xtx-hipblaslt-100500/README.md) |
+| `QUASAR_GR_V3` | number | NVIDIA and AMD, Intel Arc | v0.2.16 | [DETAILS.md](DETAILS.md) |
 | `QUASAR_GU_NT512` | on / off | NVIDIA and AMD | v0.2.28 | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_HALO_Q4_ACTQ8` | on / off | NVIDIA and AMD | v0.2.29 | - |
 | `QUASAR_HALO_Q4_ATTN_BATCH` | text | NVIDIA and AMD | v0.2.29 | - |
@@ -857,7 +868,7 @@ version made it the default.
 | `QUASAR_METAL_WRAP_PLE` | on / off | Mac | v0.2.16 | - |
 | `QUASAR_MLA_MMA` | on / off | NVIDIA and AMD | v0.2.25 | - |
 | `QUASAR_MMVQ_A2` | number | Intel Arc | v0.2.16 | [INTEL.md](INTEL.md) |
-| `QUASAR_MMVQ_IL` | on / off | NVIDIA and AMD | v0.2.16 | [MMVQ_IL_TABLE.md](MMVQ_IL_TABLE.md), [OLDER_GPUS.md](OLDER_GPUS.md), [README.md](bench-results/2026-10-07-v100-decode-kernels/README.md) |
+| `QUASAR_MMVQ_IL` | on / off | NVIDIA and AMD | v0.2.16 | [MMVQ_IL_TABLE.md](MMVQ_IL_TABLE.md), [OLDER_GPUS.md](OLDER_GPUS.md) |
 | `QUASAR_MMVQ_IL_SM80` | on / off | NVIDIA and AMD | v0.2.16 | [DETAILS.md](DETAILS.md), [MMVQ_IL_TABLE.md](MMVQ_IL_TABLE.md), [release-notes-0.2.7.md](release-notes-0.2.7.md) |
 | `QUASAR_MOE_W64_TC` | number | NVIDIA and AMD | v0.2.29 | - |
 | `QUASAR_MTP_BATCH_F16` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | - |
@@ -878,7 +889,7 @@ version made it the default.
 | `QUASAR_PF_FUSED_Q50` | on / off | NVIDIA and AMD | v0.2.16 | - |
 | `QUASAR_PF_FUSED_SM75_IQ` | on / off | NVIDIA and AMD | v0.2.16 | - |
 | `QUASAR_PF_FUSED_SM75_KQ` | on / off | NVIDIA and AMD | v0.2.16 | - |
-| `QUASAR_PF_KQ_GROUP` | text | Intel Arc | - | [INTEL.md](INTEL.md) |
+| `QUASAR_PF_KQ_GROUP` | text | Intel Arc | v0.2.32 | [INTEL.md](INTEL.md) |
 | `QUASAR_PF_P1A_PLAIN` | on / off | NVIDIA and AMD | v0.2.19 | - |
 | `QUASAR_PF_PLAIN_FLOOR` | text | NVIDIA and AMD | v0.2.16 | - |
 | `QUASAR_PF_S120_MID_ALL` | on / off | NVIDIA and AMD | v0.2.28 | - |
@@ -891,17 +902,18 @@ version made it the default.
 | `QUASAR_PLE_AUTO_MMAP` | number | NVIDIA and AMD, Intel Arc | v0.2.16 | [DETAILS.md](DETAILS.md) |
 | `QUASAR_PREFILL_CPU_SHARE_AUTO` | text | NVIDIA and AMD | v0.2.17 | [DETAILS.md](DETAILS.md) |
 | `QUASAR_PREFILL_LOAN_WALK` | on / off | NVIDIA and AMD | v0.2.16 | - |
-| `QUASAR_PREFILL_STREAM_MIN` | number | NVIDIA and AMD, Intel Arc | v0.2.16 | [AMD_HIP.md](AMD_HIP.md), [STRIX_HALO.md](STRIX_HALO.md), [README.md](bench-results/2026-10-09-community-strix-halo-laptop-70w/README.md) |
+| `QUASAR_PREFILL_STREAM_MIN` | number | NVIDIA and AMD, Intel Arc | v0.2.16 | [AMD_HIP.md](AMD_HIP.md), [STRIX_HALO.md](STRIX_HALO.md) |
 | `QUASAR_PREFILL_TAIL_LOAN` | on / off | NVIDIA and AMD | v0.2.16 | - |
 | `QUASAR_PROMPT_ATTN_ESIMD` | number | Intel Arc | v0.2.16 | - |
-| `QUASAR_PROMPT_ATTN_OLD` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | [NVIDIA_V100.md](NVIDIA_V100.md), [OLDER_GPUS.md](OLDER_GPUS.md), [README.md](bench-results/2026-10-03-v100-prompt-attn/README.md) |
+| `QUASAR_PROMPT_ATTN_OLD` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | [NVIDIA_V100.md](NVIDIA_V100.md), [OLDER_GPUS.md](OLDER_GPUS.md) |
 | `QUASAR_Q2_WARP` | on / off | NVIDIA and AMD | v0.2.16 | [DETAILS.md](DETAILS.md) |
 | `QUASAR_Q36_CHUNK` | number | NVIDIA and AMD | v0.2.16 | [QWEN36.md](QWEN36.md) |
 | `QUASAR_Q36_KEEP_STAGING` | on / off | NVIDIA and AMD | v0.2.17 | - |
-| `QUASAR_Q4S_PCIE_TIER` | on / off | NVIDIA and AMD | - | - |
-| `QUASAR_Q4S_SWAP_FILE` | on / off | NVIDIA and AMD | - | - |
-| `QUASAR_Q4S_TIER_LENT` | on / off | NVIDIA and AMD | - | - |
-| `QUASAR_Q4S_TIER_PCIE` | on / off | NVIDIA and AMD | - | - |
+| `QUASAR_Q4S_PCIE_TIER` | on / off | NVIDIA and AMD | v0.2.32 | - |
+| `QUASAR_Q4S_SWAP_FILE` | on / off | NVIDIA and AMD | v0.2.32 | - |
+| `QUASAR_Q4S_TIER_LENT` | on / off | NVIDIA and AMD | v0.2.32 | - |
+| `QUASAR_Q4S_TIER_PCIE` | on / off | NVIDIA and AMD | v0.2.32 | - |
+| `QUASAR_Q4S_WMMA` | on / off | AMD | - | - |
 | `QUASAR_Q4S_XMX` | number | Intel Arc | v0.2.30 | - |
 | `QUASAR_Q4_ATTN_EAGER` | on / off | NVIDIA and AMD | v0.2.26 | - |
 | `QUASAR_Q4_D_ARGMAX` | on / off | NVIDIA and AMD | v0.2.28 | - |
@@ -930,8 +942,8 @@ version made it the default.
 | `QUASAR_QFUSE_HC_LOCAL` | text | NVIDIA and AMD | v0.2.16 | - |
 | `QUASAR_QSA_EARLY_EXIT` | number | NVIDIA and AMD, Intel Arc | v0.2.16 | - |
 | `QUASAR_QSA_FUSE_NR` | on / off | NVIDIA and AMD | v0.2.16 | - |
-| `QUASAR_QSA_SPLIT_FUSE_Q8` | on / off | NVIDIA and AMD | - | - |
-| `QUASAR_R9700_Q4` | text | NVIDIA and AMD | - | - |
+| `QUASAR_QSA_SPLIT_FUSE_Q8` | on / off | NVIDIA and AMD | v0.2.32 | - |
+| `QUASAR_R9700_Q4` | text | NVIDIA and AMD | v0.2.32 | - |
 | `QUASAR_RDNA23_CPU_MOE` | on / off | NVIDIA and AMD | v0.2.29 | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_RDNA23_HC` | on / off | NVIDIA and AMD | v0.2.29 | [AMD_HIP.md](AMD_HIP.md) |
 | `QUASAR_RDNA23_KEEP_PCIE` | on / off | NVIDIA and AMD | v0.2.29 | [AMD_HIP.md](AMD_HIP.md) |
@@ -946,11 +958,11 @@ version made it the default.
 | `QUASAR_RDNA_KQ_ALL` | on / off | NVIDIA and AMD | v0.2.19 | - |
 | `QUASAR_REMOTE_SPIN` | on / off | NVIDIA, AMD, Intel Arc | v0.2.16 | - |
 | `QUASAR_RESIDENT_PIN` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | [DETAILS.md](DETAILS.md), [TROUBLESHOOTING.md](TROUBLESHOOTING.md), [UNSLOTH_Q4.md](UNSLOTH_Q4.md) |
-| `QUASAR_RING_BYTES` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-10-04-community-rtx-4080s-iq3s/README.md), [README.md](bench-results/2026-10-04-community-rx-6800-windows/README.md) |
+| `QUASAR_RING_BYTES` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | [DETAILS.md](DETAILS.md) |
 | `QUASAR_S2_SWIGLU_Q8` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | - |
 | `QUASAR_SCORES_THREAD` | number | NVIDIA and AMD | v0.2.16 | [AMD_HIP.md](AMD_HIP.md), [DETAILS.md](DETAILS.md), [NVIDIA_V100.md](NVIDIA_V100.md) |
 | `QUASAR_SELECT_OLD` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | - |
-| `QUASAR_SM120_PERF` | on / off | NVIDIA and AMD | v0.2.16 | [DETAILS.md](DETAILS.md), [README.md](bench-results/2026-12-03-community-rtx-5090-qwen4-35b-a3b/README.md) |
+| `QUASAR_SM120_PERF` | on / off | NVIDIA and AMD | v0.2.16 | [DETAILS.md](DETAILS.md) |
 | `QUASAR_SM121_PERF` | number | NVIDIA and AMD | v0.2.16 | [DETAILS.md](DETAILS.md), [DGX_SPARK_LINUX.md](DGX_SPARK_LINUX.md) |
 | `QUASAR_SM60_PERF` | text | NVIDIA and AMD | v0.2.16 | [DETAILS.md](DETAILS.md), [OLDER_GPUS.md](OLDER_GPUS.md), [release-notes-0.2.0.md](release-notes-0.2.0.md) |
 | `QUASAR_SM60_TABLE` | number | NVIDIA and AMD | v0.2.16 | [OLDER_GPUS.md](OLDER_GPUS.md) |
@@ -960,7 +972,7 @@ version made it the default.
 | `QUASAR_SPLIT_CHUNK16K` | number | NVIDIA and AMD | v0.2.16 | [MULTI_GPU.md](MULTI_GPU.md) |
 | `QUASAR_SPLIT_FEWER_PCT` | number | NVIDIA and AMD | v0.2.21 | [MULTI_GPU.md](MULTI_GPU.md) |
 | `QUASAR_SPLIT_LEND_RESERVE` | on / off | NVIDIA and AMD | v0.2.22 | [DETAILS.md](DETAILS.md) |
-| `QUASAR_SPLIT_OWN` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | [MULTI_GPU.md](MULTI_GPU.md), [README.md](bench-results/2026-10-02-community-2x5060ti/README.md), [README.md](bench-results/2026-10-06-community-2x-rx-7900-gre/README.md) |
+| `QUASAR_SPLIT_OWN` | on / off | NVIDIA and AMD, Intel Arc | v0.2.16 | [MULTI_GPU.md](MULTI_GPU.md) |
 | `QUASAR_SWITCH_POINT` | on / off | NVIDIA and AMD | v0.2.16 | [DETAILS.md](DETAILS.md) |
 | `QUASAR_SYCL_BF16_DET` | number | Intel Arc | v0.2.16 | - |
 | `QUASAR_SYCL_BMG_ROUTED_EXPERTS` | on / off | Intel Arc | v0.2.20 | [INTEL.md](INTEL.md) |
@@ -1024,7 +1036,7 @@ except the thinking default (off) and the memory tier (chosen for your computer 
 | `--mtp FILE --spec mtp (Mac)` | the Metal engine takes the MTP sidecar like the CUDA and HIP ones since its command line was aligned (L32-METAL f9fbc1d186): --mtp FILE --spec mtp --spec-adaptive, only when its --info FILE --kv says mtp=1; a Mac keeps the whole model in memory: no tiers, no pictures | engine-flag | default |
 
 
-## Qwen4-35B-A3B options (21)
+## Qwen4-35B-A3B options (22)
 
 These are command-line options and variables of `quasar launch` and setup, not engine variables. Nothing here is on unless you ask,
 except the build and the PLE table (chosen for your computer), pictures and the MTP sidecar (on by default; `--mtp off` and `--vision off` leave them out).
@@ -1053,4 +1065,5 @@ The engine flags named here are provisional until the engine's own list is final
 | `--loop on/off (setup)` | Counts where qwen4_family.LOOP_READY says so (the Unsloth UD-Q4_K_XL build: NVIDIA and Mac; coming on AMD). setup's Loop choice for Qwen4-35B-A3B: on fetches Qwen4-35B-A3B-Loop.safetensors (147 MB) and writes the run config key `qwen4_loop` and the engine's loop flags (--loop-adapter, --loop-passes, --loop-coda); off (the default) fetches and writes nothing | setup-flag | opt-in |
 | `--ple q4/q8 (setup)` | setup's PLE table choice for Qwen4-35B-A3B (the same setting as the launcher's --ple) | setup-flag | default |
 | `QUASAR_QWEN4_ON_MAIN` | ONE ENGINE (owner decision 2026-12-14, release 0.2.32): on NVIDIA (CUDA), Intel Arc (SYCL) and Mac (Metal) every Qwen4-35B-A3B .strata tier (Compact / Balanced / Ultra) runs on the main `quasar` engine, always (the dense half is converted once and the routed experts run in place, the ones that do not fit the card in host RAM); the packages of those backends no longer hold quasar-q4-lite, so this variable changes nothing there (0 cannot reach a program that is not in the package). Only AMD (HIP) keeps quasar-q4-lite until the owner hands AMD over: there 1 puts a tier on the main engine and 0 (or unset, the default) keeps quasar-q4-lite. A saved run config that still names quasar-q4-lite keeps running as saved until the one-time move to the main engine (first Load, `quasar models move-to-main`, or `quasar update`) rewrites it. The host's switch sets it (qwen4.mjs QWEN4_ON_MAIN_SWITCH); no engine code reads the variable | env | default |
+| `QUASAR_QWEN4_STRP_PROFILE` | Off switch of the calibrated expert profile (0.2.33): on a CUDA GGUF install setup / `quasar update` / Load publishes terminal/data/qwen4_strp_ranks.bin as expert-profile-40x256.bin and migrates an unmodified uniform profile (sha 2d2b771d...) to it (golden top-1 / KL equal or slightly better, decode +4..+30% on a spilling 12 GB card; answers change at noise level). QUASAR_QWEN4_STRP_PROFILE=0 (also off / false / no) in the environment those commands run in: no profile is published or migrated (the uniform profile is written when none exists), and an already-published profile is never touched in either direction. SYCL / HIP / Metal are not affected. Python-side only: no engine code reads it. | env | rollback |
 

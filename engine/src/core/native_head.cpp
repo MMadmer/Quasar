@@ -43,6 +43,32 @@ NativeHead::~NativeHead() {
     unload();
 }
 
+#ifdef QUASAR_RTX30_CUDA
+bool NativeHead::ensure_bitplane(uint64_t min_free_bytes) const {
+    if (bitplane_ != nullptr) return true;
+    if (host_ != nullptr || weights_ == nullptr) return false;
+    if (!(type_ == 8 || type_ == 12 || type_ == 13 || type_ == 14)) return false;
+    if (type_ == 14 && quasar::kernels::native_q6_k_packed_enabled()) return false;
+    const char* env_vh = std::getenv("QUASAR_VHEAD_BITPLANE");
+    if (env_vh != nullptr && env_vh[0] == '0') return false;
+    if (!quasar::kernels::vhead_bitplane_supported()) return false;
+    ScopedDev on_dev(device_);
+    size_t free_b = 0, total_b = 0;
+    if (cudaMemGetInfo(&free_b, &total_b) == cudaSuccess && free_b > min_free_bytes) {
+        bitplane_ = quasar::kernels::vhead_bitplane_create(type_, weights_, n_in_, n_out_);
+        if (bitplane_ != nullptr) {
+            std::fprintf(stderr, "quasar: exact bit-plane LM head enabled (%s, +%.1f MiB VRAM; QUASAR_VHEAD_BITPLANE=0 disables)\n",
+                         quasar::gguf_type_name((uint32_t) type_),
+                         (double) quasar::kernels::vhead_bitplane_bytes(bitplane_) / (1024.0 * 1024.0));
+            return true;
+        }
+    } else {
+        (void) cudaGetLastError();
+    }
+    return false;
+}
+
+#endif  // QUASAR_RTX30_CUDA
 void NativeHead::unload() {
     if (bitplane_) { quasar::kernels::vhead_bitplane_destroy(bitplane_); bitplane_ = nullptr; }
     if (peer_device_ >= 0) {
@@ -267,6 +293,9 @@ bool NativeHead::load(const std::vector<std::string>& shards, int64_t n_in, int6
         if (host_ == nullptr && (type_ == 8 || type_ == 12 || type_ == 13 || type_ == 14) &&
             quasar::kernels::vhead_bitplane_enabled() &&
             !(type_ == 14 && quasar::kernels::native_q6_k_packed_enabled())) {
+#ifdef QUASAR_RTX30_CUDA
+            (void) ensure_bitplane(1536ull << 20);
+#else  // not QUASAR_RTX30_CUDA: the base text
             size_t free_b = 0, total_b = 0;
             // Require >= 1.5 GiB VRAM headroom so small-VRAM cards keep their expert slots.
             if (cudaMemGetInfo(&free_b, &total_b) == cudaSuccess && free_b > (1536ull << 20)) {
@@ -279,6 +308,7 @@ bool NativeHead::load(const std::vector<std::string>& shards, int64_t n_in, int6
             } else {
                 (void) cudaGetLastError();
             }
+#endif  // QUASAR_RTX30_CUDA
         }
         if (quasar::core::manifest::enabled()) {   // QUASAR_MANIFEST: what the head holds and where
             namespace mf = quasar::core::manifest;

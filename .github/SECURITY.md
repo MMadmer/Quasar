@@ -1,7 +1,7 @@
 # Security
 
 > **The installers, the one-line commands and the update feed linked on this page belong to Strata and install Strata.**
-> Quasar is installed from its [release archive for RTX 30 cards](../docs/RTX3070_LAPTOP.md#use-the-built-engine) or [built from source](../docs/SOURCE_INSTALL.md).
+> Quasar has no installers or packages yet: [build it and install it over an installation of Strata](../docs/RTX3070_LAPTOP.md#build).
 
 This is an unofficial fork. Vulnerabilities of the engine and the server, which come from the Quasar project, go to that
 project as described below. Report problems in the changes made here as an [issue of this fork](https://github.com/MMadmer/Strata/issues).

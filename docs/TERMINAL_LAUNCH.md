@@ -1,7 +1,7 @@
 # `quasar launch`: set up, serve and watch
 
 > **The installers, the one-line commands and the update feed linked on this page belong to Strata and install Strata.**
-> Quasar is installed from its [release archive for RTX 30 cards](RTX3070_LAPTOP.md#use-the-built-engine) or [built from source](SOURCE_INSTALL.md).
+> Quasar has no installers or packages yet: [build it and install it over an installation of Strata](RTX3070_LAPTOP.md#build).
 
 This page is for anyone who uses the installed Terminal. One command chooses a model, tunes it, starts serving and
 opens a monitor. It also connects your coding apps. Text previews of the screens are in

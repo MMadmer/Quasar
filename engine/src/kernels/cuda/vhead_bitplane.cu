@@ -23,6 +23,9 @@
 #include "quasar/kernels/vhead_bitplane.hpp"
 #include "quasar/core/bw_q4.hpp"
 #include "quasar/core/r9700_q4.hpp"
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#endif  // QUASAR_RTX30_CUDA
 #include "quasar/core/emulate.hpp"
 #if !defined(__HIPCC__)
 #include "quasar/cuda/blackwell_sm120_common.cuh"
@@ -965,6 +968,16 @@ bool vhead_bitplane_enabled() {
         const auto prof = quasar::core::bw_q4_current_profile();
         return prof.vram_bytes >= 28ULL * quasar::core::kBwGiB;
     }
+#ifdef QUASAR_RTX30_CUDA
+    // Auto-enable at head load under QUASAR_RTX30_Q4=1 / _EXACT=1 on >=28 GiB sm_86 cards (RTX A6000 48 GB);
+    // 24 GiB sm_86 cards (RTX 3090 / 3090 Ti) lazily enable via NativeHead::ensure_bitplane() only when 100% resident.
+    if (quasar::core::rtx30_q4_active() &&
+        quasar::core::rtx30_q4_card_info().vram_bytes >= 28ULL * quasar::core::kRtx30GiB &&
+        quasar::core::rtx30_q4_feature_exact("QUASAR_RTX30_Q4_VHEAD", true) &&
+        vhead_bitplane_supported()) {
+        return true;
+    }
+#endif  // QUASAR_RTX30_CUDA
     return false;
 }
 

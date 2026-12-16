@@ -14,6 +14,10 @@
 #include "quasar/core/amd_community.hpp"
 #include "quasar/core/r9700_q4.hpp"
 #include "quasar/core/r9700_q4_pf.hpp"
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#include "quasar/prefill/rtx30_pf_exp.hpp"
+#endif  // QUASAR_RTX30_CUDA
 
 #include <cuda_runtime.h>
 
@@ -4203,7 +4207,11 @@ bool qsa_block_scores_tc(const float* pooled, const float* dead, const float* q_
     }();
     // REVIEW-NV B2b: the Ozaki 3xFP16 scorer (=3) rounds differently from the TF32 scorers (and turns |q| or |k| >= 65520 into NaN in the
     // ordering), so it is opt-in on every card, as =1 / =2 are: QUASAR_SELECT_F16=3.  Unset: 0.
+#ifdef QUASAR_RTX30_CUDA
+    const int f16_sel = (f16_env >= 0) ? f16_env : (quasar::prefill::rtx30_q4_pf_exp(dev) ? 1 : 0);
+#else  // not QUASAR_RTX30_CUDA: the base text
     const int f16_sel = (f16_env >= 0) ? f16_env : 0;
+#endif  // QUASAR_RTX30_CUDA
     const int adev = dev;
     static std::atomic<int> v2_bin_ok[64];
     int bok = v2_bin_ok[adev].load(std::memory_order_acquire);

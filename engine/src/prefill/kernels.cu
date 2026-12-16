@@ -7,6 +7,10 @@
 #include "quasar/kernels/kv_fp8.hpp"
 #include "quasar/kernels/gfx_arch.hpp"
 #include "quasar/core/r9700_q4_pf.hpp"
+#ifdef QUASAR_RTX30_CUDA
+#include "quasar/core/rtx30_q4.hpp"
+#include "quasar/prefill/rtx30_pf_exp.hpp"
+#endif  // QUASAR_RTX30_CUDA
 #include "quasar/kernels/router_top10.hpp"
 #include "quasar/core/emulate.hpp"
 #include "quasar/core/per_device_flag.hpp"
@@ -2463,7 +2467,15 @@ int gdn_tc_tiles() {
         const char* v = std::getenv("QUASAR_GDN_TC_TILES4");
         return (v == nullptr || v[0] == '\0') ? -1 : (v[0] != '0' ? 1 : 0);
     }();
+#ifdef QUASAR_RTX30_CUDA
+    const bool tiles4 = tiles4_env >= 0
+                            ? (tiles4_env != 0)
+                            : ((cc_of_dev[dev] == 120 && quasar::nv8211_device(dev)) ||
+                               quasar::prefill::rtx30_q4_pf_exp(dev));
+    if (tiles4 && quasar::prefill::rtx30_q4_pf_exp(dev)) return 4;
+#else  // not QUASAR_RTX30_CUDA: the base text
     const bool tiles4 = tiles4_env >= 0 ? (tiles4_env != 0) : (cc_of_dev[dev] == 120 && quasar::nv8211_device(dev));
+#endif  // QUASAR_RTX30_CUDA
     return tiles4 && sms_of[dev] >= 4 * HV ? 4 : sms_of[dev] >= 2 * HV ? 2 : 1;
 }
 // the output norm's operands, when the split scan fuses it (see gdn_tc_scan_kernel NORM)
@@ -5173,7 +5185,11 @@ bool pf_fuse_combine_write_on() {
     if (env >= 0) return env != 0;
     return (quasar::core::r9700_pf_fast() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_COMB_WR", true)) || (quasar::core::r9700_pf_exact() && quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_EXACT_HC4", true));
 #else
+#ifdef QUASAR_RTX30_CUDA
+    return env >= 0 ? (env != 0) : (is_desktop_sm120() || quasar::core::rtx30_q4_active());
+#else  // not QUASAR_RTX30_CUDA: the base text
     return env >= 0 ? (env != 0) : is_desktop_sm120();
+#endif  // QUASAR_RTX30_CUDA
 #endif
 }
 void gr_write_norm_rs(float* R, const float* bo, const float* inj, int64_t inj_ld, const float* w_norm_next, float eps,
@@ -5910,7 +5926,13 @@ static void gdn_recurrence_impl(int variant, float* state, const float* h, const
                 else {   // the 99-KB cards (sm_86 / 89 / 120): the single-buffered v / T / P plan
                     if (pr) why = gdn_chunk_why(true, e, false);
                     // QUASAR_GDN_TC_NP=1|2 (experiment, not a default): fewer split passes a product on this plan, other bits
+#ifdef QUASAR_RTX30_CUDA
+                    static const int tc_np_env = [] { const char* v = std::getenv("QUASAR_GDN_TC_NP"); return (v && v[0]) ? std::atoi(v) : 0; }();
+                    const int tc_np = tc_np_env > 0 ? (tc_np_env == 1 || tc_np_env == 2 ? tc_np_env : 3)
+                                                    : (quasar::prefill::rtx30_q4_pf_exp() ? 1 : 3);
+#else  // not QUASAR_RTX30_CUDA: the base text
                     static const int tc_np = [] { const char* v = std::getenv("QUASAR_GDN_TC_NP"); const int x = v ? std::atoi(v) : 3; return x == 1 || x == 2 ? x : 3; }();
+#endif  // QUASAR_RTX30_CUDA
                     e = gdn_rec_tc(state, h, gate, beta, y, T, cs, true, tc_np, tcnp, tcl);
                     if (e == cudaSuccess) { sel = kGdnTcSplit; why = ""; normed = tcnp != nullptr; }
                 }

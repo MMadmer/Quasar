@@ -1,9 +1,9 @@
 # Quasar guides
 
 > **The installers, the one-line commands and the update feed linked on this page belong to Strata and install Strata.**
-> Quasar is installed from its [release archive for RTX 30 cards](RTX3070_LAPTOP.md#use-the-built-engine) or [built from source](SOURCE_INSTALL.md).
+> Quasar has no installers or packages yet: [build it and install it over an installation of Strata](RTX3070_LAPTOP.md#build).
 
-**New here? Start with [Install Quasar](INSTALL.md).** Download the one installer for your system (Windows, Linux or Mac), or install the Terminal with one line. Both use released engine packages. This documentation is for version 0.2.32.
+**New here? Start with [Install Quasar](INSTALL.md).** Download the one installer for your system (Windows, Linux or Mac), or install the Terminal with one line. Both use released engine packages. This documentation is for version 0.2.33.
 
 ## Use Quasar
 
