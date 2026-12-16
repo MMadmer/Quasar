@@ -1260,6 +1260,9 @@ def param_name(opener: str, declared=None) -> str | None:
     # Without a schema (an undeclared tool) an opener that is exactly `function` is taken as a parameter too
     if declared is not None and not declared and opener.strip() == "function":
         return name
+    # Without a schema (an undeclared tool) an opener that is exactly `function` is taken as a parameter too
+    if not declared and opener.strip() == "function":
+        return name
     if not name or name in NOT_PARAMS or name.lower() in ("null", "none"):
         return None
     return name
