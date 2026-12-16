@@ -4,7 +4,7 @@
 
 #include "ling32_engine.hpp"
 #include "ling32_vision_gpu.hpp"
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -19,7 +19,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 class VisionRun {
 public:
@@ -298,4 +298,4 @@ inline int run_mm_batch(Ling32Engine& E, const std::string& batch_file, const Vi
     return 0;
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

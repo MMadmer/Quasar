@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from unittest import mock
 
-from strata_cli.launch import runner
-from strata_cli.launch.app import Ctx
+from quasar_cli.launch import runner
+from quasar_cli.launch.app import Ctx
 from tests.terminal.test_launch_tui import Base, make_ctx, press, text_of, typed
 
 HELP = "  --prefill N          prompt chunk size (default 2048)\n  --kv fp16|int8       KV storage\n  --native-rope        experimental pinned rotary\n"
@@ -20,12 +20,12 @@ class AdvancedLatency(Base):
     def ctx_with_engine(self):
         ctx = make_ctx()
         ctx.settings.family, ctx.settings.model = "qwen", "IQ3_XXS"
-        base = {"exe": "component:strata-engine", "args": ["--max-context", "32768", "--kv", "int8", "--prefill", "auto"]}
+        base = {"exe": "component:quasar-engine", "args": ["--max-context", "32768", "--kv", "int8", "--prefill", "auto"]}
         self.help = mock.Mock(return_value=HELP)
         self.derive = mock.Mock(side_effect=runner.derive_config)
         for p in (mock.patch.object(Ctx, "base_config", lambda self: base),
-                  mock.patch.object(Ctx, "engine_exe", lambda self: "/engine/strata"),
-                  mock.patch("strata_cli.launch.params.engine_help_text", self.help),
+                  mock.patch.object(Ctx, "engine_exe", lambda self: "/engine/quasar"),
+                  mock.patch("quasar_cli.launch.params.engine_help_text", self.help),
                   mock.patch.object(runner, "derive_config", self.derive)):
             p.start()
             self.addCleanup(p.stop)

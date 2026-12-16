@@ -16,7 +16,7 @@ const langs = ['en', 'zh', 'ja', 'de', 'es', 'ru', 'pt', 'ko', 'fr', 'he'];
 const catalogs = Object.fromEntries(langs.map(l => [l, JSON.parse(src(`../src/locales/${l}.json`))]));
 
 test('the agent status says whether the host is paused, so the toolbar can show Resume (also after a reload)', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-a7099-ui-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-a7099-ui-'));
   const b = createAgentBridge({ dataDir: dir, connections: () => [], localInstances: () => [] });
   try {
     assert.equal(b.status().paused, false);
@@ -28,7 +28,7 @@ test('the agent status says whether the host is paused, so the toolbar can show 
 });
 
 test('a second resume has nothing to lift', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-a7099-ui-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-a7099-ui-'));
   const b = createAgentBridge({ dataDir: dir, connections: () => [], localInstances: () => [] });
   try {
     await b.prepareForUpdate();
@@ -38,10 +38,10 @@ test('a second resume has nothing to lift', async () => {
   } finally { await b.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the host route resumes only when no "Update Strata" job is running; the page offers it as a button and as /resume-agents', () => {
+test('the host route resumes only when no "Update Quasar" job is running; the page offers it as a button and as /resume-agents', () => {
   const index = src('../server/index.mjs');
   const route = index.slice(index.indexOf("path === '/api/chat/resume-after-update'"));
-  assert.match(route.slice(0, 600), /j\.kind === 'update-strata' && j\.state === 'running'\)\) return error\(res, 409/);
+  assert.match(route.slice(0, 600), /j\.kind === 'update-quasar' && j\.state === 'running'\)\) return error\(res, 409/);
   assert.match(route.slice(0, 700), /agent\.resumeAfterUpdate\(\)/);
   const chat = src('../src/screens/Chat.tsx'), pauseLib = src('../src/lib/agent-pause.ts'), card = src('../src/components/SidebarUpdateCard.tsx');
   assert.match(pauseLib, /api\.post\('\/api\/chat\/resume-after-update'/);

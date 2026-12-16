@@ -6,7 +6,7 @@
 #include <cstring>
 #include <unistd.h>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 namespace {
 
@@ -325,4 +325,4 @@ std::string snap_load(const std::string& path, const SnapBinding& want, SnapBind
     return {};
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

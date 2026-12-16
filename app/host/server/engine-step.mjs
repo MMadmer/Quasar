@@ -6,7 +6,7 @@
  * test start) next to the model files. It reports through the job's own progress fields, so the UI shows one combined total.
  *
  * It never throws: a failed engine download leaves the model files alone and becomes `engine.state === 'failed'` with a retry
- * message. Loading, starting and serving never download (STRATA_NO_ACQUIRE stays on for them); this runs only inside the install
+ * message. Loading, starting and serving never download (QUASAR_NO_ACQUIRE stays on for them); this runs only inside the install
  * job the user started. Contract: see phaseA-tests/notes-split-s6.md ("Job contract").
  */
 
@@ -30,20 +30,20 @@ export function createEngineStep({ control, signal = null, onChange = () => {} }
       try { usable = !!(await control.engine()).usable; } catch { /* treated as not usable */ }
       let report = null;
       try {
-        report = await control.updateCheck({ wantEngine: true });   // this step runs for a Qwen model: the Strata engine is wanted even on an Inkling-only PC (rc1 fix #8)
+        report = await control.updateCheck({ wantEngine: true });   // this step runs for a Qwen model: the Quasar engine is wanted even on an Inkling-only PC (rc1 fix #8)
       } catch (error) {
         if (usable) {   // the check failed (feed down, signature, rejected package): said so, never "installed". The engine on disk stays in use; the model is ready.
           const plain = plainUpdateError(error, 'engine');
-          note = `Your model is ready. Strata could not check for a newer engine, so the engine you have stays in use. ${plain.next}`;
+          note = `Your model is ready. Quasar could not check for a newer engine, so the engine you have stays in use. ${plain.next}`;
           set({ state: 'failed', error: plain.headline, details: plain.details, retry: RETRY, message: note });
           return { ...part };
         }
         throw error;
       }
       const engine = report.engine ?? {};
-      /* #6830: an engine the person chose or went back to (`strata components rollback`, Settings > Engine, `components use`) is pinned. A model's install or a change
+      /* #6830: an engine the person chose or went back to (`quasar components rollback`, Settings > Engine, `components use`) is pinned. A model's install or a change
          of its settings never switches it: the job used to run the updater for the newer engine still on disk, which dropped the pin and the skipped list and put the
-         broken release back. The newer one stays offered in Settings > Engine and by `strata update`. */
+         broken release back. The newer one stays offered in Settings > Engine and by `quasar update`. */
       if (engine.status === 'available' && (engine.person_chose === true || (usable && engine.pinned))) {   // person_chose: Control's own word for it (5907fe7ff); pinned alone covers a pin whose newer engine is not on disk
         const here = engine.installed?.version ?? null, offered = engine.offered?.version ?? null;
         set({ state: 'current', version: here, percent: 100, message: `The engine you chose${here ? ` (${here})` : ''} stays in use.${offered ? ` A newer one (${offered}) is offered: Settings > Engine switches to it.` : ''}` });
@@ -91,7 +91,7 @@ export function createEngineStep({ control, signal = null, onChange = () => {} }
     const modelRemaining = Number.isFinite(model?.remaining_gb) ? model.remaining_gb : null;
     const active = !['done', 'current', 'skipped', 'failed'].includes(part.state);
     const engineRemaining = active || part.state === 'done' ? Math.max(0, part.total_gb - part.done_gb) : 0;
-    /* The install knows its files (strata_mcp files_progress): the model's parts and the picture reader, each counted. Without that, one
+    /* The install knows its files (quasar_mcp files_progress): the model's parts and the picture reader, each counted. Without that, one
        model part from the combined figures. The engine is added either way. */
     const own = Array.isArray(install.parts) && install.parts.some(p => p?.kind === 'model') ? install.parts.filter(p => p?.kind !== 'engine') : null;
     const parts = [

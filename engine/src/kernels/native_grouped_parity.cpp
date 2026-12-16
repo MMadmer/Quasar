@@ -12,9 +12,9 @@
 //
 // Random bytes are valid codes for every format here (every grid index is in range); only the fp16 block scales are
 // set, small enough that the SwiGLU outputs keep a finite fp16 q8_1 scale.
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/core/emulate.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/core/emulate.hpp"
 
 #include <cuda_runtime.h>
 
@@ -28,7 +28,7 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 
@@ -378,14 +378,14 @@ void bench(cudaStream_t s, std::mt19937& rng) {
 }
 
 
-#if defined(STRATA_Q4_OPT) && !defined(__HIP_PLATFORM_AMD__) && !defined(__HIPCC__)
+#if defined(QUASAR_Q4_OPT) && !defined(__HIP_PLATFORM_AMD__) && !defined(__HIPCC__)
 void check_moe_sh9(cudaStream_t s, std::mt19937& rng, bool do_bench) {
     {
         int dev = 0, maj = 0, mnr = 0;
         if (cudaGetDevice(&dev) == cudaSuccess &&
             cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
             cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess) {
-            const int cc = strata::cc_of(maj, mnr);
+            const int cc = quasar::cc_of(maj, mnr);
             if (cc < 75) {
                 std::printf("SKIP moe_sh9: requires sm_75+ (this device: sm_%d)\n", cc);
                 return;
@@ -400,14 +400,14 @@ void check_moe_sh9(cudaStream_t s, std::mt19937& rng, bool do_bench) {
         else unsetenv(k);
 #endif
     };
-    const char* prev_sh9 = std::getenv("STRATA_MOE_SH9");
+    const char* prev_sh9 = std::getenv("QUASAR_MOE_SH9");
     const std::string saved_sh9 = prev_sh9 ? prev_sh9 : "";
     k::native_expert_set_mode(8, 0);
-    set_env("STRATA_MOE_SH9", "1");
+    set_env("QUASAR_MOE_SH9", "1");
 
     const std::pair<int, int> pairs[] = {
         {12, 13},
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
         {13, 14}, {12, 14}, {14, 14},
 #endif
         {13, 13}, {8, 8},
@@ -602,7 +602,7 @@ void check_moe_sh9(cudaStream_t s, std::mt19937& rng, bool do_bench) {
     }
 
     k::native_expert_set_mode(-1, 0);
-    set_env("STRATA_MOE_SH9", prev_sh9 ? saved_sh9.c_str() : nullptr);
+    set_env("QUASAR_MOE_SH9", prev_sh9 ? saved_sh9.c_str() : nullptr);
     cudaFree(d_xf); cudaFree(d_x); cudaFree(d_scratch); cudaFree(d_sh_hq);
     cudaFree(d_out0); cudaFree(d_out1); cudaFree(d_sh_out0); cudaFree(d_sh_out1);
     cudaFree(d_ref_gate); cudaFree(d_ref_up); cudaFree(d_ref_hq); cudaFree(d_sh_blob); cudaFree(d_ptr); cudaFree(d_start); cudaFree(d_ng); cudaFree(d_dst); cudaFree(d_tok);
@@ -619,14 +619,14 @@ int main(int argc, char** argv) {
         // for a strided one; the two sum in a different order, so "bitwise equal to v1" does not hold between them there (summation
         // order only: round 0214 diagnosis, RESULTS-ENGAMD.md).  Pin the CUDA layout for both runs unless the caller chose a mode.
         cudaDeviceProp prop;
-        if (std::getenv("STRATA_EXP_MODE") == nullptr && cudaGetDeviceProperties(&prop, 0) == cudaSuccess &&
+        if (std::getenv("QUASAR_EXP_MODE") == nullptr && cudaGetDeviceProperties(&prop, 0) == cudaSuccess &&
             std::strstr(prop.gcnArchName, "gfx1151") != nullptr) {
 #ifdef _WIN32
-            _putenv_s("STRATA_EXP_MODE", "0");
+            _putenv_s("QUASAR_EXP_MODE", "0");
 #else
-            setenv("STRATA_EXP_MODE", "0", 1);
+            setenv("QUASAR_EXP_MODE", "0", 1);
 #endif
-            std::printf("gfx1151: STRATA_EXP_MODE=0 pinned for both runs (mode 8 and the CUDA layout differ in summation order)\n");
+            std::printf("gfx1151: QUASAR_EXP_MODE=0 pinned for both runs (mode 8 and the CUDA layout differ in summation order)\n");
         }
     }
 #endif
@@ -640,11 +640,11 @@ int main(int argc, char** argv) {
     std::mt19937 rng(316);
     if (!sh9_only) {
     for (int gu : {16, 17, 18, 21, 22, 23, 29, 42, 12, 13,
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
                    14,
 #endif
-                   8})        // STRATA_GU_FMTS
-        for (int dt : {20, 23, 42, 7, 8, 6, 12}) check(gu, dt, 512, 256, s, rng);   // STRATA_D_FMTS (6 = Q5_0: UD-IQ4_XS / Q3_K_XL, 12 = Q4_K: heretic); IQ4_XS: n_ff % 256
+                   8})        // QUASAR_GU_FMTS
+        for (int dt : {20, 23, 42, 7, 8, 6, 12}) check(gu, dt, 512, 256, s, rng);   // QUASAR_D_FMTS (6 = Q5_0: UD-IQ4_XS / Q3_K_XL, 12 = Q4_K: heretic); IQ4_XS: n_ff % 256
     check(42, 42, 2560, 640, s, rng);
     check(21, 20, 2560, 640, s, rng);                                   // a model's shapes
     // round 0214: every expert type pair of the new Unsloth Qwen3.8-Flash-Next sets at the model's 2560 x 640
@@ -661,7 +661,7 @@ int main(int argc, char** argv) {
     for (int gu : {19, 29, 16, 17, 22, 18, 21})
         for (int dt : {16, 17, 22, 18, 21}) check(gu, dt, 2048, 512, s, rng);
     }
-#if defined(STRATA_Q4_OPT) && !defined(__HIP_PLATFORM_AMD__) && !defined(__HIPCC__)
+#if defined(QUASAR_Q4_OPT) && !defined(__HIP_PLATFORM_AMD__) && !defined(__HIPCC__)
     check_moe_sh9(s, rng, do_bench);
 #endif
     if (do_bench && !sh9_only) bench(s, rng);

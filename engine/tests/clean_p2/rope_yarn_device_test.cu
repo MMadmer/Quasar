@@ -2,7 +2,7 @@
 // (ramp bit-exact, cos / sin within 1e-6 absolute: the device libm is not the host's).  The double-precision functions of the header (corr_dim, corr_dims, mscale,
 // freq_scale) run on the host only in the engine, so the kernel arguments are formed here exactly as the golden test forms them.
 // build: nvcc -O2 -std=c++17 -Iengine/include rope_yarn_device_test.cu -o rope_dev   usage: rope_dev <rope_current.txt>
-#include "strata/kernels/rope_yarn_math.hpp"
+#include "quasar/kernels/rope_yarn_math.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -25,7 +25,7 @@
 #define cudaFree hipFree
 #endif
 
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 struct Item { float theta, fs, lo, hi, ext, attn; int pair; };
 

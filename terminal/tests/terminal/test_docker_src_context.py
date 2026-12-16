@@ -76,13 +76,13 @@ class SourceBuildContext(unittest.TestCase):
         self.assertTrue(excluded("build/y", rules))
 
     def test_the_engine_source_is_in_the_context(self):
-        for path in ("engine/CMakeLists.txt", "engine/src", "engine/third_party/strata-ggml", "engine/third_party/strata-gguf-py",
+        for path in ("engine/CMakeLists.txt", "engine/src", "engine/third_party/quasar-ggml", "engine/third_party/quasar-gguf-py",
                      "terminal/tools/vision/CMakeLists.txt", "terminal/requirements.txt", "tools/packaging/package_engine.py",
-                     "tools/packaging/engine_targets.sh", "tools/docker/entrypoint.sh", "tools/docker/strata-wrapper.sh"):
+                     "tools/packaging/engine_targets.sh", "tools/docker/entrypoint.sh", "tools/docker/quasar-wrapper.sh"):
             self.assertFalse(excluded(path, self.rules), f"{path} is cut out of the source build's context")
 
     def test_the_built_engine_folders_stay_out(self):
-        for path in ("terminal/engine/strata", "terminal/engine-sycl/x", "terminal/engine-cuda12/x", "engine-sycl/x", "engine-cuda12/x",
+        for path in ("terminal/engine/quasar", "terminal/engine-sycl/x", "terminal/engine-cuda12/x", "engine-sycl/x", "engine-cuda12/x",
                      "build/CMakeCache.txt", "engine/third_party/llama.cpp/x", ".git/config"):
             self.assertTrue(excluded(path, self.rules), f"{path} should not be copied into the build")
 
@@ -100,7 +100,7 @@ class SourceBuildContext(unittest.TestCase):
         named = r"-f tools/docker/Dockerfile\.src(?![.\w])"
         for path in (REPO / "docs" / "DOCKER.md", DOCKERFILE):
             text = path.read_text(encoding="utf-8")
-            builds = len(re.findall(r"docker build -t strata:src", text))
+            builds = len(re.findall(r"docker build -t quasar:src", text))
             self.assertGreaterEqual(builds, 2, path.name)
             self.assertEqual(builds, len(re.findall(named, text)), f"{path.name}: a source build command has no -f")
         self.assertFalse((REPO / "Dockerfile").exists())

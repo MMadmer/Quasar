@@ -1,22 +1,22 @@
-// src/kernels/cuda/qsa_prompt_attn.cu - see include/strata/kernels/qsa_prompt_attn.hpp.
-#include "strata/core/emulate.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/defaults_026.hpp"
-#include "strata/core/sm75_series.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/core/halo_env.hpp"
-#include "strata/core/gfx12_platform_defaults.hpp"
-#include "strata/core/q4_arch_switch.hpp"
-#include "strata/core/r9700_q4_pf.hpp"
+// src/kernels/cuda/qsa_prompt_attn.cu - see include/quasar/kernels/qsa_prompt_attn.hpp.
+#include "quasar/core/emulate.hpp"
+#include "quasar/core/sm120_series.hpp"
+#include "quasar/core/defaults_026.hpp"
+#include "quasar/core/sm75_series.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/core/halo_env.hpp"
+#include "quasar/core/gfx12_platform_defaults.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
+#include "quasar/core/r9700_q4_pf.hpp"
 #include <cstdlib>
 #include <cstring>
-#include "strata/kernels/qsa_prompt_attn.hpp"
-#include "strata/kernels/gfx_arch.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/pdl.hpp"
-#define STRATA_Q81_FASTMATH_DIV
-#include "strata/kernels/q8_1_finite.hpp"
+#include "quasar/kernels/qsa_prompt_attn.hpp"
+#include "quasar/kernels/gfx_arch.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/pdl.hpp"
+#define QUASAR_Q81_FASTMATH_DIV
+#include "quasar/kernels/q8_1_finite.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -32,20 +32,20 @@
 #include <type_traits>
 
 // The Volta (sm_70) prompt-attention kernels (m8n8k4, further down) are compiled into the experimental CUDA build
-// (STRATA_EXPERIMENTAL_SM60) and into strata-q4-lite's packages that carry an sm_70 image (its CMake defines
-// STRATA_PA_VOLTA_KERNELS for this file alone).  Without them an sm_70 card has no kernel here: m16n8k8 / m16n8k16 are
+// (QUASAR_EXPERIMENTAL_SM60) and into quasar-q4-lite's packages that carry an sm_70 image (its CMake defines
+// QUASAR_PA_VOLTA_KERNELS for this file alone).  Without them an sm_70 card has no kernel here: m16n8k8 / m16n8k16 are
 // sm_75+ and compile to a trap, so the host must not launch them (qsa_prompt_attn_batch returns false below sm_75).
-#if defined(STRATA_EXPERIMENTAL_SM60) || defined(STRATA_PA_VOLTA_KERNELS)
-#define STRATA_PA_VOLTA_BUILD 1
+#if defined(QUASAR_EXPERIMENTAL_SM60) || defined(QUASAR_PA_VOLTA_KERNELS)
+#define QUASAR_PA_VOLTA_BUILD 1
 #endif
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int HD = 256;           // head_dim
-constexpr int G = strata::core::kCompiledGeometry.n_head / strata::core::kCompiledGeometry.n_head_kv;   // query heads per KV head (12 for Flash-Next); the tiles pad the rows to 16, so G <= 16
+constexpr int G = quasar::core::kCompiledGeometry.n_head / quasar::core::kCompiledGeometry.n_head_kv;   // query heads per KV head (12 for Flash-Next); the tiles pad the rows to 16, so G <= 16
 static_assert(G >= 1 && G <= 16, "qsa_prompt_attn: query heads per KV head must be 1..16 (one M16 tile)");
-static_assert(HD == strata::core::kCompiledGeometry.head_dim && G == strata::core::kCompiledGeometry.n_head / strata::core::kCompiledGeometry.n_head_kv, "qsa_prompt_attn is compiled for core/geometry.hpp");
+static_assert(HD == quasar::core::kCompiledGeometry.head_dim && G == quasar::core::kCompiledGeometry.n_head / quasar::core::kCompiledGeometry.n_head_kv, "qsa_prompt_attn is compiled for core/geometry.hpp");
 #ifndef D1_CH
 #define D1_CH 32
 #endif
@@ -57,11 +57,11 @@ constexpr int QS = HD + 8;        // q row stride in halves (bank-conflict-free 
 // cards compile the MMA to a trap; qsa_prompt_attn_batch refuses such a device at run time, so the old kernel runs
 // there.  Turing compiles cp_async16 to a trap as well and takes the v1 kernel instead of launch_i8.
 #if defined(__HIPCC__)          // AMD: no mma.sync / cp.async; the host keeps the old kernel (below)
-#define STRATA_PA_SM80 0
+#define QUASAR_PA_SM80 0
 #elif !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800
-#define STRATA_PA_SM80 1
+#define QUASAR_PA_SM80 1
 #else
-#define STRATA_PA_SM80 0
+#define QUASAR_PA_SM80 0
 #endif
 
 // m16n8k16 with f16 inputs needs sm_80.  Turing (sm_75) has m16n8k8 with the SAME A/B/C register mapping, so the
@@ -70,9 +70,9 @@ constexpr int QS = HD + 8;        // q row stride in halves (bank-conflict-free 
 // products then add into the same FP32 C registers in the order hi-part-0, hi-part-1, which is the order the k16
 // instruction accumulates in as well - but the sum now rounds twice, so the two paths do not agree bit for bit.
 __device__ __forceinline__ void mma16816(float* c, const uint32_t* a, const uint32_t* b) {
-#if !STRATA_PA_SM80 && (defined(__HIPCC__) || !defined(__CUDA_ARCH__) || __CUDA_ARCH__ < 750)
+#if !QUASAR_PA_SM80 && (defined(__HIPCC__) || !defined(__CUDA_ARCH__) || __CUDA_ARCH__ < 750)
     __trap();   // AMD and pre-Turing builds: no mma.sync (the host keeps the old kernel there)
-#elif !STRATA_PA_SM80
+#elif !QUASAR_PA_SM80
     asm volatile("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};\n"
                  : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3])
                  : "r"(a[0]), "r"(a[1]), "r"(b[0]));
@@ -553,7 +553,7 @@ __device__ __forceinline__ int swz(int cell, int byte) {   // byte offset of (ce
     return cell * 64 + ((((byte >> 4) ^ (cell >> 1)) & 3) << 4) + (byte & 15);
 }
 __device__ __forceinline__ void cp_async16(void* smem, const void* gmem, bool valid) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     (void) smem; (void) gmem; (void) valid;
     __trap();   // not reached on Turing (the register-staged pipeline replaces it there)
 #else
@@ -562,12 +562,12 @@ __device__ __forceinline__ void cp_async16(void* smem, const void* gmem, bool va
 #endif
 }
 __device__ __forceinline__ void cp_async_commit() {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     asm volatile("cp.async.commit_group;\n" ::);
 #endif
 }
 __device__ __forceinline__ void cp_async_wait1() {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     asm volatile("cp.async.wait_group 1;\n" ::);
 #endif
 }
@@ -578,7 +578,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_i8_kernel(const float* __
                                                                  int page_size, float scale_log2,
                                                                  float* __restrict__ attn, int cap) {
     extern __shared__ __align__(16) unsigned char smem_raw[];
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     Smem2& S = *reinterpret_cast<Smem2*>(smem_raw);
 #define PA2_PART(w, r, c) S.part[w][r][c]
 #else
@@ -634,7 +634,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_i8_kernel(const float* __
         const long long page = (long long) __ldg(p.page_table + cell / page_size);
         return page >= 0 ? (page * n_kv_heads + kvh) * page_size + (cell % page_size) : -1;
     };
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     // Turing (no cp.async): the warp's next pieces wait in registers and are stored into their stage after this
     // chunk's p.v (store_stage) - the same bytes in the same places as the cp.async pipeline
     uint4 rk[4], rv[4];
@@ -654,7 +654,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_i8_kernel(const float* __
             const long long rr = __shfl_sync(0xffffffffu, r, cell);
             const bool ok = rr >= 0;
             const size_t off = ok ? (size_t) rr * HD + dim0 + pc * 16 : 0;
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
             cp_async16(&S.kv[st][warp][0][0][0] + swz(cell, pc * 16), p.k_q + off, ok);
             cp_async16(&S.kv[st][warp][1][0][0] + swz(cell, pc * 16), p.v_q + off, ok);
 #else
@@ -669,7 +669,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_i8_kernel(const float* __
     float ksn, vsn;
     issue(row_of(cell_of(lane)), 0, ksn, vsn);
     cp_async_commit();
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     store_stage(0);
 #endif
     S.sc[0][warp][0][lane] = ksn;
@@ -682,7 +682,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_i8_kernel(const float* __
     for (int j = 0; j < 8; ++j) acc[j][0] = acc[j][1] = acc[j][2] = acc[j][3] = 0.0f;
 
     for (int ci = 0; ci < n_chunks; ++ci) {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
         const int st = ci & 1, nst = st ^ 1, c0 = ci * CH2;
 #else
         const int st = 0, nst = 0, c0 = ci * CH2;
@@ -711,7 +711,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_i8_kernel(const float* __
             }
             const int c = nt * 8 + 2 * tig;
             const float s0 = S.sc[st][warp][0][c], s1 = S.sc[st][warp][0][c + 1];
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
             S.part[warp][gid][c] = tg[0] * s0;
             S.part[warp][gid][c + 1] = tg[1] * s1;
             S.part[warp][gid + 8][c] = tg[2] * s0;
@@ -814,7 +814,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_i8_kernel(const float* __
         if (more) {
             S.sc[nst][warp][0][lane] = ksn;
             S.sc[nst][warp][1][lane] = vsn;
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
             store_stage(nst);
 #endif
         }
@@ -1063,8 +1063,8 @@ __global__ void __launch_bounds__(THREADS) decode_attn_i8_split_kernel(const flo
 // split order; a block per (query, head), a thread per dimension
 __global__ void __launch_bounds__(HD) decode_attn_merge_kernel(const float* part_, int n_head, int nsp,
                                                                float* attn_) {
-    const float* STRATA_PDL_RESTRICT part = part_;
-    float* STRATA_PDL_RESTRICT attn = attn_;
+    const float* QUASAR_PDL_RESTRICT part = part_;
+    float* QUASAR_PDL_RESTRICT attn = attn_;
     pdl_wait();
     const int qi = blockIdx.x, h = blockIdx.y, d = threadIdx.x;
     const size_t qs = (size_t) qi * nsp * n_head * (HD + 2);
@@ -1092,8 +1092,8 @@ static_assert(sizeof(QsaQ81Block) == 36 && alignof(QsaQ81Block) == 4);
 __global__ void __launch_bounds__(HD) decode_attn_merge_gated_q8_kernel(const float* part_, int n_head, int nsp,
                                                                         const float* __restrict__ q_full,
                                                                         void* xq_out_) {
-    const float* STRATA_PDL_RESTRICT part = part_;
-    QsaQ81Block* STRATA_PDL_RESTRICT xq_out = reinterpret_cast<QsaQ81Block*>(xq_out_);
+    const float* QUASAR_PDL_RESTRICT part = part_;
+    QsaQ81Block* QUASAR_PDL_RESTRICT xq_out = reinterpret_cast<QsaQ81Block*>(xq_out_);
     const int qi = blockIdx.x, h = blockIdx.y, d = threadIdx.x;
     // q_full was written prior to split attention: prefetch gate & compute sigmoid before pdl_wait()!
     const float raw = __ldg(q_full + ((size_t) qi * n_head + h) * (2 * HD) + HD + d);
@@ -1136,7 +1136,7 @@ bool launch_i8(const float* q, const QsaAttnPools& pools, const int32_t* ids, co
     if (!t75[dev]) {
         int major = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
-        t75[dev] = strata::cc_major_of(major) < 8 ? 1 : 2;   // STRATA_EMULATE_CC counts
+        t75[dev] = quasar::cc_major_of(major) < 8 ? 1 : 2;   // QUASAR_EMULATE_CC counts
     }
     const int bytes = (int) (t75[dev] == 1 ? sizeof(Smem2T) : sizeof(Smem2));
     if (!attr[dev]) {
@@ -1162,7 +1162,7 @@ bool launch_i8(const float* q, const QsaAttnPools& pools, const int32_t* ids, co
     return true;
 }
 
-// ---- v3 (int8 KV, opt-in STRATA_PROMPT_ATTN_IMMA=1): v2's block, pipeline and online softmax, with both products on
+// ---- v3 (int8 KV, opt-in QUASAR_PROMPT_ATTN_IMMA=1): v2's block, pipeline and online softmax, with both products on
 // INT8 tensor cores (mma m16n8k32 s8, int32 accumulation).  K and V enter as the int8 codes they are - no int8 -> fp16
 // conversion - and the other operand as THREE 8-bit parts: q per (head, 64-dim group) and p * v_scale per (head, chunk)
 // scaled to 127, then X = rint(x * 65536) split exactly into h (signed), l (signed) and m (unsigned) bytes - 24 bits,
@@ -1171,7 +1171,7 @@ bool launch_i8(const float* q, const QsaAttnPools& pools, const int32_t* ids, co
 // MMAs cost about one FP16 MMA where v2 spends two.  p.v takes each thread's 8 consecutive dims across the 8 n-tiles
 // (n-tile j, column n = dim n * 8 + j), so a thread reads 8 bytes of a V row per cell and byte-transposes 4 cells.
 __device__ __forceinline__ void imma16832(int* c, const uint32_t* a, const uint32_t* b) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     __trap();
 #else
     asm volatile("mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
@@ -1182,7 +1182,7 @@ __device__ __forceinline__ void imma16832(int* c, const uint32_t* a, const uint3
 }
 // the low part's MMA: unsigned A (m in 0..255), signed B
 __device__ __forceinline__ void imma16832_us(int* c, const uint32_t* a, const uint32_t* b) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     __trap();
 #else
     asm volatile("mma.sync.aligned.m16n8k32.row.col.s32.u8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
@@ -1193,7 +1193,7 @@ __device__ __forceinline__ void imma16832_us(int* c, const uint32_t* a, const ui
 }
 // signed A (s8), unsigned B (m in 0..255) for transposed 3-pass Q.K
 __device__ __forceinline__ void imma16832_su(int* c, const uint32_t* a, const uint32_t* b) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     __trap();
 #else
     asm volatile("mma.sync.aligned.m16n8k32.row.col.s32.s8.u8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, "
@@ -1227,7 +1227,7 @@ __device__ __forceinline__ float join2(int h, int l) {
     return (float) h + (float) l * (1.0f / 256.0f);
 }
 __device__ __forceinline__ void cp_async16_i8_ca(void* dst, const void* src, bool ok) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     (void) dst; (void) src; (void) ok;
     __trap();
 #else
@@ -1616,7 +1616,7 @@ bool launch_i8v3(const float* q, const QsaAttnPools& pools, const int32_t* ids, 
 }
 
 #if !defined(__HIPCC__)
-// PR 3.1 (STRATA_QSA_K8V4_TC): hybrid k8v4 prompt attention using m16n8k32 INT8 Tensor Core QK^T (cp.async pipelined)
+// PR 3.1 (QUASAR_QSA_K8V4_TC): hybrid k8v4 prompt attention using m16n8k32 INT8 Tensor Core QK^T (cp.async pipelined)
 // + register-unpacked 4-bit Q4_0 V with pre-scaled hi+lo FP16 m16n8k16 PV.
 struct Smem3K8V4 {
     int8_t k[4][CH2][64];        // warp, cell, 64 dims XOR-swizzled by cell (8 KiB)
@@ -1630,7 +1630,7 @@ struct Smem3K8V4 {
 };
 
 __device__ __forceinline__ void cp_async_wait0() {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     asm volatile("cp.async.wait_group 0;\n" ::: "memory");
 #endif
 }
@@ -1892,10 +1892,10 @@ bool k8v4_tc_enabled() {
         const char* v = std::getenv(k);
         return v && v[0] && v[0] != '0' && v[0] != 'f' && v[0] != 'F' && v[0] != 'n' && v[0] != 'N';
     };
-    if (flag_on("STRATA_EXACT") || flag_on("STRATA_Q4_ARCH_EXACT") || flag_on("STRATA_QSA_K8V4_TC_EXACT")) return false;
-    const char* v = std::getenv("STRATA_QSA_K8V4_TC");
-    if (v && v[0]) return flag_on("STRATA_QSA_K8V4_TC");
-    return flag_on("STRATA_Q4_ARCH");
+    if (flag_on("QUASAR_EXACT") || flag_on("QUASAR_Q4_ARCH_EXACT") || flag_on("QUASAR_QSA_K8V4_TC_EXACT")) return false;
+    const char* v = std::getenv("QUASAR_QSA_K8V4_TC");
+    if (v && v[0]) return flag_on("QUASAR_QSA_K8V4_TC");
+    return flag_on("QUASAR_Q4_ARCH");
 }
 
 bool launch_i8v3_k8v4(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps, int64_t cap,
@@ -1933,7 +1933,7 @@ bool launch_i8v3_k8v4(const float* q, const QsaAttnPools& pools, const int32_t* 
 
 
 #if !defined(__HIPCC__)
-// ---- v3-p2 (STRATA_PROMPT_ATTN_P2=1|2|3, sm_80+): 2-pass 16-bit signed Q.K + G<=8 half-register elimination + L1-cached cp.async.ca.
+// ---- v3-p2 (QUASAR_PROMPT_ATTN_P2=1|2|3, sm_80+): 2-pass 16-bit signed Q.K + G<=8 half-register elimination + L1-cached cp.async.ca.
 //   PV_U8=false (P2=1): Free-Half fused 16-bit signed P.V (16 IMMAs/chunk vs 32 prior, 3x fewer than i8v3)
 //   PV_U8=true  (P2=2): Free-Half 16-bit unsigned u16 (p_hi in rows 0..7, p_lo in idle rows 8..15) x s8 P.V (0 extra IMMAs)
 template <bool HALF_ONLY, bool PV_U8 = false, int MIN_BLK = 3>
@@ -2337,7 +2337,7 @@ bool launch_i8v3_p2(int mode, const float* q, const QsaAttnPools& pools, const i
 // waste of prompt_attn_kernel<0>, keeps zero __syncthreads() in the K/V loop, transposes V in hardware via
 // ldmatrix.m8n8.x4.trans, caches cross-query KV gathers in L1 (cp.async.ca), and fuses the CUDA output gate
 // (qsa_prompt_attn_batch_gated) directly into the FP16 epilogue (eliminating the FP32 attn round-trip).
-// STRATA_QSA_PA_V3: 1 = Ozaki hi+lo (FP32-level accuracy), 2 = single-FP16 (FlashAttention accuracy), unset or 0 = off.
+// QUASAR_QSA_PA_V3: 1 = Ozaki hi+lo (FP32-level accuracy), 2 = single-FP16 (FlashAttention accuracy), unset or 0 = off.
 // REVIEW-NV B2c: its bits differ from launch<0>, so it is opt-in on every card (it ran by default with --kv fp16 and n_q >= 256 on sm_80+).
 [[maybe_unused]] constexpr int V3_WARPS = 4;
 [[maybe_unused]] constexpr int V3_THREADS = V3_WARPS * 32;
@@ -2349,7 +2349,7 @@ bool launch_i8v3_p2(int mode, const float* q, const QsaAttnPools& pools, const i
 [[maybe_unused]] constexpr int64_t V3_MIN_Q = 256;
 
 [[maybe_unused]] __device__ __forceinline__ void cp_async16_ca(uint32_t smem_addr, const void* gmem, bool valid) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     (void) smem_addr; (void) gmem; (void) valid;
     __trap();
 #else
@@ -2358,22 +2358,22 @@ bool launch_i8v3_p2(int mode, const float* q, const QsaAttnPools& pools, const i
 #endif
 }
 [[maybe_unused]] __device__ __forceinline__ void cp_async_commit_v3() {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     asm volatile("cp.async.commit_group;\n" ::: "memory");
 #endif
 }
 [[maybe_unused]] __device__ __forceinline__ void cp_async_wait1_v3() {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     asm volatile("cp.async.wait_group 1;\n" ::: "memory");
 #endif
 }
 [[maybe_unused]] __device__ __forceinline__ void cp_async_wait0_v3() {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     asm volatile("cp.async.wait_group 0;\n" ::: "memory");
 #endif
 }
 [[maybe_unused]] __device__ __forceinline__ void ldmatrix_x4_v3(uint32_t* a, uint32_t smem_addr) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     (void) a; (void) smem_addr;
     __trap();
 #else
@@ -2382,7 +2382,7 @@ bool launch_i8v3_p2(int mode, const float* q, const QsaAttnPools& pools, const i
 #endif
 }
 [[maybe_unused]] __device__ __forceinline__ void ldmatrix_x4_trans_v3(uint32_t* a, uint32_t smem_addr) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     (void) a; (void) smem_addr;
     __trap();
 #else
@@ -2391,7 +2391,7 @@ bool launch_i8v3_p2(int mode, const float* q, const QsaAttnPools& pools, const i
 #endif
 }
 [[maybe_unused]] __device__ __forceinline__ void ldmatrix_x2_v3(uint32_t* b, uint32_t smem_addr) {
-#if !STRATA_PA_SM80
+#if !QUASAR_PA_SM80
     (void) b; (void) smem_addr;
     __trap();
 #else
@@ -2401,7 +2401,7 @@ bool launch_i8v3_p2(int mode, const float* q, const QsaAttnPools& pools, const i
 }
 
 [[maybe_unused]] __device__ __forceinline__ float rcp_exact_v3(float d) {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     // 2-step Newton-Raphson from rcp.approx.ftz.f32: <=0.5 ULP exact for normal d >= 1 without div.rn reg spike.
     float r;
     asm("rcp.approx.ftz.f32 %0, %1;" : "=f"(r) : "f"(d));
@@ -2434,7 +2434,7 @@ prompt_attn_fp16_v3_kernel(const float* __restrict__ q, QsaAttnPools p, const in
                            const int32_t* __restrict__ steps, int n_kv_heads, int page_size, float scale_log2,
                            float* __restrict__ attn, int cap, int n_q_chunk, const float* __restrict__ qf,
                            uint16_t* __restrict__ o16, int64_t ld16) {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     if constexpr (G != 8) {
         (void) q; (void) p; (void) ids; (void) steps; (void) n_kv_heads; (void) page_size; (void) scale_log2;
         (void) attn; (void) cap; (void) n_q_chunk; (void) qf; (void) o16; (void) ld16;
@@ -2735,7 +2735,7 @@ prompt_attn_fp16_v3_kernel(const float* __restrict__ q, QsaAttnPools p, const in
 
 [[maybe_unused]] inline int pa_v3_mode() {
     static const int mode = [] {
-        const char* e = std::getenv("STRATA_QSA_PA_V3");
+        const char* e = std::getenv("QUASAR_QSA_PA_V3");
         if (e == nullptr || e[0] == '\0') return 0;   // opt-in (REVIEW-NV B2c)
         return std::atoi(e);
     }();
@@ -2791,7 +2791,7 @@ bool launch_fp16_v3(const float* q, const QsaAttnPools& pools, const int32_t* id
     }
 }
 
-// ---- i8v3-p2t (INT8 KV, G == 8, sm_80+, STRATA_PROMPT_ATTN_P2=3): 4-warp parallel cp.async.ca + transposed M=16xN=8 IMMA + fused gate ----
+// ---- i8v3-p2t (INT8 KV, G == 8, sm_80+, QUASAR_PROMPT_ATTN_P2=3): 4-warp parallel cp.async.ca + transposed M=16xN=8 IMMA + fused gate ----
 // Combines 4-warp parallel K/V slice staging (2 global waits per 32 cells, 22.3 KiB SMEM -> 4 blocks/SM) with:
 //   - Transposed Q.K (M=16 K cells x N=8 G heads, ldmatrix.m8n8.x4 on K): 3-pass split3(Q) s8x u8 imma16832_su (24-bit Q dynamic range)
 //   - Transposed P.V (M=16 V dims x N=8 G heads, Free-Half u16 p_hi/p_lo in imma16832_us): 8 IMMAs/warp/chunk (0 extra IMMAs vs u8)
@@ -2807,7 +2807,7 @@ prompt_attn_i8v3_p2t_kernel(const float* __restrict__ q, QsaAttnPools p, const i
                             const int32_t* __restrict__ steps, int n_kv_heads, int page_size, float scale_log2,
                             float* __restrict__ attn, int cap, const float* __restrict__ qf,
                             uint16_t* __restrict__ o16, int64_t ld16) {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     if constexpr (G != 8) {
         (void) q; (void) p; (void) ids; (void) steps; (void) n_kv_heads; (void) page_size; (void) scale_log2;
         (void) attn; (void) cap; (void) qf; (void) o16; (void) ld16;
@@ -3121,13 +3121,13 @@ bool launch_i8_v4(const float* q, const QsaAttnPools& pools, const int32_t* ids,
     }
 }
 
-// Split-K decode variant of prompt_attn_i8v3_p2t_kernel (INT8 KV, G == 8, sm_80+, STRATA_QSA_SPLIT_ATTN=2):
+// Split-K decode variant of prompt_attn_i8v3_p2t_kernel (INT8 KV, G == 8, sm_80+, QUASAR_QSA_SPLIT_ATTN=2):
 // 22.3 KiB SMEM (4 blocks/SM), ldmatrix.x4 transposed Q.K (8 IMMAs/warp/chunk), 1x-read u8 x s8 P.V (8 IMMAs/warp/chunk).
 __global__ void __launch_bounds__(THREADS, 4)
 decode_attn_i8_split_p2t_kernel(const float* __restrict__ q, QsaAttnPools p, const int32_t* __restrict__ ids,
                                 const int32_t* __restrict__ steps, int n_kv_heads, int page_size, float scale_log2,
                                 float* __restrict__ part, int cap) {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     if constexpr (G != 8) {
         (void) q; (void) p; (void) ids; (void) steps; (void) n_kv_heads; (void) page_size; (void) scale_log2;
         (void) part; (void) cap;
@@ -3385,7 +3385,7 @@ __global__ void __launch_bounds__(THREADS, 4)
 decode_attn_i8_split_ozaki_g8_kernel(const float* __restrict__ q, QsaAttnPools p, const int32_t* __restrict__ ids,
                                      const int32_t* __restrict__ steps, int n_kv_heads, int page_size, float scale_log2,
                                      float* __restrict__ part, int cap) {
-#if STRATA_PA_SM80
+#if QUASAR_PA_SM80
     if constexpr (G != 8) {
         (void) q; (void) p; (void) ids; (void) steps; (void) n_kv_heads; (void) page_size; (void) scale_log2;
         (void) part; (void) cap;
@@ -3645,8 +3645,8 @@ decode_attn_i8_split_ozaki_g8_kernel(const float* __restrict__ q, QsaAttnPools p
             cudaGetLastError();
             return 0;
         }
-        const char* w = std::getenv("STRATA_QSA_WARP");
-        const int real_cc = strata::cc_of(major, minor);
+        const char* w = std::getenv("QUASAR_QSA_WARP");
+        const int real_cc = quasar::cc_of(major, minor);
         cur = w && (!std::strcmp(w, "1") || !std::strcmp(w, "attn")) && real_cc >= 75 ? 75 : real_cc;
         cc[dev].store(cur, std::memory_order_release);
     }
@@ -3686,9 +3686,9 @@ bool launch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const
 }
 
 
-// PR #600: compiled only into the experimental build (-DSTRATA_EXPERIMENTAL_SM60=ON), the one build that runs on a
+// PR #600: compiled only into the experimental build (-DQUASAR_EXPERIMENTAL_SM60=ON), the one build that runs on a
 // Volta card; the ready-made engine has none of it (no extra kernels to load, the same code as before).
-#if !defined(__HIPCC__) && defined(STRATA_PA_VOLTA_BUILD)
+#if !defined(__HIPCC__) && defined(QUASAR_PA_VOLTA_BUILD)
 // ---- sm_70 (Volta): v1's structure on mma.m8n8k4 ------------------------------------------------------------------
 // Volta's tensor cores only have m8n8k4 (FP16 in, FP32 accumulate): per warp FOUR independent 8x8x4 products, one per
 // quad-pair (QP q = lanes 4q..4q+3 and 4q+16..4q+19; thread j = (lane & 3) + 4 * (lane >> 4) within it). Layout, measured on
@@ -3701,13 +3701,13 @@ bool launch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const
 //   p.v: warp w owns dims [64w, 64w+64) again; QP q takes the 16 dims 64w+16q.. (two n-tiles of 8); k = the 32 cells in
 //        steps of 4; p carries the V scale (as v1) and is split into hi + lo halves.
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 700 && __CUDA_ARCH__ < 750
-#define STRATA_PA_VOLTA 1
+#define QUASAR_PA_VOLTA 1
 #else
-#define STRATA_PA_VOLTA 0
+#define QUASAR_PA_VOLTA 0
 #endif
 
 __device__ __forceinline__ void mma884(float* c, uint32_t a0, uint32_t a1, uint32_t b0, uint32_t b1) {
-#if STRATA_PA_VOLTA
+#if QUASAR_PA_VOLTA
     asm volatile("mma.sync.aligned.m8n8k4.row.col.f32.f16.f16.f32 {%0,%1,%2,%3,%4,%5,%6,%7}, {%8,%9}, {%10,%11}, "
                  "{%0,%1,%2,%3,%4,%5,%6,%7};\n"
                  : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3]), "+f"(c[4]), "+f"(c[5]), "+f"(c[6]), "+f"(c[7])
@@ -3746,7 +3746,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_v70_kernel(const float* _
                                                                   const int32_t* __restrict__ steps, int n_kv_heads,
                                                                   int page_size, float scale_log2,
                                                                   float* __restrict__ attn, int cap) {
-#if STRATA_PA_VOLTA   // the sm_70 image only: the sm_75+ and sm_6x images of this file keep an empty kernel (the host launches it on sm_70 alone)
+#if QUASAR_PA_VOLTA   // the sm_70 image only: the sm_75+ and sm_6x images of this file keep an empty kernel (the host launches it on sm_70 alone)
     extern __shared__ __align__(16) unsigned char smem_raw[];
     Smem70<KV_MODE>& S = *reinterpret_cast<Smem70<KV_MODE>*>(smem_raw);
     const int qi = blockIdx.x, kvh = blockIdx.y;
@@ -4069,7 +4069,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_v70_kernel(const float* _
                         make_float2(acc[rb][nt][i] * inv, acc[rb][nt][i + 1] * inv);
                 }
         }
-#endif  // STRATA_PA_VOLTA
+#endif  // QUASAR_PA_VOLTA
 }
 
 template <int KV_MODE>
@@ -4102,16 +4102,16 @@ bool launch70(const float* q, const QsaAttnPools& pools, const int32_t* ids, con
     }
     return true;
 }
-#else   // AMD, or a build without the Volta kernels (STRATA_PA_VOLTA_BUILD): no m8n8k4 kernel (the caller keeps the old one)
+#else   // AMD, or a build without the Volta kernels (QUASAR_PA_VOLTA_BUILD): no m8n8k4 kernel (the caller keeps the old one)
 template <int KV_MODE>
 bool launch70(const float*, const QsaAttnPools&, const int32_t*, const int32_t*, int64_t, const QsaShapes&, float*,
               int64_t, cudaStream_t) {
     return false;
 }
-#endif  // !__HIPCC__ && STRATA_PA_VOLTA_BUILD
+#endif  // !__HIPCC__ && QUASAR_PA_VOLTA_BUILD
 
 #if defined(__HIPCC__)
-// ---- S6: the int8-KV prompt attention on RDNA4 matrix cores (opt-in: STRATA_HIP_WMMA=1, gfx12 only). The design of
+// ---- S6: the int8-KV prompt attention on RDNA4 matrix cores (opt-in: QUASAR_HIP_WMMA=1, gfx12 only). The design of
 // the v2 kernel above with gfx12's v_wmma_f32_16x16x16_f16 (wave32) in place of m16n8k16: wave w owns dims
 // [64w, 64w+64) (int8 scale group w) for q.k and p.v; q and p are split into FP16 hi + lo parts, the int8 codes enter
 // exactly as FP16, the scales are applied in FP32 and the four groups' q.k partials are added in a fixed order.
@@ -4122,17 +4122,17 @@ bool launch70(const float*, const QsaAttnPools&, const int32_t*, const int32_t*,
 // row l % 16 (lanes 16..31 repeat lanes 0..15), B lane l all 16 k of column l % 16, and C/D lane l holds
 // D[2 * i + l / 16][l % 16]. PA_KL is the k values per lane (8 or 16), PA_KOFF(half) the first one, PA_ROW the C row.
 #if defined(__gfx1200__) || defined(__gfx1201__)
-#define STRATA_PA_WMMA 1
-#define STRATA_PA_GFX11 0
+#define QUASAR_PA_WMMA 1
+#define QUASAR_PA_GFX11 0
 #elif defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1103__) || defined(__gfx1150__) || \
     defined(__gfx1151__)
-#define STRATA_PA_WMMA 1
-#define STRATA_PA_GFX11 1
+#define QUASAR_PA_WMMA 1
+#define QUASAR_PA_GFX11 1
 #else
-#define STRATA_PA_WMMA 0
-#define STRATA_PA_GFX11 0
+#define QUASAR_PA_WMMA 0
+#define QUASAR_PA_GFX11 0
 #endif
-#if STRATA_PA_GFX11
+#if QUASAR_PA_GFX11
 constexpr int PA_KL = 16;
 #define PA_KOFF(half) 0
 #define PA_ROW(i, half) (2 * (i) + (half))
@@ -4145,7 +4145,7 @@ typedef _Float16 wh8 __attribute__((ext_vector_type(PA_KL)));
 typedef float wf8 __attribute__((ext_vector_type(8)));
 constexpr int WCH = 32;          // cells per chunk (two 16-cell tiles)
 constexpr int WVS = 80;          // staged V row stride in bytes (64 codes, 16-byte aligned, banks spread)
-// TR (STRATA_PA_TRIM, experiment): rows = G (12) instead of 16 in part and p. The WMMA's rows 12..15 are zero queries whose scores
+// TR (QUASAR_PA_TRIM, experiment): rows = G (12) instead of 16 in part and p. The WMMA's rows 12..15 are zero queries whose scores
 // nothing reads; the kernel never stores or reads them then, and the 12 real rows see the same values in the same order.
 // Less LDS a block = more blocks resident (LDS, not VGPRs, limits the occupancy here: 5 waves a SIMD).
 template <int R, int VS = WVS>
@@ -4178,9 +4178,9 @@ template <int R> struct SmemWSelect<4, R> { using Type = SmemWCompact<R>; };
 using SmemW = SmemWT<16>;
 
 __device__ __forceinline__ wf8 wmma_f16(wh8 a, wh8 b, wf8 c) {
-#if STRATA_PA_WMMA && STRATA_PA_GFX11
+#if QUASAR_PA_WMMA && QUASAR_PA_GFX11
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a, b, c);
-#elif STRATA_PA_WMMA
+#elif QUASAR_PA_WMMA
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32_gfx12(a, b, c);
 #else
     __builtin_trap();
@@ -4189,7 +4189,7 @@ __device__ __forceinline__ wf8 wmma_f16(wh8 a, wh8 b, wf8 c) {
 }
 
 __device__ __forceinline__ wh8 i8_to_h(const uint32_t* x) {   // PA_KL codes, exact: |code| <= 128
-#if !STRATA_PA_GFX11 && defined(__GFX12__)
+#if !QUASAR_PA_GFX11 && defined(__GFX12__)
     typedef _Float16 wh2 __attribute__((ext_vector_type(2)));
     const wh2 off = {(_Float16) -1152.0f, (_Float16) -1152.0f};
     const uint32_t u0 = x[0] ^ 0x80808080u;
@@ -4219,13 +4219,13 @@ __device__ __forceinline__ void pa_lds_barrier() {
 }
 
 // SPLIT = true (default): q and p carried as FP16 hi + lo pairs (two WMMAs each: FP32-level). S23 (opt-in
-// STRATA_PA_FAST=1): SPLIT = false, one FP16 image each - half the matrix work, rounding-level (FP16 attention as the
+// QUASAR_PA_FAST=1): SPLIT = false, one FP16 image each - half the matrix work, rounding-level (FP16 attention as the
 // usual flash-attention kernels), quality-gated
-// GATE = true (STRATA_QSA_FUSE_GATE): the attention output gate of the QSA layer in the epilogue - o16[qi * ld16 + h * HD + d] =
+// GATE = true (QUASAR_QSA_FUSE_GATE): the attention output gate of the QSA layer in the epilogue - o16[qi * ld16 + h * HD + d] =
 // half(a * (1 / (1 + expf(-qf[qi * n_head * 2 * HD + h * 2 * HD + HD + d])))) with a the value `attn` would have held: the
 // expressions of the prefill's gate_attn_kernel, so the FP16 image is the same bits and `attn` is neither written nor read back.
-// RPF (STRATA_PA_RPF, experiment): chunk ci + 1's id and page-table reads are issued before chunk ci's compute.  The kernel
-// body is shared by prompt_attn_wmma_kernel and the VGPR-capped copies prompt_attn_wmma_nv<N> (STRATA_PA_NV, experiment:
+// RPF (QUASAR_PA_RPF, experiment): chunk ci + 1's id and page-table reads are issued before chunk ci's compute.  The kernel
+// body is shared by prompt_attn_wmma_kernel and the VGPR-capped copies prompt_attn_wmma_nv<N> (QUASAR_PA_NV, experiment:
 // amdgpu_num_vgpr(N) needs a literal, so one stamped kernel per cap).  They only move loads and registers around: the
 // arithmetic, its order and the output bits are the same.
 template <bool SPLIT, bool GATE, bool RPF, int TR, bool OUT_BF16 = false>
@@ -4236,7 +4236,7 @@ __device__ __forceinline__ void prompt_attn_wmma_body(const float* __restrict__ 
                                                                    float* __restrict__ attn, int cap,
                                                                    const float* __restrict__ qf,
                                                                    uint16_t* __restrict__ o16, int64_t ld16) {
-#if STRATA_PA_WMMA
+#if QUASAR_PA_WMMA
     __shared__ typename SmemWSelect<TR, TR ? G : 16>::Type S;
     const int qi = blockIdx.x, kvh = blockIdx.y;
     const int n_head = n_kv_heads * G;
@@ -4330,7 +4330,7 @@ __device__ __forceinline__ void prompt_attn_wmma_body(const float* __restrict__ 
             const long long rr = __shfl(row, nt * 16 + col);
             d.ksc[nt] = 0.0f;
             if (rr >= 0) d.ksc[nt] = __half2float(__ushort_as_half(__ldg(p.k_scale + rr * (HD / KV_Q8_GROUP) + warp)));
-#if !STRATA_PA_GFX11
+#if !QUASAR_PA_GFX11
             if constexpr (TR == 5) {
                 // R9700 Phase 20: 2 x uint4 (16B global_load_b128) + 1-cycle __shfl_xor(..., 16) instead of 4 x uint2!
                 const uint4* kbase = rr >= 0 ? reinterpret_cast<const uint4*>(p.k_q + rr * HD + dim0 + half * 16) : nullptr;
@@ -4353,7 +4353,7 @@ __device__ __forceinline__ void prompt_attn_wmma_body(const float* __restrict__ 
                     for (int i = 0; i < PA_KL / 4; ++i) d.kx[nt][kk][i] = 0;
                     if (rr >= 0) {
                         const uint32_t* src = reinterpret_cast<const uint32_t*>(p.k_q + rr * HD + dim0 + kk * 16 + PA_KOFF(half));
-#if STRATA_PA_GFX11
+#if QUASAR_PA_GFX11
                         const uint4 v = __ldg(reinterpret_cast<const uint4*>(src));
                         d.kx[nt][kk][0] = v.x; d.kx[nt][kk][1] = v.y; d.kx[nt][kk][2] = v.z; d.kx[nt][kk][3] = v.w;
 #else
@@ -4370,7 +4370,7 @@ __device__ __forceinline__ void prompt_attn_wmma_body(const float* __restrict__ 
         // stage this wave's V slice and scale
         {
             if constexpr (TR == 3) {
-#if !STRATA_PA_GFX11 && defined(__GFX12__)
+#if !QUASAR_PA_GFX11 && defined(__GFX12__)
                 // 4x4 in-register byte transpose: S.v[warp] reinterpreted as uint32_t[64][10] (stride 10 = 0 bank conflicts on ds_load_b64!)
                 const int c4 = lane >> 2, sub = lane & 3;
                 const uint32_t s_lo = (uint32_t) sub | ((uint32_t) (4 + sub) << 8);
@@ -4504,7 +4504,7 @@ __device__ __forceinline__ void prompt_attn_wmma_body(const float* __restrict__ 
                             b[i] = (_Float16) (int) (int8_t) S.v[warp][cell][ds];
                         }
                     } else if constexpr (TR == 3) {
-#if !STRATA_PA_GFX11 && defined(__GFX12__)
+#if !QUASAR_PA_GFX11 && defined(__GFX12__)
                         const uint32_t* vt = reinterpret_cast<const uint32_t*>(&S.v[warp][0][0]);
                         const uint2 v2 = *reinterpret_cast<const uint2*>(&vt[d * 10 + 2 * (2 * ks + half)]);
                         const uint32_t vx[2] = {v2.x, v2.y};
@@ -4533,7 +4533,7 @@ __device__ __forceinline__ void prompt_attn_wmma_body(const float* __restrict__ 
         // chunk's first barrier (which every wave reaches after its p.v)
     };
     // all of a chunk's reads are issued before its compute (they were interleaved with the q.k WMMAs and the V
-    // staging): 32K context, 2,048 queries, gfx1151, STRATA_PA_FAST=1: 12.49 -> 11.27 ms; the same bits
+    // staging): 32K context, 2,048 queries, gfx1151, QUASAR_PA_FAST=1: 12.49 -> 11.27 ms; the same bits
     if constexpr (RPF) {
         long long nrow = n_chunks > 0 ? row_of(0) : -1;
         for (int ci = 0; ci < n_chunks; ++ci) {
@@ -4582,7 +4582,7 @@ __device__ __forceinline__ void prompt_attn_wmma_body(const float* __restrict__ 
 #endif
 }
 
-// STRATA_R9700_Q4 (gfx1201, G == 8): 2-query-per-CTA exact Wave32 FP16 WMMA prompt attention.
+// QUASAR_R9700_Q4 (gfx1201, G == 8): 2-query-per-CTA exact Wave32 FP16 WMMA prompt attention.
 // Packs two consecutive queries (qi0 -> WMMA rows 0..7, qi1 -> WMMA rows 8..15) into ONE 16x16x16 WMMA tile
 // (100% WMMA row utilization vs 50% wasted padding!) and merges their sorted ascending top-2048 KV cell lists
 // on-the-fly into WCH=32 union chunks with exact per-query bitmasks (um0, um1).
@@ -4614,7 +4614,7 @@ prompt_attn_wmma_q2_r9700_kernel(const float* __restrict__ q, QsaAttnPools p,
                                  int n_q, int n_kv_heads, int page_size, float scale_log2,
                                  float* __restrict__ attn, int cap,
                                  const float* __restrict__ qf, uint16_t* __restrict__ o16, int64_t ld16) {
-#if STRATA_PA_WMMA && !STRATA_PA_GFX11
+#if QUASAR_PA_WMMA && !QUASAR_PA_GFX11
     if constexpr (G != 8) { return; }   // Qwen4 (G == 8) only: the dispatch checks G == 8, so other geometries compile it but never launch it
     __shared__ SmemWQ2 S;
     const int qi0 = 2 * (int) blockIdx.x;
@@ -4976,7 +4976,7 @@ typedef int pa_i8 __attribute__((ext_vector_type(8)));
 
 template <bool A_SIGNED, bool B_SIGNED>
 __device__ __forceinline__ pa_i8 wmma_iu8(pa_i2 a, pa_i2 b, pa_i8 c) {
-#if STRATA_PA_WMMA && !STRATA_PA_GFX11
+#if QUASAR_PA_WMMA && !QUASAR_PA_GFX11
     return __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32_gfx12(A_SIGNED, a, B_SIGNED, b, c, false);
 #else
     (void) a; (void) b;
@@ -5006,7 +5006,7 @@ prompt_attn_wmma_iu8_r9700_kernel(const float* __restrict__ q, QsaAttnPools p,
                                   int n_kv_heads, int page_size, float scale_log2,
                                   float* __restrict__ attn, int cap,
                                   const float* __restrict__ qf, uint16_t* __restrict__ o16, int64_t ld16) {
-#if STRATA_PA_WMMA && !STRATA_PA_GFX11
+#if QUASAR_PA_WMMA && !QUASAR_PA_GFX11
     if constexpr (G != 8) { return; }   // Qwen4 (G == 8) only: the dispatch checks G == 8, so other geometries compile it but never launch it
     __shared__ SmemWI8 S;
     const int qi = (int) blockIdx.x, kvh = (int) blockIdx.y;
@@ -5321,15 +5321,15 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_wmma_kernel(const float* 
     prompt_attn_wmma_body<SPLIT, GATE, RPF, TR, OUT_BF16>(q, p, ids, steps, n_kv_heads, page_size, scale_log2, attn, cap, qf, o16, ld16);
 }
 
-// gfx12 (RDNA4): on by default on Linux (148-amd; STRATA_HIP_WMMA=0 turns it off; Windows: opt-in with =1 until tested there).  gfx11 (RDNA3 / RDNA3.5): only on request
-// (STRATA_HIP_WMMA=1).  STRATA_HIP_WMMA=auto (151-amd) takes the matrix-core kernel on a gfx12 card for a batch of
-// STRATA_HIP_WMMA_MIN_Q (64) or more queries and keeps the FP32 kernel for smaller calls.  The output differs from the
+// gfx12 (RDNA4): on by default on Linux (148-amd; QUASAR_HIP_WMMA=0 turns it off; Windows: opt-in with =1 until tested there).  gfx11 (RDNA3 / RDNA3.5): only on request
+// (QUASAR_HIP_WMMA=1).  QUASAR_HIP_WMMA=auto (151-amd) takes the matrix-core kernel on a gfx12 card for a batch of
+// QUASAR_HIP_WMMA_MIN_Q (64) or more queries and keeps the FP32 kernel for smaller calls.  The output differs from the
 // old kernel's in its last bits (FP32-level accuracy, another summation order): teacher-forced KL against the old kernel
 // 0.0003 (28 prompts) / 0.0014 (8 long documents) on an R9700.  A launch that fails switches the path off for the rest of
 // the process (the caller then runs the FP32 kernel) instead of ending it.
 int hip_wmma_mode_env() {   // -1 unset (the arch default), 0 off, 1 forced, 2 auto
     static const int mode = [] {
-        const char* e = std::getenv("STRATA_HIP_WMMA");
+        const char* e = std::getenv("QUASAR_HIP_WMMA");
         if (e == nullptr || e[0] == '\0') return -1;
         if (e[0] == '1') return 1;
         if (!std::strcmp(e, "auto")) return 2;
@@ -5338,17 +5338,17 @@ int hip_wmma_mode_env() {   // -1 unset (the arch default), 0 off, 1 forced, 2 a
     return mode;
 }
 std::atomic<bool> g_wmma_failed{false};
-// STRATA_HALO_Q4=1 (the Strix Halo switch, OFF by default; STRATA_HALO_Q4_EXACT=1 its exact form): 0 off, 1 exact, 2 fast
+// QUASAR_HALO_Q4=1 (the Strix Halo switch, OFF by default; QUASAR_HALO_Q4_EXACT=1 its exact form): 0 off, 1 exact, 2 fast
 // for device `dev`.  Only a real Strix Halo answers non-zero: gcnArchName gfx1151, 40 compute units and
 // hipDeviceAttributeIntegrated == 1.  The same rule as q4lite/q4_halo.hpp, kept local so the shared kernels need no
 // q4lite header.  The fast form takes the gfx11 matrix-core prompt attention below (another summation order than the
-// FP32 kernel: FP32-level, not bitwise); the exact form keeps the FP32 kernel.  A STRATA_HIP_WMMA the user set wins.
+// FP32 kernel: FP32-level, not bitwise); the exact form keeps the FP32 kernel.  A QUASAR_HIP_WMMA the user set wins.
 int pa_halo_mode(int dev) {
     static const int env = [] {
-        const char* e = std::getenv("STRATA_HALO_Q4");
-        if (!strata::core::halo_env_truthy(e)) return 0;
-        const char* x = std::getenv("STRATA_HALO_Q4_EXACT");
-        return strata::core::halo_env_truthy(x) ? 1 : 2;
+        const char* e = std::getenv("QUASAR_HALO_Q4");
+        if (!quasar::core::halo_env_truthy(e)) return 0;
+        const char* x = std::getenv("QUASAR_HALO_Q4_EXACT");
+        return quasar::core::halo_env_truthy(x) ? 1 : 2;
     }();
     if (env == 0 || dev < 0 || dev >= 64) return 0;
     static int ok[64] = {};   // per device: 0 unknown, 1 Strix Halo, 2 not
@@ -5357,9 +5357,9 @@ int pa_halo_mode(int dev) {
         int integ = 0;
         const bool got = hipGetDeviceProperties(&p, dev) == hipSuccess && hipDeviceGetAttribute(&integ, hipDeviceAttributeIntegrated, dev) == hipSuccess;
         (void) hipGetLastError();
-        ok[dev] = got && strata::kernels::gfx_arch_is_gfx1151(p.gcnArchName) && (p.multiProcessorCount == 20 || p.multiProcessorCount == 40) && integ == 1 ? 1 : 2;
+        ok[dev] = got && quasar::kernels::gfx_arch_is_gfx1151(p.gcnArchName) && (p.multiProcessorCount == 20 || p.multiProcessorCount == 40) && integ == 1 ? 1 : 2;
         if (ok[dev] == 1 && env == 2)
-            std::fprintf(stderr, "strata: STRATA_HALO_Q4: the prompt attention on matrix cores (int8 K/V) on the Strix Halo (%s, fast form)\n", p.gcnArchName);
+            std::fprintf(stderr, "quasar: QUASAR_HALO_Q4: the prompt attention on matrix cores (int8 K/V) on the Strix Halo (%s, fast form)\n", p.gcnArchName);
     }
     return ok[dev] == 1 ? env : 0;
 }
@@ -5371,32 +5371,32 @@ int hip_wmma_arch(int dev) {
         hipDeviceProp_t prop{};
         if (hipGetDeviceProperties(&prop, dev) != hipSuccess) { (void) hipGetLastError(); return 3; }
         arch[dev] = std::strncmp(prop.gcnArchName, "gfx12", 5) == 0 ? 2
-                    : strata::kernels::gfx_arch_is_gfx11_wmma(prop.gcnArchName) ? 1 : 3;
+                    : quasar::kernels::gfx_arch_is_gfx11_wmma(prop.gcnArchName) ? 1 : 3;
         const int mode = hip_wmma_mode_env();
-        const bool arch_fast = strata::core::q4_arch_fast();
+        const bool arch_fast = quasar::core::q4_arch_fast();
         static bool told = false;
         if (!told && (mode >= 1 || arch[dev] == 2 || (arch_fast && arch[dev] == 1))) {
             told = true;
-            const bool on = (arch[dev] == 2 && (mode >= 1 || strata::core::kGfx12PromptDefaultsOn || (mode < 0 && arch_fast))) ||
+            const bool on = (arch[dev] == 2 && (mode >= 1 || quasar::core::kGfx12PromptDefaultsOn || (mode < 0 && arch_fast))) ||
                             (arch[dev] == 1 && (mode >= 1 || (mode < 0 && arch_fast)));
             if (mode >= 1 || on)
-                std::fprintf(stderr, "strata: %sthe prompt attention on matrix cores %s (%s)%s\n", mode >= 1 ? "STRATA_HIP_WMMA: " : "",
-                             !on ? "unavailable" : ((mode == 2 || (mode < 0 && arch_fast && !(arch[dev] == 2 && strata::core::kGfx12PromptDefaultsOn))) ? "chosen per call" : "on"),
+                std::fprintf(stderr, "quasar: %sthe prompt attention on matrix cores %s (%s)%s\n", mode >= 1 ? "QUASAR_HIP_WMMA: " : "",
+                             !on ? "unavailable" : ((mode == 2 || (mode < 0 && arch_fast && !(arch[dev] == 2 && quasar::core::kGfx12PromptDefaultsOn))) ? "chosen per call" : "on"),
                              prop.gcnArchName,
-                             mode >= 1 ? "" : " by default; STRATA_HIP_WMMA=0 turns it off");
+                             mode >= 1 ? "" : " by default; QUASAR_HIP_WMMA=0 turns it off");
             else
-                std::fprintf(stderr, "strata: the prompt attention on matrix cores is off by default on Windows (opt-in until tested on Windows); "
-                                     "STRATA_HIP_WMMA=1 turns it on (%s)\n", prop.gcnArchName);
+                std::fprintf(stderr, "quasar: the prompt attention on matrix cores is off by default on Windows (opt-in until tested on Windows); "
+                                     "QUASAR_HIP_WMMA=1 turns it on (%s)\n", prop.gcnArchName);
         }
     }
     return arch[dev];
 }
-// auto: where the matrix-core kernel beats the FP32 one (gfx12 RDNA4; also gfx11 RDNA3 / gfx1151 Strix Halo under STRATA_HIP_WMMA=auto or STRATA_Q4_ARCH=1 fast).
+// auto: where the matrix-core kernel beats the FP32 one (gfx12 RDNA4; also gfx11 RDNA3 / gfx1151 Strix Halo under QUASAR_HIP_WMMA=auto or QUASAR_Q4_ARCH=1 fast).
 bool hip_wmma_auto_pick(int arch, int64_t n_q, int64_t cap) {
     if (arch != 1 && arch != 2) return false;
-    if (arch == 1 && hip_wmma_mode_env() != 2 && !strata::core::q4_arch_fast()) return false;
-    static const int64_t min_q = [] { const char* e = std::getenv("STRATA_HIP_WMMA_MIN_Q"); return e ? (int64_t) std::atoll(e) : (int64_t) 64; }();
-    static const int64_t min_cap = [] { const char* e = std::getenv("STRATA_HIP_WMMA_MIN_CAP"); return e ? (int64_t) std::atoll(e) : (int64_t) 0; }();
+    if (arch == 1 && hip_wmma_mode_env() != 2 && !quasar::core::q4_arch_fast()) return false;
+    static const int64_t min_q = [] { const char* e = std::getenv("QUASAR_HIP_WMMA_MIN_Q"); return e ? (int64_t) std::atoll(e) : (int64_t) 64; }();
+    static const int64_t min_cap = [] { const char* e = std::getenv("QUASAR_HIP_WMMA_MIN_CAP"); return e ? (int64_t) std::atoll(e) : (int64_t) 0; }();
     return n_q >= min_q && cap >= min_cap;
 }
 bool hip_wmma_usable(int64_t n_q, int64_t cap) {
@@ -5408,48 +5408,48 @@ bool hip_wmma_usable(int64_t n_q, int64_t cap) {
     if (arch == 3) return false;
     if (mode == 1) return true;
     if (mode == 2) return hip_wmma_auto_pick(arch, n_q, cap);
-    if (arch == 1 && pa_halo_mode(dev) == 2) return true;   // STRATA_HALO_Q4 fast form, Strix Halo only (switch off: false, the old rule below)
-    if (arch == 2 && strata::core::kGfx12PromptDefaultsOn) return true;   // unset: the gfx12 default (Linux; Windows is opt-in until tested there)
-    if (strata::core::q4_arch_fast()) return hip_wmma_auto_pick(arch, n_q, cap);   // STRATA_Q4_ARCH=1 fast: auto-pick on gfx11 / gfx1151 and Windows gfx12
+    if (arch == 1 && pa_halo_mode(dev) == 2) return true;   // QUASAR_HALO_Q4 fast form, Strix Halo only (switch off: false, the old rule below)
+    if (arch == 2 && quasar::core::kGfx12PromptDefaultsOn) return true;   // unset: the gfx12 default (Linux; Windows is opt-in until tested there)
+    if (quasar::core::q4_arch_fast()) return hip_wmma_auto_pick(arch, n_q, cap);   // QUASAR_Q4_ARCH=1 fast: auto-pick on gfx11 / gfx1151 and Windows gfx12
     return false;
 }
 
-// STRATA_PA_TRIM (0 off, 1 padding rows out of LDS, 2 also 72-byte V rows; default PA_TRIM_DEFAULT) and STRATA_PA_RPF (0/1; default on):
+// QUASAR_PA_TRIM (0 off, 1 padding rows out of LDS, 2 also 72-byte V rows; default PA_TRIM_DEFAULT) and QUASAR_PA_RPF (0/1; default on):
 // the kernel's LDS and load-order variants.  The same arithmetic in the same order: the output bits are the same (the
 // checksum of hip_prompt_attn_wmma is equal across them), only the blocks resident a WGP and the load timing change.
 constexpr int PA_TRIM_DEFAULT = 2;
 template <bool SPLIT, bool GATE>
 void pa_launch(dim3 grid, cudaStream_t st, const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
                int n_kv_heads, int page_size, float scale_log2, float* attn, int cap, const float* qf, uint16_t* o16, int64_t ld16) {
-    static const int trim = [] { const char* e = std::getenv("STRATA_PA_TRIM"); return e != nullptr && e[0] != '\0' ? std::atoi(e) : PA_TRIM_DEFAULT; }();
-    static const bool rpf = [] { const char* e = std::getenv("STRATA_PA_RPF"); return !(e != nullptr && e[0] == '0'); }();
-#define STRATA_PA_L(R, T) prompt_attn_wmma_kernel<SPLIT, GATE, R, T><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, n_kv_heads, page_size, scale_log2, attn, cap, qf, o16, ld16)
-    static const bool r97_pipe_sub = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_PIPE", true);
-    static const bool r97_5cta_sub = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_5CTA", false);
-    static const bool r97_vtr_sub = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_VTR", false);
+    static const int trim = [] { const char* e = std::getenv("QUASAR_PA_TRIM"); return e != nullptr && e[0] != '\0' ? std::atoi(e) : PA_TRIM_DEFAULT; }();
+    static const bool rpf = [] { const char* e = std::getenv("QUASAR_PA_RPF"); return !(e != nullptr && e[0] == '0'); }();
+#define QUASAR_PA_L(R, T) prompt_attn_wmma_kernel<SPLIT, GATE, R, T><<<grid, THREADS, 0, st>>>(q, pools, ids, steps, n_kv_heads, page_size, scale_log2, attn, cap, qf, o16, ld16)
+    static const bool r97_pipe_sub = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_PIPE", true);
+    static const bool r97_5cta_sub = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_5CTA", false);
+    static const bool r97_vtr_sub = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_VTR", false);
     bool use_tr5 = false, use_tr4 = false, use_tr3 = false;
     if (trim >= 2 && (r97_pipe_sub || r97_5cta_sub || r97_vtr_sub)) {
         int dev = 0;
-        if (hipGetDevice(&dev) == hipSuccess && strata::core::r9700_pf_active(dev)) {
+        if (hipGetDevice(&dev) == hipSuccess && quasar::core::r9700_pf_active(dev)) {
             use_tr5 = r97_pipe_sub;
             use_tr4 = !use_tr5 && r97_5cta_sub;
             use_tr3 = !use_tr5 && !use_tr4 && r97_vtr_sub;
         } else (void) hipGetLastError();
     }
-    if (use_tr5) { if (rpf) STRATA_PA_L(true, 5); else STRATA_PA_L(false, 5); }
-    else if (use_tr4) { if (rpf) STRATA_PA_L(true, 4); else STRATA_PA_L(false, 4); }
-    else if (use_tr3) { if (rpf) STRATA_PA_L(true, 3); else STRATA_PA_L(false, 3); }
-    else if (trim >= 2) { if (rpf) STRATA_PA_L(true, 2); else STRATA_PA_L(false, 2); }
-    else if (trim == 1) { if (rpf) STRATA_PA_L(true, 1); else STRATA_PA_L(false, 1); }
-    else { if (rpf) STRATA_PA_L(true, 0); else STRATA_PA_L(false, 0); }
-#undef STRATA_PA_L
+    if (use_tr5) { if (rpf) QUASAR_PA_L(true, 5); else QUASAR_PA_L(false, 5); }
+    else if (use_tr4) { if (rpf) QUASAR_PA_L(true, 4); else QUASAR_PA_L(false, 4); }
+    else if (use_tr3) { if (rpf) QUASAR_PA_L(true, 3); else QUASAR_PA_L(false, 3); }
+    else if (trim >= 2) { if (rpf) QUASAR_PA_L(true, 2); else QUASAR_PA_L(false, 2); }
+    else if (trim == 1) { if (rpf) QUASAR_PA_L(true, 1); else QUASAR_PA_L(false, 1); }
+    else { if (rpf) QUASAR_PA_L(true, 0); else QUASAR_PA_L(false, 0); }
+#undef QUASAR_PA_L
 }
 
 bool launch_wmma(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps, int64_t cap,
                  const QsaShapes& s, float* attn, int64_t n_q, cudaStream_t st, const float* gate_qf = nullptr,
                  uint16_t* gate_o16 = nullptr, int64_t gate_ld = 0, bool* out_bf16 = nullptr) {
-    {   // STRATA_QSA_STAT=1 (diagnostic): how much consecutive queries' selections overlap (the row-union attention's sharing factor)
-        static const bool stat_on = std::getenv("STRATA_QSA_STAT") != nullptr;
+    {   // QUASAR_QSA_STAT=1 (diagnostic): how much consecutive queries' selections overlap (the row-union attention's sharing factor)
+        static const bool stat_on = std::getenv("QUASAR_QSA_STAT") != nullptr;
         static int stat_calls = 0;
         if (stat_on && n_q >= 2048 && stat_calls < 4) {
             ++stat_calls;
@@ -5471,59 +5471,59 @@ bool launch_wmma(const float* q, const QsaAttnPools& pools, const int32_t* ids, 
                     const int64_t u = std::unique(all.begin(), all.end()) - all.begin();
                     mean_n += (double) sum_n / R; mean_u += (double) u; ++groups;
                 }
-                if (groups) std::fprintf(stderr, "strata qsa stat: call %d n_q %lld cap %lld rows/group %d: mean selection %.0f, mean union %.0f (x%.2f; K/V reads per row %.2fx lower)\n",
+                if (groups) std::fprintf(stderr, "quasar qsa stat: call %d n_q %lld cap %lld rows/group %d: mean selection %.0f, mean union %.0f (x%.2f; K/V reads per row %.2fx lower)\n",
                                          stat_calls, (long long) n_q, (long long) cap, R, mean_n / groups, mean_u / groups, mean_u / mean_n, R * mean_n / mean_u);
             }
         }
     }
     const float scale_log2 = 1.4426950408889634f / sqrtf((float) HD);
-    // STRATA_PA_FAST unset on a Strix Halo with STRATA_HALO_Q4 in its fast form: the single-FP16 q / p kernel (SPLIT = false), as
-    // the GGUF engine's gfx1151 prompt set runs it; STRATA_HALO_Q4_PA_FAST=0 keeps the hi + lo split.  A STRATA_PA_FAST the user
+    // QUASAR_PA_FAST unset on a Strix Halo with QUASAR_HALO_Q4 in its fast form: the single-FP16 q / p kernel (SPLIT = false), as
+    // the GGUF engine's gfx1151 prompt set runs it; QUASAR_HALO_Q4_PA_FAST=0 keeps the hi + lo split.  A QUASAR_PA_FAST the user
     // set wins; with the Halo switch off nothing changes.
-    static const int pa_fast_env = [] { const char* e = std::getenv("STRATA_PA_FAST"); return e == nullptr || e[0] == '\0' ? -1 : (e[0] == '1' ? 1 : 0); }();
-    static const bool halo_pa_fast_sub = [] { const char* e = std::getenv("STRATA_HALO_Q4_PA_FAST"); return !(e != nullptr && e[0] == '0'); }();
+    static const int pa_fast_env = [] { const char* e = std::getenv("QUASAR_PA_FAST"); return e == nullptr || e[0] == '\0' ? -1 : (e[0] == '1' ? 1 : 0); }();
+    static const bool halo_pa_fast_sub = [] { const char* e = std::getenv("QUASAR_HALO_Q4_PA_FAST"); return !(e != nullptr && e[0] == '0'); }();
     bool halo_fast = false;
     if (pa_fast_env < 0 && halo_pa_fast_sub) {
         int dev = 0;
         if (hipGetDevice(&dev) == hipSuccess) halo_fast = pa_halo_mode(dev) == 2;
         else (void) hipGetLastError();
     }
-    static const bool r9700_pa_fast_sub = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_FAST", true);
+    static const bool r9700_pa_fast_sub = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_FAST", true);
     bool r9700_fast = false;
     if (pa_fast_env < 0 && r9700_pa_fast_sub) {
         int dev = 0;
-        if (hipGetDevice(&dev) == hipSuccess) r9700_fast = strata::core::r9700_pf_fast(dev);
+        if (hipGetDevice(&dev) == hipSuccess) r9700_fast = quasar::core::r9700_pf_fast(dev);
         else (void) hipGetLastError();
     }
-    static const bool r9700_pa_q2_sub = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_Q2", false);
+    static const bool r9700_pa_q2_sub = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_Q2", false);
     bool r9700_q2 = false;
     if (r9700_pa_q2_sub && G == 8 && n_q >= 2) {
         int dev = 0;
-        if (hipGetDevice(&dev) == hipSuccess) r9700_q2 = strata::core::r9700_pf_fast(dev);
+        if (hipGetDevice(&dev) == hipSuccess) r9700_q2 = quasar::core::r9700_pf_fast(dev);
         else (void) hipGetLastError();
     }
-    static const bool r9700_pa_iu8_sub = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_IU8", false);
-    static const bool r9700_pa_iu8_qsplit = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_PA_IU8_QSPLIT", false);
-    static const bool r9700_pa_bf16_sub = strata::core::r9700_pf_sub("STRATA_R9700_Q4_PF_W16_BF16", true);
-    static const int64_t min_t_iu8 = [] { const char* e = std::getenv("STRATA_PF_SWITCH_MIN_T"); return e ? (int64_t) std::atoll(e) : (int64_t) 0; }();
+    static const bool r9700_pa_iu8_sub = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_IU8", false);
+    static const bool r9700_pa_iu8_qsplit = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_PA_IU8_QSPLIT", false);
+    static const bool r9700_pa_bf16_sub = quasar::core::r9700_pf_sub("QUASAR_R9700_Q4_PF_W16_BF16", true);
+    static const int64_t min_t_iu8 = [] { const char* e = std::getenv("QUASAR_PF_SWITCH_MIN_T"); return e ? (int64_t) std::atoll(e) : (int64_t) 0; }();
     const bool fast_top = pa_fast_env == 1 || halo_fast || r9700_fast;
     bool r9700_iu8 = false;
     if (r9700_pa_iu8_sub && !r9700_q2 && fast_top && n_q >= min_t_iu8 && G == 8) {
         int dev = 0;
-        if (hipGetDevice(&dev) == hipSuccess) r9700_iu8 = strata::core::r9700_pf_fast(dev) && hip_wmma_arch(dev) == 2;
+        if (hipGetDevice(&dev) == hipSuccess) r9700_iu8 = quasar::core::r9700_pf_fast(dev) && hip_wmma_arch(dev) == 2;
         else (void) hipGetLastError();
     }
     bool r9700_tr5_bf16 = false;
     if (!r9700_iu8 && !r9700_q2 && fast_top && n_q >= min_t_iu8 && (gate_qf != nullptr) && (out_bf16 != nullptr) && r9700_pa_bf16_sub) {
         int dev = 0;
-        if (hipGetDevice(&dev) == hipSuccess) r9700_tr5_bf16 = strata::core::r9700_pf_fast(dev) && hip_wmma_arch(dev) == 2;
+        if (hipGetDevice(&dev) == hipSuccess) r9700_tr5_bf16 = quasar::core::r9700_pf_fast(dev) && hip_wmma_arch(dev) == 2;
         else (void) hipGetLastError();
     }
     const bool do_bf16 = (r9700_iu8 && (gate_qf != nullptr) && (out_bf16 != nullptr) && r9700_pa_bf16_sub) || r9700_tr5_bf16;
     for (int64_t q0 = 0; q0 < n_q; q0 += 65534) {
         const int64_t nb = n_q - q0 < 65534 ? n_q - q0 : 65534;
         const bool fast = fast_top;
-        static const int64_t min_t = [] { const char* e = std::getenv("STRATA_PF_SWITCH_MIN_T"); return e ? (int64_t) std::atoll(e) : (int64_t) 0; }();
+        static const int64_t min_t = [] { const char* e = std::getenv("QUASAR_PF_SWITCH_MIN_T"); return e ? (int64_t) std::atoll(e) : (int64_t) 0; }();
         const float* qq = q + q0 * s.n_head * HD;
         const int32_t* idq = ids + q0 * cap;
         const int32_t* stq = steps + q0 * kStepCount;
@@ -5568,7 +5568,7 @@ bool launch_wmma(const float* q, const QsaAttnPools& pools, const int32_t* ids, 
             continue;
         }
         const dim3 grid((unsigned) nb, (unsigned) s.n_head_kv);
-        if (gate_qf != nullptr) {   // STRATA_QSA_FUSE_GATE: the gated FP16 image straight from the epilogue (the same SPLIT choice)
+        if (gate_qf != nullptr) {   // QUASAR_QSA_FUSE_GATE: the gated FP16 image straight from the epilogue (the same SPLIT choice)
             const float* qfq = gate_qf + (size_t) q0 * s.n_head * 2 * HD;
             uint16_t* o16q = gate_o16 + (size_t) q0 * gate_ld;
             if (r9700_tr5_bf16)
@@ -5592,9 +5592,9 @@ bool launch_wmma(const float* q, const QsaAttnPools& pools, const int32_t* ids, 
     return true;
 }
 
-// STRATA_HALO_Q4 fast form (Strix Halo gfx1151 only): Wave32 WMMA prompt attention for fp16 (KV_MODE=0), q4_0 (KV_MODE=2),
+// QUASAR_HALO_Q4 fast form (Strix Halo gfx1151 only): Wave32 WMMA prompt attention for fp16 (KV_MODE=0), q4_0 (KV_MODE=2),
 // and k8v4 (KV_MODE=3) KV pools so --kv fp16/q4_0/k8v4 do not fall back to the 32-query decode-kernel loop.
-// Unused when STRATA_HALO_Q4 is off, in EXACT=1 mode, or on any non-Strix device.
+// Unused when QUASAR_HALO_Q4 is off, in EXACT=1 mode, or on any non-Strix device.
 template <int KV_MODE>
 struct alignas(16) SmemWHalo {
     float part[4][G][WCH + 1];
@@ -5615,7 +5615,7 @@ __global__ void __launch_bounds__(THREADS) prompt_attn_wmma_halo_kv_kernel(const
                                                                            const int32_t* __restrict__ steps, int n_kv_heads,
                                                                            int page_size, float scale_log2,
                                                                            float* __restrict__ attn, int cap) {
-#if STRATA_PA_WMMA && STRATA_PA_GFX11
+#if QUASAR_PA_WMMA && QUASAR_PA_GFX11
     __shared__ SmemWHalo<KV_MODE> S;
     constexpr int kQ4RowBytes = (HD / QK4_0) * sizeof(block_q4_0);
     const int qi = blockIdx.x, kvh = blockIdx.y;
@@ -5920,8 +5920,8 @@ template <int KV_MODE>
 bool launch_wmma_halo_kv(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps, int64_t cap,
                          const QsaShapes& s, float* attn, int64_t n_q, cudaStream_t st) {
     const float scale_log2 = 1.4426950408889634f / sqrtf((float) HD);
-    static const bool halo_pa_fast_sub = [] { const char* e = std::getenv("STRATA_HALO_Q4_PA_FAST"); return !(e != nullptr && e[0] == '0'); }();
-    static const int pa_fast_env = [] { const char* e = std::getenv("STRATA_PA_FAST"); return e == nullptr || e[0] == '\0' ? -1 : (e[0] == '1' ? 1 : 0); }();
+    static const bool halo_pa_fast_sub = [] { const char* e = std::getenv("QUASAR_HALO_Q4_PA_FAST"); return !(e != nullptr && e[0] == '0'); }();
+    static const int pa_fast_env = [] { const char* e = std::getenv("QUASAR_PA_FAST"); return e == nullptr || e[0] == '\0' ? -1 : (e[0] == '1' ? 1 : 0); }();
     const bool fast = pa_fast_env == 1 || (pa_fast_env < 0 && halo_pa_fast_sub);
     for (int64_t q0 = 0; q0 < n_q; q0 += 65535) {
         const int64_t nb = n_q - q0 < 65535 ? n_q - q0 : 65535;
@@ -5945,10 +5945,10 @@ bool launch_wmma_halo_kv(const float* q, const QsaAttnPools& pools, const int32_
 }
 #endif
 
-int g_pa_imma = -1;   // STRATA_PROMPT_ATTN_IMMA: -1 not read yet; qsa_prompt_attn_set_imma (tests) overrides it
+int g_pa_imma = -1;   // QUASAR_PROMPT_ATTN_IMMA: -1 not read yet; qsa_prompt_attn_set_imma (tests) overrides it
 }  // namespace
 
-// STRATA_QSA_SPLIT_ATTN=1 (the idea of fork Eddoursul fd23d91): the decode attention through the
+// QUASAR_QSA_SPLIT_ATTN=1 (the idea of fork Eddoursul fd23d91): the decode attention through the
 // prompt path's int8 tensor-core kernel with each query's cells split among up to 20 blocks (one wave), merged with the
 // log-sum-exp rescale.  int8 KV on sm_80+ only (false otherwise: the caller keeps qsa_decode_attn_batch).  The
 // partials live in the decode scratch (n_q x splits x n_head x (HD + 2) floats, within qsa_decode_attn_scratch_floats).
@@ -5979,17 +5979,17 @@ static bool qsa_decode_attn_split_impl(const float* q, const QsaAttnPools& pools
         cudaDeviceGetAttribute(&dev_sms, cudaDevAttrMultiProcessorCount, dev);
         if (swapped) cudaThreadExchangeStreamCaptureMode(&prev_mode);
         sms[dev].store(dev_sms, std::memory_order_relaxed);
-        cur_cc = strata::cc_of(major, minor);
+        cur_cc = quasar::cc_of(major, minor);
         cc[dev].store(cur_cc, std::memory_order_release);
     }
     if (cur_cc < 80) return false;
     const int dev_sms = sms[dev].load(std::memory_order_relaxed);
     static const int split_mode = [] {
-        const char* v = std::getenv("STRATA_QSA_SPLIT_ATTN");
+        const char* v = std::getenv("QUASAR_QSA_SPLIT_ATTN");
         return v ? std::atoi(v) : 1;
     }();
     static const int64_t max_sp_env = [] {
-        const char* v = std::getenv("STRATA_QSA_SPLIT_MAX_SP");
+        const char* v = std::getenv("QUASAR_QSA_SPLIT_MAX_SP");
         const int x = v ? std::atoi(v) : 32;
         return (int64_t) std::max(1, std::min(32, x));
     }();
@@ -6125,8 +6125,8 @@ bool qsa_prompt_attn_matrix_cores_requested() {
     if (hipGetDevice(&dev) != hipSuccess) { (void) hipGetLastError(); return false; }
     const int mode = hip_wmma_mode_env(), arch = hip_wmma_arch(dev);
     return mode != 0 && arch != 3 && !g_wmma_failed.load(std::memory_order_relaxed) &&
-           (mode >= 1 || (arch == 2 && strata::core::kGfx12PromptDefaultsOn) || (arch == 1 && pa_halo_mode(dev) == 2) ||
-            (mode < 0 && strata::core::q4_arch_fast()));
+           (mode >= 1 || (arch == 2 && quasar::core::kGfx12PromptDefaultsOn) || (arch == 1 && pa_halo_mode(dev) == 2) ||
+            (mode < 0 && quasar::core::q4_arch_fast()));
 #else
     return false;
 #endif
@@ -6147,7 +6147,7 @@ bool qsa_hip_wmma_active() { return qsa_prompt_attn_matrix_cores_requested(); }
 bool qsa_prompt_attn_batch_gated(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
                                  int64_t cap, const QsaShapes& s, const float* qf, uint16_t* o16, int64_t ld16, int64_t n_q,
                                  void* stream, bool* out_bf16) {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     if (n_q <= 0 || qf == nullptr || o16 == nullptr || ld16 < s.n_head * HD) return false;
     if (!qsa_pools_fp8(pools) && pools.k_q != nullptr && pools.v_q != nullptr && pools.k_scale != nullptr && pools.v_scale != nullptr &&
         pools.k_q4 == nullptr && pools.v_q4 == nullptr && s.head_dim == HD && s.n_head == (int64_t) G * s.n_head_kv &&
@@ -6169,7 +6169,7 @@ bool qsa_prompt_attn_batch_gated(const float* q, const QsaAttnPools& pools, cons
         }
         if (pools.k_q != nullptr && pools.v_q != nullptr && pools.k_scale != nullptr && pools.v_scale != nullptr &&
             pools.k_q4 == nullptr && pools.v_q4 == nullptr && !qsa_pools_fp8(pools)) {
-            static const int p2_mode = [] { const char* v = std::getenv("STRATA_PROMPT_ATTN_P2"); return v ? std::atoi(v) : 0; }();
+            static const int p2_mode = [] { const char* v = std::getenv("QUASAR_PROMPT_ATTN_P2"); return v ? std::atoi(v) : 0; }();
             if (p2_mode >= 3 && pa_device_cc_v3() >= 80)
                 return launch_i8_v4<true>(q, pools, ids, steps, cap, s, nullptr, n_q, (cudaStream_t) stream, qf, o16, ld16);
         }
@@ -6190,7 +6190,7 @@ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int3
         // no cp.async, so it runs the v1 kernel (launch<1>, same accuracy, another summation order).  An older card
         // keeps the old kernel.
         // #371: the compute capability with its minor - sm_70 (V100) has no m16n8k8 (the kernels trap below sm_75)
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
         return false;   // gfx906: the tensor-core and WMMA kernels are not for it; the FP32 kernel runs
 #endif
         static int cc[64] = {};
@@ -6203,27 +6203,27 @@ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int3
                 cudaGetLastError();
                 return false;
             }
-            // STRATA_QSA_WARP=1|attn (an A/B arm): the pre-sm_80 kernels on any card that has the Turing MMA (sm_75
+            // QUASAR_QSA_WARP=1|attn (an A/B arm): the pre-sm_80 kernels on any card that has the Turing MMA (sm_75
             // and newer), as RTX 20 runs them.  A card below sm_75 has no m16n8k8: its builds hold a __trap() in those
             // kernels, so forcing them there killed the engine ("prefill copy_i32: unspecified launch failure" on a
             // Tesla P100); such a card ignores the switch and keeps the kernel it runs without it.
-            const char* w = std::getenv("STRATA_QSA_WARP");
-            const int real_cc = strata::cc_of(major, minor);
+            const char* w = std::getenv("QUASAR_QSA_WARP");
+            const int real_cc = quasar::cc_of(major, minor);
             cc[dev] = w && (!std::strcmp(w, "1") || !std::strcmp(w, "attn")) && real_cc >= 75 ? 75 : real_cc;
         }
         if (cc[dev] < 70) return false;
-#if defined(STRATA_PA_VOLTA_BUILD)
-        volta = cc[dev] < 75;     // sm_70: the m8n8k4 kernel (STRATA_PA_VOLTA); STRATA_QSA_WARP=1 still forces the old one
+#if defined(QUASAR_PA_VOLTA_BUILD)
+        volta = cc[dev] < 75;     // sm_70: the m8n8k4 kernel (QUASAR_PA_VOLTA); QUASAR_QSA_WARP=1 still forces the old one
 #else
-        volta = false;            // CUDA 13 builds without STRATA_EXPERIMENTAL_SM60 keep Tensor Core prompt attention
+        volta = false;            // CUDA 13 builds without QUASAR_EXPERIMENTAL_SM60 keep Tensor Core prompt attention
         if (cc[dev] < 75) return false;   // no Volta kernels in this build and the MMA kernels trap below sm_75: the caller's decode kernel runs (sm_70 in a q4-lite build without them)
 #endif
         turing = cc[dev] < 80;
-        t75 = cc[dev] == 75;      // a Turing card, or one run as such (STRATA_EMULATE_CC=75, STRATA_QSA_WARP=1)
+        t75 = cc[dev] == 75;      // a Turing card, or one run as such (QUASAR_EMULATE_CC=75, QUASAR_QSA_WARP=1)
     }
 #if defined(__HIPCC__)
     // the tensor-core kernels are compiled out on AMD (its major version is not a CUDA sm); RDNA4 has its own int8-KV
-    // matrix-core kernel, opt-in (STRATA_HIP_WMMA=1); everything else keeps the old kernel
+    // matrix-core kernel, opt-in (QUASAR_HIP_WMMA=1); everything else keeps the old kernel
     (void) turing; (void) volta;
     if (s.head_dim == HD && s.n_head == (int64_t) G * s.n_head_kv && cap > 0 && ids && steps && pools.page_table && hip_wmma_usable(n_q, cap)) {
         if (!qsa_pools_fp8(pools) && pools.k_q != nullptr && pools.v_q != nullptr && pools.k_scale != nullptr && pools.v_scale != nullptr &&
@@ -6246,21 +6246,21 @@ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int3
     if (s.head_dim != HD || s.n_head != (int64_t) G * s.n_head_kv || cap <= 0 || !ids || !steps || !pools.page_table)
         return false;
     cudaStream_t st = (cudaStream_t) stream;
-    if (pools.k_q4 != nullptr) {   // Q4_0 K and V (--kv q4_0): mode 4.  STRATA_PROMPT_ATTN_Q4=0: the old kernel (A/B)
+    if (pools.k_q4 != nullptr) {   // Q4_0 K and V (--kv q4_0): mode 4.  QUASAR_PROMPT_ATTN_Q4=0: the old kernel (A/B)
         static const bool q4_off = [] {
-            const char* v = std::getenv("STRATA_PROMPT_ATTN_Q4");
+            const char* v = std::getenv("QUASAR_PROMPT_ATTN_Q4");
             return v != nullptr && v[0] == '0';
         }();
         // Turing runs mode 4 as pairs of m16n8k8 MMAs (another summation order than the FP32 kernel it replaces): manual
-        // opt-in STRATA_PROMPT_ATTN_Q4_TC=1 (#1581, c3c: qsa_prompt_attn_parity at 4096/512 and 1500/512 on an RTX 2080 Super).
+        // opt-in QUASAR_PROMPT_ATTN_Q4_TC=1 (#1581, c3c: qsa_prompt_attn_parity at 4096/512 and 1500/512 on an RTX 2080 Super).
         static const bool q4_tc = [] {
-            const char* v = std::getenv("STRATA_PROMPT_ATTN_Q4_TC");
+            const char* v = std::getenv("QUASAR_PROMPT_ATTN_Q4_TC");
             return v != nullptr && v[0] == '1';
         }();
         if (q4_off || volta || (turing && !q4_tc) || pools.v_q4 == nullptr) return false;
         return launch<4>(q, pools, ids, steps, cap, s, attn, n_q, st);
     }
-#if defined(STRATA_KV_FP8)
+#if defined(QUASAR_KV_FP8)
     if (qsa_pools_fp8(pools) && pools.k_q != nullptr && pools.v_q4 == nullptr) {   // --kv fp8: E4M3 bytes, mode 5 (fp16 tensor-core kernel; Volta: the decode path)
         if (!pools.v_q || !pools.k_scale || !pools.v_scale || volta) return false;
         return launch<5>(q, pools, ids, steps, cap, s, attn, n_q, st);
@@ -6278,32 +6278,32 @@ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int3
     }
     if (pools.k_q != nullptr) {
         if (!pools.v_q || !pools.k_scale || !pools.v_scale) return false;
-        // STRATA_PROMPT_ATTN_V1=1 (debug): the first version, same accuracy, another summation order - the control
+        // QUASAR_PROMPT_ATTN_V1=1 (debug): the first version, same accuracy, another summation order - the control
         // for how far the model amplifies an FP32-level change.  Turing always takes it: v2's cp.async does not
         // exist before sm_80.
-        static const bool v1 = std::getenv("STRATA_PROMPT_ATTN_V1") != nullptr;
+        static const bool v1 = std::getenv("QUASAR_PROMPT_ATTN_V1") != nullptr;
         if (volta) return launch70<1>(q, pools, ids, steps, cap, s, attn, n_q, st);
-        // Turing: v2 with register staging instead of cp.async, opt-in (STRATA_PA_V2T=1) until measured
-        static const bool v2t = [] { const char* e = std::getenv("STRATA_PA_V2T"); return e != nullptr && e[0] == '1'; }();
+        // Turing: v2 with register staging instead of cp.async, opt-in (QUASAR_PA_V2T=1) until measured
+        static const bool v2t = [] { const char* e = std::getenv("QUASAR_PA_V2T"); return e != nullptr && e[0] == '1'; }();
         if (v1 || (turing && !v2t)) {
             // #1821 (xrip): v1 with the next chunk's rows prefetched in registers and K/V sharing one buffer (two blocks an
-            // SM), the same bits.  STRATA_PA_V1_PREFETCH=0 / 1 forces it off / on; unset: a Turing card with
-            // STRATA_SM75_PERF=1.
-            static const int pf_env = [] { const char* e = std::getenv("STRATA_PA_V1_PREFETCH"); return e ? (std::atoi(e) != 0 ? 1 : 0) : -1; }();
-            if (pf_env == 1 || (pf_env < 0 && t75 && strata::sm75_series())) return launch<1, true>(q, pools, ids, steps, cap, s, attn, n_q, st);
+            // SM), the same bits.  QUASAR_PA_V1_PREFETCH=0 / 1 forces it off / on; unset: a Turing card with
+            // QUASAR_SM75_PERF=1.
+            static const int pf_env = [] { const char* e = std::getenv("QUASAR_PA_V1_PREFETCH"); return e ? (std::atoi(e) != 0 ? 1 : 0) : -1; }();
+            if (pf_env == 1 || (pf_env < 0 && t75 && quasar::sm75_series())) return launch<1, true>(q, pools, ids, steps, cap, s, attn, n_q, st);
             return launch<1>(q, pools, ids, steps, cap, s, attn, n_q, st);
         }
-        // STRATA_PROMPT_ATTN_IMMA (sm_80+): both products on INT8 tensor cores (prompt_attn_i8v3_kernel).  ON by default since 0.2.7 on every
+        // QUASAR_PROMPT_ATTN_IMMA (sm_80+): both products on INT8 tensor cores (prompt_attn_i8v3_kernel).  ON by default since 0.2.7 on every
         // card that has them (Ampere and newer, CUDA builds; not Turing, Volta or Pascal, which have no int8 m16n8k32 MMA this kernel needs):
         // +1.6% / +1.8% prompt at 8K / 16K on the RTX PRO 5000 (sm_120) and +1.1% / +1.3% at 8K / 16K on 2x RTX A4000 (sm_86), decode unchanged,
         // 5 pairs each; another summation order (~1e-7), so a near-tie can flip a prompt's first token.  Sm_80, 8.9, 9.0 and the datacentre
-        // Blackwells run the same kernel unmeasured.  STRATA_PROMPT_ATTN_IMMA=0 is the off switch (the v2 i8 kernel of 0.2.6), =1 as the default.
+        // Blackwells run the same kernel unmeasured.  QUASAR_PROMPT_ATTN_IMMA=0 is the off switch (the v2 i8 kernel of 0.2.6), =1 as the default.
         if (g_pa_imma < 0) {
-            const char* v = std::getenv("STRATA_PROMPT_ATTN_IMMA");
+            const char* v = std::getenv("QUASAR_PROMPT_ATTN_IMMA");
             g_pa_imma = v == nullptr ? 2 : (v[0] == '1' ? 1 : 0);   // 2: the default (on where the kernel can run)
         }
-        if (!turing && (g_pa_imma == 1 || (g_pa_imma == 2 && strata::prompt_attn_imma_default(false, 80, strata::qwen_defaults_026())))) {
-            static const int p2_mode = [] { const char* v = std::getenv("STRATA_PROMPT_ATTN_P2"); return v ? std::atoi(v) : 0; }();
+        if (!turing && (g_pa_imma == 1 || (g_pa_imma == 2 && quasar::prompt_attn_imma_default(false, 80, quasar::qwen_defaults_026())))) {
+            static const int p2_mode = [] { const char* v = std::getenv("QUASAR_PROMPT_ATTN_P2"); return v ? std::atoi(v) : 0; }();
 #if !defined(__HIPCC__)
             if constexpr (G == 8) {
                 if (p2_mode >= 3 && launch_i8_v4<false>(q, pools, ids, steps, cap, s, attn, n_q, st)) return true;
@@ -6331,4 +6331,4 @@ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int3
     return launch<0>(q, pools, ids, steps, cap, s, attn, n_q, st);
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 import setup
-from strata_control import pictures
+from quasar_control import pictures
 from tests.terminal.test_pictures import BODY, NAME, TINY, Layout
 
 OTHER_NAME = "q38-mmproj-BF16.gguf"
@@ -28,10 +28,10 @@ SHA = hashlib.sha256(BODY).hexdigest()
 
 class SetupRule(unittest.TestCase):
     def setUp(self):
-        t = tempfile.TemporaryDirectory(prefix="strata-readercontent-")
+        t = tempfile.TemporaryDirectory(prefix="quasar-readercontent-")
         self.addCleanup(t.cleanup)
         self.base = Path(t.name)
-        p = mock.patch.object(setup, "ROOT", self.base / "strata-root")
+        p = mock.patch.object(setup, "ROOT", self.base / "quasar-root")
         p.start()
         self.addCleanup(p.stop)
         self.own = self.base / "mine" / "IQ3_XXS"

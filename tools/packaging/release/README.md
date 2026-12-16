@@ -1,8 +1,8 @@
 # Release tools
 
-The scripts that assemble, check and publish a release, moved into the repository after Strata 0.2.25, where they lived outside it and were copied and
+The scripts that assemble, check and publish a release, moved into the repository after Quasar 0.2.25, where they lived outside it and were copied and
 renamed for every release. Nothing here has a version in its name. Every value that changes from release to release is in one JSON file, the **release plan**,
-and every script takes `--plan`. Standard library only, plus the release tree's own `strata_control` and `feed_tool.py`. Run with `python -I`.
+and every script takes `--plan`. Standard library only, plus the release tree's own `quasar_control` and `feed_tool.py`. Run with `python -I`.
 
 Nothing here signs by default, and no key location is built in. A key is a path on the command line, is read only by `feed_tool`, and is never printed.
 `assemble_release.py` and `mac_intake.py` sign: a test run needs a test key, `--real` needs the plan's `release_key_id`, and each says which key it signs with
@@ -32,12 +32,12 @@ release grid (`docs/RELEASE_GRID.md`, `grid.py stage-feed`).
 
 ## The release plan
 
-`release-plan.example.json` is a documented example filled with the values of Strata 0.2.25. Copy it and change every value.
+`release-plan.example.json` is a documented example filled with the values of Quasar 0.2.25. Copy it and change every value.
 
 | Field | Meaning |
 | --- | --- |
 | `app_version`, `terminal_version` | app and Terminal version (the installer names follow from it); `terminal_version` defaults to `app_version` |
-| `control_version`, `engine_version` | version of the Control archives, and of the strata-engine / strata-inkling / strata-ling32 packages built for this release |
+| `control_version`, `engine_version` | version of the Control archives, and of the quasar-engine / quasar-inkling / quasar-ling32 packages built for this release |
 | `commit`, `tree_hash` | the full release commit and its whole-tree hash (`gate_src.py`, 64 hex) |
 | `repo`, `tag` | GitHub `owner/name`; the tag (`v` + `app_version`, derived when absent) |
 | `previous` | `tag` of the live release this one follows and `feeds_dir`, a folder (relative to the plan) with copies of its two live feeds; carried entries must equal them |
@@ -48,7 +48,7 @@ release grid (`docs/RELEASE_GRID.md`, `grid.py stage-feed`).
 | `held_install_lines` | an attach that ships no Control for a platform (0.1.76: no Mac update): that platform's `install-manifest.txt` line of the live release, kept word for word; its archive must be in `retained_assets` with the line's sha256 and size. A package row held the same way stays flat: a `carried` rule with the release's own tag covers it, and it must equal the live row |
 | `required_packages` | packages that must be in the feeds, with `{engine_version}` and friends filled in (e.g. the Windows SYCL packages) |
 | `planned_families` | model families the release ships; each `terminal/data/<family>-sources.json` must not say `"released": false` |
-| `shipped_families` | optional: model families whose `data/<family>-sources.json` must say `"released": true` INSIDE every Control (all feeds), and the Mac app archive `Strata.app.tar.gz`: the release switch of the shipped build, not of the source tree (what Control reads at run time); `check_release.py` fails an archive that hides a family or lacks the file |
+| `shipped_families` | optional: model families whose `data/<family>-sources.json` must say `"released": true` INSIDE every Control (all feeds), and the Mac app archive `Quasar.app.tar.gz`: the release switch of the shipped build, not of the source tree (what Control reads at run time); `check_release.py` fails an archive that hides a family or lacks the file |
 | `release_key_id` | the feed key id a real release is signed with; a test run must not use it |
 | `without` | parts this run leaves out: `installers` (all installers, `latest.json`, the app member), `appimage`, `dmg`, `aarch64` |
 | `forbidden_name_parts` | file name parts no release file may have |

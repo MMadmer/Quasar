@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the Strata images of one release from its engine packages and, only with --push, push them to the registry.
+# Build the Quasar images of one release from its engine packages and, only with --push, push them to the registry.
 # The GitHub Actions workflow (.github/workflows/docker-images.yml) runs this script once per flavor; you can run it by hand too.
 #
 #   tools/docker/publish.sh --release-tag v0.2.7                        # builds every flavor the release has a package for; pushes nothing
@@ -16,7 +16,7 @@
 #      to the registry already (`docker login ghcr.io`; the workflow logs in with GITHUB_TOKEN).
 #
 #   --release-tag TAG    the release, for example v0.2.7; the image version is the tag without the leading v
-#   --source DIR|URL     use this folder or URL (with strata-feed.json, its .sig and the archives) instead of the GitHub release
+#   --source DIR|URL     use this folder or URL (with quasar-feed.json, its .sig and the archives) instead of the GitHub release
 #   --version V          image version (default: the tag without v)
 #   --flavors LIST       comma separated (default: all that the release has: cuda13 cuda12 rocm-gfx120x rocm-gfx110x rocm-gfx1151 rocm-igpu sycl)
 #   --image NAME         image repository (default ghcr.io/niko1221/strata)
@@ -24,7 +24,7 @@
 #   --push               push the images (default: build only)
 #   --no-latest          do not tag / push latest-<flavor>
 #   --keep-images        do not remove the local images after the run (default: removed only when this script pushed them)
-# Environment: STRATA_DOCKER_BUILD_OPTS adds options to `docker build` (see build.sh).
+# Environment: QUASAR_DOCKER_BUILD_OPTS adds options to `docker build` (see build.sh).
 set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
@@ -55,7 +55,7 @@ command -v docker >/dev/null || { echo "publish.sh: docker not found" >&2; exit 
 PY=${PYTHON:-python3}
 
 own_work=""
-if [ -z "$work" ]; then work=$(mktemp -d "${TMPDIR:-/tmp}/strata-docker-pkgs.XXXXXX"); own_work=1; fi
+if [ -z "$work" ]; then work=$(mktemp -d "${TMPDIR:-/tmp}/quasar-docker-pkgs.XXXXXX"); own_work=1; fi
 mkdir -p "$work"
 cleanup() { if [ -n "$own_work" ]; then rm -rf "$work"; fi; }
 trap cleanup EXIT
@@ -84,12 +84,12 @@ for flavor in $(echo "$flavor_list" | tr ',' ' '); do
     set -- "$@" --shape-engine "ling32:$ling_folder"
   fi
   if [ -n "$q4_folder" ] && [ -d "$q4_folder" ]; then
-    set -- "$@" --shape-engine "q4_lite:$q4_folder"          # Qwen4-35B-A3B: strata-q4-lite + strata + strata-vision (0.2.26)
+    set -- "$@" --shape-engine "q4_lite:$q4_folder"          # Qwen4-35B-A3B: quasar-q4-lite + quasar + quasar-vision (0.2.26)
   fi
   "$here/build.sh" "$@"
   [ -n "$latest" ] && docker tag "$img" "$image:latest-$flavor"
   # the image starts and its Terminal runs (no GPU needed for this)
-  docker run --rm --entrypoint /opt/strata/terminal/bin/strata "$img" --version
+  docker run --rm --entrypoint /opt/quasar/terminal/bin/quasar "$img" --version
   rm -rf "$folder"
   [ -n "$hy4_folder" ] && rm -rf "$hy4_folder"
   [ -n "$ink_folder" ] && rm -rf "$ink_folder"

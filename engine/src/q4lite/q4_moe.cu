@@ -8,7 +8,7 @@
 #include "q4_bw.hpp"
 #include "q4_prefill_bw.hpp"
 #include "q4_rdna23.hpp"
-#include "strata/core/q4_arch_switch.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
 #include "q4_monomoe_swapab.cuh"
 
 #include <cuda_fp16.h>
@@ -24,7 +24,7 @@
 
 #include "ling32_dev.cuh"
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 namespace {
 std::atomic<uint64_t> g_scratch_epoch{0};   // q4_prefill.hpp: scratch_epoch (#8955)
@@ -34,9 +34,9 @@ void scratch_epoch_bump() { g_scratch_epoch.fetch_add(1, std::memory_order_acq_r
 
 namespace {
 
-namespace dk = strata::ling32::gpu::dev;
+namespace dk = quasar::ling32::gpu::dev;
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #define Q4_LDCG(p) (*reinterpret_cast<const volatile float*>(p))   // data of other blocks, read after their fence
 #else
 #define Q4_LDCG(p) __ldcg(p)
@@ -46,7 +46,7 @@ constexpr unsigned kFull = 0xFFFFFFFFu;
 #define Q4_RB 2
 #endif
 #ifndef Q4_SB_UNROLL
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #define Q4_SB_UNROLL 2   // HIP: plain decode on the R9700 87.1 tok/s at 2, 83.9 at 8 (unroll 1: 86.9; 4 rows per warp 86.3)
 #else
 #define Q4_SB_UNROLL 8
@@ -63,7 +63,7 @@ constexpr int kGNT = 16;     // pairs per tile in the grouped kernels
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------- small helpers
 __device__ __forceinline__ int q4_dp4a(int a, int b, int c) {
-#if defined(STRATA_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
+#if defined(QUASAR_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
     return __dp4a(a, b, c);
 #else
     int r = c;   // sm_60 and the host pass: four signed byte products in plain integer arithmetic (no asm)
@@ -112,12 +112,12 @@ __device__ __forceinline__ void dispatch_code(int code, F&& f) {
 // ---------------------------------------------------------------------------------------------------------------------------------------------- the shared / constant table
 // Codes 1 (S1.5 trit LUT) and 7 (E8P codebook):
 //   c_use_const_lut == 0 (0.2.29 default): compute S1.5 trit LUT in fill_tab<1> and read shared s_tab.
-//   c_use_const_lut == 1 (STRATA_Q4_ARCH=1 / STRATA_Q4_CONST_LUT=1): copy precomputed g_trit_tab[512] into shared s_tab
+//   c_use_const_lut == 1 (QUASAR_Q4_ARCH=1 / QUASAR_Q4_CONST_LUT=1): copy precomputed g_trit_tab[512] into shared s_tab
 //                        (zero per-CTA % 3 / / 3 loops, while keeping 32-bank parallel shared reads without __constant__ serialization).
-//   c_use_const_lut == 2 (STRATA_Q4_CONST_LUT=2): direct __constant__ c_e8p_tab / c_trit_tab lookup (skipping fill_tab).
+//   c_use_const_lut == 2 (QUASAR_Q4_CONST_LUT=2): direct __constant__ c_e8p_tab / c_trit_tab lookup (skipping fill_tab).
 // All three give the same table values.  The mode is a template parameter L of the kernels that read the table: L = 0 is the 0.2.29 code
 // (shared table only, no constant-bank read, no branch: the default build of every kernel), L = 1 reads c_use_const_lut at run time and is
-// launched only when STRATA_Q4_CONST_LUT (or STRATA_Q4_ARCH=1) asks for a constant table (lut_mode() != 0, the host side picks the instance).
+// launched only when QUASAR_Q4_CONST_LUT (or QUASAR_Q4_ARCH=1) asks for a constant table (lut_mode() != 0, the host side picks the instance).
 __constant__ uint32_t c_e8p_tab[512];
 __constant__ uint32_t c_trit_tab[512];
 __device__ uint32_t g_trit_tab[512];
@@ -125,7 +125,7 @@ __constant__ int c_use_const_lut;
 
 // the host's choice of instance (read once; moe_set_e8p_table fills the constant tables only when it is not 0)
 int lut_mode() {
-    static const int m = strata::core::q4_arch_int("STRATA_Q4_CONST_LUT", 0, 1, /*lossy=*/false);
+    static const int m = quasar::core::q4_arch_int("QUASAR_Q4_CONST_LUT", 0, 1, /*lossy=*/false);
     return m;
 }
 
@@ -444,7 +444,7 @@ __global__ void __launch_bounds__(256) k_fused(const uint8_t* __restrict__ sec4,
             if (!slab) continue;
             if (cur != p) {   // the activation vector of this expert: wait for its gate/up rows, then the arithmetic of k_act
                 if (tid == 0) {
-#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 700 || defined(STRATA_USE_HIP)
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 700 || defined(QUASAR_USE_HIP)
                     while (ld_volatile_int(&ctr[2 + p]) < u1) __nanosleep(64);
 #else
                     while (ld_volatile_int(&ctr[2 + p]) < u1) {}   // __nanosleep is sm_70+ (Pascal: plain spin on the volatile counter)
@@ -577,7 +577,7 @@ __global__ void __launch_bounds__(128) k_grouped(const uint8_t* __restrict__ sec
     });
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------------------------- STRATA_RDNA23: parallel route + code compaction & RDNA2 LDS-tiled FP32 kernels
+// ---------------------------------------------------------------------------------------------------------------------------------------------- QUASAR_RDNA23: parallel route + code compaction & RDNA2 LDS-tiled FP32 kernels
 __device__ __forceinline__ int scan256_excl(int val, int* wsum, int& total_out) {
     const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
     int inc = val;
@@ -836,7 +836,7 @@ __global__ void __launch_bounds__(256) k_grouped_rdna2_t32(const uint8_t* __rest
 // Ling's moe_tc (ling32_moe_tc.cu) for the codes it has, extended by the codes 1 (S1.5) and 7 (S2_E8P) and by the activation pre-split.  Not on HIP (the scalar grouped kernels stay there).
 constexpr int kTcM = 64, kTcLd = 72, kTcCl = kTcM + 4;
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 template <int C>
 struct TcStage {   // the staged superblock of 64 rows (4-byte cp.async words covering a span of sb_bytes(C) at any byte offset), padded to 128 B
     static constexpr int kB = sb_bytes(C);
@@ -858,11 +858,11 @@ __device__ __forceinline__ const uint8_t* tc_stage_row(const uint8_t* stage, con
     const uint64_t ua = reinterpret_cast<uint64_t>(wbase + static_cast<size_t>(row) * nsb * TcStage<C>::kB + static_cast<size_t>(sb) * TcStage<C>::kB);
     return stage + r * TcStage<C>::kNw * 4 + (ua & 3);
 }
-#endif   // !STRATA_USE_HIP
+#endif   // !QUASAR_USE_HIP
 constexpr int tc_nterms(int mode) { return (mode & 4) ? 1 : (mode & 1) ? 3 : 2; }
 template <int C>
 constexpr size_t tc_smem_bytes(int mode, int tn, size_t vx) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     // HIP: no staging buffers (plain loads from global memory); the epilogue tile Cb aliases the start of the area and is at most TN * kTcCl * 4 = 17.4 KiB
     return kTcM * kTcLd * 2 + static_cast<size_t>(tc_nterms(mode)) * tn * kTcLd * 2 + ((C == 1 || C == 7) ? 2048 : 0) + tn * 4 + vx;
 #else
@@ -895,7 +895,7 @@ __global__ void __launch_bounds__(256) k_split_act(const float* __restrict__ x, 
 //
 // tc_body: the tile itself.  wbase: the weight rows (row stride K / 256 superblocks); the K range is the superblocks [sb0, sb1) (split-K slices of the dense GEMM; the experts do all of them); pairs: the tile's
 // pair ids (null: the tokens tok0 .. tok0 + nt - 1 of a dense GEMM); the x row of pair p is p (DN) or p / top_k, its output row is p, out[row * out_stride + r].
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 // HIP (wave32 WMMA, gfx11 / gfx12): the same tile, group arithmetic and epilogue as the CUDA body below; no cp.async / ldmatrix / mma.sync: the 64-row weight tile is decoded straight from global memory
 // (each lane decodes 4 chunks of 8 weights of one row), the group step is 16x16x16 f16 WMMA with A = the weight tile (rows), B = the activation tile (tokens) from LDS, fp32 accumulators.  The accumulator
 // element i of a lane is (row wmma_row_of(i, lane), token lane & 15), so the per-row group scale is read per element.
@@ -1180,7 +1180,7 @@ __device__ __forceinline__ void tc_body(uint8_t* smem, const uint8_t* wbase, int
     }
 }
 
-#endif   // STRATA_USE_HIP: tc_body
+#endif   // QUASAR_USE_HIP: tc_body
 
 // the expert kernel: one tile of one expert per blockIdx.y; only the tiles whose expert has code C work
 template <int C, bool DN, int MODE, int TN, int L = 0>
@@ -1218,11 +1218,11 @@ __global__ void __launch_bounds__(128) k_tc_dense(const uint8_t* __restrict__ W,
     tc_body<C, true, MODE, TN, L>(smem, W, rows, K, blockIdx.z * per, (blockIdx.z + 1) * per, nullptr, tok0, min(TN, N - tok0), 1, xh, xl, xm, xs, out + blockIdx.z * zstride, out_stride, e8p);
 #endif
 }
-#include "q4_moe_i8_dev.inc"   // the int8 tensor-core tile (STRATA_Q4_PF_I8)
-#if defined(STRATA_USE_HIP)
+#include "q4_moe_i8_dev.inc"   // the int8 tensor-core tile (QUASAR_Q4_PF_I8)
+#if defined(QUASAR_USE_HIP)
 #include "q4_moe_i8_direct.inc"   // HIP: the register-direct int8 WMMA kernels (trunk projections and routed experts)
-#include "q4_moe_halo.inc"        // STRATA_HALO_Q4: zero-scratch wire-direct dense + low-VGPR routed WMMA for gfx1151
-#include "q4_moe_r9700.inc"       // STRATA_R9700_Q4: gfx1201 zero-scratch wire-direct dense + compacted per-code routed WMMA
+#include "q4_moe_halo.inc"        // QUASAR_HALO_Q4: zero-scratch wire-direct dense + low-VGPR routed WMMA for gfx1151
+#include "q4_moe_r9700.inc"       // QUASAR_R9700_Q4: gfx1201 zero-scratch wire-direct dense + compacted per-code routed WMMA
 #endif
 // ---------------------------------------------------------------------------------------------------------------------------------------------- utilities
 template <bool FWHT>
@@ -1415,7 +1415,7 @@ void moe_experts_fused(const uint8_t* sec4, const ExpertDesc* desc, int layer_ba
     const int units = top_k * ((2 * I + per_unit - 1) / per_unit) + top_k * ((D + per_unit - 1) / per_unit);
     static const int mult = std::getenv("Q4_FUSED_BLK") ? std::atoi(std::getenv("Q4_FUSED_BLK")) : 4;
     int blocks = std::min(units, mult * n);
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     if (bw::wave_exact_on(dev)) {
         const int bw_ctas = bw::device_profile(dev).persistent_gemm_ctas;
         if (bw_ctas > 0) blocks = std::min(units, std::getenv("Q4_FUSED_BLK") ? mult * n : bw_ctas);
@@ -1482,8 +1482,8 @@ void grouped_gu(const GroupWork& w, const uint8_t* sec4, const ExpertDesc* desc,
                 cudaStream_t s) {
     const int max_tiles = std::min(w.max_tiles, std::min(P, P / kGNT + w.n_exp + 1));
     const dim3 grid((2 * I + 4 * kGRB - 1) / (4 * kGRB), max_tiles);
-#if defined(STRATA_USE_HIP)
-    static const bool bucket_moe = halo_q4_env_sub("STRATA_HALO_Q4_BUCKET_MOE", true);
+#if defined(QUASAR_USE_HIP)
+    static const bool bucket_moe = halo_q4_env_sub("QUASAR_HALO_Q4_BUCKET_MOE", true);
     if (bucket_moe && halo_q4_fast()) {
         if (Q8Blk* q8 = halo_q8_quant(x, static_cast<size_t>(P / top_k), D, s)) {
             (lut_mode() != 0 ? k_halo_bucketed_moe_vdot4<false, false, 1> : k_halo_bucketed_moe_vdot4<false, false, 0>)<<<grid, 128, 0, s>>>(sec4, desc, layer_base, slab_ptrs, w.perm, w.tile_e, w.tile_j, w.exp_start, w.exp_cnt, w.ntiles, kGNT, top_k, 2 * I, D, I, q8, gu, e8p_dev());
@@ -1498,8 +1498,8 @@ void grouped_dn(const GroupWork& w, const uint8_t* sec4, const ExpertDesc* desc,
                 cudaStream_t s) {
     const int max_tiles = std::min(w.max_tiles, std::min(P, P / kGNT + w.n_exp + 1));
     const dim3 grid((D + 4 * kGRB - 1) / (4 * kGRB), max_tiles);
-#if defined(STRATA_USE_HIP)
-    static const bool bucket_moe = halo_q4_env_sub("STRATA_HALO_Q4_BUCKET_MOE", true);
+#if defined(QUASAR_USE_HIP)
+    static const bool bucket_moe = halo_q4_env_sub("QUASAR_HALO_Q4_BUCKET_MOE", true);
     if (bucket_moe && halo_q4_fast()) {
         if (Q8Blk* q8 = halo_q8_quant(act, static_cast<size_t>(P), I, s)) {
             (lut_mode() != 0 ? k_halo_bucketed_moe_vdot4<true, false, 1> : k_halo_bucketed_moe_vdot4<true, false, 0>)<<<grid, 128, 0, s>>>(sec4, desc, layer_base, slab_ptrs, w.perm, w.tile_e, w.tile_j, w.exp_start, w.exp_cnt, w.ntiles, kGNT, top_k, D, I, I, q8, ye, e8p_dev());
@@ -1540,7 +1540,7 @@ struct TcArgs {
 
 template <bool DN, int MODE, int TN, int C>
 void tc_run(const TcArgs& a) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     const size_t smem = tc_smem_bytes<C>(MODE, TN, 0);
 #else
     const size_t smem = tc_smem_bytes<C>(MODE, TN, dk::volta_extra_smem());
@@ -1549,7 +1549,7 @@ void tc_run(const TcArgs& a) {
     if constexpr (C == 1 || C == 7) {   // the run-time table mode (lut_mode) only for the codes with a table
         if (lut_mode() != 0) kern = k_tc<C, DN, MODE, TN, 1>;
     }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     cudaFuncSetAttribute(kern, cudaFuncAttributeMaxDynamicSharedMemorySize, static_cast<int>(smem));
 #endif
     const GroupWork& w = *a.w;
@@ -1593,7 +1593,7 @@ void tc_mode(int mode, const TcArgs& a) {
 }
 
 bool tc_is_volta(int dev) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void) dev;
     return false;
 #else
@@ -1637,7 +1637,7 @@ bool tc_go(bool dn, GroupWork& w, const uint8_t* sec4, const ExpertDesc* desc, i
     cudaGetDevice(&dev);
     if (g_pf_i8_moe > 0 && tc8_available(dev)) {
         const int ns_moe = bw::pf_ns1_on(dev) ? 1 : tc8_ns(g_pf_i8_moe);
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         const bool use_unified = (g_moe_unified_override >= 0) ? (g_moe_unified_override != 0) : arch::moe_unified_on(dev);
         if (use_unified) {
             return tc8_unified_go(dn, w, sec4, desc, layer_base, slab_ptrs, P, top_k, D, I, x, out, ns_moe, mask, dev, s);
@@ -1656,7 +1656,7 @@ bool tc_go(bool dn, GroupWork& w, const uint8_t* sec4, const ExpertDesc* desc, i
 }  // namespace
 
 bool grouped_tc_available(int device) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     // wave32 WMMA: gfx11 (RDNA3 / 3.5) and gfx12 (RDNA4)
     cudaDeviceProp dp{};
     return cudaGetDeviceProperties(&dp, device < 0 ? 0 : device) == cudaSuccess && (std::strncmp(dp.gcnArchName, "gfx11", 5) == 0 || std::strncmp(dp.gcnArchName, "gfx12", 5) == 0);
@@ -1718,7 +1718,7 @@ __global__ void __launch_bounds__(128) k_s8_rows_tok(const int8_t* __restrict__ 
 }
 }  // namespace
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 namespace {
 
 template <int MODE, int TN>
@@ -1959,7 +1959,7 @@ bool dense_gemm(const uint8_t* W, int code, int rows, int K, const int8_t* qp, c
         std::lock_guard<std::mutex> lk(g_dw_mu);
         ws = &dense_map()[s];
     }
-    const int i8 = (g_pf_i8_dense > 0 && tc8_available(dev)) ? tc8_ns(g_pf_i8_dense) : 0;   // STRATA_Q4_PF_I8: int8 tensor cores (sm_80+)
+    const int i8 = (g_pf_i8_dense > 0 && tc8_available(dev)) ? tc8_ns(g_pf_i8_dense) : 0;   // QUASAR_Q4_PF_I8: int8 tensor cores (sm_80+)
     // Blackwell Stage 2 dense trunk prefill:
     //   1) Optional cublasLt FP8 E4M3 Tensor-Core GEMM for large dense trunk matrices (rows>=512, N>=128, K>=512)
     //   2) 2-stage 16B cp.async INT8 m16n8k32 directly reusing resident packed S8_K (qp, ep) with 0x4B400000 fast I2F
@@ -1983,7 +1983,7 @@ bool dense_gemm(const uint8_t* W, int code, int rows, int K, const int8_t* qp, c
     for (int cand : {64, 32}) {
         if (rb * ((N + cand - 1) / cand) >= target_tn) { tn = cand; break; }
     }
-    static const int force_tn = std::getenv("STRATA_Q4_DENSE_TN") ? std::atoi(std::getenv("STRATA_Q4_DENSE_TN")) : 0;
+    static const int force_tn = std::getenv("QUASAR_Q4_DENSE_TN") ? std::atoi(std::getenv("QUASAR_Q4_DENSE_TN")) : 0;
     if (force_tn == 16 || force_tn == 32 || force_tn == 64) tn = force_tn;
     int tt = (N + tn - 1) / tn;
     int nz = 1;
@@ -2017,7 +2017,7 @@ bool dense_gemm(const uint8_t* W, int code, int rows, int K, const int8_t* qp, c
         stride = rows;
         zstride = static_cast<size_t>(N) * rows;
     }
-    static const bool pack_p = strata::core::q4_arch_flag("STRATA_Q4_PACK_S8");
+    static const bool pack_p = quasar::core::q4_arch_flag("QUASAR_Q4_PACK_S8");
     if (code == 8 && qp && ep && (!W || pack_p)) {
         if (i8) dense8_ns_p(i8, tn, qp, ep, rows, K, N, ws->g, dst, stride, zstride, nz, s);
         else dense_mode_p(mode, tn, qp, ep, rows, K, N, ws->g, dst, stride, zstride, nz, s);
@@ -2069,7 +2069,7 @@ void dense_release() {
     bw_prefill_release();
 }
 #else
-// HIP (gfx11 / gfx12): the dense projections stay on Ling's WMMA GEMM (gemv_sk) unless STRATA_Q4_PF_I8 is on; then they run on the int8 WMMA tile (q4_moe_i8_dev.inc), the same split-K logic as the CUDA path.
+// HIP (gfx11 / gfx12): the dense projections stay on Ling's WMMA GEMM (gemv_sk) unless QUASAR_Q4_PF_I8 is on; then they run on the int8 WMMA tile (q4_moe_i8_dev.inc), the same split-K logic as the CUDA path.
 namespace {
 struct DenseWsH {
     GroupWork g;   // only the pre-split activation buffers are used
@@ -2102,7 +2102,7 @@ static bool dense_gemm_hip_impl(const uint8_t* W, int code, int rows, int K, con
     if ((!W && !(code == 8 && qp && ep)) || (K & 255) || N < 1 || rows < 1) return false;
     int dev = 0;
     cudaGetDevice(&dev);
-    if (split_mode == 0 && W && N >= 16 && rows >= 9 && (code == 4 || code == 5 || code == 6 || code == 8) && !rdna23_exact_enabled() && rdna23_rdna2_pf_on(dev)) {   // STRATA_RDNA23 (RX 6700 XT)
+    if (split_mode == 0 && W && N >= 16 && rows >= 9 && (code == 4 || code == 5 || code == 6 || code == 8) && !rdna23_exact_enabled() && rdna23_rdna2_pf_on(dev)) {   // QUASAR_RDNA23 (RX 6700 XT)
         const float* x = static_cast<const float*>(x_in);
         const dim3 grid(static_cast<unsigned>((rows + 15) / 16), static_cast<unsigned>((N + 31) / 32));
         switch (code) {
@@ -2113,7 +2113,7 @@ static bool dense_gemm_hip_impl(const uint8_t* W, int code, int rows, int K, con
         }
         return true;
     }
-    if (rows <= 8 && split_mode == 0 && code == 8 && qp && ep && (!W || strata::core::q4_arch_flag("STRATA_Q4_PACK_S8"))) {
+    if (rows <= 8 && split_mode == 0 && code == 8 && qp && ep && (!W || quasar::core::q4_arch_flag("QUASAR_Q4_PACK_S8"))) {
         const unsigned blocks = static_cast<unsigned>((N + 3) / 4);
         const float* xf = static_cast<const float*>(x_in);
         switch (rows) {
@@ -2128,7 +2128,7 @@ static bool dense_gemm_hip_impl(const uint8_t* W, int code, int rows, int K, con
     if (g_pf_i8_dense <= 0) return false;
     const int halo_m = halo_q4_mode(dev);
     const int r9700_m = r9700_pf_mode(dev);
-    static const bool r9700_reuse = r9700_pf_env_sub("STRATA_R9700_Q4_PF_REUSE", true);
+    static const bool r9700_reuse = r9700_pf_env_sub("QUASAR_R9700_Q4_PF_REUSE", true);
     const bool r9700_reuse_ok = r9700_m != 0 && r9700_reuse;
     if (rows <= 8) {
         if (W && split_mode == 0 && halo_m == 2 && code == 8 && N >= 16) {
@@ -2148,8 +2148,8 @@ static bool dense_gemm_hip_impl(const uint8_t* W, int code, int rows, int K, con
     if (code != 4 && code != 5 && code != 6 && code != 8) return false;
     if (!tc8_available(dev)) return false;
     if (split_mode >= 2 && halo_m == 0 && !r9700_reuse_ok) return false;
-    static const int halo_ns = halo_q4_env_sub_int("STRATA_HALO_Q4_PF_I8_NS", 1);   // FAST default: 1-slice INT8 WMMA (36/36 golden PASS; =2 restores 2-slice)
-    static const int r9700_ns = r9700_pf_env_sub_int("STRATA_R9700_Q4_PF_I8_NS", 2);
+    static const int halo_ns = halo_q4_env_sub_int("QUASAR_HALO_Q4_PF_I8_NS", 1);   // FAST default: 1-slice INT8 WMMA (36/36 golden PASS; =2 restores 2-slice)
+    static const int r9700_ns = r9700_pf_env_sub_int("QUASAR_R9700_Q4_PF_I8_NS", 2);
     const int i8 = (halo_m == 2 && (halo_ns == 1 || halo_ns == 2)) ? halo_ns
                  : (r9700_m == 2 && (r9700_ns == 1 || r9700_ns == 2)) ? r9700_ns
                  : tc8_ns(g_pf_i8_dense);
@@ -2158,7 +2158,7 @@ static bool dense_gemm_hip_impl(const uint8_t* W, int code, int rows, int K, con
         std::lock_guard<std::mutex> lk(g_dw_mu);
         ws = &dense_map()[s];
     }
-    static const bool r9700_f16 = r9700_pf_env_sub("STRATA_R9700_Q4_PF_F16_WMMA", true);
+    static const bool r9700_f16 = r9700_pf_env_sub("QUASAR_R9700_Q4_PF_F16_WMMA", true);
     if (W && r9700_m == 2 && r9700_f16 && N >= 32) {
         if (r9700_f16_prep_mode(ws->g, x_in, static_cast<size_t>(N), K, split_mode, s)) {
             const int nsb16 = K >> 8;
@@ -2218,7 +2218,7 @@ static bool dense_gemm_hip_impl(const uint8_t* W, int code, int rows, int K, con
     } else {
         if (!tc8_split(ws->g, static_cast<const float*>(x_in), static_cast<size_t>(N), K, i8, s)) return false;
     }
-    static const int use_dir = std::getenv("STRATA_Q4_PF_I8_DIR") ? std::atoi(std::getenv("STRATA_Q4_PF_I8_DIR")) : 1;   // 0: the LDS tile (q4_moe_i8_dev.inc) instead of the register-direct kernel
+    static const int use_dir = std::getenv("QUASAR_Q4_PF_I8_DIR") ? std::atoi(std::getenv("QUASAR_Q4_PF_I8_DIR")) : 1;   // 0: the LDS tile (q4_moe_i8_dev.inc) instead of the register-direct kernel
     if ((use_dir && N >= 16) || (!W && qp && ep)) {
         const int nsb_d = K >> 8;
         const int nq = N >= 64 ? 4 : N >= 32 ? 2 : 1;
@@ -2243,14 +2243,14 @@ static bool dense_gemm_hip_impl(const uint8_t* W, int code, int rows, int K, con
             stride_d = rows;
             zstride_d = static_cast<size_t>(N) * rows;
         }
-        static const bool r9700_wire = r9700_pf_env_sub("STRATA_R9700_Q4_PF_WIRE", true);
+        static const bool r9700_wire = r9700_pf_env_sub("QUASAR_R9700_Q4_PF_WIRE", true);
         if (W && r9700_m != 0 && r9700_wire) {
             if (i8 >= 2) r9700_dir_wire_code<2>(code, nq, W, rows, K, N, ws->g, dst_d, stride_d, zstride_d, z, s);
             else r9700_dir_wire_code<1>(code, nq, W, rows, K, N, ws->g, dst_d, stride_d, zstride_d, z, s);
             if (z > 1) k_sum_z<<<static_cast<unsigned>((static_cast<size_t>(N) * rows + 255) / 256), 256, 0, s>>>(ws->part, z, zstride_d, N, rows, out, out_stride);
             return true;
         }
-        static const bool halo_wire = halo_q4_env_sub("STRATA_HALO_Q4_DIR_WIRE", true);
+        static const bool halo_wire = halo_q4_env_sub("QUASAR_HALO_Q4_DIR_WIRE", true);
         if (W && halo_m != 0 && halo_wire) {
             if (i8 >= 2) halo_dir_wire_code<2>(code, nq, W, rows, K, N, ws->g, dst_d, stride_d, zstride_d, z, s);
             else halo_dir_wire_code<1>(code, nq, W, rows, K, N, ws->g, dst_d, stride_d, zstride_d, z, s);
@@ -2370,10 +2370,10 @@ void dense_release() {
 #endif
 
 void grouped_tc_route(GroupWork& w, const int* idx, int P, cudaStream_t s) {
-    static const int force = std::getenv("STRATA_Q4_TC_TN") ? std::atoi(std::getenv("STRATA_Q4_TC_TN")) : 0;
+    static const int force = std::getenv("QUASAR_Q4_TC_TN") ? std::atoi(std::getenv("QUASAR_Q4_TC_TN")) : 0;
     const int avg = P / std::max(1, w.n_exp);
     int auto_tn = avg >= 40 ? 64 : avg >= 12 ? 32 : 16;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     int dev = 0;
     if (cudaGetDevice(&dev) == cudaSuccess && bw::wave_fast_on(dev)) {
         auto_tn = avg >= 32 ? 64 : avg >= 8 ? 32 : 16;
@@ -2385,9 +2385,9 @@ void grouped_tc_route(GroupWork& w, const int* idx, int P, cudaStream_t s) {
 }
 
 void grouped_tc_route_rdna23(GroupWork& w, const int* idx, const ExpertDesc* desc, int layer_base, const uint8_t* const* slab_ptrs, int P, cudaStream_t s) {
-    static const int force = std::getenv("STRATA_Q4_TC_TN") ? std::atoi(std::getenv("STRATA_Q4_TC_TN")) : 0;
+    static const int force = std::getenv("QUASAR_Q4_TC_TN") ? std::atoi(std::getenv("QUASAR_Q4_TC_TN")) : 0;
     const int avg = P / std::max(1, w.n_exp);
-    static const bool r9700_f16_tn = r9700_pf_env_sub("STRATA_R9700_Q4_PF_F16_WMMA", true);
+    static const bool r9700_f16_tn = r9700_pf_env_sub("QUASAR_R9700_Q4_PF_F16_WMMA", true);
     const bool allow_128 = r9700_pf_fast() && r9700_f16_tn;
     w.tn = (force == 16 || force == 32 || force == 64 || (force == 128 && allow_128)) ? force
          : (allow_128 && avg >= 80) ? 128 : avg >= 40 ? 64 : avg >= 12 ? 32 : 16;
@@ -2430,7 +2430,7 @@ bool dense_gemm_gdn_in_fused(const uint8_t* w_qkv, int code_qkv, int rows_qkv,
                              int K, const float* xr, const float* x_f32, int N,
                              float* out_qkv, float* out_z, float* out_a, float* out_b,
                              bool exact, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)w_qkv; (void)code_qkv; (void)rows_qkv; (void)w_z; (void)code_z; (void)rows_z;
     (void)w_a; (void)w_b; (void)hv; (void)K; (void)xr; (void)x_f32; (void)N;
     (void)out_qkv; (void)out_z; (void)out_a; (void)out_b; (void)exact; (void)s;
@@ -2490,4 +2490,4 @@ void dot_rows(int code, const uint8_t* W, int rows, int K, const float* x, const
 }
 }  // namespace debug
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

@@ -1,10 +1,10 @@
 // src/mgpu/rt.hpp - the one place the mgpu GPU sources get the runtime from: CUDA's headers, or on HIP builds the force-included shim
-// (include/strata/hip_compat) plus the few names the shim does not carry yet, defined here and not in the shared shim (P0 touches no engine header).
+// (include/quasar/hip_compat) plus the few names the shim does not carry yet, defined here and not in the shared shim (P0 touches no engine header).
 #pragma once
 
 #include <cuda_runtime.h>
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #ifndef cudaDeviceGetPCIBusId
 #define cudaDeviceGetPCIBusId hipDeviceGetPCIBusId
 #endif
@@ -31,8 +31,8 @@
 #endif
 #endif
 
-namespace strata::mgpu::rt {
+namespace quasar::mgpu::rt {
 
 inline const char* err(cudaError_t e) { return cudaGetErrorString(e); }
 
-}  // namespace strata::mgpu::rt
+}  // namespace quasar::mgpu::rt

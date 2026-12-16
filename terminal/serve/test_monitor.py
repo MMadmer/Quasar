@@ -231,21 +231,21 @@ class ConversationCacheCard(unittest.TestCase):
     """#596: /metrics' "conversation_cache": the parked conversations from the engine's log lines, the budget and
     slots from its INFO line, and how much of the prompts the cache gave back."""
 
-    PARK = ("strata serve: conversation cache: parked 5000 tokens in 12.0 ms; parked=1 bytes=104857600 evictions=0 "
+    PARK = ("quasar serve: conversation cache: parked 5000 tokens in 12.0 ms; parked=1 bytes=104857600 evictions=0 "
             "snapshot_bytes=104857600 reused_kv_bytes=0\n")
-    RESTORE = "strata serve: conversation cache: restored 4000 tokens (exact) in 30.0 ms; parked=2 bytes=209715200\n"
+    RESTORE = "quasar serve: conversation cache: restored 4000 tokens (exact) in 30.0 ms; parked=2 bytes=209715200\n"
 
     def test_the_log(self):
         from serve.server import ConvCacheLog
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            log = Path(d) / "strata.log"
+            log = Path(d) / "quasar.log"
             log.write_text("an earlier run\n" + self.PARK, encoding="utf-8")
             start = log.stat().st_size                 # this run starts here: the earlier run's park is not counted
             c = ConvCacheLog()
             self.assertEqual(c.poll(str(log), start)["parked"], 0)
             with open(log, "a", encoding="utf-8") as f:
-                f.write("strata serve: something else\n" + self.PARK + self.RESTORE + "strata serve: conversation ca")
+                f.write("quasar serve: something else\n" + self.PARK + self.RESTORE + "quasar serve: conversation ca")
             st = c.poll(str(log), start)
             self.assertEqual((st["parked"], st["bytes"], st["parks"], st["restores"]), (2, 209715200, 1, 1))
             self.assertEqual((st["last_event"], st["last_tokens"]), ("restored", 4000))
@@ -256,18 +256,18 @@ class ConversationCacheCard(unittest.TestCase):
             self.assertEqual(c.poll(None, None)["parked"], 0)
 
     SKIPS = [
-        "strata serve: conversation cache: skip parking (12 tokens, below the 512 minimum ...)\n",
-        "strata serve: conversation cache: skip parking (snapshot 9000 MiB exceeds available budget)\n",
-        "strata serve: conversation cache: skip parking (physical RAM admission; need 4000 MiB plus 2560 MiB floor, "
+        "quasar serve: conversation cache: skip parking (12 tokens, below the 512 minimum ...)\n",
+        "quasar serve: conversation cache: skip parking (snapshot 9000 MiB exceeds available budget)\n",
+        "quasar serve: conversation cache: skip parking (physical RAM admission; need 4000 MiB plus 2560 MiB floor, "
         "MemAvailable 5000 MiB; evicted 4, 0 still parked)\n",
-        "strata serve: conversation cache: skip parking (physical RAM admission; need 4000 MiB plus 2560 MiB floor, "
+        "quasar serve: conversation cache: skip parking (physical RAM admission; need 4000 MiB plus 2560 MiB floor, "
         "MemAvailable 5000 MiB; evicted 1, 3 still parked; the last eviction gave no memory back, so the rest stay parked)\n",
-        "strata serve: conversation cache: skip parking (RAM floor after capture: 2560 MiB needed, MemAvailable 2000 MiB)\n",
-        "strata serve: conversation cache: allocation failed; skip parking\n",
-        "strata serve: conversation cache: allocation failed; skip parking slot 2\n",
-        "strata serve: conversation cache: skip parking (stage CUDA1: invalid session running-state targets)\n",
-        "strata serve: conversation cache: skip parking (conversation snapshot: invalid live token/image metadata)\n",
-        "strata serve: conversation cache: skipped 5000 tokens in 3.0 ms; parked=0 bytes=0 evictions=2 snapshot_bytes=1 "
+        "quasar serve: conversation cache: skip parking (RAM floor after capture: 2560 MiB needed, MemAvailable 2000 MiB)\n",
+        "quasar serve: conversation cache: allocation failed; skip parking\n",
+        "quasar serve: conversation cache: allocation failed; skip parking slot 2\n",
+        "quasar serve: conversation cache: skip parking (stage CUDA1: invalid session running-state targets)\n",
+        "quasar serve: conversation cache: skip parking (conversation snapshot: invalid live token/image metadata)\n",
+        "quasar serve: conversation cache: skipped 5000 tokens in 3.0 ms; parked=0 bytes=0 evictions=2 snapshot_bytes=1 "
         "reused_kv_bytes=0\n",
     ]
 
@@ -277,7 +277,7 @@ class ConversationCacheCard(unittest.TestCase):
         from serve.server import ConvCacheLog
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            log = Path(d) / "strata.log"
+            log = Path(d) / "quasar.log"
             log.write_text("", encoding="utf-8")
             c = ConvCacheLog()
             self.assertEqual((c.poll(str(log), 0)["refused"], c.poll(str(log), 0)["refused_total"]), ({}, 0))
@@ -301,15 +301,15 @@ class ConversationCacheCard(unittest.TestCase):
         svc = Service(engine, tok, ChatTemplate(Path(__file__).parent / "chat_template.jinja"))
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            log = Path(d) / "strata.log"
+            log = Path(d) / "quasar.log"
             log.write_text(self.PARK + "".join(self.SKIPS[1:3]), encoding="utf-8")
             engine.log_path, engine.log_start = str(log), 0
             text = svc.prometheus()
-        self.assertIn('strata:conversation_cache_refused_total{reason="budget"} 1\n', text)
-        self.assertIn('strata:conversation_cache_refused_total{reason="ram_floor"} 1\n', text)
-        self.assertIn("strata:conversation_cache_parks_total 1\n", text)
-        self.assertIn("# TYPE strata:conversation_cache_refused_total counter\n", text)
-        self.assertEqual(text.count("# TYPE strata:conversation_cache_refused_total"), 1)
+        self.assertIn('quasar:conversation_cache_refused_total{reason="budget"} 1\n', text)
+        self.assertIn('quasar:conversation_cache_refused_total{reason="ram_floor"} 1\n', text)
+        self.assertIn("quasar:conversation_cache_parks_total 1\n", text)
+        self.assertIn("# TYPE quasar:conversation_cache_refused_total counter\n", text)
+        self.assertEqual(text.count("# TYPE quasar:conversation_cache_refused_total"), 1)
 
     def test_metrics(self):
         tok = ByteTokenizer()

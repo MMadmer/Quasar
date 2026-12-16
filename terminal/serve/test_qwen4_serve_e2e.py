@@ -1,5 +1,5 @@
-"""End-to-end tests of serve/server.py driving tools/q4s_mock_engine.py (the `strata-q4-lite --serve` protocol of Qwen4-35B-A3B's .strata builds), with Qwen4's REAL chat template and a small
-byte-level tokenizer made the way setup makes the real one (strata_tokenizer.extract_hf, pre "qwen35"):
+"""End-to-end tests of serve/server.py driving tools/q4s_mock_engine.py (the `quasar-q4-lite --serve` protocol of Qwen4-35B-A3B's .strata builds), with Qwen4's REAL chat template and a small
+byte-level tokenizer made the way setup makes the real one (quasar_tokenizer.extract_hf, pre "qwen35"):
 
 - start: the engine gets only the flags it takes (--model, --ple-gguf, --max-ctx), READY, /health, /v1/models
 - chat completions, non-streaming and SSE: the answer, the finish reason, the usage
@@ -30,7 +30,7 @@ if str(TERMINAL) not in sys.path:
 if str(TERMINAL / "tools") not in sys.path:
     sys.path.insert(0, str(TERMINAL / "tools"))
 
-import strata_tokenizer
+import quasar_tokenizer
 
 TEMPLATE = TERMINAL / "tests" / "data" / "qwen4" / "chat_template.jinja"
 SPECIAL = ("<|endoftext|>", "<|im_start|>", "<|im_end|>")
@@ -45,7 +45,7 @@ def _free_port() -> int:
 
 def small_tokenizer(out: Path):
     """The real file's shape (a Split with the Qwen3.5 pattern, ByteLevel, special and plain added tags) on a 256-byte vocabulary, written by extract_hf like setup does."""
-    b2u = strata_tokenizer.bytes_to_unicode()
+    b2u = quasar_tokenizer.bytes_to_unicode()
     vocab = {b2u[b]: b for b in range(256)}
     merges = []
     for a, b in (("h", "e"), ("he", "l"), ("hel", "l"), ("hell", "o")):
@@ -54,7 +54,7 @@ def small_tokenizer(out: Path):
     n = len(vocab)
     added = [{"id": n + i, "content": t, "special": t in SPECIAL} for i, t in enumerate(SPECIAL + TAGS)]
     hf = {"version": "1.0", "added_tokens": added, "normalizer": {"type": "NFC"},
-          "pre_tokenizer": {"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": strata_tokenizer.QWEN35_PATTERN}, "behavior": "Isolated", "invert": False},
+          "pre_tokenizer": {"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": quasar_tokenizer.QWEN35_PATTERN}, "behavior": "Isolated", "invert": False},
                                                                     {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True, "use_regex": False}]},
           "model": {"type": "BPE", "vocab": vocab, "merges": merges}}
     raw = out / "raw"
@@ -62,7 +62,7 @@ def small_tokenizer(out: Path):
     (raw / "tokenizer.json").write_text(json.dumps(hf), encoding="utf-8")
     (raw / "tokenizer_config.json").write_text(json.dumps({"eos_token": "<|im_end|>"}), encoding="utf-8")
     (raw / "chat_template.jinja").write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
-    strata_tokenizer.extract_hf(raw, out / "pack", pre="qwen35")
+    quasar_tokenizer.extract_hf(raw, out / "pack", pre="qwen35")
     tok_dir = out / "pack" / "tokenizer"
     tokens = [None] * (max(a["id"] for a in added) + 1)
     for t, i in json.loads((tok_dir / "vocab.json").read_text(encoding="utf-8")).items():
@@ -70,7 +70,7 @@ def small_tokenizer(out: Path):
     types = json.loads((tok_dir / "token_type.json").read_text())
     cfg = json.loads((tok_dir / "tokenizer.json").read_text(encoding="utf-8"))
     merges_txt = (tok_dir / "merges.txt").read_text(encoding="utf-8").split("\n")
-    return tok_dir, strata_tokenizer.Tokenizer(tokens, merges_txt, types, cfg["pre"], cfg["special_ids"]), {a["content"]: a["id"] for a in added}
+    return tok_dir, quasar_tokenizer.Tokenizer(tokens, merges_txt, types, cfg["pre"], cfg["special_ids"]), {a["content"]: a["id"] for a in added}
 
 
 def post_json(url, body, timeout=30.0):
@@ -102,10 +102,10 @@ class Harness:
         script_path.write_text(json.dumps([self.tok.encode(s, parse_special=True) for s in scripts]), encoding="utf-8")
         mock = TERMINAL / "tools" / "q4s_mock_engine.py"
         if os.name == "nt":
-            self.exe = tmp / "strata-q4-lite.bat"
+            self.exe = tmp / "quasar-q4-lite.bat"
             self.exe.write_text(f'@echo off\r\n"{sys.executable}" "{mock}" %*\r\n', encoding="utf-8")
         else:
-            self.exe = tmp / "strata-q4-lite"
+            self.exe = tmp / "quasar-q4-lite"
             self.exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{mock}" "$@"\n', encoding="utf-8")
             self.exe.chmod(0o755)
         self.port = _free_port()
@@ -126,15 +126,15 @@ class Harness:
     def __enter__(self):
         env = os.environ.copy()
         env["PYTHONPATH"] = str(TERMINAL)
-        env["STRATA_DATA_DIR"] = str(self.tmp / "data")
+        env["QUASAR_DATA_DIR"] = str(self.tmp / "data")
         env["Q4S_MOCK_END_IDS"] = f"{self.ids['<|im_end|>']},{self.ids['<|endoftext|>']}"
         env.update(self.env)
         server_cmd = [str(TERMINAL / "serve" / "server.py")]
-        wrapper = self.tmp / "run_ready.py"                              # the engine's --parallel flag (STRATA_BUILD_FLAG_READY["parallel"]) as this test wants it, and no card read (this computer's card is not the test's: one request unless asked)
-        wrapper.write_text("import runpy, sys\nsys.path.insert(0, %r)\nfrom strata_control import qwen4_family\nqwen4_family.STRATA_BUILD_FLAG_READY['parallel'] = %r\nqwen4_family.card_vram_gib = lambda *a, **k: None\n"
+        wrapper = self.tmp / "run_ready.py"                              # the engine's --parallel flag (QUASAR_BUILD_FLAG_READY["parallel"]) as this test wants it, and no card read (this computer's card is not the test's: one request unless asked)
+        wrapper.write_text("import runpy, sys\nsys.path.insert(0, %r)\nfrom quasar_control import qwen4_family\nqwen4_family.QUASAR_BUILD_FLAG_READY['parallel'] = %r\nqwen4_family.card_vram_gib = lambda *a, **k: None\n"
                            "runpy.run_path(%r, run_name='__main__')\n" % (str(TERMINAL), bool(self.parallel_ready), server_cmd[0]), encoding="utf-8")
         server_cmd = [str(wrapper)]
-        self.proc = subprocess.Popen([sys.executable, *server_cmd, "--engine", "strata", "--config", str(self.cfg_path), "--host", "127.0.0.1",
+        self.proc = subprocess.Popen([sys.executable, *server_cmd, "--engine", "quasar", "--config", str(self.cfg_path), "--host", "127.0.0.1",
                                       "--port", str(self.port), "--no-api-key"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         deadline = time.time() + 40.0
         while time.time() < deadline:
@@ -338,7 +338,7 @@ class Serve(unittest.TestCase):
 
 
 class ParallelRequests(Serve):
-    """Parallel requests on a .strata build (0.2.27): the engine takes the flag; nothing is passed when STRATA_BUILD_FLAG_READY["parallel"] is False; ready, `--parallel N` reaches the engine and the engine's INFO batch_slots is read."""
+    """Parallel requests on a .strata build (0.2.27): the engine takes the flag; nothing is passed when QUASAR_BUILD_FLAG_READY["parallel"] is False; ready, `--parallel N` reaches the engine and the engine's INFO batch_slots is read."""
 
     def argv(self, h):
         return h.record_path.with_name(h.record_path.name + ".argv").read_text(encoding="utf-8").split()

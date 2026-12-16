@@ -1,11 +1,11 @@
 // src/kernels/cuda/r9700_suffix_sam.cu - R9700 (gfx1201) GPU-resident 128K multi-order
 // (16/12/8/5/3/2-gram) recency-ring hash-chain suffix index with multi-branch continuation output.
-#include "strata/kernels/r9700_suffix_sam.hpp"
+#include "quasar/kernels/r9700_suffix_sam.hpp"
 
 #include <algorithm>
 #include <cstring>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 // (a function, not an array: nvcc does not let device code index a host constexpr array)
@@ -560,4 +560,4 @@ bool R9700GpuSuffixSam::query_root_host(int min_match, int max_cont, R9700GpuSam
     return h_out.n_branches > 0;
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

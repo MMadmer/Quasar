@@ -9,13 +9,13 @@
 
 namespace cp2 {
 
-#ifndef STRATA_CLEAN_P2_DATA
-#define STRATA_CLEAN_P2_DATA "tests/data/clean_p2"
+#ifndef QUASAR_CLEAN_P2_DATA
+#define QUASAR_CLEAN_P2_DATA "tests/data/clean_p2"
 #endif
 
 inline std::string data_dir() {
-    const char* e = std::getenv("STRATA_CLEAN_P2_DATA");
-    return e && *e ? std::string(e) : std::string(STRATA_CLEAN_P2_DATA);
+    const char* e = std::getenv("QUASAR_CLEAN_P2_DATA");
+    return e && *e ? std::string(e) : std::string(QUASAR_CLEAN_P2_DATA);
 }
 
 inline bool read_file(const std::string& path, std::vector<uint8_t>& out) {

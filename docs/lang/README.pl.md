@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../app/host/public/brand/strata-lockup-dark.svg">
-    <img src="../../app/host/public/brand/strata-lockup-light.svg" alt="Strata" width="340">
+    <source media="(prefers-color-scheme: dark)" srcset="../../app/host/public/brand/quasar-lockup-dark.svg">
+    <img src="../../app/host/public/brand/quasar-lockup-light.svg" alt="Quasar" width="340">
   </picture>
 </p>
 
@@ -18,7 +18,7 @@
   <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="Pobierz Stratę"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/github/license/Niko1221/Strata" alt="Licencja MIT"></a>
   <a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor-EA4AAA?logo=githubsponsors&logoColor=fff" alt="Wesprzyj Stratę na GitHub Sponsors"></a>
-  <a href="https://buymeacoffee.com/strataengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Wesprzyj Stratę na Buy Me a Coffee"></a>
+  <a href="https://buymeacoffee.com/quasarengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Wesprzyj Stratę na Buy Me a Coffee"></a>
 </p>
 
 <p align="center"><sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português</a> · <b>Polski</b></sub></p>
@@ -34,15 +34,15 @@ Najpierw polecamy **ISTA-DASLab**, potem **Unsloth** i innych dostawców — o i
 
 | Pakiet | Rozmiar | Przeznaczenie |
 | --- | --- | --- |
-| **Strata Compact** | 11.49 GB | Karta graficzna 12 GiB |
-| **Strata Balanced** | 22.64 GB | Karta graficzna 24 GiB |
-| **Strata Ultra** | 28.08 GB | Karta graficzna 32 GiB |
+| **Quasar Compact** | 11.49 GB | Karta graficzna 12 GiB |
+| **Quasar Balanced** | 22.64 GB | Karta graficzna 24 GiB |
+| **Quasar Ultra** | 28.08 GB | Karta graficzna 32 GiB |
 
 **Unsloth:** UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS.
 
 Każdy pakiet uruchomi się na karcie graficznej 6 GiB lub na Macu z 16 GiB, a przy większej ilości pamięci działa szybciej.
 
-[Pakiety Strata na Hugging Face](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata)
+[Pakiety Quasar na Hugging Face](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata)
 
 </details>
 
@@ -91,13 +91,13 @@ Liczba w nazwie oznacza ilość pamięci RAM, dla której przygotowano pakiet.
 
 | Dostawca | Do wyboru |
 | --- | --- |
-| **Strata** | SQ-20 (19.37 GB), SQ-15 (14.35 GB), SQ-10 (10.47 GB) |
+| **Quasar** | SQ-20 (19.37 GB), SQ-15 (14.35 GB), SQ-10 (10.47 GB) |
 | **GSQ-RCO** | IQ3\_S (11.43 GB) |
 | **Unsloth** | UD-Q4\_K\_XL (17.63 GB) |
 
 SQ-20 jest przeznaczony dla karty graficznej 24 GiB, SQ-15 dla 16 GiB, a SQ-10 dla 12 GiB. Na start wystarczy już karta 4 GiB.
 
-[Pakiety Strata na Hugging Face](https://huggingface.co/strata-engine/Inkling-2-Mini-Strata) · [Pliki GGUF Unsloth](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF) · [GSQ-RCO IQ3_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF)
+[Pakiety Quasar na Hugging Face](https://huggingface.co/strata-engine/Inkling-2-Mini-Strata) · [Pliki GGUF Unsloth](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF) · [GSQ-RCO IQ3_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF)
 
 </details>
 
@@ -107,7 +107,7 @@ Nie wiesz, co się zmieści? [Wybierz model do swojego komputera](../MODELS.md#p
 
 ## Instalacja
 
-<a id="option-a-the-strata-app"></a>
+<a id="option-a-the-quasar-app"></a>
 
 ### Aplikacja na komputer
 
@@ -116,10 +116,10 @@ Nie wiesz, co się zmieści? [Wybierz model do swojego komputera](../MODELS.md#p
 Zainstaluj aplikację, wybierz model i zacznij rozmawiać. Dla każdego systemu jest jeden instalator. Przy pierwszym
 uruchomieniu aplikacja pobiera silnik dla twojej karty graficznej. [Pomoc z instalatorem](../INSTALL.md#the-app).
 
-<sub>Pliki: `Strata-0.2.32-windows-x64-setup.exe` · `Strata-0.2.32-linux-x86_64.AppImage` · `Strata-0.2.32-macos-arm64.dmg`</sub>
+<sub>Pliki: `Quasar-0.2.32-windows-x64-setup.exe` · `Quasar-0.2.32-linux-x86_64.AppImage` · `Quasar-0.2.32-macos-arm64.dmg`</sub>
 
 <p align="center">
-  <img src="../media/app-chat.png" width="900" alt="Aplikacja Strata na komputer: czat i podgląd kodu na żywo obok siebie">
+  <img src="../media/app-chat.png" width="900" alt="Aplikacja Quasar na komputer: czat i podgląd kodu na żywo obok siebie">
   <br><sub>Czat, pliki i podgląd na żywo w jednym oknie.</sub>
 </p>
 
@@ -127,7 +127,7 @@ uruchomieniu aplikacja pobiera silnik dla twojej karty graficznej. [Pomoc z inst
 
 ### Aplikacja Terminal
 
-Wolisz terminal? Zainstaluj Stratę, a potem uruchom **`strata launch`**.
+Wolisz terminal? Zainstaluj Stratę, a potem uruchom **`quasar launch`**.
 
 <details open>
 <summary><b>Polecenia instalacji</b></summary>
@@ -147,7 +147,7 @@ irm -TimeoutSec 120 https://github.com/Niko1221/Strata/releases/latest/download/
 W Windows otwórz potem nowe okno terminala. Następnie:
 
 ```sh
-strata launch
+quasar launch
 ```
 
 Postępuj zgodnie z podpowiedziami, aby pobrać i uruchomić model. [Przewodnik po Terminalu](../TERMINAL_LAUNCH.md).
@@ -183,7 +183,7 @@ Postępuj zgodnie z podpowiedziami, aby pobrać i uruchomić model. [Przewodnik 
 
 **Claude Code · Codex CLI · OpenCode · oh-my-pi · pi.dev · Hermes Agent · OpenClaw** i inne — przez API zgodne z OpenAI i Anthropic.
 
-Uruchom **`strata connect`**, aby zobaczyć instrukcję konfiguracji dla swojego narzędzia. [Przewodnik po połączeniach](../TERMINAL_LAUNCH.md#connect-your-apps-strata-connect).
+Uruchom **`quasar connect`**, aby zobaczyć instrukcję konfiguracji dla swojego narzędzia. [Przewodnik po połączeniach](../TERMINAL_LAUNCH.md#connect-your-apps-quasar-connect).
 
 <a id="guides"></a>
 <a id="how-fast-is-it"></a>
@@ -209,7 +209,7 @@ Uruchom **`strata connect`**, aby zobaczyć instrukcję konfiguracji dla swojego
 **Pomóż zachować lokalną sztuczną inteligencję otwartą dla wszystkich.** Sponsoring na GitHubie lub kawa pomaga finansować rozwój i testy na większej liczbie sprzętu.
 
 <a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor_on_GitHub-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors: wesprzyj Stratę" height="48"></a>
-<a href="https://buymeacoffee.com/strataengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: wesprzyj Stratę" height="48"></a>
+<a href="https://buymeacoffee.com/quasarengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: wesprzyj Stratę" height="48"></a>
 
 ### Wierni wspierający
 

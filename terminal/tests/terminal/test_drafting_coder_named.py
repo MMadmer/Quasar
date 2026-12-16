@@ -7,7 +7,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 
-from strata_control import drafting
+from quasar_control import drafting
 from tests.terminal import test_drafting as TD
 
 CODER = "qwen3.8-flash-next-coder-iq1_m"

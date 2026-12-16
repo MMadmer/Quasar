@@ -80,9 +80,9 @@ export function patch(body) {
   // The key is optional (owner decision, 0.2.2): removing it while sharing or the tunnel runs is allowed; the app warns in plain words (local-share.mjs, cloudflare.mjs).
   if (body.apiKey === null) serving.apiKey = null;
   else if (typeof body.apiKey === 'string' && body.apiKey.trim()) serving.apiKey = body.apiKey.trim();
-  else if (body.generateKey) serving.apiKey = `sk-strata-${randomBytes(12).toString('hex')}`;
+  else if (body.generateKey) serving.apiKey = `sk-quasar-${randomBytes(12).toString('hex')}`;
   if (typeof body.pauseServing === 'boolean') serving.pauseServing = body.pauseServing;
-  // The origins of pages that may use /v1 without an API key besides this app's own (as strata serve's trusted_origins): exact
+  // The origins of pages that may use /v1 without an API key besides this app's own (as quasar serve's trusted_origins): exact
   // http(s) origins, at most 32. No UI; set through PATCH /api/serving.
   if (Array.isArray(body.trustedOrigins)) serving.trustedOrigins = [...new Set(body.trustedOrigins.map(trustedOrigin).filter(Boolean))].slice(0, 32);
   // #5661: the models whose MCP tools an API client of this computer may use (default: none).
@@ -109,7 +109,7 @@ export function authorized(req) {
 }
 
 /**
- * #5661: may this API request use the model's MCP tools (strata_mcp)? Those tools act on this computer (files, programs), so a request may
+ * #5661: may this API request use the model's MCP tools (quasar_mcp)? Those tools act on this computer (files, programs), so a request may
  * only when every guard holds: it came in on the app's own listener (not LAN sharing, not the tunnel), from this computer (a loopback
  * address), with no Origin of another site (a web page in a browser cannot reach them), with an API key set and sent, and the person
  * turned it on for this model in Serving (default off). The answer is the first guard that refuses, or null.
@@ -132,7 +132,7 @@ export function mcpToolsRefusal(req, via, model) {
 export const mcpToolsAllowed = (req, via, model) => mcpToolsRefusal(req, via, model) === null;
 
 /**
- * The /v1 foreign-Origin rule (owner 11-16), the same contract as strata serve's /v1: while NO API key is set, a request whose Origin
+ * The /v1 foreign-Origin rule (owner 11-16), the same contract as quasar serve's /v1: while NO API key is set, a request whose Origin
  * names a page of another site is refused, because any site can make a visitor's browser POST to this computer. A request without
  * an Origin header (curl, the SDKs, editors, server-side apps) passes; so does this app's own page (a loopback name, or - on the app's
  * own listener only, `via` 'app' - the request's own Host; LAN sharing and the tunnel serve no page), a page whose origin is in

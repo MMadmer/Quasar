@@ -1,5 +1,5 @@
 // engine/tests/core/ink_vision_policy_test.cpp - the picture-reader rule of Inkling-2-Mini (ink_vision_policy.h) on every backend and card size
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #include "../../src/inkling2/ink_vision_policy.h"
 
 #include <cstdio>
@@ -51,7 +51,7 @@ int main() {
     // the CPU backend and unknown names read on the CPU, even when gpu is asked
     check(!plan_vision_reader(VisionAsk::Auto, "cpu", 64.0).gpu, "cpu backend: CPU");
     check(!plan_vision_reader(VisionAsk::Gpu, "cpu", 64.0).gpu, "cpu backend: gpu asked cannot be met");
-    // the numbers Control holds (terminal/strata_control/vision_reader.py): the parity test in terminal/ reads them from this header
+    // the numbers Control holds (terminal/quasar_control/vision_reader.py): the parity test in terminal/ reads them from this header
     check(kVisionGpuMinGiB == 23.5, "kVisionGpuMinGiB");
     check(kVisionIdleSecondsDefault == 120, "kVisionIdleSecondsDefault");
     check(!kVisionIntelGpuByDefault, "kVisionIntelGpuByDefault");

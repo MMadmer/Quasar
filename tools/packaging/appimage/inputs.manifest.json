@@ -25,7 +25,7 @@
     "tree": "3fa8d4d1fcccfcccd4597e009e047d8fb9f9f6975401853f100b6963132e70b9",
     "pin_commit": "571902028a75c64c1d767f4ae5fd099485f0ddf0",
     "url": "",
-    "note": "The staged Linux Harness (pnpm deploy --prod of the pinned commit plus the three Strata patches, stage-harness.mjs output), as packed by pack_inputs.sh from z440 /data/split-pkg/rc216-harness5/staged. files / bytes / tree are checked after unpacking (tree_digest.py), and check_harness_bundle.py checks it against app/desktop/harness-pin.json before and after the build."
+    "note": "The staged Linux Harness (pnpm deploy --prod of the pinned commit plus the three Quasar patches, stage-harness.mjs output), as packed by pack_inputs.sh from z440 /data/split-pkg/rc216-harness5/staged. files / bytes / tree are checked after unpacking (tree_digest.py), and check_harness_bundle.py checks it against app/desktop/harness-pin.json before and after the build."
   },
   "rust": {
     "toolchain": "1.100.1",

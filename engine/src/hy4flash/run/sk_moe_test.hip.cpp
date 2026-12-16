@@ -6,8 +6,8 @@
 #include "skgemm.hip.h"
 #include "skmoe.hip.h"
 #include "hy4_json.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -104,9 +104,9 @@ static int run_case(const char* label, int M, int pool, const std::vector<Ent>& 
         std::vector<float> Wgu((size_t)3072 * 1536), Wdn((size_t)1536 * 1536);
         const size_t rbg = 6 * sk_sb_bytes(ents[e].gu), rbd = 6 * sk_sb_bytes(ents[e].dn);
         for (int r = 0; r < 3072; ++r)
-            strata::quant::sk::dequant_sk_row(bodies[e].data() + 3072 + r * rbg, (strata::quant::sk::SkCode)ents[e].gu, &Wgu[(size_t)r * 1536], 1536);
+            quasar::quant::sk::dequant_sk_row(bodies[e].data() + 3072 + r * rbg, (quasar::quant::sk::SkCode)ents[e].gu, &Wgu[(size_t)r * 1536], 1536);
         for (int r = 0; r < 1536; ++r)
-            strata::quant::sk::dequant_sk_row(bodies[e].data() + ents[e].dn_off + r * rbd, (strata::quant::sk::SkCode)ents[e].dn, &Wdn[(size_t)r * 1536], 1536);
+            quasar::quant::sk::dequant_sk_row(bodies[e].data() + ents[e].dn_off + r * rbd, (quasar::quant::sk::SkCode)ents[e].dn, &Wdn[(size_t)r * 1536], 1536);
         std::vector<float> sqx(1536);
         for (int i = 0; i < 1536; ++i) sqx[i] = __half2float(((const __half*)bodies[e].data())[i]);
         for (int t = 0; t < M; ++t)
@@ -147,25 +147,25 @@ static int run_case(const char* label, int M, int pool, const std::vector<Ent>& 
 }
 
 int main(int argc, char** argv) {
-    std::string path = "C:\\Hy4-Flash\\Strata-Quant-Hy4Flash-pack\\store\\Hy4-Flash-SQ-64.strata";
+    std::string path = "C:\\Hy4-Flash\\Quasar-Quant-Hy4Flash-pack\\store\\Hy4-Flash-SQ-64.strata";
     int layer = 3;
     bool real = true, synth = true;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--strata" && i + 1 < argc) path = argv[++i];
+        if (a == "--quasar" && i + 1 < argc) path = argv[++i];
         else if (a == "--layer" && i + 1 < argc) layer = atoi(argv[++i]);
         else if (a == "--real-only") synth = false;
         else if (a == "--synth-only") real = false;
     }
     int fails = 0;
     if (real) {
-        strata::artifact::StrataFileReader rd;
+        quasar::artifact::QuasarFileReader rd;
         std::string err;
         if (!rd.open(path, err)) { printf("open failed: %s\n", err.c_str()); return 1; }
         const auto& dir = rd.expert_directory();
         const uint64_t sec4 = rd.header().sections[4].file_offset;
         std::vector<Ent> ents(512);
-        std::vector<const strata::artifact::StrataExpertEntry*> by_id(512, nullptr);
+        std::vector<const quasar::artifact::QuasarExpertEntry*> by_id(512, nullptr);
         for (int rk = 0; rk < 512; ++rk) {
             const auto& e = dir[(size_t)layer * 512 + rk];
             by_id[e.expert_id] = &e;

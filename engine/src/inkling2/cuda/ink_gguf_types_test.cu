@@ -4,12 +4,12 @@
 // For random but valid blocks and random activations (quantised to Q8_1_G32 on the device), the dot of every weight row with every activation
 // is computed on the GPU (one warp per row, MAX_M = 1 and 4 tokens) and on the host in double: weights dequantised from the spec, activations
 // dequantised from the same Q8_1_G32 codes. Both use the same activation codes, so the only differences are float accumulation order.
-// The codebook tables are read back from the device arrays (they are the GGUF format's data tables, generated from strata-quant-common.h).
+// The codebook tables are read back from the device arrays (they are the GGUF format's data tables, generated from quasar-quant-common.h).
 //
 // build: nvcc -O2 -std=c++20 --expt-relaxed-constexpr -arch=sm_86 -I engine/src/inkling2/cuda -I engine/include ink_gguf_types_test.cu -lcublas -o ink_gguf_types_test
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 #include "ink_cuda.cuh"
 #include "ink_kernels.cuh"
 #include "ink_moe_cuda.cuh"
@@ -21,7 +21,7 @@
 #include <random>
 #include <vector>
 
-using namespace strata::ink;
+using namespace quasar::ink;
 
 static float h_f16(uint16_t h) {
     const uint32_t s = (h >> 15) & 1u, e = (h >> 10) & 0x1Fu, m = h & 0x3FFu;

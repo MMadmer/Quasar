@@ -17,7 +17,7 @@ test('the runner passes the test files relative to the host folder, in sorted or
 });
 
 test('a suite in a folder with a long path runs: 400 files whose absolute names would not fit on one command line', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-suite-long-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-suite-long-'));
   const parent = realpathSync(tmpdir());
   t.after(() => {
     assert.equal(dirname(realpathSync(dir)), parent, 'remove only the owned scratch directory');

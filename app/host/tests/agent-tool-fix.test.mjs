@@ -1,6 +1,6 @@
-// TOOLCALL-B: a reply whose tool call could not run (strata_rejected_tool_calls / strata_unread_tool_markup from the Strata server) does not
+// TOOLCALL-B: a reply whose tool call could not run (quasar_rejected_tool_calls / quasar_unread_tool_markup from the Quasar server) does not
 // end the agent's turn: the model gets a tool error and goes on, twice in a row at most, then the turn ends with one plain sentence.
-// Pure parts always run; the end-to-end ones need a built Harness (STRATA_HARNESS_DIR) and use the scripted model server.
+// Pure parts always run; the end-to-end ones need a built Harness (QUASAR_HARNESS_DIR) and use the scripted model server.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -15,8 +15,8 @@ import { createAgentBridge, agentProvider } from '../server/agent/agent-bridge.m
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 import { GUARD_NOTES } from '../server/agent/turn-guard.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.QUASAR_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 
 // ------------------------------------------------------------------------------------------------ the texts
 
@@ -77,7 +77,7 @@ test('a marker belongs to the turn whose text its request carries, recorded afte
 
 test('the markers are read from every API shape, whatever the chunk boundaries, and an ordinary reply gives nothing', () => {
   const rej = [{ name: 'exec', reason: 'undeclared', closest_declared: 'pwsh' }];
-  const chat = `data: {"choices":[{"delta":{"content":"héllo ✓"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}],"strata_rejected_tool_calls":${JSON.stringify(rej)}}\n\ndata: [DONE]\n\n`;
+  const chat = `data: {"choices":[{"delta":{"content":"héllo ✓"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}],"quasar_rejected_tool_calls":${JSON.stringify(rej)}}\n\ndata: [DONE]\n\n`;
   const bytes = Buffer.from(chat);
   for (const size of [1, 2, 3, 7, 64, bytes.length]) {
     const got = [];
@@ -87,13 +87,13 @@ test('the markers are read from every API shape, whatever the chunk boundaries, 
     assert.deepEqual(got, [{ rejected: rej, unread: null }], `pieces of ${size}`);
   }
   const unread = { reason: 'cut_off', chars: 12 };
-  assert.deepEqual(markersOf({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, strata_unread_tool_markup: unread }), { rejected: null, unread }, 'Anthropic message_delta');
-  assert.deepEqual(markersOf({ type: 'response.completed', response: { status: 'completed', strata_rejected_tool_calls: rej } }), { rejected: rej, unread: null }, '/v1/responses');
+  assert.deepEqual(markersOf({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, quasar_unread_tool_markup: unread }), { rejected: null, unread }, 'Anthropic message_delta');
+  assert.deepEqual(markersOf({ type: 'response.completed', response: { status: 'completed', quasar_rejected_tool_calls: rej } }), { rejected: rej, unread: null }, '/v1/responses');
   const body = []; const t2 = new MarkerTap({ sse: false, found: m => body.push(m) });
-  t2.push(Buffer.from(JSON.stringify({ choices: [{ message: { content: '<tool_call>' } }], strata_unread_tool_markup: unread }))); t2.end();
+  t2.push(Buffer.from(JSON.stringify({ choices: [{ message: { content: '<tool_call>' } }], quasar_unread_tool_markup: unread }))); t2.end();
   assert.deepEqual(body, [{ rejected: null, unread }], 'a non-stream body');
   const none = []; const t3 = new MarkerTap({ found: m => none.push(m) });
-  t3.push(Buffer.from('data: {"choices":[{"delta":{"content":"strata_rejected_tool_calls is a word here"}}]}\n\n')); t3.end();
+  t3.push(Buffer.from('data: {"choices":[{"delta":{"content":"quasar_rejected_tool_calls is a word here"}}]}\n\n')); t3.end();
   assert.deepEqual(none, [], 'the name inside the answer text is not a marker');
   assert.deepEqual(requestFacts(Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: [{ type: 'text', text: 'c' }, { type: 'image_url' }] }], tools: [{ type: 'function', function: { name: 'read' } }] }))),
     { users: ['a', 'c'], declared: ['read'] });
@@ -132,7 +132,7 @@ const post = (port, path, body, onChunk = null) => new Promise((resolve, reject)
 });
 
 test('the forwarded reply and request are byte for byte what the model server and the assistant wrote, and a marker is heard', async (t) => {
-  const reply = ['data: {"choices":[{"delta":{"content":"caf', Buffer.from('é ✓"}}]}\n\n'), 'data: {"choices":[{"delta":{},"finish_reason":"stop"}],', '"strata_unread_tool_markup":{"reason":"cut_off","chars":11}}\r\n\r\n', 'data: [DONE]\n\n'];
+  const reply = ['data: {"choices":[{"delta":{"content":"caf', Buffer.from('é ✓"}}]}\n\n'), 'data: {"choices":[{"delta":{},"finish_reason":"stop"}],', '"quasar_unread_tool_markup":{"reason":"cut_off","chars":11}}\r\n\r\n', 'data: [DONE]\n\n'];
   // a multi-byte character split between two pieces
   const raw = Buffer.concat(reply.map(p => Buffer.isBuffer(p) ? p : Buffer.from(p)));
   const pieces = [raw.subarray(0, 40), raw.subarray(40, 41), raw.subarray(41, 120), raw.subarray(120)];
@@ -175,21 +175,21 @@ test('a local model and a server on this network go through the forwarder always
     ],
     proxyBase: 'http://127.0.0.1:8791/api/internal/agent-llm',
   });
-  const [local, lan, cloud] = ['strata-local', 'api-lan', 'api-cloud'].map(r => profile.routes.find(x => x.route === r));
-  assert.equal(agentProvider(local), 'strata-local~s0', 'defaults: still forwarded');
-  assert.equal(agentProvider(local, { budget: 8192 }), 'strata-local~s8192');
+  const [local, lan, cloud] = ['quasar-local', 'api-lan', 'api-cloud'].map(r => profile.routes.find(x => x.route === r));
+  assert.equal(agentProvider(local), 'quasar-local~s0', 'defaults: still forwarded');
+  assert.equal(agentProvider(local, { budget: 8192 }), 'quasar-local~s8192');
   assert.equal(agentProvider(lan), lan.shaped[0]);
   assert.equal(agentProvider(cloud), 'api-cloud', 'a cloud route goes straight to the service');
   assert.equal(agentProvider(cloud, { budget: 8192, sampling: { temperature: 0.1 } }), 'api-cloud');
-  assert.equal(agentProvider(local, { forwardAlways: false }), 'strata-local', 'STRATA_AGENT_FORWARD=0: defaults go straight to the model, as before');
-  assert.equal(agentProvider(local, { forwardAlways: false, sampling: { temperature: 0.1 } }), 'strata-local~s0');
+  assert.equal(agentProvider(local, { forwardAlways: false }), 'quasar-local', 'QUASAR_AGENT_FORWARD=0: defaults go straight to the model, as before');
+  assert.equal(agentProvider(local, { forwardAlways: false, sampling: { temperature: 0.1 } }), 'quasar-local~s0');
 });
 
 // ------------------------------------------------------------------------------------------------ with the real Harness
 
 async function rig(t, { env = process.env } = {}) {
   const worker = await startScriptedWorker({ chunkDelayMs: 5 });
-  const dir = mkdtempSync(join(tmpdir(), 'strata-toolfix-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-toolfix-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   writeFileSync(join(ws, 'notes.txt'), 'the notes file\n');
   const logs = []; let bridge; let forwarded = 0;
@@ -297,8 +297,8 @@ test('Stop during a forwarded reply frees the model server\'s request', { skip }
   assert.ok(out.find(f => f.type === 'done')?.cancelled);
 });
 
-test('the rollback (STRATA_AGENT_FORWARD=0) goes straight to the model at the defaults, and nothing is corrected', { skip }, async (t) => {
-  const r = await rig(t, { env: { ...process.env, STRATA_AGENT_FORWARD: '0' } });
+test('the rollback (QUASAR_AGENT_FORWARD=0) goes straight to the model at the defaults, and nothing is corrected', { skip }, async (t) => {
+  const r = await rig(t, { env: { ...process.env, QUASAR_AGENT_FORWARD: '0' } });
   const out = await r.run('rb', `SCRIPT:badseq rej:exec,read ${r.file}`);
   assert.equal(r.forwarded(), 0);
   assert.equal(ofScript(r.worker, 'rej:exec,read').length, 1, 'the turn ended as before');

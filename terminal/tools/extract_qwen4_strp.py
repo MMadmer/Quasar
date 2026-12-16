@@ -3,7 +3,7 @@
 
 Reads `sq.expert_profile_strp` from Section 1 of any Qwen4-35B-A3B `.strata` v1.1/v1.2 file (Compact, Balanced, or
 Ultra) and writes an 81,944-byte STRP v1 file matching `engine/src/core/expert_cache.cpp:read_expert_profile` and
-`terminal/strata_control/qwen4_family.py:write_uniform_profile`.
+`terminal/quasar_control/qwen4_family.py:write_uniform_profile`.
 
 Real `.strata` data only: no synthetic fallback is ever generated.
 """
@@ -30,28 +30,28 @@ def _decompress_zstd(data: bytes) -> bytes:
         return zstd.decompress(data)
 
 
-def extract_records(strata_path: Path, n_layer: int = N_LAYER, n_expert: int = N_EXPERT) -> list[tuple[int, int, float, float, int]]:
+def extract_records(quasar_path: Path, n_layer: int = N_LAYER, n_expert: int = N_EXPERT) -> list[tuple[int, int, float, float, int]]:
     """Return `[(layer, expert, p_hit, p_hit_per_byte, slab_bytes), ...]` from Section 1 `sq.expert_profile_strp`."""
-    strata_path = Path(strata_path)
-    if not strata_path.is_file():
-        raise FileNotFoundError(f".strata file not found: {strata_path}")
+    quasar_path = Path(quasar_path)
+    if not quasar_path.is_file():
+        raise FileNotFoundError(f".strata file not found: {quasar_path}")
 
-    with open(strata_path, "rb") as f:
+    with open(quasar_path, "rb") as f:
         hdr = f.read(1024)
         if len(hdr) < 256 or not hdr.startswith(b"STRATA\x00"):
-            raise ValueError(f"not a valid .strata container header: {strata_path}")
+            raise ValueError(f"not a valid .strata container header: {quasar_path}")
         s0_off, s0_ln = struct.unpack_from("<QQ", hdr, 0x20)
         s1_off, s1_ln = struct.unpack_from("<QQ", hdr, 0x20 + 64)
         if s0_ln == 0 or s1_ln == 0:
-            raise ValueError(f"missing Section 0 or Section 1 in {strata_path}")
+            raise ValueError(f"missing Section 0 or Section 1 in {quasar_path}")
         f.seek(s0_off)
         man = json.loads(_decompress_zstd(f.read(s0_ln)).decode("utf-8"))
         t_strp = next((x for x in man.get("trunk_tensors", []) if x.get("name") == "sq.expert_profile_strp"), None)
         if t_strp is None:
-            raise ValueError(f"sq.expert_profile_strp not found in {strata_path}")
+            raise ValueError(f"sq.expert_profile_strp not found in {quasar_path}")
         t_off, t_bytes = int(t_strp["offset"]), int(t_strp["bytes"])
         if t_off + t_bytes > s1_ln:
-            raise ValueError(f"sq.expert_profile_strp runs past Section 1 in {strata_path}")
+            raise ValueError(f"sq.expert_profile_strp runs past Section 1 in {quasar_path}")
         f.seek(s1_off + t_off)
         raw = f.read(t_bytes)
 
@@ -129,7 +129,7 @@ def verify_strp_v1(raw: bytes, n_layer: int = N_LAYER, n_expert: int = N_EXPERT)
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Extract calibrated Qwen4 STRP v1 profile from a real .strata file.")
-    ap.add_argument("--strata", type=Path, help="Path to a Qwen4-35B-A3B-*.strata file")
+    ap.add_argument("--quasar", type=Path, help="Path to a Qwen4-35B-A3B-*.strata file")
     ap.add_argument("--out", type=Path, help="Output path for the 81,944-byte STRP v1 file")
     ap.add_argument("--sort", choices=("p_hit", "per_byte"), default="p_hit", help="Ranking key (default: p_hit)")
     ap.add_argument("--verify", type=Path, help="Verify an existing STRP v1 file and exit")
@@ -141,10 +141,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"OK: {args.verify} ({len(raw)} bytes, STRP v1 {N_LAYER}x{N_EXPERT}, top-3={ranked[:3]})")
         return 0
 
-    if not args.strata or not args.out:
-        ap.error("--strata and --out are required unless --verify is given")
+    if not args.quasar or not args.out:
+        ap.error("--quasar and --out are required unless --verify is given")
 
-    recs = extract_records(args.strata)
+    recs = extract_records(args.quasar)
     raw = build_strp_v1(recs, sort_by=args.sort)
     ranked = verify_strp_v1(raw)
     args.out.parent.mkdir(parents=True, exist_ok=True)

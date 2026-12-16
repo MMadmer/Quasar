@@ -1,4 +1,4 @@
-"""`strata models reset` / the MCP tool strata_reset_model (strata_control/model_reset.py): one model back to the current defaults, the files stay."""
+"""`quasar models reset` / the MCP tool quasar_reset_model (quasar_control/model_reset.py): one model back to the current defaults, the files stay."""
 from __future__ import annotations
 
 import json
@@ -12,14 +12,14 @@ TERMINAL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TERMINAL))
 sys.path.insert(1, str(TERMINAL / "tools"))
 
-from strata_control import model_reset, presets, profiles  # noqa: E402
+from quasar_control import model_reset, presets, profiles  # noqa: E402
 from tests.terminal.launch_support import Home, run_cli  # noqa: E402
 
 
 class FakeSetup:
     """The three things model_reset asks setup.py for."""
     SETUP_KEYS = frozenset({"exe", "args", "cwd", "tokenizer", "model_name", "log", "lib_dirs", "port", "backend", "env", "gpu", "host", "api_key", "vision", "args_written"})
-    SETUP_ENV = frozenset({"STRATA_RESIDENT_PIN", "STRATA_ROUTE_TAIL_SKIP"})
+    SETUP_ENV = frozenset({"QUASAR_RESIDENT_PIN", "QUASAR_ROUTE_TAIL_SKIP"})
 
     def __init__(self, calibration=None):
         self.store = {"calibration": dict(calibration or {})}
@@ -54,13 +54,13 @@ class FakeProfiles:
 
 
 def make_install(root: Path, tag="qwen3.8-flash-next-iq3_s"):
-    cfg = {"exe": "C:/old/engine/strata.exe", "args": ["--pack", "p", "--native", "m.gguf", "--max-context", "65536", "--prefill", "2048"], "port": 8080,
-           "model_name": tag, "env": {"STRATA_RESIDENT_PIN": "0", "STRATA_OLD_SWITCH": "1"}, "user_args": [["--spec", "2"]], "ui_resource_baseline": {"reserve": 4096},
+    cfg = {"exe": "C:/old/engine/quasar.exe", "args": ["--pack", "p", "--native", "m.gguf", "--max-context", "65536", "--prefill", "2048"], "port": 8080,
+           "model_name": tag, "env": {"QUASAR_RESIDENT_PIN": "0", "QUASAR_OLD_SWITCH": "1"}, "user_args": [["--spec", "2"]], "ui_resource_baseline": {"reserve": 4096},
            "parallel": 4, "q4_loop": "on"}
-    path = root / f"strata-{tag}.json"
+    path = root / f"quasar-{tag}.json"
     path.write_text(json.dumps(cfg), encoding="utf-8")
     for suffix in (".log", ".json.bak", ".sh", ".shared-settings.json"):
-        (root / f"strata-{tag}{suffix}").write_text("x", encoding="utf-8")
+        (root / f"quasar-{tag}{suffix}").write_text("x", encoding="utf-8")
     weights = root / "models"
     weights.mkdir()
     (weights / "m.gguf").write_bytes(b"weights")
@@ -77,10 +77,10 @@ class Plan(unittest.TestCase):
             path, _cfg = make_install(root)
             plan = model_reset.plan(path, setup_module=FakeSetup())
             was = plan["was"]
-            self.assertEqual(was["env"], {"STRATA_OLD_SWITCH": "1"})              # setup's own entries are not "extra"
+            self.assertEqual(was["env"], {"QUASAR_OLD_SWITCH": "1"})              # setup's own entries are not "extra"
             self.assertIn("ui_resource_baseline", was["app_captured"])
             self.assertEqual(was["expert_settings"], {"parallel": 4, "q4_loop": "on"})
-            self.assertEqual(was["engine_path"], "C:/old/engine/strata.exe")
+            self.assertEqual(was["engine_path"], "C:/old/engine/quasar.exe")
             self.assertTrue(was["user_args"])
             self.assertEqual(len(plan["remove"]), 5)                              # the config, log, .bak, start script, Chat settings
             self.assertTrue(path.is_file(), "a plan removes nothing")
@@ -111,17 +111,17 @@ class StartScripts(unittest.TestCase):
 
 
 class ThinkingLevel(unittest.TestCase):
-    """The thinking level (effort, thinking, ui_thinking_written) and `strata launch`'s carry-over: after a reset the model must not come back with the level it ran with before."""
+    """The thinking level (effort, thinking, ui_thinking_written) and `quasar launch`'s carry-over: after a reset the model must not come back with the level it ran with before."""
 
     def test_a_reset_forgets_the_thinking_level_the_launch_configs_carry(self):
         from serve import qwen4_kind
-        from strata_cli.launch import runner, settings as S
-        from strata_control import qwen4_family as F
+        from quasar_cli.launch import runner, settings as S
+        from quasar_control import qwen4_family as F
         with tempfile.TemporaryDirectory() as d:
             root, launch = Path(d), Path(d) / "launch"
             launch.mkdir()
             path, cfg = make_install(root, "Qwen4-35B-A3B-Compact")
-            cfg.update({"arch": "qwen4exp_q4_lite", "exe": "component:strata-q4-lite/strata-q4-lite", **F.effort_keys("high")})
+            cfg.update({"arch": "qwen4exp_q4_lite", "exe": "component:quasar-q4-lite/quasar-q4-lite", **F.effort_keys("high")})
             path.write_text(json.dumps(cfg), encoding="utf-8")
             off = runner.derive_config(cfg, S.LaunchSettings(family="qwen4-35b-a3b", effort="off"), bool_flags=frozenset())
             self.assertEqual(qwen4_kind.effort_default(off), "none")
@@ -165,7 +165,7 @@ class Apply(unittest.TestCase):
             pres = FakePresets([{"id": "p1", "name": "mine", "choices": {"model": cfg["model_name"]}}, {"id": "p2", "name": "elsewhere", "choices": {"model": "another"}}])
             result = model_reset.apply(path, setup_module=setup, presets_module=pres, profiles_module=FakeProfiles([{"name": "work", "source_config": str(path)}]))
             self.assertFalse(path.exists())
-            self.assertFalse((root / f"strata-{cfg['model_name']}.shared-settings.json").exists())
+            self.assertFalse((root / f"quasar-{cfg['model_name']}.shared-settings.json").exists())
             backup = Path(result["backup"])
             self.assertEqual(json.loads(backup.read_text(encoding="utf-8")), cfg, "the old run config is kept whole")
             self.assertEqual(pres.deleted, ["p1"], "only this model's presets")
@@ -196,8 +196,8 @@ class Cli(unittest.TestCase):
         root = Path(tmp.name)
         path, cfg = make_install(root)
         fake = FakeSetup()
-        with mock.patch("strata_control.models.inspect", return_value={"model": {"source_config": str(path)}}), \
-                mock.patch("strata_cli.ram_budget_move._load_setup", return_value=fake):
+        with mock.patch("quasar_control.models.inspect", return_value={"model": {"source_config": str(path)}}), \
+                mock.patch("quasar_cli.ram_budget_move._load_setup", return_value=fake):
             code, out, err = run_cli(["models", "reset", cfg["model_name"], "--install-dir", str(root), *extra])
         return code, out, err, path
 
@@ -205,7 +205,7 @@ class Cli(unittest.TestCase):
         code, out, err, path = self.run_reset()
         self.assertEqual(code, 0, err)
         self.assertIn("--yes", out)
-        self.assertIn("STRATA_OLD_SWITCH", out)
+        self.assertIn("QUASAR_OLD_SWITCH", out)
         self.assertTrue(path.exists())
 
     def test_with_yes_the_run_config_goes_and_the_json_says_so(self):
@@ -220,21 +220,21 @@ class Cli(unittest.TestCase):
 class Tool(unittest.TestCase):
 
     def test_the_mcp_tool_is_listed_and_plans_first(self):
-        import strata_mcp as M
+        import quasar_mcp as M
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             path, cfg = make_install(root)
-            s = M.Strata(root, TERMINAL)
+            s = M.Quasar(root, TERMINAL)
             real = s.setup_module()
             fake = FakeSetup()
             t = M.Tools(s)
-            self.assertIn("strata_reset_model", [x["name"] for x in t.defs()])
+            self.assertIn("quasar_reset_model", [x["name"] for x in t.defs()])
             with mock.patch.object(real, "hardware_key", fake.hardware_key), mock.patch.object(real, "load_settings", fake.load_settings), \
                     mock.patch.object(real, "save_settings", fake.save_settings):
-                out = t.call("strata_reset_model", {"model": cfg["model_name"]})
+                out = t.call("quasar_reset_model", {"model": cfg["model_name"]})
                 self.assertIn("confirm=true", out["summary"])
                 self.assertTrue(path.exists())
-                out = t.call("strata_reset_model", {"model": cfg["model_name"], "confirm": True})
+                out = t.call("quasar_reset_model", {"model": cfg["model_name"], "confirm": True})
             self.assertFalse(path.exists())
             self.assertTrue(Path(out["result"]["backup"]).is_file())
 

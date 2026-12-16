@@ -1,4 +1,4 @@
-"""#6278 (and #5940, #5819): `strata launch` took seconds per key on some PCs. Every screen asks which engine is installed on every paint
+"""#6278 (and #5940, #5819): `quasar launch` took seconds per key on some PCs. Every screen asks which engine is installed on every paint
 (the step list asks whether the Drafting step exists: Catalog.installed_backend -> engine_component.status), and status() read the engine's whole
 entrypoint (171 MB on Windows CUDA) to check its SHA-256 each time: 120 ms per call here with the file in the cache, seconds on a slow disk or with a
 virus checker, and several calls per key. The check is made once per file as it is on disk."""
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import engine_component as ec
+from quasar_control import engine_component as ec
 from tests.terminal.test_engine_component import make_package, speak_about_pc
 from tests.terminal.test_launch_tui import Base, make_ctx, press
 
@@ -104,7 +104,7 @@ class AStartHashesTheEngineItPicksOnly(unittest.TestCase):
 
 class WizardKeysDoNotReadTheEngine(Base):
     def test_twenty_down_keys_on_the_screens_read_the_entrypoint_at_most_once(self):
-        root = Path(os.environ["STRATA_COMPONENTS_DIR"])
+        root = Path(os.environ["QUASAR_COMPONENTS_DIR"])
         make_package(root, backend="cuda")
         p = mock.patch.dict(os.environ, {ec.ENV_BACKEND: "cuda"})
         p.start()
@@ -128,7 +128,7 @@ class PresetListIsReadOncePerChange(Base):
     """The start screen and the Advanced step's default name list every saved preset on every key; 300 presets cost 60 ms per key."""
 
     def test_twenty_lists_parse_each_file_once_and_a_change_is_seen(self):
-        from strata_cli.launch import settings as S, store
+        from quasar_cli.launch import settings as S, store
         for i in range(5):
             store.save(S.LaunchSettings(name=f"P{i}", family="qwen", model="IQ3_XXS", context=65536))
         real = S.LaunchSettings.from_dict

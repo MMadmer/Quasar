@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "terminal"))
-from strata_control.hy4_flash import environment
+from quasar_control.hy4_flash import environment
 
 
 def main():
@@ -38,15 +38,15 @@ def main():
         shutil.copy2(a.build_dir/name, a.out/name)
     pack = a.pack or a.model.parent/'pack'
     base={**os.environ, **environment(), 'CUDA_VISIBLE_DEVICES': a.gpu, 'CUDA_MODULE_LOADING':'EAGER',
-          'STRATA_HY4_FLASH_CPU_MISS_MAX':'0', 'STRATA_HY4_FLASH_VERIFY_DIRECT_DMA':'1',
-          'STRATA_HY4_FLASH_VERIFY_BATCH_DENSE':'1', 'STRATA_HY4_FLASH_VERIFY_HEADS':'1'}
+          'QUASAR_HY4_FLASH_CPU_MISS_MAX':'0', 'QUASAR_HY4_FLASH_VERIFY_DIRECT_DMA':'1',
+          'QUASAR_HY4_FLASH_VERIFY_BATCH_DENSE':'1', 'QUASAR_HY4_FLASH_VERIFY_HEADS':'1'}
     results={}
     base.update(dict(e.split('=', 1) for e in a.env))
     if a.cpu_oracle:
         # Identical arithmetic assignments are necessary for comparing every logit bit.
         a.expert_vram = 0
-        base.update(STRATA_HY4_FLASH_ASYNC_MOE='1', STRATA_HY4_FLASH_CPU_MISS_MAX='16',
-                    STRATA_HY4_FLASH_CPU_CACHE_FIRST='0', STRATA_HY4_FLASH_CPU_SPLIT='fixed')
+        base.update(QUASAR_HY4_FLASH_ASYNC_MOE='1', QUASAR_HY4_FLASH_CPU_MISS_MAX='16',
+                    QUASAR_HY4_FLASH_CPU_CACHE_FIRST='0', QUASAR_HY4_FLASH_CPU_SPLIT='fixed')
     reference=None
     modes = [False, True] if a.compare_storage else [a.resident_experts]
     widths = [int(value) for value in a.windows.split(',')]
@@ -56,10 +56,10 @@ def main():
         label = f'T{window}'
         if a.compare_storage:
             label += '-split' if resident else '-full'
-        env={**base,'STRATA_HY4_FLASH_WINDOW':'1','STRATA_HY4_FLASH_WINDOW_GRAPH':'1'}
+        env={**base,'QUASAR_HY4_FLASH_WINDOW':'1','QUASAR_HY4_FLASH_WINDOW_GRAPH':'1'}
         if window == 1:
-            env.update(STRATA_HY4_FLASH_WINDOW='0', STRATA_HY4_FLASH_ASYNC_MOE='1' if a.cpu_oracle else '0',
-                       STRATA_HY4_FLASH_GRAPHS='0', STRATA_HY4_FLASH_TOKEN_GRAPH='0')
+            env.update(QUASAR_HY4_FLASH_WINDOW='0', QUASAR_HY4_FLASH_ASYNC_MOE='1' if a.cpu_oracle else '0',
+                       QUASAR_HY4_FLASH_GRAPHS='0', QUASAR_HY4_FLASH_TOKEN_GRAPH='0')
         output=a.out/f'{label}.f32'
         cmd=[str((a.out/'hy4_flash_verify_rows').resolve()), str(a.model.resolve()),
              str(pack.resolve()),str(a.tokens.resolve()),str(output.resolve()),str(a.prefix),str(window),

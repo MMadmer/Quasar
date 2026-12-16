@@ -1,4 +1,4 @@
-"""`strata drafting refresh --config FILE [--check]` (strata_cli/drafting_cmd.py): the app's way to bring an installed model's draft layer to Qwen's new weights.  setup.py does the work; this command
+"""`quasar drafting refresh --config FILE [--check]` (quasar_cli/drafting_cmd.py): the app's way to bring an installed model's draft layer to Qwen's new weights.  setup.py does the work; this command
 checks, runs it, and passes its lines on as the app's progress events."""
 import contextlib
 import io
@@ -9,9 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from strata_cli import drafting_cmd
-from strata_control import drafter_source as DS
-from strata_control import prepared_files, qwen4_family as F
+from quasar_cli import drafting_cmd
+from quasar_control import drafter_source as DS
+from quasar_control import prepared_files, qwen4_family as F
 
 UD = "UD-Q4_K_XL"
 
@@ -21,7 +21,7 @@ def old_install(folder: Path) -> Path:
     rt.mkdir(parents=True)
     (rt / "dense.bin").write_bytes(b"OLD")
     prepared_files.stamp(rt, "mtp_rt")
-    cfg = folder / "strata-x.json"
+    cfg = folder / "quasar-x.json"
     cfg.write_text(json.dumps({"model_name": F.model_key(UD), "args": [], F.MTP_CONFIG_KEY: str(rt)}), encoding="utf-8")
     return cfg
 
@@ -90,7 +90,7 @@ class RunIt(unittest.TestCase):
                 code, events = run({"config": str(cfg)})
             self.assertEqual(code, 0)
             self.assertEqual(popen.argv[1:], [str(Path(drafting_cmd.__file__).resolve().parents[1] / "setup.py"), "--refresh-draft-layer", str(cfg)])
-            self.assertEqual(popen.kw["env"]["STRATA_CONTROL_INSTALL"], "1")
+            self.assertEqual(popen.kw["env"]["QUASAR_CONTROL_INSTALL"], "1")
             progress = [e for e in events if e.get("event") == "progress"]
             self.assertEqual(progress, [{"schema_version": 1, "event": "progress", "step": drafting_cmd.REFRESH_STEP, "done": 440_000_000, "total": 1_720_000_000}])
             self.assertEqual(events[-1], {"schema_version": 1, "ok": True, "event": "result", "refreshed": True, "needed": True, "note": ""})
@@ -98,7 +98,7 @@ class RunIt(unittest.TestCase):
     def test_a_refresh_that_did_not_happen_is_a_result_not_an_error(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = old_install(Path(d))
-            popen = FakePopen(["  [!] the new draft layer could not be made (no connection): the earlier one is used, and Strata tries again later"])
+            popen = FakePopen(["  [!] the new draft layer could not be made (no connection): the earlier one is used, and Quasar tries again later"])
             with mock.patch("subprocess.Popen", popen):
                 code, events = run({"config": str(cfg)})
             self.assertEqual(code, 0)

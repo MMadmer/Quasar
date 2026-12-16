@@ -67,14 +67,14 @@ from squant.pack_engram_vision import (
     ROWS_PER_4K_PAGE,
     compute_engram_metadata,
 )
-from squant.strata_format import (
+from squant.quasar_format import (
     PAGE_SIZE,
     PROFILE_TIERED,
-    StrataExpertEntry,
-    StrataWriter,
+    QuasarExpertEntry,
+    QuasarWriter,
     pack_selfcheck_section,
     parse_header_frame,
-    verify_strata_file,
+    verify_quasar_file,
 )
 
 # Exact build specs reconciled with builds/sq-*.yaml & docs/02-SIZES-AND-TARGETS.md
@@ -867,7 +867,7 @@ def pack_single_build(
     handles: Dict[str, Any] = {}
     trunk_index = []
 
-    writer = StrataWriter(str(out_path), profile=PROFILE_TIERED, engram_shard_sha256=engram_sha)
+    writer = QuasarWriter(str(out_path), profile=PROFILE_TIERED, engram_shard_sha256=engram_sha)
 
     # First write Section 1 streaming so we never duplicate 6 GB in RAM
     # Wait: Section 0 manifest must include trunk_index, so we write Sections 1..5 first and manifest (Sec 0) at end,
@@ -909,10 +909,10 @@ def pack_single_build(
 
     # Section 3 (Rank Map & Expert Directory) + Section 4 (Rank-Ordered Expert Body Arena)
     # Build directory entries with exact sequential offsets inside Section 4
-    dir_entries: List[StrataExpertEntry] = []
+    dir_entries: List[QuasarExpertEntry] = []
     cur_off = 0
     for item in expert_meta:
-        ent = StrataExpertEntry(
+        ent = QuasarExpertEntry(
             expert_id=int(item["expert_id"]),
             gu_code_id=CODE_IDS[item["gu_code"]],
             dn_code_id=CODE_IDS[item["dn_code"]],
@@ -951,7 +951,7 @@ def pack_single_build(
     tok_json = (model_dir / "tokenizer.json").read_text(encoding="utf-8") if (model_dir / "tokenizer.json").is_file() else ""
     chat_tmpl = (model_dir / "chat_template.jinja").read_text(encoding="utf-8") if (model_dir / "chat_template.jinja").is_file() else ""
     manifest = {
-        "format": "strata/1.0",
+        "format": "quasar/1.0",
         "build": build,
         "model_repo": "tencent/Hy4-flash",
         "model_revision": "d88c9dfd96ba4f2e6b92adba0b8e8f1c8696f959",
@@ -971,7 +971,7 @@ def pack_single_build(
 
     total_b = os.path.getsize(out_path)
     print(f"[Pack {build}] Verifying header & 4 KiB alignment -> {total_b/1e9:.2f} GB ({total_b/(1024**3):.2f} GiB) in {time.time()-t0:.1f}s", flush=True)
-    verify_strata_file(str(out_path), verify_hashes=False)
+    verify_quasar_file(str(out_path), verify_hashes=False)
     return out_path
 
 

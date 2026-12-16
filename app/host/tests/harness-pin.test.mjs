@@ -29,7 +29,7 @@ test('the pin names a full commit, the Harness version and the three patches in 
 
 for (const [patch, apply, fixtureName] of cases) {
   test(`staging ${patch.id} on the pinned dependency gives exactly the pinned package, file and bytes`, t => {
-    const root = mkdtempSync(join(tmpdir(), 'strata-harness-pin-'));
+    const root = mkdtempSync(join(tmpdir(), 'quasar-harness-pin-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const file = join(root, patch.file);
     mkdirSync(join(file, '..'), { recursive: true });
@@ -45,7 +45,7 @@ for (const [patch, apply, fixtureName] of cases) {
 }
 
 function checkout(t, { empty = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-harness-pin-src-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-harness-pin-src-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'apps', 'cli', 'lib'), { recursive: true });
   writeFileSync(join(dir, 'apps', 'cli', 'lib', 'bin.js'), '// not a Harness\n');
@@ -53,7 +53,7 @@ function checkout(t, { empty = false } = {}) {
   if (!empty) { git('init', '-q'); git('add', '-A'); git('commit', '-q', '-m', 'x'); }
   return { dir, head: empty ? null : git('rev-parse', 'HEAD').stdout.trim() };
 }
-const stage = (src, out, env = {}, ...more) => spawnSync(process.execPath, [stageScript, '--src', src, '--out', out, ...more], { encoding: 'utf8', env: { ...process.env, STRATA_HARNESS_COMMIT: '', ...env } });
+const stage = (src, out, env = {}, ...more) => spawnSync(process.execPath, [stageScript, '--src', src, '--out', out, ...more], { encoding: 'utf8', env: { ...process.env, QUASAR_HARNESS_COMMIT: '', ...env } });
 
 test('staging refuses a checkout that is not at the pinned commit, before anything is built', t => {
   const { dir, head } = checkout(t);
@@ -64,16 +64,16 @@ test('staging refuses a checkout that is not at the pinned commit, before anythi
   assert.throws(() => readFileSync(join(out, 'BUNDLE.json')), 'nothing was staged');
 });
 
-test('staging refuses a STRATA_HARNESS_COMMIT that is not the checkout HEAD, even when it is the pinned one', t => {
+test('staging refuses a QUASAR_HARNESS_COMMIT that is not the checkout HEAD, even when it is the pinned one', t => {
   const { dir, head } = checkout(t);
-  const r = stage(dir, join(dir, 'out'), { STRATA_HARNESS_COMMIT: pin.commit });
+  const r = stage(dir, join(dir, 'out'), { QUASAR_HARNESS_COMMIT: pin.commit });
   assert.equal(r.status, 3, r.stderr);
-  assert.match(r.stderr, new RegExp(`STRATA_HARNESS_COMMIT ${pin.commit} is not the checkout's HEAD ${head}`));
+  assert.match(r.stderr, new RegExp(`QUASAR_HARNESS_COMMIT ${pin.commit} is not the checkout's HEAD ${head}`));
 });
 
-test('staging without a git checkout takes the commit from STRATA_HARNESS_COMMIT and still enforces the pin', t => {
+test('staging without a git checkout takes the commit from QUASAR_HARNESS_COMMIT and still enforces the pin', t => {
   const { dir } = checkout(t, { empty: true });
-  const r = stage(dir, join(dir, 'out'), { STRATA_HARNESS_COMMIT: 'b'.repeat(40) });
+  const r = stage(dir, join(dir, 'out'), { QUASAR_HARNESS_COMMIT: 'b'.repeat(40) });
   assert.equal(r.status, 3, r.stderr);
   assert.match(r.stderr, /is not the pinned/);
   const none = stage(dir, join(dir, 'out'));

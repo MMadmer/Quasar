@@ -2,15 +2,15 @@
 # every engine package of a release keeps a symbol file, stored OUTSIDE the package and never uploaded (docs/RELEASING.md, "Symbols").
 #
 #   . "$repo/tools/packaging/symbols_build.sh"
-#   ... cmake -G Ninja ... $sym_cmake ...           # -DSTRATA_KEEP_SYMBOLS=ON: host debug information, the machine code does not change
+#   ... cmake -G Ninja ... $sym_cmake ...           # -DQUASAR_KEEP_SYMBOLS=ON: host debug information, the machine code does not change
 #   symbols_keep elf <repo> <package name> <stage binary>...      # on the STAGE copy, before package_engine.py hashes it
 #   symbols_keep macho <repo> <package name> <stage binary>...    # macOS: dSYM, then strip -S
 #
 # The files land in ${SYMBOLS_DIR:-<repo>/symbols}/<package name>/ (symbols.json lists build id, sha256 and the symbol file of each binary);
-# move that folder to the owner PC's C:\r0222\symbols\<package name>\ (release checklist).  STRATA_KEEP_SYMBOLS=0 builds without
+# move that folder to the owner PC's C:\r0222\symbols\<package name>\ (release checklist).  QUASAR_KEEP_SYMBOLS=0 builds without
 # (a test build); a release build that finds no debug information in a binary fails (--require).
-sym_cmake="-DSTRATA_KEEP_SYMBOLS=ON"
-[ "${STRATA_KEEP_SYMBOLS:-1}" != 0 ] || sym_cmake=""
+sym_cmake="-DQUASAR_KEEP_SYMBOLS=ON"
+[ "${QUASAR_KEEP_SYMBOLS:-1}" != 0 ] || sym_cmake=""
 
 symbols_keep() {
   [ -n "$sym_cmake" ] || return 0

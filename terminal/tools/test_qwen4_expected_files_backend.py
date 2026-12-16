@@ -1,5 +1,5 @@
-"""strata_mcp.expected_files / files_here take the engine backend of the PC: a Qwen4 .strata tier lists its Vision shard only where that backend's engine reads pictures
-for it (qwen4_family.vision_ready).  Before 0.2.32 the list asked as NVIDIA does (no backend), so an AMD PC whose strata-q4-lite reads no pictures was told the Vision shard
+"""quasar_mcp.expected_files / files_here take the engine backend of the PC: a Qwen4 .strata tier lists its Vision shard only where that backend's engine reads pictures
+for it (qwen4_family.vision_ready).  Before 0.2.32 the list asked as NVIDIA does (no backend), so an AMD PC whose quasar-q4-lite reads no pictures was told the Vision shard
 belongs to the install, and "already on this computer" counted a file the install never fetches.
 
     python -m pytest tools/test_qwen4_expected_files_backend.py
@@ -16,8 +16,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-import strata_mcp as M  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
+import quasar_mcp as M  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 FAMILY = "qwen4-35b-a3b"
 
@@ -44,7 +44,7 @@ class ExpectedFilesBackend(unittest.TestCase):
 
     def test_no_backend_keeps_the_old_answer(self):
         _names, asked = self.names(None)
-        self.assertEqual(asked, ["metal" if M.sys.platform == "darwin" else None])          # the platform strata_mcp sees (tools/conftest.py shows it "linux" on a Mac)
+        self.assertEqual(asked, ["metal" if M.sys.platform == "darwin" else None])          # the platform quasar_mcp sees (tools/conftest.py shows it "linux" on a Mac)
         with mock.patch.object(M.sys, "platform", "darwin"):
             _names, asked = self.names(None)
         self.assertEqual(asked, ["metal"])                                                  # a Mac with no backend named: the Metal rule

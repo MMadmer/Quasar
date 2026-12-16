@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from strata_control import qwen4_family as F, qwen4_fit, qwen4_mtp_repair as Q  # noqa: E402
+from quasar_control import qwen4_family as F, qwen4_fit, qwen4_mtp_repair as Q  # noqa: E402
 
 
 class AutoRule(unittest.TestCase):
@@ -45,7 +45,7 @@ class LoadRepair(unittest.TestCase):
             tier = Path(d) / "models" / F.FAMILY / "Qwen4-35B-A3B-Compact.strata"
             tier.parent.mkdir(parents=True)
             tier.write_bytes(b"t")
-            amd = {"exe": "component:strata-q4-lite/strata-q4-lite", "backend": "hip", "model_name": F.model_key("Compact"), "args": ["--model", str(tier)]}
+            amd = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "backend": "hip", "model_name": F.model_key("Compact"), "args": ["--model", str(tier)]}
             self.assertTrue(Q.needed(amd, vram_gib=None))
             self.assertFalse(Q.needed(amd, vram_gib=4.0))
             self.assertFalse(Q.needed({**amd, "backend": "sycl"}, vram_gib=None))

@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from strata_cli.cli import main
+from quasar_cli.cli import main
 
 FAILED_CHECK = [SimpleNamespace(name="prompt", ok=True, detail="ok", seconds=0.1),
                 SimpleNamespace(name="tool call", ok=False, detail="no tool call came back", seconds=0.2)]
@@ -19,7 +19,7 @@ FAILED_CHECK = [SimpleNamespace(name="prompt", ok=True, detail="ok", seconds=0.1
 
 class ConnectWriteContract(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="strata-connect-contract-")
+        temp = tempfile.TemporaryDirectory(prefix="quasar-connect-contract-")
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
         self.first = self.dir / "app.toml"
@@ -37,8 +37,8 @@ class ConnectWriteContract(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         fake_in = io.StringIO(stdin)
         fake_in.isatty = lambda: tty
-        with mock.patch("strata_cli.launch.harness.render", return_value=rendered), \
-                mock.patch("strata_cli.launch.check.run_checks", return_value=checks or []), \
+        with mock.patch("quasar_cli.launch.harness.render", return_value=rendered), \
+                mock.patch("quasar_cli.launch.check.run_checks", return_value=checks or []), \
                 redirect_stdout(out), redirect_stderr(err), mock.patch("sys.stdin", fake_in):
             code = main(args)
         return code, (json.loads(out.getvalue()) if json_out else out.getvalue()), err.getvalue()

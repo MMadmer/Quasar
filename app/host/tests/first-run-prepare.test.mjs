@@ -50,7 +50,7 @@ test('the wizard uses them: title, counter, hint and button; no download wording
   const w = src('components/GuidedSetup.tsx');
   assert.ok(w.includes('const here = filesHere(plan?.plan), counter = downloadCounter(plan?.plan?.download_gb ?? version?.download_gb, progress, preparing, here);'));
   assert.ok(w.includes("step === 3 ? prepareTitle(preparing, progress, here) :"));
-  assert.ok(w.includes("here.complete ? 'Strata checks the files first.' : 'Downloads start only when you’re ready.'"));
+  assert.ok(w.includes("here.complete ? 'Quasar checks the files first.' : 'Downloads start only when you’re ready.'"));
   assert.ok(w.includes("here.complete ? 'Continue' : stopped ? 'Resume download' : 'Download model'"));
   assert.ok(w.includes('{tr(!preparing && !here.complete ? <Icon name="download" size={16}/> : null)}'));
   assert.doesNotMatch(w, /step === 3 \? 'Downloading the model\.\.\.' :/);
@@ -72,7 +72,7 @@ test('the tuning card\'s second row takes the spare height, so the artwork has n
 
 test('the new words and the Usage periods are in the catalog in all ten languages', () => {
   const cat = Object.fromEntries(LANGS.map(l => [l, JSON.parse(readFileSync(new URL(`../src/locales/guic-${l}.json`, import.meta.url), 'utf8'))]));
-  for (const text of ['Preparing the model...', 'Checking the model files...', 'Already on this computer', 'Part of the model is already here', 'Strata checks the files first.', '30d', '7d']) {
+  for (const text of ['Preparing the model...', 'Checking the model files...', 'Already on this computer', 'Part of the model is already here', 'Quasar checks the files first.', '30d', '7d']) {
     const key = Object.keys(cat.en).find(k => cat.en[k] === text);
     assert.ok(key, `${text} is in guic-en.json`);
     for (const l of LANGS) assert.ok(cat[l][key] && cat[l][key].trim(), `${l}: ${text}`);
@@ -80,7 +80,7 @@ test('the new words and the Usage periods are in the catalog in all ten language
   }
   const key = t => Object.keys(cat.en).find(k => cat.en[k] === t);
   assert.notEqual(cat.ja[key('30d')], '30d'); assert.notEqual(cat.he[key('7d')], '7d');
-  assert.match(cat.de[key('Strata checks the files first.')], /^Strata prüft/);
+  assert.match(cat.de[key('Quasar checks the files first.')], /^Quasar prüft/);
   assert.equal(cat.fr[key('30d')], '30 j');
   // the Usage dashboard passes these two words through tr()
   assert.ok(src('components/UsageDashboard.tsx').includes("tr(v === 'all' ? 'All' : v)"));

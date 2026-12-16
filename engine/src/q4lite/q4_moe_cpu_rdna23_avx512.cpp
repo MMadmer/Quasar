@@ -1,4 +1,4 @@
-// src/q4lite/q4_moe_cpu_rdna23_avx512.cpp - the AVX-512 kernels of the STRATA_RDNA23 CPU expert pool (q4_moe_cpu_rdna23_kern.hpp).
+// src/q4lite/q4_moe_cpu_rdna23_avx512.cpp - the AVX-512 kernels of the QUASAR_RDNA23 CPU expert pool (q4_moe_cpu_rdna23_kern.hpp).
 //
 // The only file of the pool compiled with -mavx512f/bw/dq/vl/vnni -mfma -mf16c (q4lite/CMakeLists.txt), so it holds only the kernels (#795): a
 // function compiled for AVX-512 may use it anywhere in its body, and an inline function or template instance of a shared header compiled here is a
@@ -15,7 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 namespace {
 
@@ -358,4 +358,4 @@ void r23_avx512_fwht128_transpose(float* act, int I, float* act_t) {
     transpose_vec(act, I, act_t);
 }
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

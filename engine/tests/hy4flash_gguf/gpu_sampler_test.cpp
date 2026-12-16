@@ -1,5 +1,5 @@
-#include "strata/hy4flash_gguf/gpu_sampler.hpp"
-#include "strata/hy4flash_gguf/indexer.hpp"
+#include "quasar/hy4flash_gguf/gpu_sampler.hpp"
+#include "quasar/hy4flash_gguf/indexer.hpp"
 #include <cuda_runtime.h>
 #include <cmath>
 #include <cstdio>
@@ -9,7 +9,7 @@
 #include <algorithm>
 static void check(cudaError_t e){if(e!=cudaSuccess)throw std::runtime_error(cudaGetErrorString(e));}
 int main() try {
-    using namespace strata::hy4_flash;
+    using namespace quasar::hy4_flash;
     GpuSampler gpu;
     float* device=nullptr;check(cudaMalloc(&device,120832*4));
     uint32_t rng=12345;int checked_tokens=0;

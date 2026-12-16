@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 from types import SimpleNamespace
 from serve import server
-from serve.server import EngineDied, QueueWaitExpired, StrataEngine
+from serve.server import EngineDied, QueueWaitExpired, QuasarEngine
 
 
 class Condition(threading.Condition):
@@ -59,7 +59,7 @@ class Control:
 def owner():
     e = SimpleNamespace(waiting=1, wait_lens=[], arrivals=[], ctl_epoch=0, starting=False, live=True)
     e.alive = lambda: e.live
-    e._admit_next = lambda: StrataEngine._admit_next(e)
+    e._admit_next = lambda: QuasarEngine._admit_next(e)
     e.slot_cv = Condition(e)
     e.ctl = Control(e)
     return e
@@ -86,7 +86,7 @@ class ControlNotify(unittest.TestCase):
                 e.ctl_epoch += 1
                 e.slot_cv.notify_all()
         e.slot_cv.after_check = advance
-        self.assertTrue(finish(StrataEngine._take_control(e, threading.Event(), 10, after_epoch=0)))
+        self.assertTrue(finish(QuasarEngine._take_control(e, threading.Event(), 10, after_epoch=0)))
         self.assertEqual(e.slot_cv.waits, [], "eligible waiter lost its notification and entered timeout wait")
         self.assertTrue(e.ctl.held)
         self.assertEqual(e.waiting, 1)
@@ -95,7 +95,7 @@ class ControlNotify(unittest.TestCase):
     def test_cancel_removal_notifies_remaining_fairness_waiter(self):
         e, cancel = owner(), threading.Event()
         e.slot_cv.on_wait = cancel.set
-        self.assertFalse(finish(StrataEngine._take_control(e, cancel, 10, after_epoch=0)))
+        self.assertFalse(finish(QuasarEngine._take_control(e, cancel, 10, after_epoch=0)))
         self.assertEqual(e.waiting, 1)
         self.assertEqual(e.wait_lens, [])
         self.assertGreater(e.slot_cv.notifications, 0)
@@ -104,7 +104,7 @@ class ControlNotify(unittest.TestCase):
     def test_fairness_waits_until_epoch_advances(self):
         e = owner()
         e.slot_cv.on_wait = lambda: setattr(e, "ctl_epoch", 1)
-        self.assertTrue(finish(StrataEngine._take_control(e, threading.Event(), 10, after_epoch=0)))
+        self.assertTrue(finish(QuasarEngine._take_control(e, threading.Event(), 10, after_epoch=0)))
         self.assertEqual(e.slot_cv.waits, [0.5])
         self.assertEqual(e.ctl_epoch, 2)
 
@@ -112,7 +112,7 @@ class ControlNotify(unittest.TestCase):
         e = owner()
         e.live = False
         with self.assertRaises(EngineDied):
-            finish(StrataEngine._take_control(e, threading.Event(), 10))
+            finish(QuasarEngine._take_control(e, threading.Event(), 10))
         self.assertEqual(e.waiting, 1)
         self.assertEqual(e.wait_lens, [])
         self.assertFalse(e.ctl.held)
@@ -121,7 +121,7 @@ class ControlNotify(unittest.TestCase):
         e = owner()
         e.live, e.starting = False, True
         e.slot_cv.on_wait = lambda: setattr(e, "live", True)
-        self.assertTrue(finish(StrataEngine._take_control(e, threading.Event(), 10)))
+        self.assertTrue(finish(QuasarEngine._take_control(e, threading.Event(), 10)))
         self.assertEqual(e.slot_cv.waits, [0.5])
         self.assertTrue(e.ctl.held)
 
@@ -131,13 +131,13 @@ class ControlNotify(unittest.TestCase):
             cancel.set()
             return False
         e.ctl.on_acquire = timeout
-        self.assertFalse(finish(StrataEngine._take_control(e, cancel, 10)))
+        self.assertFalse(finish(QuasarEngine._take_control(e, cancel, 10)))
         self.assertEqual(e.waiting, 1)
         self.assertEqual(e.wait_lens, [])
 
     def test_closing_heartbeat_generator_cleans_and_notifies(self):
         e = owner()
-        g = StrataEngine._take_control(e, threading.Event(), 10, after_epoch=0)
+        g = QuasarEngine._take_control(e, threading.Event(), 10, after_epoch=0)
         with mock.patch("serve.server.time.monotonic", side_effect=[0, 0, 11, 11]):
             self.assertIsNone(next(g))
             g.close()
@@ -147,7 +147,7 @@ class ControlNotify(unittest.TestCase):
 
     def test_uncontended_acquire_never_waits(self):
         e = owner()
-        self.assertTrue(finish(StrataEngine._take_control(e, threading.Event(), 10)))
+        self.assertTrue(finish(QuasarEngine._take_control(e, threading.Event(), 10)))
         self.assertEqual(e.slot_cv.waits, [])
         self.assertTrue(e.ctl.held)
 
@@ -173,7 +173,7 @@ class OrderedControlNotify(unittest.TestCase):
         e = owner()
         shorter = self.other(e)
         e.slot_cv.after_check = lambda: self.remove(e, shorter)
-        self.assertTrue(finish(StrataEngine._take_control(e, threading.Event(), 100, new=True)))
+        self.assertTrue(finish(QuasarEngine._take_control(e, threading.Event(), 100, new=True)))
         self.assertEqual(e.slot_cv.waits, [])
         self.assertEqual(e.waiting, 0)
 
@@ -181,7 +181,7 @@ class OrderedControlNotify(unittest.TestCase):
         e = owner()
         shorter = self.other(e)
         e.slot_cv.on_wait = lambda: self.remove(e, shorter)
-        self.assertTrue(finish(StrataEngine._take_control(e, threading.Event(), 100, new=True)))
+        self.assertTrue(finish(QuasarEngine._take_control(e, threading.Event(), 100, new=True)))
         self.assertEqual(e.slot_cv.waits, [0.5])
 
     def test_shorter_arriving_during_acquire_keeps_priority(self):
@@ -196,7 +196,7 @@ class OrderedControlNotify(unittest.TestCase):
                 e.slot_cv.on_wait = lambda: self.remove(e, shorter)
             return True
         e.ctl.on_acquire = acquire
-        self.assertTrue(finish(StrataEngine._take_control(e, threading.Event(), 100, new=True)))
+        self.assertTrue(finish(QuasarEngine._take_control(e, threading.Event(), 100, new=True)))
         self.assertEqual(len(calls), 2)
         self.assertEqual(e.slot_cv.waits, [0.5])
         self.assertTrue(e.ctl.held)
@@ -207,7 +207,7 @@ class OrderedControlNotify(unittest.TestCase):
         self.other(e, 100)
         self.other(e, 200)
         e.slot_cv.on_wait = cancel.set
-        self.assertFalse(finish(StrataEngine._take_control(e, cancel, 1, after_epoch=0, new=True)))
+        self.assertFalse(finish(QuasarEngine._take_control(e, cancel, 1, after_epoch=0, new=True)))
         self.assertEqual(e.waiting, 2)
         self.assertEqual(len(e.wait_lens), 2)
         self.assertGreater(e.slot_cv.notifications, 0)
@@ -217,7 +217,7 @@ class OrderedControlNotify(unittest.TestCase):
         e.waiting = 2
         self.other(e, 100)
         self.other(e, 200)
-        g = StrataEngine._take_control(e, threading.Event(), 1, after_epoch=0, new=True)
+        g = QuasarEngine._take_control(e, threading.Event(), 1, after_epoch=0, new=True)
         with mock.patch("serve.server.time.monotonic", side_effect=[0, 0, 0, 11, 11]):
             self.assertIsNone(next(g))
             g.close()
@@ -226,10 +226,10 @@ class OrderedControlNotify(unittest.TestCase):
 
     def test_expired_queue_deadline_cleans_without_acquire(self):
         e, cancel = owner(), threading.Event()
-        cancel._strata_queue_deadline = 1
+        cancel._quasar_queue_deadline = 1
         with mock.patch("serve.server.time.monotonic", return_value=2):
             with self.assertRaises(QueueWaitExpired):
-                finish(StrataEngine._take_control(e, cancel, 100, new=True))
+                finish(QuasarEngine._take_control(e, cancel, 100, new=True))
         self.assertEqual(e.waiting, 1)
         self.assertEqual(e.wait_lens, [])
         self.assertFalse(e.ctl.held)
@@ -237,7 +237,7 @@ class OrderedControlNotify(unittest.TestCase):
 
     def test_queue_deadline_after_acquire_releases_control(self):
         e, cancel = owner(), threading.Event()
-        cancel._strata_queue_deadline = 1
+        cancel._quasar_queue_deadline = 1
         now = [0]
         def acquire():
             e.ctl.held = True
@@ -246,7 +246,7 @@ class OrderedControlNotify(unittest.TestCase):
         e.ctl.on_acquire = acquire
         with mock.patch("serve.server.time.monotonic", side_effect=lambda: now[0]):
             with self.assertRaises(QueueWaitExpired):
-                finish(StrataEngine._take_control(e, cancel, 100, new=True))
+                finish(QuasarEngine._take_control(e, cancel, 100, new=True))
         self.assertEqual(e.waiting, 1)
         self.assertEqual(e.wait_lens, [])
         self.assertFalse(e.ctl.held)

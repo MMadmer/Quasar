@@ -1,6 +1,6 @@
 """Regression tests for Track 5A TUI/CLI fixes:
 - PR #6451 extra path: Swift shard 1 `--ple-gguf` on re-launch without `--model-path` and on Mac (`mac_fit.engine_args`).
-- PR #6512 + `strata connect` (all 6 harnesses: claude-code, codex, opencode, cline, pi, openclaw + `--dry-run`) + Issues #6459, #6460, #6463.
+- PR #6512 + `quasar connect` (all 6 harnesses: claude-code, codex, opencode, cline, pi, openclaw + `--dry-run`) + Issues #6459, #6460, #6463.
 - Issue #6519: `[TUI] can't reset a setting with [Del]` on `AdvancedScreen`.
 """
 
@@ -14,9 +14,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import app as launch_app
-from strata_cli.launch import adopt, harness, params as P, runner, settings as S
-from strata_control import mac_fit
+from quasar_cli.launch import app as launch_app
+from quasar_cli.launch import adopt, harness, params as P, runner, settings as S
+from quasar_control import mac_fit
 from tests.terminal.launch_support import Home, run_cli
 
 
@@ -47,7 +47,7 @@ class SwiftPleShardPaths(unittest.TestCase):
 
             install_root = root / "install"
             install_root.mkdir()
-            installed_json = install_root / "strata-swift-iq3_xxs.json"
+            installed_json = install_root / "quasar-swift-iq3_xxs.json"
             installed_json.write_text(json.dumps({"args": ["--native", str(s1), "--ple-gguf", str(s1)]}), encoding="utf-8")
 
             cat = mock.Mock()
@@ -61,7 +61,7 @@ class SwiftPleShardPaths(unittest.TestCase):
 
             s = S.LaunchSettings(family="swift", model="IQ3_XXS", context=65536, model_path=None)
             r = runner.Runner(s, catalog=cat)
-            with mock.patch("strata_control.engine_component.detect_backend", return_value=("sycl", "detected")), \
+            with mock.patch("quasar_control.engine_component.detect_backend", return_value=("sycl", "detected")), \
                     mock.patch.object(adopt, "intel_driver", return_value="xe"), \
                     mock.patch.object(sys, "platform", "linux"):      # the Linux Arc config (Windows Intel writes its own flags and wants expert-profile-sycl.bin: adopt.py win_sycl)
                 out_path = r.adopt_prepared_files("", chosen=True)
@@ -86,23 +86,23 @@ class HarnessAndConnectTrack5A(unittest.TestCase):
             self.assertTrue(out["limits"], hid)
 
     def test_codex_disables_remote_compaction_6459(self):
-        out = harness.render(harness.find("codex"), harness.target(self.URL, None, "strata", 131072))
+        out = harness.render(harness.find("codex"), harness.target(self.URL, None, "quasar", 131072))
         text = out["files"][0]["text"]
-        self.assertIn("[model_providers.strata.capabilities]", text)
+        self.assertIn("[model_providers.quasar.capabilities]", text)
         self.assertIn('remote_compaction = "unsupported"', text)
 
     def test_claude_code_limits_cover_6460_and_6463(self):
-        out = harness.render(harness.find("claude-code"), harness.target(self.URL, None, "strata", 131072))
+        out = harness.render(harness.find("claude-code"), harness.target(self.URL, None, "quasar", 131072))
         joined = "\n".join(out["limits"])
         self.assertIn('"anthropic_thinking": "on_request"', joined)
         self.assertIn("--conversation-cache-min-tokens", joined)
 
     def test_cline_renders_openai_compatible_json(self):
-        out = harness.render(harness.find("cline"), harness.target(self.URL, "sk-cline", "strata", 131072))
+        out = harness.render(harness.find("cline"), harness.target(self.URL, "sk-cline", "quasar", 131072))
         cfg = json.loads(out["files"][0]["text"])
         self.assertEqual(cfg["apiProvider"], "openai")
         self.assertEqual(cfg["openAiBaseUrl"], self.URL + "/v1")
-        self.assertEqual(cfg["openAiModelId"], "strata")
+        self.assertEqual(cfg["openAiModelId"], "quasar")
         self.assertEqual(cfg["openAiModelInfo"]["contextWindow"], 131072)
         self.assertEqual(cfg["openAiModelInfo"]["maxTokens"], 16384)
         self.assertTrue(cfg["openAiModelInfo"]["supportsImages"])

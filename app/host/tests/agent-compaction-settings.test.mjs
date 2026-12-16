@@ -18,7 +18,7 @@ const cleanup = dir => { try { rmSync(dir, { recursive: true, force: true, maxRe
 
 test('the choice made in the app wins over the environment, and null puts the environment back', () => {
   try {
-    const env = { STRATA_COMPACTION_THRESHOLD_RATIO: '0.9', STRATA_COMPACTION_HEADROOM_FRACTION: '0.05' };
+    const env = { QUASAR_COMPACTION_THRESHOLD_RATIO: '0.9', QUASAR_COMPACTION_HEADROOM_FRACTION: '0.05' };
     setCompactionChoice({});                                   // nothing chosen yet
     assert.equal(thresholdRatio(env), 0.9);
     assert.equal(headroomFraction(env), 0.05);
@@ -69,10 +69,10 @@ test('the choice reaches the assistant’s profile, where the Harness reads it',
   try {
     setCompactionChoice({ thresholdRatio: 0.93, headroomFraction: 0.05 });
     const profile = buildProfile({ local: [{ id: 'a', modelId: 'm', baseUrl: 'http://x', context: 524288 }], connections: [] });
-    assert.match(profile.patch, /"provider": "strata-local",\s*"model": "m",\s*"headroomTokens": \d+,\s*"thresholdRatio": 0\.93/);
+    assert.match(profile.patch, /"provider": "quasar-local",\s*"model": "m",\s*"headroomTokens": \d+,\s*"thresholdRatio": 0\.93/);
     setCompactionChoice({});
     const automatic = buildProfile({ local: [{ id: 'a', modelId: 'm', baseUrl: 'http://x', context: 524288 }], connections: [] });
-    assert.match(automatic.patch, /"thresholdRatio": 0\.8/, 'and Automatic writes Strata’s own number back');
+    assert.match(automatic.patch, /"thresholdRatio": 0\.8/, 'and Automatic writes Quasar’s own number back');
   } finally {
     setCompactionChoice({});
   }
@@ -81,9 +81,9 @@ test('the choice reaches the assistant’s profile, where the Harness reads it',
 async function startHost(t, home) {
   const port = await freePort();
   const ws = join(home, 'workspace'); mkdirSync(ws, { recursive: true });
-  const env = { ...process.env, STRATA_HOME: home, STRATA_PORT: String(port), STRATA_WORKSPACE: ws, STRATA_REAL_ENGINE: '0', STRATA_COMPONENTS_DIR: join(home, 'components') };
-  env.STRATA_MODELS_DIR = join(home, 'models');
-  delete env.STRATA_HARNESS_DIR; delete env.STRATA_COMPACTION_THRESHOLD_RATIO; delete env.STRATA_COMPACTION_HEADROOM_FRACTION;
+  const env = { ...process.env, QUASAR_HOME: home, QUASAR_PORT: String(port), QUASAR_WORKSPACE: ws, QUASAR_REAL_ENGINE: '0', QUASAR_COMPONENTS_DIR: join(home, 'components') };
+  env.QUASAR_MODELS_DIR = join(home, 'models');
+  delete env.QUASAR_HARNESS_DIR; delete env.QUASAR_COMPACTION_THRESHOLD_RATIO; delete env.QUASAR_COMPACTION_HEADROOM_FRACTION;
   const child = spawn(process.execPath, [HOST], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   let log = '';
   child.stdout.on('data', d => { log += d; }); child.stderr.on('data', d => { log += d; });
@@ -109,7 +109,7 @@ async function startHost(t, home) {
 }
 
 test('the host reads and writes the choice, refuses nonsense, and keeps it across a restart', async t => {
-  const home = mkdtempSync(join(tmpdir(), 'strata-compact-setting-'));
+  const home = mkdtempSync(join(tmpdir(), 'quasar-compact-setting-'));
   t.after(() => cleanup(home));
   const host = await startHost(t, home);
 
@@ -137,12 +137,12 @@ test('the host reads and writes the choice, refuses nonsense, and keeps it acros
   assert.equal((await again.get()).body.effective.thresholdRatio, 0.95, 'the choice answers again after a restart');
 
   const back = await again.post({ thresholdRatio: null, headroomFraction: null });
-  assert.equal(back.body.effective.thresholdRatio, DEFAULT_THRESHOLD_RATIO, 'Automatic returns to Strata’s own number');
+  assert.equal(back.body.effective.thresholdRatio, DEFAULT_THRESHOLD_RATIO, 'Automatic returns to Quasar’s own number');
 });
 
 test('Context Optimizer is off by default, validates local configuration, and survives a host restart', async t => {
   const route = 'context-optimizer';
-  const home = mkdtempSync(join(tmpdir(), 'strata-optimizer-setting-'));
+  const home = mkdtempSync(join(tmpdir(), 'quasar-optimizer-setting-'));
   t.after(() => cleanup(home));
   const host = await startHost(t, home);
   assert.equal((await host.get(route)).body.enabled, false);

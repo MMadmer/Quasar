@@ -1,8 +1,8 @@
-// src/kernels/cuda/kv_stream.cu - see include/strata/kernels/kv_stream.hpp.
-#include "strata/kernels/kv_stream.hpp"
-#include "strata/core/host_ranges.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
+// src/kernels/cuda/kv_stream.cu - see include/quasar/kernels/kv_stream.hpp.
+#include "quasar/kernels/kv_stream.hpp"
+#include "quasar/core/host_ranges.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
 
 #include <cuda_runtime.h>
 
@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 void check(const char* what) {
@@ -251,7 +251,7 @@ __global__ void ring_kernel(int32_t* table, long long n_blocks, long long n_slot
         table[i] = (int32_t) (i % n_slots);
 }
 
-// ================= STRATA_KV_STREAM_FAST=1 (opt-in, 0-ULP bitwise exact) =================
+// ================= QUASAR_KV_STREAM_FAST=1 (opt-in, 0-ULP bitwise exact) =================
 // Eliminates:
 //   1. STACK:88 local-memory spills in copy_kernel / copy_groups_kernel (via compile-time FlatRuns<N_RUNS>).
 //   2. 4 serial PCIe round-trips per missed block (issues all N_RUNS array loads concurrently in 1 wave).
@@ -261,7 +261,7 @@ __global__ void ring_kernel(int32_t* table, long long n_blocks, long long n_slot
 
 bool kv_stream_fast_enabled() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_KV_STREAM_FAST");
+        const char* e = std::getenv("QUASAR_KV_STREAM_FAST");
         return e != nullptr && std::atoi(e) != 0;
     }();
     return on;
@@ -792,7 +792,7 @@ void kv_ring_restore(const QsaAttnPools& slots, const KvHostPools& host, int fmt
     for (int64_t b = b0; b < b1;) {
         const int64_t sl = b % n_slots, run = std::min<int64_t>(b1 - b, n_slots - sl);   // up to the ring's end
         for (int a = 0; a < r.n; ++a)
-            if (strata::core::copy_split_async(r.dst[a] + sl * r.len[a], r.src[a] + b * r.len[a],
+            if (quasar::core::copy_split_async(r.dst[a] + sl * r.len[a], r.src[a] + b * r.len[a],
                                                (size_t) (run * r.len[a]), (cudaStream_t) stream) != cudaSuccess)
                 check("ring restore");
         b += run;
@@ -804,7 +804,7 @@ void kv_stage_from_host(const QsaAttnPools& stage, const KvHostPools& host, int 
     if (n_blocks <= 0) return;
     const Runs r = runs_of(stage, host, fmt, s);
     for (int a = 0; a < r.n; ++a)
-        if (strata::core::copy_split_async(r.dst[a], r.src[a], (size_t) (n_blocks * r.len[a]),
+        if (quasar::core::copy_split_async(r.dst[a], r.src[a], (size_t) (n_blocks * r.len[a]),
                                            (cudaStream_t) stream) != cudaSuccess)
             check("stage");
 }
@@ -814,7 +814,7 @@ void kv_unstage_to_host(const QsaAttnPools& stage, const KvHostPools& host, int 
     if (b1 <= b0) return;
     const Runs r = runs_of(stage, host, fmt, s);   // src: the host copy, dst: the staging pool (identity layout both)
     for (int a = 0; a < r.n; ++a)
-        if (strata::core::copy_split_async((void*) (r.src[a] + b0 * r.len[a]), r.dst[a] + b0 * r.len[a],
+        if (quasar::core::copy_split_async((void*) (r.src[a] + b0 * r.len[a]), r.dst[a] + b0 * r.len[a],
                                            (size_t) ((b1 - b0) * r.len[a]), (cudaStream_t) stream) != cudaSuccess)
             check("unstage");
 }
@@ -832,4 +832,4 @@ KvStreamCounters kv_stream_counters(const KvStreamMap& m) {
     return r;
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

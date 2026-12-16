@@ -20,15 +20,15 @@
 #pragma once
 
 #include "model.h"
-#include "strata/hy4flash_gguf/engram.hpp"
-#include "strata/hy4flash_gguf/engram_io.hpp"
+#include "quasar/hy4flash_gguf/engram.hpp"
+#include "quasar/hy4flash_gguf/engram_io.hpp"
 
 #include <cstdint>
 #include <string>
 #include <thread>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 class EngramSupply {
 public:
@@ -112,4 +112,4 @@ private:
     uint32_t row_bytes_ = 0;
 };
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

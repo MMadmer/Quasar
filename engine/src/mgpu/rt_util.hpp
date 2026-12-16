@@ -3,12 +3,12 @@
 #pragma once
 
 #include "rt.hpp"
-#include "strata/mgpu/device_guard.hpp"
+#include "quasar/mgpu/device_guard.hpp"
 
 #include <cstddef>
 #include <utility>
 
-namespace strata::mgpu::rt {
+namespace quasar::mgpu::rt {
 
 class Stream {
 public:
@@ -154,4 +154,4 @@ private:
     size_t n_ = 0;
 };
 
-}  // namespace strata::mgpu::rt
+}  // namespace quasar::mgpu::rt

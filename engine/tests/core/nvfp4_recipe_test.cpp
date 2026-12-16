@@ -2,8 +2,8 @@
 // tests/core/nvfp4_recipe_test.cpp - unit tests for lossless NVFP4 hybrid layer eligibility, `<stem>.input_scale`
 // companion naming, and calibrated W4A4 vs W4A8 fallback classification.
 
-#include "strata/quant/nvfp4_recipe.hpp"
-#include "strata/prefill/nvfp4_prefill_mode.hpp"
+#include "quasar/quant/nvfp4_recipe.hpp"
+#include "quasar/prefill/nvfp4_prefill_mode.hpp"
 
 #include <cassert>
 #include <cstdio>
@@ -11,12 +11,12 @@
 
 namespace {
 
-using strata::quant::Nvfp4Dispatch;
-using strata::quant::Type;
-using strata::quant::classify_nvfp4_tensor;
-using strata::quant::nvfp4_input_scale_name;
-using strata::quant::nvfp4_layer_eligible;
-using strata::quant::nvfp4_layer_is_sensitive;
+using quasar::quant::Nvfp4Dispatch;
+using quasar::quant::Type;
+using quasar::quant::classify_nvfp4_tensor;
+using quasar::quant::nvfp4_input_scale_name;
+using quasar::quant::nvfp4_layer_eligible;
+using quasar::quant::nvfp4_layer_is_sensitive;
 
 void test_input_scale_naming() {
     assert(nvfp4_input_scale_name("blk.0.ffn_gate_exps.weight") == "blk.0.ffn_gate_exps.input_scale");
@@ -75,8 +75,8 @@ void test_dispatch_classification() {
 }
 
 void test_prefill_mode_input_scale_guard() {
-    using strata::prefill::Nvfp4PrefillPath;
-    using strata::prefill::resolve_nvfp4_prefill_path;
+    using quasar::prefill::Nvfp4PrefillPath;
+    using quasar::prefill::resolve_nvfp4_prefill_path;
     bool deg = false;
     // Calibrated W4A4 with input_scale present on sm_120 -> FusedW4A4
     assert(resolve_nvfp4_prefill_path("w4a4", true, false, &deg, true) == Nvfp4PrefillPath::FusedW4A4);

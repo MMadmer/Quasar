@@ -1,4 +1,4 @@
-"""strata_control/prepared_files.py and setup.prepared_again: a file an older tool output made is made again, weights are never touched."""
+"""quasar_control/prepared_files.py and setup.prepared_again: a file an older tool output made is made again, weights are never touched."""
 from __future__ import annotations
 
 import sys
@@ -12,7 +12,7 @@ sys.path.insert(0, str(TERMINAL))
 sys.path.insert(1, str(TERMINAL / "tools"))
 
 import setup  # noqa: E402
-from strata_control import prepared_files as PF  # noqa: E402
+from quasar_control import prepared_files as PF  # noqa: E402
 
 
 class Stamps(unittest.TestCase):

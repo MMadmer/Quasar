@@ -1,6 +1,6 @@
-// src/bridge/q4_cache_bridge.cpp - the `.strata-bridge` container and the CPU reference of Strata Cache Bridge
-// (include/strata/bridge/q4_cache_bridge.hpp has the method and the conventions).
-#include "strata/bridge/q4_cache_bridge.hpp"
+// src/bridge/q4_cache_bridge.cpp - the `.strata-bridge` container and the CPU reference of Quasar Cache Bridge
+// (include/quasar/bridge/q4_cache_bridge.hpp has the method and the conventions).
+#include "quasar/bridge/q4_cache_bridge.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -15,7 +15,7 @@
 #include <thread>
 #include <utility>
 
-namespace strata::bridge {
+namespace quasar::bridge {
 namespace {
 
 bool fail(std::string* err, std::string msg) {
@@ -1072,16 +1072,16 @@ bool translate_turn(const CacheBridge& bridge, SegmentTable& table, uint64_t tar
     return true;
 }
 
-#if !defined(STRATA_BRIDGE_HAVE_CUDA)
+#if !defined(QUASAR_BRIDGE_HAVE_CUDA)
 GdnDeviceBridge* gdn_device_create(const CacheBridge&, std::string* err) {
-    fail(err, "strata_bridge was built without CUDA");
+    fail(err, "quasar_bridge was built without CUDA");
     return nullptr;
 }
 void gdn_device_destroy(GdnDeviceBridge*) {}
 bool gdn_device_translate(GdnDeviceBridge*, const float* const*, GdnCacheLayout, float* const*, GdnCacheLayout, void*,
                           std::string* err) {
-    return fail(err, "strata_bridge was built without CUDA");
+    return fail(err, "quasar_bridge was built without CUDA");
 }
 #endif
 
-}  // namespace strata::bridge
+}  // namespace quasar::bridge

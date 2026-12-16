@@ -2,7 +2,7 @@
 // q4s_cpu.cpp and q4s_avx2.cpp.  `static`: each file gets its own copy (internal linkage, no COMDAT a wide-ISA file could hand to
 // the baseline callers, #795).  Integer only.  `e8p` is the E8P codebook (256 x 8 magnitudes, code 7); never null.
 
-static void q4s_unpack_sb_transposed(int code, const uint8_t* pl, const strata::q4lite::cpu::Rdna23Tables& tab,
+static void q4s_unpack_sb_transposed(int code, const uint8_t* pl, const quasar::q4lite::cpu::Rdna23Tables& tab,
                                      const uint8_t* e8p, int32_t qt[8][32]) {
     switch (code) {
     case 1: {

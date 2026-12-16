@@ -1,4 +1,4 @@
-//! Strata Desktop — Tauri shell.
+//! Quasar Desktop — Tauri shell.
 //!
 //! The shell is a *carrier*, not an owner. It does exactly three things:
 //!
@@ -11,7 +11,7 @@
 //!
 //! One app instance runs at a time (the single-instance plugin): a second launch focuses the window that is
 //! already open and starts nothing, so two apps never fight over the `app-N` engine slots. One app can still run
-//! several engines (one per GPU, say): the host gives each its own `app-N` profile under Strata Control.
+//! several engines (one per GPU, say): the host gives each its own `app-N` profile under Quasar Control.
 //!
 //! Closing ends the engines this app started, on every path:
 //!   - a normal exit and the window's X: the host is asked to stop them through Control (drained, then ended), with a
@@ -22,7 +22,7 @@
 //! Engines the Terminal started are not in any of this and are left alone.
 //!
 //! Ownership stays where the architecture puts it. The App Host owns the local client API and the
-//! engine lifecycle; Strata Control owns components, models, profiles and jobs; DeepSeek Harness
+//! engine lifecycle; Quasar Control owns components, models, profiles and jobs; DeepSeek Harness
 //! owns the agent loop and durable sessions. There is deliberately no second supervisor, no
 //! conversation store and no agent loop in this file.
 
@@ -70,7 +70,7 @@ fn open_helper_window(app: &tauri::AppHandle, port: u16, session_id: &str, helpe
         let _ = window.unminimize(); let _ = window.show(); let _ = window.set_focus();
         return Ok(());
     }
-    let title = if name.trim().is_empty() { "Strata helper" } else { name.trim() };
+    let title = if name.trim().is_empty() { "Quasar helper" } else { name.trim() };
     let mut url: tauri::Url = format!("http://127.0.0.1:{port}/").parse().map_err(|_| "The helper window address is invalid.")?;
     url.query_pairs_mut()
         .append_pair("helperWindow", "1")
@@ -243,7 +243,7 @@ fn contain_app() -> bool {
                 return true;
             }
         }
-        eprintln!("[strata] could not put the app in a job object; engines are stopped by the host and their owners instead");
+        eprintln!("[quasar] could not put the app in a job object; engines are stopped by the host and their owners instead");
         false
     }
     #[cfg(not(windows))]
@@ -279,11 +279,11 @@ fn random_token() -> String {
 }
 
 /// The Control component that ships beside the host (`<resources>/control`): the bundled CPython, the locked
-/// wheels, strata_control and the API server. None in a development checkout.
+/// wheels, quasar_control and the API server. None in a development checkout.
 fn control_dir(res: &Path) -> Option<PathBuf> {
     let dir = res.join("control");
     let python = if cfg!(windows) { dir.join("python").join("python.exe") } else { dir.join("python").join("bin").join("python3") };
-    if python.exists() && dir.join("strata.py").exists() {
+    if python.exists() && dir.join("quasar.py").exists() {
         Some(dir)
     } else {
         None
@@ -292,9 +292,9 @@ fn control_dir(res: &Path) -> Option<PathBuf> {
 
 /// What every host start gets, packaged or self-test: acquiring is forbidden, Control is where the bundle put it.
 fn apply_runtime_policy(cmd: &mut Command, res: &Path) {
-    cmd.env("STRATA_NO_ACQUIRE", "1");
+    cmd.env("QUASAR_NO_ACQUIRE", "1");
     if let Some(dir) = control_dir(res) {
-        cmd.env("STRATA_CONTROL_DIR", dir);
+        cmd.env("QUASAR_CONTROL_DIR", dir);
     }
 }
 
@@ -317,7 +317,7 @@ fn pick_port() -> Result<u16, String> {
 const PREFERRED_PORT: u16 = 47831;
 
 /// Set when the port the person (or the app) wanted was busy: "busy:<wanted>:<used>" (or "reserved:<wanted>:<used>" when nothing listens on it:
-/// the system keeps it back, #7244). The host gets it as STRATA_PORT_NOTICE and tells the
+/// the system keeps it back, #7244). The host gets it as QUASAR_PORT_NOTICE and tells the
 /// person (the chats and settings saved on the page belong to the port, so a different port starts empty) (#3402).
 static PORT_NOTICE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -326,7 +326,7 @@ fn port_conflict_notice(wanted: u16, used: u16, bind_kind: std::io::ErrorKind) -
         // WSAEACCES on Windows Hyper-V / WSL reserved port ranges (#7244): nobody listens on it; skip HTTP connect and holder_of timeouts!
         std::io::ErrorKind::PermissionDenied => shell::reserved_notice(wanted, used),
         std::io::ErrorKind::AddrInUse => {
-            // A model started from the Terminal (`strata launch`, port 8080 unless told otherwise) is the usual holder: say so (#6278).
+            // A model started from the Terminal (`quasar launch`, port 8080 unless told otherwise) is the usual holder: say so (#6278).
             if health_answer(wanted) == identity::Answer::ModelServer {
                 identity::terminal_notice(wanted, used)
             } else if shell::holder_of(wanted) == shell::Holder::Nobody {
@@ -483,7 +483,7 @@ fn wait_for_health(
     while Instant::now() < deadline {
         // A host that already died will never answer: say so now instead of after the timeout.
         if let Some(why) = exited() {
-            return Err(format!("the Strata App Host stopped before it became healthy: {why}"));
+            return Err(format!("the Quasar App Host stopped before it became healthy: {why}"));
         }
         if !port_is_bound(port) {
             last = "the host has not bound the port yet".into();
@@ -494,14 +494,14 @@ fn wait_for_health(
         match ureq_get(&url) {
             Ok((status, body)) => match identity::classify_health(&status, &body) {
                 identity::Answer::AppHost => return Ok(()),
-                identity::Answer::ModelServer => last = "a Strata model server (started from the Terminal) answers on this port, not the App Host".into(),
+                identity::Answer::ModelServer => last = "a Quasar model server (started from the Terminal) answers on this port, not the App Host".into(),
                 identity::Answer::Other => last = "the host answered with a non-2xx status".into(),
             },
             Err(e) => last = e,
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    Err(format!("the Strata App Host did not become healthy at {url}: {last}"))
+    Err(format!("the Quasar App Host did not become healthy at {url}: {last}"))
 }
 
 /// A minimal blocking HTTP POST with no body (the shell's one clean-stop request). Returns the status line.
@@ -543,7 +543,7 @@ fn http_request_body(method: &str, url: &str, headers: &[(&str, &str)], body: Op
     Ok((status, response))
 }
 
-/// Who answers `/api/health` on this loopback port: the App Host, a Strata model server from the Terminal, or something else / nothing.
+/// Who answers `/api/health` on this loopback port: the App Host, a Quasar model server from the Terminal, or something else / nothing.
 pub(crate) fn health_answer(port: u16) -> identity::Answer {
     match ureq_get(&format!("http://127.0.0.1:{port}/api/health")) {
         Ok((status, body)) => identity::classify_health(&status, &body),
@@ -608,31 +608,31 @@ fn host_command(res: &Path, port: u16, shutdown_token: &str) -> Result<Command, 
     let mut cmd = Command::new(&node);
     cmd.arg(&entry)
         .current_dir(&host_dir)
-        .env("STRATA_PORT", port.to_string())
-        .env("STRATA_DIST", &dist)
+        .env("QUASAR_PORT", port.to_string())
+        .env("QUASAR_DIST", &dist)
         .env("NODE_ENV", "production")
         // U12: a packaged build must have no success path that uses demo responses or demo
-        // metrics. `STRATA_PACKAGED` makes the host refuse to simulate; `STRATA_REAL_ENGINE` is set
+        // metrics. `QUASAR_PACKAGED` makes the host refuse to simulate; `QUASAR_REAL_ENGINE` is set
         // for the same reason, so the monitor reports `none` instead of fabricated numbers.
-        .env("STRATA_PACKAGED", "1")
-        .env("STRATA_REAL_ENGINE", "1")
+        .env("QUASAR_PACKAGED", "1")
+        .env("QUASAR_REAL_ENGINE", "1")
         // the host leaves, after stopping what this app started, when this shell is gone (killed, crashed)
-        .env("STRATA_EXIT_WITH_PARENT", "1")
+        .env("QUASAR_EXIT_WITH_PARENT", "1")
         // the host listens on the loopback address only, whatever the caller's environment says
-        .env("STRATA_BIND", "127.0.0.1")
-        .env("STRATA_SHUTDOWN_TOKEN", shutdown_token)
+        .env("QUASAR_BIND", "127.0.0.1")
+        .env("QUASAR_SHUTDOWN_TOKEN", shutdown_token)
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
     apply_runtime_policy(&mut cmd, res);
     hide_console(&mut cmd);
     if let Some(notice) = PORT_NOTICE.lock().unwrap().clone() {
-        cmd.env("STRATA_PORT_NOTICE", notice);
+        cmd.env("QUASAR_PORT_NOTICE", notice);
     }
-    // A user with the Strata API worker on a different port sets this; unset means the worker's
+    // A user with the Quasar API worker on a different port sets this; unset means the worker's
     // documented loopback default.
-    if let Ok(url) = std::env::var("STRATA_SERVER_URL") {
-        cmd.env("STRATA_SERVER_URL", url);
+    if let Ok(url) = std::env::var("QUASAR_SERVER_URL") {
+        cmd.env("QUASAR_SERVER_URL", url);
     }
     Ok(cmd)
 }
@@ -645,13 +645,13 @@ fn start_host(app: &tauri::AppHandle) -> Result<u16, String> {
     let token = random_token();
     let mut cmd = host_command(&res, port, &token)?;
     // #8819: the host's stdin is a pipe whose write end stays in this process (the Child below): the host ends when it is closed, which the system does however this
-    // process ends (window closed, crash, killed in Task Manager, logoff). The probe of this process's id the host also runs (STRATA_EXIT_WITH_PARENT) cannot say that
+    // process ends (window closed, crash, killed in Task Manager, logoff). The probe of this process's id the host also runs (QUASAR_EXIT_WITH_PARENT) cannot say that
     // when the id was given to another program, and a host the shell lost track of kept the port for every later start.
-    cmd.stdin(Stdio::piped()).env("STRATA_EXIT_WITH_STDIN", "1");
+    cmd.stdin(Stdio::piped()).env("QUASAR_EXIT_WITH_STDIN", "1");
     // This process shows the page in its own window: the host says so at /api/app/mode, and the page then hands a link in an answer to
     // the host, which opens it in the default browser (#5072, #4721). Without it the mode was null and the click called window.open,
     // which the app window ignores. The Linux shell sets the same variable in supervisor.rs.
-    cmd.env("STRATA_UI_MODE", "window");
+    cmd.env("QUASAR_UI_MODE", "window");
     // The signed app updater (Tauri) is reached by the host through a token-protected loopback bridge.
     let bridge = updater::start(app, random_token(), port);
     updater::apply_env(&mut cmd, app, bridge.as_ref());
@@ -712,7 +712,7 @@ const HOST_STOP_SECONDS: u64 = 60;
 /// Stop the App Host, and with it the engines this app started.
 ///
 /// The host stops them through Control (profiles `app-N`), then exits. Engines another client started (the
-/// Terminal's `strata runtime start`) are not touched. If the host does not finish in time it is ended, and the
+/// Terminal's `quasar runtime start`) are not touched. If the host does not finish in time it is ended, and the
 /// engines are ended by the job object (Windows) or by their owners following the host (`--die-with-pid`).
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn stop_host(app: &tauri::AppHandle) {
@@ -742,7 +742,7 @@ fn kill_host(app: &tauri::AppHandle) {
 /// started (the Terminal) are not touched. If it does not finish in time the process is ended.
 fn stop_host_child(child: &mut Child, port: Option<u16>, token: Option<&str>) {
     if let (Some(port), Some(token)) = (port, token) {
-        let _ = http_post(&format!("http://127.0.0.1:{port}/api/control/shutdown"), &[("x-strata-shutdown", token)]);
+        let _ = http_post(&format!("http://127.0.0.1:{port}/api/control/shutdown"), &[("x-quasar-shutdown", token)]);
         let deadline = Instant::now() + Duration::from_secs(HOST_STOP_SECONDS);
         while Instant::now() < deadline {
             if let Ok(Some(_)) = child.try_wait() {
@@ -764,8 +764,8 @@ fn packaged_resource_dir(exe: &Path) -> Option<PathBuf> {
     let mut candidates = vec![dir.to_path_buf()];
     if let Some(up) = dir.parent() {
         candidates.push(up.join("Resources"));
-        candidates.push(up.join("lib").join("Strata"));
-        candidates.push(up.join("lib").join("strata-desktop"));
+        candidates.push(up.join("lib").join("Quasar"));
+        candidates.push(up.join("lib").join("quasar-desktop"));
     }
     candidates
         .into_iter()
@@ -778,7 +778,7 @@ fn self_test_path(args: &[String]) -> Option<String> {
         if a == "--self-test" {
             return Some(
                 std::env::temp_dir()
-                    .join("strata-desktop-self-test.json")
+                    .join("quasar-desktop-self-test.json")
                     .to_string_lossy()
                     .into_owned(),
             );
@@ -790,13 +790,13 @@ fn self_test_path(args: &[String]) -> Option<String> {
     None
 }
 
-/// Run `strata.py --version` on the bundle's own interpreter with a scrubbed environment.
+/// Run `quasar.py --version` on the bundle's own interpreter with a scrubbed environment.
 fn control_runs(dir: &Path) -> (bool, String) {
     let python = if cfg!(windows) { dir.join("python").join("python.exe") } else { dir.join("python").join("bin").join("python3") };
     let mut cmd = Command::new(&python);
-    cmd.arg(dir.join("strata.py")).arg("--version").current_dir(dir)
+    cmd.arg(dir.join("quasar.py")).arg("--version").current_dir(dir)
         .env_remove("PYTHONHOME").env_remove("PYTHONPATH").env_remove("VIRTUAL_ENV")
-        .env("PYTHONNOUSERSITE", "1").env("PYTHONDONTWRITEBYTECODE", "1").env("STRATA_NO_ACQUIRE", "1");
+        .env("PYTHONNOUSERSITE", "1").env("PYTHONDONTWRITEBYTECODE", "1").env("QUASAR_NO_ACQUIRE", "1");
     hide_console(&mut cmd);
     match cmd.output() {
         Ok(out) => {
@@ -812,13 +812,13 @@ fn control_runs(dir: &Path) -> (bool, String) {
 /// and must not create or fetch anything.
 fn control_engine_notice(dir: &Path) -> (bool, String) {
     let python = if cfg!(windows) { dir.join("python").join("python.exe") } else { dir.join("python").join("bin").join("python3") };
-    let empty = std::env::temp_dir().join(format!("strata-self-test-components-{}", std::process::id()));
+    let empty = std::env::temp_dir().join(format!("quasar-self-test-components-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&empty);
     let mut cmd = Command::new(&python);
-    cmd.arg(dir.join("strata.py")).args(["components", "engine", "--backend", "cuda", "--output", "json"])
+    cmd.arg(dir.join("quasar.py")).args(["components", "engine", "--backend", "cuda", "--output", "json"])
         .arg("--components-dir").arg(&empty).current_dir(dir)
         .env_remove("PYTHONHOME").env_remove("PYTHONPATH")
-        .env("PYTHONNOUSERSITE", "1").env("PYTHONDONTWRITEBYTECODE", "1").env("STRATA_NO_ACQUIRE", "1");
+        .env("PYTHONNOUSERSITE", "1").env("PYTHONDONTWRITEBYTECODE", "1").env("QUASAR_NO_ACQUIRE", "1");
     hide_console(&mut cmd);
     let result = match cmd.output() {
         Ok(out) => {
@@ -902,10 +902,10 @@ fn run_self_test(report_path: &str) -> i32 {
     let mut cmd = Command::new(&node);
     cmd.arg(&entry)
         .current_dir(&host_dir)
-        .env("STRATA_PORT", port.to_string())
-        .env("STRATA_DIST", &dist)
-        .env("STRATA_PACKAGED", "1")
-        .env("STRATA_REAL_ENGINE", "1")
+        .env("QUASAR_PORT", port.to_string())
+        .env("QUASAR_DIST", &dist)
+        .env("QUASAR_PACKAGED", "1")
+        .env("QUASAR_REAL_ENGINE", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -985,7 +985,7 @@ fn write_self_test_report(path: &str, steps: Vec<(String, bool, String)>, error:
         .collect();
     let report = serde_json::json!({
         "schemaVersion": 1,
-        "kind": "strata-desktop-self-test",
+        "kind": "quasar-desktop-self-test",
         "carrier": "tauri",
         "ok": ok,
         "error": error,
@@ -993,7 +993,7 @@ fn write_self_test_report(path: &str, steps: Vec<(String, bool, String)>, error:
     });
     let text = serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into());
     if let Err(e) = std::fs::write(path, &text) {
-        eprintln!("[strata] could not write the self-test report to {path}: {e}");
+        eprintln!("[quasar] could not write the self-test report to {path}: {e}");
     }
     println!("{text}");
     if ok {
@@ -1006,7 +1006,7 @@ fn write_self_test_report(path: &str, steps: Vec<(String, bool, String)>, error:
 fn main() {
     // ------------------------------------------------------------------ self-test
     //
-    // `Strata.app/Contents/MacOS/strata-desktop --self-test[=path]` starts the App Host from the
+    // `Quasar.app/Contents/MacOS/quasar-desktop --self-test[=path]` starts the App Host from the
     // *packaged resources*, waits for it to answer, checks that it serves the supplied UI, writes a
     // JSON report and exits 0/1. This is what makes the shipped artifact verifiable without a human
     // at the screen — the lesson from the Electron attempt, where a packaged app that never started
@@ -1035,11 +1035,11 @@ fn main() {
     // window process (`--window-child`) only shows the page. See supervisor.rs.
     #[cfg(target_os = "linux")]
     {
-        let options = supervisor::parse_args(&args, std::env::var("STRATA_UI").ok().as_deref());
+        let options = supervisor::parse_args(&args, std::env::var("QUASAR_UI").ok().as_deref());
         if !options.window_child {
             std::process::exit(supervisor::run(&options));
         }
-        // A window process its shell did not start is the app updater's restart (the shell that owned the window is stopping): start Strata again normally.
+        // A window process its shell did not start is the app updater's restart (the shell that owned the window is stopping): start Quasar again normally.
         if !supervisor::started_by_shell(std::env::var(supervisor::SHELL_PID_ENV).ok().as_deref(), std::os::unix::process::parent_id()) {
             std::process::exit(supervisor::restart_after_update());
         }
@@ -1077,8 +1077,8 @@ fn run_embedded() {
         .manage(ShutdownToken(Mutex::new(None)))
         .setup(|app| {
             // A way to prove the safety net on a computer where the app starts fine (tests only): a panic at the place a setup error ends in.
-            if std::env::var_os("STRATA_DESKTOP_TEST_PANIC").is_some() {
-                panic!("STRATA_DESKTOP_TEST_PANIC is set: the app panics on purpose");
+            if std::env::var_os("QUASAR_DESKTOP_TEST_PANIC").is_some() {
+                panic!("QUASAR_DESKTOP_TEST_PANIC is set: the app panics on purpose");
             }
             let handle = app.handle().clone();
             // A setup error would become a panic inside Tauri ("Failed to setup app"), and with panic = "abort" a crash with no message.
@@ -1093,12 +1093,12 @@ fn run_embedded() {
             let shell_token = handle.state::<ShutdownToken>().0.lock().map(|t| t.clone().unwrap_or_default()).unwrap_or_default();
             if let Err(e) = open_window(app, port, &shell_token) {
                 kill_host(&handle);
-                desktoplog::startup_failed(&format!("the Strata window could not be opened: {e}"))
+                desktoplog::startup_failed(&format!("the Quasar window could not be opened: {e}"))
             }
             Ok(())
         })
         .on_window_event(|window, event| {
-            // "Minimise to tray" (Settings, off by default): closing the main window hides it and keeps Strata running in the tray; Quit in the
+            // "Minimise to tray" (Settings, off by default): closing the main window hides it and keeps Quasar running in the tray; Quit in the
             // tray menu ends it (#3477). If no tray could be made the window closes as before.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
@@ -1120,7 +1120,7 @@ fn run_embedded() {
             }
         })
         .build(tauri::generate_context!())
-        .unwrap_or_else(|e| desktoplog::startup_failed(&format!("the Strata application could not be built: {e}")))
+        .unwrap_or_else(|e| desktoplog::startup_failed(&format!("the Quasar application could not be built: {e}")))
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
                 stop_host(app);
@@ -1128,7 +1128,7 @@ fn run_embedded() {
         });
 }
 
-/// Whether the window opens with the browser developer tools available (#5408): only when STRATA_DEVTOOLS is 1. A debug build has them anyway;
+/// Whether the window opens with the browser developer tools available (#5408): only when QUASAR_DEVTOOLS is 1. A debug build has them anyway;
 /// a release build has them compiled in (Cargo.toml) but off, so the packaged window behaves as it always did unless someone asks.
 fn devtools_wanted(value: Option<&str>) -> bool {
     value.map(str::trim) == Some("1")
@@ -1139,8 +1139,8 @@ fn devtools_wanted(value: Option<&str>) -> bool {
 fn open_window(app: &tauri::App, port: u16, shell_token: &str) -> Result<(), Box<dyn std::error::Error>> {
     let origin = format!("http://127.0.0.1:{port}");
     let url = origin.parse().expect("a valid loopback URL");
-    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Strata").inner_size(1440.0, 920.0).min_inner_size(900.0, 600.0)
-        .devtools(devtools_wanted(std::env::var("STRATA_DEVTOOLS").ok().as_deref()));
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Quasar").inner_size(1440.0, 920.0).min_inner_size(900.0, 600.0)
+        .devtools(devtools_wanted(std::env::var("QUASAR_DEVTOOLS").ok().as_deref()));
     // Dropping pictures on the chat (QA report 1, item 4). Windows: the shell's own file-drop handler is off, because with it on the system hands
     // the dropped file to the shell and the page never sees it; with it off the page gets ordinary drag and drop events (app/host DropZone), as
     // in a browser. Linux and macOS: the page gets the drag events but WebKit gives it no files, so the handler stays on and the shell passes the
@@ -1362,13 +1362,13 @@ fn pointer_buttons_up(widget: &webkit2gtk::WebView) -> bool {
 /// The script that tells the page a file drag is over the window (`state` is "enter" or "leave"); the page shows its drop box (app/host DropZone).
 #[cfg_attr(windows, allow(dead_code))]
 fn drag_script(state: &str) -> String {
-    format!("window.dispatchEvent(new CustomEvent('strata:native-drag', {{ detail: '{state}' }}));")
+    format!("window.dispatchEvent(new CustomEvent('quasar:native-drag', {{ detail: '{state}' }}));")
 }
 
 /// The script that tells the page which dropped files the host holds for it (`files_json` is the host's own JSON array of { id, name, type, size }).
 #[cfg_attr(windows, allow(dead_code))]
 fn drop_script(files_json: &str) -> String {
-    format!("window.dispatchEvent(new CustomEvent('strata:native-drop', {{ detail: {files_json} }}));")
+    format!("window.dispatchEvent(new CustomEvent('quasar:native-drop', {{ detail: {files_json} }}));")
 }
 
 /// The files of one drop, by path, to the host (which reads them and keeps each for the page to fetch once); then the page is told.
@@ -1380,13 +1380,13 @@ fn hand_over_drop(window: tauri::WebviewWindow, port: u16, token: String, paths:
         let answer = http_request_body(
             "POST",
             &format!("http://127.0.0.1:{port}/api/app/drop"),
-            &[("x-strata-shutdown", token.as_str()), ("content-type", "application/json")],
+            &[("x-quasar-shutdown", token.as_str()), ("content-type", "application/json")],
             Some(&body),
         );
         let files = match answer {
             Ok((status, text)) if status.contains(" 200") => serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.get("files").cloned()),
-            Ok((status, _)) => { eprintln!("[strata] the host did not take the dropped files: {status}"); None }
-            Err(e) => { eprintln!("[strata] the dropped files could not be handed to the host: {e}"); None }
+            Ok((status, _)) => { eprintln!("[quasar] the host did not take the dropped files: {status}"); None }
+            Err(e) => { eprintln!("[quasar] the dropped files could not be handed to the host: {e}"); None }
         };
         let json = files.map(|f| f.to_string()).unwrap_or_else(|| "[]".to_string());
         let _ = window.eval(&drop_script(&json));
@@ -1398,11 +1398,11 @@ fn hand_over_drop(window: tauri::WebviewWindow, port: u16, token: String, paths:
 /// process dies; the shell moves to browser mode.
 #[cfg(target_os = "linux")]
 fn run_window_process() -> ! {
-    let port: u16 = std::env::var("STRATA_WINDOW_PORT").ok().and_then(|v| v.parse().ok()).unwrap_or(PREFERRED_PORT);
-    let token = std::env::var("STRATA_SHUTDOWN_TOKEN").unwrap_or_default();
+    let port: u16 = std::env::var("QUASAR_WINDOW_PORT").ok().and_then(|v| v.parse().ok()).unwrap_or(PREFERRED_PORT);
+    let token = std::env::var("QUASAR_SHUTDOWN_TOKEN").unwrap_or_default();
     // A way to prove the safety net on a computer where the window works (tests only): this process dies the way a WebKit crash does.
-    if std::env::var_os("STRATA_WINDOW_TEST_CRASH").is_some() {
-        eprintln!("[strata] STRATA_WINDOW_TEST_CRASH is set: the window process aborts on purpose.");
+    if std::env::var_os("QUASAR_WINDOW_TEST_CRASH").is_some() {
+        eprintln!("[quasar] QUASAR_WINDOW_TEST_CRASH is set: the window process aborts on purpose.");
         std::process::abort();
     }
     // WebKitGTK aborts while it draws a COLRv1 colour emoji font (fontguard.rs, #4533): this process is told to leave that font out. Only this
@@ -1449,10 +1449,10 @@ fn run_window_process() -> ! {
                 if let Err(e) = http_request_body(
                     "POST",
                     &format!("http://127.0.0.1:{port}/api/control/ui"),
-                    &[("x-strata-shutdown", token.as_str()), ("content-type", "application/json")],
+                    &[("x-quasar-shutdown", token.as_str()), ("content-type", "application/json")],
                     Some(&body),
                 ) {
-                    eprintln!("[strata] the app updater could not be registered with the host: {e}");
+                    eprintln!("[quasar] the app updater could not be registered with the host: {e}");
                 }
             }
             open_window(app, port, &token)
@@ -1463,7 +1463,7 @@ fn run_window_process() -> ! {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building the Strata application")
+        .expect("error while building the Quasar application")
         .run(|_app, _event| {});
     std::process::exit(0)
 }
@@ -1491,14 +1491,14 @@ mod tests {
 
     #[test]
     fn the_scripts_the_shell_sends_the_page_for_a_file_drop() {
-        assert_eq!(drag_script("enter"), "window.dispatchEvent(new CustomEvent('strata:native-drag', { detail: 'enter' }));");
+        assert_eq!(drag_script("enter"), "window.dispatchEvent(new CustomEvent('quasar:native-drag', { detail: 'enter' }));");
         let files = r#"[{"id":"a","name":"x.png","type":"image/png","size":3}]"#;
         let script = drop_script(files);
-        assert!(script.starts_with("window.dispatchEvent(new CustomEvent('strata:native-drop', { detail: [{"));
+        assert!(script.starts_with("window.dispatchEvent(new CustomEvent('quasar:native-drop', { detail: [{"));
         assert!(script.contains("x.png") && script.ends_with("}));"));
     }
 
-    /// A loopback server that answers every request with `body` as a 200 (what a Strata model server or the App Host does on /api/health).
+    /// A loopback server that answers every request with `body` as a 200 (what a Quasar model server or the App Host does on /api/health).
     fn answer_with(body: &'static str) -> u16 {
         use std::io::{Read, Write};
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -1516,8 +1516,8 @@ mod tests {
 
     #[test]
     fn a_terminal_model_server_on_the_port_is_not_taken_for_the_host() {
-        // #6278: `strata launch`'s server answers 200 on /api/health too; only the App Host's own answer counts.
-        let server = answer_with(r#"{"status": "ok", "model": "swift-1.5-iq3_xxs", "api_key": true, "service": "strata"}"#);
+        // #6278: `quasar launch`'s server answers 200 on /api/health too; only the App Host's own answer counts.
+        let server = answer_with(r#"{"status": "ok", "model": "swift-1.5-iq3_xxs", "api_key": true, "service": "quasar"}"#);
         assert_eq!(health_answer(server), identity::Answer::ModelServer);
         assert!(wait_for_health(server, Duration::from_millis(600), || None).is_err());
         let host = answer_with(r#"{"ok":true,"uptimeSec":2,"backend":"none","engine":null,"clients":0}"#);
@@ -1548,7 +1548,7 @@ mod tests {
         let first = pick_stable_port().unwrap();
         let second = pick_stable_port().unwrap();
         if first == PREFERRED_PORT {
-            // (when another program already holds the preferred port, as an installed Strata does on a dev PC, every call falls back to a fresh port)
+            // (when another program already holds the preferred port, as an installed Quasar does on a dev PC, every call falls back to a fresh port)
             assert_eq!(first, second);
         }
         // held by another program: a different free port, not a failure
@@ -1561,7 +1561,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("strata-desktop-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("quasar-desktop-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -1586,7 +1586,7 @@ mod tests {
             plain_path(PathBuf::from(r"\\?\UNC\srv\share\x")),
             PathBuf::from(r"\\srv\share\x")
         );
-        assert_eq!(plain_path(PathBuf::from("/usr/lib/Strata")), PathBuf::from("/usr/lib/Strata"));
+        assert_eq!(plain_path(PathBuf::from("/usr/lib/Quasar")), PathBuf::from("/usr/lib/Quasar"));
     }
 
     #[test]
@@ -1597,8 +1597,8 @@ mod tests {
         let py = if cfg!(windows) { dir.join("python").join("python.exe") } else { dir.join("python").join("bin").join("python3") };
         std::fs::create_dir_all(py.parent().unwrap()).unwrap();
         std::fs::write(&py, b"").unwrap();
-        assert!(control_dir(&res).is_none(), "no strata.py yet");
-        std::fs::write(dir.join("strata.py"), b"").unwrap();
+        assert!(control_dir(&res).is_none(), "no quasar.py yet");
+        std::fs::write(dir.join("quasar.py"), b"").unwrap();
         assert_eq!(control_dir(&res), Some(dir));
         let _ = std::fs::remove_dir_all(&res);
     }
@@ -1654,9 +1654,9 @@ mod tests {
     fn packaged_resources_are_found_for_each_platform_layout() {
         let root = scratch("layout");
         for (exe_rel, res_rel) in [
-            ("Contents/MacOS/strata-desktop", "Contents/Resources"),
-            ("install/strata-desktop.exe", "install"),
-            ("usr/bin/strata-desktop", "usr/lib/Strata"),
+            ("Contents/MacOS/quasar-desktop", "Contents/Resources"),
+            ("install/quasar-desktop.exe", "install"),
+            ("usr/bin/quasar-desktop", "usr/lib/Quasar"),
         ] {
             let exe = root.join(exe_rel);
             let res = root.join(res_rel);
@@ -1679,19 +1679,19 @@ mod tests {
         std::fs::create_dir_all(res.join("node")).unwrap();
         std::fs::write(res.join("node").join(NODE_EXE), b"").unwrap();
         // a caller's environment must not widen the bind address: the command sets it itself
-        std::env::set_var("STRATA_BIND", "0.0.0.0");
+        std::env::set_var("QUASAR_BIND", "0.0.0.0");
         let cmd = host_command(&res, 47831, "s3cret").expect("a host command");
-        std::env::remove_var("STRATA_BIND");
+        std::env::remove_var("QUASAR_BIND");
         let env: std::collections::HashMap<String, String> = cmd
             .get_envs()
             .filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned())))
             .collect();
-        assert_eq!(env.get("STRATA_BIND").map(String::as_str), Some("127.0.0.1"));
-        assert_eq!(env.get("STRATA_PORT").map(String::as_str), Some("47831"));
-        assert_eq!(env.get("STRATA_SHUTDOWN_TOKEN").map(String::as_str), Some("s3cret"));
-        assert_eq!(env.get("STRATA_PACKAGED").map(String::as_str), Some("1"));
-        assert_eq!(env.get("STRATA_NO_ACQUIRE").map(String::as_str), Some("1"));
-        assert!(env.get("STRATA_DIST").unwrap().ends_with("dist"));
+        assert_eq!(env.get("QUASAR_BIND").map(String::as_str), Some("127.0.0.1"));
+        assert_eq!(env.get("QUASAR_PORT").map(String::as_str), Some("47831"));
+        assert_eq!(env.get("QUASAR_SHUTDOWN_TOKEN").map(String::as_str), Some("s3cret"));
+        assert_eq!(env.get("QUASAR_PACKAGED").map(String::as_str), Some("1"));
+        assert_eq!(env.get("QUASAR_NO_ACQUIRE").map(String::as_str), Some("1"));
+        assert!(env.get("QUASAR_DIST").unwrap().ends_with("dist"));
         // a layout without the built UI or the host is refused in plain words
         assert!(host_command(&scratch("empty"), 1, "x").unwrap_err().contains("App Host entry is missing"));
         let _ = std::fs::remove_dir_all(&res);

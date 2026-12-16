@@ -5,7 +5,7 @@
 //   ramp  float32 ramp per pair                                -> bit-identical
 //   angle theta, cos, sin float32 bits                         -> within 2 ulp (cos / sin come from the host libm)
 // The RopeScaling members are mirrored here with the same one-line calls rope_scaling.hpp makes.
-#include "strata/kernels/rope_yarn_math.hpp"
+#include "quasar/kernels/rope_yarn_math.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -20,7 +20,7 @@
 
 #include "vec_util.hpp"
 
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 namespace {
 

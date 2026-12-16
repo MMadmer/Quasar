@@ -1,12 +1,12 @@
 // tests/hip/hip_uma_guard_test.cpp - Unit test for first-class AMD iGPU (gfx1103 780M, gfx1150 Strix Point 890M/880M,
 // gfx1151 Strix Halo) UMA memory pool & <= 1.0s TDR/MES dispatch guards (runs on CPU, no GPU required).
-#include "strata/hip_uma_guard.hpp"
+#include "quasar/hip_uma_guard.hpp"
 
 #include <cassert>
 #include <cstdio>
 
 int main() {
-    using namespace strata::hip_uma;
+    using namespace quasar::hip_uma;
 
     // 1. AMD generation classification
     assert(classify_amd_gen("gfx1200") == AmdGen::Rdna4);

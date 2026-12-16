@@ -7,9 +7,9 @@
 #include <cstdio>
 #include <vector>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 namespace {
 
 // Refresh effective slab pointers from base_slab_ptrs + static VRAM flags, invalidating LRU slots
@@ -169,11 +169,11 @@ __global__ void __launch_bounds__(256, 4) k_bw_moe_pcie5_fill(
 }
 
 }  // namespace
-#endif  // !defined(STRATA_USE_HIP)
+#endif  // !defined(QUASAR_USE_HIP)
 
 bool BwMoeLru::init(const GpuModel& m, int device, uint64_t keep_free, std::string& err) {
     destroy();
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)m; (void)device; (void)keep_free; (void)err;
     return true;
 #else
@@ -258,7 +258,7 @@ void BwMoeLru::destroy() {
 }
 
 void BwMoeLru::sync_residency(const GpuModel& m, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)m; (void)s;
 #else
     if (!active_ || m.expert_in_vram.empty() || !m.d_slab_ptrs) return;
@@ -276,7 +276,7 @@ const uint8_t* const* BwMoeLru::admit_and_fill(
     const uint8_t* const* base_slab_ptrs,
     const ExpertDesc* d_experts,
     cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)il; (void)n_pairs; (void)d_ridx; (void)d_experts; (void)s;
     return base_slab_ptrs;
 #else
@@ -291,4 +291,4 @@ const uint8_t* const* BwMoeLru::admit_and_fill(
 #endif
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

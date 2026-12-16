@@ -55,7 +55,7 @@ test('the helpers', () => {
   assert.equal(isSentence('{0}{1} tok/s'), false);
   assert.equal(isSentence('Qwen · IQ2_M'), false);
   assert.equal(isSentence('OpenAI Chat Completions'), false);
-  assert.equal(isSentence('Documents / Strata / Models'), false);
+  assert.equal(isSentence('Documents / Quasar / Models'), false);
   assert.equal(isSentence('-y @modelcontextprotocol/server-filesystem /your/folder'), false);
   assert.equal(isSentence("Don't stop now"), true);
   assert.equal(printfMarkers('%s of %d'), '%d %s');

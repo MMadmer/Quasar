@@ -1,10 +1,10 @@
-"""Stage 1 Control/launcher tests for Strix Halo (`gfx1151`) Qwen4 under `STRATA_HALO_Q4=1`.
+"""Stage 1 Control/launcher tests for Strix Halo (`gfx1151`) Qwen4 under `QUASAR_HALO_Q4=1`.
 
 Proves both halves of AGENT-RULES-GPU rule 1:
-1. With `STRATA_HALO_Q4` unset — and on every non-Strix-Halo card even when `STRATA_HALO_Q4=1` — every argument list,
+1. With `QUASAR_HALO_Q4` unset — and on every non-Strix-Halo card even when `QUASAR_HALO_Q4=1` — every argument list,
    parallel decision, flag table, and written expert profile is byte-identical to base.
-2. With `STRATA_HALO_Q4=1` on a HIP Strix Halo (`gfx1151` integrated), calibrated STRP v1, `--parallel`, `--ple-io`,
-   `--mtp-screen`, and GGUF `--prefill auto` activate cleanly, and `STRATA_HALO_Q4` / `STRATA_HALO_Q4_EXACT` pass
+2. With `QUASAR_HALO_Q4=1` on a HIP Strix Halo (`gfx1151` integrated), calibrated STRP v1, `--parallel`, `--ple-io`,
+   `--mtp-screen`, and GGUF `--prefill auto` activate cleanly, and `QUASAR_HALO_Q4` / `QUASAR_HALO_Q4_EXACT` pass
    through to the engine child environment.
 """
 from __future__ import annotations
@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from strata_control import engine_component as EC
-from strata_control import qwen4_family as F
+from quasar_control import engine_component as EC
+from quasar_control import qwen4_family as F
 from serve import qwen4_kind as K
 from serve import server as S
 
@@ -68,7 +68,7 @@ def _exit_all(patches):
 
 
 class HaloQ4OffAndNonStrixIdenticalTests(unittest.TestCase):
-    """When `STRATA_HALO_Q4` is unset, or on any non-Strix card even when set, everything is byte-identical to base."""
+    """When `QUASAR_HALO_Q4` is unset, or on any non-Strix card even when set, everything is byte-identical to base."""
 
     def _assert_base_behavior(self, backend: str | None, *, archs: list[str] | None = None, env_val: str | None = None):
         clean_env = {k: v for k, v in os.environ.items() if k != F.HALO_Q4_ENV}
@@ -84,15 +84,15 @@ class HaloQ4OffAndNonStrixIdenticalTests(unittest.TestCase):
             mock.patch.object(F, "installed_engine_version", return_value="0.1.74"),
         ):
             self.assertFalse(F.halo_q4_active(backend))
-            self.assertIs(F.STRATA_BUILD_FLAG_READY["parallel"], False)
-            self.assertFalse(F.strata_parallel_ready(backend))
+            self.assertIs(F.QUASAR_BUILD_FLAG_READY["parallel"], False)
+            self.assertFalse(F.quasar_parallel_ready(backend))
             main_cuda = (backend or "cuda") == "cuda"          # one engine (owner 2026-12-14): a tier on NVIDIA is on the main route, whose several-requests choice is its own (never Halo's, never --parallel)
             self.assertEqual(F.parallel_offered("Ultra", backend), main_cuda)
             self.assertEqual(F.parallel_for("Ultra", 96.0, 32768, False, backend=backend), F.MAIN_PARALLEL_MAX if main_cuda else 1)
             self.assertEqual(F.parallel_args(32, "Ultra", backend), [])
-            self.assertNotIn("--ple-io", F.STRATA_SERVE_FLAGS)
-            self.assertNotIn("--mtp-screen", F.STRATA_SERVE_FLAGS)
-            self.assertIn("--ple-io", F.STRATA_SERVE_IGNORED)
+            self.assertNotIn("--ple-io", F.QUASAR_SERVE_FLAGS)
+            self.assertNotIn("--mtp-screen", F.QUASAR_SERVE_FLAGS)
+            self.assertIn("--ple-io", F.QUASAR_SERVE_IGNORED)
 
             gguf_args = F.gguf_engine_args("/m/trunk40.gguf", "/m/shard2.gguf", pack="/p", profile="/m/prof.bin", ctx=32768, backend=backend)
             self.assertEqual(gguf_args[gguf_args.index("--prefill") + 1], "4096")
@@ -103,7 +103,7 @@ class HaloQ4OffAndNonStrixIdenticalTests(unittest.TestCase):
                 F.write_uniform_profile(p)
                 self.assertEqual(p.read_bytes(), _expected_uniform_bytes())
 
-            # strata_engine_args drops --ple-io (quietly), --mtp-screen, and --parallel identically to base
+            # quasar_engine_args drops --ple-io (quietly), --mtp-screen, and --parallel identically to base
             cfg = {
                 "exe": F.exe_reference("Ultra", backend or "cuda"),
                 "arch": F.ARCH,
@@ -112,7 +112,7 @@ class HaloQ4OffAndNonStrixIdenticalTests(unittest.TestCase):
                 "args": ["--model", "/m/Qwen4-35B-A3B-Ultra.strata", "--ple-gguf", "/m/ple.gguf", "--max-ctx", "32768",
                          "--ple-io", "mmap", "--mtp-screen", "--parallel", "32"],
             }
-            out = K.strata_engine_args(cfg, announce=False)
+            out = K.quasar_engine_args(cfg, announce=False)
             self.assertNotIn("--ple-io", out)
             self.assertNotIn("--mtp-screen", out)
             self.assertNotIn("--parallel", out)
@@ -156,7 +156,7 @@ class HaloQ4OffAndNonStrixIdenticalTests(unittest.TestCase):
 
 
 class HaloQ4ActiveOnStrixHaloTests(unittest.TestCase):
-    """With `STRATA_HALO_Q4=1` on HIP Strix Halo (`gfx1151`), all Stage 1 Control features activate cleanly."""
+    """With `QUASAR_HALO_Q4=1` on HIP Strix Halo (`gfx1151`), all Stage 1 Control features activate cleanly."""
 
     def setUp(self):
         self._patches = _on_strix_halo("1", vram_gb=96.0)
@@ -198,16 +198,16 @@ class HaloQ4ActiveOnStrixHaloTests(unittest.TestCase):
             F.write_uniform_profile(p_small, n_layer=4, n_expert=8)
             self.assertEqual(p_small.read_bytes(), _expected_uniform_bytes(4, 8))
 
-    def test_parallel_unblocked_for_strata_tiers_on_hip_only(self):
+    def test_parallel_unblocked_for_quasar_tiers_on_hip_only(self):
         # Dict literal stays False so app/host tests remain pinned
-        self.assertIs(F.STRATA_BUILD_FLAG_READY["parallel"], False)
-        self.assertTrue(F.strata_parallel_ready("hip"))
-        self.assertFalse(F.strata_parallel_ready("cuda"))
-        self.assertFalse(F.strata_parallel_ready())
+        self.assertIs(F.QUASAR_BUILD_FLAG_READY["parallel"], False)
+        self.assertTrue(F.quasar_parallel_ready("hip"))
+        self.assertFalse(F.quasar_parallel_ready("cuda"))
+        self.assertFalse(F.quasar_parallel_ready())
 
         for tier in F.BUILDS:
             self.assertTrue(F.parallel_offered(tier, "hip"), tier)
-            self.assertTrue(F.parallel_offered(tier, "cuda"), tier)          # NVIDIA: the main route's batch slots (owner 2026-12-14, one engine); the standalone host's --parallel stays Halo's (strata_parallel_ready("cuda") is False above)
+            self.assertTrue(F.parallel_offered(tier, "cuda"), tier)          # NVIDIA: the main route's batch slots (owner 2026-12-14, one engine); the standalone host's --parallel stays Halo's (quasar_parallel_ready("cuda") is False above)
             self.assertFalse(F.parallel_offered(tier, "metal"), tier)
         for gguf in F.GGUF_BUILDS:
             self.assertFalse(F.parallel_offered(gguf, "hip"), gguf)
@@ -225,10 +225,10 @@ class HaloQ4ActiveOnStrixHaloTests(unittest.TestCase):
         self.assertEqual(F.parallel_args(32, "Ultra", "hip", loop_on=True), [])
 
     def test_serve_flags_allow_ple_io_mtp_screen_and_parallel(self):
-        self.assertEqual(F.STRATA_SERVE_FLAGS["--ple-io"], 1)
-        self.assertEqual(F.STRATA_SERVE_FLAGS["--mtp-screen"], 0)
-        self.assertNotIn("--ple-io", F.STRATA_SERVE_IGNORED)
-        self.assertIn("--threads", F.STRATA_SERVE_IGNORED)   # other ignored flags stay ignored
+        self.assertEqual(F.QUASAR_SERVE_FLAGS["--ple-io"], 1)
+        self.assertEqual(F.QUASAR_SERVE_FLAGS["--mtp-screen"], 0)
+        self.assertNotIn("--ple-io", F.QUASAR_SERVE_IGNORED)
+        self.assertIn("--threads", F.QUASAR_SERVE_IGNORED)   # other ignored flags stay ignored
 
         cfg = {
             "exe": F.exe_reference("Ultra", "hip"),
@@ -238,7 +238,7 @@ class HaloQ4ActiveOnStrixHaloTests(unittest.TestCase):
             "args": ["--model", "/m/Qwen4-35B-A3B-Ultra.strata", "--ple-gguf", "/m/ple.gguf", "--max-ctx", "32768",
                      "--ple-io", "mmap", "--mtp-screen", "--parallel", "64"],
         }
-        out = K.strata_engine_args(cfg, announce=False)
+        out = K.quasar_engine_args(cfg, announce=False)
         self.assertIn("--ple-io", out)
         self.assertEqual(out[out.index("--ple-io") + 1], "mmap")
         self.assertIn("--mtp-screen", out)
@@ -248,7 +248,7 @@ class HaloQ4ActiveOnStrixHaloTests(unittest.TestCase):
 
         # Without explicit --parallel the start asks for the released one request (no --parallel flag at all)
         cfg_auto = dict(cfg, args=["--model", "/m/Qwen4-35B-A3B-Ultra.strata", "--ple-gguf", "/m/ple.gguf", "--max-ctx", "32768"])
-        out_auto = K.strata_engine_args(cfg_auto, announce=False)
+        out_auto = K.quasar_engine_args(cfg_auto, announce=False)
         self.assertTrue("--parallel" not in out_auto or out_auto[out_auto.index("--parallel") + 1] == "1")
 
     def test_gguf_run_args_uses_prefill_auto_on_hip_strix_halo_only(self):
@@ -261,10 +261,10 @@ class HaloQ4ActiveOnStrixHaloTests(unittest.TestCase):
             self.assertEqual(args[args.index("--prefill") + 1], "4096", other)
 
     def test_child_env_passes_halo_env_vars_through(self):
-        with mock.patch.dict(os.environ, {"STRATA_HALO_Q4": "1", "STRATA_HALO_Q4_EXACT": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_HALO_Q4": "1", "QUASAR_HALO_Q4_EXACT": "1"}):
             env = S.child_env({"backend": "hip", "args": []})
-        self.assertEqual(env.get("STRATA_HALO_Q4"), "1")
-        self.assertEqual(env.get("STRATA_HALO_Q4_EXACT"), "1")
+        self.assertEqual(env.get("QUASAR_HALO_Q4"), "1")
+        self.assertEqual(env.get("QUASAR_HALO_Q4_EXACT"), "1")
 
 
 class HaloQ4CardGuardMatchesTheEngineTests(unittest.TestCase):
@@ -289,7 +289,7 @@ class HaloQ4CardGuardMatchesTheEngineTests(unittest.TestCase):
         for p in ps:
             p.start()
         try:
-            return F.halo_q4_active(), F.is_strix_halo(), F.strata_parallel_ready("hip"), F.gguf_run_args("hip")
+            return F.halo_q4_active(), F.is_strix_halo(), F.quasar_parallel_ready("hip"), F.gguf_run_args("hip")
         finally:
             for p in reversed(ps):
                 p.stop()
@@ -338,7 +338,7 @@ class ExactDefaultEnvTests(unittest.TestCase):
     """The .strata builds run the engine's EXACT form by default on a matched Strix Halo and on a gfx1100 (owner 2026-12-07): the Control puts the switches into the engine's environment,
     only with an engine >= 0.1.76, only for HIP, and a name of the person's (process or config, =0 too) leaves the pair alone."""
 
-    STRATA_CFG = {"exe": "component:strata-q4-lite/strata-q4-lite", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-ultra", "backend": "hip",
+    QUASAR_CFG = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-ultra", "backend": "hip",
                   "args": ["--model", "/m/Qwen4-35B-A3B-Ultra.strata", "--ple-gguf", "/m/ple.gguf", "--max-ctx", "32768"]}
 
     def _env(self, archs, *, cards_ok=True, version="0.1.76", backend="hip", have=None):
@@ -351,8 +351,8 @@ class ExactDefaultEnvTests(unittest.TestCase):
 
     def test_card_to_env_mapping(self):
         halo, rdna = F.HALO_EXACT_ENV, F.RDNA23_EXACT_ENV
-        self.assertEqual(halo, {"STRATA_HALO_Q4": "1", "STRATA_HALO_Q4_EXACT": "1"})
-        self.assertEqual(rdna, {"STRATA_RDNA23": "1", "STRATA_RDNA23_EXACT": "1"})
+        self.assertEqual(halo, {"QUASAR_HALO_Q4": "1", "QUASAR_HALO_Q4_EXACT": "1"})
+        self.assertEqual(rdna, {"QUASAR_RDNA23": "1", "QUASAR_RDNA23_EXACT": "1"})
         self.assertEqual(self._env(["gfx1151"]), halo)                       # a matched Strix Halo (8060S)
         self.assertEqual(self._env(["gfx1100"]), rdna)                       # RX 7900 XT / XTX / GRE
         for arch in ("gfx1101", "gfx1102", "gfx1103", "gfx1031", "gfx1030", "gfx1200", "gfx1201", "gfx1150"):
@@ -376,17 +376,17 @@ class ExactDefaultEnvTests(unittest.TestCase):
                 self.assertEqual(self._env(["gfx1100"], version=version), F.RDNA23_EXACT_ENV)
 
     def test_a_value_of_the_persons_wins_including_zero(self):
-        for have in ({"STRATA_HALO_Q4": "0"}, {"STRATA_HALO_Q4": "1"}, {"STRATA_HALO_Q4_EXACT": "0"}, {"STRATA_HALO_Q4": ""}):
+        for have in ({"QUASAR_HALO_Q4": "0"}, {"QUASAR_HALO_Q4": "1"}, {"QUASAR_HALO_Q4_EXACT": "0"}, {"QUASAR_HALO_Q4": ""}):
             with self.subTest(have=have):
-                self.assertEqual(self._env(["gfx1151"], have=have), {})      # "STRATA_HALO_Q4=1" alone is the FAST form on purpose: no EXACT is added to it
-        for have in ({"STRATA_RDNA23": "0"}, {"STRATA_RDNA23": "1"}, {"STRATA_RDNA23_EXACT": "0"}):
+                self.assertEqual(self._env(["gfx1151"], have=have), {})      # "QUASAR_HALO_Q4=1" alone is the FAST form on purpose: no EXACT is added to it
+        for have in ({"QUASAR_RDNA23": "0"}, {"QUASAR_RDNA23": "1"}, {"QUASAR_RDNA23_EXACT": "0"}):
             with self.subTest(have=have):
                 self.assertEqual(self._env(["gfx1100"], have=have), {})
-        self.assertEqual(self._env(["gfx1100"], have={"STRATA_HALO_Q4": "0"}), F.RDNA23_EXACT_ENV)   # the other card's names do not count
+        self.assertEqual(self._env(["gfx1100"], have={"QUASAR_HALO_Q4": "0"}), F.RDNA23_EXACT_ENV)   # the other card's names do not count
 
     def _child_env(self, cfg, archs, *, process_env=None, version="0.1.76"):
         F.halo_cache_clear()
-        clean = {k: v for k, v in os.environ.items() if not k.startswith(("STRATA_HALO", "STRATA_RDNA23"))}
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("QUASAR_HALO", "QUASAR_RDNA23"))}
         clean.update(process_env or {})
         with (mock.patch.dict(os.environ, clean, clear=True),
               mock.patch.object(EC, "hip_archs_present", return_value=list(archs)),
@@ -395,36 +395,36 @@ class ExactDefaultEnvTests(unittest.TestCase):
               mock.patch.object(F, "_strix_halo_cards_ok", return_value=True)):
             return S.child_env(cfg)
 
-    def test_a_strata_build_start_carries_the_env(self):
-        env = self._child_env(dict(self.STRATA_CFG), ["gfx1151"])
-        self.assertEqual((env.get("STRATA_HALO_Q4"), env.get("STRATA_HALO_Q4_EXACT")), ("1", "1"))
-        self.assertNotIn("STRATA_RDNA23", env)
-        env = self._child_env(dict(self.STRATA_CFG), ["gfx1100"])
-        self.assertEqual((env.get("STRATA_RDNA23"), env.get("STRATA_RDNA23_EXACT")), ("1", "1"))
-        self.assertNotIn("STRATA_HALO_Q4", env)
+    def test_a_quasar_build_start_carries_the_env(self):
+        env = self._child_env(dict(self.QUASAR_CFG), ["gfx1151"])
+        self.assertEqual((env.get("QUASAR_HALO_Q4"), env.get("QUASAR_HALO_Q4_EXACT")), ("1", "1"))
+        self.assertNotIn("QUASAR_RDNA23", env)
+        env = self._child_env(dict(self.QUASAR_CFG), ["gfx1100"])
+        self.assertEqual((env.get("QUASAR_RDNA23"), env.get("QUASAR_RDNA23_EXACT")), ("1", "1"))
+        self.assertNotIn("QUASAR_HALO_Q4", env)
         for archs in (["gfx1101"], ["gfx1031"], ["gfx1201"]):
-            env = self._child_env(dict(self.STRATA_CFG), archs)
-            self.assertFalse([k for k in env if k.startswith(("STRATA_HALO_Q4", "STRATA_RDNA23"))], archs)
-        self.assertNotIn("STRATA_HALO_Q4", self._child_env(dict(self.STRATA_CFG), ["gfx1151"], version="0.1.75"))
+            env = self._child_env(dict(self.QUASAR_CFG), archs)
+            self.assertFalse([k for k in env if k.startswith(("QUASAR_HALO_Q4", "QUASAR_RDNA23"))], archs)
+        self.assertNotIn("QUASAR_HALO_Q4", self._child_env(dict(self.QUASAR_CFG), ["gfx1151"], version="0.1.75"))
 
     def test_the_persons_value_in_the_config_or_the_shell_wins(self):
-        cfg = dict(self.STRATA_CFG, env={"STRATA_HALO_Q4": "0"})
+        cfg = dict(self.QUASAR_CFG, env={"QUASAR_HALO_Q4": "0"})
         env = self._child_env(cfg, ["gfx1151"])
-        self.assertEqual(env["STRATA_HALO_Q4"], "0")
-        self.assertNotIn("STRATA_HALO_Q4_EXACT", env)
-        env = self._child_env(dict(self.STRATA_CFG), ["gfx1151"], process_env={"STRATA_HALO_Q4": "0"})
-        self.assertEqual(env["STRATA_HALO_Q4"], "0")
-        self.assertNotIn("STRATA_HALO_Q4_EXACT", env)
-        env = self._child_env(dict(self.STRATA_CFG), ["gfx1100"], process_env={"STRATA_RDNA23": "0"})
-        self.assertEqual(env["STRATA_RDNA23"], "0")
-        self.assertNotIn("STRATA_RDNA23_EXACT", env)
+        self.assertEqual(env["QUASAR_HALO_Q4"], "0")
+        self.assertNotIn("QUASAR_HALO_Q4_EXACT", env)
+        env = self._child_env(dict(self.QUASAR_CFG), ["gfx1151"], process_env={"QUASAR_HALO_Q4": "0"})
+        self.assertEqual(env["QUASAR_HALO_Q4"], "0")
+        self.assertNotIn("QUASAR_HALO_Q4_EXACT", env)
+        env = self._child_env(dict(self.QUASAR_CFG), ["gfx1100"], process_env={"QUASAR_RDNA23": "0"})
+        self.assertEqual(env["QUASAR_RDNA23"], "0")
+        self.assertNotIn("QUASAR_RDNA23_EXACT", env)
 
     def test_the_gguf_build_gets_nothing(self):
-        gguf = {"exe": "component:strata-q4-lite", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-ud-q4_k_xl", "backend": "hip",
+        gguf = {"exe": "component:quasar-q4-lite", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-ud-q4_k_xl", "backend": "hip",
                 "args": ["--model", "/m/trunk40-UD-Q4_K_XL.gguf", "--ple-gguf", "/m/shard2.gguf"]}
         for archs in (["gfx1151"], ["gfx1100"]):
             env = self._child_env(dict(gguf), archs)
-            self.assertFalse([k for k in env if k.startswith(("STRATA_HALO_Q4", "STRATA_RDNA23"))], archs)
+            self.assertFalse([k for k in env if k.startswith(("QUASAR_HALO_Q4", "QUASAR_RDNA23"))], archs)
 
 
 if __name__ == "__main__":

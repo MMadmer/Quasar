@@ -1,4 +1,4 @@
-"""setup.py and the model tables with models from the signed feed (strata_control/feed_models.py).
+"""setup.py and the model tables with models from the signed feed (quasar_control/feed_models.py).
 
     python -m pytest tools/test_setup_feed_models.py
 
@@ -28,8 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from strata_control import feed as feedmod  # noqa: E402
-from strata_control import feed_models, signing  # noqa: E402
+from quasar_control import feed as feedmod  # noqa: E402
+from quasar_control import feed_models, signing  # noqa: E402
 
 REV = "0123456789abcdef0123456789abcdef01234567"
 SHIPPED_POLICY = feed_models.UNAVAILABLE_POLICY
@@ -82,7 +82,7 @@ def tables(mod) -> str:
 
 
 def parsed(*models) -> tuple:
-    doc = {"schema_version": 1, "feed": "strata-updates", "channel": "stable", "sequence": 1, "generated_at": "2026-11-06T00:00:00Z", "expires_at": None,
+    doc = {"schema_version": 1, "feed": "quasar-updates", "channel": "stable", "sequence": 1, "generated_at": "2026-11-06T00:00:00Z", "expires_at": None,
            "models": {"packages": list(models)}}
     f = feedmod.parse(json.dumps(doc).encode(), source="x", key_id="k")
     assert not f.models_dropped, f.models_dropped
@@ -97,14 +97,14 @@ class Base(unittest.TestCase):
         self.key = signing.generate_key()
         keys = self.root / "keys.json"
         keys.write_text(json.dumps({"keys": [signing.public_part(self.key)]}), encoding="utf-8")
-        patch = mock.patch.dict(os.environ, {"STRATA_COMPONENTS_DIR": str(self.root / "components"), "STRATA_UPDATE_TRUSTED_KEYS": str(keys)})
+        patch = mock.patch.dict(os.environ, {"QUASAR_COMPONENTS_DIR": str(self.root / "components"), "QUASAR_UPDATE_TRUSTED_KEYS": str(keys)})
         patch.start()
         self.addCleanup(patch.stop)
-        os.environ.pop("STRATA_FEED_MODELS", None)
+        os.environ.pop("QUASAR_FEED_MODELS", None)
         policy = mock.patch.object(feed_models, "UNAVAILABLE_POLICY", "not_offered")     # the tests below were written for "not_offered"; OwnerRule sets its own
         policy.start()
         self.addCleanup(policy.stop)
-        from strata_control import mac_fit             # the Mac tables are module globals: each test gets them back as they were
+        from quasar_control import mac_fit             # the Mac tables are module globals: each test gets them back as they were
         saved = (dict(mac_fit.MAC_MODELS), dict(mac_fit.MAC_ABOUT), list(mac_fit.FEED_FAMILIES))
 
         def restore_mac():
@@ -119,7 +119,7 @@ class Base(unittest.TestCase):
     def signed_feed(self, name="feed", sequence=1, models=None) -> str:
         out = self.root / name
         out.mkdir(exist_ok=True)
-        members = {"schema_version": 1, "feed": "strata-updates", "channel": "stable", "sequence": sequence, "generated_at": "2026-11-06T00:00:00Z",
+        members = {"schema_version": 1, "feed": "quasar-updates", "channel": "stable", "sequence": sequence, "generated_at": "2026-11-06T00:00:00Z",
                    "expires_at": None}
         if models is not None:
             members["models"] = {"packages": models}
@@ -187,7 +187,7 @@ class FlashNextModel(Base):
         self.assertIsNone(self.setup.file_pin(base + "other.gguf"))
 
     def test_its_config_is_found_again_by_choices_from_config(self):
-        cfg = self.root / "strata-qwen4-test-q4_k_m.json"
+        cfg = self.root / "quasar-qwen4-test-q4_k_m.json"
         cfg.write_text(json.dumps({"args": ["--max-context", "65536"], "arch": "qwen4exp"}), encoding="utf-8")
         got = self.setup.choices_from_config(cfg)
         self.assertEqual((got["family"], got["model"], got["context"]), ("qwen4-test", "Q4_K_M", 65536))
@@ -300,7 +300,7 @@ class OwnPathModel(Base):
         self.assertIn(("sha", "Q4-model.gguf", *pin("Q4-model.gguf")), calls)         # the feed's size and SHA-256 reach the check
         self.assertIn(("sha", "mmproj-q4.gguf", *pin("mmproj-q4.gguf")), calls)
         self.assertEqual((cfg["arch"], cfg["model_name"]), ("qwen35moe", "qwen35-test-ud-q4"))
-        self.assertIn(("config", "strata-qwen35-test-ud-q4.json"), calls)
+        self.assertIn(("config", "quasar-qwen35-test-ud-q4.json"), calls)
         self.assertEqual(cfg["args"][cfg["args"].index("--native") + 1], str(self.root / "models" / "qwen35-test-UD-Q4" / "Q4-model.gguf"))
         self.assertEqual(cfg["args"][cfg["args"].index("--mtp") + 1], "2")
 
@@ -402,11 +402,11 @@ class RefusalsAndOffline(Base):
 
 
 class TerminalAndApp(Base):
-    """strata_mcp is the app's and the Terminal's one catalog."""
+    """quasar_mcp is the app's and the Terminal's one catalog."""
 
     def table(self, ram=64.0):
-        import strata_mcp as M
-        s = M.Strata(ROOT)
+        import quasar_mcp as M
+        s = M.Quasar(ROOT)
         # the PC these tests describe, not the box they run on (p1006's real Arc card sent install_plan down the Intel path)
         s._hardware = lambda: {"os": "TestOS 1", "ram_gb": ram, "cpu": {"name": "Fake CPU", "cores": 12, "avx2": True, "avx512": False},
                                "gpus": [{"index": 0, "name": "NVIDIA GeForce RTX 5070", "vram_gb": 11.9, "arch": "120", "vendor": "nvidia",
@@ -416,14 +416,14 @@ class TerminalAndApp(Base):
     @contextlib.contextmanager
     def ling32_released(self, released):
         """The shipped Ling-3.2-Air switch (terminal/data/ling32-sources.json "released") pinned: 0.2.25 ships it true, false is the build that does not publish the model."""
-        from strata_control import ling32_family
-        import strata_mcp as M
+        from quasar_control import ling32_family
+        import quasar_mcp as M
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {}):
             os.environ.pop(ling32_family.SOURCE_ENV, None)
-            os.environ.pop("STRATA_LING32_SHOW", None)
+            os.environ.pop("QUASAR_LING32_SHOW", None)
             f = Path(d) / "ling32-sources.json"
             f.write_text(json.dumps({"released": released, "sources": [{"kind": "http", "base": "https://example.invalid/ling"}]}), encoding="utf-8")
-            with mock.patch.object(ling32_family, "SOURCES_FILE", f), mock.patch.object(M.Strata, "data_dir", return_value=Path(d) / "no-such-strata-dir"):
+            with mock.patch.object(ling32_family, "SOURCES_FILE", f), mock.patch.object(M.Quasar, "data_dir", return_value=Path(d) / "no-such-quasar-dir"):
                 yield
 
     def test_without_a_list_the_table_is_the_same(self):
@@ -454,7 +454,7 @@ class TerminalAndApp(Base):
         self.assertEqual(by["later-one"]["sizes"], [])                                   # the app hides a family without sizes
         self.assertFalse(by["later-one"]["available"])
         self.assertEqual(by["later-one"]["unavailable_reason"], feed_models.UNAVAILABLE_UNKNOWN)
-        import strata_mcp as M
+        import quasar_mcp as M
         plan, args = M.Tools(s).install_plan("qwen4-test", "Q4_K_M", 65536, "no", None, None, None, None, "auto", None, None)
         self.assertEqual(args[args.index("--family") + 1:args.index("--family") + 4:2], ["qwen4-test", "Q4_K_M"])        # the install runs setup with the feed model's names
         self.assertEqual(plan["download_gb"], 0.0)
@@ -503,18 +503,18 @@ class OwnerRule(Base):
 
     def test_the_shipped_policy_and_words(self):
         self.assertEqual(SHIPPED_POLICY, "warn_allow")                                  # the owner's standing rule: warn plainly, still allow, never refuse
-        self.assertEqual(feed_models.UNAVAILABLE_ENGINE, "needs a newer Strata engine: update Strata to use it")
-        self.assertEqual(feed_models.UNAVAILABLE_UNKNOWN, "this Strata version doesn't know this model yet: update Strata to use it")
+        self.assertEqual(feed_models.UNAVAILABLE_ENGINE, "needs a newer Quasar engine: update Quasar to use it")
+        self.assertEqual(feed_models.UNAVAILABLE_UNKNOWN, "this Quasar version doesn't know this model yet: update Quasar to use it")
         for family in ("qwen35moe", "qwen5new"):
             self.assertNotIn(family, feed_models.unavailable_reason(family))
 
 
 class MacTables(Base):
-    """The Mac (Metal) tables take the feed's models too: strata_control/mac_fit.py, metal/setup_mac.py and the app's Mac table."""
+    """The Mac (Metal) tables take the feed's models too: quasar_control/mac_fit.py, metal/setup_mac.py and the app's Mac table."""
 
     def setUp(self):
         super().setUp()
-        from strata_control import mac_fit
+        from quasar_control import mac_fit
         self.mf = mac_fit
         saved = (dict(mac_fit.MAC_MODELS), dict(mac_fit.MAC_ABOUT), list(mac_fit.FEED_FAMILIES))
 
@@ -550,8 +550,8 @@ class MacTables(Base):
 
     def test_the_mac_table_lists_it_after_the_built_in_sizes(self):
         feed_models.load(self.signed_feed("f", 7, [flash_next()]), trusted={self.key["key_id"]: base64.b64decode(self.key["public"])})
-        import strata_mcp as M
-        rows = M.Strata(ROOT).model_table({"ram_gb": 64.0, "gpus": [], "mac": {"chip": "M4", "unified_gb": 64}})
+        import quasar_mcp as M
+        rows = M.Quasar(ROOT).model_table({"ram_gb": 64.0, "gpus": [], "mac": {"chip": "M4", "unified_gb": 64}})
         by = {r["family"]: r for r in rows}
         self.assertTrue(by["qwen4-test"]["feed"])
         self.assertEqual([x["model"] for x in by["qwen4-test"]["sizes"]], ["Q4_K_M"])
@@ -580,7 +580,7 @@ class MacTables(Base):
 
 class TerminalRow(Base):
     def test_the_terminal_names_what_this_engine_does_not_run(self):
-        from strata_cli.launch.catalog import Catalog
+        from quasar_cli.launch.catalog import Catalog
         feed_models.load(self.signed_feed("f", 7, [flash_next(id="later-one", family="qwen5new")]), trusted={self.key["key_id"]: base64.b64decode(self.key["public"])})
         hw = {"ram_gb": 64.0, "gpus": [], "disk_free_gb": 500.0}
         cat = Catalog(src=ROOT, root=self.root / "inst", hardware=hw)

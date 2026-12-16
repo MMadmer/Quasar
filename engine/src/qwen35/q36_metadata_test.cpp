@@ -1,10 +1,10 @@
 // engine/src/qwen35/q36_metadata_test.cpp - #6522 (Ollama-converted qwen35moe GGUF per-layer head_count_kv array
 // and feed_forward_length == 0) + #6425 (hybrid_plan / one_session_fit headroom for E.stage[1] OOM sizing).
 // Pure CPU test wired into cpu-check; builds real binary GGUF v3 headers with no model or GPU.
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/core/family_layout.hpp"
-#include "strata/qwen35/context_fit.hpp"
-#include "strata/qwen35/hybrid_fit.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/core/family_layout.hpp"
+#include "quasar/qwen35/context_fit.hpp"
+#include "quasar/qwen35/hybrid_fit.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -35,7 +35,7 @@ struct TempDir {
     fs::path path;
     TempDir() {
         path = fs::temp_directory_path() /
-               ("strata-q36-meta-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+               ("quasar-q36-meta-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path);
     }
     ~TempDir() {
@@ -136,12 +136,12 @@ int main() {
     {
         const fs::path p = d.path / "scalar.gguf";
         write_gguf(p, base_qwen35moe(41, kv_u32("qwen35moe.attention.head_count_kv", 2), true, 1, false));
-        strata::GgufFile f(p.string());
-        check(strata::check_architecture_qwen35moe(f).empty(), "scalar KV=2 passes guard");
-        strata::core::ModelGeometry g;
+        quasar::GgufFile f(p.string());
+        check(quasar::check_architecture_qwen35moe(f).empty(), "scalar KV=2 passes guard");
+        quasar::core::ModelGeometry g;
         int64_t top_k = 0;
         std::string err;
-        check(strata::core::geometry_from_gguf(f, g, top_k, err), "scalar KV=2 geometry reads: " + err);
+        check(quasar::core::geometry_from_gguf(f, g, top_k, err), "scalar KV=2 geometry reads: " + err);
         check(g.n_head_kv == 2 && g.n_layers == 40 && g.n_mtp_layers == 1 && top_k == 8, "scalar KV=2 geometry values");
     }
 
@@ -151,13 +151,13 @@ int main() {
         for (int i = 0; i < 10; ++i) { kv_arr.push_back(0); kv_arr.push_back(0); kv_arr.push_back(0); kv_arr.push_back(2); }
         const fs::path p = d.path / "ollama_array.gguf";
         write_gguf(p, base_qwen35moe(40, kv_u32_arr("qwen35moe.attention.head_count_kv", kv_arr), false, 0, true));
-        strata::GgufFile f(p.string());
-        const std::string guard = strata::check_architecture_qwen35moe(f);
+        quasar::GgufFile f(p.string());
+        const std::string guard = quasar::check_architecture_qwen35moe(f);
         check(guard.empty(), "[0,0,0,2]x10 + ff=0 passes guard: " + guard);
-        strata::core::ModelGeometry g;
+        quasar::core::ModelGeometry g;
         int64_t top_k = 0;
         std::string err;
-        check(strata::core::geometry_from_gguf(f, g, top_k, err), "[0,0,0,2]x10 + ff=0 geometry reads: " + err);
+        check(quasar::core::geometry_from_gguf(f, g, top_k, err), "[0,0,0,2]x10 + ff=0 geometry reads: " + err);
         check(g.n_head_kv == 2, "[0,0,0,2]x10 reads non-zero full-attn head_count_kv == 2 (never entry 0)");
         check(g.n_layers == 40 && g.n_mtp_layers == 0 && g.n_ff == 512 && top_k == 8,
               "[0,0,0,2]x10 geometry preserves trunk=40, mtp=0, expert_ff=512");
@@ -170,12 +170,12 @@ int main() {
         kv_arr.push_back(2);
         const fs::path p = d.path / "array_mtp.gguf";
         write_gguf(p, base_qwen35moe(41, kv_u32_arr("qwen35moe.attention.head_count_kv", kv_arr), true, 1, true));
-        strata::GgufFile f(p.string());
-        check(strata::check_architecture_qwen35moe(f).empty(), "[0,0,0,2]x10+[2] with MTP passes guard");
-        strata::core::ModelGeometry g;
+        quasar::GgufFile f(p.string());
+        check(quasar::check_architecture_qwen35moe(f).empty(), "[0,0,0,2]x10+[2] with MTP passes guard");
+        quasar::core::ModelGeometry g;
         int64_t top_k = 0;
         std::string err;
-        check(strata::core::geometry_from_gguf(f, g, top_k, err) && g.n_head_kv == 2 && g.n_layers == 40 && g.n_mtp_layers == 1,
+        check(quasar::core::geometry_from_gguf(f, g, top_k, err) && g.n_head_kv == 2 && g.n_layers == 40 && g.n_mtp_layers == 1,
               "[0,0,0,2]x10+[2] geometry reads KV=2, 40+1 layers");
     }
 
@@ -184,12 +184,12 @@ int main() {
         std::vector<uint64_t> kv_arr(40, 2);
         const fs::path p = d.path / "uniform_array.gguf";
         write_gguf(p, base_qwen35moe(40, kv_u32_arr("qwen35moe.attention.head_count_kv", kv_arr), true, 0, true));
-        strata::GgufFile f(p.string());
-        check(strata::check_architecture_qwen35moe(f).empty(), "uniform [2]x40 passes guard");
-        strata::core::ModelGeometry g;
+        quasar::GgufFile f(p.string());
+        check(quasar::check_architecture_qwen35moe(f).empty(), "uniform [2]x40 passes guard");
+        quasar::core::ModelGeometry g;
         int64_t top_k = 0;
         std::string err;
-        check(strata::core::geometry_from_gguf(f, g, top_k, err) && g.n_head_kv == 2, "uniform [2]x40 geometry reads KV=2");
+        check(quasar::core::geometry_from_gguf(f, g, top_k, err) && g.n_head_kv == 2, "uniform [2]x40 geometry reads KV=2");
     }
 
     // 5. Wrong-length array (39 entries when block_count=40) -> rejected in BOTH guard and geometry reader
@@ -197,14 +197,14 @@ int main() {
         std::vector<uint64_t> kv_arr(39, 2);
         const fs::path p = d.path / "short_array.gguf";
         write_gguf(p, base_qwen35moe(40, kv_u32_arr("qwen35moe.attention.head_count_kv", kv_arr), true, 0, false));
-        strata::GgufFile f(p.string());
-        const std::string ge = strata::check_architecture_qwen35moe(f);
+        quasar::GgufFile f(p.string());
+        const std::string ge = quasar::check_architecture_qwen35moe(f);
         check(!ge.empty() && ge.find("39") != std::string::npos && ge.find("40") != std::string::npos,
               "wrong-length 39-entry array rejected by guard: " + ge);
-        strata::core::ModelGeometry g;
+        quasar::core::ModelGeometry g;
         int64_t top_k = 0;
         std::string err;
-        check(!strata::core::geometry_from_gguf(f, g, top_k, err) && !err.empty(),
+        check(!quasar::core::geometry_from_gguf(f, g, top_k, err) && !err.empty(),
               "wrong-length 39-entry array rejected by geometry_from_gguf");
     }
 
@@ -213,13 +213,13 @@ int main() {
         std::vector<uint64_t> kv_arr(40, 0);
         const fs::path p = d.path / "zeros_array.gguf";
         write_gguf(p, base_qwen35moe(40, kv_u32_arr("qwen35moe.attention.head_count_kv", kv_arr), true, 0, false));
-        strata::GgufFile f(p.string());
-        const std::string ge = strata::check_architecture_qwen35moe(f);
+        quasar::GgufFile f(p.string());
+        const std::string ge = quasar::check_architecture_qwen35moe(f);
         check(!ge.empty(), "all-zero array rejected by guard: " + ge);
-        strata::core::ModelGeometry g;
+        quasar::core::ModelGeometry g;
         int64_t top_k = 0;
         std::string err;
-        check(!strata::core::geometry_from_gguf(f, g, top_k, err), "all-zero array rejected by geometry_from_gguf");
+        check(!quasar::core::geometry_from_gguf(f, g, top_k, err), "all-zero array rejected by geometry_from_gguf");
     }
 
     // 7. Zero on full-attention layer ([2, 0, 0, 0] x 10 when interval=4 expects layer 3 full-attention) -> rejected
@@ -228,8 +228,8 @@ int main() {
         for (int i = 0; i < 10; ++i) { kv_arr.push_back(2); kv_arr.push_back(0); kv_arr.push_back(0); kv_arr.push_back(0); }
         const fs::path p = d.path / "misaligned_array.gguf";
         write_gguf(p, base_qwen35moe(40, kv_u32_arr("qwen35moe.attention.head_count_kv", kv_arr), true, 0, false));
-        strata::GgufFile f(p.string());
-        const std::string ge = strata::check_architecture_qwen35moe(f);
+        quasar::GgufFile f(p.string());
+        const std::string ge = quasar::check_architecture_qwen35moe(f);
         check(!ge.empty() && ge.find("[3]") != std::string::npos, "zero on full-attn layer [3] rejected: " + ge);
     }
 
@@ -242,8 +242,8 @@ int main() {
         }
         const fs::path p = d.path / "hetero_array.gguf";
         write_gguf(p, base_qwen35moe(40, kv_u32_arr("qwen35moe.attention.head_count_kv", kv_arr), true, 0, false));
-        strata::GgufFile f(p.string());
-        const std::string ge = strata::check_architecture_qwen35moe(f);
+        quasar::GgufFile f(p.string());
+        const std::string ge = quasar::check_architecture_qwen35moe(f);
         check(!ge.empty() && ge.find("disagrees") != std::string::npos, "disagreeing full-attn entries rejected: " + ge);
     }
 
@@ -253,19 +253,19 @@ int main() {
         kv_arr[0] = (uint64_t) (uint32_t) (int32_t) -1;
         const fs::path p = d.path / "neg_array.gguf";
         write_gguf(p, base_qwen35moe(40, kv_i32_arr("qwen35moe.attention.head_count_kv", kv_arr), true, 0, false));
-        strata::GgufFile f(p.string());
-        check(!strata::check_architecture_qwen35moe(f).empty(), "negative i32 entry in array rejected");
+        quasar::GgufFile f(p.string());
+        check(!quasar::check_architecture_qwen35moe(f).empty(), "negative i32 entry in array rejected");
     }
 
     // 10. Scalar KV=2 with feed_forward_length=0 explicitly present -> accepted
     {
         const fs::path p = d.path / "scalar_ff0.gguf";
         write_gguf(p, base_qwen35moe(40, kv_u32("qwen35moe.attention.head_count_kv", 2), true, 0, true));
-        strata::GgufFile f(p.string());
-        strata::core::ModelGeometry g;
+        quasar::GgufFile f(p.string());
+        quasar::core::ModelGeometry g;
         int64_t top_k = 0;
         std::string err;
-        check(strata::check_architecture_qwen35moe(f).empty() && strata::core::geometry_from_gguf(f, g, top_k, err) &&
+        check(quasar::check_architecture_qwen35moe(f).empty() && quasar::core::geometry_from_gguf(f, g, top_k, err) &&
                   g.n_head_kv == 2 && g.n_ff == 512,
               "scalar KV=2 with feed_forward_length=0 accepted");
     }
@@ -275,7 +275,7 @@ int main() {
     // with peer headroom (192 MiB) hybrid_plan drops staging cleanly instead of crashing.
     {
         constexpr size_t MiB = (size_t) 1 << 20;
-        strata::qwen35::HybridIn in;
+        quasar::qwen35::HybridIn in;
         in.fr = 1782 * MiB;            // 1.74 GiB free on card 0 after KV cache
         in.budget2 = 102 * MiB;        // --expert-vram 0.1
         in.per_slot = 41 * 3342336ull; // Q8_0 stride
@@ -286,13 +286,13 @@ int main() {
         in.streamed = true;
         in.ne = 256;
         in.headroom = 192 * MiB;
-        const strata::qwen35::HybridPlan p = strata::qwen35::hybrid_plan(in);
+        const quasar::qwen35::HybridPlan p = quasar::qwen35::hybrid_plan(in);
         check(p.fits && p.dropped_staging && p.staging == 0,
               "#6425 Q8_0 1.74 GiB free with 192 MiB headroom drops staging instead of OOMing on E.stage[1]");
         // With --prefill 1024 (~408 MiB more free VRAM -> ~2190 MiB free), staging + outputs + headroom fits cleanly.
         in.fr = 2190 * MiB;
         in.outputs = 64 * MiB + 32 * 1024;
-        const strata::qwen35::HybridPlan p1024 = strata::qwen35::hybrid_plan(in);
+        const quasar::qwen35::HybridPlan p1024 = quasar::qwen35::hybrid_plan(in);
         check(p1024.fits && !p1024.dropped_staging && p1024.staging == in.staging_full,
               "#6425 Q8_0 with --prefill 1024 keeps streamed staging cleanly");
     }

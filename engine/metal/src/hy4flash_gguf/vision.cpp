@@ -1,7 +1,7 @@
 // engine/metal/src/hy4flash_gguf/vision.cpp - see vision.h.
 #include "vision.h"
 
-#include "strata/artifact/gguf_reader.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 /// The hy4-flash vocabulary the image token ids were checked against: read from the trunk GGUF's
@@ -275,8 +275,8 @@ std::string open_vision(VisionShard& out, mtl::Context& cx, const std::string& m
     // the picture silently ignored.
     g.image_token = 120120;
     try {
-        const strata::GgufFile trunk(trunk_shard1);
-        const strata::MetaValue* toks = trunk.get("tokenizer.ggml.tokens");
+        const quasar::GgufFile trunk(trunk_shard1);
+        const quasar::MetaValue* toks = trunk.get("tokenizer.ggml.tokens");
         if (toks == nullptr || toks->count == 0) return "the trunk shard has no tokenizer.ggml.tokens";
         if ((uint64_t) g.image_token >= toks->count)
             return "the image token id " + std::to_string(g.image_token) + " is outside the trunk's " +
@@ -324,4 +324,4 @@ std::string describe_vision(const VisionShard& s) {
            std::to_string(g.max_pixels) + ", image token " + std::to_string(g.image_token);
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

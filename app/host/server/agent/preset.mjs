@@ -3,7 +3,7 @@
  * packages/bundle/web-app/presets/standard.patch.yml) with the differences the app needs, and nothing else.
  *
  * A patch replaces the whole preset row, so the list is restated here. `tests/agent-tools.test.mjs` compares this list
- * with the pinned Harness's own file (when STRATA_HARNESS_DIR is set), so a Harness update that adds or renames a
+ * with the pinned Harness's own file (when QUASAR_HARNESS_DIR is set), so a Harness update that adds or renames a
  * plugin fails a test instead of silently dropping a tool.
  *
  * Differences from `standard`, each with its reason:
@@ -22,7 +22,7 @@
 
 import { withoutDisabled } from './tools-catalog.mjs';
 
-const COMPACTION_PLUGIN = new URL('./plugins/strata-compaction.mjs', import.meta.url).href;
+const COMPACTION_PLUGIN = new URL('./plugins/quasar-compaction.mjs', import.meta.url).href;
 
 /** Plugin ids of the pinned Harness `standard` preset, in its order (the drift check). */
 export const STANDARD_PLUGIN_IDS = [
@@ -62,7 +62,7 @@ export const OS_LINES = {
 
 /** AGENT_PROMPT with the sentence for `platform` after its first line. */
 export function agentPromptFor(platform = process.platform, { modelNames = false } = {}) {
-  // #5971: {{model_name}} is registered by plugins/strata-models.mjs (the model's name as the person knows it); without that plugin in the
+  // #5971: {{model_name}} is registered by plugins/quasar-models.mjs (the model's name as the person knows it); without that plugin in the
   // profile (no model routes) the Harness's own {{model}} stays, since an unregistered variable fails the prompt.
   const prompt = modelNames ? AGENT_PROMPT.replace('You are running as {{model}}.', 'You are running as {{model_name}}.') : AGENT_PROMPT;
   const line = OS_LINES[platform];
@@ -96,7 +96,7 @@ export function standardPreset({ platform = process.platform, search = false, of
       id: 'compaction', name: 'cordis:group', group: true, isolate: { compaction: true, toolResultPruner: true },
       config: [
         { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic', ...(compaction.length ? { config: { modelPolicies: compaction } } : {}) },
-        { id: 'strata-compaction', name: COMPACTION_PLUGIN, config: { limits: compactionLimits } },
+        { id: 'quasar-compaction', name: COMPACTION_PLUGIN, config: { limits: compactionLimits } },
         { id: 'command-compact', name: '@deepseek-ai/dsh-command-compact' },
         { id: 'tool-result-pruner', name: '@deepseek-ai/dsh-compaction-tool-result-pruner', config: { thresholdChars: 8192, headChars: 4096, tailChars: 1024 } },
       ],

@@ -22,11 +22,11 @@
 
 #include "pgemm_ref.hpp"
 
-#ifndef STRATA_PGEMM_VECTORS
-#define STRATA_PGEMM_VECTORS "format-vectors"
+#ifndef QUASAR_PGEMM_VECTORS
+#define QUASAR_PGEMM_VECTORS "format-vectors"
 #endif
 
-using strata::hy4_flash::own::round_half_away;
+using quasar::hy4_flash::own::round_half_away;
 
 struct Stored {
     double d, s;
@@ -77,8 +77,8 @@ static Stored rule_D(const float* x) {
 
 /// E: the engine's rule (act_format.hpp, quantize_act_block): float d, s = d * (sum of the rounded integers) in float32.
 static Stored rule_E(const float* x) {
-    strata::hy4_flash::own::ActBlock b;
-    strata::hy4_flash::own::quantize_act_block(x, &b);
+    quasar::hy4_flash::own::ActBlock b;
+    quasar::hy4_flash::own::quantize_act_block(x, &b);
     Stored r{};
     r.d = b.d;
     r.s = b.s;
@@ -137,7 +137,7 @@ static double dot_rule(const WRow& w, const Stored* st, int nb) {
 }
 
 int main() {
-    const std::string dir = STRATA_PGEMM_VECTORS;
+    const std::string dir = QUASAR_PGEMM_VECTORS;
     std::vector<uint8_t> gate, down;
     if (!pgref::read_file(dir + "/q4k_gate.bin", gate) || !pgref::read_file(dir + "/q4k_down.bin", down) || gate.size() != 1152 || down.size() != 1152) {
         std::printf("act_rule_accuracy_test: cannot read the Q4_K golden vectors from %s\n", dir.c_str());

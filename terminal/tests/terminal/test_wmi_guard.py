@@ -1,11 +1,11 @@
-"""DIAG-WINHOST-0216: no Strata process on Windows may reach CPython 3.12's `_wmi`.
+"""DIAG-WINHOST-0216: no Quasar process on Windows may reach CPython 3.12's `_wmi`.
 
 `platform.system()` / `uname()` ask WMI through `_wmi.exec_query` on Windows with Python 3.12. When WMI refuses the account (HRESULT 0x80041003, a
 standard user over an ssh logon on the Strix test box) the query takes about 5 s, `exec_query` gives up after 100 ms and returns, and its worker
 thread later reads a struct on the caller's gone stack: an access violation (0xC0000005) that ended the runtime host ("runtime control is
-unavailable") and, with it, the server and the engine. `truststore`, imported by `strata_control/tls.py`, calls `platform.system()` at import.
+unavailable") and, with it, the server and the engine. `truststore`, imported by `quasar_control/tls.py`, calls `platform.system()` at import.
 
-The fix: every Strata entry point puts `sys.modules["_wmi"] = None` first (so `platform` falls back to the registry, `ver` and the environment),
+The fix: every Quasar entry point puts `sys.modules["_wmi"] = None` first (so `platform` falls back to the registry, `ver` and the environment),
 `tls.install()` and `sysinfo.block_wmi()` guard a process that imported `platform` earlier, and the bundle's own sitecustomize.py does it for every
 process of the bundled interpreter. These tests:
 
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]            # the terminal folder
 sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
 sys.path.insert(0, str(ROOT))
 import package_terminal as pt  # noqa: E402
-from strata_control import sysinfo  # noqa: E402
+from quasar_control import sysinfo  # noqa: E402
 
 MARK = 'sys.modules["_wmi"] = None'
 
@@ -38,7 +38,7 @@ MARK = 'sys.modules["_wmi"] = None'
 NOT_SHIPPED = {"serve/mcp_fake_server.py", "serve/fixtures"}
 
 #: the packages a process imports first when it runs `python -m <package>.<module>`: their __init__ must carry the guard too
-PACKAGES = ("strata_control", "serve", "strata_cli")
+PACKAGES = ("quasar_control", "serve", "quasar_cli")
 
 
 def _has_main(text: str) -> bool:
@@ -46,9 +46,9 @@ def _has_main(text: str) -> bool:
 
 
 def shipped_entry_files() -> list[str]:
-    """Every Python file of the Terminal bundle that can be the start of a process: strata.py, the installer files, the tools the bundle runs by
+    """Every Python file of the Terminal bundle that can be the start of a process: quasar.py, the installer files, the tools the bundle runs by
     path or imports, and any file of the shipped packages with an `if __name__ == "__main__"` block (the `python -m` entries)."""
-    found: set[str] = {"strata.py", "setup.py", "ref/load.py"}
+    found: set[str] = {"quasar.py", "setup.py", "ref/load.py"}
     found.update(f"tools/{name}.py" for name in (*pt.INSTALLER_TOOLS, *pt.INSTALLER_SCRIPTS))
     found.update(f"tools/{name}" for name in pt.TOOLS_SUBSET)
     for package in PACKAGES:
@@ -83,8 +83,8 @@ def guard_problem(path: Path) -> str | None:
 class EveryEntryPointHasTheGuard(unittest.TestCase):
     def test_the_list_is_not_empty_and_has_the_known_entries(self):
         files = shipped_entry_files()
-        for must in ("strata.py", "setup.py", "serve/server.py", "strata_control/runtime.py", "strata_control/__init__.py", "serve/__init__.py",
-                     "strata_cli/__init__.py", "tools/strata_mcp.py", "serve/mcp.py", "strata_control/management.py"):
+        for must in ("quasar.py", "setup.py", "serve/server.py", "quasar_control/runtime.py", "quasar_control/__init__.py", "serve/__init__.py",
+                     "quasar_cli/__init__.py", "tools/quasar_mcp.py", "serve/mcp.py", "quasar_control/management.py"):
             self.assertIn(must, files)
         for rel in files:
             self.assertTrue((ROOT / rel).is_file(), rel)
@@ -95,7 +95,7 @@ class EveryEntryPointHasTheGuard(unittest.TestCase):
             problem = guard_problem(ROOT / rel)
             if problem:
                 bad[rel] = problem
-        self.assertFalse(bad, "an entry point without the _wmi guard first (add the block from strata.py, after the docstring and any "
+        self.assertFalse(bad, "an entry point without the _wmi guard first (add the block from quasar.py, after the docstring and any "
                               "`from __future__` line, before every other import):\n" + "\n".join(f"  {k}: {v}" for k, v in bad.items()))
 
     def test_a_file_without_the_guard_is_caught(self):
@@ -182,7 +182,7 @@ class BlockWmi(unittest.TestCase):
                     platform._wmi_query = saved
 
     def test_tls_install_blocks_wmi_before_truststore(self):
-        from strata_control import tls
+        from quasar_control import tls
         seen = []
         real_import = __import__
 
@@ -216,12 +216,12 @@ class FreshProcessesNeverLoadWmi(unittest.TestCase):
             "print('ok')\n")
 
     #: importable without starting anything (a module with a heavy or interactive import side effect is left to the static check)
-    MODULES = ("strata_control", "serve", "strata_cli", "strata_control.runtime", "strata_control.management", "strata_control.pictures",
-               "strata_control.app_policy", "strata_control.tls", "strata_control.sysinfo", "serve.server", "serve.mcp", "serve.cpu_affinity",
-               "setup", "tools.strata_mcp", "tools.mtp_fetch", "tools.strata_tokenizer")
+    MODULES = ("quasar_control", "serve", "quasar_cli", "quasar_control.runtime", "quasar_control.management", "quasar_control.pictures",
+               "quasar_control.app_policy", "quasar_control.tls", "quasar_control.sysinfo", "serve.server", "serve.mcp", "serve.cpu_affinity",
+               "setup", "tools.quasar_mcp", "tools.mtp_fetch", "tools.quasar_tokenizer")
 
     def test_import_each_entry_in_a_fresh_process(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "STRATA_DIAG_LOG")}
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "QUASAR_DIAG_LOG")}
         env["PYTHONPATH"] = os.pathsep.join([str(ROOT), str(ROOT / "tools")])
         for name in self.MODULES:
             with self.subTest(module=name):
@@ -229,10 +229,10 @@ class FreshProcessesNeverLoadWmi(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, f"{name}: {done.stdout[-300:]} {done.stderr[-600:]}")
                 self.assertIn("ok", done.stdout)
 
-    def test_strata_py_by_path(self):
+    def test_quasar_py_by_path(self):
         done = subprocess.run([sys.executable, "-c",
-                               "import runpy, sys; sys.argv = ['strata.py', '--version']\n"
-                               "try:\n    runpy.run_path('strata.py', run_name='__main__')\n"
+                               "import runpy, sys; sys.argv = ['quasar.py', '--version']\n"
+                               "try:\n    runpy.run_path('quasar.py', run_name='__main__')\n"
                                "except SystemExit:\n    pass\n"
                                "assert sys.modules.get('_wmi') is None, sys.modules.get('_wmi')\nprint('ok')"],
                               cwd=str(ROOT), capture_output=True, text=True, timeout=180)

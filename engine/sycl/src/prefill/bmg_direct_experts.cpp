@@ -12,9 +12,9 @@
 #include <sycl/ext/intel/experimental/grf_size_properties.hpp>
 #define GGML_COMMON_DECL_CPP
 #define GGML_COMMON_IMPL_CPP
-#include "strata/quant/strata-quant-common.h"
+#include "quasar/quant/quasar-quant-common.h"
 
-namespace strata::prefill::bmg_direct {
+namespace quasar::prefill::bmg_direct {
 namespace {
 using Half8 = sycl::vec<sycl::half, 8>;
 // Decode the eight adjacent FP16 weights owned by one lane.
@@ -225,7 +225,7 @@ void gate(sycl::queue &q, const Batch &b, int type, int v) {
         gate_dispatch<29>(q, b, v);
     static std::once_flag announced;
     std::call_once(announced, [] {
-        if (std::getenv("STRATA_TRACE")) std::fputs("strata trace: TLA direct expert gate/up submitted\n", stderr);
+        if (std::getenv("QUASAR_TRACE")) std::fputs("quasar trace: TLA direct expert gate/up submitted\n", stderr);
     });
 }
 void down(sycl::queue &q, const Batch &b, int v) {
@@ -235,7 +235,7 @@ void down(sycl::queue &q, const Batch &b, int v) {
         multiply<42, 4, false, false>(q, b);
     static std::once_flag announced;
     std::call_once(announced, [] {
-        if (std::getenv("STRATA_TRACE")) std::fputs("strata trace: TLA direct expert down submitted\n", stderr);
+        if (std::getenv("QUASAR_TRACE")) std::fputs("quasar trace: TLA direct expert down submitted\n", stderr);
     });
 }
-} // namespace strata::prefill::bmg_direct
+} // namespace quasar::prefill::bmg_direct

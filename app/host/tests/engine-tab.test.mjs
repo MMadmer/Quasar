@@ -79,7 +79,7 @@ test('plain engine answers: nothing says exit codes, folders or hashes outside t
 
 test('createControl asks the same commands the Terminal runs, and none of them acquires', async () => {
   const seen = [];
-  const control = createControl({ control: { dir: '/c', python: '/p', cli: '/c/strata.py' }, env: {}, run: async (args, options) => { seen.push([args.join(' '), !!options.acquire]); return { code: 0, json: { ok: true, families: [] } }; } });
+  const control = createControl({ control: { dir: '/c', python: '/p', cli: '/c/quasar.py' }, env: {}, run: async (args, options) => { seen.push([args.join(' '), !!options.acquire]); return { code: 0, json: { ok: true, families: [] } }; } });
   await control.engines();
   await control.useEngine({ family: 'qwen', folder: '0.1.54-linux-x86_64-cuda-cuda13' });
   await control.removeEngine({ family: 'qwen', folder: '0.1.50-linux-x86_64-cuda-cuda13' });
@@ -135,7 +135,7 @@ test('the Engine tab lists and switches, and has no update; About has the update
   assert.doesNotMatch(about, /Roll back|rollback|Restore previous engine|Previous engine available/i);
   assert.match(about, /Check for updates/);
   assert.match(about, /'update-engine'/);
-  assert.match(about, /'update-strata'/);
+  assert.match(about, /'update-quasar'/);
 });
 
 test('the engine in use has no Delete button; every other row has Use this (when it can run here) and Delete', () => {
@@ -173,7 +173,7 @@ test('the engine catalogs: same keys and placeholders in nine languages, none st
     "The engine wasn't deleted. Nothing else was changed.",
     "The engine wasn't switched. Nothing was changed.",
     'Choose an engine from the list.',
-    'Engines can be switched and deleted in the installed Strata app.',
+    'Engines can be switched and deleted in the installed Quasar app.',
     'A newer engine is already on this computer. Update switches to it; nothing is downloaded.',
   ]) {
     assert.ok(known.has(sentence), `not in the engine catalog: ${sentence}`);

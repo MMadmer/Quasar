@@ -2,8 +2,8 @@
 // tests/core/cgroup_mem_test.cpp - synthetic fixture tests for Linux cgroup v1/v2 memory room (ancestor slices,
 // reclaimable file-cache credit, binary GiB conversion) and Windows Job Object commit ceilings.
 
-#include "strata/platform/cgroup_mem.hpp"
-#include "strata/platform/commit.hpp"
+#include "quasar/platform/cgroup_mem.hpp"
+#include "quasar/platform/commit.hpp"
 
 #include <cassert>
 #include <cstdio>
@@ -18,10 +18,10 @@
 namespace {
 
 namespace fs = std::filesystem;
-using strata::platform::cgroup_mem::gib_to_bytes;
-using strata::platform::cgroup_mem::kGiB;
-using strata::platform::cgroup_mem::kUnlimited;
-using strata::platform::cgroup_mem::probe_cgroup_room;
+using quasar::platform::cgroup_mem::gib_to_bytes;
+using quasar::platform::cgroup_mem::kGiB;
+using quasar::platform::cgroup_mem::kUnlimited;
+using quasar::platform::cgroup_mem::probe_cgroup_room;
 
 void write_text(const fs::path& p, const std::string& s) {
     fs::create_directories(p.parent_path());
@@ -37,7 +37,7 @@ fs::path make_temp_dir() {
 #else
         static_cast<long>(::getpid());
 #endif
-    fs::path dir = fs::temp_directory_path() / ("strata_cgroup_mem_test_" + std::to_string(pid));
+    fs::path dir = fs::temp_directory_path() / ("quasar_cgroup_mem_test_" + std::to_string(pid));
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;
@@ -118,7 +118,7 @@ void test_unconstrained_host_not_marked_limited() {
 }
 
 void test_windows_job_commit_room_from_limits() {
-    using strata::platform::job_commit_room_from_limits;
+    using quasar::platform::job_commit_room_from_limits;
     // Unconstrained -> UINT64_MAX
     assert(job_commit_room_from_limits(0, 4ULL * kGiB, 0, 8ULL * kGiB, 12ULL * kGiB) == UINT64_MAX);
     // Process limit 48 GiB, 8 GiB used, 12 GiB discrete VRAM reserve -> 28 GiB remaining host commit room

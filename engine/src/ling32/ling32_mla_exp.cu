@@ -14,7 +14,7 @@
 // Nothing grows with the context length.  A row's arithmetic depends only on its own keys in 32-key tiles counted from key 0, so the result does not depend on the chunking of the prompt.
 #include "ling32_kernels.hpp"
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 
 #include <cuda_fp16.h>
 
@@ -24,7 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 constexpr int kNope = 128, kRope = 64, kQK = 192, kVD = 128, kR = 512;
@@ -482,6 +482,6 @@ void mla_exp_prefill(const float* q, const float* cache, int lat_stride, const u
     check_cuda(cudaGetLastError(), "mla_exp_final_kernel launch");
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu
 
-#endif  // !STRATA_USE_HIP
+#endif  // !QUASAR_USE_HIP

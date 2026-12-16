@@ -4,8 +4,8 @@
 #include "skhy4.hip.h"
 #endif
 #include "hy4_json.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -38,7 +38,7 @@ static void cpu_dequant(int fmt, const uint8_t* raw, int N, int K, std::vector<f
     }
     const size_t rb = (size_t)(K / 256) * sk_sb_bytes(fmt);
     for (int n = 0; n < N; ++n)
-        strata::quant::sk::dequant_sk_row(raw + n * rb, (strata::quant::sk::SkCode)fmt, W.data() + (size_t)n * K, K);
+        quasar::quant::sk::dequant_sk_row(raw + n * rb, (quasar::quant::sk::SkCode)fmt, W.data() + (size_t)n * K, K);
 }
 
 struct Dev {
@@ -125,7 +125,7 @@ static void test_random_codes() {
             std::vector<float> cpu(ids.size() * (size_t)K);
             const size_t rb = (size_t)(K / 256) * sb;
             for (size_t i = 0; i < ids.size(); ++i)
-                strata::quant::sk::dequant_sk_row(raw.data() + (size_t)ids[i] * rb, (strata::quant::sk::SkCode)fmt, cpu.data() + i * K, K);
+                quasar::quant::sk::dequant_sk_row(raw.data() + (size_t)ids[i] * rb, (quasar::quant::sk::SkCode)fmt, cpu.data() + i * K, K);
             Dev dW(raw.size() + 256), dI(ids.size() * 4), dO(cpu.size() * 4);
             CK(hipMemcpy(dW.p, raw.data(), raw.size(), hipMemcpyHostToDevice));
             CK(hipMemcpy(dI.p, ids.data(), ids.size() * 4, hipMemcpyHostToDevice));
@@ -181,7 +181,7 @@ static void test_random_codes() {
 }
 
 struct Trunk {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     hy4::JVal man;
     std::vector<const hy4::JVal*> tens;
     uint64_t sec1 = 0, sec4 = 0;
@@ -282,7 +282,7 @@ static void test_embed(Trunk& T) {
     std::vector<float> cpu(ids.size() * (size_t)K);
     const size_t rb = (size_t)(K / 256) * sk_sb_bytes(FMT_S8);
     for (size_t i = 0; i < ids.size(); ++i)
-        strata::quant::sk::dequant_sk_row(raw.data() + (size_t)ids[i] * rb, strata::quant::sk::SkCode::S8_K, cpu.data() + i * K, K);
+        quasar::quant::sk::dequant_sk_row(raw.data() + (size_t)ids[i] * rb, quasar::quant::sk::SkCode::S8_K, cpu.data() + i * K, K);
     Dev dW(bytes), dI(ids.size() * 4), dO(cpu.size() * 4);
     CK(hipMemcpy(dW.p, raw.data(), bytes, hipMemcpyHostToDevice));
     CK(hipMemcpy(dI.p, ids.data(), ids.size() * 4, hipMemcpyHostToDevice));
@@ -297,12 +297,12 @@ static void test_embed(Trunk& T) {
 }
 
 int main(int argc, char** argv) {
-    std::string path = "C:\\Hy4-Flash\\Strata-Quant-Hy4Flash-pack\\store\\Hy4-Flash-SQ-64.strata";
+    std::string path = "C:\\Hy4-Flash\\Quasar-Quant-Hy4Flash-pack\\store\\Hy4-Flash-SQ-64.strata";
     std::string mode = "all";
     bool random_only = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--strata" && i + 1 < argc) path = argv[++i];
+        if (a == "--quasar" && i + 1 < argc) path = argv[++i];
         else if (a == "--mode" && i + 1 < argc) mode = argv[++i];
         else if (a == "--random-only") random_only = true;
     }

@@ -19,7 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 inline constexpr int kSealBlockToks = 16;
 inline constexpr int kSealSinkToks  = 128;
@@ -93,4 +93,4 @@ void sealkv_append_dev(const SealKvState& st, const float* k, const float* v, in
 void sealkv_attention(const SealKvState& st, const float* q, const int32_t* sel_ids, const int32_t* steps, int step_stride,
                       int cap, int N, int nh, int nkv, int hd, float* attn_scratch, float* out, cudaStream_t stream);
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

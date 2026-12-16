@@ -1,4 +1,4 @@
-// #5971 on the real Harness (STRATA_HARNESS_DIR): the system prompt names the model the chat runs on, by the name the person knows, and
+// #5971 on the real Harness (QUASAR_HARNESS_DIR): the system prompt names the model the chat runs on, by the name the person knows, and
 // follows a switch to another model. Strix, 11-16, packaged app: the request went to the chosen API model while the prompt said
 // "You are running as deepseek-flash" (the agent's creation default); this runs the same two routes against a scripted model server.
 import test from 'node:test';
@@ -10,12 +10,12 @@ import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.QUASAR_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 
 test('the prompt says the chosen model by name, on a local model and after a switch to an API model', { skip, timeout: 240_000 }, async (t) => {
   const worker = await startScriptedWorker({ chunkDelayMs: 5 });
-  const dir = mkdtempSync(join(tmpdir(), 'strata-model-name-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-model-name-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   const bridge = createAgentBridge({
     dataDir: dir, env: process.env, startTimeoutMs: 90_000,

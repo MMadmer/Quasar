@@ -1,7 +1,7 @@
 // src/kernels/cuda/moe_sh9_q4.cuh - Clean-room MIT 9th-route Q8_0 shared expert folded into q4_lite MoE (N=2048, FF=512, T<=8).
 //
 // MIT License
-// Copyright (c) 2026 Strata contributors
+// Copyright (c) 2026 Quasar contributors
 //
 // Folds the layer's Q8_0 shared expert (ffn_gate_shexp, ffn_up_shexp, ffn_down_shexp; 40/40 layers on Qwen4-35B-A3B
 // UD-Q4_K_XL) into the routed MoE's two PDL launches at blockIdx.y == 0 (Wave 1, zero tail straggler):
@@ -17,7 +17,7 @@
 //     Q8_1), and down (2-half non-FMA __fadd_rn): 0-ULP bitwise identical (memcmp == 0) to shared_expert_multi!
 #pragma once
 
-#if defined(STRATA_Q4_OPT) && STRATA_EXP_LAYOUTS && !defined(__HIPCC__)
+#if defined(QUASAR_Q4_OPT) && QUASAR_EXP_LAYOUTS && !defined(__HIPCC__)
 
 namespace {
 
@@ -55,7 +55,7 @@ __global__ void __launch_bounds__(512, 2) native_gu_fused_sh9_kernel(const unsig
 #if !defined(__CUDA_ARCH__) || (__CUDA_ARCH__ >= 750)
     pdl_trigger();
     pdl_wait();
-    const block_q8_1* STRATA_PDL_RESTRICT xq = xq_;
+    const block_q8_1* QUASAR_PDL_RESTRICT xq = xq_;
 
     constexpr int NT = 512;
     constexpr int kWarps = NT / 32;   // 16
@@ -71,8 +71,8 @@ __global__ void __launch_bounds__(512, 2) native_gu_fused_sh9_kernel(const unsig
         using F8 = Fmt<8>;
         constexpr int nb8 = 2048 / F8::qk;                       // 64
         constexpr size_t row_bytes8 = nb8 * sizeof(block_q8_0);  // 2176 B
-        const uint8_t* STRATA_PDL_RESTRICT w_gate = sh_gate_;
-        const uint8_t* STRATA_PDL_RESTRICT w_up = sh_up_;
+        const uint8_t* QUASAR_PDL_RESTRICT w_gate = sh_gate_;
+        const uint8_t* QUASAR_PDL_RESTRICT w_up = sh_up_;
         block_q8_1* __restrict__ sh_hq = sh_hq_;
         const int r0 = (int) blockIdx.x * 32;
         const int kbx_base = lane >> 2;   // 0..7
@@ -166,10 +166,10 @@ __global__ void __launch_bounds__(512, 2) native_gu_fused_sh9_kernel(const unsig
     }
 
     // Routed experts: blockIdx.y == 1..ng (100% identical arithmetic to native_gu_fused_kernel<TG, 512>)
-    const unsigned long long* STRATA_PDL_RESTRICT grp_ptr = grp_ptr_;
-    const int32_t* STRATA_PDL_RESTRICT grp_start = grp_start_;
-    const int32_t* STRATA_PDL_RESTRICT n_groups = n_groups_;
-    const int32_t* STRATA_PDL_RESTRICT ent_tok = ent_tok_;
+    const unsigned long long* QUASAR_PDL_RESTRICT grp_ptr = grp_ptr_;
+    const int32_t* QUASAR_PDL_RESTRICT grp_start = grp_start_;
+    const int32_t* QUASAR_PDL_RESTRICT n_groups = n_groups_;
+    const int32_t* QUASAR_PDL_RESTRICT ent_tok = ent_tok_;
     block_q8_1* __restrict__ hq = hq_;
     const int g = (int) blockIdx.y - 1;
     if (g >= *n_groups) return;
@@ -271,11 +271,11 @@ __global__ void __launch_bounds__(512, 2) native_down_lds_sh9_kernel(const unsig
 #if !defined(__CUDA_ARCH__) || (__CUDA_ARCH__ >= 750)
     pdl_trigger();
     pdl_wait();
-    const unsigned long long* STRATA_PDL_RESTRICT grp_ptr = grp_ptr_;
-    const int32_t* STRATA_PDL_RESTRICT grp_start = grp_start_;
-    const int32_t* STRATA_PDL_RESTRICT n_groups = n_groups_;
-    const int32_t* STRATA_PDL_RESTRICT ent_dst = ent_dst_;
-    const block_q8_1* STRATA_PDL_RESTRICT hq = hq_;
+    const unsigned long long* QUASAR_PDL_RESTRICT grp_ptr = grp_ptr_;
+    const int32_t* QUASAR_PDL_RESTRICT grp_start = grp_start_;
+    const int32_t* QUASAR_PDL_RESTRICT n_groups = n_groups_;
+    const int32_t* QUASAR_PDL_RESTRICT ent_dst = ent_dst_;
+    const block_q8_1* QUASAR_PDL_RESTRICT hq = hq_;
     float* __restrict__ out = out_;
 
     constexpr int NT = 512;
@@ -289,8 +289,8 @@ __global__ void __launch_bounds__(512, 2) native_down_lds_sh9_kernel(const unsig
         using F8 = Fmt<8>;
         constexpr int nb8 = 512 / F8::qk;                        // 16
         constexpr size_t row_bytes8 = nb8 * sizeof(block_q8_0);  // 544 B
-        const uint8_t* STRATA_PDL_RESTRICT w_down = sh_down_;
-        const block_q8_1* STRATA_PDL_RESTRICT sh_hq = sh_hq_;
+        const uint8_t* QUASAR_PDL_RESTRICT w_down = sh_down_;
+        const block_q8_1* QUASAR_PDL_RESTRICT sh_hq = sh_hq_;
         float* __restrict__ sh_out = sh_out_;
         const int kbx0 = lane >> 2;       // 0..7  (warp 0 in native_small_mmvq_kernel)
         const int kbx1 = kbx0 + 8;        // 8..15 (warp 1 in native_small_mmvq_kernel)
@@ -420,7 +420,7 @@ __global__ void __launch_bounds__(512, 2) native_down_lds_sh9_kernel(const unsig
 
 inline bool moe_sh9_type_ok(int ty) {
     return ty == 12 || ty == 13
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
         || ty == 14
 #endif
         || ty == 8;
@@ -449,7 +449,7 @@ __device__ __forceinline__ void sh9_stage_iq_grid(uint32_t* sgrid, int tid) {
     }
 }
 
-// Opt-in IQ3_S(21) / IQ3_XXS(18) / IQ2_S(22) / IQ4_XS(23) NT=512 GU kernel (STRATA_IQ3_SH9=1).
+// Opt-in IQ3_S(21) / IQ3_XXS(18) / IQ2_S(22) / IQ4_XS(23) NT=512 GU kernel (QUASAR_IQ3_SH9=1).
 // WITH_SH9=true folds the Q8_0 shared expert into blockIdx.y == 0 (0-ULP memcmp == 0 vs shared_expert_multi).
 // WITH_SH9=false accelerates routed-only layers (0-ULP memcmp == 0 vs native_gu_fused_kernel<TG, 256>).
 // Uses __launch_bounds__(512) and disjoint rw0/rw1 scopes -> STACK:0 LOCAL:0 on sm_86 and sm_120.
@@ -468,7 +468,7 @@ __global__ void __launch_bounds__(512) native_gu_fused_iq_sh9_kernel(const unsig
 #if !defined(__CUDA_ARCH__) || (__CUDA_ARCH__ >= 750)
     pdl_wait();
     pdl_trigger();   // REVIEW-NV S4: wait before trigger
-    const block_q8_1* STRATA_PDL_RESTRICT xq = xq_;
+    const block_q8_1* QUASAR_PDL_RESTRICT xq = xq_;
 
     constexpr int NT = 512;
     constexpr int kWarps = NT / 32;   // 16
@@ -487,8 +487,8 @@ __global__ void __launch_bounds__(512) native_gu_fused_iq_sh9_kernel(const unsig
             using F8 = Fmt<8>;
             constexpr int nb8 = 2048 / F8::qk;                       // 64
             constexpr size_t row_bytes8 = nb8 * sizeof(block_q8_0);  // 2176 B
-            const uint8_t* STRATA_PDL_RESTRICT w_gate = sh_gate_;
-            const uint8_t* STRATA_PDL_RESTRICT w_up = sh_up_;
+            const uint8_t* QUASAR_PDL_RESTRICT w_gate = sh_gate_;
+            const uint8_t* QUASAR_PDL_RESTRICT w_up = sh_up_;
             block_q8_1* __restrict__ sh_hq = sh_hq_;
             const int r0 = (int) blockIdx.x * 32;
             const int kbx_base = lane >> 2;   // 0..7
@@ -583,10 +583,10 @@ __global__ void __launch_bounds__(512) native_gu_fused_iq_sh9_kernel(const unsig
         (void) sh_ntok;
     }
 
-    const unsigned long long* STRATA_PDL_RESTRICT grp_ptr = grp_ptr_;
-    const int32_t* STRATA_PDL_RESTRICT grp_start = grp_start_;
-    const int32_t* STRATA_PDL_RESTRICT n_groups = n_groups_;
-    const int32_t* STRATA_PDL_RESTRICT ent_tok = ent_tok_;
+    const unsigned long long* QUASAR_PDL_RESTRICT grp_ptr = grp_ptr_;
+    const int32_t* QUASAR_PDL_RESTRICT grp_start = grp_start_;
+    const int32_t* QUASAR_PDL_RESTRICT n_groups = n_groups_;
+    const int32_t* QUASAR_PDL_RESTRICT ent_tok = ent_tok_;
     block_q8_1* __restrict__ hq = hq_;
     const int g = WITH_SH9 ? ((int) blockIdx.y - 1) : (int) blockIdx.y;
     if (g >= *n_groups) return;
@@ -679,7 +679,7 @@ __global__ void __launch_bounds__(512) native_gu_fused_iq_sh9_kernel(const unsig
 #endif
 }
 
-// Opt-in IQ3_S(21) / IQ3_XXS(18) / IQ2_S(22) / IQ4_XS(23) NT=512 8-lane sub-warp Down kernel (STRATA_IQ3_SH9=1).
+// Opt-in IQ3_S(21) / IQ3_XXS(18) / IQ2_S(22) / IQ4_XS(23) NT=512 8-lane sub-warp Down kernel (QUASAR_IQ3_SH9=1).
 // 64 rows/CTA in 1 pass (64 sub-warps x 8 lanes = 512 threads, 100% active lanes on n_items=16).
 // Uses __fadd_rn across k=slane and k=slane+8 to prevent FMA contraction, matching native_down_lds_kernel's
 // use_sub16 (o=8 shuffle FADD) to 0-ULP memcmp == 0!
@@ -698,11 +698,11 @@ __global__ void __launch_bounds__(512) native_down_lds_iq_sh9_kernel(const unsig
 #if !defined(__CUDA_ARCH__) || (__CUDA_ARCH__ >= 750)
     pdl_wait();
     pdl_trigger();   // REVIEW-NV S4: wait before trigger
-    const unsigned long long* STRATA_PDL_RESTRICT grp_ptr = grp_ptr_;
-    const int32_t* STRATA_PDL_RESTRICT grp_start = grp_start_;
-    const int32_t* STRATA_PDL_RESTRICT n_groups = n_groups_;
-    const int32_t* STRATA_PDL_RESTRICT ent_dst = ent_dst_;
-    const block_q8_1* STRATA_PDL_RESTRICT hq = hq_;
+    const unsigned long long* QUASAR_PDL_RESTRICT grp_ptr = grp_ptr_;
+    const int32_t* QUASAR_PDL_RESTRICT grp_start = grp_start_;
+    const int32_t* QUASAR_PDL_RESTRICT n_groups = n_groups_;
+    const int32_t* QUASAR_PDL_RESTRICT ent_dst = ent_dst_;
+    const block_q8_1* QUASAR_PDL_RESTRICT hq = hq_;
     float* __restrict__ out = out_;
 
     constexpr int NT = 512;
@@ -720,8 +720,8 @@ __global__ void __launch_bounds__(512) native_down_lds_iq_sh9_kernel(const unsig
             using F8 = Fmt<8>;
             constexpr int nb8 = 512 / F8::qk;                        // 16
             constexpr size_t row_bytes8 = nb8 * sizeof(block_q8_0);  // 544 B
-            const uint8_t* STRATA_PDL_RESTRICT w_down = sh_down_;
-            const block_q8_1* STRATA_PDL_RESTRICT sh_hq = sh_hq_;
+            const uint8_t* QUASAR_PDL_RESTRICT w_down = sh_down_;
+            const block_q8_1* QUASAR_PDL_RESTRICT sh_hq = sh_hq_;
             float* __restrict__ sh_out = sh_out_;
             const int kbx0 = lane >> 2;       // 0..7
             const int kbx1 = kbx0 + 8;        // 8..15

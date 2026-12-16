@@ -4,7 +4,7 @@
 // runs plain steps and then probes again. Until 0.2.24 the pause was always 40 plain steps: at 65K to 131K tokens of context every probe loses (a window reads more K/V and more
 // experts than a plain step and the drafts are accepted about a third of the time), so about one step in five was a losing speculative step for the whole reply.
 // Now the pause grows after consecutive failed windows (40, 80, 160, 320 steps) and returns to 40 as soon as a window pays. Drafting stays exact (the same tokens as without it);
-// only when it runs changes. STRATA_INK_GOV_BACKOFF=0 restores the fixed 40.
+// only when it runs changes. QUASAR_INK_GOV_BACKOFF=0 restores the fixed 40.
 #pragma once
 
 namespace ink2 {

@@ -8,7 +8,7 @@
 #include "q4_hc.hpp"
 #include "q4_bw.hpp"
 #include "q4_gemv.hpp"
-#include "strata/core/q4_arch_switch.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
 
 #include "ling32_dev.cuh"
 #include "ling32_kernels.hpp"
@@ -16,13 +16,13 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <cuda_fp16.h>
 #endif
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-namespace dk = strata::ling32::gpu::dev;
+namespace dk = quasar::ling32::gpu::dev;
 
 namespace {
 
@@ -199,7 +199,7 @@ __global__ void __launch_bounds__(256) k_hc_up_mix_m(const float* __restrict__ t
     }
 }
 
-// STRATA_Q4_D_HC (default on, =0 off), one token: norm + rotation + down + inject in ONE kernel (4 warps = the 4 branches).  Every block recomputes the group RMS and the FWHT-128 rotation of the whole 8192-vector in shared
+// QUASAR_Q4_D_HC (default on, =0 off), one token: norm + rotation + down + inject in ONE kernel (4 warps = the 4 branches).  Every block recomputes the group RMS and the FWHT-128 rotation of the whole 8192-vector in shared
 // memory with the very operations of the three-kernel path (the summation order of the 256-thread block of k_hc_norm_rot is emulated; the products h * r * (1 + w) are explicit __fmul_rn / __fadd_rn: the
 // compiler would contract them into an FMA and change the last bit, see phaseA-tests/qwen4/decode/hctest.cu), after it has issued every global load up front (weight row, the warp's group of h and of w).
 // It writes t (down), raw (inject) and the four group rstd values (rstd_out, read by k_hc_up_mix_r: hn = h * rstd * (1 + w) is formed there, bit-identical to hn).
@@ -222,7 +222,7 @@ __global__ void __launch_bounds__(128) k_hc_nd(const int8_t* __restrict__ qa, co
         ev[i] = er[sb * 4 + g];
         wv[i] = *reinterpret_cast<const uint2*>(qr + sb * 256 + idx0);
     }
-    dk::pdl_trigger();   // STRATA_Q4_D_PDL: k_hc_up_mix_r (launched with the programmatic attribute) may start once every block of this grid is here; it waits for our completion before it reads t / rstd
+    dk::pdl_trigger();   // QUASAR_Q4_D_PDL: k_hc_up_mix_r (launched with the programmatic attribute) may start once every block of this grid is here; it waits for our completion before it reads t / rstd
     const float4* hg4 = reinterpret_cast<const float4*>(h + static_cast<size_t>(warp) * D);
     const float4* wg4 = reinterpret_cast<const float4*>(w + static_cast<size_t>(warp) * D);
     float4 hv[16], nw[16];
@@ -282,7 +282,7 @@ __global__ void __launch_bounds__(256) k_hc_up_mix_r(const float* __restrict__ t
     const int g = lane >> 3, idx0 = g * 64 + (lane & 7) * 8;
     const float eff = epu[static_cast<size_t>(row) * 4 + g];   // the weight loads first
     const uint2 wq = *reinterpret_cast<const uint2*>(qu + static_cast<size_t>(row) * 256 + idx0);
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200)
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200)
     (void)bw::pdl_wait_fenced(wq.x ^ wq.y ^ __float_as_uint(eff));
 #else
     dk::pdl_wait();   // t and rstd come from k_hc_nd (the weight loads above do not depend on it)
@@ -315,7 +315,7 @@ __global__ void __launch_bounds__(256) k_hc_up_mix_r(const float* __restrict__ t
     }
 }
 
-// k_hc_up_mix_m<DPB> reading hn as h * rstd * (1 + w) (bit-identical to k_hc_up_mix_r), for k_hc_nd when STRATA_Q4_HC_DPB=4 / STRATA_Q4_ARCH=1
+// k_hc_up_mix_m<DPB> reading hn as h * rstd * (1 + w) (bit-identical to k_hc_up_mix_r), for k_hc_nd when QUASAR_Q4_HC_DPB=4 / QUASAR_Q4_ARCH=1
 template <int DPB>
 __global__ void __launch_bounds__(256) k_hc_up_mix_r_m(const float* __restrict__ t_all, const int8_t* __restrict__ qu, const float* __restrict__ epu, const float* __restrict__ h, const float* __restrict__ w,
                                                        const float* __restrict__ rstd, int hc, int D, float inv_hc, float* __restrict__ x_all) {
@@ -338,7 +338,7 @@ __global__ void __launch_bounds__(256) k_hc_up_mix_r_m(const float* __restrict__
         wq[it] = *reinterpret_cast<const uint2*>(qu + static_cast<size_t>(row) * 256 + idx0);
         fence_dep ^= wq[it].x ^ wq[it].y ^ __float_as_uint(eff[it]);
     }
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200)
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200)
     (void)bw::pdl_wait_fenced(fence_dep);
 #else
     (void)fence_dep;
@@ -379,7 +379,7 @@ __global__ void __launch_bounds__(256) k_hc_up_mix_r_m(const float* __restrict__
     }
 }
 
-// ---- STRATA_Q4_D_S8F=1, one token, cards without packed copies: the same kernels as k_s8_split2 / k_hc_up_mix over the FILE form of the S8_K matrices (262-byte superblocks; see k_s8f_split in q4_gemv.cu)
+// ---- QUASAR_Q4_D_S8F=1, one token, cards without packed copies: the same kernels as k_s8_split2 / k_hc_up_mix over the FILE form of the S8_K matrices (262-byte superblocks; see k_s8f_split in q4_gemv.cu)
 __device__ __forceinline__ void ld_s8f(const uint8_t* sbp, int g, int idx0, uint32_t ww[2], float& eff) {
     const float Dh = __half2float(__ushort_as_half(*reinterpret_cast<const unsigned short*>(sbp)));
     eff = Dh * (static_cast<float>(sbp[2 + g]) / 255.0f);
@@ -459,7 +459,7 @@ __global__ void __launch_bounds__(256) k_hc_up_mix_f(const float* __restrict__ t
     }
 }
 
-// STRATA_RDNA23: N = 1..16 wire-format split2 (w_down + w_inj reading weights once across N tokens, RB rows per block)
+// QUASAR_RDNA23: N = 1..16 wire-format split2 (w_down + w_inj reading weights once across N tokens, RB rows per block)
 template <int NT, int RB>
 __global__ void __launch_bounds__(128) k_s8_split2f_nt(const uint8_t* __restrict__ wa, int rows_a, const uint8_t* __restrict__ wb, int rows_b, int K, const float* __restrict__ x,
                                                         float* __restrict__ out_a, float* __restrict__ out_b) {
@@ -526,7 +526,7 @@ void run_split2f_rdna23(const uint8_t* w_down, int rank, const uint8_t* w_inj, i
     k_s8_split2f_nt<NT, RB><<<blocks, 128, 0, s>>>(w_down, rank, w_inj ? w_inj : w_down, hc, K, rot, t, raw);
 }
 
-// STRATA_RDNA23: 4 positions per block wire-format up_mix for N = 1..16 tokens (weights loaded once for all N tokens).
+// QUASAR_RDNA23: 4 positions per block wire-format up_mix for N = 1..16 tokens (weights loaded once for all N tokens).
 template <int NT>
 __global__ void __launch_bounds__(256) k_hc_up_mix_f_m4_n(const float* __restrict__ t_all, const uint8_t* __restrict__ wu, const float* __restrict__ hn_all, int hc, int D, float inv_hc,
                                                           float* __restrict__ x_all) {
@@ -580,7 +580,7 @@ __global__ void __launch_bounds__(256) k_hc_up_mix_f_m4_n(const float* __restric
     }
 }
 
-// ---- STRATA_HALO_Q4 (Strix Halo: no packed copies, hc_read_fused_fn_halo): N = 1..16 tokens over the FILE form.  One row per block of 4 warps (k_s8_split2's layout for every NT): per (row, token)
+// ---- QUASAR_HALO_Q4 (Strix Halo: no packed copies, hc_read_fused_fn_halo): N = 1..16 tokens over the FILE form.  One row per block of 4 warps (k_s8_split2's layout for every NT): per (row, token)
 // the superblocks split over the 4 warps by parity, the same lane sequence, eff * s accumulated in the same order, the same butterfly and the ((p0 + p1) + p2) + p3 combine as k_s8_split2 and
 // k_s8_split2_nt (whose per-(row, token) arithmetic is that of k_s8_split2), with the group scale of ld_s8f (= repack_s8's expression): bit-identical to the packed read.
 template <int NT>
@@ -679,7 +679,7 @@ void run_split2f_halo_n(const uint8_t* w_down, int rank, const uint8_t* w_inj, i
     k_s8_split2f_halo_n<NT><<<rank + (w_inj ? hc : 0), 128, 0, s>>>(w_down, rank, w_inj ? w_inj : w_down, hc, K, rot, t, raw);
 }
 
-// Tiled variant for N = 17..64 (C32/C64 batched decode under STRATA_HALO_Q4): blockIdx.y covers 16-token tiles in one launch.
+// Tiled variant for N = 17..64 (C32/C64 batched decode under QUASAR_HALO_Q4): blockIdx.y covers 16-token tiles in one launch.
 __global__ void __launch_bounds__(128) k_s8_split2f_tile16(const uint8_t* __restrict__ wa, int rows_a, const uint8_t* __restrict__ wb, int rows_b, int K, int N, const float* __restrict__ x,
                                                            float* __restrict__ out_a, float* __restrict__ out_b) {
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
@@ -849,11 +849,11 @@ bool hc_fused_ok(int hc, int D, int rank, int K, int N) { return hc == 4 && D ==
 
 void hc_read_fused(const float* h, const float* norm_w, const int8_t* q_down, const float* e_down, const int8_t* q_up, const float* e_up, const int8_t* q_inj, const float* e_inj, int hc, int D, int rank,
                    float eps, int N, float* hn, float* rot, float* t, float* raw, float* x, cudaStream_t s) {
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     // default on, except on a card below sm_75: on a V100 the one-kernel form is 4.7 % slower than the three launches (Compact plain decode 88.9 against 93.1 tok/s, same ids);
-    // STRATA_Q4_D_HC=1 forces it on there, =0 off everywhere
+    // QUASAR_Q4_D_HC=1 forces it on there, =0 off everywhere
     static const bool nd = [] {
-        const char* e = std::getenv("STRATA_Q4_D_HC");
+        const char* e = std::getenv("QUASAR_Q4_D_HC");
         if (e && e[0] == '0') return false;
         if (e && e[0] == '1') return true;
         int dev = 0, major = 0, minor = 0;
@@ -864,10 +864,10 @@ void hc_read_fused(const float* h, const float* norm_w, const int8_t* q_down, co
         return true;
     }();
     if (nd && N == 1 && hc == 4 && D == 2048 && rank == 256) {   // two launches instead of three (hn holds the four group rstd values)
-        static const int dpb = strata::core::q4_arch_int("STRATA_Q4_HC_DPB", 2, 4);
+        static const int dpb = quasar::core::q4_arch_int("QUASAR_Q4_HC_DPB", 2, 4);
         k_hc_nd<<<rank + (q_inj ? hc : 0), 128, 0, s>>>(q_down, e_down, rank, q_inj ? q_inj : q_down, q_inj ? e_inj : e_down, h, norm_w, eps, t, raw, hn);
-        if (dpb == 4) strata::ling32::gpu::launch_pdl(k_hc_up_mix_r_m<4>, dim3(D / 4), dim3(256), 0, s, t, q_up, e_up, h, norm_w, hn, hc, D, 1.0f / static_cast<float>(hc), x);
-        else strata::ling32::gpu::launch_pdl(k_hc_up_mix_r, dim3(D / 2), dim3(256), 0, s, t, q_up, e_up, h, norm_w, hn, hc, D, 1.0f / static_cast<float>(hc), x);   // programmatic launch when STRATA_Q4_D_PDL is on (sm_90+), a plain launch otherwise
+        if (dpb == 4) quasar::ling32::gpu::launch_pdl(k_hc_up_mix_r_m<4>, dim3(D / 4), dim3(256), 0, s, t, q_up, e_up, h, norm_w, hn, hc, D, 1.0f / static_cast<float>(hc), x);
+        else quasar::ling32::gpu::launch_pdl(k_hc_up_mix_r, dim3(D / 2), dim3(256), 0, s, t, q_up, e_up, h, norm_w, hn, hc, D, 1.0f / static_cast<float>(hc), x);   // programmatic launch when QUASAR_Q4_D_PDL is on (sm_90+), a plain launch otherwise
         return;
     }
 #endif
@@ -893,14 +893,14 @@ void hc_read_fused(const float* h, const float* norm_w, const int8_t* q_down, co
         default: run_split2<16>(q_down, e_down, rank, q_inj, e_inj, hc, K, rot, t, raw, s); break;
     }
     const float inv_hc = 1.0f / static_cast<float>(hc);
-#if defined(STRATA_USE_HIP)
-    static const bool hip_verify_n = strata::core::q4_arch_flag("STRATA_Q4_HC_DPB");
+#if defined(QUASAR_USE_HIP)
+    static const bool hip_verify_n = quasar::core::q4_arch_flag("QUASAR_Q4_HC_DPB");
     if (D % 4 == 0 && (!hip_verify_n || N == 1)) {
         k_hc_up_mix_m<4><<<dim3(D / 4, N), 256, 0, s>>>(t, q_up, e_up, hn, hc, D, inv_hc, x);   // 4 positions per block: 6.4 us per call against 23.6 us for the 2-position kernel (R9700; 8 positions: 17 us, 16: 7.5 us)
         return;
     }
 #else
-    static const int cuda_dpb = strata::core::q4_arch_int("STRATA_Q4_HC_DPB", 2, 4);
+    static const int cuda_dpb = quasar::core::q4_arch_int("QUASAR_Q4_HC_DPB", 2, 4);
     if (cuda_dpb == 4 && N == 1 && D % 4 == 0) {
         k_hc_up_mix_m<4><<<dim3(D / 4, 1), 256, 0, s>>>(t, q_up, e_up, hn, hc, D, inv_hc, x);   // 4 positions per block: halves silu+FWHT recomputation and keeps all 8 warps busy
         return;
@@ -939,7 +939,7 @@ bool hc_fused_ok_halo(int hc, int D, int rank, int K, int N) { return hc == 4 &&
 namespace {
 
 __device__ __forceinline__ int hc_dp4a(int a, int b, int c) {
-#if defined(STRATA_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
+#if defined(QUASAR_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
     return __dp4a(a, b, c);
 #else
     int r = c;
@@ -959,7 +959,7 @@ __device__ __forceinline__ float div255_hc(uint32_t u) {
     return fmaf(r, rcp, q);
 }
 
-// ---- STRATA_HALO_Q4 Stage 3 (EXACT & FAST, 0.0-ULP bit-identical to k_hc_up_mix_mf<4>):
+// ---- QUASAR_HALO_Q4 Stage 3 (EXACT & FAST, 0.0-ULP bit-identical to k_hc_up_mix_mf<4>):
 // Reads w_up ONCE per (d, c) and reuses across NT tokens in the tile (eliminates (N - 1) * 173.8 MB redundant w_up traffic per verify window / batch).
 template <int DPB, int NT>
 __global__ void __launch_bounds__(256) k_hc_up_mix_mfn(const float* __restrict__ t_all, const uint8_t* __restrict__ wu, const float* __restrict__ hn_all, int hc, int D, int N, float inv_hc,
@@ -1030,9 +1030,9 @@ void launch_hc_up_mfn(const float* t, const uint8_t* w_up, const float* hn, int 
     }
 }
 
-// ---- STRATA_HALO_Q4 Stage 3 (FAST only): Q8_1 fused HC read (fuses Q8Blk quantization into k_hc_norm_rot -> v_dot4 down/inject)
+// ---- QUASAR_HALO_Q4 Stage 3 (FAST only): Q8_1 fused HC read (fuses Q8Blk quantization into k_hc_norm_rot -> v_dot4 down/inject)
 __global__ void __launch_bounds__(256) k_hc_norm_rot_q8(const float* __restrict__ h, const float* __restrict__ w, int hc, int D, float eps, float* __restrict__ hn,
-                                                        strata::ling32::gpu::Q8Blk* __restrict__ rot_q8) {
+                                                        quasar::ling32::gpu::Q8Blk* __restrict__ rot_q8) {
     __shared__ float sh[32];
     __shared__ float tile[2048];
     const size_t base = (static_cast<size_t>(blockIdx.y) * hc + blockIdx.x) * D;
@@ -1070,7 +1070,7 @@ __global__ void __launch_bounds__(256) k_hc_norm_rot_q8(const float* __restrict_
         int qsum = q0 + q1 + q2 + q3;
 #pragma unroll
         for (int off = 8; off >= 1; off >>= 1) qsum += __shfl_xor_sync(0xFFFFFFFFu, qsum, off);
-        strata::ling32::gpu::Q8Blk& ob = rot_q8[(base + static_cast<size_t>(sl) * 128) / 64 + hw];
+        quasar::ling32::gpu::Q8Blk& ob = rot_q8[(base + static_cast<size_t>(sl) * 128) / 64 + hw];
         const uint32_t pack = (static_cast<uint32_t>(q0 & 0xFF)) | (static_cast<uint32_t>(q1 & 0xFF) << 8) |
                               (static_cast<uint32_t>(q2 & 0xFF) << 16) | (static_cast<uint32_t>(q3 & 0xFF) << 24);
         *reinterpret_cast<uint32_t*>(ob.qs + hl * 4) = pack;
@@ -1080,7 +1080,7 @@ __global__ void __launch_bounds__(256) k_hc_norm_rot_q8(const float* __restrict_
 
 template <int NT>
 __global__ void __launch_bounds__(128) k_s8_split2f_q8_n(const uint8_t* __restrict__ wa, int rows_a, const uint8_t* __restrict__ wb, int rows_b, int K,
-                                                         const strata::ling32::gpu::Q8Blk* __restrict__ xq, float* __restrict__ out_a, float* __restrict__ out_b) {
+                                                         const quasar::ling32::gpu::Q8Blk* __restrict__ xq, float* __restrict__ out_a, float* __restrict__ out_b) {
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
     const bool isb = static_cast<int>(blockIdx.x) >= rows_a;
     const int row = isb ? blockIdx.x - rows_a : blockIdx.x;
@@ -1096,7 +1096,7 @@ __global__ void __launch_bounds__(128) k_s8_split2f_q8_n(const uint8_t* __restri
         ld_s8f(wr + static_cast<size_t>(sb) * 262, g, idx0, ww, eff);
 #pragma unroll
         for (int t = 0; t < NT; ++t) {
-            const strata::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t) * ngr + sb * 4 + g];
+            const quasar::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t) * ngr + sb * 4 + g];
             const int x0 = *reinterpret_cast<const int*>(xb.qs + l8);
             const int x1 = *reinterpret_cast<const int*>(xb.qs + l8 + 4);
             int isum = hc_dp4a(static_cast<int>(ww[0]), x0, 0);
@@ -1117,7 +1117,7 @@ __global__ void __launch_bounds__(128) k_s8_split2f_q8_n(const uint8_t* __restri
 }
 
 __global__ void __launch_bounds__(128) k_s8_split2f_q8_tile16(const uint8_t* __restrict__ wa, int rows_a, const uint8_t* __restrict__ wb, int rows_b, int K, int N,
-                                                              const strata::ling32::gpu::Q8Blk* __restrict__ xq, float* __restrict__ out_a, float* __restrict__ out_b) {
+                                                              const quasar::ling32::gpu::Q8Blk* __restrict__ xq, float* __restrict__ out_a, float* __restrict__ out_b) {
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
     const bool isb = static_cast<int>(blockIdx.x) >= rows_a;
     const int row = isb ? blockIdx.x - rows_a : blockIdx.x;
@@ -1136,7 +1136,7 @@ __global__ void __launch_bounds__(128) k_s8_split2f_q8_tile16(const uint8_t* __r
 #pragma unroll
         for (int t = 0; t < 16; ++t) {
             if (t >= nt) break;
-            const strata::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t0 + t) * ngr + sb * 4 + g];
+            const quasar::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t0 + t) * ngr + sb * 4 + g];
             const int x0 = *reinterpret_cast<const int*>(xb.qs + l8);
             const int x1 = *reinterpret_cast<const int*>(xb.qs + l8 + 4);
             int isum = hc_dp4a(static_cast<int>(ww[0]), x0, 0);
@@ -1159,13 +1159,13 @@ __global__ void __launch_bounds__(128) k_s8_split2f_q8_tile16(const uint8_t* __r
 }
 
 template <int NT>
-void run_split2f_q8_n(const uint8_t* w_down, int rank, const uint8_t* w_inj, int hc, int K, const strata::ling32::gpu::Q8Blk* xq, float* t, float* raw, cudaStream_t s) {
+void run_split2f_q8_n(const uint8_t* w_down, int rank, const uint8_t* w_inj, int hc, int K, const quasar::ling32::gpu::Q8Blk* xq, float* t, float* raw, cudaStream_t s) {
     k_s8_split2f_q8_n<NT><<<rank + (w_inj ? hc : 0), 128, 0, s>>>(w_down, rank, w_inj ? w_inj : w_down, hc, K, xq, t, raw);
 }
 
-// ---- STRATA_HALO_Q4 Stage 3 (FAST only, HIP gfx11/gfx12): Fused prefill HC read (N >= 128)
+// ---- QUASAR_HALO_Q4 Stage 3 (FAST only, HIP gfx11/gfx12): Fused prefill HC read (N >= 128)
 // Cuts DRAM traffic per sub-layer from ~1,405 MB (I.hn + I.rot + tc8_split + I.u + hc_mix + inject) down to ~391 MB (~3.6x less, 0 extra VRAM).
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #if defined(__GFX12__)
 typedef int hc_iu8frag_t __attribute__((ext_vector_type(2)));
 constexpr int kHcDirNV = 2;
@@ -1198,7 +1198,7 @@ __device__ __forceinline__ hc_iacc_t hc_wmma_iu8(const hc_iu8frag_t& a, const hc
 #endif
 }
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 #include "q4_hc_r9700.inc"
 #endif
 
@@ -1547,14 +1547,14 @@ __global__ void __launch_bounds__(128) k_hc_up_mix_wmma_pf(const int8_t* __restr
     }
 #endif
 }
-#endif  // STRATA_USE_HIP
+#endif  // QUASAR_USE_HIP
 
-// ---- STRATA_HALO_Q4 Stage 3 (FAST only): Barrier-free WPR=1 (K <= 2048) Q8_1 + v_dot4 dense S8_K GEMVs & fused SwiGLU
-strata::ling32::gpu::Q8Blk* g_halo_q8_buf = nullptr;
+// ---- QUASAR_HALO_Q4 Stage 3 (FAST only): Barrier-free WPR=1 (K <= 2048) Q8_1 + v_dot4 dense S8_K GEMVs & fused SwiGLU
+quasar::ling32::gpu::Q8Blk* g_halo_q8_buf = nullptr;
 int g_halo_q8_cap = 0;
 
 template <int WPR, int NT, int RB>
-__global__ void __launch_bounds__(128) k_s8f_q8_halo(const uint8_t* __restrict__ W, int rows, int K, const strata::ling32::gpu::Q8Blk* __restrict__ xq, int nv,
+__global__ void __launch_bounds__(128) k_s8f_q8_halo(const uint8_t* __restrict__ W, int rows, int K, const quasar::ling32::gpu::Q8Blk* __restrict__ xq, int nv,
                                                      float* __restrict__ out, int out_stride) {
     constexpr int RPB = 4 / WPR;
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
@@ -1592,7 +1592,7 @@ __global__ void __launch_bounds__(128) k_s8f_q8_halo(const uint8_t* __restrict__
 #pragma unroll
             for (int t = 0; t < NT; ++t) {
                 if (NT > 4 && t >= nv) break;
-                const strata::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t) * ngr + sb * 4 + g];
+                const quasar::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t) * ngr + sb * 4 + g];
                 const int x0 = *reinterpret_cast<const int*>(xb.qs + l8);
                 const int x1 = *reinterpret_cast<const int*>(xb.qs + l8 + 4);
 #pragma unroll
@@ -1646,7 +1646,7 @@ __global__ void __launch_bounds__(128) k_s8f_q8_halo(const uint8_t* __restrict__
 }
 
 template <int NT>
-void launch_s8f_q8(const uint8_t* W, int rows, int K, const strata::ling32::gpu::Q8Blk* xq, int nv, float* out, int out_stride, cudaStream_t s) {
+void launch_s8f_q8(const uint8_t* W, int rows, int K, const quasar::ling32::gpu::Q8Blk* xq, int nv, float* out, int out_stride, cudaStream_t s) {
     const int nsb = K >> 8;
     constexpr int RB = (NT == 1) ? 1 : 2;
     if (nsb >= 32) {
@@ -1661,7 +1661,7 @@ void launch_s8f_q8(const uint8_t* W, int rows, int K, const strata::ling32::gpu:
 
 template <int NT>
 __global__ void __launch_bounds__(128) k_gemv2_swiglu_s8_q8(const uint8_t* __restrict__ Wg, const uint8_t* __restrict__ Wu, int rows, int K,
-                                                            const strata::ling32::gpu::Q8Blk* __restrict__ xq, int nv, float* __restrict__ out, int out_stride) {
+                                                            const quasar::ling32::gpu::Q8Blk* __restrict__ xq, int nv, float* __restrict__ out, int out_stride) {
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
     const int row = blockIdx.x * 4 + warp;
     if (row >= rows) return;
@@ -1681,7 +1681,7 @@ __global__ void __launch_bounds__(128) k_gemv2_swiglu_s8_q8(const uint8_t* __res
 #pragma unroll
         for (int t = 0; t < NT; ++t) {
             if (NT > 4 && t >= nv) break;
-            const strata::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t) * ngr + sb * 4 + g];
+            const quasar::ling32::gpu::Q8Blk& xb = xq[static_cast<size_t>(t) * ngr + sb * 4 + g];
             const int x0 = *reinterpret_cast<const int*>(xb.qs + l8);
             const int x1 = *reinterpret_cast<const int*>(xb.qs + l8 + 4);
             int ig = hc_dp4a(static_cast<int>(wwg[0]), x0, 0);
@@ -1725,12 +1725,12 @@ void hc_read_fused_fn_halo(const float* h, const float* norm_w, const uint8_t* w
 
 void hc_read_fused_fn_q8(const float* h, const float* norm_w, const uint8_t* w_down, const uint8_t* w_up, const uint8_t* w_inj, int hc, int D, int rank, float eps, int N, float* hn, float* rot,
                          float* t, float* raw, float* x, cudaStream_t s) {
-    using FnQ8 = void (*)(const uint8_t*, int, const uint8_t*, int, int, const strata::ling32::gpu::Q8Blk*, float*, float*, cudaStream_t);
+    using FnQ8 = void (*)(const uint8_t*, int, const uint8_t*, int, int, const quasar::ling32::gpu::Q8Blk*, float*, float*, cudaStream_t);
     static constexpr FnQ8 kSplitQ8[9] = {nullptr,             run_split2f_q8_n<1>, run_split2f_q8_n<2>, run_split2f_q8_n<3>, run_split2f_q8_n<4>,
                                          run_split2f_q8_n<5>, run_split2f_q8_n<6>, run_split2f_q8_n<7>, run_split2f_q8_n<8>};
     if (N < 1) return;
     if (N > 64) N = 64;
-    auto* xq = reinterpret_cast<strata::ling32::gpu::Q8Blk*>(rot);
+    auto* xq = reinterpret_cast<quasar::ling32::gpu::Q8Blk*>(rot);
     k_hc_norm_rot_q8<<<dim3(hc, N), 256, 0, s>>>(h, norm_w, hc, D, eps, hn, xq);
     if (N <= 8) kSplitQ8[N](w_down, rank, w_inj, hc, hc * D, xq, t, raw, s);
     else k_s8_split2f_q8_tile16<<<dim3(rank + (w_inj ? hc : 0), (N + 15) / 16), 128, 0, s>>>(w_down, rank, w_inj ? w_inj : w_down, hc, hc * D, N, xq, t, raw);
@@ -1739,7 +1739,7 @@ void hc_read_fused_fn_q8(const float* h, const float* norm_w, const uint8_t* w_d
 
 bool hc_read_prefill_halo(const float* h, const float* norm_w, const uint8_t* w_down, const uint8_t* w_up, const uint8_t* w_inj, int hc, int D, int rank, float eps, int N, float* rot_scratch,
                           float* u_scratch, float* t, float* trot_scratch, float* raw, float* x, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (hc != 4 || D != 2048 || rank != 256 || N < 128 || !w_down || !w_up || !rot_scratch || !u_scratch || !trot_scratch) return false;
     auto al256 = [](size_t v) { return (v + 255) & ~size_t(255); };
     uint8_t* rb = reinterpret_cast<uint8_t*>(rot_scratch);
@@ -1794,7 +1794,7 @@ bool hc_read_prefill_halo(const float* h, const float* norm_w, const uint8_t* w_
 
 bool hc_read_prefill_r9700(const float* h, const float* norm_w, const uint8_t* w_down, const uint8_t* w_up, const uint8_t* w_inj, int hc, int D, int rank, float eps, int N, float* rot_scratch,
                            float* u_scratch, float* t, float* trot_scratch, float* raw, float* x, bool two_slice, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (hc != 4 || D != 2048 || rank != 256 || N < 128 || !w_down || !w_up || !rot_scratch || !u_scratch || !trot_scratch) return false;
     auto al256 = [](size_t v) { return (v + 255) & ~size_t(255); };
     uint8_t* rb = reinterpret_cast<uint8_t*>(rot_scratch);
@@ -1866,7 +1866,7 @@ void halo_dense_q8_init(int max_n, int max_k) {
     if (g_halo_q8_buf && g_halo_q8_cap >= need) return;
     halo_dense_q8_free();
     if (need <= 0) return;
-    if (cudaMalloc(reinterpret_cast<void**>(&g_halo_q8_buf), static_cast<size_t>(need) * sizeof(strata::ling32::gpu::Q8Blk)) == cudaSuccess) {
+    if (cudaMalloc(reinterpret_cast<void**>(&g_halo_q8_buf), static_cast<size_t>(need) * sizeof(quasar::ling32::gpu::Q8Blk)) == cudaSuccess) {
         g_halo_q8_cap = need;
     } else {
         g_halo_q8_buf = nullptr;
@@ -1884,9 +1884,9 @@ void halo_dense_q8_free() {
 }
 
 bool halo_dense_q8_ready() { return g_halo_q8_buf != nullptr && g_halo_q8_cap > 0; }
-strata::ling32::gpu::Q8Blk* halo_dense_q8_buf() { return g_halo_q8_buf; }
+quasar::ling32::gpu::Q8Blk* halo_dense_q8_buf() { return g_halo_q8_buf; }
 
-void gemv_s8f_q8_pre_halo(const uint8_t* W, int rows, int K, const strata::ling32::gpu::Q8Blk* q8x, int N, float* out, int out_stride, cudaStream_t s) {
+void gemv_s8f_q8_pre_halo(const uint8_t* W, int rows, int K, const quasar::ling32::gpu::Q8Blk* q8x, int N, float* out, int out_stride, cudaStream_t s) {
     switch (N) {
         case 1: launch_s8f_q8<1>(W, rows, K, q8x, 1, out, out_stride, s); break;
         case 2: launch_s8f_q8<2>(W, rows, K, q8x, 2, out, out_stride, s); break;
@@ -1904,11 +1904,11 @@ void gemv_s8f_q8_halo(const uint8_t* W, int rows, int K, const float* x, int N, 
         gemv_s8f(W, rows, K, x, N, out, out_stride, s);
         return;
     }
-    strata::ling32::gpu::quant_q8(x, g_halo_q8_buf, N, K, false, s);
+    quasar::ling32::gpu::quant_q8(x, g_halo_q8_buf, N, K, false, s);
     gemv_s8f_q8_pre_halo(W, rows, K, g_halo_q8_buf, N, out, out_stride, s);
 }
 
-void gemv2_swiglu_s8_q8_halo(const uint8_t* Wg, const uint8_t* Wu, int rows, int K, const strata::ling32::gpu::Q8Blk* q8x, int N, float* out, int out_stride, cudaStream_t s) {
+void gemv2_swiglu_s8_q8_halo(const uint8_t* Wg, const uint8_t* Wu, int rows, int K, const quasar::ling32::gpu::Q8Blk* q8x, int N, float* out, int out_stride, cudaStream_t s) {
     const unsigned grid = static_cast<unsigned>((rows + 3) / 4);
     switch (N) {
         case 1: k_gemv2_swiglu_s8_q8<1><<<grid, 128, 0, s>>>(Wg, Wu, rows, K, q8x, 1, out, out_stride); break;
@@ -2065,7 +2065,7 @@ k_bw_hc_down_act_rot(const float* __restrict__ t_all, int N, float inv_hc, float
         float* dst = trot_f32 + static_cast<size_t>(tok) * 256 + warp * 128;
         *reinterpret_cast<float4*>(dst + lane * 4) = make_float4(v[0], v[1], v[2], v[3]);
     } else {
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         __half2* dst = reinterpret_cast<__half2*>(trot_f16) + static_cast<size_t>(tok) * 128 + warp * 64 + lane * 2;
         dst[0] = __floats2half2_rn(v[0], v[1]);
         dst[1] = __floats2half2_rn(v[2], v[3]);
@@ -2075,7 +2075,7 @@ k_bw_hc_down_act_rot(const float* __restrict__ t_all, int N, float inv_hc, float
     }
 }
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 __device__ __forceinline__ int hc_swiz8(int row, int col8) {
     return (col8 ^ (row & 7)) * 8;
 }
@@ -2362,7 +2362,7 @@ void hc_down_act_rot_prefill(const float* t, int N, int rank, int hc, float* tro
 
 void hc_prefill_norm_rot_inj_f16(const float* h, const float* norm_w, const int8_t* q_inj, const float* e_inj, const uint8_t* w_inj,
                                  int hc, int D, float eps, int N, float* rstd_out, void* rot_f16_out, float* raw_out, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)h; (void)norm_w; (void)q_inj; (void)e_inj; (void)w_inj; (void)hc; (void)D; (void)eps; (void)N; (void)rstd_out; (void)rot_f16_out; (void)raw_out; (void)s;
 #else
     if (N <= 0 || hc != 4 || D != 2048) return;
@@ -2379,7 +2379,7 @@ void hc_prefill_norm_rot_inj_f16(const float* h, const float* norm_w, const int8
 
 void hc_prefill_up_mix_tc_f16(const void* trot_f16, const int8_t* q_up, const float* e_up, const uint8_t* w_up,
                               const float* h, const float* norm_w, const float* rstd, int hc, int D, int N, float* x_out, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)trot_f16; (void)q_up; (void)e_up; (void)w_up; (void)h; (void)norm_w; (void)rstd; (void)hc; (void)D; (void)N; (void)x_out; (void)s;
 #else
     if (N <= 0 || hc != 4 || D != 2048) return;
@@ -2438,4 +2438,4 @@ void hc_read_fused_f_rdna23(const float* h, const float* norm_w, const uint8_t* 
     }
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

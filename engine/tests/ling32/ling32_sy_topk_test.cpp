@@ -8,7 +8,7 @@
 #include <random>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 int main() {
     int fail = 0, ncase = 0;

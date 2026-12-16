@@ -1,14 +1,14 @@
-"""#5038: `strata launch --model-path` with an installed engine older than the model wants, and an engine update whose test start
+"""#5038: `quasar launch --model-path` with an installed engine older than the model wants, and an engine update whose test start
 fails. The reporter's 0.2.6 counted the old engine as absent and gave up the whole install. Now the old engine is "stale", not
 absent: the launch says so, says the update did not finish, keeps going with the engine that is there (never refuses), and the
-final message tells the person to run `strata update`. Without --yes nothing is updated and the launch goes on the same way."""
+final message tells the person to run `quasar update`. Without --yes nothing is updated and the launch goes on the same way."""
 from __future__ import annotations
 
 import unittest
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 OLD = {"usable": True, "engine": {"version": "0.1.45", "backend": "cuda"}}
@@ -28,7 +28,7 @@ class StaleEngineUpdateFailed(unittest.TestCase):
         proc = mock.Mock()
         proc.stdout = iter(update_lines)
         proc.wait.return_value = code
-        from strata_control import engine_component as ec, engine_update
+        from quasar_control import engine_component as ec, engine_update
         with mock.patch.object(ec, "status", side_effect=[OLD, after]), \
                 mock.patch.object(engine_update, "running_models", return_value=[]), \
                 mock.patch.object(Runner, "_spawn", return_value=proc), \
@@ -45,7 +45,7 @@ class StaleEngineUpdateFailed(unittest.TestCase):
         self.assertTrue(any("older than this model needs" in t and "Looking for a newer one" in t for t in texts), texts)
         self.assertTrue(any("did not start correctly" in t for t in texts), "the update's own reason reaches the person")
         self.assertTrue(any(level == "warn" and "The update did not finish" in t for level, t in events), events)
-        self.assertTrue(any("strata update" in n for n in r.notices), r.notices)
+        self.assertTrue(any("quasar update" in n for n in r.notices), r.notices)
         no_engine.assert_not_called()
 
     def test_an_update_that_brings_the_new_engine_says_so(self):
@@ -56,7 +56,7 @@ class StaleEngineUpdateFailed(unittest.TestCase):
         self.assertFalse(r.notices)
 
     def test_without_yes_nothing_is_updated_and_the_launch_goes_on(self):
-        from strata_control import engine_component as ec, engine_update
+        from quasar_control import engine_component as ec, engine_update
         with Home():
             r, events = runner(False)
             with mock.patch.object(ec, "status", return_value=OLD), \

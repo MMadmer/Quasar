@@ -1,5 +1,5 @@
-// src/hy4flash_gguf/dfly_policy.cpp - the confidence-gated Dfly window. See include/strata/hy4flash_gguf/dfly_policy.hpp.
-#include "strata/hy4flash_gguf/dfly_policy.hpp"
+// src/hy4flash_gguf/dfly_policy.cpp - the confidence-gated Dfly window. See include/quasar/hy4flash_gguf/dfly_policy.hpp.
+#include "quasar/hy4flash_gguf/dfly_policy.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <sstream>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 namespace {
 
@@ -150,4 +150,4 @@ void DflyConfidenceGate::observe(const float* conf, int kv, int m, int r, double
     if (costs_ != nullptr) costs_->observe(c_.costs, kv, rest_ms);
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

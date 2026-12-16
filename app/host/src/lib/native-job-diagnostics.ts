@@ -2,7 +2,7 @@ import type { NativeJob } from './native';
 
 /** What the host says about a job a restart cut short. */
 export const INTERRUPTED = 'The host restarted before completion. Check diagnostics, then retry; completed files are kept.';
-const updateKinds = new Set(['update-strata', 'update-engine']);
+const updateKinds = new Set(['update-quasar', 'update-engine']);
 
 /**
  * A later finished update of the same component settles the restart interruption of an earlier one (ported from #3578 by medking82).
@@ -35,7 +35,7 @@ export function currentUpdateFailure(jobs: readonly NativeJob[]): NativeJob | un
 }
 
 /**
- * A Strata or engine update that finished after the update check shown was made: that check is out of date (it still says “Update available”,
+ * A Quasar or engine update that finished after the update check shown was made: that check is out of date (it still says “Update available”,
  * and its cache is keyed to the Control version that runs until a restart). Settings > About then checks again. The job’s id, or undefined.
  */
 export function updateFinishedAfter(jobs: readonly NativeJob[], checkedAt: string | undefined): string | undefined {

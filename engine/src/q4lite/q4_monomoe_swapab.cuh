@@ -1,6 +1,6 @@
 // src/q4lite/q4_monomoe_swapab.cuh - Phase 2 PR 2.2: MonoMoE + Mirage Weight-Major SwapAB MoE Kernel (M = 1..8).
 //
-// Clean-room Strata implementation of:
+// Clean-room Quasar implementation of:
 //   - Weight-Major SwapAB (N_hw = 8) using mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32 on CUDA sm_80+
 //     (16 KB SMEM quantized X reuse across all W13 tiles, zero Tensor Core waste across M = 1..8 decode/verify!).
 //   - Folded shared expert (virtual expert id = 256) in the same work queue with sigmoid(sg[m]) weight and
@@ -8,8 +8,8 @@
 //   - W2_TABLE small-expert-first queue ordering (ascending tok_cnt, routed experts first, shared expert last).
 //   - Cross-step LAST-32 temporal L2 prefetch of W13 headers.
 //   - Two precision tiers:
-//       * EXACT = true  (STRATA_Q4_MONOMOE_EXACT=1): FP32 reference dot products + deterministic combine (< 1e-5 vs stock).
-//       * EXACT = false (STRATA_Q4_MONOMOE=1 fast):  2-slice INT8 m16n8k32 SwapAB (15-bit mantissa, < 1e-4 vs stock).
+//       * EXACT = true  (QUASAR_Q4_MONOMOE_EXACT=1): FP32 reference dot products + deterministic combine (< 1e-5 vs stock).
+//       * EXACT = false (QUASAR_Q4_MONOMOE=1 fast):  2-slice INT8 m16n8k32 SwapAB (15-bit mantissa, < 1e-4 vs stock).
 //   - Full cross-backend safety: CUDA PTX mma/prefetch guarded by __CUDACC__ && !__HIPCC__ && __CUDA_ARCH__ >= 800,
 //     with clean portable HIP / pre-Ampere fallback.
 #pragma once
@@ -27,7 +27,7 @@
 #include <cstdio>
 #include <mutex>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 constexpr int kMonoMaxM       = 8;
 constexpr int kMonoMaxTopK    = 8;
@@ -80,7 +80,7 @@ struct MonoMoeWorkspace {
 
 namespace monomoe_detail {
 
-namespace dk = strata::ling32::gpu::dev;
+namespace dk = quasar::ling32::gpu::dev;
 
 __device__ __forceinline__ uint16_t mm_ld16(const uint8_t* p) {
     return *reinterpret_cast<const uint16_t*>(p);
@@ -485,7 +485,7 @@ __device__ __forceinline__ void mm_swapab_tile16x8_fast(
 }
 
 // =====================================================================================================================
-// Exact FP32 reference tile (used by STRATA_Q4_MONOMOE_EXACT=1 and HIP / < sm_80 fallback)
+// Exact FP32 reference tile (used by QUASAR_Q4_MONOMOE_EXACT=1 and HIP / < sm_80 fallback)
 // 1 warp per row, 16 rows per tile (loops r_off = 0..15 with 1 warp or 4 rows/warp across 4 warps).
 // Bit-compatible FP32 lane-ordered dot product across up to 8 tokens sharing 1 weight decode!
 // =====================================================================================================================
@@ -1029,7 +1029,7 @@ inline bool monomoe_swapab_run(const uint8_t* sec4, const ExpertDesc* desc, int 
         monomoe_detail::k_monomoe_w2_swapab<false><<<dim3(w2_chunks, max_work), 256, 0, s>>>(
             sec4, desc, il * n_exp, slab_ptrs, sh_mat, ws.plan, ws.act, ws.aq1, ws.aq2, ws.asc, D, I, y_out, ws.ye_det, e8p);
     } else {
-        // Exact FP32 reference tier (STRATA_Q4_MONOMOE_EXACT=1 or HIP / pre-Ampere fallback)
+        // Exact FP32 reference tier (QUASAR_Q4_MONOMOE_EXACT=1 or HIP / pre-Ampere fallback)
         const int w13_chunks = 8;
         monomoe_detail::k_monomoe_w13_swapab<true><<<dim3(w13_chunks, max_work), 256, 0, s>>>(
             sec4, desc, il * n_exp, slab_ptrs, sh_mat, ws.plan, xr_f32, ws.xq1, ws.xq2, ws.xsc, D, I, ws.gu, e8p);
@@ -1044,4 +1044,4 @@ inline bool monomoe_swapab_run(const uint8_t* sec4, const ExpertDesc* desc, int 
     return true;
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

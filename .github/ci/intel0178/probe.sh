@@ -32,4 +32,4 @@ curl -sS -o /dev/null -w "hf head %{http_code}\n" --connect-timeout 15 -I https:
 echo "== apt packages we may need"
 dpkg -l patchelf zstd libze1 libze-dev intel-ocloc 2>&1 | tail -6
 echo "== existing cache dir"
-ls -la "$HOME/strata-ci-cache" 2>&1 | head
+ls -la "$HOME/quasar-ci-cache" 2>&1 | head

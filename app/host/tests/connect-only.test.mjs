@@ -1,4 +1,4 @@
-// #5529: setup without a local engine. The first-run engine card gets "Only connect to Strata on another computer" (in every state) with a muted
+// #5529: setup without a local engine. The first-run engine card gets "Only connect to Quasar on another computer" (in every state) with a muted
 // line under it. The click downloads nothing: setup ends dismissed (as "Go straight to the app"), and Settings > Models opens with a Custom
 // model API connection already started. The engine card comes back while setup is dismissed but not complete, and the Models page has a way to it.
 import test from 'node:test';
@@ -50,7 +50,7 @@ test('when setup cannot be saved, nothing opens and nothing is asked for', async
 test('the link and its muted line are in the footer every card state shares', () => {
   const s = src('src/components/EngineFirstRun.tsx');
   const footer = s.slice(s.indexOf('<footer className="onboard-footer onboard-footer--welcome">{actions}'));
-  assert.match(footer, /\{actions\}<button type="button" className="onboard-continue-anyway" disabled=\{busy \|\| running\} onClick=\{\(\) => void connectOnlyClick\(\)\}>\{tr\("Only connect to Strata on another computer"\)\}<\/button><small>\{tr\("Nothing is downloaded\. You can add the engine later from the Models page\."\)\}<\/small><\/footer>/);
+  assert.match(footer, /\{actions\}<button type="button" className="onboard-continue-anyway" disabled=\{busy \|\| running\} onClick=\{\(\) => void connectOnlyClick\(\)\}>\{tr\("Only connect to Quasar on another computer"\)\}<\/button><small>\{tr\("Nothing is downloaded\. You can add the engine later from the Models page\."\)\}<\/small><\/footer>/);
   // the footer follows the branch that sets `actions` for offer, offline, error (the list could not be read), wrong make and the rest (none, installed, unavailable)
   const branch = s.slice(s.indexOf("if (info.status === 'offer' && info.offer)"), s.indexOf('<footer className="onboard-footer onboard-footer--welcome">{actions}'));
   assert.equal((branch.match(/actions = /g) ?? []).length, 5, 'every state sets its actions and so gets the footer');
@@ -86,7 +86,7 @@ test('the two sentences are in the guic catalog in all ten languages', () => {
   assert.equal(langs.length, 10);
   const en = JSON.parse(readFileSync(fileURLToPath(new URL('guic-en.json', dir)), 'utf8'));
   const values = Object.values(en);
-  for (const text of ['Only connect to Strata on another computer', 'Nothing is downloaded. You can add the engine later from the Models page.']) {
+  for (const text of ['Only connect to Quasar on another computer', 'Nothing is downloaded. You can add the engine later from the Models page.']) {
     const key = Object.keys(en).find(k => en[k] === text);
     assert.ok(key, text);
     for (const f of langs) assert.ok(JSON.parse(readFileSync(fileURLToPath(new URL(f, dir)), 'utf8'))[key], `${f} has ${key}`);

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_vhead_r9700.hpp - Lossless 2-Stage Cauchy-Schwarz Bit-Plane S8_K lm_head Verifie
@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 bool r9700_vhead_build(BwVheadBitplane& bp, const uint8_t* wire_s8k, const int8_t* qp, const float* ep,
                        int V, int K, uint64_t keep_free, int device, std::string& err);
@@ -31,4 +31,4 @@ void r9700_vhead_argmax(const BwVheadBitplane& bp, BwVheadScratch& sc, const flo
 void r9700_vhead_draft_topk16(const BwVheadBitplane& bp, BwVheadScratch& sc, const float* x_rot, int ndraft,
                               float* out_val, int32_t* out_tok, cudaStream_t s);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

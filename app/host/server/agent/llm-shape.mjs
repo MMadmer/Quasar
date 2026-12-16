@@ -6,8 +6,8 @@
  * model route goes through the small forwarding endpoint below (on this computer only), which adds exactly the fields that differ from the
  * defaults and passes everything else through untouched; with every setting at its default the request and the reply pass byte for byte.
  * Since TOOLCALL-B (0.2.16) the route is forwarded always, not only while a setting differs: the endpoint also reads, without changing
- * anything, whether the reply carries a tool call the server could not run (`strata_rejected_tool_calls`, `strata_unread_tool_markup`), so
- * the agent bridge can tell the model and let it go on (tool-fix.mjs). `STRATA_AGENT_FORWARD=0` restores the older choice (agent-bridge.mjs).
+ * anything, whether the reply carries a tool call the server could not run (`quasar_rejected_tool_calls`, `quasar_unread_tool_markup`), so
+ * the agent bridge can tell the model and let it go on (tool-fix.mjs). `QUASAR_AGENT_FORWARD=0` restores the older choice (agent-bridge.mjs).
  *
  * Only a local model, or an OpenAI-style server on this computer or this network, is shaped: a cloud service would reject fields it does not know.
  */
@@ -53,7 +53,7 @@ const HY4_EFFORT_CLAMP = Object.freeze({
   xhigh: 'max', max: 'max', maximum: 'max',
 });
 
-/** Clamp any reasoning_effort on a Hy4-Flash request into its valid template set (no_think | high | max) so xhigh never reaches strata-hy4 (#6680). */
+/** Clamp any reasoning_effort on a Hy4-Flash request into its valid template set (no_think | high | max) so xhigh never reaches quasar-hy4 (#6680). */
 export function clampHy4Effort(value) {
   if (typeof value !== 'string') return value;
   const mapped = HY4_EFFORT_CLAMP[value.trim().toLowerCase()];
@@ -134,7 +134,7 @@ export function shapeBody(body, { sampling = null, budget = 0, nativeAgent = fal
   const out = { ...body };
   const isHy4 = hy4 || /^hy4-flash/i.test(String(out.model ?? ''));
   const isInkling = /^inkling-2-mini/i.test(String(out.model ?? ''));
-  const isLing = /^(ling-3\.2-air|qwen4-35b-a3b)/i.test(String(out.model ?? ''));   // Ling-3.2-Air pins nothing through strata_prefix either (its own cache, serve/ling32_kind.py)
+  const isLing = /^(ling-3\.2-air|qwen4-35b-a3b)/i.test(String(out.model ?? ''));   // Ling-3.2-Air pins nothing through quasar_prefix either (its own cache, serve/ling32_kind.py)
   if (isHy4) {
     if (typeof out.reasoning_effort === 'string') out.reasoning_effort = clampHy4Effort(out.reasoning_effort);
     if (out.chat_template_kwargs && typeof out.chat_template_kwargs === 'object' && !Array.isArray(out.chat_template_kwargs)) {
@@ -166,7 +166,7 @@ export function shapeBody(body, { sampling = null, budget = 0, nativeAgent = fal
     const field = out.max_completion_tokens > 0 ? 'max_completion_tokens' : 'max_tokens';
     if (Number.isSafeInteger(out[field]) && out[field] > 0) {
       out[field] = Math.max(out[field], NATIVE_AGENT_COMPLETION_FLOOR);
-      out.strata_min_completion_tokens = NATIVE_AGENT_COMPLETION_FLOOR;
+      out.quasar_min_completion_tokens = NATIVE_AGENT_COMPLETION_FLOOR;
     }
   }
   // Prune superseded tool/browser screenshots on multi-step local agent turns so context & prefill stay fast.
@@ -174,14 +174,14 @@ export function shapeBody(body, { sampling = null, budget = 0, nativeAgent = fal
     out.messages = pruneSupersededToolImages(out.messages, 1);
   }
   // Pin the shared system + tool-schema prefix on Turn 1 of an agent session so every new chat and subagent reuses the ~10.8K root checkpoint.
-  // Inkling-2 handles its own chunk-aligned prefix pinning inside serve/server.py via STRATA_INKLING_SHARED_PREFIX=1.
-  if (nativeAgent && !isHy4 && !isInkling && !isLing && out.strata_prefix === undefined
+  // Inkling-2 handles its own chunk-aligned prefix pinning inside serve/server.py via QUASAR_INKLING_SHARED_PREFIX=1.
+  if (nativeAgent && !isHy4 && !isInkling && !isLing && out.quasar_prefix === undefined
       && Array.isArray(out.tools) && out.tools.length > 0
       && Array.isArray(out.messages) && out.messages.length >= 2
       && !out.messages.some(m => m?.role === 'assistant' || m?.role === 'tool')
       && !hasImagePart(out.messages)) {
     const lead = leadingInstructionCount(out.messages);
-    if (lead > 0 && lead < out.messages.length) out.strata_prefix = { messages: lead };
+    if (lead > 0 && lead < out.messages.length) out.quasar_prefix = { messages: lead };
   }
   return out;
 }
@@ -200,17 +200,17 @@ export function isPrivateHost(url) {
 
 const HOP = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'keep-alive', 'upgrade', 'proxy-connection']);
 
-/** The two fields the Strata server adds to a reply whose tool call could not run (serve/server.py; RESULTS-SERVE-1116 "Interface"). */
-export const MARKER_FIELDS = Object.freeze(['strata_rejected_tool_calls', 'strata_unread_tool_markup']);
-const MARKER_HINT = /strata_(?:rejected_tool_calls|unread_tool_markup)/;
+/** The two fields the Quasar server adds to a reply whose tool call could not run (serve/server.py; RESULTS-SERVE-1116 "Interface"). */
+export const MARKER_FIELDS = Object.freeze(['quasar_rejected_tool_calls', 'quasar_unread_tool_markup']);
+const MARKER_HINT = /quasar_(?:rejected_tool_calls|unread_tool_markup)/;
 
 /** The two fields of one reply object, wherever the server puts them: top level (chat chunk or body, Anthropic message_delta or message), or the response object (/v1/responses). */
 export function markersOf(obj) {
   if (!obj || typeof obj !== 'object') return null;
   for (const o of [obj, obj.response, obj.message]) {
     if (!o || typeof o !== 'object') continue;
-    const rejected = Array.isArray(o.strata_rejected_tool_calls) && o.strata_rejected_tool_calls.length ? o.strata_rejected_tool_calls : null;
-    const unread = o.strata_unread_tool_markup && typeof o.strata_unread_tool_markup === 'object' ? o.strata_unread_tool_markup : null;
+    const rejected = Array.isArray(o.quasar_rejected_tool_calls) && o.quasar_rejected_tool_calls.length ? o.quasar_rejected_tool_calls : null;
+    const unread = o.quasar_unread_tool_markup && typeof o.quasar_unread_tool_markup === 'object' ? o.quasar_unread_tool_markup : null;
     if (rejected || unread) return { rejected, unread };
   }
   return null;
@@ -286,9 +286,9 @@ export function createLlmProxy({ targetOf, samplingNow, onMarker = null }) {
     req.on('end', () => {
       let body = Buffer.concat(chunks);
       const sent = body;
-      const budget = nearestBudget(req.headers['x-strata-budget']);
+      const budget = nearestBudget(req.headers['x-quasar-budget']);
       const sampling = samplingNow();
-      const nativeAgent = /^strata-local(?:-|~|$)/.test(key);
+      const nativeAgent = /^quasar-local(?:-|~|$)/.test(key);
       // Only the app's native routes advertise the completion floor. A user's compatible API keeps its own contract.
       if (req.method === 'POST' && /\/chat\/completions\/?$/.test(rest) && body.length && (budget || sampling || nativeAgent || /hy4-flash/i.test(body.toString('utf8', 0, Math.min(body.length, 512))))) {
         try { body = Buffer.from(JSON.stringify(shapeBody(JSON.parse(body.toString('utf8')), { sampling, budget, nativeAgent }))); } catch { /* not JSON: pass it on untouched */ }
@@ -296,7 +296,7 @@ export function createLlmProxy({ targetOf, samplingNow, onMarker = null }) {
       // The route's address is the model's own base (it ends in /v1): the assistant's /v1 is that same prefix.
       const target = new URL(base.replace(/\/+$/, '') + rest.replace(/^\/v1(?=\/|$|\?)/, ''));
       const headers = {};
-      for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !k.startsWith('x-strata-')) headers[k] = v;
+      for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !k.startsWith('x-quasar-')) headers[k] = v;
       headers['content-length'] = String(body.length);
       const lib = target.protocol === 'https:' ? https : http;
       const upstream = lib.request(target, { method: req.method, headers }, reply => {

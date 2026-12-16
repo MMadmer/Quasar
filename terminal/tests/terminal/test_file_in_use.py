@@ -5,13 +5,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import atomic, private_files
+from quasar_control import atomic, private_files
 
 ROOT = Path(__file__).resolve().parents[2]
-SITES = ["strata_control/calibration.py", "strata_control/components.py", "strata_control/presets.py",
-         "strata_control/preset_marks.py", "strata_control/procs.py", "strata_control/profiles.py",
-         "strata_control/tune_apply.py", "strata_control/updater.py", "strata_cli/bench.py", "strata_cli/connections.py",
-         "strata_cli/launch/runner.py", "strata_cli/launch/store.py", "strata_cli/tune_commands.py", "serve/runconfig.py"]
+SITES = ["quasar_control/calibration.py", "quasar_control/components.py", "quasar_control/presets.py",
+         "quasar_control/preset_marks.py", "quasar_control/procs.py", "quasar_control/profiles.py",
+         "quasar_control/tune_apply.py", "quasar_control/updater.py", "quasar_cli/bench.py", "quasar_cli/connections.py",
+         "quasar_cli/launch/runner.py", "quasar_cli/launch/store.py", "quasar_cli/tune_commands.py", "serve/runconfig.py"]
 
 
 class Sites(unittest.TestCase):

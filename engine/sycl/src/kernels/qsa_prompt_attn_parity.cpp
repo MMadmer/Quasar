@@ -7,20 +7,20 @@
 //   1. against FP64, the new kernel's error is no larger than a small multiple of the old kernel's (both FP32 math);
 //   2. the new and old outputs agree to a relative 1e-4 of the output scale;
 // then times both over a prompt chunk (the old one in batches of 32, as prefill.cpp calls it).
-// HIP builds (S6): the same checks for the RDNA4 matrix-core kernel (STRATA_HIP_WMMA), skipped (77) off gfx12.
+// HIP builds (S6): the same checks for the RDNA4 matrix-core kernel (QUASAR_HIP_WMMA), skipped (77) off gfx12.
 // Usage: qsa_prompt_attn_parity [context=32768] [queries=2048] [reps=5]
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
 #include "../prefill/qsa_prefill_batch.hpp"
-#ifdef STRATA_SYCL_TLA_ATTN
-#include "strata/prefill/kernels.hpp"
-#include "strata/kernels/rope_scaling.hpp"
-#include "strata/sycl_queue.hpp"
+#ifdef QUASAR_SYCL_TLA_ATTN
+#include "quasar/prefill/kernels.hpp"
+#include "quasar/kernels/rope_scaling.hpp"
+#include "quasar/sycl_queue.hpp"
 #endif
-#include "strata/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q4.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,8 +31,8 @@
 #include <utility>
 #include <vector>
 
-namespace k = strata::kernels;
-namespace strata::kernels {   // SYCL port: the prompt path's per-cell attention (qsa_decode_attn.dp.cpp)
+namespace k = quasar::kernels;
+namespace quasar::kernels {   // SYCL port: the prompt path's per-cell attention (qsa_decode_attn.dp.cpp)
 void qsa_prompt_attn_percell(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
                              int64_t cap, const QsaShapes& s, float* scratch, float* attn, int64_t n_q, void* stream);
 }
@@ -74,7 +74,7 @@ uint16_t f2h(float f) {
     return *reinterpret_cast<uint16_t *>(&h);
 }
 
-#ifdef STRATA_SYCL_TLA_ATTN
+#ifdef QUASAR_SYCL_TLA_ATTN
 // Exercise the two model entry points against the unfused query and gate operations.
 bool pipeline_parity(const k::QsaShapes& shapes, const k::QsaAttnPools& pools,
                      const std::vector<float>& host_q, const float* query, const float* expected_attention,
@@ -94,9 +94,9 @@ bool pipeline_parity(const k::QsaShapes& shapes, const k::QsaAttnPools& pools,
     float* norm = up(weights);
     float* reference = sycl::malloc_device<float>(count, queue);
     float* candidate = sycl::malloc_device<float>(count, queue);
-    strata::prefill::split_q(full, reference, nq, &queue);
-    strata::prefill::rms_rows(reference, norm, nq * 24, 256, 256, 1e-6f, &queue);
-    strata::prefill::rope(reference, nq, 24, 256, width, ctx - nq, k::rope_scaling(), &queue);
+    quasar::prefill::split_q(full, reference, nq, &queue);
+    quasar::prefill::rms_rows(reference, norm, nq * 24, 256, 256, 1e-6f, &queue);
+    quasar::prefill::rope(reference, nq, 24, 256, width, ctx - nq, k::rope_scaling(), &queue);
     bool ok = k::qsa_tla_prepare_q(full, norm, candidate, nq, ctx - nq, 1e-6f, k::rope_scaling(), &queue);
     std::vector<float> before(count), after(count);
     queue.memcpy(before.data(), reference, count * sizeof(float));
@@ -109,7 +109,7 @@ bool pipeline_parity(const k::QsaShapes& shapes, const k::QsaAttnPools& pools,
     const int stride = width + 32;
     std::vector<uint16_t> expected(size_t(nq) * stride, 0xbeef);
     uint16_t* gated_reference = up(expected);
-    strata::prefill::gate_attn(expected_attention, full, gated_reference, nq, &queue, stride);
+    quasar::prefill::gate_attn(expected_attention, full, gated_reference, nq, &queue, stride);
     queue.memcpy(expected.data(), gated_reference, expected.size() * sizeof(uint16_t)).wait_and_throw();
     for (const auto [available, offset] : {std::pair{expanded_bytes, 0}, std::pair{expanded_bytes - 1, 0},
                                            std::pair{bytes, 0}, std::pair{bytes - 1, 0}, std::pair{expanded_bytes, 1}}) {
@@ -136,7 +136,7 @@ bool pipeline_parity(const k::QsaShapes& shapes, const k::QsaAttnPools& pools,
 #endif
 
 int run(int fmt, int64_t ctx, int64_t nq, int reps, bool bmg_default = false, bool pipeline = false) {   // fmt 1 int8, 0 fp16, 2 q4_0
-#if !defined(__HIPCC__) && !defined(STRATA_USE_HIP)
+#if !defined(__HIPCC__) && !defined(QUASAR_USE_HIP)
     if (fmt == 2) {   // mode 4 (Q4_0 KV) runs on sm_80 and newer only: below that the dispatcher keeps the old kernel
         int dev = 0, major = 0;
         ck(DPCT_CHECK_ERROR(dev = dpct::get_current_device_id()), "device");
@@ -266,7 +266,7 @@ int run(int fmt, int64_t ctx, int64_t nq, int reps, bool bmg_default = false, bo
             for (int64_t c = 0; c < w; ++c) ids[i * cap + c] = (int32_t) (base + c);
         }
     }
-    // QA_DUMP=<file> QA_LAYER=n (S23 probe): the engine's own selections (STRATA_QSA_DUMP records {layer, pos0, T, cap} +
+    // QA_DUMP=<file> QA_LAYER=n (S23 probe): the engine's own selections (QUASAR_QSA_DUMP records {layer, pos0, T, cap} +
     // T*cap cells): the last record of that layer, whose T must be nq and pos0 + T ctx
     if (const char* df = std::getenv("QA_DUMP")) {
         const int want = std::getenv("QA_LAYER") ? std::atoi(std::getenv("QA_LAYER")) : 3;
@@ -361,7 +361,7 @@ int run(int fmt, int64_t ctx, int64_t nq, int reps, bool bmg_default = false, bo
     new_run();
     pc_run();
     bool pipeline_ok = true;
-#ifdef STRATA_SYCL_TLA_ATTN
+#ifdef QUASAR_SYCL_TLA_ATTN
     if (pipeline)
         pipeline_ok = pipeline_parity(s, pl, q, d_q, d_old, d_ids, d_steps, ctx, nq, cap, scratch, batch);
 #endif
@@ -537,9 +537,9 @@ int main(int argc, char** argv) {
     const bool bmg_default = pipeline || (argc > 4 && std::strcmp(argv[4], "--bmg-default") == 0);
     if (!bmg_default) {
 #if defined(_WIN32)
-        if (std::getenv("STRATA_PROMPT_ATTN_XMX") == nullptr) _putenv_s("STRATA_PROMPT_ATTN_XMX", "1");
+        if (std::getenv("QUASAR_PROMPT_ATTN_XMX") == nullptr) _putenv_s("QUASAR_PROMPT_ATTN_XMX", "1");
 #else
-        setenv("STRATA_PROMPT_ATTN_XMX", "1", 0);   // SYCL port: the batched kernel under test is the XMX one (opt-in in the engine)
+        setenv("QUASAR_PROMPT_ATTN_XMX", "1", 0);   // SYCL port: the batched kernel under test is the XMX one (opt-in in the engine)
 #endif
     }
 #if defined(__HIP_PLATFORM_AMD__)
@@ -553,9 +553,9 @@ int main(int argc, char** argv) {
             return 77;
         }
 #if defined(_WIN32)
-        _putenv_s("STRATA_HIP_WMMA", "1");
+        _putenv_s("QUASAR_HIP_WMMA", "1");
 #else
-        setenv("STRATA_HIP_WMMA", "1", 1);
+        setenv("QUASAR_HIP_WMMA", "1", 1);
 #endif
     }
 #endif
@@ -564,9 +564,9 @@ int main(int argc, char** argv) {
     const int reps = argc > 3 ? std::atoi(argv[3]) : 5;
     const bool int8_only = argc > 4 && std::strcmp(argv[4], "--int8-only") == 0;
     if (bmg_default) {
-#ifdef STRATA_SYCL_TLA_ATTN
+#ifdef QUASAR_SYCL_TLA_ATTN
         auto& queue = dpct::get_in_order_queue();
-        if (!strata::kernels::qsa_tla_device_supported(&queue))
+        if (!quasar::kernels::qsa_tla_device_supported(&queue))
             return 77;
         if (pipeline) return run(1, ctx, nq, reps, true, true);
         return run(1, ctx, nq, reps, true) + run(0, ctx, nq, reps, true);

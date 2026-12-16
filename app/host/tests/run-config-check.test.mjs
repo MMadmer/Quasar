@@ -7,9 +7,9 @@ import { NATIVE_FIELDS } from '../server/native-settings.mjs';
 import { openTextFile, textEditorCommand } from '../server/open-text-file.mjs';
 
 const good = `{
-  "exe": "/opt/strata/strata",
+  "exe": "/opt/quasar/quasar",
   "args": ["--native", "/m/a.gguf", "--max-context", "65536"],
-  "env": {"STRATA_PCIE_FRAC_DEFAULT": "old"},
+  "env": {"QUASAR_PCIE_FRAC_DEFAULT": "old"},
   "sampling": {"temperature": 0.7, "repeat_penalty": 1.1},
   "parallel": 2,
   "aliases": "chat, coding",
@@ -57,7 +57,7 @@ test('every key setup itself writes into a run config is a known key, so a fresh
   const text = JSON.stringify({ exe: 'e', args: ['--native', 'm'], args_written: ['--native', 'm'], user_args: ['--pool-workers', '8'], port: 8080 });
   assert.deepEqual(checkRunConfig(text), { ok: true, issues: [] });
   const hy4Text = JSON.stringify({
-    exe: 'component:strata-hy4',
+    exe: 'component:quasar-hy4',
     shape_title: 'Tencent Hy4-Flash',
     arch: 'hy4flash',
     model_name: 'hy4-flash-sq-64',
@@ -88,13 +88,13 @@ test('an unknown key is a warning with the nearest real name, and does not hold 
     ['warning', 'unknown-key-near', 'paralel', 'parallel', 2],
     ['warning', 'unknown-key-near', 'idle_unload_secs', 'idle_unload_s', 3],
     ['warning', 'unknown-key', 'totally_made_up_thing', '', 4]]);
-  assert.match(result.issues[0].message, /"paralel" is not a setting Strata reads, so it is ignored\. Did you mean "parallel"\?/);
+  assert.match(result.issues[0].message, /"paralel" is not a setting Quasar reads, so it is ignored\. Did you mean "parallel"\?/);
   assert.equal(nearestKey('Lazy-Load'), 'lazy_load');
   assert.equal(nearestKey('zzzzzzzz'), null);
 });
 
 test('a bad value is an error that names the key, the line, what is allowed and what was found', () => {
-  const text = '{\n  "parallel": 12,\n  "lazy_load": "yes",\n  "anthropic_thinking": "sometimes",\n  "idle_unload_s": 1.5,\n  "port": 70000,\n  "args": ["--ple-io", 4],\n  "env": {"PATH": "/x", "STRATA_Y": 2},\n  "sampling": {"temperature": -1, "top_k": 0.5, "banana": 3},\n  "gpu": "first",\n  "layer_split": "32,16",\n  "reasoning_effort": "max"\n}';
+  const text = '{\n  "parallel": 12,\n  "lazy_load": "yes",\n  "anthropic_thinking": "sometimes",\n  "idle_unload_s": 1.5,\n  "port": 70000,\n  "args": ["--ple-io", 4],\n  "env": {"PATH": "/x", "QUASAR_Y": 2},\n  "sampling": {"temperature": -1, "top_k": 0.5, "banana": 3},\n  "gpu": "first",\n  "layer_split": "32,16",\n  "reasoning_effort": "max"\n}';
   const result = checkRunConfig(text);
   assert.equal(result.ok, false);
   const by = key => result.issues.filter(i => i.key === key);
@@ -104,7 +104,7 @@ test('a bad value is an error that names the key, the line, what is allowed and 
   assert.equal(by('idle_unload_s')[0].code, 'whole-range');
   assert.equal(by('port')[0].code, 'number-range');
   assert.equal(by('args')[0].code, 'args-type');
-  assert.deepEqual(by('env').map(i => i.code), ['env-value'], 'names other than STRATA_ (PATH) are kept, only a non-text value is wrong');
+  assert.deepEqual(by('env').map(i => i.code), ['env-value'], 'names other than QUASAR_ (PATH) are kept, only a non-text value is wrong');
   assert.deepEqual(by('sampling').map(i => [i.code, i.params.key]), [['number-range', 'sampling.temperature'], ['whole-range', 'sampling.top_k'], ['unknown-key', 'sampling.banana']]);
   assert.equal(by('gpu')[0].code, 'gpu');
   assert.equal(by('layer_split')[0].code, 'layer-split');
@@ -123,14 +123,14 @@ test('--host, --port and --api-key in args are a warning, not a refusal', () => 
 });
 
 test('the text editor: Notepad on Windows, text mode on a Mac, the system text-file program on Linux', async () => {
-  assert.deepEqual(await textEditorCommand('C:\\s\\strata-q.json', { platform: 'win32' }), ['notepad.exe', ['C:\\s\\strata-q.json']]);
-  assert.deepEqual(await textEditorCommand('/s/strata-q.json', { platform: 'darwin' }), ['open', ['-t', '/s/strata-q.json']]);
+  assert.deepEqual(await textEditorCommand('C:\\s\\quasar-q.json', { platform: 'win32' }), ['notepad.exe', ['C:\\s\\quasar-q.json']]);
+  assert.deepEqual(await textEditorCommand('/s/quasar-q.json', { platform: 'darwin' }), ['open', ['-t', '/s/quasar-q.json']]);
   const ask = async (command, args) => command === 'xdg-mime' ? 'org.gnome.gedit.desktop\n' : args[1] === 'command -v gtk-launch' ? '/usr/bin/gtk-launch\n' : '';
-  assert.deepEqual(await textEditorCommand('/s/strata-q.json', { platform: 'linux', ask }), ['/usr/bin/gtk-launch', ['org.gnome.gedit.desktop', '/s/strata-q.json']]);
+  assert.deepEqual(await textEditorCommand('/s/quasar-q.json', { platform: 'linux', ask }), ['/usr/bin/gtk-launch', ['org.gnome.gedit.desktop', '/s/quasar-q.json']]);
   const noEditor = async () => '';
   const seen = [];
-  await openTextFile('/s/strata-q.json', { platform: 'linux', ask: noEditor, recorder: seen });
-  assert.deepEqual(seen, [['xdg-open', '/s/strata-q.json']], 'with no text editor known the file’s own program opens it');
+  await openTextFile('/s/quasar-q.json', { platform: 'linux', ask: noEditor, recorder: seen });
+  assert.deepEqual(seen, [['xdg-open', '/s/quasar-q.json']], 'with no text editor known the file’s own program opens it');
 });
 
 test('every issue sentence exists in all nine languages and keeps its slots', async () => {
@@ -142,7 +142,7 @@ test('every issue sentence exists in all nine languages and keeps its slots', as
     { code: 'json', line: 3, params: { line: 3 } }, { code: 'json', line: null, params: { line: 0 } }, { code: 'not-object', params: {} },
     { code: 'unknown-key-near', params: { key: 'paralel', near: 'parallel' } }, { code: 'unknown-key', params: { key: 'zzz' } },
     { code: 'args-type', params: {} }, { code: 'args-managed', params: {} }, { code: 'env-type', params: {} },
-    { code: 'env-value', params: { name: 'STRATA_X' } }, { code: 'sampling-type', params: {} }, { code: 'bool', params: { key: 'lazy_load', value: '"yes"' } },
+    { code: 'env-value', params: { name: 'QUASAR_X' } }, { code: 'sampling-type', params: {} }, { code: 'bool', params: { key: 'lazy_load', value: '"yes"' } },
     { code: 'number-range', params: { key: 'port', min: 1, max: 65535, value: '0' } }, { code: 'whole-range', params: { key: 'parallel', min: 1, max: 8, value: '12' } },
     { code: 'choice', params: { key: 'gpu_order', choices: 'auto, as_given', value: '"x"' } }, { code: 'text', params: { key: 'aliases' } },
     { code: 'layer-split', params: {} }, { code: 'gpu', params: {} },
@@ -168,7 +168,7 @@ test('the notes the app itself writes into the file (ui_resource_baseline, ui_vi
 
 test('inkling_thinking_budget (Inkling-2-Mini default thinking budget, 0.2.21) is a known key with a number from 0 up, not flagged', () => {
   assert.ok(KNOWN_KEYS.has('inkling_thinking_budget'));
-  const text = JSON.stringify({ exe: 'component:strata-inkling', arch: 'inkling2_loop', args: ['--native', 'Inkling-2-Mini-SQ-10.strata'], inkling_thinking_budget: 400 });
+  const text = JSON.stringify({ exe: 'component:quasar-inkling', arch: 'inkling2_loop', args: ['--native', 'Inkling-2-Mini-SQ-10.strata'], inkling_thinking_budget: 400 });
   const ok = checkRunConfig(text);
   assert.equal(ok.ok, true, JSON.stringify(ok.issues));
   assert.equal(ok.issues.filter(i => i.key === 'inkling_thinking_budget').length, 0);
@@ -178,7 +178,7 @@ test('inkling_thinking_budget (Inkling-2-Mini default thinking budget, 0.2.21) i
 
 test('inkling_budget_cap (#7133: false keeps a client\'s full thinking budget) is a known key and must be true or false', () => {
   assert.ok(KNOWN_KEYS.has('inkling_budget_cap'));
-  const ok = checkRunConfig(JSON.stringify({ exe: 'component:strata-inkling', arch: 'inkling2_loop', args: ['--native', 'Inkling-2-Mini-SQ-10.strata'], inkling_budget_cap: false }));
+  const ok = checkRunConfig(JSON.stringify({ exe: 'component:quasar-inkling', arch: 'inkling2_loop', args: ['--native', 'Inkling-2-Mini-SQ-10.strata'], inkling_budget_cap: false }));
   assert.equal(ok.issues.filter(i => i.key === 'inkling_budget_cap').length, 0, JSON.stringify(ok.issues));
   const bad = checkRunConfig(JSON.stringify({ exe: 'x', args: [], inkling_budget_cap: 'no' }));
   assert.ok(bad.issues.some(i => i.key === 'inkling_budget_cap'), 'a string is reported');

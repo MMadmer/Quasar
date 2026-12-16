@@ -1,11 +1,11 @@
 // tests/mgpu/transport_choice_test.cpp - which transport a measured link gets (pure), and what the doorbell stub does.  CPU only, no GPU.
-#include "strata/mgpu/transport.hpp"
+#include "quasar/mgpu/transport.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <string>
 
-using namespace strata::mgpu;
+using namespace quasar::mgpu;
 
 namespace {
 int g_fail = 0;

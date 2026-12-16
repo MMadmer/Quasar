@@ -2,9 +2,9 @@
 #include <cstdio>
 #include <cstring>
 
-#include "strata/core/ink_pin_rule.hpp"
+#include "quasar/core/ink_pin_rule.hpp"
 
-using strata::ink_pin_rule;
+using quasar::ink_pin_rule;
 
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)

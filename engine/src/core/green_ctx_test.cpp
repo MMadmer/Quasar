@@ -1,5 +1,5 @@
 // src/core/green_ctx_test.cpp - unit tests for two-way disjoint Green Context planning and G3 chunk gate (#8962).
-#include "strata/core/green_ctx.hpp"
+#include "quasar/core/green_ctx.hpp"
 
 #include <cstdio>
 #include <string>
@@ -15,7 +15,7 @@ void check(bool cond, const char* msg) {
 }  // namespace
 
 int main() {
-    using namespace strata::core;
+    using namespace quasar::core;
 
     // Older headers have no alignment fields. An older driver cannot populate them either.
     struct LegacySm { unsigned smCount; };
@@ -29,17 +29,17 @@ int main() {
     // Env parsing: unset/0 stays off
     check(green_prefill_sms_env(nullptr) == 0 && green_prefill_sms_env("") == 0 &&
           green_prefill_sms_env("0") == 0 && green_prefill_sms_env("-16") == 0,
-          "STRATA_GREEN_PREFILL_SMS unset/0/negative stays off");
+          "QUASAR_GREEN_PREFILL_SMS unset/0/negative stays off");
     check(green_prefill_sms_env("130") == 130 && green_prefill_sms_env("98") == 98,
-          "STRATA_GREEN_PREFILL_SMS positive value parsed");
+          "QUASAR_GREEN_PREFILL_SMS positive value parsed");
 
     // G3 chunk gate env
     check(green_min_tokens_env(nullptr) == kGreenDefaultMinTokens &&
           green_min_tokens_env("") == kGreenDefaultMinTokens,
-          "STRATA_GREEN_PREFILL_MIN_TOKENS defaults to 512");
+          "QUASAR_GREEN_PREFILL_MIN_TOKENS defaults to 512");
     check(green_min_tokens_env("0") == 0 && green_min_tokens_env("-5") == 0 &&
           green_min_tokens_env("1024") == 1024,
-          "STRATA_GREEN_PREFILL_MIN_TOKENS parses explicit threshold");
+          "QUASAR_GREEN_PREFILL_MIN_TOKENS parses explicit threshold");
     check(!green_chunk_eligible(false, 4096, 512) &&
           !green_chunk_eligible(true, 511, 512) &&
           green_chunk_eligible(true, 512, 512) &&
@@ -131,7 +131,7 @@ int main() {
               "default GreenPartition is inactive");
         gp.destroy();
         gp.destroy();
-#if !STRATA_HAVE_CUDA_GREEN_CTX
+#if !QUASAR_HAVE_CUDA_GREEN_CTX
         std::string err;
         check(!gp.init(0, 64, err) && !err.empty() && !gp.active(),
               "stub GreenPartition::init returns false with diagnostic");

@@ -1,8 +1,8 @@
 /**
- * The Strata profile for the Harness, generated from what the host knows right now.
+ * The Quasar profile for the Harness, generated from what the host knows right now.
  *
  * The static profile in `integrations/harness/profile/cordis.patch.yml` names one local route on a
- * fixed port. The app needs more than that: whichever local Strata instances are ready, and one route
+ * fixed port. The app needs more than that: whichever local Quasar instances are ready, and one route
  * per saved API connection, so that each chat can pick its own model. This module writes the same two
  * Cordis entries (`agent-default-model`, `llm-pi-ai`) for the current set.
  *
@@ -34,14 +34,14 @@ export const ASSUMED_API_CONTEXT = 128_000;
 /**
  * The three chat modes as Harness permission presets (see README, "Modes"). A preset is a
  * sandbox mode plus an approval policy; the Harness switches them with its own `/permission` command.
- *   manual  open sandbox + ask:        the Strata gate (plugins/strata-gate.mjs) asks BEFORE any change runs; nothing is denied first
+ *   manual  open sandbox + ask:        the Quasar gate (plugins/quasar-gate.mjs) asks BEFORE any change runs; nothing is denied first
  *   plan    read-only sandbox + never: nothing can change, and the agent is told not to ask
  *   bypass  danger-full-access + never: the Harness's own full-access, never-ask bundle (its `danger-full-access` preset)
  */
 export const MODE_PRESETS = Object.freeze({
-  manual: { key: 'strata-manual', sandbox: 'danger-full-access', approval: 'ask', name: 'Manual', description: 'Asks before changing a file or running a command that changes anything.' },
-  plan: { key: 'strata-plan', sandbox: 'read-only', approval: 'never', name: 'Plan', description: 'Read-only. Nothing is changed and no approval prompts appear.' },
-  bypass: { key: 'strata-bypass', sandbox: 'danger-full-access', approval: 'never', name: 'Bypass', description: 'Full access without approval prompts. Files and commands anywhere on this computer run without asking.' },
+  manual: { key: 'quasar-manual', sandbox: 'danger-full-access', approval: 'ask', name: 'Manual', description: 'Asks before changing a file or running a command that changes anything.' },
+  plan: { key: 'quasar-plan', sandbox: 'read-only', approval: 'never', name: 'Plan', description: 'Read-only. Nothing is changed and no approval prompts appear.' },
+  bypass: { key: 'quasar-bypass', sandbox: 'danger-full-access', approval: 'never', name: 'Bypass', description: 'Full access without approval prompts. Files and commands anywhere on this computer run without asking.' },
 });
 export const DEFAULT_MODE = 'manual';
 /** Helper agents running at once when no local engine sets the limit (the Harness's own default). */
@@ -56,21 +56,21 @@ export const MIN_LOCAL_HELPERS = 4;
 export const modeOf = value => (Object.hasOwn(MODE_PRESETS, value) ? value : DEFAULT_MODE);
 
 /** The approval gate plugin (plain ESM, loaded by absolute path). */
-export const GATE_PLUGIN = fileURLToPath(new URL('./plugins/strata-gate.mjs', import.meta.url));
+export const GATE_PLUGIN = fileURLToPath(new URL('./plugins/quasar-gate.mjs', import.meta.url));
 /** The app's web search (DuckDuckGo, or the person's own Exa / Perplexity key), registered with the Harness's web seam. */
-/** Compaction that measures the real prompt and summarises in pieces that fit the window (plugins/strata-context.mjs). */
-export const CONTEXT_PLUGIN = fileURLToPath(new URL('./plugins/strata-context.mjs', import.meta.url));
-const WORKING_MEMORY_PLUGIN = fileURLToPath(new URL('./plugins/strata-working-memory.mjs', import.meta.url));
-const EDIT_RECOVERY_PLUGIN = fileURLToPath(new URL('./plugins/strata-edit-recovery.mjs', import.meta.url));
-export const MODELS_PLUGIN = fileURLToPath(new URL('./plugins/strata-models.mjs', import.meta.url));
-const QUESTIONS_PLUGIN = fileURLToPath(new URL('./plugins/strata-questions.mjs', import.meta.url));
-export const SEARCH_PLUGIN = fileURLToPath(new URL('./plugins/strata-search.mjs', import.meta.url));
+/** Compaction that measures the real prompt and summarises in pieces that fit the window (plugins/quasar-context.mjs). */
+export const CONTEXT_PLUGIN = fileURLToPath(new URL('./plugins/quasar-context.mjs', import.meta.url));
+const WORKING_MEMORY_PLUGIN = fileURLToPath(new URL('./plugins/quasar-working-memory.mjs', import.meta.url));
+const EDIT_RECOVERY_PLUGIN = fileURLToPath(new URL('./plugins/quasar-edit-recovery.mjs', import.meta.url));
+export const MODELS_PLUGIN = fileURLToPath(new URL('./plugins/quasar-models.mjs', import.meta.url));
+const QUESTIONS_PLUGIN = fileURLToPath(new URL('./plugins/quasar-questions.mjs', import.meta.url));
+export const SEARCH_PLUGIN = fileURLToPath(new URL('./plugins/quasar-search.mjs', import.meta.url));
 /** The app's own tool server for the tools a person writes (instructions, commands). */
 export const CUSTOM_TOOLS_SCRIPT = fileURLToPath(new URL('./custom-tools-mcp.mjs', import.meta.url));
 /** Run as administrator (#5968): the app's one-tool server that asks Windows for the rights, one command at a time. */
 export const ADMIN_TOOL_SCRIPT = fileURLToPath(new URL('./admin-tool-mcp.mjs', import.meta.url));
 export const VISUAL_BROWSER_SCRIPT = fileURLToPath(new URL('./visual-browser-mcp.mjs', import.meta.url));
-export const MEMORY_MCP_SCRIPT = fileURLToPath(new URL('./strata-memory-mcp.mjs', import.meta.url));
+export const MEMORY_MCP_SCRIPT = fileURLToPath(new URL('./quasar-memory-mcp.mjs', import.meta.url));
 
 /** The search service as the person knows it, for the question that comes before the first web search in a chat. */
 const SEARCH_NAMES = Object.freeze({ builtin: 'DuckDuckGo, or Bing when DuckDuckGo is busy', exa: 'Exa', perplexity: 'Perplexity', deepseek: 'DeepSeek' });
@@ -95,13 +95,13 @@ export function mcpRows(servers, env, skipped = []) {
     if (ids.has(`mcp-${slug(name)}`)) { skipped.push({ name, why: 'duplicate' }); continue; }
     ids.add(`mcp-${slug(name)}`);
     const token = (kind, key, value) => {
-      const variable = `STRATA_MCP_${index}_${kind}_${slug(key).replace(/-/g, '_').toUpperCase()}`;
+      const variable = `QUASAR_MCP_${index}_${kind}_${slug(key).replace(/-/g, '_').toUpperCase()}`;
       env[variable] = String(value);
       return `@@JS:process.env.${variable}@@`;
     };
     const rawTimeoutSec = server.timeoutSec ?? server.timeout_s ?? server.timeout;
-    const envTimeoutMs = process.env.STRATA_MCP_TIMEOUT_MS && Number(process.env.STRATA_MCP_TIMEOUT_MS) > 0
-      ? Math.round(Number(process.env.STRATA_MCP_TIMEOUT_MS))
+    const envTimeoutMs = process.env.QUASAR_MCP_TIMEOUT_MS && Number(process.env.QUASAR_MCP_TIMEOUT_MS) > 0
+      ? Math.round(Number(process.env.QUASAR_MCP_TIMEOUT_MS))
       : undefined;
     const timeoutMs = Number(rawTimeoutSec) > 0
       ? Math.round(Number(rawTimeoutSec) * 1000)
@@ -175,7 +175,7 @@ export function compactionHeadroom(context, outputBudget, env = process.env) {
 
 /**
  * The pressure fraction at which compaction starts, the Harness's own default (compaction-basic `thresholdRatio`, 0.8).
- * `STRATA_COMPACTION_THRESHOLD_RATIO` (0.1..0.99) moves it: on a large window the fraction, not the headroom, is what
+ * `QUASAR_COMPACTION_THRESHOLD_RATIO` (0.1..0.99) moves it: on a large window the fraction, not the headroom, is what
  * decides, so 0.8 makes a 256K chat summarise its history at 204K tokens. A value outside the range is ignored.
  */
 export const DEFAULT_THRESHOLD_RATIO = 0.8;
@@ -183,7 +183,7 @@ export const DEFAULT_THRESHOLD_RATIO = 0.8;
 /**
  * The person's own choice in the app (Settings -> "Summarize older messages"), set by the host from its saved settings.
  * It sets the whole choice: a name left null means "not chosen", so the environment and then the default still apply for
- * it, and an operator's `STRATA_COMPACTION_*` keep working until the person touches the control.
+ * it, and an operator's `QUASAR_COMPACTION_*` keep working until the person touches the control.
  */
 let chosen = { thresholdRatio: null, headroomFraction: null };
 /**
@@ -206,15 +206,15 @@ export const compactionChoice = () => ({ ...chosen });
 
 export function thresholdRatio(env = process.env) {
   if (chosen.thresholdRatio !== null) return chosen.thresholdRatio;
-  const v = Number.parseFloat(env?.STRATA_COMPACTION_THRESHOLD_RATIO);
+  const v = Number.parseFloat(env?.QUASAR_COMPACTION_THRESHOLD_RATIO);
   return Number.isFinite(v) && v >= 0.1 && v <= 0.99 ? v : DEFAULT_THRESHOLD_RATIO;
 }
 
-/** The fraction of the room left after the reply that compaction keeps free; `STRATA_COMPACTION_HEADROOM_FRACTION` (0..0.5) moves it from the default 0.125. */
+/** The fraction of the room left after the reply that compaction keeps free; `QUASAR_COMPACTION_HEADROOM_FRACTION` (0..0.5) moves it from the default 0.125. */
 export const DEFAULT_HEADROOM_FRACTION = 0.125;
 export function headroomFraction(env = process.env) {
   if (chosen.headroomFraction !== null) return chosen.headroomFraction;
-  const v = Number.parseFloat(env?.STRATA_COMPACTION_HEADROOM_FRACTION);
+  const v = Number.parseFloat(env?.QUASAR_COMPACTION_HEADROOM_FRACTION);
   return Number.isFinite(v) && v >= 0 && v <= 0.5 ? v : DEFAULT_HEADROOM_FRACTION;
 }
 
@@ -229,11 +229,11 @@ export function compactionThreshold(context, outputBudget, env = process.env) {
 }
 
 /**
- * The thinking levels the chat's Reasoning menu offers, as wire values for a local Strata model. `off` sends
+ * The thinking levels the chat's Reasoning menu offers, as wire values for a local Quasar model. `off` sends
  * chat_template_kwargs.enable_thinking false; the rest send it true plus reasoning_effort (the server maps high and max to its top level).
  */
 export const LOCAL_EFFORTS = Object.freeze({ off: null, low: 'low', medium: 'medium', high: 'high', max: 'high' });
-/** Thinking levels for Tencent Hy4-Flash: Off, High (default), Max (passes max through to strata-hy4's max reasoning budget). */
+/** Thinking levels for Tencent Hy4-Flash: Off, High (default), Max (passes max through to quasar-hy4's max reasoning budget). */
 export const HY4_LOCAL_EFFORTS = Object.freeze({ off: null, low: 'high', medium: 'high', high: 'high', max: 'max' });
 /** Inkling-2-Mini thinks (0.2.21). The server's levels: none/off 0, minimal 0.1, low 0.2, medium 0.7, high 0.9, xhigh and max 0.99. The menu's words go through as they are (Off sends enable_thinking false and no effort), Max as "max" (the other local models' server maps Max to high). */
 export const INKLING_LOCAL_EFFORTS = Object.freeze({ off: null, low: 'low', medium: 'medium', high: 'high', max: 'max' });
@@ -250,7 +250,7 @@ export const EFFORT_LEVEL = Object.freeze({ off: 'off', minimal: 'minimal', low:
 export const OPENROUTER_EFFORTS = Object.freeze({ off: 'none', low: 'low', medium: 'medium', high: 'high', max: 'xhigh' });
 export const DEEPSEEK_EFFORTS = Object.freeze({ off: 'none', low: 'low', medium: 'high', high: 'high', max: 'max' });
 const EFFORT_API_LEVELS = Object.freeze({ ...LOCAL_EFFORTS, off: 'none' });
-export const REASONING_FORMATS = Object.freeze(['auto', 'default', 'strata', 'deepseek', 'effort']);
+export const REASONING_FORMATS = Object.freeze(['auto', 'default', 'quasar', 'deepseek', 'effort']);
 /** Whether a connection is OpenRouter (the catalog entry, or its address), whatever address it is reached at. */
 export const isOpenRouter = conn => conn?.provider === 'openrouter' || (() => { try { return /(^|\.)openrouter\.ai$/i.test(new URL(conn.baseUrl).hostname); } catch { return false; } })();
 export function connectionReasoningFormat(conn) {
@@ -264,9 +264,9 @@ export function connectionReasoningFormat(conn) {
 export function connectionReasoningEfforts(conn, model) {
   const format = connectionReasoningFormat(conn);
   if (model.reasoning === false || (model.reasoning !== true && conn.reasoningFormat !== format)) return null;
-  if (/^hy4-flash/i.test(String(model?.id ?? '')) && (format === 'strata' || format === 'effort')) return HY4_LOCAL_EFFORTS;
+  if (/^hy4-flash/i.test(String(model?.id ?? '')) && (format === 'quasar' || format === 'effort')) return HY4_LOCAL_EFFORTS;
   switch (format) {
-    case 'strata': return LOCAL_EFFORTS;
+    case 'quasar': return LOCAL_EFFORTS;
     case 'openrouter': return OPENROUTER_EFFORTS;
     case 'deepseek': return DEEPSEEK_EFFORTS;
     case 'effort': return EFFORT_API_LEVELS;
@@ -298,7 +298,7 @@ export function outputBudget(context, maxOutput = null) {
 /**
  * @param {object} input
  * @param {Array<{id:string,label?:string,baseUrl:string,modelId:string,context?:number,key?:string,vision?:boolean,slots?:number}>} input.local
- *        ready local instances; the first is the default route (`strata-local`)
+ *        ready local instances; the first is the default route (`quasar-local`)
  * @param {Array<{id:string,name:string,baseUrl:string,protocol:string,apiKey?:string,models:Array<{id:string,name?:string,contextMax?:number|null}>}>} input.connections
  * @returns {{patch:string, env:Record<string,string>, routes:Array, defaultRoute:object|null, signature:string}}
  */
@@ -343,7 +343,7 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
   let slots = 0;
   /** Per-model compaction timing (see compactionHeadroom). */
   const compaction = [];
-  /** Where pressure compaction starts for each route and model, in tokens (read by plugins/strata-compaction.mjs, which leaves a range alone when a summary could not bring the conversation under it). */
+  /** Where pressure compaction starts for each route and model, in tokens (read by plugins/quasar-compaction.mjs, which leaves a range alone when a summary could not bring the conversation under it). */
   const compactionLimits = {};
   const addCompaction = (provider, model, window, out) => {
     compaction.push({ provider, model, headroomTokens: compactionHeadroom(window, out), thresholdRatio: thresholdRatio() });
@@ -356,7 +356,7 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
     const keys = {};
     for (const budget of [0, ...BUDGETS]) {
       const key = `${route}~s${budget}`;
-      providers[key] = { ...def, displayName: `${def.displayName} (with your response settings)`, baseURL: `${proxyBase}/${key}/v1`, ...(budget ? { headers: { ...(def.headers ?? {}), 'x-strata-budget': String(budget) } } : {}) };
+      providers[key] = { ...def, displayName: `${def.displayName} (with your response settings)`, baseURL: `${proxyBase}/${key}/v1`, ...(budget ? { headers: { ...(def.headers ?? {}), 'x-quasar-budget': String(budget) } } : {}) };
       shapeTargets[key] = realBase;
       for (const m of def.models) addCompaction(key, m.id, m.contextWindow, m.maxTokens);
       keys[budget] = key;
@@ -365,18 +365,18 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
   }
 
   local.forEach((inst, index) => {
-    const route = index === 0 ? 'strata-local' : `strata-local-${slug(inst.id)}`;
-    const keyEnv = `STRATA_LOCAL_KEY_${index}`;
+    const route = index === 0 ? 'quasar-local' : `quasar-local-${slug(inst.id)}`;
+    const keyEnv = `QUASAR_LOCAL_KEY_${index}`;
     // pi-ai's OpenAI-compatible client insists on some key before it sends anything. A worker that
     // does not authenticate gets a fixed placeholder; one that does gets its real key, by reference.
-    env[keyEnv] = inst.key || 'strata-local';
+    env[keyEnv] = inst.key || 'quasar-local';
     const context = inst.context ?? 32768;
     const isInklingModel = inst.arch === 'inkling2_loop' || /^inkling-2-mini/i.test(String(inst.modelId ?? ''));
     const isHy4Model = inst.arch === 'hy4flash' || /^hy4-flash/i.test(String(inst.modelId ?? ''));
     const isLingModel = inst.arch === 'ling32' || /^ling-3\.2-air/i.test(String(inst.modelId ?? ''));
     const isQwen4Model = inst.arch === 'qwen4exp_q4_lite' || /^qwen4-35b-a3b/i.test(String(inst.modelId ?? ''));
     providers[route] = {
-      displayName: inst.label ? `Strata (local) ${inst.label}` : 'Strata (local)',
+      displayName: inst.label ? `Quasar (local) ${inst.label}` : 'Quasar (local)',
       api: 'openai-completions',
       baseURL: inst.baseUrl,
       apiKeyEnv: keyEnv,
@@ -384,7 +384,7 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
       // A long prompt read sends only SSE comments, which pi-ai's OpenAI client drops, so its 300 s stream-idle timer would cut the
       // request five minutes in (#3623). 60 minutes is a backstop: serve ends a hung engine and the bridge's watchdog ends a lost turn.
       streamIdleTimeoutMs: 60 * 60_000,
-      // The Strata server reads the thinking level from `chat_template_kwargs` (enable_thinking, reasoning_effort) or from a top-level
+      // The Quasar server reads the thinking level from `chat_template_kwargs` (enable_thinking, reasoning_effort) or from a top-level
       // reasoning_effort; a top-level `enable_thinking` (pi-ai's `qwen` format) is ignored, so the model went on thinking with the menu on Off.
       // Inkling-2-Mini thinks like the others (0.2.21): its thinking comes back as reasoning_content, and Off sends none.
       compat: THINKING_COMPAT,
@@ -405,8 +405,8 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
     const protocol = PROTOCOL[conn.protocol];
     if (!protocol) return;
     const route = `api-${slug(conn.id).slice(0, 12)}`;
-    const keyEnv = `STRATA_API_KEY_${slug(conn.id).replace(/-/g, '_').toUpperCase().slice(0, 12)}`;
-    // A model server on this network that wants no key (llama.cpp, LM Studio, another Strata) still needs some value: the OpenAI-style client
+    const keyEnv = `QUASAR_API_KEY_${slug(conn.id).replace(/-/g, '_').toUpperCase().slice(0, 12)}`;
+    // A model server on this network that wants no key (llama.cpp, LM Studio, another Quasar) still needs some value: the OpenAI-style client
     // refuses to send anything without one, and the person saw "the model rejected the credentials".
     const keyless = !conn.apiKey && protocol === 'openai-completions';
     if (conn.apiKey) env[keyEnv] = conn.apiKey;
@@ -425,7 +425,7 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
       baseURL,
       retryPolicy: AGENT_RETRY_POLICY,
       ...(conn.apiKey || keyless ? { apiKeyEnv: keyEnv } : {}),
-      ...(protocol === 'openai-completions' ? { compat: format === 'strata' ? THINKING_COMPAT : {
+      ...(protocol === 'openai-completions' ? { compat: format === 'quasar' ? THINKING_COMPAT : {
         ...storeCompat(baseURL),
         ...(format === 'openrouter' ? { thinkingFormat: 'openrouter' } : {}),
         ...(format === 'deepseek' ? { thinkingFormat: 'deepseek', supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true } : {}),
@@ -462,44 +462,44 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
   const mcp = mcpRows({ ...modelServers, ...(tools.servers ?? {}) }, mcpEnv, mcpSkipped);
   Object.assign(env, mcpEnv);
   // The person's own instruction and command tools come from the app's tool server; a command tool asks in Manual like any connected tool.
-  const own = (kind, on) => on && tools.toolFile ? [{ id: `mcp-strata-${kind}`, name: '@deepseek-ai/dsh-mcp-client', config: { serverName: `strata-${kind}`, transport: 'stdio', command: process.execPath, args: [CUSTOM_TOOLS_SCRIPT, kind, tools.toolFile] } }] : [];
+  const own = (kind, on) => on && tools.toolFile ? [{ id: `mcp-quasar-${kind}`, name: '@deepseek-ai/dsh-mcp-client', config: { serverName: `quasar-${kind}`, transport: 'stdio', command: process.execPath, args: [CUSTOM_TOOLS_SCRIPT, kind, tools.toolFile] } }] : [];
   // The browser: Playwright's tool server on the person's own Chrome or Edge, in a separate empty profile (what the Harness's own browser provider does). Every action asks in Manual.
   const browserRows = tools.browserEnabled && tools.browserPath && tools.browserCli
-    ? [{ id: 'mcp-browser', name: '@deepseek-ai/dsh-mcp-client', config: { serverName: 'browser', transport: 'stdio', command: process.execPath, args: [tools.browserCli, '--browser', 'chromium', '--isolated', ...(process.env.STRATA_BROWSER_HEADLESS === '1' ? ['--headless'] : []), '--executable-path', tools.browserPath] } }] : [];
+    ? [{ id: 'mcp-browser', name: '@deepseek-ai/dsh-mcp-client', config: { serverName: 'browser', transport: 'stdio', command: process.execPath, args: [tools.browserCli, '--browser', 'chromium', '--isolated', ...(process.env.QUASAR_BROWSER_HEADLESS === '1' ? ['--headless'] : []), '--executable-path', tools.browserPath] } }] : [];
   // Run as administrator (#5968): only when the person turned it on, on Windows. Manual asks first; Windows asks for every call.
-  const adminRows = tools.runAsAdminEnabled ? [{ id: 'mcp-strata-admin', name: '@deepseek-ai/dsh-mcp-client', config: { serverName: 'strata-admin', transport: 'stdio', command: process.execPath, args: [ADMIN_TOOL_SCRIPT] } }] : [];
+  const adminRows = tools.runAsAdminEnabled ? [{ id: 'mcp-quasar-admin', name: '@deepseek-ai/dsh-mcp-client', config: { serverName: 'quasar-admin', transport: 'stdio', command: process.execPath, args: [ADMIN_TOOL_SCRIPT] } }] : [];
   const visualBrowserRows = visualBrowser?.api && visualBrowser?.token ? (() => {
-    env.STRATA_VISUAL_BROWSER_API = String(visualBrowser.api);
-    env.STRATA_VISUAL_BROWSER_TOKEN = String(visualBrowser.token);
+    env.QUASAR_VISUAL_BROWSER_API = String(visualBrowser.api);
+    env.QUASAR_VISUAL_BROWSER_TOKEN = String(visualBrowser.token);
     return [{
-      id: 'mcp-strata-visual-browser',
+      id: 'mcp-quasar-visual-browser',
       name: '@deepseek-ai/dsh-mcp-client',
       config: {
-        serverName: 'strata-visual-browser',
+        serverName: 'quasar-visual-browser',
         transport: 'stdio',
         command: process.execPath,
         args: [VISUAL_BROWSER_SCRIPT],
         env: {
-          STRATA_VISUAL_BROWSER_API: '@@JS:process.env.STRATA_VISUAL_BROWSER_API@@',
-          STRATA_VISUAL_BROWSER_TOKEN: '@@JS:process.env.STRATA_VISUAL_BROWSER_TOKEN@@',
+          QUASAR_VISUAL_BROWSER_API: '@@JS:process.env.QUASAR_VISUAL_BROWSER_API@@',
+          QUASAR_VISUAL_BROWSER_TOKEN: '@@JS:process.env.QUASAR_VISUAL_BROWSER_TOKEN@@',
         },
       },
     }];
   })() : [];
   const memoryRows = cognitiveMemory?.api && cognitiveMemory?.token ? (() => {
-    env.STRATA_MEMORY_API = String(cognitiveMemory.api);
-    env.STRATA_MEMORY_TOKEN = String(cognitiveMemory.token);
+    env.QUASAR_MEMORY_API = String(cognitiveMemory.api);
+    env.QUASAR_MEMORY_TOKEN = String(cognitiveMemory.token);
     return [{
-      id: 'mcp-strata-memory',
+      id: 'mcp-quasar-memory',
       name: '@deepseek-ai/dsh-mcp-client',
       config: {
-        serverName: 'strata-memory',
+        serverName: 'quasar-memory',
         transport: 'stdio',
         command: process.execPath,
         args: [MEMORY_MCP_SCRIPT],
         env: {
-          STRATA_MEMORY_API: '@@JS:process.env.STRATA_MEMORY_API@@',
-          STRATA_MEMORY_TOKEN: '@@JS:process.env.STRATA_MEMORY_TOKEN@@',
+          QUASAR_MEMORY_API: '@@JS:process.env.QUASAR_MEMORY_API@@',
+          QUASAR_MEMORY_TOKEN: '@@JS:process.env.QUASAR_MEMORY_TOKEN@@',
         },
       },
     }];
@@ -508,11 +508,11 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
   // Web search: DuckDuckGo with no key unless the person chose a keyed service AND saved its key (then that one; never a half-set-up one).
   const searchOn = !tools.off.has('search');
   const keyed = ['exa', 'perplexity', 'deepseek'].includes(tools.search.provider) && tools.search.key ? tools.search.provider : null;
-  if (searchOn && keyed) env.STRATA_SEARCH_KEY = tools.search.key;
+  if (searchOn && keyed) env.QUASAR_SEARCH_KEY = tools.search.key;
   const webRows = !searchOn ? [] : keyed === 'deepseek'
-    ? [{ id: 'web', config: { searchProvider: 'deepseek-official', fetchProvider: 'http' } }, { id: 'web-search-deepseek', config: { apiKeyEnv: 'STRATA_SEARCH_KEY' } }]
+    ? [{ id: 'web', config: { searchProvider: 'deepseek-official', fetchProvider: 'http' } }, { id: 'web-search-deepseek', config: { apiKeyEnv: 'QUASAR_SEARCH_KEY' } }]
     : [{ id: 'web', config: { searchProvider: keyed ?? DDG_PROVIDER_ID, fetchProvider: 'http' } }, { id: 'web-search-deepseek', disabled: true },
-      { insert: [{ id: 'strata-web-search', name: SEARCH_PLUGIN, config: { provider: keyed ?? 'duckduckgo', keyEnv: 'STRATA_SEARCH_KEY', ...(searchMock ? { mock: searchMock } : {}) } }] }];
+      { insert: [{ id: 'quasar-web-search', name: SEARCH_PLUGIN, config: { provider: keyed ?? 'duckduckgo', keyEnv: 'QUASAR_SEARCH_KEY', ...(searchMock ? { mock: searchMock } : {}) } }] }];
   /** The models a helper agent may be started on: the table the model-choice plugin and the Harness's allow-list are written from. */
   const subagentRoutes = routes.map(r => ({ provider: r.route, model: r.modelId, name: r.name, connection: r.connectionName, local: r.kind === 'local' }));
   const entries = [
@@ -523,22 +523,22 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
     { id: 'subagent', config: { maxActiveSubagents: slots > 0 ? Math.max(slots, MIN_LOCAL_HELPERS) : DEFAULT_API_HELPERS } },
     // Manual asks before a change runs, so the person sees one Approve/Deny card and nothing has happened yet.
     // Its web question names the search service the person chose (a keyed one only when its key is saved), and the person's switch skips the question.
-    ...(gate ? [{ insert: [{ id: 'strata-gate', name: GATE_PLUGIN, config: { web: { provider: SEARCH_NAMES[keyed ?? 'builtin'], skipAsk: tools.webWithoutAsking === true }, blocked: tools.blockedFolders ?? [] } }] }] : []),
-    // Compaction decides from what the model server measured, and its summary requests always fit the window (plugins/strata-context.mjs).
-    { insert: [{ id: 'strata-context', name: CONTEXT_PLUGIN, config: contextOptimizer?.enabled ? { contextOptimizer } : {} }] },
+    ...(gate ? [{ insert: [{ id: 'quasar-gate', name: GATE_PLUGIN, config: { web: { provider: SEARCH_NAMES[keyed ?? 'builtin'], skipAsk: tools.webWithoutAsking === true }, blocked: tools.blockedFolders ?? [] } }] }] : []),
+    // Compaction decides from what the model server measured, and its summary requests always fit the window (plugins/quasar-context.mjs).
+    { insert: [{ id: 'quasar-context', name: CONTEXT_PLUGIN, config: contextOptimizer?.enabled ? { contextOptimizer } : {} }] },
     ...(workingMemory ? [{ insert: [
-      { id: 'strata-working-memory', name: WORKING_MEMORY_PLUGIN, config: {} },
-      { id: 'strata-edit-recovery', name: EDIT_RECOVERY_PLUGIN, config: {} },
+      { id: 'quasar-working-memory', name: WORKING_MEMORY_PLUGIN, config: {} },
+      { id: 'quasar-edit-recovery', name: EDIT_RECOVERY_PLUGIN, config: {} },
     ] }] : []),
-    ...(!tools.off.has('questions') ? [{ insert: [{ id: 'strata-questions', name: QUESTIONS_PLUGIN, config: {} }] }] : []),
-    // Helper agents on a model the person names: every model the app can reach is allowed, and the plugin makes the choice forgiving (plugins/strata-models.mjs).
+    ...(!tools.off.has('questions') ? [{ insert: [{ id: 'quasar-questions', name: QUESTIONS_PLUGIN, config: {} }] }] : []),
+    // Helper agents on a model the person names: every model the app can reach is allowed, and the plugin makes the choice forgiving (plugins/quasar-models.mjs).
     ...(subagentRoutes.length ? [{ id: 'subagent-model-selection-settings', config: { enabled: true, allowedModels: subagentRoutes.map(r => ({ provider: r.provider, model: r.model })) } }] : []),
-    ...(subagentRoutes.length ? [{ insert: [{ id: 'strata-models', name: MODELS_PLUGIN, config: { routes: subagentRoutes } }] }] : []),
+    ...(subagentRoutes.length ? [{ insert: [{ id: 'quasar-models', name: MODELS_PLUGIN, config: { routes: subagentRoutes } }] }] : []),
     ...(mcp.length || ownRows.length ? [{ insert: [...mcp, ...ownRows] }] : []),
     ...webRows,
     // The reminder tools would be a second scheduler beside the app's Tasks. The tool groups the person switched off in Settings -> Tools are left out.
-    { id: 'preset-standard', name: '@deepseek-ai/dsh-agent-preset', config: standardPreset({ off: tools.off, search: searchOn, skillsDir, compaction, compactionLimits, modelNames: subagentRoutes.length > 0, skillTool: process.env.STRATA_AGENT_ALL_TOOLS === '1' || hasEnabledSkills(skillsDir) }) },
-    // Strata names its chats itself; the Harness's own title request would be an extra model call on
+    { id: 'preset-standard', name: '@deepseek-ai/dsh-agent-preset', config: standardPreset({ off: tools.off, search: searchOn, skillsDir, compaction, compactionLimits, modelNames: subagentRoutes.length > 0, skillTool: process.env.QUASAR_AGENT_ALL_TOOLS === '1' || hasEnabledSkills(skillsDir) }) },
+    // Quasar names its chats itself; the Harness's own title request would be an extra model call on
     // every first prompt (and, for an API route, an unrequested one).
     { id: 'session-title-llm', disabled: true },
     // Office documents are not previewed in the app (the converter is not shipped): do not try to start it.
@@ -547,7 +547,7 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
   // JSON is valid YAML, and a JSON document cannot be mis-quoted by a model id or a display name.
   // JSON is valid YAML. A tool server's secret is a `!!js process.env.NAME` value, swapped in after stringifying.
   const json = JSON.stringify(entries, null, 2).replace(/"@@JS:([A-Za-z0-9_.]+)@@"/g, '!!js $1');
-  const patch = `# Generated by the Strata host. Contains credential NAMES only, never values.\n${json}\n`;
+  const patch = `# Generated by the Quasar host. Contains credential NAMES only, never values.\n${json}\n`;
   // The signature decides whether the running agent must be restarted. It covers the secret values
   // through a hash so a changed key is noticed, and the hash is never reversible into the key.
   const signature = createHash('sha256').update(patch).update(JSON.stringify(Object.entries(env).sort())).digest('hex').slice(0, 16);
@@ -555,8 +555,8 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
   // restarted for the next message; the routes are compared separately (a changed context size alone does not restart it).
   // The approval gate's own settings are in it too (the blocked folders, the search service it names, whether web needs no question): the gate reads them once, when the
   // Harness starts, so a change in Settings -> Tools reaches the next message only if it restarts the Harness (SAFETY: a blocked folder was not enforced until the host restarted).
-  const gateEntry = entries.find(e => e.insert?.some(x => x.id === 'strata-gate')) ?? null;
-  const toolsSignature = createHash('sha256').update(JSON.stringify([mcp, ownRows, webRows, entries.find(e => e.id === 'preset-standard'), gateEntry, env.STRATA_SEARCH_KEY ?? '', mcpEnv, ...(contextOptimizer?.enabled ? [contextOptimizer] : [])])).digest('hex').slice(0, 16);
+  const gateEntry = entries.find(e => e.insert?.some(x => x.id === 'quasar-gate')) ?? null;
+  const toolsSignature = createHash('sha256').update(JSON.stringify([mcp, ownRows, webRows, entries.find(e => e.id === 'preset-standard'), gateEntry, env.QUASAR_SEARCH_KEY ?? '', mcpEnv, ...(contextOptimizer?.enabled ? [contextOptimizer] : [])])).digest('hex').slice(0, 16);
   return { patch, env, routes, defaultRoute, signature, toolsSignature, shapeTargets, mcpSkipped };
 }
 

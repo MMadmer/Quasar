@@ -2,7 +2,7 @@
 // usage: decode_prof TYPE K N_OUT NCOLS [MODE] [REPS]
 //   TYPE: 8 | 12 | 14 (GGUF ids);  MODE: mmvq (default) | window | wpair | grouped | gpair | multi
 //   window / wpair / grouped / gpair use 16 experts (n_group = 16 * NCOLS entries, runs of NCOLS), multi uses 8 groups.
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 
 #include <cuda_runtime.h>
 
@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace own = strata::hy4_flash::own;
+namespace own = quasar::hy4_flash::own;
 
 static void ck(cudaError_t e) { if (e != cudaSuccess) { std::fprintf(stderr, "CUDA: %s\n", cudaGetErrorString(e)); std::exit(1); } }
 

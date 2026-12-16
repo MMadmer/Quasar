@@ -1,4 +1,4 @@
-// #5661: an API client could not use a model's MCP tools at all (the gateway forces strata_mcp off), and PR #5721 would have let any client
+// #5661: an API client could not use a model's MCP tools at all (the gateway forces quasar_mcp off), and PR #5721 would have let any client
 // on any listener turn them on. They now reach the engine only when every guard holds: the app's own listener (not LAN sharing, not the
 // tunnel), a loopback address, no Origin of another site, an API key set and sent, and the person's opt-in for that model in Serving
 // (default off). Each guard alone refuses; all of them together allow it; without an opt-in nothing changes.
@@ -9,13 +9,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const home = mkdtempSync(join(tmpdir(), 'strata-mcp-guard-'));
-process.env.STRATA_HOME = home;
+const home = mkdtempSync(join(tmpdir(), 'quasar-mcp-guard-'));
+process.env.QUASAR_HOME = home;
 const serving = await import('../server/serving.mjs');
 const { nativeGateway } = await import('../server/native-gateway.mjs');
 test.after(() => { try { rmSync(home, { recursive: true, force: true }); } catch { /* temp folder */ } });
 
-const KEY = 'sk-strata-test-key';
+const KEY = 'sk-quasar-test-key';
 const MODEL = 'qwen3.8-flash';
 const req = ({ address = '127.0.0.1', origin, key = KEY } = {}) => ({ socket: { remoteAddress: address }, headers: { ...(origin === undefined ? {} : { origin }), ...(key ? { authorization: `Bearer ${key}` } : {}) } });
 const setUp = ({ key = KEY, on = true } = {}) => {
@@ -48,7 +48,7 @@ test('all guards together allow it; each guard alone refuses', () => {
   for (const origin of ['https://evil.example', 'http://127.0.0.1.evil.example', 'null', '']) assert.equal(serving.mcpToolsRefusal(req({ origin }), 'app', MODEL), 'foreign-origin', origin);
   // the key: not sent, wrong
   assert.equal(serving.mcpToolsRefusal(req({ key: null }), 'app', MODEL), 'no-key');
-  assert.equal(serving.mcpToolsRefusal(req({ key: 'sk-strata-wrong' }), 'app', MODEL), 'no-key');
+  assert.equal(serving.mcpToolsRefusal(req({ key: 'sk-quasar-wrong' }), 'app', MODEL), 'no-key');
   // another model, or the opt-in turned off again
   assert.equal(serving.mcpToolsRefusal(req(), 'app', 'other-model'), 'off');
   serving.patch({ mcpTools: { model: MODEL, on: false } });
@@ -74,7 +74,7 @@ test('the opt-in list takes only well-formed choices and stays bounded', () => {
 const listen = server => new Promise(r => server.listen(0, '127.0.0.1', () => r(server.address().port)));
 const close = server => new Promise(r => server.close(r));
 
-test('the gateway: strata_mcp reaches the engine only when the client asks and the guards allow it', { timeout: 15000 }, async () => {
+test('the gateway: quasar_mcp reaches the engine only when the client asks and the guards allow it', { timeout: 15000 }, async () => {
   const received = [];
   const engine = http.createServer(async (rq, rs) => { let t = ''; for await (const c of rq) t += c; received.push(JSON.parse(t)); rs.writeHead(200, { 'content-type': 'application/json' }); rs.end('{"choices":[{"message":{"role":"assistant","content":"ok"}}]}'); });
   const enginePort = await listen(engine);
@@ -88,20 +88,20 @@ test('the gateway: strata_mcp reaches the engine only when the client asks and t
     await nativeGateway(via === 'none' ? opts : { ...opts, mcpAllowed: model => serving.mcpToolsAllowed(rq, via, model) });
   });
   const port = await listen(gateway);
-  const call = async (body, headers = {}) => { const r = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}`, ...headers }, body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: 'list my files' }], ...body }) }); assert.equal(r.status, 200); await r.text(); return received.at(-1).strata_mcp; };
+  const call = async (body, headers = {}) => { const r = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}`, ...headers }, body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: 'list my files' }], ...body }) }); assert.equal(r.status, 200); await r.text(); return received.at(-1).quasar_mcp; };
   try {
     setUp();
-    assert.equal(await call({ strata_mcp: true }, { 'x-test-via': 'app' }), true, 'every guard holds');
+    assert.equal(await call({ quasar_mcp: true }, { 'x-test-via': 'app' }), true, 'every guard holds');
     assert.equal(await call({}, { 'x-test-via': 'app' }), false, 'the client did not ask');
-    assert.equal(await call({ strata_mcp: 'true' }, { 'x-test-via': 'app' }), false, 'only a boolean true asks');
-    assert.equal(await call({ strata_mcp: true }, { 'x-test-via': 'share' }), false);
-    assert.equal(await call({ strata_mcp: true }, { 'x-test-via': 'tunnel' }), false);
-    assert.equal(await call({ strata_mcp: true }, { 'x-test-via': 'app', origin: 'https://evil.example' }), false);
-    assert.equal(await call({ strata_mcp: true }, { 'x-test-via': 'none' }), false, 'a caller that passes no guard: off, as before');
+    assert.equal(await call({ quasar_mcp: 'true' }, { 'x-test-via': 'app' }), false, 'only a boolean true asks');
+    assert.equal(await call({ quasar_mcp: true }, { 'x-test-via': 'share' }), false);
+    assert.equal(await call({ quasar_mcp: true }, { 'x-test-via': 'tunnel' }), false);
+    assert.equal(await call({ quasar_mcp: true }, { 'x-test-via': 'app', origin: 'https://evil.example' }), false);
+    assert.equal(await call({ quasar_mcp: true }, { 'x-test-via': 'none' }), false, 'a caller that passes no guard: off, as before');
     serving.patch({ mcpTools: { model: MODEL, on: false } });
-    assert.equal(await call({ strata_mcp: true }, { 'x-test-via': 'app' }), false, 'opt-in off');
+    assert.equal(await call({ quasar_mcp: true }, { 'x-test-via': 'app' }), false, 'opt-in off');
     setUp({ key: null });
-    assert.equal(await call({ strata_mcp: true }, { 'x-test-via': 'app' }), false, 'no key set');
+    assert.equal(await call({ quasar_mcp: true }, { 'x-test-via': 'app' }), false, 'no key set');
   } finally { await close(gateway); await close(engine); }
 });
 

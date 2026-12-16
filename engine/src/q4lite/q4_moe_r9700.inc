@@ -1,11 +1,11 @@
-// src/q4lite/q4_moe_r9700.inc - HIP (Radeon AI PRO R9700 gfx1201, STRATA_R9700_Q4=1):
+// src/q4lite/q4_moe_r9700.inc - HIP (Radeon AI PRO R9700 gfx1201, QUASAR_R9700_Q4=1):
 //   1. k_i8_dir_wire_r9700<C, NQ, NS>: gfx1201 register-direct Wave32 INT8 WMMA dense GEMM (EXACT=1 / 0-ULP).
 //   2. k_i8_dirx_r9700_c<C, DN, NS, NQ, L>: gfx1201 compacted per-code routed INT8 WMMA (EXACT=1 / 0-ULP).
 //   3. k_f16_dir_wire_r9700<C, NQ> & k_f16_dirx_r9700_c<C, DN, NQ, L>:
 //      gfx1201 128x(2*NQ*16)x32 LDS-tiled Wave32 FP16 WMMA (191 TFLOPS, 256 threads = 8 waves, 20.5 KiB LDS,
 //      zero scale quantization loss, supports TN=128 routed experts so every expert weight is loaded ONCE per 4K chunk!).
 //
-// Included by q4_moe.cu inside its anonymous namespace under #if defined(STRATA_USE_HIP), right after q4_moe_halo.inc.
+// Included by q4_moe.cu inside its anonymous namespace under #if defined(QUASAR_USE_HIP), right after q4_moe_halo.inc.
 
 template <int C, int L = 0>
 __device__ __forceinline__ iu8frag_t r9700_wire_afrag(const uint8_t* blk, int g, int h, int j, const uint32_t* s_tab) {

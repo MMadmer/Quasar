@@ -3,7 +3,7 @@
 
 #include <cfloat>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 
 void argmax_rows(const float* logits, int N, int V, int* out, cudaStream_t s) {
     sy::launch(s, N, 256, (32 * 2) * 4, [=](sy::Blk b, char* smem) {
@@ -61,4 +61,4 @@ void prune_experts(int* ridx, float* rw, int N, int top_k, float tau, cudaStream
     });
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

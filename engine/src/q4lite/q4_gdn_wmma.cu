@@ -8,16 +8,16 @@
 #include <cstdint>
 #include <cstring>
 
-#if defined(__HIPCC__) || defined(STRATA_USE_HIP)
+#if defined(__HIPCC__) || defined(QUASAR_USE_HIP)
 #include <cuda_fp16.h>
 
-#include "strata/core/geometry.hpp"
+#include "quasar/core/geometry.hpp"
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 
-constexpr int S = strata::core::kCompiledGeometry.ssm_state_size, HK = strata::core::kCompiledGeometry.ssm_k_heads, HV = strata::core::kCompiledGeometry.ssm_v_heads,
-              C = strata::core::kCompiledGeometry.ssm_conv_channels;
+constexpr int S = quasar::core::kCompiledGeometry.ssm_state_size, HK = quasar::core::kCompiledGeometry.ssm_k_heads, HV = quasar::core::kCompiledGeometry.ssm_v_heads,
+              C = quasar::core::kCompiledGeometry.ssm_conv_channels;
 constexpr int64_t CONV_TILE = 64;   // (only the fused-conv kernel of the gfx12 include uses it; not launched here)
 #define Q4_GDN_VH(qh, j) ((qh) * (HV / HK) + (j))   // Qwen4 (HF order): the value heads of key head qh are qh * VPK .. qh * VPK + VPK - 1
 #define Q4_GDN_QH(vh) ((vh) / (HV / HK))
@@ -90,10 +90,10 @@ bool gdn_wmma_scan_y16_r9700(float* state, const float* hist, const float* qkv, 
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite
 #else
-namespace strata::q4lite {
+namespace quasar::q4lite {
 bool gdn_wmma_scan(float*, const float*, const float*, const float*, const float*, const float*, float, void*, int64_t, float*, cudaStream_t) { return false; }
 bool gdn_wmma_scan_y16_r9700(float*, const float*, const float*, const float*, const float*, const float*, const float*, const float*, const float*, float, void*, void*, int64_t, bool, const uint16_t*&, cudaStream_t) { return false; }
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite
 #endif

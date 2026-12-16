@@ -1,5 +1,5 @@
-// The strata-q4-lite component holds two programs (`strata` for the GGUF build, `strata-q4-lite` for the .strata builds). The catalog row of a .strata size carries
-// `engine_has_program` (tools/strata_mcp.py qwen4_program_row); false makes the Models panel say "needs a newer engine" through the existing needsNewerEngine.
+// The quasar-q4-lite component holds two programs (`quasar` for the GGUF build, `quasar-q4-lite` for the .strata builds). The catalog row of a .strata size carries
+// `engine_has_program` (tools/quasar_mcp.py qwen4_program_row); false makes the Models panel say "needs a newer engine" through the existing needsNewerEngine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { markEngine, engineRefusal, lacksProgram, engineTooOld } from '../server/engine-version.mjs';
@@ -12,7 +12,7 @@ const catalog = hasProgram => ({ families: [{ family: 'qwen4-35b-a3b', sizes: [
 ] }] });
 const sizes = marked => Object.fromEntries(marked.families[0].sizes.map(s => [s.id, s.needsNewerEngine]));
 
-test('a .strata size whose engine folder has no strata-q4-lite needs a newer engine; the GGUF build never does', () => {
+test('a .strata size whose engine folder has no quasar-q4-lite needs a newer engine; the GGUF build never does', () => {
   const marked = markEngine(catalog(false), { version: '0.2.30', source: 'feed' });
   assert.deepEqual(sizes(marked), { 'qwen4-35b-a3b-compact': true, 'qwen4-35b-a3b-ud-q4_k_xl': false, 'gyro-s': false });
 });
@@ -44,10 +44,10 @@ test('the refusal for a load or install says what is missing in plain words', ()
 });
 
 test('a run config that names the program inside the component is still a Qwen4 config', () => {
-  assert.equal(QWEN4_COMPONENT, 'strata-q4-lite');
-  for (const exe of ['component:strata-q4-lite', 'component:strata-q4-lite/strata-q4-lite', 'C:/c/shapes/q4_lite/engine/x/strata-q4-lite.exe']) {
+  assert.equal(QWEN4_COMPONENT, 'quasar-q4-lite');
+  for (const exe of ['component:quasar-q4-lite', 'component:quasar-q4-lite/quasar-q4-lite', 'C:/c/shapes/q4_lite/engine/x/quasar-q4-lite.exe']) {
     assert.equal(isQwen4({ exe }), true, exe);
   }
-  assert.equal(isQwen4({ exe: 'component:strata-hy4' }), false);
-  assert.equal(isQwen4({ exe: 'component:strata-q4-lite-other/x' }), false);
+  assert.equal(isQwen4({ exe: 'component:quasar-hy4' }), false);
+  assert.equal(isQwen4({ exe: 'component:quasar-q4-lite-other/x' }), false);
 });

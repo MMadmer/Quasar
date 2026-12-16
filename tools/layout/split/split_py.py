@@ -1,7 +1,7 @@
 """MAP-0216 file split (cleanup step 5.1 / 5.2): move the names of a big Python module that can move UNCHANGED into new modules.
 
     python -I split_py.py <repo folder holding the module> <module file, relative> <package folder, relative> <import prefix> <patched names file> [--plan]
-    e.g. python -I split_py.py <wt>/terminal setup.py strata_setup strata_setup <wt>/patched_setup.txt
+    e.g. python -I split_py.py <wt>/terminal setup.py quasar_setup quasar_setup <wt>/patched_setup.txt
 
 A PURE move: the text of every moved definition is copied unchanged (comments directly above it travel with it), the original module
 imports the names back (a re-export block after its imports), so `module.name` keeps working for every caller and test. A name moves

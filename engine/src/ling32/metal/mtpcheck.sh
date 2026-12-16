@@ -4,7 +4,7 @@
 #     and the binary before the change (ling32-metal.prev9).  Greedy, so the tokens are identical and only the drafts differ.
 #  2. numerics: the MTP layer's output rows of the first prefill chunk of a 4K prompt, grouped vs per-pair (L32_MTP_DUMP), compared on the owner PC (cmp_mtp.py).
 # Run through l32run.sh on m1002.
-S=$HOME/strata-mac/ling32
+S=$HOME/quasar-mac/ling32
 B=$S/bin/ling32-metal
 M=$S/models/Ling-3.2-Air-SQ-96.strata
 MT=$S/models/Ling-3.2-Air-MTP.strata

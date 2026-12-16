@@ -1,5 +1,5 @@
-"""#5232: `strata tune auto --plan` lists what the tune would try and leave out without starting it, from the one planner the run uses
-(autotune.plan_candidates); `strata tune auto NAME` also takes an installed model (IQ3_S, qwen/IQ3_S, a unique part of its name) and refuses a name that fits
+"""#5232: `quasar tune auto --plan` lists what the tune would try and leave out without starting it, from the one planner the run uses
+(autotune.plan_candidates); `quasar tune auto NAME` also takes an installed model (IQ3_S, qwen/IQ3_S, a unique part of its name) and refuses a name that fits
 several or none with the names."""
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import tune_commands as TC
-from strata_control import autotune, profiles, tune_knobs
+from quasar_cli import tune_commands as TC
+from quasar_control import autotune, profiles, tune_knobs
 from tests.tuning.test_autotune import make_ctx, run_tuner, speed_with
 
 
@@ -76,16 +76,16 @@ class FakeCatalog:
         return ("coder-" if family == "coder" else "") + model.lower()
 
     def installed_config(self, tag):
-        hit = [r for r in self.rows if Path(r["path"]).name == f"strata-{tag}.json"]
+        hit = [r for r in self.rows if Path(r["path"]).name == f"quasar-{tag}.json"]
         return Path(hit[0]["path"]) if hit else None
 
     def installed_configs(self):
         return list(self.rows)
 
 
-ROWS = [{"path": "/i/strata-iq3_s.json", "model_name": "qwen3.8-flash-next-iq3_s"},
-        {"path": "/i/strata-q2_0.json", "model_name": "qwen3.8-flash-next-q2_0"},
-        {"path": "/i/strata-unsloth-ud-q4_k_xl.json", "model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl"}]
+ROWS = [{"path": "/i/quasar-iq3_s.json", "model_name": "qwen3.8-flash-next-iq3_s"},
+        {"path": "/i/quasar-q2_0.json", "model_name": "qwen3.8-flash-next-q2_0"},
+        {"path": "/i/quasar-unsloth-ud-q4_k_xl.json", "model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl"}]
 
 
 class Names(unittest.TestCase):
@@ -93,12 +93,12 @@ class Names(unittest.TestCase):
         return TC.installed_model_config(name, catalog=FakeCatalog(ROWS))
 
     def test_a_size_and_family_size(self):
-        self.assertEqual(self.find("IQ3_S"), Path("/i/strata-iq3_s.json"))
-        self.assertEqual(self.find("iq3_s"), Path("/i/strata-iq3_s.json"))
-        self.assertEqual(self.find("qwen/IQ3_S"), Path("/i/strata-iq3_s.json"))
+        self.assertEqual(self.find("IQ3_S"), Path("/i/quasar-iq3_s.json"))
+        self.assertEqual(self.find("iq3_s"), Path("/i/quasar-iq3_s.json"))
+        self.assertEqual(self.find("qwen/IQ3_S"), Path("/i/quasar-iq3_s.json"))
 
     def test_a_unique_part_of_the_name(self):
-        self.assertEqual(self.find("q4_k_xl"), Path("/i/strata-unsloth-ud-q4_k_xl.json"))
+        self.assertEqual(self.find("q4_k_xl"), Path("/i/quasar-unsloth-ud-q4_k_xl.json"))
 
     def test_several_or_none_are_refused_with_the_names(self):
         with self.assertRaises(profiles.ProfileError) as cm:

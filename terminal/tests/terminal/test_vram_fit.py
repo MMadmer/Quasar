@@ -1,4 +1,4 @@
-"""strata_control/vram_fit.py: the fit math with mock card sizes, and its use in setup (sycl/setup_intel.py) and strata launch."""
+"""quasar_control/vram_fit.py: the fit math with mock card sizes, and its use in setup (sycl/setup_intel.py) and quasar launch."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_control import vram_fit as V  # noqa: E402
+from quasar_control import vram_fit as V  # noqa: E402
 
 
 class Measured(unittest.TestCase):
@@ -113,7 +113,7 @@ class SetupIntel(unittest.TestCase):
 
     def run_it(self, m, cfg, vram, drv="i915", **kw):
         notes = []
-        c = m.to_sycl(cfg, m.ROOT / "build-sycl" / "strata", 64.0, {}, vram, drv, "56a1", fit_notes=notes, **kw)
+        c = m.to_sycl(cfg, m.ROOT / "build-sycl" / "quasar", 64.0, {}, vram, drv, "56a1", fit_notes=notes, **kw)
         return c, notes
 
     def test_gyro_m_on_the_a750_gets_a_config_that_starts_and_one_line(self):

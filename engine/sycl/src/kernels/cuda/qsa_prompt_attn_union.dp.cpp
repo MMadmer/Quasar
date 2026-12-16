@@ -1,5 +1,5 @@
-// SYCL port: the prompt attention over 8-query union tiles on XMX (STRATA_PROMPT_ATTN_UNION=1) - see
-// sycl/include/strata/kernels/qsa_prompt_attn_union.hpp.
+// SYCL port: the prompt attention over 8-query union tiles on XMX (QUASAR_PROMPT_ATTN_UNION=1) - see
+// sycl/include/quasar/kernels/qsa_prompt_attn_union.hpp.
 //
 // Pass 2's work-group is 12 sub-groups of 16 for the tile's 96 rows (row j * 12 + h = tile query j, head h). Sub-group
 // s is (row group rg = s / 2 of 16 rows, half hf = s % 2). The scores are computed as S^T = K Q^T: the accumulator's
@@ -10,13 +10,13 @@
 // staged as FP16 in a per-work-group global slot that stays in L1/L2, so every matrix tile is one 2D block load; Q^T
 // is packed into the same slot once per work-group as the constant B operand; P goes through local memory once, as
 // the A operand of P V.
-#include "strata/kernels/qsa_prompt_attn_union.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/kernels/qsa_prompt_attn_union.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/sycl_queue.hpp"
 #include <sycl/sycl.hpp>
-#if !defined(STRATA_NO_DG2_XMX) && !defined(STRATA_XMX_SG8_ONLY)
+#if !defined(QUASAR_NO_DG2_XMX) && !defined(QUASAR_XMX_SG8_ONLY)
 #include <sycl/ext/oneapi/matrix/matrix.hpp>
 #include <sycl/ext/intel/experimental/grf_size_properties.hpp>
 #endif
@@ -28,22 +28,22 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace strata::kernels {
-#if !defined(STRATA_NO_DG2_XMX) && !defined(STRATA_XMX_SG8_ONLY)
+namespace quasar::kernels {
+#if !defined(QUASAR_NO_DG2_XMX) && !defined(QUASAR_XMX_SG8_ONLY)
 class qsa_union_build;   // kernel names: namespace scope
 class qsa_union_attn;
 namespace {
 namespace jm = sycl::ext::oneapi::experimental::matrix;
 namespace jmi = sycl::ext::intel::experimental::matrix;
 constexpr int HD = 256;
-constexpr int G = (int) (strata::core::kCompiledGeometry.n_head / strata::core::kCompiledGeometry.n_head_kv);
+constexpr int G = (int) (quasar::core::kCompiledGeometry.n_head / quasar::core::kCompiledGeometry.n_head_kv);
 constexpr int TQ = 8, ROWS = TQ * G;                         // tile query j, head h -> row j * G + h
 constexpr int SG = 16, NSG = ROWS / 8, THREADS = SG * NSG;   // 2 sub-groups per 16-row group
 constexpr int CH = 64, RG = ROWS / 16, PS = CH + 8;          // union cells per chunk, row groups, P row stride
 constexpr int RANGE = 16384;                                 // union build: cells per local bitmap pass
 constexpr int BUILD_THREADS = 256;
 constexpr int64_t TILES = 256;                               // tiles per (build, attention) launch pair
-static_assert(HD == strata::core::kCompiledGeometry.head_dim && ROWS > 0 && ROWS % 16 == 0,
+static_assert(HD == quasar::core::kCompiledGeometry.head_dim && ROWS > 0 && ROWS % 16 == 0,
               "qsa_prompt_attn_union requires head_dim == 256 and (8 * n_head / n_head_kv) divisible by 16");
 
 // a work-group's global staging slot, in halves: Q^T, then the chunk's K and V
@@ -400,15 +400,15 @@ Scratch* scratch_for(sycl::queue* st, int64_t cap, int64_t nkv) {
         const sycl::device dev = st->get_device();
         const char* why = nullptr;
         // the tiles are joint_matrix 8x16x16 on sub-group 16 and assume Xe2's accumulator layout (a lane holds a column)
-        if (strata::intel_gpu_gen(dev) != strata::IntelGpuGen::Battlemage) why = "not a Battlemage card";
+        if (quasar::intel_gpu_gen(dev) != quasar::IntelGpuGen::Battlemage) why = "not a Battlemage card";
         else if (!st->is_in_order()) why = "the queue is not in order";
         else if (dev.get_info<sycl::info::device::local_mem_size>() < Lay::bytes) why = "too little local memory";
         sc.ok = why == nullptr;
         if (why)
-            std::fprintf(stderr, "strata: STRATA_PROMPT_ATTN_UNION ignored on %s: %s\n",
+            std::fprintf(stderr, "quasar: QUASAR_PROMPT_ATTN_UNION ignored on %s: %s\n",
                          dev.get_info<sycl::info::device::name>().c_str(), why);
         else
-            std::fprintf(stderr, "strata: prompt attention on XMX, 8-query selection unions (STRATA_PROMPT_ATTN_UNION)\n");
+            std::fprintf(stderr, "quasar: prompt attention on XMX, 8-query selection unions (QUASAR_PROMPT_ATTN_UNION)\n");
     }
     if (!sc.ok) return nullptr;
     if (sc.cap < cap || sc.nkv != nkv) {
@@ -419,7 +419,7 @@ Scratch* scratch_for(sycl::queue* st, int64_t cap, int64_t nkv) {
         sc.ucount = sycl::malloc_device<int32_t>((size_t) TILES, *st);
         sc.stage = sycl::malloc_device<sycl::half>((size_t) TILES * nkv * SLOT, *st);
         if (!sc.ulist || !sc.umask || !sc.ucount || !sc.stage) {
-            std::fprintf(stderr, "strata: STRATA_PROMPT_ATTN_UNION ignored: no device memory for its %.1f MiB of scratch\n",
+            std::fprintf(stderr, "quasar: QUASAR_PROMPT_ATTN_UNION ignored: no device memory for its %.1f MiB of scratch\n",
                          (double) ((size_t) TILES * TQ * cap * 5 + (size_t) TILES * nkv * SLOT * 2) / 1048576.0);
             release(sc, *st);
             sc.ok = false;
@@ -430,16 +430,16 @@ Scratch* scratch_for(sycl::queue* st, int64_t cap, int64_t nkv) {
     return &sc;
 }
 }  // namespace
-#endif  // !STRATA_NO_DG2_XMX && !STRATA_XMX_SG8_ONLY
+#endif  // !QUASAR_NO_DG2_XMX && !QUASAR_XMX_SG8_ONLY
 
 bool qsa_prompt_attn_union_on() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_PROMPT_ATTN_UNION"); return v != nullptr && std::atoi(v) != 0; }();
+    static const bool on = [] { const char* v = std::getenv("QUASAR_PROMPT_ATTN_UNION"); return v != nullptr && std::atoi(v) != 0; }();
     return on;
 }
 
 bool qsa_prompt_attn_union(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps, int64_t cap,
                            const QsaShapes& s, float* attn, int64_t n_q, void* stream) {
-#if defined(STRATA_NO_DG2_XMX) || defined(STRATA_XMX_SG8_ONLY)
+#if defined(QUASAR_NO_DG2_XMX) || defined(QUASAR_XMX_SG8_ONLY)
     (void) q; (void) pools; (void) ids; (void) steps; (void) cap; (void) s; (void) attn; (void) n_q; (void) stream;
     return false;
 #else
@@ -448,7 +448,7 @@ bool qsa_prompt_attn_union(const float* q, const QsaAttnPools& pools, const int3
         cap > (1 << 20) || !ids || !steps || !pools.page_table || !pools.k_q || !pools.v_q || !pools.k_scale ||
         !pools.v_scale || pools.k_q4 || pools.v_q4)
         return false;
-    sycl::queue* st = strata::q_of(stream);
+    sycl::queue* st = quasar::q_of(stream);
     const int nkv = (int) s.n_head_kv, ps = (int) s.page_size;
     Scratch* sc = scratch_for(st, cap, nkv);
     if (sc == nullptr) return false;
@@ -484,4 +484,4 @@ bool qsa_prompt_attn_union(const float* q, const QsaAttnPools& pools, const int3
     return true;
 #endif
 }
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

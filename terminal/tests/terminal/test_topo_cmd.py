@@ -1,4 +1,4 @@
-"""`strata topo [--json]` (strata_cli/topo_cmd.py): runs the engine's strata-topo and prints its report.  The program itself is faked here (its run is the one
+"""`quasar topo [--json]` (quasar_cli/topo_cmd.py): runs the engine's quasar-topo and prints its report.  The program itself is faked here (its run is the one
 seam, `run_probe`); the real program is tested on a GPU box by engine/tests/mgpu.  Checks the words, the exit codes, the JSON envelope, the argument
 pass-through and that a missing program is a sentence, not a traceback."""
 
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import topo_cmd
+from quasar_cli import topo_cmd
 from tests.terminal.launch_support import Home, run_cli
 
 TOPO = {
@@ -28,7 +28,7 @@ class Topo(unittest.TestCase):
     def setUp(self):
         self.home = Home().__enter__()
         self.addCleanup(self.home.__exit__, None, None, None)
-        fd, name = tempfile.mkstemp(prefix="strata-topo-fake-")
+        fd, name = tempfile.mkstemp(prefix="quasar-topo-fake-")
         os.close(fd)
         self.exe = name
         self.addCleanup(os.unlink, name)
@@ -75,13 +75,13 @@ class Topo(unittest.TestCase):
 
     def test_a_machine_without_a_gpu_is_a_valid_empty_answer(self):
         empty = dict(TOPO, devices=[], links=[], warnings=["the runtime enumerates no GPU"])
-        (code, out, err), _ = self.probe(code=3, out=json.dumps(empty), err="strata-topo: warning: the runtime enumerates no GPU\n")
+        (code, out, err), _ = self.probe(code=3, out=json.dumps(empty), err="quasar-topo: warning: the runtime enumerates no GPU\n")
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["devices"], [])
         self.assertIn("no GPU", err)
 
     def test_the_program_failing_is_one_sentence_and_exit_5(self):
-        (code, out, _), _ = self.probe(code=1, out="", err="CUDA error: unknown\nstrata-topo: boom\n")
+        (code, out, _), _ = self.probe(code=1, out="", err="CUDA error: unknown\nquasar-topo: boom\n")
         self.assertEqual(code, 5)
         e = json.loads(out)
         self.assertIs(e["ok"], False)
@@ -111,22 +111,22 @@ class Topo(unittest.TestCase):
         self.assertEqual(json.loads(out)["error"]["code"], "topo_failed")
 
     def test_a_missing_program_is_a_sentence_not_a_traceback(self):
-        missing = str(Path(self.exe).with_name("no-such-strata-topo"))
+        missing = str(Path(self.exe).with_name("no-such-quasar-topo"))
         code, out, err = run_cli(["topo", "--json", "--exe", missing])
         self.assertEqual(code, 5)
         e = json.loads(out)
         self.assertEqual(e["error"]["code"], "topo_unavailable")
-        self.assertIn("strata-topo", e["error"]["message"])
+        self.assertIn("quasar-topo", e["error"]["message"])
         self.assertNotIn("Traceback", out + err)
         code, out, err = run_cli(["topo", "--exe", missing])
         self.assertEqual(code, 5)
-        self.assertIn("strata-topo", err)
+        self.assertIn("quasar-topo", err)
         self.assertEqual(out, "")
 
     def test_where_it_looks(self):
         self.assertEqual(topo_cmd.candidates("/x/y"), [Path("/x/y")])
-        with mock.patch.dict(os.environ, {"STRATA_TOPO_EXE": "/e/strata-topo"}):
-            self.assertEqual(topo_cmd.candidates()[0], Path("/e/strata-topo"))
+        with mock.patch.dict(os.environ, {"QUASAR_TOPO_EXE": "/e/quasar-topo"}):
+            self.assertEqual(topo_cmd.candidates()[0], Path("/e/quasar-topo"))
         names = [str(p) for p in topo_cmd.candidates()]
         self.assertTrue(any(n.replace("\\", "/").endswith("engine/" + topo_cmd.EXE_NAME) for n in names), names)
         self.assertIsNone(topo_cmd.find_exe(str(Path(self.exe).with_name("nope"))))

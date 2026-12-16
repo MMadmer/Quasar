@@ -34,7 +34,7 @@ import { createCognitiveMemoryStore } from './cognitive-memory.mjs';
 import { createWorkspaceIndexManager } from './workspace-index.mjs';
 import { buildTitleMessages, cleanGeneratedTitle } from './chat-title.mjs';
 /**
- * Strata engine host.
+ * Quasar engine host.
  *
  *   node server/index.mjs                 # API only (use with `npm run dev`)
  *   node server/index.mjs --dist dist     # API + the built web app on one port
@@ -110,32 +110,32 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = resolve(HERE, '..');
 const argv = process.argv.slice(2);
 const distFlag = argv.indexOf('--dist');
-// `STRATA_DIST` exists for carriers that load this module directly rather than starting it as its
+// `QUASAR_DIST` exists for carriers that load this module directly rather than starting it as its
 // own process (the Electron app does that). Such a carrier cannot rely on `--dist`: when the host
 // runs as the Electron main process, `process.argv` is Chromium's switch list and the host's own
 // flags are not reliably present. An explicit environment variable is unambiguous, and the CLI
 // `--dist` form keeps working unchanged.
-const DIST = process.env.STRATA_DIST
-  ? resolve(process.env.STRATA_DIST)
+const DIST = process.env.QUASAR_DIST
+  ? resolve(process.env.QUASAR_DIST)
   : distFlag >= 0
     ? resolve(argv[distFlag + 1] ?? join(ROOT, 'dist'))
     : join(ROOT, 'dist');
-const PORT = Number(process.env.STRATA_PORT ?? 8791);
-const HOST = process.env.STRATA_BIND ?? '127.0.0.1';
+const PORT = Number(process.env.QUASAR_PORT ?? 8791);
+const HOST = process.env.QUASAR_BIND ?? '127.0.0.1';
 /* The folder chats work in when nothing else is chosen. It is never the app's own folder (the host is started inside its install
    directory, so `process.cwd()` was "host" in the sidebar and the agent could read and write the app): the person's own
-   Documents\Strata\Workspace (the models folder is next to it, not in it), created on first use, unless STRATA_WORKSPACE names one. */
+   Documents\Quasar\Workspace (the models folder is next to it, not in it), created on first use, unless QUASAR_WORKSPACE names one. */
 function defaultWorkspace() {
-  if (process.env.STRATA_WORKSPACE) return resolve(process.env.STRATA_WORKSPACE);
+  if (process.env.QUASAR_WORKSPACE) return resolve(process.env.QUASAR_WORKSPACE);
   const user = process.env.USERPROFILE ?? process.env.HOME ?? homedir();
   for (const base of workspaceBases(user)) {                // #3749: the Documents folder the models folder uses
-    const dir = join(base, 'Strata', 'Workspace');
+    const dir = join(base, 'Quasar', 'Workspace');
     try { mkdirSync(dir, { recursive: true }); return dir; } catch { /* try the next place */ }
   }
   return user;
 }
 const WORKSPACE = defaultWorkspace();
-const WORKSPACE_NAME = process.env.STRATA_WORKSPACE ? basename(WORKSPACE) : 'Strata';
+const WORKSPACE_NAME = process.env.QUASAR_WORKSPACE ? basename(WORKSPACE) : 'Quasar';
 /** True for the app's own install/source folder or anything inside it. */
 const insideApp = path => { const rel = relative(ROOT, resolve(path)); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
 
@@ -153,14 +153,14 @@ const trackChatSave = fn => {
 const helperRecords = createHelperRecords(chatStore.root);
 const modelProviders = createModelProviders({ directory: store.DATA_DIR, knownThinks: (connection, modelId) => visionProbe.knownThinks(connection, modelId), changed: value => hub.send('providers', withPictureAnswers(value)) });
 const imageModels = createImageModels({ dataDir: store.DATA_DIR, modelsDir: () => store.MODELS_DIR, real: models.REAL, changed: value => hub.send('image-models', value) });
-/* The installed app ships Strata Control (python + strata_control) next to the host; a source checkout has none and keeps its older paths. */
+/* The installed app ships Quasar Control (python + quasar_control) next to the host; a source checkout has none and keeps its older paths. */
 const CONTROL = findControl();
 const control = createControl({ control: CONTROL, log: line => console.log(line) });
-// Files a run as administrator made in Strata's own folders (owner Administrators) are given back to the user at every start; best effort, never blocks.
-if (control && process.platform === 'win32' && !process.env.STRATA_NO_REPAIR_ACCESS) void control.repairAccess().catch(() => {});
+// Files a run as administrator made in Quasar's own folders (owner Administrators) are given back to the user at every start; best effort, never blocks.
+if (control && process.platform === 'win32' && !process.env.QUASAR_NO_REPAIR_ACCESS) void control.repairAccess().catch(() => {});
 /* Which window shows the page (the app window or, when that cannot run, a browser tab) and what only the app window can do: app-ui.mjs. */
 const appUi = createAppUi({ shutdown: () => shutdown() });
-/* The app's version has one source: the desktop shell passes it (STRATA_APP_VERSION, from app/desktop/src-tauri/Cargo.toml). Outside the app it is read from the same file in a checkout, else 'dev'. */
+/* The app's version has one source: the desktop shell passes it (QUASAR_APP_VERSION, from app/desktop/src-tauri/Cargo.toml). Outside the app it is read from the same file in a checkout, else 'dev'. */
 function appVersion() { return appVersionFrom({ env: process.env, here: HERE }); }
 const appUpdater = appUi.updater;
 const shellNotifier = createShellNotifier();
@@ -174,17 +174,17 @@ function shellState() {
     port: PORT, defaultPort: DEFAULT_PORT,
     pinnedPort: saved.port || null, minimizeToTray: saved.tray,
     autoStart: saved.autoStart === true,
-    portNotice: parsePortNotice(process.env.STRATA_PORT_NOTICE),
+    portNotice: parsePortNotice(process.env.QUASAR_PORT_NOTICE),
   };
 }
 /* The engine that ships inside the installer is put in the components folder when this PC has none (or an older one); no network, hashes checked. The model list waits for it. */
-const bundledEngine = control && !process.env.STRATA_NO_BUNDLED_ENGINE
-  ? installBundledEngine({ bundleDir: process.env.STRATA_ENGINE_BUNDLE_DIR || resolve(HERE, '..', '..', 'engine-bundle'), components: componentsDirectory(), log: line => console.log(line) })
+const bundledEngine = control && !process.env.QUASAR_NO_BUNDLED_ENGINE
+  ? installBundledEngine({ bundleDir: process.env.QUASAR_ENGINE_BUNDLE_DIR || resolve(HERE, '..', '..', 'engine-bundle'), components: componentsDirectory(), log: line => console.log(line) })
   : Promise.resolve({ action: 'none' });
-const engineBundleDir = process.env.STRATA_ENGINE_BUNDLE_DIR || resolve(HERE, '..', '..', 'engine-bundle');
+const engineBundleDir = process.env.QUASAR_ENGINE_BUNDLE_DIR || resolve(HERE, '..', '..', 'engine-bundle');
 /* An update from a per-GPU installer leaves its engine-bundle behind; it goes only when the same engine is complete in the store (sizes and hashes). */
 cleanupAfterInstall(bundledEngine, { bundleDir: engineBundleDir, components: componentsDirectory() });
-let bundledEngineSettled = !(control && !process.env.STRATA_NO_BUNDLED_ENGINE);
+let bundledEngineSettled = !(control && !process.env.QUASAR_NO_BUNDLED_ENGINE);
 bundledEngine.then(() => { bundledEngineSettled = true; }, () => { bundledEngineSettled = true; });
 /* A build made for another make of graphics card is not unpacked; Control's answer then carries the plain sentence (with the right download) instead of its own. */
 let bundledWrongMake = null;
@@ -199,7 +199,7 @@ if (control) {
 const fileDownloads=createDownloads({control});
 const native=createNativeControl({control,beforeUpdate:()=>agent.prepareForUpdate(),afterUpdate:()=>agent.resumeAfterUpdate(),ready:bundledEngine,appUpdater,hardwareProbe:()=>(hardware.cachedHardware()?.gpus??[]).map((g,n)=>({index:g.index??n,vram_gb:g.vramGb})),directory:store.DATA_DIR,modelsDirectory:()=>store.MODELS_DIR,nativeDataDirectory:store.nativeDataDirectory,beforeLoad:async()=>{if(models.REAL&&models.library().loaded){if(serving.state().requests.some(r=>runtimeModels.state().instances.some(i=>i.id===r.instanceId)&&["queued","generating"].includes(r.state)))throw new Error("Finish requests before switching engines.");await models.unload();runtimeState();}},requests:()=>serving.state().requests,changed:value=>hub.send('native',value)});
 /* The agent: chats become DeepSeek Harness sessions when that component is installed. It is a separate
-   pinned component (STRATA_HARNESS_DIR), not part of this host, so its absence is a visible capability
+   pinned component (QUASAR_HARNESS_DIR), not part of this host, so its absence is a visible capability
    state and the chat falls back to the direct path with a notice, never silently to another model. */
 // What the person chose in Settings -> Tools (tool groups, web search service and key, the browser, their own tools).
 const llmProxy = createLlmProxy({ targetOf: key => agent.llmTarget(key), samplingNow: () => samplingFromExpert(store.get().expert), onMarker: marker => agent.noteToolMarker(marker) });
@@ -228,7 +228,7 @@ async function pictureRefusal(connection, model) {
 }
 const optimizerSettings = () => savedContextOptimizer(store.get().agentChat?.contextOptimizer);
 const visualBrowserToken = randomBytes(32).toString('hex');
-const shellBridgePort = (() => { try { return process.env.STRATA_SHELL_BRIDGE ? Number(new URL(process.env.STRATA_SHELL_BRIDGE).port) : null; } catch { return null; } })();
+const shellBridgePort = (() => { try { return process.env.QUASAR_SHELL_BRIDGE ? Number(new URL(process.env.QUASAR_SHELL_BRIDGE).port) : null; } catch { return null; } })();
 const visualBrowser = createVisualBrowserManager({
   hostPort: () => PORT,
   forbiddenPorts: () => [
@@ -292,7 +292,7 @@ function executeCognitiveMemoryTool(name, args = {}, fallbackWorkspace = WORKSPA
     const formatted = results.map((r, idx) => `[#${idx + 1}] ${r.header} (score ${r.score})\n${r.snippet}`).join('\n\n---\n\n');
     return { text: `Found ${results.length} hybrid match(es) across ${stats.indexedFiles} indexed files:\n\n${formatted}` };
   }
-  throw new Error(`Unknown Strata memory tool: ${name}`);
+  throw new Error(`Unknown Quasar memory tool: ${name}`);
 }
 
 const agent = createAgentBridge({
@@ -302,7 +302,7 @@ const agent = createAgentBridge({
   visualBrowser: () => (visualBrowser.available().found
     ? { api: `http://127.0.0.1:${PORT}/api/visual-browser`, token: visualBrowserToken }
     : null),
-  cognitiveMemory: () => (process.env.STRATA_AGENT_MEMORY === '0'
+  cognitiveMemory: () => (process.env.QUASAR_AGENT_MEMORY === '0'
     ? null
     : { api: `http://127.0.0.1:${PORT}/api/internal/memory`, token: cognitiveMemoryToken }),
   onGoal: (chatId, goal) => hub.send('goal', { chatId, goal }),
@@ -356,7 +356,7 @@ function compactionView() {
     choice: { thresholdRatio: validRatio(saved.thresholdRatio) ? saved.thresholdRatio : null, headroomFraction: validFraction(saved.headroomFraction) ? saved.headroomFraction : null },
     effective: { thresholdRatio: thresholdRatio(), headroomFraction: headroomFraction() },
     defaults: { thresholdRatio: DEFAULT_THRESHOLD_RATIO, headroomFraction: DEFAULT_HEADROOM_FRACTION },
-    source: { thresholdRatio: sourceOf(saved.thresholdRatio, 'STRATA_COMPACTION_THRESHOLD_RATIO', validRatio), headroomFraction: sourceOf(saved.headroomFraction, 'STRATA_COMPACTION_HEADROOM_FRACTION', validFraction) },
+    source: { thresholdRatio: sourceOf(saved.thresholdRatio, 'QUASAR_COMPACTION_THRESHOLD_RATIO', validRatio), headroomFraction: sourceOf(saved.headroomFraction, 'QUASAR_COMPACTION_HEADROOM_FRACTION', validFraction) },
     model: compactionModelLine(),
   };
 }
@@ -394,12 +394,12 @@ function runtimeState(){
 }
 
 /* No start-up load: the remembered model of the real-engine mode was loaded through a llama.cpp llama-server (0.2.14, also for an imported
-   GGUF nobody had loaded). Models run on the Strata engine, whose own start does not come through here. */
+   GGUF nobody had loaded). Models run on the Quasar engine, whose own start does not come through here. */
 const backend = await detectBackend({ force: true });
 
-console.log(`strata host  ·  http://${HOST}:${PORT}`);
+console.log(`quasar host  ·  http://${HOST}:${PORT}`);
 console.log(`hardware     ·  ${boot.accelerator.label} / ${boot.accelerator.backend} / ${boot.cpu.cores} cores / ${Math.round(boot.memory.totalGb)} GB`);
-const printInference = engine => console.log(`inference    ·  ${models.REAL ? inferenceLine({ backend, engine, settled: bundledEngineSettled }) : 'simulated (design iteration) — set STRATA_REAL_ENGINE=1 for a real engine'}`);
+const printInference = engine => console.log(`inference    ·  ${models.REAL ? inferenceLine({ backend, engine, settled: bundledEngineSettled }) : 'simulated (design iteration) — set QUASAR_REAL_ENGINE=1 for a real engine'}`);
 if (models.REAL && control && backend.kind === 'unavailable' && bundledEngineSettled) void control.engine().catch(() => null).then(printInference);
 else printInference(null);
 console.log(`models dir   ·  ${store.MODELS_DIR}`);
@@ -578,10 +578,10 @@ function noteSkillUse(selected) {
 const execFileAsync = promisify(execFile);
 
 /* ---------------------------------------------------------------- prompt ---
-   What Strata puts in front of every conversation. Counted so the context
+   What Quasar puts in front of every conversation. Counted so the context
    breakdown can show where the window actually goes rather than reporting a
    single opaque total. */
-const SYSTEM_PROMPT = `You are Strata, a local inference assistant running entirely on this computer.
+const SYSTEM_PROMPT = `You are Quasar, a local inference assistant running entirely on this computer.
 Answer plainly and briefly. Use only tools actually offered to you. Ask for file content when no file tool is available.
 Say when you do not know. Never claim to have done something you have not done.`;
 
@@ -707,12 +707,12 @@ function workspaceListing(root = WORKSPACE) {
 
 function clientName(req) {
   const ua = req.headers['user-agent'] ?? '';
-  const header = req.headers['x-strata-client'];
+  const header = req.headers['x-quasar-client'];
   if (typeof header === 'string' && header) return header;
   if (/curl/i.test(ua)) return 'curl';
   if (/python|httpx|requests/i.test(ua)) return 'Python client';
   if (/node|undici|axios/i.test(ua)) return 'Node client';
-  if (/strata/i.test(ua)) return 'Strata chat';
+  if (/quasar/i.test(ua)) return 'Quasar chat';
   return 'Local client';
 }
 
@@ -725,9 +725,9 @@ async function runRemoteTurn({ selection, message, history, images = [], thinkin
     const { connection, model } = modelProviders.resolve(selection);
     if (connection.protocol === 'openai-chat' && model.reasoning == null) await visionProbe.check(connection, model.id);
     const appliedSkills = selectSkills(skillState, message, workspaceId);
-    entry = serving.open({ client: 'Strata chat', endpoint: connection.protocol === 'anthropic' ? '/messages' : connection.protocol === 'openai-responses' ? '/responses' : '/chat/completions', model: `${connection.name} · ${model.name}`, cancel: () => controller.abort(new DOMException('Cancelled by the user', 'AbortError')) });
+    entry = serving.open({ client: 'Quasar chat', endpoint: connection.protocol === 'anthropic' ? '/messages' : connection.protocol === 'openai-responses' ? '/responses' : '/chat/completions', model: `${connection.name} · ${model.name}`, cancel: () => controller.abort(new DOMException('Cancelled by the user', 'AbortError')) });
     serving.mark(entry.id, { state: 'generating' });
-    const result = await modelProviders.stream({ selection, message: withSkills(skillState, message, workspaceId), history: historyWithSkills(skillState, history, workspaceId), images, thinking, signal: requestSignal, systemPrompt: ['You are Strata, a helpful assistant. Answer clearly. Do not claim to have read files or performed actions unless their results are included in the conversation.', userRules.promptBlock()].filter(Boolean).join('\n\n'), onFrame: frame => {
+    const result = await modelProviders.stream({ selection, message: withSkills(skillState, message, workspaceId), history: historyWithSkills(skillState, history, workspaceId), images, thinking, signal: requestSignal, systemPrompt: ['You are Quasar, a helpful assistant. Answer clearly. Do not claim to have read files or performed actions unless their results are included in the conversation.', userRules.promptBlock()].filter(Boolean).join('\n\n'), onFrame: frame => {
       if (frame.type === 'start') noteSkillUse(appliedSkills);
       if (frame.type === 'done') serving.mark(entry.id, { tokensIn: frame.tokensIn, tokensOut: frame.tokensOut, usageSource: frame.usageSource });
       onFrame({ ...frame, requestId: entry.id, model: model.name, contextMax: model.contextMax, remoteModel: true, ...(frame.type === 'start' ? { skills: appliedSkills.map(s => s.name) } : {}) });
@@ -775,11 +775,11 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
   }
   const started = Date.now();
   // A turn the engine is serving must be visible to the rest of the host (Serving, unload guards).
-  const entry = instance ? serving.open({ client: 'Strata chat', endpoint: '/agent', model: instance.apiModelId, instanceId: instance.id, gpuIds: instance.gpus.map(String), cancel: () => { void agent.stop(chatId); } }) : null;
+  const entry = instance ? serving.open({ client: 'Quasar chat', endpoint: '/agent', model: instance.apiModelId, instanceId: instance.id, gpuIds: instance.gpus.map(String), cancel: () => { void agent.stop(chatId); } }) : null;
   if (entry) serving.mark(entry.id, { state: 'generating' });
   const settle = (tokensOut, error) => {
     if (entry) serving.finish(entry.id, { tokensOut, durationMs: Date.now() - started, ...(error ? { error } : {}) });
-    if (!error && !controller.signal.aborted && process.env.STRATA_AGENT_MEMORY !== '0') {
+    if (!error && !controller.signal.aborted && process.env.QUASAR_AGENT_MEMORY !== '0') {
       setImmediate(() => {
         try {
           cognitiveMemoryStore.consolidateTurn({ userMessage: rawUserMessage, assistantAnswer: assistantText, tools: seenTools, workspacePath: cwd });
@@ -792,7 +792,7 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
     const attached = chatAttachments.take(chatId);
     if (attached.length && !/^\//.test(message.trim())) message = withAttachments(message, attached);
     // Cache-safe cross-session recall: attach standing conventions & relevant memories to Turn 1's user message, never mutating the root system prompt.
-    if (process.env.STRATA_AGENT_MEMORY !== '0' && !/^\//.test(message.trim()) && !message.startsWith('SCRIPT:') && !agent.sessionOf(chatId)) {
+    if (process.env.QUASAR_AGENT_MEMORY !== '0' && !/^\//.test(message.trim()) && !message.startsWith('SCRIPT:') && !agent.sessionOf(chatId)) {
       try {
         const recalled = cognitiveMemoryStore.recallForFirstTurn({ message: rawUserMessage, workspacePath: cwd });
         if (recalled.block) {
@@ -833,8 +833,8 @@ async function runTurn({ message, history = [], onFrame, signal, client, workspa
   if (remoteModel) return runRemoteTurn({ selection: remoteModel, message, history, images, thinking, onFrame, signal, workspaceId });
   if(native.hasLive()||nativeModelId){
     let instance;try{instance=native.resolveInstance(nativeModelId??native.state().defaultId);}catch(e){const message=plainNoModel(e.message);onFrame({type:'error',message});return {error:message};}const started=Date.now(),cancel=new AbortController();
-    const entry=serving.open({client:client??'Strata chat',endpoint:'/chat/completions',model:instance.apiModelId,instanceId:instance.id,gpuIds:instance.gpus.map(String),cancel:()=>cancel.abort()});
-    try{serving.mark(entry.id,{state:'generating'});const applied=selectSkills(skillState,message,workspaceId);const hy4Local=instance.arch==='hy4flash'||/^hy4-flash/i.test(String(instance.model??instance.apiModelId??''));const inklingLocal=instance.arch==='inkling2_loop'||/^inkling-2-mini/i.test(String(instance.model??instance.apiModelId??''));const lingLocal=isLing32Instance(instance),q4Local=isQwen4Instance(instance);const thinkKey=String(thinking).toLowerCase();const effortWord=q4Local?qwen4EffortWord(thinkKey):lingLocal?ling32EffortWord(thinkKey):hy4Local?(thinkKey==='xhigh'?'max':({off:'none',minimal:'high',low:'high',medium:'high',high:'high',max:'max'}[String(thinking).toLowerCase()]??'high')):inklingLocal?({off:'none',xhigh:'max',minimal:'minimal'}[thinkKey]??thinkKey):({off:'none',max:'high'}[String(thinking).toLowerCase()]??(thinkKey==='xhigh'?'high':thinkKey));const result=await proxyCompletion({baseUrl:`http://127.0.0.1:${instance.port}/v1`,modelId:instance.apiModelId,authorization:instance.key,message:withSkills(skillState,message,workspaceId),history:historyWithSkills(skillState,history,workspaceId),images,extra:{strata_mcp:useTools===true,...(thinkingBudget>0&&String(thinking).toLowerCase()!=='off'?{reasoning_budget_tokens:thinkingBudget}:{}),reasoning_effort:effortWord},systemPrompt:[SYSTEM_PROMPT,userRules.promptBlock()].filter(Boolean).join('\n\n'),signal:signal?AbortSignal.any([signal,cancel.signal]):cancel.signal,onFrame:frame=>onFrame({...frame,requestId:entry.id,model:instance.label,contextMax:instance.metrics?.engine?.max_context??instance.context,skills:applied.map(s=>s.name)})});serving.mark(entry.id,{...result,usageSource:result.usageSource});serving.finish(entry.id,{tokensOut:result.tokensOut,durationMs:Date.now()-started});return result;}catch(e){serving.finish(entry.id,{durationMs:Date.now()-started,error:e.message});onFrame({type:'error',message:e.message,requestId:entry.id});return {error:e.message};}
+    const entry=serving.open({client:client??'Quasar chat',endpoint:'/chat/completions',model:instance.apiModelId,instanceId:instance.id,gpuIds:instance.gpus.map(String),cancel:()=>cancel.abort()});
+    try{serving.mark(entry.id,{state:'generating'});const applied=selectSkills(skillState,message,workspaceId);const hy4Local=instance.arch==='hy4flash'||/^hy4-flash/i.test(String(instance.model??instance.apiModelId??''));const inklingLocal=instance.arch==='inkling2_loop'||/^inkling-2-mini/i.test(String(instance.model??instance.apiModelId??''));const lingLocal=isLing32Instance(instance),q4Local=isQwen4Instance(instance);const thinkKey=String(thinking).toLowerCase();const effortWord=q4Local?qwen4EffortWord(thinkKey):lingLocal?ling32EffortWord(thinkKey):hy4Local?(thinkKey==='xhigh'?'max':({off:'none',minimal:'high',low:'high',medium:'high',high:'high',max:'max'}[String(thinking).toLowerCase()]??'high')):inklingLocal?({off:'none',xhigh:'max',minimal:'minimal'}[thinkKey]??thinkKey):({off:'none',max:'high'}[String(thinking).toLowerCase()]??(thinkKey==='xhigh'?'high':thinkKey));const result=await proxyCompletion({baseUrl:`http://127.0.0.1:${instance.port}/v1`,modelId:instance.apiModelId,authorization:instance.key,message:withSkills(skillState,message,workspaceId),history:historyWithSkills(skillState,history,workspaceId),images,extra:{quasar_mcp:useTools===true,...(thinkingBudget>0&&String(thinking).toLowerCase()!=='off'?{reasoning_budget_tokens:thinkingBudget}:{}),reasoning_effort:effortWord},systemPrompt:[SYSTEM_PROMPT,userRules.promptBlock()].filter(Boolean).join('\n\n'),signal:signal?AbortSignal.any([signal,cancel.signal]):cancel.signal,onFrame:frame=>onFrame({...frame,requestId:entry.id,model:instance.label,contextMax:instance.metrics?.engine?.max_context??instance.context,skills:applied.map(s=>s.name)})});serving.mark(entry.id,{...result,usageSource:result.usageSource});serving.finish(entry.id,{tokensOut:result.tokensOut,durationMs:Date.now()-started});return result;}catch(e){serving.finish(entry.id,{durationMs:Date.now()-started,error:e.message});onFrame({type:'error',message:e.message,requestId:entry.id});return {error:e.message};}
   }
   runtimeState();
   let instance;
@@ -849,7 +849,7 @@ async function runTurn({ message, history = [], onFrame, signal, client, workspa
 
   const controller = new AbortController();
   const requestSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
-  const entry = serving.open({ client: client ?? 'Strata chat', endpoint: '/chat/completions', model: instance.apiModelId, instanceId:instance.id, gpuIds:instance.gpuIds, cancel: () => controller.abort(new DOMException('Cancelled by the user', 'AbortError')) });
+  const entry = serving.open({ client: client ?? 'Quasar chat', endpoint: '/chat/completions', model: instance.apiModelId, instanceId:instance.id, gpuIds:instance.gpuIds, cancel: () => controller.abort(new DOMException('Cancelled by the user', 'AbortError')) });
   const started = Date.now();
   let result = { tokensIn: null, tokensOut: null };
   // Time to first token: the gap between asking and the first token arriving.
@@ -957,7 +957,7 @@ const REVISE_SCRIPT = resolve(REPO_ROOT, 'integrations', 'harness', 'revise_once
 // The default revision step is the app's own assistant (server/timeskip-revise.mjs, run by Node), not the Harness's Python bridge, which
 // needs a Harness build next to the checkout that the installed app does not have.
 const REVISE_NODE_SCRIPT = resolve(HERE, 'timeskip-revise.mjs');
-const TIMESKIP_REVISE = process.env.STRATA_TIMESKIP_REVISE
+const TIMESKIP_REVISE = process.env.QUASAR_TIMESKIP_REVISE
   ?? `"${process.execPath}" "${REVISE_NODE_SCRIPT}"`;
 /** Proves a revision request comes from a job this host started, not from some other program on this PC. */
 const INTERNAL_SECRET = randomBytes(24).toString('hex');
@@ -1018,8 +1018,8 @@ async function stopTrial(id) {
 /**
  * Tuning, from the App Host.
  *
- * The job contract is Strata Control's (`strata_control/tuning.py`) and is driven through
- * `strata tune`. Two things the UI needs and neither is computable here:
+ * The job contract is Quasar Control's (`quasar_control/tuning.py`) and is driven through
+ * `quasar tune`. Two things the UI needs and neither is computable here:
  *
  *   * **what a sweep would search, and why the rest was excluded** — that depends on the selected
  *     engine binary's own flag list, so it is asked of the CLI rather than guessed;
@@ -1030,13 +1030,13 @@ async function stopTrial(id) {
  * The plan and the report are real; the sweep is gated on that harness.
  */
 function createTuning({ repoRoot, python, pythonArgs = [], env = process.env } = {}) {
-  const cli = join(repoRoot, 'strata.py');
+  const cli = join(repoRoot, 'quasar.py');
   const stateDir = () => tuningDir(env);
 
   function runCli(args) {
     return new Promise((resolve) => {
       const child = spawn(python, [...pythonArgs, cli, ...args, '--output', 'json'], {
-        cwd: repoRoot, windowsHide: true, env: { ...env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', STRATA_TUNE_DIR: stateDir() },
+        cwd: repoRoot, windowsHide: true, env: { ...env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', QUASAR_TUNE_DIR: stateDir() },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let out = '', err = '';
@@ -1105,15 +1105,15 @@ const timeskip = createTimeSkip({
   repoRoot: REPO_ROOT,
   python: TS_PYTHON,
   pythonArgs: PYTHON.args,
-  env: { ...process.env, STRATA_TIMESKIP_DIR: process.env.STRATA_TIMESKIP_DIR ?? '' },
+  env: { ...process.env, QUASAR_TIMESKIP_DIR: process.env.QUASAR_TIMESKIP_DIR ?? '' },
 });
 
 const runAgentTask = createAgentTaskRunner({
   agent, workspace: WORKSPACE,
-  // The loaded local model. (STRATA_TASK_REMOTE_MODEL="<connection id>:<model id>" lets a developer or an API-only setup name a saved API model instead.)
+  // The loaded local model. (QUASAR_TASK_REMOTE_MODEL="<connection id>:<model id>" lets a developer or an API-only setup name a saved API model instead.)
   choice: () => {
     try { return { instanceId: native.resolveInstance(native.state().defaultId).id }; } catch { /* no local model is ready */ }
-    const [connectionId, ...rest] = String(process.env.STRATA_TASK_REMOTE_MODEL ?? '').split(':');
+    const [connectionId, ...rest] = String(process.env.QUASAR_TASK_REMOTE_MODEL ?? '').split(':');
     return connectionId && rest.length ? { connectionId, modelId: rest.join(':') } : null;
   },
 });
@@ -1141,9 +1141,9 @@ taskTimer.unref();
 // The share and tunnel listeners take a free port (the next ones above the host's own) instead of a fixed PORT+1 / PORT+2 that Docker, WSL or Hyper-V may hold or reserve.
 // The probe listens on the loopback address only: a probe on 0.0.0.0 made Windows Defender Firewall ask "Allow Node.js to communicate on these networks?" on the
 // first start of every new install path (QA 0213). Reserved or taken ports are caught on any address; the share listener itself binds 0.0.0.0 only when the person turns sharing on.
-const sharePort = await findFreePort(Number(process.env.STRATA_SHARE_PORT ?? PORT + 1), '127.0.0.1', { skip: [PORT] });
+const sharePort = await findFreePort(Number(process.env.QUASAR_SHARE_PORT ?? PORT + 1), '127.0.0.1', { skip: [PORT] });
 const localShare = createLocalShare({ handle: (req, res, path, method) => openai(req, res, path, method, 'share'), hasKey: () => !!store.get().serving?.apiKey, port: sharePort, allowResponses: true, changed: () => serving.setSharing(localShare.state()) });
-const tunnelPort = await findFreePort(Number(process.env.STRATA_TUNNEL_PORT ?? PORT + 2), '127.0.0.1', { skip: [PORT, sharePort] });
+const tunnelPort = await findFreePort(Number(process.env.QUASAR_TUNNEL_PORT ?? PORT + 2), '127.0.0.1', { skip: [PORT, sharePort] });
 const tunnelOrigin = createLocalShare({ handle: (req, res, path, method) => openai(req, res, path, method, 'tunnel'), hasKey: () => !!store.get().serving?.apiKey, host: '127.0.0.1', port: tunnelPort });
 const connector = createConnectorInstaller({ directory: join(store.HOME, 'engine', 'cloudflare'), componentDirectory: join(componentsDirectory(), 'cloudflared') });
 const cloudflare = createCloudflare({ origin: tunnelOrigin, originUrl: `http://127.0.0.1:${tunnelPort}`, hasKey: () => !!store.get().serving?.apiKey, changed: serving.setTunnel, locate: connector.locate, prepareConnector: connector.ensure, connectorInfo: connector.connector, findRunning: findRunningConnector });
@@ -1182,7 +1182,7 @@ const server = http.createServer(async (req, res) => {
     }
     return await staticFile(req, res, path);
   } catch (err) {
-    console.error('[strata]', err);
+    console.error('[quasar]', err);
     if (res.headersSent) { res.end(); return; }   // a stream already began: it ends here (a second writeHead would throw out of this handler and end the process)
     error(res, 500, err.message ?? 'Internal error');
   }
@@ -1206,14 +1206,14 @@ function chatHelperRow(sessionId, helperId, saved) {
 async function api(req, res, path, method, url) {
   if(path==='/api/fonts'&&method==='GET')return json(res,200,await systemFonts());
   // --- chats: one file each in the data folder -----------------------------
-  // Not held back by a model folder move: saving a chat has nothing to do with the models. A page must name itself (x-strata-client), which
+  // Not held back by a model folder move: saving a chat has nothing to do with the models. A page must name itself (x-quasar-client), which
   // a web page from another site cannot do without the browser asking the host first.
   const chatsRoute = /^\/api\/chats(?:\/([^/]+))?$/.exec(path);
   if (chatsRoute) {
-    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    if (!req.headers['x-quasar-client']) return error(res, 403, 'Not allowed.');
     let id = null;
     try { id = chatsRoute[1] ? decodeURIComponent(chatsRoute[1]) : null; } catch { return error(res, 400, 'That is not a chat id.', { code: 'bad-id' }); }
-    const from = typeof req.headers['x-strata-window'] === 'string' ? req.headers['x-strata-window'].slice(0, 64) : null;
+    const from = typeof req.headers['x-quasar-window'] === 'string' ? req.headers['x-quasar-window'].slice(0, 64) : null;
     try {
       if (!id && method === 'GET') return json(res, 200, chatStore.list());
       if (id === 'import' && method === 'POST') {
@@ -1234,8 +1234,8 @@ async function api(req, res, path, method, url) {
       if (id && method === 'PUT') {
         const saved = await trackChatSave(async () => {
           const text = (await readRaw(req, 256 * 1024 * 1024)).toString('utf8');
-          const base = req.headers['x-strata-base-rev'];
-          const saveMode = req.headers['x-strata-save-mode'];
+          const base = req.headers['x-quasar-base-rev'];
+          const saveMode = req.headers['x-quasar-save-mode'];
           return chatStore.save(id, text, { baseRev: typeof base === 'string' && /^\d+$/.test(base) ? Number(base) : null, durable: saveMode !== 'checkpoint' });
         });
         hub.send('chats', { id, rev: saved.rev, from });
@@ -1243,7 +1243,7 @@ async function api(req, res, path, method, url) {
       }
       if (id && method === 'DELETE') {
         const removed = await trackChatSave(() => chatStore.remove(id));
-        try { helperRecords.forget(id); } catch (err) { console.warn('[strata] Could not remove helper history:', err.code); }
+        try { helperRecords.forget(id); } catch (err) { console.warn('[quasar] Could not remove helper history:', err.code); }
         try { void agent.forget(id); } catch { /* best-effort cleanup */ }
         hub.send('chats', { id, deleted: true, from });
         return json(res, 200, removed);
@@ -1405,7 +1405,7 @@ async function api(req, res, path, method, url) {
   if(path==='/api/native/auto-load'&&method==='GET')return json(res,200,native.autoLoad());
   if(path==='/api/native/auto-load'&&method==='POST')return json(res,200,native.saveAutoLoad((await readBody(req))?.enabled===true));
   if(path==='/api/native/directory'&&method==='POST')return json(res,200,native.setDownloadDirectory((await readBody(req)).directory));
-  /* Settings > Storage > Models folder: pick (or type) a folder, say what it means, then start the choice. Copying is Control's (strata models move). */
+  /* Settings > Storage > Models folder: pick (or type) a folder, say what it means, then start the choice. Copying is Control's (quasar models move). */
   if(path==='/api/native/models-folder/plan'&&method==='POST'){
    const typed=await typedFolder((await readBody(req)).path,{isAbsolute});
    const picked=typed?{path:typed}:await chooseFolder('Choose a folder for your models');
@@ -1425,25 +1425,25 @@ async function api(req, res, path, method, url) {
    /* Diagnostics to a file: the engine messages the app kept, failed operations, and the tail of each model's server log under Control.
       Written to the user's Downloads folder (the window cannot save a download); the path is returned to show. */
    const NL=String.fromCharCode(10);
-   const lines=[`Strata diagnostics ${new Date().toISOString()}`,`Version ${native.state().version??'unknown'}`,'','== Engine messages =='];
+   const lines=[`Quasar diagnostics ${new Date().toISOString()}`,`Version ${native.state().version??'unknown'}`,'','== Engine messages =='];
    for(const l of native.logs())lines.push(`${l.at} ${l.instanceId}: ${l.line}`);
    lines.push('','== Operations ==');for(const j of native.state().jobs)lines.push(`${j.startedAt} ${j.kind} ${j.state}${j.error?`: ${j.error}`:''}${j.details?`${NL}  ${j.details}`:''}`);
    try{const logs=join(dirname(componentsDirectory()),'logs');const names=readdirSync(logs).filter(n=>/^desktop-.*\.log$/.test(n)).sort();const crash=names.filter(n=>n.startsWith('desktop-crash-')).slice(-3).reverse();const runs=names.filter(n=>!n.startsWith('desktop-crash-')).slice(-2).reverse();lines.push('',`== Desktop shell: window crash logs (${crash.length} newest) ==`);for(const n of crash)lines.push('',`-- ${n}`,readFileSync(join(logs,n),'utf8'));lines.push('',`== Desktop shell: last lines of the newest ${runs.length} run logs ==`);for(const n of runs)lines.push('',`-- ${n}`,...readFileSync(join(logs,n),'utf8').split(NL).slice(-300));}catch{/* no desktop logs (not the Linux app, or no crash) */}
-   try{const runtime=process.env.STRATA_RUNTIME_DIR??join(dirname(componentsDirectory()),'runtime');for(const name of readdirSync(runtime).filter(n=>n.endsWith('.server.log'))){lines.push('',`== ${name} (last lines) ==`,...readFileSync(join(runtime,name),'utf8').split(NL).slice(-200));}}catch{/* no server logs yet */}
+   try{const runtime=process.env.QUASAR_RUNTIME_DIR??join(dirname(componentsDirectory()),'runtime');for(const name of readdirSync(runtime).filter(n=>n.endsWith('.server.log'))){lines.push('',`== ${name} (last lines) ==`,...readFileSync(join(runtime,name),'utf8').split(NL).slice(-200));}}catch{/* no server logs yet */}
    const folder=join(process.env.USERPROFILE??process.env.HOME??homedir(),'Downloads');mkdirSync(folder,{recursive:true});
-   const file=join(folder,`strata-diagnostics-${new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)}.txt`);writeFileSync(file,lines.join(NL),'utf8');
+   const file=join(folder,`quasar-diagnostics-${new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)}.txt`);writeFileSync(file,lines.join(NL),'utf8');
    return json(res,200,{path:file});}
   if(path==='/api/native/local/preview'&&method==='POST'){
    /* "Use a local GGUF": pick (or type) the folder or file (.gguf / .strata), and Control says what is in it. Nothing is copied or changed. */
-   const typed=await typedFolder((await readBody(req)).path,{isAbsolute,fileType:/\.(gguf|strata)$/i});
+   const typed=await typedFolder((await readBody(req)).path,{isAbsolute,fileType:/\.(gguf|quasar)$/i});
    const picked=typed?{path:typed}:await chooseFolder('Choose the folder that holds your GGUF files');
    if(picked.unavailable){const u=chooserUnavailable(picked);return error(res,501,u.message,{code:u.code});};
    if(picked.cancelled)return json(res,200,{cancelled:true});
    return json(res,200,{path:picked.path,preview:await native.localPreview(picked.path)});}
-  /* "Use model files I have" (Control's `strata scan`: by content, read only) and the Downloads panel (`strata downloads`: a background queue). */
+  /* "Use model files I have" (Control's `quasar scan`: by content, read only) and the Downloads panel (`quasar downloads`: a background queue). */
   if(path==='/api/native/files/scan'&&method==='POST'){
    const body=await readBody(req);
-   const typed=await typedFolder(body.path,{isAbsolute,fileType:/\.(gguf|strata)$/i});
+   const typed=await typedFolder(body.path,{isAbsolute,fileType:/\.(gguf|quasar)$/i});
    const picked=typed?{path:typed}:await chooseFolder('Choose the folder that holds your model files');
    if(picked.unavailable){const u=chooserUnavailable(picked);return error(res,501,u.message,{code:u.code});}
    if(picked.cancelled)return json(res,200,{cancelled:true});
@@ -1457,7 +1457,7 @@ async function api(req, res, path, method, url) {
   {const m=/^\/api\/native\/downloads\/([\w.-]+)\/(pause|resume|cancel)$/.exec(path);
    if(m&&method==='POST'){const body=await readBody(req).catch(()=>({}));return json(res,200,{item:await fileDownloads[m[2]](m[1],body?.discard===true)});}}
   if(path==='/api/native/benchmark'&&method==='GET')return json(res,200,native.benchmarkReport());
-  /* The auto-tuner's saved tunings (Strata Control's presets, shared with the Terminal). Starting a tune or a re-check is POST /api/native/operations with kind autotune / recheck. */
+  /* The auto-tuner's saved tunings (Quasar Control's presets, shared with the Terminal). Starting a tune or a re-check is POST /api/native/operations with kind autotune / recheck. */
   if(path==='/api/native/tune/status'&&method==='GET')return json(res,200,await native.tuneStatus({model:url.searchParams.get('model'),resourceProfile:url.searchParams.get('resourceProfile')||undefined,vision:url.searchParams.get('vision')||undefined}));
   if(path==='/api/native/tune/effective'&&method==='GET')return json(res,200,await native.tuneEffective({model:url.searchParams.get('model'),resourceProfile:url.searchParams.get('resourceProfile')||undefined,vision:url.searchParams.get('vision')||undefined}));
   if(path==='/api/native/tune/off'&&method==='POST'){const body=await readBody(req);return json(res,200,await native.tuneOff({model:body.model,resourceProfile:body.resourceProfile,vision:body.vision}));}
@@ -1542,7 +1542,7 @@ async function api(req, res, path, method, url) {
 
   // ---------------------------------------------------------------- Time-skip
   //
-  // The job lives in Strata Control (`strata_control/time_skip.py`) and is driven through its CLI.
+  // The job lives in Quasar Control (`quasar_control/time_skip.py`) and is driven through its CLI.
   // These routes only start it, follow it and apply its result; they never compute a status or a
   // score of their own, so the UI cannot show progress the job did not report.
   if (path === '/api/timeskip' && method === 'GET') {
@@ -1587,7 +1587,7 @@ async function api(req, res, path, method, url) {
       workspace, prompt,
       attempts: body.attempts ?? 1,
       reviseCommand,
-      extraEnv: { STRATA_HOST_URL: `http://127.0.0.1:${PORT}`, STRATA_INTERNAL_SECRET: INTERNAL_SECRET },
+      extraEnv: { QUASAR_HOST_URL: `http://127.0.0.1:${PORT}`, QUASAR_INTERNAL_SECRET: INTERNAL_SECRET },
     });
     if (!result.ok) return error(res, result.code === 2 ? 400 : 502, result.error);
     const chatId = typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : null;
@@ -1624,7 +1624,7 @@ async function api(req, res, path, method, url) {
   }
   // One revision attempt for a job this host started: the app's assistant works inside the candidate folder.
   if (path === '/api/internal/timeskip-revise' && method === 'POST') {
-    if (!sameSecret(req.headers['x-strata-internal'], INTERNAL_SECRET)) return error(res, 403, 'Not allowed.');
+    if (!sameSecret(req.headers['x-quasar-internal'], INTERNAL_SECRET)) return error(res, 403, 'Not allowed.');
     const body = await readBody(req);
     const cwd = String(body.cwd ?? '');
     // Only the job's own candidate folders may be worked in.
@@ -1718,7 +1718,7 @@ async function api(req, res, path, method, url) {
     });
   }
 
-  // --- Strata Control: what the installed app runs on, and what it will not do ---------------------
+  // --- Quasar Control: what the installed app runs on, and what it will not do ---------------------
   if (path === '/api/control/status' && method === 'GET') {
     const engine = control ? await control.engine().catch(e => ({ usable: false, notice: e.message })) : null;
     // the first start copies the engine that came with the app (about a minute): say so instead of "no engine"
@@ -1728,26 +1728,26 @@ async function api(req, res, path, method, url) {
       : [];
     const anyUsableEngine = Boolean(engine?.usable) || shapeEngines.some(s => s.usable);
     return json(res, 200, {
-      packaged: process.env.STRATA_PACKAGED === '1',
+      packaged: process.env.QUASAR_PACKAGED === '1',
       control: control ? { dir: control.control.dir, python: control.control.python, version: control.version, bundle: control.control.bundle } : null,   // control.control: the Control in use now (a first-run update can switch it)
       engine,
       shapeEngines,
       anyUsableEngine,
       engineSetup: !bundledEngineSettled,
       componentsDir: componentsDirectory(),
-      acquisition: { forbidden: acquisitionForbidden(), env: process.env.STRATA_NO_ACQUIRE ?? null },
+      acquisition: { forbidden: acquisitionForbidden(), env: process.env.QUASAR_NO_ACQUIRE ?? null },
     });
   }
   // The shell (and nothing else) holds the secret that lets it end the host or tell it which window is in use.
   const fromShell = () => {
-    const token = process.env.STRATA_SHUTDOWN_TOKEN ?? '';
-    return token.length >= 32 && sameSecret(req.headers['x-strata-shutdown'], token);
+    const token = process.env.QUASAR_SHUTDOWN_TOKEN ?? '';
+    return token.length >= 32 && sameSecret(req.headers['x-quasar-shutdown'], token);
   };
-  // Which window the person is using: the page shows "Quit Strata" in browser mode only.
+  // Which window the person is using: the page shows "Quit Quasar" in browser mode only.
   if (path === '/api/app/mode' && method === 'GET') return json(res, 200, appUi.state());
   if (path === '/api/app/quit' && method === 'POST') {
     // A web page cannot send this header without the browser asking the host first, and the host refuses pages that are not local (above).
-    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    if (!req.headers['x-quasar-client']) return error(res, 403, 'Not allowed.');
     const verdict = appUi.quit();
     return verdict.ok ? json(res, verdict.status, { stopping: true }) : error(res, verdict.status, verdict.error);
   }
@@ -1806,7 +1806,7 @@ async function api(req, res, path, method, url) {
   if (path === '/api/engine/from-file' && method === 'POST') {
     // The person chose an engine package in the page (the offline path). The bytes come here; Control checks and installs them.
     const name = String(req.headers['x-file-name'] ?? 'engine.tar.gz').replace(/[^A-Za-z0-9._-]/g, '_').slice(-120);
-    if (!/\.(tar\.gz|tgz|tar\.xz|zip)$/i.test(name)) return error(res, 400, 'This is not a Strata engine package. Choose the .tar.gz or .zip file from the release page.');
+    if (!/\.(tar\.gz|tgz|tar\.xz|zip)$/i.test(name)) return error(res, 400, 'This is not a Quasar engine package. Choose the .tar.gz or .zip file from the release page.');
     const folder = join(store.DATA_DIR, 'incoming-engine');
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const target = join(folder, name);
@@ -1818,7 +1818,7 @@ async function api(req, res, path, method, url) {
       throw err;
     }
   }
-  if (path === '/api/updates/check' && method === 'GET' && control?.updateCheck) return json(res, 200, await checkComponentUpdates({ control, appUpdater, appVersion: process.env.STRATA_APP_VERSION || null }));
+  if (path === '/api/updates/check' && method === 'GET' && control?.updateCheck) return json(res, 200, await checkComponentUpdates({ control, appUpdater, appVersion: process.env.QUASAR_APP_VERSION || null }));
   if (path === '/api/updates/check' && method === 'GET') return json(res, 200, await checkUpdates({ appVersion:appVersionToShow(setupState().app.version,native.state().version), engineVersion:native.state().available?(native.state().installed?.engine?.version??null):(await engine.config()).engine.version }));
 
   if (path === '/api/setup/step' && method === 'POST') {
@@ -1952,8 +1952,8 @@ async function api(req, res, path, method, url) {
         await monitor.setModel(id);engine.markRunning(hw.accelerator.backend);hub.send('engine',await engine.config());
         return json(res,200,runtimeModels.libraryState(models.library()));
       }
-      // Strata's own engine only: 0.2.14 started a llama.cpp llama-server here (an imported GGUF, the starter list) in the real-engine mode
-      return error(res,409,'Strata runs models only on its own engine, so this model can\'t load here. Open Models and choose a model there, or use "Use a local GGUF…" for a file you already have.');
+      // Quasar's own engine only: 0.2.14 started a llama.cpp llama-server here (an imported GGUF, the starter list) in the real-engine mode
+      return error(res,409,'Quasar runs models only on its own engine, so this model can\'t load here. Open Models and choose a model there, or use "Use a local GGUF…" for a file you already have.');
     }
   }
 
@@ -2336,7 +2336,7 @@ async function api(req, res, path, method, url) {
   if (path === '/api/workspaces/pick' && method === 'POST') {
     try {
       const typed = await typedFolder((await readBody(req)).path, { isAbsolute });
-      const picked = typed ? { path: typed } : await chooseFolder('Choose a folder for Strata');
+      const picked = typed ? { path: typed } : await chooseFolder('Choose a folder for Quasar');
       if (picked.unavailable) {const u=chooserUnavailable(picked);return error(res,501,u.message,{code:u.code});};
       if (picked.cancelled) return json(res, 200, { cancelled: true });
       return json(res, 200, { path: picked.path });
@@ -2359,7 +2359,7 @@ async function api(req, res, path, method, url) {
   // the running assistant picks the new number up on its next message (it is part of the profile's signature).
   if (path === '/api/agent/context-optimizer' || path === '/api/agent/context-optimizer/test') {
     if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) {
-      return error(res, 403, 'Open the local Strata app to manage Context Optimizer.');
+      return error(res, 403, 'Open the local Quasar app to manage Context Optimizer.');
     }
     if (path === '/api/agent/context-optimizer' && method === 'GET') return json(res, 200, optimizerSettings());
     if (method !== 'POST') return error(res, 405, 'Method not allowed.');
@@ -2427,9 +2427,9 @@ async function api(req, res, path, method, url) {
     try { return json(res, 200, await agent.prepareForUpdate()); }
     catch (e) { return error(res, 409, e.message); }
   }
-  // Lift a pause nobody followed with an update (#7099). While "Update Strata" runs, the job itself resumes or keeps the pause when it ends.
+  // Lift a pause nobody followed with an update (#7099). While "Update Quasar" runs, the job itself resumes or keeps the pause when it ends.
   if (path === '/api/chat/resume-after-update' && method === 'POST') {
-    if (native.state().jobs.some(j => j.kind === 'update-strata' && j.state === 'running')) return error(res, 409, 'A Strata update is running. Agent work resumes when it ends, unless the app restarts.');
+    if (native.state().jobs.some(j => j.kind === 'update-quasar' && j.state === 'running')) return error(res, 409, 'A Quasar update is running. Agent work resumes when it ends, unless the app restarts.');
     try { return json(res, 200, await agent.resumeAfterUpdate()); }
     catch (e) { return error(res, 500, e.message); }
   }
@@ -2491,7 +2491,7 @@ async function api(req, res, path, method, url) {
       return json(res, 200, { ...receipt, message: helperRecords.message(sessionId, helperId, receipt, text) });
     } catch (err) {
       // The helper already has the message. Returning a delivery error would invite a duplicate.
-      console.warn('[strata] Could not save helper message history:', err.code);
+      console.warn('[quasar] Could not save helper message history:', err.code);
       return json(res, 200, { ...receipt, historySaved: false });
     }
   }
@@ -2678,10 +2678,10 @@ async function api(req, res, path, method, url) {
        detaches from the turn (it keeps running in the Harness); Stop is its own request. */
     const chatId = typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : null;
     const chatOnlyMode = body.mode === 'chat';
-    const agentSkip = process.env.STRATA_AGENT === 'off' ? 'The agent is turned off (STRATA_AGENT=off).'
+    const agentSkip = process.env.QUASAR_AGENT === 'off' ? 'The agent is turned off (QUASAR_AGENT=off).'
       : body.agent === false || body.tools === false || chatOnlyMode ? 'This chat runs without the agent.'
       : !chatId ? 'This request did not name a chat.'
-      : !(body.remoteModel || native.hasLive()) ? 'The agent needs a loaded Strata model or an API model.'
+      : !(body.remoteModel || native.hasLive()) ? 'The agent needs a loaded Quasar model or an API model.'
       : agentWindowNoteFor(body);
     if (chatId && !agentSkip) {
       const capability = agent.status();
@@ -2737,7 +2737,7 @@ async function api(req, res, path, method, url) {
                 remoteModel: true,
               };
               servingEntry = serving.open({
-                client: 'Strata chat',
+                client: 'Quasar chat',
                 endpoint: '/chat/completions',
                 model: `${resolved.connection.name} · ${resolved.model.name}`,
                 cancel: () => turnCancel.abort(),
@@ -2776,7 +2776,7 @@ async function api(req, res, path, method, url) {
               },
             };
             servingEntry = serving.open({
-              client: 'Strata chat',
+              client: 'Quasar chat',
               endpoint: '/chat/completions',
               model: instance.apiModelId,
               instanceId: instance.id,
@@ -2824,7 +2824,7 @@ async function api(req, res, path, method, url) {
         }
       }
       res.write(`${JSON.stringify({ type: 'notice', code: 'agent-unavailable', message: `${capability.reason}`, ...(capability.detail ? { details: capability.detail } : {}) })}\n`);
-    } else if (agentSkip && chatId && body.agent !== false && body.tools !== false && !chatOnlyMode && process.env.STRATA_AGENT !== 'off') {
+    } else if (agentSkip && chatId && body.agent !== false && body.tools !== false && !chatOnlyMode && process.env.QUASAR_AGENT !== 'off') {
       res.write(`${JSON.stringify({ type: 'notice', code: 'agent-skipped', message: agentSkip })}\n`);
     }
 
@@ -2837,7 +2837,7 @@ async function api(req, res, path, method, url) {
       onFrame: plain,
       signal: controller.signal,
       req,
-      client: 'Strata chat',
+      client: 'Quasar chat',
       workspaceId,
       sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
       remoteModel: body.remoteModel ?? null,
@@ -2858,7 +2858,7 @@ const V1_FOREIGN_PAGE = 'Other websites can\'t use this API while no API key is 
 /** `via`: the listener the request came in on: 'app' (this app's own port), 'share' (LAN sharing) or 'tunnel' (#5661: MCP tools only on 'app'). */
 async function openai(req, res, path, method, via) {
   if (!serving.authorized(req)) return error(res, 401, 'Invalid API key');
-  // Without an API key, a web page of another site may not use the model (serving.mjs v1OriginRefused; strata serve has the same rule).
+  // Without an API key, a web page of another site may not use the model (serving.mjs v1OriginRefused; quasar serve has the same rule).
   if (serving.v1OriginRefused(req, via)) return error(res, 403, V1_FOREIGN_PAGE);
   try {
     return await routeInference(req, res, path, method, via);
@@ -2875,13 +2875,13 @@ async function openai(req, res, path, method, via) {
 async function routeInference(req, res, path, method, via) {
   if(native.state().instances.length){
     if(path==='/v1/models'&&method==='GET')return json(res,200,{object:'list',data:nativeModelEntries(native.state().instances)});
-    if(method==='POST'&&['/v1/chat/completions','/v1/messages','/v1/responses'].includes(path)){if(store.get().serving?.pauseServing)return error(res,503,'New API requests are paused.');if(path==='/v1/responses'&&!native.state().capabilities.responses)return error(res,501,'Update the native Strata installation to use the Responses API.');return nativeGateway({req,res,path,body:await readBody(req,12*1024*1024),control:native,serving,mcpAllowed:model=>serving.mcpToolsAllowed(req,via,model)});}
+    if(method==='POST'&&['/v1/chat/completions','/v1/messages','/v1/responses'].includes(path)){if(store.get().serving?.pauseServing)return error(res,503,'New API requests are paused.');if(path==='/v1/responses'&&!native.state().capabilities.responses)return error(res,501,'Update the native Quasar installation to use the Responses API.');return nativeGateway({req,res,path,body:await readBody(req,12*1024*1024),control:native,serving,mcpAllowed:model=>serving.mcpToolsAllowed(req,via,model)});}
   }
-  if(path==='/v1/responses'&&method==='POST')return error(res,503,'Load a native Strata model to use the Responses API.');
+  if(path==='/v1/responses'&&method==='POST')return error(res,503,'Load a native Quasar model to use the Responses API.');
 
   if (path === '/v1/models' && method === 'GET') {
     const runtime=runtimeState();
-    return json(res,200,{object:'list',data:runtime.instances.map(i=>({id:i.apiModelId,object:'model',created:Math.floor(new Date(i.loadedAt).getTime()/1000),owned_by:'strata',meta:{label:i.family,context:i.memory.context,instanceId:i.id,gpuIds:i.gpuIds,mode:runtime.mode}}))});
+    return json(res,200,{object:'list',data:runtime.instances.map(i=>({id:i.apiModelId,object:'model',created:Math.floor(new Date(i.loadedAt).getTime()/1000),owned_by:'quasar',meta:{label:i.family,context:i.memory.context,instanceId:i.id,gpuIds:i.gpuIds,mode:runtime.mode}}))});
   }
 
   if ((path === '/v1/chat/completions' || path === '/v1/messages') && method === 'POST') {
@@ -3037,9 +3037,9 @@ async function staticFile(req, res, path) {
   if (!existsSync(DIST)) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(
-      `<!doctype html><meta charset="utf-8"><title>Strata</title>
+      `<!doctype html><meta charset="utf-8"><title>Quasar</title>
        <body style="font:16px/1.6 -apple-system,system-ui;background:#0e1113;color:#eef1f3;padding:48px">
-       <h1 style="margin:0 0 8px">Strata host is running</h1>
+       <h1 style="margin:0 0 8px">Quasar host is running</h1>
        <p style="color:#8e979f">No built web app found at <code>${DIST}</code>.</p>
        <p>For development run <code>npm run dev</code> (Vite on :5199 proxies /api here).<br>
        For a single port run <code>npm run build:web &amp;&amp; npm run serve</code>.</p>
@@ -3088,14 +3088,14 @@ async function staticFile(req, res, path) {
 /* ------------------------------------------------------------------ start --- */
 
 server.on('error', error => {
-  if (server.listening) { console.error(`[strata] ${error.message}`); return; }
+  if (server.listening) { console.error(`[quasar] ${error.message}`); return; }
   // a taken or Windows-reserved port: one plain sentence instead of a stack trace
-  console.error(`[strata] ${listenProblem(error, PORT, HOST)}`);
+  console.error(`[quasar] ${listenProblem(error, PORT, HOST)}`);
   if (error?.code === 'EADDRINUSE') {
     // #8819: the port is held by an App Host an earlier session left behind. It answers /api/health like a healthy host: leave it running and exit 0, and the shell
     // that started this process attaches to it (desktop start_host) instead of showing "START FAILED". Anything else on the port stays the failure it was.
     void appHostAnswers(PORT, HOST).then(answers => {
-      if (answers) console.error(`[strata] A Strata host already answers on port ${PORT}: not starting a second one, the app attaches to it.`);
+      if (answers) console.error(`[quasar] A Quasar host already answers on port ${PORT}: not starting a second one, the app attaches to it.`);
       process.exit(answers ? 0 : 1);
     });
     return;
@@ -3103,18 +3103,18 @@ server.on('error', error => {
   process.exit(1);
 });
 server.listen(PORT, HOST, () => {
-  if (process.send) process.send({ type: 'strata-ready', port: PORT });
+  if (process.send) process.send({ type: 'quasar-ready', port: PORT });
   // Engines a lost owner left behind (an earlier crash, an older version): ended after a PID + start time + command-line check.
-  if (control && process.env.STRATA_PACKAGED === '1') control.cleanup().catch(() => {});
+  if (control && process.env.QUASAR_PACKAGED === '1') control.cleanup().catch(() => {});
   // #8065: sharing the person switched on stays on after a restart (the switch is off on a fresh install and after they turned it off).
-  if (serving.sharingWasOn()) localShare.start().catch(error => console.error(`[strata] sharing was not brought back: ${error.message}`));
+  if (serving.sharingWasOn()) localShare.start().catch(error => console.error(`[quasar] sharing was not brought back: ${error.message}`));
   // A9: the first read of this PC (the graphics cards, the engine, the models: a few seconds) starts now, while the window is still opening,
   // instead of when the first page asks. The first-run "Your model" step then often finds the list ready. It reads only; nothing is downloaded.
-  if (control && process.env.STRATA_PACKAGED === '1') Promise.resolve(native.refresh(false)).catch(() => { /* the page's own read tells the person */ });
-  if (process.env.STRATA_PACKAGED !== '1' && (native.hasPendingResume?.() || (control && native.autoLoad().enabled))) Promise.resolve(native.refresh(false)).catch(() => {});
+  if (control && process.env.QUASAR_PACKAGED === '1') Promise.resolve(native.refresh(false)).catch(() => { /* the page's own read tells the person */ });
+  if (process.env.QUASAR_PACKAGED !== '1' && (native.hasPendingResume?.() || (control && native.autoLoad().enabled))) Promise.resolve(native.refresh(false)).catch(() => {});
 });
 
-const CHAT_DRAIN_MS = Math.min(15000, Math.max(500, Number(process.env.STRATA_SHUTDOWN_CHAT_DRAIN_MS) || 5000));
+const CHAT_DRAIN_MS = Math.min(15000, Math.max(500, Number(process.env.QUASAR_SHUTDOWN_CHAT_DRAIN_MS) || 5000));
 let stopping=false;
 const shutdown = async () => {
   if(stopping)return;stopping=true;
@@ -3135,7 +3135,7 @@ const shutdown = async () => {
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) { try { process.on(signal, shutdown); } catch { /* not on this platform */ } }
 // Started by the desktop shell: when the shell is gone (killed, crashed, logged off) stop what this app started and leave.
 // POSIX re-parents us (ppid changes); Windows keeps the old ppid, so the pid is probed (signal 0 never signals).
-if (process.env.STRATA_EXIT_WITH_PARENT === '1') {
+if (process.env.QUASAR_EXIT_WITH_PARENT === '1') {
   const parent = process.ppid;
   const gone = () => {
     if (process.ppid !== parent) return true;
@@ -3146,7 +3146,7 @@ if (process.env.STRATA_EXIT_WITH_PARENT === '1') {
 // #8819: the same, without guessing from a process id. The Windows/macOS shell starts the host with a pipe as its stdin and keeps the write end open for as long as it lives; the
 // system closes it when the shell ends in any way (window closed, crash, killed in Task Manager, logoff), which a probe of the parent's pid cannot promise (a pid the system gave to another
 // program, or one this user may not open, looks like a parent that is still there). End of input = the shell is gone: stop what this app started and leave.
-if (process.env.STRATA_EXIT_WITH_STDIN === '1') {
+if (process.env.QUASAR_EXIT_WITH_STDIN === '1') {
   const lost = () => void shutdown();
   process.stdin.on('end', lost);
   process.stdin.on('close', lost);

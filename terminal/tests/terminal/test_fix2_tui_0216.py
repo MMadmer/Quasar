@@ -12,11 +12,11 @@ from unittest import mock
 
 from rich.console import Console
 
-from strata_cli import overview, render
-from strata_cli.launch import cmd, runner, screens, settings as S
-from strata_cli.launch.app import Ctx, LaunchApp
-from strata_cli.launch.runner import Runner
-from strata_control import drafting, drafting_fetch
+from quasar_cli import overview, render
+from quasar_cli.launch import cmd, runner, screens, settings as S
+from quasar_cli.launch.app import Ctx, LaunchApp
+from quasar_cli.launch.runner import Runner
+from quasar_control import drafting, drafting_fetch
 from tests.terminal.launch_support import HW_12, Home, catalog, run_cli, text_of
 from tests.terminal.test_fix_tui_0216 import MAC
 from tests.terminal.test_launch_tui import Base, flat, make_ctx, press, typed
@@ -102,10 +102,10 @@ class N1ModelList(Base):
         async def case(app, pilot, ctx):
             await press(pilot, "enter")
             self.assertIn("not enough disk space", text_of(app))
-            with mock.patch("strata_control.models.own_path_problem", return_value=None), \
-                    mock.patch("strata_control.retired.folder_reason", return_value=None), \
-                    mock.patch("strata_control.models.plan_import", return_value=plan), \
-                    mock.patch("strata_control.models.import_target", side_effect=lambda path, _plan: path):
+            with mock.patch("quasar_control.models.own_path_problem", return_value=None), \
+                    mock.patch("quasar_control.retired.folder_reason", return_value=None), \
+                    mock.patch("quasar_control.models.plan_import", return_value=plan), \
+                    mock.patch("quasar_control.models.import_target", side_effect=lambda path, _plan: path):
                 await press(pilot, "o")
                 await typed(pilot, "/somewhere/my-model")
                 await press(pilot, "enter")
@@ -166,7 +166,7 @@ class T10bList(Base):
 class S1StepCounter(Base):
     def test_step_one_shows_the_total_of_the_model_under_the_cursor(self):
         hw = mock.Mock(can_run=True)
-        with mock.patch("strata_control.drafting.hardware_support", return_value=hw), mock.patch("strata_control.drafting.ENGINE_SERVES_DFLASH2", True):
+        with mock.patch("quasar_control.drafting.hardware_support", return_value=hw), mock.patch("quasar_control.drafting.ENGINE_SERVES_DFLASH2", True):
             async def case(app, pilot, ctx):
                 await press(pilot, "enter")
                 menu = app.screen.menu()
@@ -185,7 +185,7 @@ class S1StepCounter(Base):
 
     def test_the_flow_follows_the_family_asked_for(self):
         hw = mock.Mock(can_run=True)
-        with mock.patch("strata_control.drafting.hardware_support", return_value=hw), mock.patch("strata_control.drafting.ENGINE_SERVES_DFLASH2", True):
+        with mock.patch("quasar_control.drafting.hardware_support", return_value=hw), mock.patch("quasar_control.drafting.ENGINE_SERVES_DFLASH2", True):
             ctx = make_ctx()
             self.assertIn("drafting", screens.flow_for(ctx, "qwen"))
             self.assertNotIn("drafting", screens.flow_for(ctx, "swift"))
@@ -215,7 +215,7 @@ class S2Nothing80ColumnsCut(Base):
     def test_the_advanced_rows_that_do_not_fit_end_with_an_ellipsis(self):
         async def case(app, pilot, ctx):
             await goto(pilot, app, "advanced")
-            lines = [l for l in text_of(app).splitlines() if l.lstrip(" ›").startswith("STRATA_")]
+            lines = [l for l in text_of(app).splitlines() if l.lstrip(" ›").startswith("QUASAR_")]
             self.assertTrue(lines)
             for line in lines:
                 self.assertLessEqual(len(line), 80)
@@ -438,7 +438,7 @@ class S6Offline(Base):
             self.assertIn("the model, 84 GB: put its files in a folder, then choose Use model files I already have", t)
             self.assertIn("the DFlash2 drafter, 0.34 GB: copy one of these files: qwen3.8-flash-next-dflash2.q4_0.pack", t)
             self.assertIn("the engine for your graphics card: install it from a file", t)
-            self.assertNotIn("Strata downloads what is listed under Download first", t)
+            self.assertNotIn("Quasar downloads what is listed under Download first", t)
             self.assertIn("This computer is offline", t)
         with mock.patch.object(Ctx, "download_plan", return_value=plan):
             self.run_app(case)
@@ -516,22 +516,22 @@ class S8HardwareTab(unittest.TestCase):
 # ------------------------------------------------------------------------------------------------ S9
 
 class S9PlainStorage(Base):
-    def test_the_save_screen_says_where_own_files_stay_and_where_strata_keeps_its_data(self):
+    def test_the_save_screen_says_where_own_files_stay_and_where_quasar_keeps_its_data(self):
         async def case(app, pilot, ctx):
             await goto(pilot, app, "model")
             ctx.settings.model_path = "/home/me/models/iq3"
             await goto(pilot, app, "save")
             lines = dict(app.screen.summary_lines())
             self.assertEqual(lines["Your files"], "/home/me/models/iq3 (used where they are)")
-            self.assertRegex(lines["Strata data"], r"\(packs and the (draft layer|DFlash2 drafter) go here\)")      # (0217 item 10: the drafter's own name)
+            self.assertRegex(lines["Quasar data"], r"\(packs and the (draft layer|DFlash2 drafter) go here\)")      # (0217 item 10: the drafter's own name)
             self.assertNotIn("Storage", lines)
         self.run_app(case)
 
     def test_without_own_files_the_folder_has_the_same_name(self):
-        async def case(app, pilot, ctx):                  # (0217 item 8: it said "Storage" here and "Strata data" with own files)
+        async def case(app, pilot, ctx):                  # (0217 item 8: it said "Storage" here and "Quasar data" with own files)
             await goto(pilot, app, "save")
             lines = dict(app.screen.summary_lines())
-            self.assertIn("Strata data", lines)
+            self.assertIn("Quasar data", lines)
             self.assertNotIn("Storage", lines)
             self.assertNotIn("Your files", lines)
         self.run_app(case)
@@ -554,7 +554,7 @@ class S10SubcommandHelp(unittest.TestCase):
     def test_components_without_a_subcommand_lists_them(self):
         code, out, err = run_cli(["components"])
         self.assertEqual(code, 2)
-        self.assertIn("strata components needs one of these:", out)
+        self.assertIn("quasar components needs one of these:", out)
         self.assertIn("verify", out)
         self.assertNotIn("components_command", out + err)
         self.assertNotIn("usage:", err)
@@ -562,7 +562,7 @@ class S10SubcommandHelp(unittest.TestCase):
     def test_drafting_without_a_subcommand_lists_them(self):
         code, out, err = run_cli(["drafting"])
         self.assertEqual(code, 2)
-        self.assertIn("strata drafting needs one of these:", out)
+        self.assertIn("quasar drafting needs one of these:", out)
         self.assertIn("plan", out)
         self.assertIn("fetch", out)
         self.assertNotIn("drafting_command", out + err)
@@ -581,7 +581,7 @@ class S11FirstAnswerNote(unittest.TestCase):
 
     def test_an_engine_that_something_else_installed_is_noted_once_on_its_first_start(self):
         with Home() as home:
-            exe = home.base / "engine" / "strata"
+            exe = home.base / "engine" / "quasar"
             exe.parent.mkdir(parents=True)
             exe.write_text("x")
             r = self.runner()

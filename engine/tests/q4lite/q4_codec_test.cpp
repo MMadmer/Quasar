@@ -9,8 +9,8 @@
 #include "q4_moe_cpu.hpp"
 #include "q4_test_util.hpp"
 
-using namespace strata::q4lite;
-namespace cpu = strata::q4lite::cpu;
+using namespace quasar::q4lite;
+namespace cpu = quasar::q4lite::cpu;
 
 static int g_fail = 0;
 static bool f16_to_f32_is_zero(uint16_t h) { return (h & 0x7FFF) == 0; }   // the golden decodes an E8P zero magnitude with its sign bit set to -0.0
@@ -82,8 +82,8 @@ static void test_vs_ling_cpu() {
         }
         std::vector<float> x(K), xT(K), ling(rows);
         for (auto& v : x) v = rng.gauss();
-        strata::ling32::sk_transpose_x(x.data(), K, xT.data());
-        strata::ling32::sk_rows_exact(W.data(), code, nsb, 0, rows, xT.data(), ling.data());
+        quasar::ling32::sk_transpose_x(x.data(), K, xT.data());
+        quasar::ling32::sk_rows_exact(W.data(), code, nsb, 0, rows, xT.data(), ling.data());
         size_t bad = 0;
         for (int r = 0; r < rows; ++r) {
             const float mine = cpu::dot_row(code, W.data() + static_cast<size_t>(r) * nsb * sbb, K, x.data());
@@ -125,7 +125,7 @@ static void test_q8_vs_float() {
 }
 
 static void test_file(const std::string& path) {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(path, err)) { std::printf("FAIL cannot open %s: %s\n", path.c_str(), err.c_str()); ++g_fail; return; }
     uint8_t tab[2048];

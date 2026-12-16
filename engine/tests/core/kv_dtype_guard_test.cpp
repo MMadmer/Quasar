@@ -1,5 +1,5 @@
 // engine/tests/core/kv_dtype_guard_test.cpp - Unit test for #6681 KV dtype guard truth table (no GPU required)
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #include "ink_batch.h"
 
 #include <cstdio>

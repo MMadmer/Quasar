@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-JOBQ = r"C:\Users\AI-Server\Desktop\Strata\phaseA-tests\jobq\jobq.py"
+JOBQ = r"C:\Users\AI-Server\Desktop\Quasar\phaseA-tests\jobq\jobq.py"
 HOST = "p1006ssh.claryel.space"
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "LogLevel=error"]
 

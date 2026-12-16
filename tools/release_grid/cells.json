@@ -71,13 +71,13 @@
    "decode_tps": 116,
    "decode_note": "at 47 tokens (112 at 4K)",
    "prefill_4k_tps": 2670,
-   "source": "robertkarl/UnbiasedStrata, published RTX A6000 numbers"
+   "source": "robertkarl/UnbiasedQuasar, published RTX A6000 numbers"
   }
  },
  "models": {
   "qwen-pack-q2": {
    "family": "qwen",
-   "title": "Qwen3.8-Flash-Next Strata pack, Q2_0 (ISTA-DASLab GSQ-RCO)",
+   "title": "Qwen3.8-Flash-Next Quasar pack, Q2_0 (ISTA-DASLab GSQ-RCO)",
    "gb": 66.4,
    "drafter": true,
    "pins": "qwen/Q2_0",
@@ -88,7 +88,7 @@
   },
   "qwen-pack-iq3s": {
    "family": "qwen",
-   "title": "Qwen3.8-Flash-Next Strata pack, IQ3_S (ISTA-DASLab GSQ-RCO)",
+   "title": "Qwen3.8-Flash-Next Quasar pack, IQ3_S (ISTA-DASLab GSQ-RCO)",
    "gb": 78.0,
    "drafter": true,
    "pins": "qwen/IQ3_S",
@@ -784,14 +784,14 @@
    "os": "mac",
    "class": "Apple M5 Max (Metal, 128 GB)",
    "backend": "metal",
-   "grid_dir": "~/strata-m5/grid0221",
+   "grid_dir": "~/quasar-m5/grid0221",
    "python": "python3",
    "locks": [],
    "targets": [
     "ink-record"
    ],
    "wrapper": [
-    "~/strata-m5/locks/lockrun.py",
+    "~/quasar-m5/locks/lockrun.py",
     "grid0221",
     "--stream",
     "GRID",
@@ -808,7 +808,7 @@
    "models": {
     "ink-sq10": {
      "files": [
-      "~/strata-m5/models/inkling/Inkling-2-Mini-SQ-10.strata"
+      "~/quasar-m5/models/inkling/Inkling-2-Mini-SQ-10.strata"
      ],
      "skip": "Mac cell: waits for the SQ-10 download on m1002 (about 1 MB/s) and for the owner's word on more downloads; runs under lockrun.py (both locks)"
     }
@@ -910,7 +910,7 @@
    "os": "linux",
    "class": "NVIDIA sm_120 (RTX 5090 Laptop 24 GB, Olares One; the owner's 24 GB laptop class)",
    "backend": "nvidia",
-   "grid_dir": "~/strata-work/grid0221",
+   "grid_dir": "~/quasar-work/grid0221",
    "python": "python3",
    "locks": [
     "gpu"
@@ -918,7 +918,7 @@
    "targets": [
     "ink-record"
    ],
-   "note": "Lent: our files only under ~/strata-work, no sudo, never touch Olares services or pods; keep at least 20 GB disk and 16 GB RAM free (83 GB disk free at the start).",
+   "note": "Lent: our files only under ~/quasar-work, no sudo, never touch Olares services or pods; keep at least 20 GB disk and 16 GB RAM free (83 GB disk free at the start).",
    "profile": {
     "ready_timeout_s": 3000,
     "min_free_gib": 16,
@@ -929,19 +929,19 @@
     "ink-ud-q4kxl": {
      "fetch": true,
      "vision_files": [
-      "~/strata-work/grid0221/models/Inkling-2-Mini-mmproj-BF16/mmproj-BF16.gguf"
+      "~/quasar-work/grid0221/models/Inkling-2-Mini-mmproj-BF16/mmproj-BF16.gguf"
      ]
     },
     "ink-ud-iq4xs": {
      "fetch": true,
      "vision_files": [
-      "~/strata-work/grid0221/models/Inkling-2-Mini-mmproj-BF16/mmproj-BF16.gguf"
+      "~/quasar-work/grid0221/models/Inkling-2-Mini-mmproj-BF16/mmproj-BF16.gguf"
      ]
     },
     "ink-sq20": {
      "fetch": true,
      "vision_files": [
-      "~/strata-work/grid0221/models/Inkling-2-Mini-Vision/Inkling-2-Mini-Vision.strata"
+      "~/quasar-work/grid0221/models/Inkling-2-Mini-Vision/Inkling-2-Mini-Vision.strata"
      ]
     }
    }

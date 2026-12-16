@@ -1,4 +1,4 @@
-"""tools/nvfp4_local_pack.py - NVIDIA's Qwen3.8-Flash-Next-FP4-Local (ModelOpt, QAD) -> files Strata can pack.
+"""tools/nvfp4_local_pack.py - NVIDIA's Qwen3.8-Flash-Next-FP4-Local (ModelOpt, QAD) -> files Quasar can pack.
 
     python tools/nvfp4_local_pack.py convert --model <nvidia/Qwen3.8-Flash-Next-FP4-Local dir> --outfile <model.gguf>
     python tools/nvfp4_local_pack.py ple     --model <same dir> --out <ple-nvfp4.gguf>
@@ -350,7 +350,7 @@ def cmd_ple(a) -> int:
             sys.exit("%s: not an NVFP4 160-value row table" % n)
         rows += r
     print("%d shards, %d rows x 160, global scale %.9g, %.2f GB" % (len(shards), rows, scale2, rows * PLE_ROW_BYTES / 1e9), flush=True)
-    kvs = (_gs("general.architecture") + struct.pack("<I", GGUF_TYPE_STRING) + _gs("strata-ple")
+    kvs = (_gs("general.architecture") + struct.pack("<I", GGUF_TYPE_STRING) + _gs("quasar-ple")
            + _gs("general.name") + struct.pack("<I", GGUF_TYPE_STRING) + _gs("PLE n-gram table, NVFP4 as shipped")
            + _gs("strata.ple.format") + struct.pack("<I", GGUF_TYPE_STRING) + _gs("nvfp4x16")
            + _gs("strata.ple.scale") + struct.pack("<I", GGUF_TYPE_F32) + struct.pack("<f", scale2)
@@ -637,7 +637,7 @@ def cmd_prepare(a) -> int:
 
 # ------------------------------------------------------------------------------------------------------ verifying
 def cmd_verify(a) -> int:
-    """Experts: decode the checkpoint (CSF + ModelOpt definition) and compare with tools/strata_quants.py's dequantization of the
+    """Experts: decode the checkpoint (CSF + ModelOpt definition) and compare with tools/quasar_quants.py's dequantization of the
     GGUF's NVFP4 blocks times the scale tensor, bit for bit (zeros normalised: ggml has one zero)."""
     import torch
     import nvfp4_verify as V

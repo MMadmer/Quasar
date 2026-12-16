@@ -1,4 +1,4 @@
-"""#7877: the agent config (OpenCode, oh-my-pi, pi, OpenClaw ...) wrote "Qwen3.8-Flash-Next (Strata, local)" as the display name of every model the table did not list,
+"""#7877: the agent config (OpenCode, oh-my-pi, pi, OpenClaw ...) wrote "Qwen3.8-Flash-Next (Quasar, local)" as the display name of every model the table did not list,
 Qwen4-35B-A3B and Ling-3.2-Air included."""
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from strata_cli.launch import harness  # noqa: E402
-from strata_control import ling32_family, qwen4_family  # noqa: E402
+from quasar_cli.launch import harness  # noqa: E402
+from quasar_control import ling32_family, qwen4_family  # noqa: E402
 
 URL = "http://127.0.0.1:8095"
 
@@ -23,18 +23,18 @@ class DisplayNames(unittest.TestCase):
     def test_every_qwen4_build_is_named_qwen4(self):
         for build in qwen4_family.ALL_BUILDS:
             name = harness._display_name(self.target(qwen4_family.model_key(build)))
-            self.assertEqual(name, "Qwen4-35B-A3B (Strata, local)", build)
+            self.assertEqual(name, "Qwen4-35B-A3B (Quasar, local)", build)
 
     def test_ling_is_named_ling_and_the_others_keep_their_names(self):
-        self.assertEqual(harness._display_name(self.target(ling32_family.model_key("SQ-96"))), "Ling-3.2-Air (Strata, local)")
-        self.assertEqual(harness._display_name(self.target("hy4-flash-sq-64")), "Tencent Hy4-Flash (Strata, local)")
-        self.assertEqual(harness._display_name(self.target("inkling-2-mini-sq-20")), "Inkling-2-Mini (Strata, local)")
-        self.assertEqual(harness._display_name(self.target("qwen3.8-flash-next-iq3_s")), "Qwen3.8-Flash-Next (Strata, local)")
+        self.assertEqual(harness._display_name(self.target(ling32_family.model_key("SQ-96"))), "Ling-3.2-Air (Quasar, local)")
+        self.assertEqual(harness._display_name(self.target("hy4-flash-sq-64")), "Tencent Hy4-Flash (Quasar, local)")
+        self.assertEqual(harness._display_name(self.target("inkling-2-mini-sq-20")), "Inkling-2-Mini (Quasar, local)")
+        self.assertEqual(harness._display_name(self.target("qwen3.8-flash-next-iq3_s")), "Qwen3.8-Flash-Next (Quasar, local)")
 
     def test_the_opencode_file_for_qwen4_carries_the_name(self):
         t = self.target("qwen4-35b-a3b-balanced")
         cfg = json.loads(harness.render(harness.find("opencode"), t)["files"][0]["text"])
-        self.assertEqual(cfg["providers"]["strata"]["models"]["qwen4-35b-a3b-balanced"]["name"], "Qwen4-35B-A3B (Strata, local)")
+        self.assertEqual(cfg["providers"]["quasar"]["models"]["qwen4-35b-a3b-balanced"]["name"], "Qwen4-35B-A3B (Quasar, local)")
 
 
 if __name__ == "__main__":

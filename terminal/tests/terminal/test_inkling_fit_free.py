@@ -13,7 +13,7 @@ if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
 import setup as S
-from strata_control import inkling_fit as F
+from quasar_control import inkling_fit as F
 
 
 class FreeMemoryPlan(unittest.TestCase):

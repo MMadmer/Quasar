@@ -1,5 +1,5 @@
 // Compare sigmoid routing and expert weights against the CPU reference.
-#include "strata/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #define cudaMalloc hipMalloc
 #define cudaFree hipFree
@@ -92,7 +92,7 @@ double run_case(const std::string& name, const std::vector<float>& logits, const
         cudaMemcpy(d.bias, bias.data(), bias.size() * sizeof(float), cudaMemcpyHostToDevice);
     }
 
-    strata::hy4_flash::own::router_sigmoid(d.logits, d.bias, d.ids, d.w, n_expert, k, n_tok, scale, d.stream);
+    quasar::hy4_flash::own::router_sigmoid(d.logits, d.bias, d.ids, d.w, n_expert, k, n_tok, scale, d.stream);
     if (cudaStreamSynchronize(d.stream) != cudaSuccess) {
         std::printf("  %s: the kernel did not complete\n", name.c_str());
         ++g_fail;
@@ -137,13 +137,13 @@ double run_case(const std::string& name, const std::vector<float>& logits, const
 
 int main() {
     constexpr int NE = 512, K = 16;
-    if (!strata::hy4_flash::own::router_sigmoid_supported(NE, K)) {
+    if (!quasar::hy4_flash::own::router_sigmoid_supported(NE, K)) {
         std::printf("512/16 is not supported by this build\n");
         return 1;
     }
-    check(!strata::hy4_flash::own::router_sigmoid_supported(512, 10),
+    check(!quasar::hy4_flash::own::router_sigmoid_supported(512, 10),
           "512/10 is not claimed (it is the softmax path's shape, a different contract)");
-    check(!strata::hy4_flash::own::router_sigmoid_supported(15, 16), "top-k cannot exceed the expert count");
+    check(!quasar::hy4_flash::own::router_sigmoid_supported(15, 16), "top-k cannot exceed the expert count");
 
     std::mt19937 rng(20261106);
     std::normal_distribution<float> normal(0.f, 2.f);
@@ -265,11 +265,11 @@ int main() {
         cudaMemcpy(d.bias, bias.data(), bias.size() * sizeof(float), cudaMemcpyHostToDevice);
         std::vector<int32_t> all_ids((size_t) n_tok * K), again_ids((size_t) n_tok * K);
         std::vector<float> all_w((size_t) n_tok * K), again_w((size_t) n_tok * K);
-        strata::hy4_flash::own::router_sigmoid(d.logits, d.bias, d.ids, d.w, NE, K, n_tok, 3.998f, d.stream);
+        quasar::hy4_flash::own::router_sigmoid(d.logits, d.bias, d.ids, d.w, NE, K, n_tok, 3.998f, d.stream);
         cudaStreamSynchronize(d.stream);
         cudaMemcpy(all_ids.data(), d.ids, all_ids.size() * 4, cudaMemcpyDeviceToHost);
         cudaMemcpy(all_w.data(), d.w, all_w.size() * 4, cudaMemcpyDeviceToHost);
-        strata::hy4_flash::own::router_sigmoid(d.logits, d.bias, d.ids, d.w, NE, K, n_tok, 3.998f, d.stream);
+        quasar::hy4_flash::own::router_sigmoid(d.logits, d.bias, d.ids, d.w, NE, K, n_tok, 3.998f, d.stream);
         cudaStreamSynchronize(d.stream);
         cudaMemcpy(again_ids.data(), d.ids, again_ids.size() * 4, cudaMemcpyDeviceToHost);
         cudaMemcpy(again_w.data(), d.w, again_w.size() * 4, cudaMemcpyDeviceToHost);
@@ -278,7 +278,7 @@ int main() {
         for (int t : {0, 5, 16}) {
             std::vector<int32_t> one_ids(K);
             std::vector<float> one_w(K);
-            strata::hy4_flash::own::router_sigmoid(d.logits + (size_t) t * NE, d.bias, d.ids, d.w, NE, K, 1, 3.998f,
+            quasar::hy4_flash::own::router_sigmoid(d.logits + (size_t) t * NE, d.bias, d.ids, d.w, NE, K, 1, 3.998f,
                                                    d.stream);
             cudaStreamSynchronize(d.stream);
             cudaMemcpy(one_ids.data(), d.ids, K * 4, cudaMemcpyDeviceToHost);

@@ -5,7 +5,7 @@
 // Shapes cover the vector path (aligned, ldx = 10240 / 10304) and the scalar fallback (ldx odd), with and without the low
 // image, and T from 1 to a few thousand tokens so that a rare last-bit difference shows.
 //   gr_write_norm_parity [--bench]    exit 0 pass, 1 mismatch, 77 no GPU
-#include "strata/prefill/kernels.hpp"
+#include "quasar/prefill/kernels.hpp"
 
 #include <cuda_runtime.h>
 
@@ -77,10 +77,10 @@ int main(int argc, char** argv) {
         cudaMemset(dxa.p, 0, xn_n * 2); cudaMemset(dxb.p, 0, xn_n * 2); cudaMemset(dla.p, 0, xn_n * 2); cudaMemset(dlb.p, 0, xn_n * 2);
         cudaMemset(drsa.p, 0, (size_t) T * HC * 4); cudaMemset(drsb.p, 0, (size_t) T * HC * 4);
         // reference: the two kernels
-        strata::prefill::gr_write(dRa.p, dbo.p, dinj.p, HC, T, s);
-        strata::prefill::gr_norm_rs(dRa.p, dw.p, 1e-6f, drsa.p, dxa.p, T, s, c.lo ? dla.p : nullptr, c.ldx, c.f16);
+        quasar::prefill::gr_write(dRa.p, dbo.p, dinj.p, HC, T, s);
+        quasar::prefill::gr_norm_rs(dRa.p, dw.p, 1e-6f, drsa.p, dxa.p, T, s, c.lo ? dla.p : nullptr, c.ldx, c.f16);
         // fused
-        strata::prefill::gr_write_norm_rs(dRb.p, dbo.p, dinj.p, HC, dw.p, 1e-6f, drsb.p, dxb.p, T, s, c.lo ? dlb.p : nullptr, c.ldx, c.f16);
+        quasar::prefill::gr_write_norm_rs(dRb.p, dbo.p, dinj.p, HC, dw.p, 1e-6f, drsb.p, dxb.p, T, s, c.lo ? dlb.p : nullptr, c.ldx, c.f16);
         cudaStreamSynchronize(s);
         const cudaError_t e = cudaGetLastError();
         if (e != cudaSuccess) { std::printf("FAIL: %s\n", cudaGetErrorString(e)); return 2; }
@@ -97,13 +97,13 @@ int main(int argc, char** argv) {
                 float ms = 0;
                 dRb.up(R0);
                 cudaEventRecord(e0, s);
-                strata::prefill::gr_write_norm_rs(dRb.p, dbo.p, dinj.p, HC, dw.p, 1e-6f, drsb.p, dxb.p, T, s, nullptr, c.ldx, false);
+                quasar::prefill::gr_write_norm_rs(dRb.p, dbo.p, dinj.p, HC, dw.p, 1e-6f, drsb.p, dxb.p, T, s, nullptr, c.ldx, false);
                 cudaEventRecord(e1, s); cudaEventSynchronize(e1); cudaEventElapsedTime(&ms, e0, e1);
                 best_f = ms < best_f ? ms : best_f;
                 dRa.up(R0);
                 cudaEventRecord(e0, s);
-                strata::prefill::gr_write(dRa.p, dbo.p, dinj.p, HC, T, s);
-                strata::prefill::gr_norm_rs(dRa.p, dw.p, 1e-6f, drsa.p, dxa.p, T, s, nullptr, c.ldx, false);
+                quasar::prefill::gr_write(dRa.p, dbo.p, dinj.p, HC, T, s);
+                quasar::prefill::gr_norm_rs(dRa.p, dw.p, 1e-6f, drsa.p, dxa.p, T, s, nullptr, c.ldx, false);
                 cudaEventRecord(e1, s); cudaEventSynchronize(e1); cudaEventElapsedTime(&ms, e0, e1);
                 best_u = ms < best_u ? ms : best_u;
             }

@@ -1,8 +1,8 @@
 """tools/ling32_tokenizer.py - the tokenizer and the chat template of a Ling-3.2-Air `.strata` file (bailing_moe_v3).
 
 Both live in Section 0 of the file (`tokenizer_json`: the Hugging Face tokenizer.json text, `chat_template`: the Jinja template, 8,582 B).
-As for Hy4-Flash, the PYTHON side owns text <-> ids: the engine (`strata-ling32`) takes token ids (`--tokens ids.txt`) and returns ids, and
-`strata-ling32 --export-tokenizer FILE.strata DIR` writes DIR/tokenizer.hf.json and DIR/chat_template.jinja so that this module needs no zstd.
+As for Hy4-Flash, the PYTHON side owns text <-> ids: the engine (`quasar-ling32`) takes token ids (`--tokens ids.txt`) and returns ids, and
+`quasar-ling32 --export-tokenizer FILE.strata DIR` writes DIR/tokenizer.hf.json and DIR/chat_template.jinja so that this module needs no zstd.
 
 What the template does (checked against the upstream modeling repo inclusionAI/Ling-3.2-air @ ff099487 and tests/data/ling32/chat_template.jinja):
   * thinking is OFF unless asked for: `enable_thinking` defaults to False HERE (the template itself defaults to true when the variable is
@@ -37,7 +37,7 @@ def read_manifest(path) -> dict:
     with open(path, "rb") as f:
         frame = f.read(4096)
         if frame[:8] != b"STRATA\x00\x01":
-            raise ValueError(f"{path} is not a .strata file (no STRATA\\x00\\x01 magic)")
+            raise ValueError(f"{path} is not a .strata file (no QUASAR\\x00\\x01 magic)")
         f.seek(0, 2)
         size = f.tell()
         off, length = _section0(frame, size)
@@ -51,7 +51,7 @@ def read_manifest(path) -> dict:
             from compression import zstd as _z                         # Python 3.14
             text = _z.decompress(raw)
         except ImportError:
-            raise RuntimeError("this Python cannot read zstd: run `strata-ling32 --export-tokenizer FILE.strata DIR` and use ChatCodec.from_dir()") from None
+            raise RuntimeError("this Python cannot read zstd: run `quasar-ling32 --export-tokenizer FILE.strata DIR` and use ChatCodec.from_dir()") from None
     return json.loads(text.decode("utf-8"))
 
 
@@ -104,7 +104,7 @@ class ChatCodec:
 
 
 def export_dir(manifest: dict, out_dir) -> None:
-    """DIR/tokenizer.hf.json + DIR/chat_template.jinja + DIR/ling32_tokens.json (what `strata-ling32 --export-tokenizer` writes, minus the last)."""
+    """DIR/tokenizer.hf.json + DIR/chat_template.jinja + DIR/ling32_tokens.json (what `quasar-ling32 --export-tokenizer` writes, minus the last)."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "tokenizer.hf.json").write_text(manifest["tokenizer_json"], encoding="utf-8")
@@ -116,8 +116,8 @@ def export_dir(manifest: dict, out_dir) -> None:
 
 # ---- the directory serve reads (vocab.json, merges.txt, token_type.json, tokenizer.json, chat_template.jinja): the form tools/hy4_tokenizer.py writes for Hy4 ----
 
-PRE = "ling32"              # tools/strata_tokenizer.py pre_tokenizer_kind(): the file's single Split (qwen2-like, possessive quantifiers) after the byte mapping
-NORMALIZER = "nfc"          # the file's text normalizer (Unicode NFC), applied by strata_tokenizer.Tokenizer(normalizer="nfc") to the text between special tokens
+PRE = "ling32"              # tools/quasar_tokenizer.py pre_tokenizer_kind(): the file's single Split (qwen2-like, possessive quantifiers) after the byte mapping
+NORMALIZER = "nfc"          # the file's text normalizer (Unicode NFC), applied by quasar_tokenizer.Tokenizer(normalizer="nfc") to the text between special tokens
 
 
 class NotLing32Tokenizer(ValueError):
@@ -125,14 +125,14 @@ class NotLing32Tokenizer(ValueError):
 
 
 def _check_pre(tok: dict) -> None:
-    from strata_tokenizer import LING32_PATTERN
+    from quasar_tokenizer import LING32_PATTERN
     pre = tok.get("pre_tokenizer") or {}
     parts = pre.get("pretokenizers") if pre.get("type") == "Sequence" else None
     if not parts or len(parts) != 2:
         raise NotLing32Tokenizer("the pre-tokenizer is not one split and the byte mapping")
     split = parts[0]
     if split.get("type") != "Split" or (split.get("pattern") or {}).get("Regex") != LING32_PATTERN or split.get("behavior") != "Isolated" or split.get("invert"):
-        raise NotLing32Tokenizer("the split of the pre-tokenizer is not the rule this Strata knows")
+        raise NotLing32Tokenizer("the split of the pre-tokenizer is not the rule this Quasar knows")
     if parts[1].get("type") != "ByteLevel" or parts[1].get("add_prefix_space") or parts[1].get("use_regex"):
         raise NotLing32Tokenizer("the byte mapping is not the plain GPT-2 one")
     model = tok.get("model") or {}
@@ -145,7 +145,7 @@ def _check_pre(tok: dict) -> None:
 
 def convert(tokenizer_json, chat_template: str, out_dir, *, bos: int | None = None, eos: int | None = None, pad: int | None = None) -> dict:
     """Write the tokenizer directory from the Hugging Face tokenizer JSON (text or dict) and the chat template; returns the tokenizer.json config written.
-    Token types follow the GGUF convention strata_tokenizer reads: 3 (CONTROL) for the added tokens the file marks special (`<|role_end|>`, `<|endoftext|>`, `<role>`),
+    Token types follow the GGUF convention quasar_tokenizer reads: 3 (CONTROL) for the added tokens the file marks special (`<|role_end|>`, `<|endoftext|>`, `<role>`),
     4 (USER_DEFINED) for the added tokens it does not (`<think>`, `<tool_call>`, `<arg_key>`, ...: matched in text always), 1 for the rest."""
     tok = json.loads(tokenizer_json) if isinstance(tokenizer_json, (str, bytes)) else tokenizer_json
     _check_pre(tok)
@@ -191,22 +191,22 @@ def convert_files(hf_json_path, template_path, out_dir, *, bos: int | None = Non
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--strata", help="a Ling-3.2-Air .strata file (needs a zstd module)")
-    ap.add_argument("--dir", help="the directory written by `strata-ling32 --export-tokenizer`")
-    ap.add_argument("--out", help="write tokenizer.hf.json / chat_template.jinja here (with --strata)")
+    ap.add_argument("--quasar", help="a Ling-3.2-Air .strata file (needs a zstd module)")
+    ap.add_argument("--dir", help="the directory written by `quasar-ling32 --export-tokenizer`")
+    ap.add_argument("--out", help="write tokenizer.hf.json / chat_template.jinja here (with --quasar)")
     ap.add_argument("--thinking", choices=("off", "on"), default="off")
     ap.add_argument("--prompt", help="render and tokenise this user message")
     ap.add_argument("--system", help="system message for --prompt")
     a = ap.parse_args(argv)
-    if a.strata:
-        man = read_manifest(a.strata)
+    if a.quasar:
+        man = read_manifest(a.quasar)
         if a.out:
             export_dir(man, a.out)
         codec = ChatCodec.from_manifest(man)
     elif a.dir:
         codec = ChatCodec.from_dir(a.dir)
     else:
-        ap.error("give --strata or --dir")
+        ap.error("give --quasar or --dir")
     if a.prompt:
         msgs = ([{"role": "system", "content": a.system}] if a.system else []) + [{"role": "user", "content": a.prompt}]
         text = codec.render(msgs, enable_thinking=a.thinking == "on")

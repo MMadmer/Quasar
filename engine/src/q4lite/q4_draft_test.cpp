@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-using strata::q4lite::numeric_progression_draft;
-using strata::q4lite::HostDrafter;
-using strata::q4lite::LookupCfg;
+using quasar::q4lite::numeric_progression_draft;
+using quasar::q4lite::HostDrafter;
+using quasar::q4lite::LookupCfg;
 
 static const int D0 = 15, COMMA = 11, SP = 220, NL = 198, X = 5000;   // X: a letter token
 
@@ -123,7 +123,7 @@ int main() {
         hd.rebuild(h);
         int out[16], src = -1, match = 0;
         const int k = hd.propose(8, out, &src, &match);
-        check(k >= 4 && src == strata::q4lite::kSrcLookup && out[0] == 6003, "suffix lookup on a repeated text");
+        check(k >= 4 && src == quasar::q4lite::kSrcLookup && out[0] == 6003, "suffix lookup on a repeated text");
     }
     // B8: HostDrafter supports Wide-64 (up to 63 draft tokens, lifted from 15)
     {
@@ -137,7 +137,7 @@ int main() {
         hd.rebuild(h);
         int out[64] = {}, src = -1, match = 0;
         const int k = hd.propose(63, out, &src, &match);
-        check(k == 63 && src == strata::q4lite::kSrcLookup && out[0] == 7004 && out[62] == 7066,
+        check(k == 63 && src == quasar::q4lite::kSrcLookup && out[0] == 7004 && out[62] == 7066,
               "B8 HostDrafter proposes up to 63 tokens (Wide-64)");
     }
     std::printf("%s\n", fails ? "FAILED" : "ALL PASS");

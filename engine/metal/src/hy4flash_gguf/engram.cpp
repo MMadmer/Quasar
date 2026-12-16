@@ -5,9 +5,9 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "strata/ngram/ple_reader.hpp"   // ReaderStats - engram_io.hpp only forward-declares it
+#include "quasar/ngram/ple_reader.hpp"   // ReaderStats - engram_io.hpp only forward-declares it
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 namespace {
 double now_us() {
@@ -51,10 +51,10 @@ std::string EngramSupply::open(const Model& m, const std::string& pack_dir) {
     if (!hy4_flash::engram_token_map_load(pack_dir, token_map_, err)) return err;
 
     // Direct, not the mapping.  `EngramRows::open` is ALWAYS O_DIRECT through `PleReader` - the mode in
-    // `engram_io.hpp` (STRATA_HY4_FLASH_ENGRAM_IO, default mmap) only tells the CUDA engine which of its two paths to
+    // `engram_io.hpp` (QUASAR_HY4_FLASH_ENGRAM_IO, default mmap) only tells the CUDA engine which of its two paths to
     // take, and this engine has no mapping path at all.  The variable is set anyway, before the first query (it is
     // cached in a function-local static), so that anything shared which asks agrees with what is really happening.
-    ::setenv("STRATA_HY4_FLASH_ENGRAM_IO", "direct", 1);
+    ::setenv("QUASAR_HY4_FLASH_ENGRAM_IO", "direct", 1);
     const bool direct_declared = hy4_flash::engram_io_mode() == hy4_flash::EngramIo::Direct;
 
     for (const hy4_flash::EngramTable& t : m.geo.engram_tables) {
@@ -80,7 +80,7 @@ std::string EngramSupply::open(const Model& m, const std::string& pack_dir) {
         tables_.push_back(e);
     }
     if (!direct_declared)
-        std::fprintf(stderr, "strata_hy4_flash_metal: STRATA_HY4_FLASH_ENGRAM_IO was already read as mmap before the Engram tables "
+        std::fprintf(stderr, "quasar_hy4_flash_metal: QUASAR_HY4_FLASH_ENGRAM_IO was already read as mmap before the Engram tables "
                              "were opened; the reads are O_DIRECT regardless (engram_io.cpp: EngramRows::open)\n");
     return {};
 }
@@ -186,4 +186,4 @@ void EngramSupply::join_all() {
         }
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

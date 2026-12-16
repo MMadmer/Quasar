@@ -1,4 +1,4 @@
-// src/q4lite/sycl/sycl_compat/cuda_runtime.h - CUDA runtime shim for strata-q4-lite on SYCL / Level Zero,
+// src/q4lite/sycl/sycl_compat/cuda_runtime.h - CUDA runtime shim for quasar-q4-lite on SYCL / Level Zero,
 // unified with dpct::dev_mgr::instance() so q4lite host/kernel code and engine/sycl QSA kernels share the
 // exact same sycl::device, sycl::context, and USM address space.
 #pragma once
@@ -16,14 +16,14 @@
 #include <unordered_map>
 #include <vector>
 
-namespace strata::sy::early {
+namespace quasar::sy::early {
 inline bool ensure_env() {
     // Enable >4 GiB single USM device allocations on Level Zero before dpct::dev_mgr initializes the adapter,
     // so Compact (8.6 GiB S4), Balanced (18.3 GiB S4), and Ultra (23.4 GiB S4) allocateresident in VRAM cleanly.
-    const char* r = std::getenv("STRATA_SY_RELAXED_LIMITS");
+    const char* r = std::getenv("QUASAR_SY_RELAXED_LIMITS");
     if (!r || r[0] != '0') {
 #ifdef _WIN32
-        const char* v2 = std::getenv("STRATA_SY_L0_V2");
+        const char* v2 = std::getenv("QUASAR_SY_L0_V2");
         if ((!v2 || v2[0] != '0') && !std::getenv("SYCL_UR_USE_LEVEL_ZERO_V2"))
             _putenv_s("SYCL_UR_USE_LEVEL_ZERO_V2", "1");
         if ((!v2 || v2[0] != '0') && !std::getenv("UR_LOADER_USE_LEVEL_ZERO_V2"))
@@ -38,14 +38,14 @@ inline bool ensure_env() {
             _putenv_s("ZES_ENABLE_SYSMAN", "1");
         if (!std::getenv("SYCL_CACHE_PERSISTENT"))
             _putenv_s("SYCL_CACHE_PERSISTENT", "0");
-        if (!std::getenv("STRATA_L32_TRUNK_XMX_MIN"))
-            _putenv_s("STRATA_L32_TRUNK_XMX_MIN", "16");
-        if (!std::getenv("STRATA_L32_TRUNK_XMX_TILES"))
-            _putenv_s("STRATA_L32_TRUNK_XMX_TILES", "16");
-        if (!std::getenv("STRATA_L32_MOE_XMX_MIN"))
-            _putenv_s("STRATA_L32_MOE_XMX_MIN", "4");
+        if (!std::getenv("QUASAR_L32_TRUNK_XMX_MIN"))
+            _putenv_s("QUASAR_L32_TRUNK_XMX_MIN", "16");
+        if (!std::getenv("QUASAR_L32_TRUNK_XMX_TILES"))
+            _putenv_s("QUASAR_L32_TRUNK_XMX_TILES", "16");
+        if (!std::getenv("QUASAR_L32_MOE_XMX_MIN"))
+            _putenv_s("QUASAR_L32_MOE_XMX_MIN", "4");
 #else
-        const char* v2 = std::getenv("STRATA_SY_L0_V2");
+        const char* v2 = std::getenv("QUASAR_SY_L0_V2");
         if (!v2 || v2[0] != '0') {
             setenv("SYCL_UR_USE_LEVEL_ZERO_V2", "1", 0);
             setenv("UR_LOADER_USE_LEVEL_ZERO_V2", "1", 0);
@@ -55,31 +55,31 @@ inline bool ensure_env() {
         setenv("ZE_FLAT_DEVICE_HIERARCHY", "FLAT", 0);
         setenv("ZES_ENABLE_SYSMAN", "1", 0);
         setenv("SYCL_CACHE_PERSISTENT", "0", 0);
-        setenv("STRATA_L32_TRUNK_XMX_MIN", "16", 0);
-        setenv("STRATA_L32_TRUNK_XMX_TILES", "16", 0);
-        setenv("STRATA_L32_MOE_XMX_MIN", "4", 0);
+        setenv("QUASAR_L32_TRUNK_XMX_MIN", "16", 0);
+        setenv("QUASAR_L32_TRUNK_XMX_TILES", "16", 0);
+        setenv("QUASAR_L32_MOE_XMX_MIN", "4", 0);
 #endif
     }
     return true;
 }
 inline const bool g_env_ready = ensure_env();
-}  // namespace strata::sy::early
+}  // namespace quasar::sy::early
 
 #include <dpct/dpct.hpp>
 
-#ifdef STRATA_SY_PROFILE
-#define STRATA_SY_QUEUE_PROPS sycl::property_list{sycl::property::queue::in_order(), sycl::property::queue::enable_profiling()}
+#ifdef QUASAR_SY_PROFILE
+#define QUASAR_SY_QUEUE_PROPS sycl::property_list{sycl::property::queue::in_order(), sycl::property::queue::enable_profiling()}
 #else
-#define STRATA_SY_QUEUE_PROPS sycl::property_list{sycl::property::queue::in_order()}
+#define QUASAR_SY_QUEUE_PROPS sycl::property_list{sycl::property::queue::in_order()}
 #endif
 
-#ifndef STRATA_USE_SYCL
-#define STRATA_USE_SYCL 1
+#ifndef QUASAR_USE_SYCL
+#define QUASAR_USE_SYCL 1
 #endif
 
-namespace strata::sy {
+namespace quasar::sy {
 
-// IMPORTANT: `q` MUST stay the first member (offset 0) so that `(sycl::queue*) stream` in strata::q_of(void*)
+// IMPORTANT: `q` MUST stay the first member (offset 0) so that `(sycl::queue*) stream` in quasar::q_of(void*)
 // points directly at `s->q` if ever cast directly, though our launchers always pass `&queue_of(stream)`.
 struct Stream {
     sycl::queue q;
@@ -141,17 +141,17 @@ inline DevState& dev_state(int i = -1) {
     auto& r = rt();
     if (i < 0) i = cur_dev();
     if (r.devs.empty()) {
-        std::fprintf(stderr, "strata-q4-lite sycl: no GPU device found (check ONEAPI_DEVICE_SELECTOR)\n");
+        std::fprintf(stderr, "quasar-q4-lite sycl: no GPU device found (check ONEAPI_DEVICE_SELECTOR)\n");
         std::abort();
     }
     return *r.devs[static_cast<size_t>(i) < r.devs.size() ? i : 0];
 }
 inline sycl::queue& queue_of(Stream* s) { return s ? s->q : dev_state().def->q; }
 
-}  // namespace strata::sy
+}  // namespace quasar::sy
 
-typedef strata::sy::Stream* cudaStream_t;
-typedef strata::sy::Event* cudaEvent_t;
+typedef quasar::sy::Stream* cudaStream_t;
+typedef quasar::sy::Event* cudaEvent_t;
 typedef int cudaError_t;
 struct dim3 {
     unsigned x = 1, y = 1, z = 1;
@@ -201,32 +201,32 @@ inline const char* cudaGetErrorString(cudaError_t e) {
         default: return "SYCL runtime error";
     }
 }
-inline cudaError_t cudaGetLastError() { auto& r = strata::sy::rt(); int e = r.err_last; r.err_last = 0; return e; }
-inline cudaError_t cudaPeekAtLastError() { return strata::sy::rt().err_last; }
-namespace strata::sy {
+inline cudaError_t cudaGetLastError() { auto& r = quasar::sy::rt(); int e = r.err_last; r.err_last = 0; return e; }
+inline cudaError_t cudaPeekAtLastError() { return quasar::sy::rt().err_last; }
+namespace quasar::sy {
 inline cudaError_t fail(cudaError_t e) { rt().err_last = e; return e; }
 template <class F>
 inline cudaError_t guard(F&& f, cudaError_t on_exc = cudaErrorUnknown) {
     try { f(); return cudaSuccess; }
     catch (const sycl::exception& ex) {
-        if (std::getenv("STRATA_SY_VERBOSE")) std::fprintf(stderr, "strata-q4-lite sycl: %s\n", ex.what());
+        if (std::getenv("QUASAR_SY_VERBOSE")) std::fprintf(stderr, "quasar-q4-lite sycl: %s\n", ex.what());
         return fail(on_exc);
     }
 }
-}  // namespace strata::sy
+}  // namespace quasar::sy
 
-inline cudaError_t cudaGetDeviceCount(int* n) { *n = static_cast<int>(strata::sy::rt().devs.size()); return cudaSuccess; }
-inline cudaError_t cudaGetDevice(int* d) { *d = strata::sy::cur_dev(); return cudaSuccess; }
+inline cudaError_t cudaGetDeviceCount(int* n) { *n = static_cast<int>(quasar::sy::rt().devs.size()); return cudaSuccess; }
+inline cudaError_t cudaGetDevice(int* d) { *d = quasar::sy::cur_dev(); return cudaSuccess; }
 inline cudaError_t cudaSetDevice(int d) {
-    auto& r = strata::sy::rt();
-    if (d < 0 || static_cast<size_t>(d) >= r.devs.size()) return strata::sy::fail(cudaErrorInvalidValue);
-    strata::sy::cur_dev() = d;
+    auto& r = quasar::sy::rt();
+    if (d < 0 || static_cast<size_t>(d) >= r.devs.size()) return quasar::sy::fail(cudaErrorInvalidValue);
+    quasar::sy::cur_dev() = d;
     dpct::dev_mgr::instance().select_device(r.devs[d]->dpct_id);
     return cudaSuccess;
 }
 inline cudaError_t cudaGetDeviceProperties(cudaDeviceProp* p, int d) {
-    return strata::sy::guard([&] {
-        auto& ds = strata::sy::dev_state(d);
+    return quasar::sy::guard([&] {
+        auto& ds = quasar::sy::dev_state(d);
         std::memset(p, 0, sizeof *p);
         const std::string n = ds.dev.get_info<sycl::info::device::name>();
         std::strncpy(p->name, n.c_str(), sizeof p->name - 1);
@@ -259,8 +259,8 @@ inline cudaError_t cudaDeviceGetAttribute(int* v, cudaDeviceAttr a, int d) {
     return cudaSuccess;
 }
 inline cudaError_t cudaMemGetInfo(size_t* free_b, size_t* total_b) {
-    return strata::sy::guard([&] {
-        auto& ds = strata::sy::dev_state();
+    return quasar::sy::guard([&] {
+        auto& ds = quasar::sy::dev_state();
         const size_t total = ds.dev.get_info<sycl::info::device::global_mem_size>();
         const size_t used = ds.allocated.load();
         const size_t ledger_free = total > used ? total - used : 0;
@@ -276,9 +276,9 @@ inline cudaError_t cudaMemGetInfo(size_t* free_b, size_t* total_b) {
     });
 }
 inline cudaError_t cudaDeviceSynchronize() {
-    return strata::sy::guard([&] {
-        auto& r = strata::sy::rt();
-        std::vector<strata::sy::Stream*> ss;
+    return quasar::sy::guard([&] {
+        auto& r = quasar::sy::rt();
+        std::vector<quasar::sy::Stream*> ss;
         { std::lock_guard<std::mutex> g(r.mu); ss = r.streams; }
         for (auto* s : ss) s->q.wait_and_throw();
         dpct::get_current_device().queues_wait_and_throw();
@@ -287,9 +287,9 @@ inline cudaError_t cudaDeviceSynchronize() {
 
 inline cudaError_t cudaMalloc(void** p, size_t n) {
     *p = nullptr;
-    auto& ds = strata::sy::dev_state();
-    cudaError_t e = strata::sy::guard([&] { *p = sycl::malloc_device(n ? n : 1, ds.dev, ds.ctx); }, cudaErrorMemoryAllocation);
-    if (e == cudaSuccess && !*p) return strata::sy::fail(cudaErrorMemoryAllocation);
+    auto& ds = quasar::sy::dev_state();
+    cudaError_t e = quasar::sy::guard([&] { *p = sycl::malloc_device(n ? n : 1, ds.dev, ds.ctx); }, cudaErrorMemoryAllocation);
+    if (e == cudaSuccess && !*p) return quasar::sy::fail(cudaErrorMemoryAllocation);
     if (e == cudaSuccess) { ds.allocated += n; std::lock_guard<std::mutex> g(ds.amu); ds.asz[*p] = n; }
     return e;
 }
@@ -297,19 +297,19 @@ template <class T>
 inline cudaError_t cudaMalloc(T** p, size_t n) { return cudaMalloc(reinterpret_cast<void**>(p), n); }
 inline cudaError_t cudaFree(void* p) {
     if (!p) return cudaSuccess;
-    auto& ds = strata::sy::dev_state();
+    auto& ds = quasar::sy::dev_state();
     {
         std::lock_guard<std::mutex> g(ds.amu);
         auto it = ds.asz.find(p);
         if (it != ds.asz.end()) { ds.allocated -= it->second; ds.asz.erase(it); }
     }
-    return strata::sy::guard([&] { sycl::free(p, ds.ctx); });
+    return quasar::sy::guard([&] { sycl::free(p, ds.ctx); });
 }
 inline cudaError_t cudaHostAlloc(void** p, size_t n, unsigned = 0) {
     *p = nullptr;
-    auto& ds = strata::sy::dev_state();
-    cudaError_t e = strata::sy::guard([&] { *p = sycl::aligned_alloc_host(65536, n ? n : 1, ds.ctx); }, cudaErrorMemoryAllocation);
-    if (e == cudaSuccess && !*p) return strata::sy::fail(cudaErrorMemoryAllocation);
+    auto& ds = quasar::sy::dev_state();
+    cudaError_t e = quasar::sy::guard([&] { *p = sycl::aligned_alloc_host(65536, n ? n : 1, ds.ctx); }, cudaErrorMemoryAllocation);
+    if (e == cudaSuccess && !*p) return quasar::sy::fail(cudaErrorMemoryAllocation);
     return e;
 }
 inline cudaError_t cudaMallocHost(void** p, size_t n) { return cudaHostAlloc(p, n, 0); }
@@ -317,23 +317,23 @@ template <class T>
 inline cudaError_t cudaMallocHost(T** p, size_t n) { return cudaHostAlloc(reinterpret_cast<void**>(p), n, 0); }
 inline cudaError_t cudaFreeHost(void* p) {
     if (!p) return cudaSuccess;
-    auto& ds = strata::sy::dev_state();
-    return strata::sy::guard([&] { sycl::free(p, ds.ctx); });
+    auto& ds = quasar::sy::dev_state();
+    return quasar::sy::guard([&] { sycl::free(p, ds.ctx); });
 }
-inline cudaError_t cudaHostRegister(void*, size_t, unsigned) { return strata::sy::fail(cudaErrorNotSupported); }
+inline cudaError_t cudaHostRegister(void*, size_t, unsigned) { return quasar::sy::fail(cudaErrorNotSupported); }
 inline cudaError_t cudaHostUnregister(void*) { return cudaSuccess; }
 inline cudaError_t cudaHostGetDevicePointer(void** dp, void* hp, unsigned) {
-    auto& ds = strata::sy::dev_state();
-    if (sycl::get_pointer_type(hp, ds.ctx) != sycl::usm::alloc::host) return strata::sy::fail(cudaErrorInvalidValue);
+    auto& ds = quasar::sy::dev_state();
+    if (sycl::get_pointer_type(hp, ds.ctx) != sycl::usm::alloc::host) return quasar::sy::fail(cudaErrorInvalidValue);
     *dp = hp;
     return cudaSuccess;
 }
 inline cudaError_t cudaMemcpy(void* dst, const void* src, size_t n, cudaMemcpyKind = cudaMemcpyDefault) {
     if (!n) return cudaSuccess;
-    return strata::sy::guard([&] { strata::sy::queue_of(nullptr).memcpy(dst, src, n).wait_and_throw(); });
+    return quasar::sy::guard([&] { quasar::sy::queue_of(nullptr).memcpy(dst, src, n).wait_and_throw(); });
 }
 
-namespace strata::sy {
+namespace quasar::sy {
 constexpr size_t kStageBlock = 256 * 1024;
 struct StagePool {
     struct Slot { void* p = nullptr; sycl::event ev; bool busy = false; };
@@ -360,15 +360,15 @@ struct StagePool {
 };
 inline StagePool& stage_pool() { static StagePool* p = new StagePool; return *p; }
 inline bool is_usm(const void* p) { return sycl::get_pointer_type(p, dev_state().ctx) != sycl::usm::alloc::unknown; }
-}  // namespace strata::sy
+}  // namespace quasar::sy
 
 inline cudaError_t cudaMemcpyAsync(void* dst, const void* src, size_t n, cudaMemcpyKind = cudaMemcpyDefault, cudaStream_t s = nullptr) {
     if (!n) return cudaSuccess;
-    return strata::sy::guard([&] {
-        sycl::queue& q = strata::sy::queue_of(s);
-        const bool src_page = !strata::sy::is_usm(src), dst_page = !strata::sy::is_usm(dst);
-        if (src_page && !dst_page && n <= strata::sy::kStageBlock) {
-            auto& sp = strata::sy::stage_pool();
+    return quasar::sy::guard([&] {
+        sycl::queue& q = quasar::sy::queue_of(s);
+        const bool src_page = !quasar::sy::is_usm(src), dst_page = !quasar::sy::is_usm(dst);
+        if (src_page && !dst_page && n <= quasar::sy::kStageBlock) {
+            auto& sp = quasar::sy::stage_pool();
             std::lock_guard<std::mutex> g(sp.mu);
             auto* slot = sp.acquire();
             if (slot) {
@@ -384,58 +384,58 @@ inline cudaError_t cudaMemcpyAsync(void* dst, const void* src, size_t n, cudaMem
 }
 inline cudaError_t cudaMemset(void* p, int v, size_t n) {
     if (!n) return cudaSuccess;
-    return strata::sy::guard([&] { strata::sy::queue_of(nullptr).memset(p, v, n).wait_and_throw(); });
+    return quasar::sy::guard([&] { quasar::sy::queue_of(nullptr).memset(p, v, n).wait_and_throw(); });
 }
 inline cudaError_t cudaMemsetAsync(void* p, int v, size_t n, cudaStream_t s = nullptr) {
     if (!n) return cudaSuccess;
-    return strata::sy::guard([&] { strata::sy::queue_of(s).memset(p, v, n); });
+    return quasar::sy::guard([&] { quasar::sy::queue_of(s).memset(p, v, n); });
 }
 
 inline cudaError_t cudaStreamCreate(cudaStream_t* s) {
-    return strata::sy::guard([&] {
-        auto& ds = strata::sy::dev_state();
+    return quasar::sy::guard([&] {
+        auto& ds = quasar::sy::dev_state();
         auto* q = dpct::dev_mgr::instance().get_device(ds.dpct_id).create_in_order_queue(false);
-        auto* st = new strata::sy::Stream{*q, strata::sy::cur_dev()};
-        { std::lock_guard<std::mutex> g(strata::sy::rt().mu); strata::sy::rt().streams.push_back(st); }
+        auto* st = new quasar::sy::Stream{*q, quasar::sy::cur_dev()};
+        { std::lock_guard<std::mutex> g(quasar::sy::rt().mu); quasar::sy::rt().streams.push_back(st); }
         *s = st;
     });
 }
 inline cudaError_t cudaStreamCreateWithFlags(cudaStream_t* s, unsigned) { return cudaStreamCreate(s); }
 inline cudaError_t cudaStreamDestroy(cudaStream_t s) {
     if (!s) return cudaSuccess;
-    return strata::sy::guard([&] {
+    return quasar::sy::guard([&] {
         s->q.wait_and_throw();
-        auto& r = strata::sy::rt();
+        auto& r = quasar::sy::rt();
         std::lock_guard<std::mutex> g(r.mu);
         for (size_t i = 0; i < r.streams.size(); ++i) if (r.streams[i] == s) { r.streams.erase(r.streams.begin() + i); break; }
         delete s;
     });
 }
-inline cudaError_t cudaStreamSynchronize(cudaStream_t s) { return strata::sy::guard([&] { strata::sy::queue_of(s).wait_and_throw(); }); }
+inline cudaError_t cudaStreamSynchronize(cudaStream_t s) { return quasar::sy::guard([&] { quasar::sy::queue_of(s).wait_and_throw(); }); }
 
-inline cudaError_t cudaEventCreate(cudaEvent_t* e) { *e = new strata::sy::Event; return cudaSuccess; }
+inline cudaError_t cudaEventCreate(cudaEvent_t* e) { *e = new quasar::sy::Event; return cudaSuccess; }
 inline cudaError_t cudaEventCreateWithFlags(cudaEvent_t* e, unsigned) { return cudaEventCreate(e); }
 inline cudaError_t cudaEventDestroy(cudaEvent_t e) { delete e; return cudaSuccess; }
 inline cudaError_t cudaEventRecord(cudaEvent_t e, cudaStream_t s = nullptr) {
-    return strata::sy::guard([&] {
-        e->ev = strata::sy::queue_of(s).ext_oneapi_submit_barrier();
+    return quasar::sy::guard([&] {
+        e->ev = quasar::sy::queue_of(s).ext_oneapi_submit_barrier();
         e->recorded = true;
-        e->host_t = strata::sy::host_now();
+        e->host_t = quasar::sy::host_now();
     });
 }
 inline cudaError_t cudaStreamWaitEvent(cudaStream_t s, cudaEvent_t e, unsigned = 0) {
     if (!e->recorded) return cudaSuccess;
-    return strata::sy::guard([&] { strata::sy::queue_of(s).ext_oneapi_submit_barrier(std::vector<sycl::event>{e->ev}); });
+    return quasar::sy::guard([&] { quasar::sy::queue_of(s).ext_oneapi_submit_barrier(std::vector<sycl::event>{e->ev}); });
 }
 inline cudaError_t cudaEventSynchronize(cudaEvent_t e) {
     if (!e->recorded) return cudaSuccess;
-    return strata::sy::guard([&] { e->ev.wait_and_throw(); e->host_t = strata::sy::host_now(); });
+    return quasar::sy::guard([&] { e->ev.wait_and_throw(); e->host_t = quasar::sy::host_now(); });
 }
 inline cudaError_t cudaEventQuery(cudaEvent_t e) {
     if (!e->recorded) return cudaSuccess;
     try {
         return e->ev.get_info<sycl::info::event::command_execution_status>() == sycl::info::event_command_status::complete ? cudaSuccess : cudaErrorNotReady;
-    } catch (...) { return strata::sy::fail(cudaErrorUnknown); }
+    } catch (...) { return quasar::sy::fail(cudaErrorUnknown); }
 }
 inline cudaError_t cudaEventElapsedTime(float* ms, cudaEvent_t a, cudaEvent_t b) {
     *ms = static_cast<float>((b->host_t - a->host_t) * 1e3);
@@ -446,7 +446,7 @@ inline cudaError_t cudaEventElapsedTime(float* ms, cudaEvent_t a, cudaEvent_t b)
 #define CUDART_CB
 #endif
 inline cudaError_t cudaLaunchHostFunc(cudaStream_t s, void (*fn)(void*), void* ud) {
-    return strata::sy::guard([&] { strata::sy::queue_of(s).submit([=](sycl::handler& h) { h.host_task([=] { fn(ud); }); }); });
+    return quasar::sy::guard([&] { quasar::sy::queue_of(s).submit([=](sycl::handler& h) { h.host_task([=] { fn(ud); }); }); });
 }
 
 enum cudaFuncAttribute { cudaFuncAttributeMaxDynamicSharedMemorySize = 8 };
@@ -456,9 +456,9 @@ template <class F> inline cudaError_t cudaOccupancyMaxActiveBlocksPerMultiproces
 typedef void* cudaGraph_t;
 typedef void* cudaGraphExec_t;
 enum cudaStreamCaptureMode { cudaStreamCaptureModeGlobal = 0, cudaStreamCaptureModeThreadLocal = 1, cudaStreamCaptureModeRelaxed = 2 };
-inline cudaError_t cudaStreamBeginCapture(cudaStream_t, cudaStreamCaptureMode = cudaStreamCaptureModeGlobal) { return strata::sy::fail(cudaErrorNotSupported); }
-inline cudaError_t cudaStreamEndCapture(cudaStream_t, cudaGraph_t*) { return strata::sy::fail(cudaErrorNotSupported); }
-inline cudaError_t cudaGraphInstantiate(cudaGraphExec_t*, cudaGraph_t, unsigned long long = 0) { return strata::sy::fail(cudaErrorNotSupported); }
-inline cudaError_t cudaGraphLaunch(cudaGraphExec_t, cudaStream_t) { return strata::sy::fail(cudaErrorNotSupported); }
+inline cudaError_t cudaStreamBeginCapture(cudaStream_t, cudaStreamCaptureMode = cudaStreamCaptureModeGlobal) { return quasar::sy::fail(cudaErrorNotSupported); }
+inline cudaError_t cudaStreamEndCapture(cudaStream_t, cudaGraph_t*) { return quasar::sy::fail(cudaErrorNotSupported); }
+inline cudaError_t cudaGraphInstantiate(cudaGraphExec_t*, cudaGraph_t, unsigned long long = 0) { return quasar::sy::fail(cudaErrorNotSupported); }
+inline cudaError_t cudaGraphLaunch(cudaGraphExec_t, cudaStream_t) { return quasar::sy::fail(cudaErrorNotSupported); }
 inline cudaError_t cudaGraphDestroy(cudaGraph_t) { return cudaSuccess; }
 inline cudaError_t cudaGraphExecDestroy(cudaGraphExec_t) { return cudaSuccess; }

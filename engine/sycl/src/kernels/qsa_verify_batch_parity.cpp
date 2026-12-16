@@ -1,11 +1,11 @@
 // src/kernels/qsa_verify_batch_parity.cpp - the opt-in decode QSA selection and attention paths, bitwise (synthetic,
 // no model):
 //
-//   STRATA_BATCH_QSA_ATTN (verify.cpp): a batch window's scores once per slot, one top-k and one qsa_decode_attn_multi
+//   QUASAR_BATCH_QSA_ATTN (verify.cpp): a batch window's scores once per slot, one top-k and one qsa_decode_attn_multi
 //     for the window, against the per-row calls verify.cpp makes without it.  Window shapes main runs: 2 slots x 1 row
 //     (--batch), 2 x 2 and 4 x 2 (--batch-mtp: a token and a proposal per slot), 6 x 1 (more pool sets than one
 //     launch takes) and 1 x 4 (one slot).
-//   STRATA_QSA_TOPK_SCAN, STRATA_QSA_SCORES_TRANSPOSED, STRATA_ATTN_MERGE_ACTIVE (read once per process): every run
+//   QUASAR_QSA_TOPK_SCAN, QUASAR_QSA_SCORES_TRANSPOSED, QUASAR_ATTN_MERGE_ACTIVE (read once per process): every run
 //     checks the selections against qsa_block_topk_ref and the attention against qsa_decode_attn_step (which keeps
 //     the original merge) in process.  --write-ref FILE (a run without the switches) stores a hash of every output,
 //     --ref FILE (a run with them) requires the same hashes.  ctest runs both.
@@ -23,11 +23,11 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/qsa_select.hpp"
-#include "strata/qsa_decode_attn_multi.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/qsa_select.hpp"
+#include "quasar/qsa_decode_attn_multi.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 namespace sx = sycl::ext::oneapi::experimental;
 
 namespace {
@@ -194,7 +194,7 @@ int64_t n_sel(const Ctx& c, int t) {
     return std::min<int64_t>(st[k::kStepNKv], st[k::kStepWidth]);
 }
 
-// kRow: verify.cpp's batch window without STRATA_BATCH_QSA_ATTN (every call one row); kOne: with it (scores per slot,
+// kRow: verify.cpp's batch window without QUASAR_BATCH_QSA_ATTN (every call one row); kOne: with it (scores per slot,
 // one top-k, one qsa_decode_attn_multi); kRef: per row, qsa_block_topk_ref and qsa_decode_attn_step.
 enum Path { kRow = 0, kOne = 1, kRef = 2 };
 const char* const path_name[3] = {"row", "one", "ref"};
@@ -339,9 +339,9 @@ int main(int argc, char** argv) {
     sycl::queue q{sycl::gpu_selector_v, {sycl::property::queue::in_order()}};
     std::printf("qsa_verify_batch_parity: %s, switches: TOPK_SCAN=%s SCORES_TRANSPOSED=%s MERGE_ACTIVE=%s, ref: %s\n",
                 q.get_device().get_info<sycl::info::device::name>().c_str(),
-                std::getenv("STRATA_QSA_TOPK_SCAN") ? std::getenv("STRATA_QSA_TOPK_SCAN") : "-",
-                std::getenv("STRATA_QSA_SCORES_TRANSPOSED") ? std::getenv("STRATA_QSA_SCORES_TRANSPOSED") : "-",
-                std::getenv("STRATA_ATTN_MERGE_ACTIVE") ? std::getenv("STRATA_ATTN_MERGE_ACTIVE") : "-",
+                std::getenv("QUASAR_QSA_TOPK_SCAN") ? std::getenv("QUASAR_QSA_TOPK_SCAN") : "-",
+                std::getenv("QUASAR_QSA_SCORES_TRANSPOSED") ? std::getenv("QUASAR_QSA_SCORES_TRANSPOSED") : "-",
+                std::getenv("QUASAR_ATTN_MERGE_ACTIVE") ? std::getenv("QUASAR_ATTN_MERGE_ACTIVE") : "-",
                 g_compare ? "compare" : (write_ref.empty() ? "none" : "write"));
     const Shape shapes[] = {{"2x1", 2, 1}, {"2x2", 2, 2}, {"4x2", 4, 2}, {"6x1", 6, 1}, {"1x4", 1, 4}};
     for (int64_t ctx : ctxs) {

@@ -1,5 +1,5 @@
 """Auto with 2 requests at once on one large Blackwell card that holds every expert starts DFlash2 slot drafts (``--draft dflash2 --batch N``, no MTP layer);
-every other class and every other number of requests keeps the rule it had (the MTP loaded, slots with no drafts). strata_control/drafting.py slot_drafts_by_default."""
+every other class and every other number of requests keeps the rule it had (the MTP loaded, slots with no drafts). quasar_control/drafting.py slot_drafts_by_default."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from strata_control import drafting
+from quasar_control import drafting
 
 GYRO = "qwen3.8-flash-next-gyro-gyro-s"
 IQ3S = "qwen3.8-flash-next-iq3_s"
@@ -36,7 +36,7 @@ def tearDownModule():
 
 class TheRule(unittest.TestCase):
     def setUp(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_BATCH_DF2", "STRATA_BATCH_MTP")}
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_BATCH_DF2", "QUASAR_BATCH_MTP")}
         patch = mock.patch.dict(os.environ, env, clear=True)
         patch.start()
         self.addCleanup(patch.stop)
@@ -76,13 +76,13 @@ class TheRule(unittest.TestCase):
         self.assertFalse(rule(split=True))
         for extra in (["--layer-split", "auto"], ["--batch-mtp"], ["--pipeline-windows", "2"]):
             self.assertFalse(rule(args=["--expert-cache", "auto", *extra]), extra)
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_MTP": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_MTP": "1"}):
             self.assertFalse(rule(), "the person asked for the MTP's slot drafts")
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_MTP": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_MTP": "0"}):
             self.assertTrue(rule())
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_DF2": "0"}):
-            self.assertFalse(rule(), "STRATA_BATCH_DF2=0 is the way back")
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_DF2": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_DF2": "0"}):
+            self.assertFalse(rule(), "QUASAR_BATCH_DF2=0 is the way back")
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_DF2": "1"}):
             self.assertTrue(rule())
 
     def test_no_drafter_on_this_computer_changes_nothing(self):
@@ -99,7 +99,7 @@ class TheStart(unittest.TestCase):
     ARGS = ["--pack", "/d/packs/gyro", "--native", "/d/m.gguf", "--mtp", "", "--spec", "4", "--spec-min-p", "0.5", "--expert-cache", "auto"]
 
     def setUp(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_BATCH_DF2", "STRATA_BATCH_MTP")}
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_BATCH_DF2", "QUASAR_BATCH_MTP")}
         patch = mock.patch.dict(os.environ, env, clear=True)
         patch.start()
         self.addCleanup(patch.stop)
@@ -158,7 +158,7 @@ class TheStart(unittest.TestCase):
             self.assertEqual((d.drafter, d.note), want, kw)
             self.assertNotIn("--draft", c["args"], kw)
         c = self.cfg()
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_DF2": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_DF2": "0"}):
             d = self.apply(c, slots=2)
         self.assertEqual((d.drafter, d.note, c["args"]), ("mtp", drafting.NONE_IN_SLOTS, self.args))
 
@@ -179,7 +179,7 @@ class TheStart(unittest.TestCase):
             for parallel in (None, 1):
                 cfg = self.cfg() if parallel is None else self.cfg(parallel=parallel)
                 on = engine_args(cfg)
-                with mock.patch.dict(os.environ, {"STRATA_BATCH_DF2": "0"}):
+                with mock.patch.dict(os.environ, {"QUASAR_BATCH_DF2": "0"}):
                     off = engine_args(cfg)
                 self.assertEqual(on, off, parallel)
                 self.assertNotIn("--batch", on)
@@ -190,7 +190,7 @@ class TheStart(unittest.TestCase):
             drafting.take_note()
 
     def lines(self, cfg, **env):
-        """The `[strata]` lines the server prints while it builds the engine arguments for this config (nothing is started)."""
+        """The `[quasar]` lines the server prints while it builds the engine arguments for this config (nothing is started)."""
         import contextlib
         import io
         from serve.server import engine_args
@@ -203,23 +203,23 @@ class TheStart(unittest.TestCase):
 
     def test_the_server_says_what_each_kind_of_start_drafts(self):
         self.pack()
-        old_slots, old_none = "[strata] Drafting: MTP (DFlash2 isn't available in this mode)", "[strata] drafting: DFlash2 alone"
+        old_slots, old_none = "[quasar] Drafting: MTP (DFlash2 isn't available in this mode)", "[quasar] drafting: DFlash2 alone"
         # request slots that draft with DFlash2 (Auto on the measured class: 2 requests; or DFlash2 by name with any number of requests)
-        want = ["[strata] Drafting: DFlash2, one guess window per request slot (spare rows only)"]
+        want = ["[quasar] Drafting: DFlash2, one guess window per request slot (spare rows only)"]
         self.assertEqual([x for x in self.lines(self.cfg(parallel=2)) if "vocab" not in x], want)
         self.assertEqual([x for x in self.lines(self.cfg(parallel=4, drafting="dflash2")) if "vocab" not in x], want)
-        # request slots with no drafts: Auto with 3 or more requests, and the way back (STRATA_BATCH_DF2=0) with 2
-        none = ["[strata] Drafting: none in parallel slots (one token per request and step); a single request still drafts"]
+        # request slots with no drafts: Auto with 3 or more requests, and the way back (QUASAR_BATCH_DF2=0) with 2
+        none = ["[quasar] Drafting: none in parallel slots (one token per request and step); a single request still drafts"]
         self.assertEqual(self.lines(self.cfg(parallel=3)), none)
-        self.assertEqual(self.lines(self.cfg(parallel=2), STRATA_BATCH_DF2="0"), none)
-        # request slots whose slots carry MTP drafts (--batch-mtp, or STRATA_BATCH_MTP): the line that was always printed there stays, and it is true (the MTP drafts, DFlash2 is not the drafter)
+        self.assertEqual(self.lines(self.cfg(parallel=2), QUASAR_BATCH_DF2="0"), none)
+        # request slots whose slots carry MTP drafts (--batch-mtp, or QUASAR_BATCH_MTP): the line that was always printed there stays, and it is true (the MTP drafts, DFlash2 is not the drafter)
         self.assertEqual(self.lines(self.cfg(parallel=3, args=[*self.args, "--batch-mtp"])), [old_slots])
-        self.assertEqual(self.lines(self.cfg(parallel=3), STRATA_BATCH_MTP="1"), [old_slots])
+        self.assertEqual(self.lines(self.cfg(parallel=3), QUASAR_BATCH_MTP="1"), [old_slots])
         # one request at a time: today's DFlash2 line, word for word (the conf is the card's)
         for cfg in (self.cfg(), self.cfg(parallel=1), self.cfg(drafting="dflash2")):
             got = [x for x in self.lines(cfg) if "vocab" not in x]
             self.assertEqual(len(got), 1, cfg)
-            self.assertRegex(got[0], r"^\[strata\] drafting: DFlash2 alone \(--draft dflash2, --draft-conf [0-9.]+\)$")
+            self.assertRegex(got[0], r"^\[quasar\] drafting: DFlash2 alone \(--draft dflash2, --draft-conf [0-9.]+\)$")
             self.assertNotIn("slot", got[0])
         self.assertNotIn(old_none, "".join(self.lines(self.cfg(parallel=2))), "slots with drafts no longer say 'DFlash2 alone'")
 
@@ -229,14 +229,14 @@ class TheStart(unittest.TestCase):
         self.assertFalse(drafting.slots_draft_nothing([], 1) or drafting.slots_draft_nothing([], 0), "one request at a time is not slots")
         self.assertFalse(drafting.slots_draft_nothing(flag, 3), "--batch-mtp: the slots carry MTP drafts")
         self.assertFalse(drafting.slots_draft_nothing(["--pipeline-windows", "2"], 3))
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_MTP": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_MTP": "1"}):
             self.assertFalse(drafting.slots_draft_nothing([], 3))
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_MTP": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_MTP": "0"}):
             self.assertTrue(drafting.slots_draft_nothing([], 3))
         self.assertTrue(drafting.slot_drafts_run([], 2) and drafting.slot_drafts_run(["--batch", "8"], 0))
         self.assertFalse(drafting.slot_drafts_run([], 1) or drafting.slot_drafts_run([], 0))
         self.assertFalse(drafting.slot_drafts_run([], 2, split=True) or drafting.slot_drafts_run(["--layer-split", "auto"], 2) or drafting.slot_drafts_run(["--pipeline-windows", "2"], 2))
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_DF2": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_DF2": "0"}):
             self.assertFalse(drafting.slot_drafts_run([], 2))
         self.assertEqual(drafting.line("mtp", drafting.NONE_IN_SLOTS), "Drafting: none in parallel slots (one token per request and step); a single request still drafts")
         self.assertEqual(drafting.line("mtp", drafting.NOT_HERE), "Drafting: MTP (DFlash2 isn't available in this mode)", "the other reasons keep their form")
@@ -263,11 +263,11 @@ class TheStart(unittest.TestCase):
         self.assertFalse(f([], 4, 2), "no --batch-mtp: not this line")
         self.assertFalse(f([*flag, "--pipeline-windows", "2"], 4, 2))
         self.assertFalse(f([*flag, "--adapt-async", "1"], 4, 2), "--adapt-async 1 keeps the serial windows")
-        for name in ("STRATA_BATCH_MTP_SERIAL", "STRATA_PIPED_MTP"):
+        for name in ("QUASAR_BATCH_MTP_SERIAL", "QUASAR_PIPED_MTP"):
             with mock.patch.dict(os.environ, {name: "1"}):
                 self.assertFalse(f(flag, 4, 2), name)
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_MTP": "1"}):
-            self.assertTrue(f([], 4, 2), "STRATA_BATCH_MTP is --batch-mtp")
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_MTP": "1"}):
+            self.assertTrue(f([], 4, 2), "QUASAR_BATCH_MTP is --batch-mtp")
         self.pack()
         none = drafting.NONE_IN_SLOTS
         for kw in ({}, {"drafting": "mtp"}):
@@ -282,16 +282,16 @@ class TheStart(unittest.TestCase):
         # the server, the plan command and the Terminal's plan say the same
         gpus = [0, 1]
         said = self.lines(self.cfg(parallel=4, args=[*self.args, *flag], gpu=gpus))
-        self.assertEqual(said, ["[strata] " + drafting.line("mtp", none)])
+        self.assertEqual(said, ["[quasar] " + drafting.line("mtp", none)])
         for how in (self.plan_by_command, self.plan_by_launch):
-            self.assertEqual("[strata] " + how(4, args=[*self.args, *flag], gpus=gpus), said[0], how.__name__)
-        old = ["[strata] Drafting: MTP (DFlash2 isn't available in this mode)"]
+            self.assertEqual("[quasar] " + how(4, args=[*self.args, *flag], gpus=gpus), said[0], how.__name__)
+        old = ["[quasar] Drafting: MTP (DFlash2 isn't available in this mode)"]
         self.assertEqual(self.lines(self.cfg(parallel=4, args=[*self.args, *flag, "--batch-groups", "1"], gpu=gpus)), old, "one group: the serial windows draft")
         self.assertEqual(self.lines(self.cfg(parallel=4, args=[*self.args, *flag])), old, "one card")
 
     def plan_by_command(self, parallel, args=None, gpus=None, **env) -> str:
-        """The plan line `strata drafting plan` shows for this config (strata_cli/drafting_cmd.py: _inputs, then decide)."""
-        from strata_cli import drafting_cmd
+        """The plan line `quasar drafting plan` shows for this config (quasar_cli/drafting_cmd.py: _inputs, then decide)."""
+        from quasar_cli import drafting_cmd
         cfg = {**self.cfg(), **({} if parallel is None else {"parallel": parallel}), **({"gpu": gpus} if gpus else {}), "args": list(args if args is not None else self.args)}
         path = self.data / "plan.json"
         path.write_text(__import__("json").dumps(cfg), encoding="utf-8")
@@ -303,9 +303,9 @@ class TheStart(unittest.TestCase):
             return drafting.summary_line(drafting.decide(**want, **sig))
 
     def plan_by_launch(self, parallel, args=None, gpus=None, **env) -> str:
-        """The plan line the Terminal's `strata launch --plan` shows (runner.drafting_plan_line) for an installed config like this one."""
-        from strata_cli.launch import settings as S
-        from strata_cli.launch.runner import Runner
+        """The plan line the Terminal's `quasar launch --plan` shows (runner.drafting_plan_line) for an installed config like this one."""
+        from quasar_cli.launch import settings as S
+        from quasar_cli.launch.runner import Runner
         from tests.terminal.launch_support import HW_12, Home, catalog
         cfg = {**self.cfg(), "args": list(args if args is not None else self.args)}
         with Home():
@@ -323,16 +323,16 @@ class TheStart(unittest.TestCase):
             name = how.__name__
             self.assertEqual(how(2), "Drafting: DFlash2", (name, "2 requests on the measured class: DFlash2 slot drafts"))
             self.assertEqual(how(3), none, (name, "slots with no drafts"))
-            self.assertEqual(how(2, STRATA_BATCH_DF2="0"), none, (name, "the way back from the slot drafts"))
+            self.assertEqual(how(2, QUASAR_BATCH_DF2="0"), none, (name, "the way back from the slot drafts"))
             self.assertEqual(how(3, args=[*self.args, "--batch-mtp"]), mtp_slots, (name, "MTP slot drafts keep their line"))
-            self.assertEqual(how(3, STRATA_BATCH_MTP="1"), mtp_slots, (name, "MTP slot drafts through the environment"))
+            self.assertEqual(how(3, QUASAR_BATCH_MTP="1"), mtp_slots, (name, "MTP slot drafts through the environment"))
             self.assertEqual(how(1), "Drafting: DFlash2", (name, "one request at a time"))
             self.assertEqual(how(None), "Drafting: DFlash2", (name, "the number of requests is not known: today's line"))
         # the plan and the server print the same words in the same case
-        self.assertEqual("[strata] " + self.plan_by_command(3), self.lines(self.cfg(parallel=3))[0])
+        self.assertEqual("[quasar] " + self.plan_by_command(3), self.lines(self.cfg(parallel=3))[0])
 
     def test_the_plan_agrees_with_the_start(self):
-        from strata_cli import drafting_cmd
+        from quasar_cli import drafting_cmd
         self.pack()
         cfg_path = self.data / "run.json"
         for parallel, expect_blocked in ((2, False), (3, True), (4, True), (1, False)):

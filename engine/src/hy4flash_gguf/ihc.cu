@@ -1,26 +1,26 @@
-#include "strata/hy4flash_gguf/ihc.hpp"
+#include "quasar/hy4flash_gguf/ihc.hpp"
 
-#include "strata/kernels/elementwise.hpp"
-#include "strata/hy4flash_gguf/own.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
-#include "strata/kernels/pdl.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
+#include "quasar/kernels/pdl.hpp"
 
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #else
 #include <cuda_runtime.h>
 #endif
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
-using strata::kernels::launch_pdl;
-using strata::kernels::pdl_trigger;
-using strata::kernels::pdl_wait;
+using quasar::kernels::launch_pdl;
+using quasar::kernels::pdl_trigger;
+using quasar::kernels::pdl_wait;
 
 constexpr int kBlock = 256;
 /// `reduce_streams_gated` holds the gates in shared memory; above this it falls back to two launches.
@@ -73,12 +73,12 @@ __global__ void reduce_streams_gated(const float* x_, const float* mixes_,
                                      const float* scale_, const float* base_,
                                      int hidden, int hc, int n_tok, int n_out, float hc_eps, float magnitude,
                                      float* post_, float* reduced_) {
-    const float* STRATA_PDL_RESTRICT x = x_;
-    const float* STRATA_PDL_RESTRICT mixes = mixes_;
-    const float* STRATA_PDL_RESTRICT scale = scale_;   // a weight, but tiny: keep it behind the wait too
-    const float* STRATA_PDL_RESTRICT base = base_;
-    float* STRATA_PDL_RESTRICT post = post_;
-    float* STRATA_PDL_RESTRICT reduced = reduced_;
+    const float* QUASAR_PDL_RESTRICT x = x_;
+    const float* QUASAR_PDL_RESTRICT mixes = mixes_;
+    const float* QUASAR_PDL_RESTRICT scale = scale_;   // a weight, but tiny: keep it behind the wait too
+    const float* QUASAR_PDL_RESTRICT base = base_;
+    float* QUASAR_PDL_RESTRICT post = post_;
+    float* QUASAR_PDL_RESTRICT reduced = reduced_;
     pdl_trigger();
     pdl_wait();
     __shared__ float s_pre[kMaxGated];
@@ -111,10 +111,10 @@ __global__ void reduce_streams_gated(const float* x_, const float* mixes_,
 __global__ void post_streams(const float* y_, const float* residual_,
                             const float* post_, int hidden, int hc, int n_tok,
                             float* out_) {
-    const float* STRATA_PDL_RESTRICT y = y_;
-    const float* STRATA_PDL_RESTRICT residual = residual_;
-    const float* STRATA_PDL_RESTRICT post = post_;
-    float* STRATA_PDL_RESTRICT out = out_;
+    const float* QUASAR_PDL_RESTRICT y = y_;
+    const float* QUASAR_PDL_RESTRICT residual = residual_;
+    const float* QUASAR_PDL_RESTRICT post = post_;
+    float* QUASAR_PDL_RESTRICT out = out_;
     pdl_trigger();
     pdl_wait();
     const long long n = (long long) hidden * hc * n_tok;
@@ -220,4 +220,4 @@ void hc_pre(const float* x, const void* fn, const float* scale, const float* bas
     }
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

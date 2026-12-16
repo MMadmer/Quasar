@@ -4,22 +4,22 @@
 //     build/verify_batch_parity
 //
 // 1. native_gr_post_multi against n native_gr_post calls (the hyper-connection write before the PLE block).
-// 2. native_ple_postops_batch_snap (STRATA_DF_PLE) against the per-token loop of the verify window: per token
+// 2. native_ple_postops_batch_snap (QUASAR_DF_PLE) against the per-token loop of the verify window: per token
 //    native_ple_postops, ple_history_advance and a copy of the history (the commit's snapshot); the results, the final
 //    history and every snapshot, for windows of 2..8 tokens.
 //    Skipped where the engine switches the batched PLE post-ops off itself (an engine built with CUDA 12.8 on a compute
-//    capability 12.0 card: sm120_series.hpp ple_batch_resolve, the rule the prompt path uses; STRATA_PLE_BATCH=1 runs it anyway).
+//    capability 12.0 card: sm120_series.hpp ple_batch_resolve, the rule the prompt path uses; QUASAR_PLE_BATCH=1 runs it anyway).
 // GPU, synthetic, no model.
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_stream.hpp"
-#include "strata/kernels/native_gr_postops.hpp"
-#include "strata/kernels/native_ple_postops.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/ple.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/window_limits.hpp"
-#include "strata/core/sm120_series.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_stream.hpp"
+#include "quasar/kernels/native_gr_postops.hpp"
+#include "quasar/kernels/native_ple_postops.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/ple.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/window_limits.hpp"
+#include "quasar/core/sm120_series.hpp"
 
 #include <cuda_runtime.h>
 
@@ -30,7 +30,7 @@
 #include <random>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 
@@ -160,7 +160,7 @@ void ple(cudaStream_t s) {
     }
 }
 
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL)
 // Independent slots and interleaved proposals of the same slot, including the self-commit/no-snapshot case.
 void ple_slots(cudaStream_t s) {
     constexpr int N = k::NG_N_EMBD, D = k::NG_HC_DIM, HS = k::NG_HIST * D;
@@ -226,23 +226,23 @@ int main() {
     cudaStream_t s = nullptr;
     ck(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
     gr_post(s);
-    // the engine's own rule for the batched PLE post-ops (prefill.cpp ple_batch_enabled, same toolkit arguments): off for a CUDA 12.8 build on a 12.0 card unless STRATA_PLE_BATCH says otherwise
-#if defined(CUDART_VERSION) && !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+    // the engine's own rule for the batched PLE post-ops (prefill.cpp ple_batch_enabled, same toolkit arguments): off for a CUDA 12.8 build on a 12.0 card unless QUASAR_PLE_BATCH says otherwise
+#if defined(CUDART_VERSION) && !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     constexpr int kRt = CUDART_VERSION;
     constexpr bool kHip = false;
 #else
     constexpr int kRt = 0;      // a HIP build has no CUDA toolkit version: the engine passes 0 and hip = true
     constexpr bool kHip = true;
 #endif
-    if (strata::ple_batch_resolve(std::getenv("STRATA_PLE_BATCH"), kRt, kHip, prop.major, prop.minor)) {
+    if (quasar::ple_batch_resolve(std::getenv("QUASAR_PLE_BATCH"), kRt, kHip, prop.major, prop.minor)) {
         ple(s);
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)
+#if !defined(QUASAR_USE_HIP) && !defined(QUASAR_HIP_GFX906) && !defined(QUASAR_GPU_METAL)
         ple_slots(s);
 #endif
     }
     else
         std::printf("SKIP native_ple_postops_batch_snap: built with CUDA 12.8 for RTX 50: the batched PLE post-ops are switched off in this build "
-                    "(STRATA_PLE_BATCH=1 runs the step anyway)\n");
+                    "(QUASAR_PLE_BATCH=1 runs the step anyway)\n");
     std::printf("verify_batch_parity: %s\n", g_fail ? "FAIL" : "PASS");
     return g_fail ? 1 : 0;
 }

@@ -4,7 +4,7 @@
 #include <mutex>
 #include <utility>
 
-namespace strata::prefill {
+namespace quasar::prefill {
 // Results and their addresses remain stable for the lifetime of the cache. A device's factory runs once.
 template<class T> class PerDeviceCache {
 public:
@@ -18,4 +18,4 @@ private:
     std::mutex mu_;
     std::map<int, T> values_;
 };
-} // namespace strata::prefill
+} // namespace quasar::prefill

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * "Run as administrator" (#5968, Windows only, off unless the person turns it on in Settings -> Tools): the app's own tool server with
- * one tool, `run_as_administrator`. Bypass mode skips Strata's own approval card; it never gave Windows administrator rights, and the
+ * one tool, `run_as_administrator`. Bypass mode skips Quasar's own approval card; it never gave Windows administrator rights, and the
  * agent had no way to ask for them. This tool asks Windows: every call shows the Windows consent prompt (UAC) for that one command,
- * nothing keeps the rights afterwards, and choosing No there means nothing ran. In Manual mode Strata's Approve/Deny card comes first
- * (plugins/strata-gate.mjs); Plan mode refuses the tool.
+ * nothing keeps the rights afterwards, and choosing No there means nothing ran. In Manual mode Quasar's Approve/Deny card comes first
+ * (plugins/quasar-gate.mjs); Plan mode refuses the tool.
  *
  *   node admin-tool-mcp.mjs      MCP over stdio (newline-delimited JSON-RPC), like custom-tools-mcp.mjs
  *
@@ -78,7 +78,7 @@ const clip = text => text.length > MAX_OUTPUT ? `${text.slice(0, MAX_OUTPUT)}\n[
 
 /** What the model reads, from how the launcher ended and what the elevated command wrote. */
 export function resultText({ code, timedOut = false, stderr = '', output = '', status = null }) {
-  if (timedOut) return { ok: false, text: 'Still running after 2 minutes, so Strata stopped waiting. The command may still finish on its own.' };
+  if (timedOut) return { ok: false, text: 'Still running after 2 minutes, so Quasar stopped waiting. The command may still finish on its own.' };
   if (code === CANCELLED) return { ok: false, text: `${REFUSED} Do not try again unless the person asks for it.` };
   if (code === NOT_STARTED || status === null) return { ok: false, text: `Windows did not start the command as administrator. ${String(stderr).trim()}`.trim() };
   const body = clip(String(output).replace(/\s+$/, ''));
@@ -91,7 +91,7 @@ export async function runAsAdministrator(args, { platform = process.platform, ru
   const command = String(args?.command ?? '').trim();
   if (platform !== 'win32') return { ok: false, text: 'Run as administrator works on Windows only.' };
   if (!command) return { ok: false, text: 'Give the PowerShell command to run.' };
-  const dir = mkdtempSync(join(tmpdir(), 'strata-admin-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-admin-'));
   const inner = join(dir, 'command.ps1'), launcher = join(dir, 'ask.ps1'), out = join(dir, 'output.txt'), statusFile = join(dir, 'status.json');
   // a byte-order mark, so Windows PowerShell 5.1 reads the command's own non-ASCII text as UTF-8
   writeFileSync(inner, '﻿' + innerScript(command, out, statusFile), 'utf8');
@@ -126,7 +126,7 @@ async function handle(line) {
   if (id === undefined) return;
   try {
     if (method === 'initialize') {
-      return send({ id, result: { protocolVersion: params?.protocolVersion ?? '2024-11-05', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'strata-admin', version: '1.0.0' } } });
+      return send({ id, result: { protocolVersion: params?.protocolVersion ?? '2024-11-05', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'quasar-admin', version: '1.0.0' } } });
     }
     if (method === 'ping') return send({ id, result: {} });
     if (method === 'tools/list') return send({ id, result: { tools: [{ name: TOOL, description: DESCRIPTION, inputSchema: SCHEMA, annotations: { destructiveHint: true } }] } });

@@ -1,15 +1,15 @@
-// src/kernels/qsa_slots_parity.cpp - STRATA_QSA_SLOTS: a batch window's block scores, top-k and attention as one
+// src/kernels/qsa_slots_parity.cpp - QUASAR_QSA_SLOTS: a batch window's block scores, top-k and attention as one
 // launch over rows of different slots (qsa_block_scores_slots, qsa_block_topk over the rows, qsa_decode_attn_slots)
 // against one call per row, as verify.cpp makes them without the switch.  Every slot has its own indexer keys, page
 // table and K/V pools (fp16, int8, q4_0 and int8-K/q4_0-V) and its own context length; scores, selected ids and the
 // attention output must be bitwise identical.  Synthetic data, no model.  Run it once more with
-// STRATA_ATTN_LANECELL=1 for the lane-cell kernels.  Where a launcher declines by design (STRATA_SCORES_MULTI=0, the
+// QUASAR_ATTN_LANECELL=1 for the lane-cell kernels.  Where a launcher declines by design (QUASAR_SCORES_MULTI=0, the
 // pre-sm_75 attention, the gfx906 query swizzle) the engine keeps its per-row calls and the test skips (77).
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/kernels/qsa_select.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/kernels/qsa_select.hpp"
 
 #include <cuda_runtime.h>
 
@@ -22,7 +22,7 @@
 #include <random>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 namespace {
 
 void ck(cudaError_t e) {
@@ -121,7 +121,7 @@ Result check(int fmt, int m, const int64_t* ctx, uint32_t seed) {
     std::vector<Slot> slots;
     for (int i = 0; i < m; ++i) {
         slots.push_back(make_slot(fmt == 4 ? 1 : fmt, s, max_blocks, max_cells, r));
-#if defined(STRATA_KV_FP8)
+#if defined(QUASAR_KV_FP8)
         if (fmt == 4) slots.back().pools.fp8 = true;
 #endif
     }
@@ -158,7 +158,7 @@ Result check(int fmt, int m, const int64_t* ctx, uint32_t seed) {
     const float* dead[k::kQsaAttnMaxSlots];
     k::QsaAttnSlotPools px;
     for (int t = 0; t < m; ++t) { pooled[t] = slots[t].pooled; dead[t] = slots[t].dead; px.p[t] = slots[t].pools; }
-    // a declined launch is no failure: the engine runs the per-row calls there (STRATA_SCORES_MULTI=0, the pre-sm_75
+    // a declined launch is no failure: the engine runs the per-row calls there (QUASAR_SCORES_MULTI=0, the pre-sm_75
     // attention, the gfx906 query swizzle)
     Result res = kPass;
     for (int base = 0; base < m; base += 8) {
@@ -179,7 +179,7 @@ Result check(int fmt, int m, const int64_t* ctx, uint32_t seed) {
     ck(cudaDeviceSynchronize());
     bool ok = res == kPass;
     if (ok && m > 8 && fmt == 1) {
-        const char* flag = std::getenv("STRATA_QSA_ATTN_BATCH64");
+        const char* flag = std::getenv("QUASAR_QSA_ATTN_BATCH64");
         if (flag && std::strcmp(flag, "1") == 0) {
             auto mixed = px;
             mixed.p[1].k_q4 = reinterpret_cast<const uint8_t*>(mixed.p[1].k_q);
@@ -211,7 +211,7 @@ Result check(int fmt, int m, const int64_t* ctx, uint32_t seed) {
             std::fprintf(stderr, "FAIL: attention declined during graph capture\n"); std::exit(1);
         }
         ck(cudaStreamEndCapture(stream, &graph));
-        const char* flag = std::getenv("STRATA_QSA_ATTN_BATCH64");
+        const char* flag = std::getenv("QUASAR_QSA_ATTN_BATCH64");
         const bool wide = flag && std::strcmp(flag, "1") == 0;
         size_t nodes = 0; ck(cudaGraphGetNodes(graph, nullptr, &nodes));
         const size_t expected = wide && fmt != 4 ? 2 : (size_t) (2 * ((m + 7) / 8));
@@ -242,17 +242,17 @@ int main(int argc, char** argv) {
     const bool wide_default = argc == 2 && std::strcmp(argv[1], "--wide-default") == 0;
     if (argc > 1 && !wide && !wide_default) { std::fprintf(stderr, "usage: qsa_slots_parity [--wide64|--wide-default]\n"); return 2; }
 #ifdef _WIN32
-    _putenv_s("STRATA_QSA_ATTN_BATCH64", wide ? "1" : "0");
+    _putenv_s("QUASAR_QSA_ATTN_BATCH64", wide ? "1" : "0");
 #else
-    setenv("STRATA_QSA_ATTN_BATCH64", wide ? "1" : "0", 1);
+    setenv("QUASAR_QSA_ATTN_BATCH64", wide ? "1" : "0", 1);
 #endif
     int devices = 0;
     if (cudaGetDeviceCount(&devices) != cudaSuccess || devices == 0) {
         std::puts("SKIP: no CUDA device");
         return 77;
     }
-    if (const char* v = std::getenv("STRATA_SCORES_MULTI"); v && std::atoi(v) == 0) {
-        std::puts("SKIP: STRATA_SCORES_MULTI=0 (the slots launch is off; the engine keeps the per-row calls)");
+    if (const char* v = std::getenv("QUASAR_SCORES_MULTI"); v && std::atoi(v) == 0) {
+        std::puts("SKIP: QUASAR_SCORES_MULTI=0 (the slots launch is off; the engine keeps the per-row calls)");
         return 77;
     }
     if (wide || wide_default) {
@@ -265,7 +265,7 @@ int main(int argc, char** argv) {
             const Result res = check(fmt, 25, contexts.data(), 9000u + (uint32_t)fmt);
             if (res != kPass) return res == kSkip ? 77 : 1;
         }
-#if defined(STRATA_KV_FP8)
+#if defined(QUASAR_KV_FP8)
         if (wide) {
             const Result res = check(4, 25, contexts.data(), 9044u);
             if (res != kPass) return res == kSkip ? 77 : 1;
@@ -286,6 +286,6 @@ int main(int argc, char** argv) {
     if (cases == 0) return 77;
     std::printf("PASS: %d cases (4 KV formats x 1/2/4/8 rows of different slots%s, %d declined): scores, ids and "
                 "attention bitwise identical to one call per row\n", cases,
-                std::getenv("STRATA_ATTN_LANECELL") ? ", lane-cell" : "", skipped);
+                std::getenv("QUASAR_ATTN_LANECELL") ? ", lane-cell" : "", skipped);
     return 0;
 }

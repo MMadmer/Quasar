@@ -26,7 +26,7 @@ from test_setup_unsloth import Base  # noqa: E402
 
 M = "UD-Q4_K_XL"
 KEY = "ui_budget_work_gib"
-NAME = "strata-unsloth-ud-q4_k_xl.json"
+NAME = "quasar-unsloth-ud-q4_k_xl.json"
 
 
 def value(args, flag):
@@ -87,7 +87,7 @@ class Nominal(unittest.TestCase):
 def old_config(budget, **extra):
     """A run config as 0.2.16 setup wrote it (no second number), with its copy of what it wrote."""
     args = ["--native", "/models/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf", "--max-context", "8192", "--kv", "int8", "--resident-budget-gib", str(budget)]
-    return {"exe": "component:strata-engine", "args": args, "args_written": list(args), "model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl", "gpu": 0, **extra}
+    return {"exe": "component:quasar-engine", "args": args, "args_written": list(args), "model_name": "qwen3.8-flash-next-unsloth-ud-q4_k_xl", "gpu": 0, **extra}
 
 
 class Move(unittest.TestCase):
@@ -132,20 +132,20 @@ class Move(unittest.TestCase):
         edited["args"][-1] = "36"                                                     # a hand edit of args: differs from what setup wrote
         edited_same = old_config(40)
         edited_same["args_written"][-1] = "36"                                        # (a budget the person edited back to setup's number is theirs too)
-        keep = old_config(40, env={"STRATA_RAM_KEEP_GIB": "12"})
-        headroom = old_config(40, env={"STRATA_RESIDENT_HEADROOM_GIB": "20"})
+        keep = old_config(40, env={"QUASAR_RAM_KEEP_GIB": "12"})
+        headroom = old_config(40, env={"QUASAR_RESIDENT_HEADROOM_GIB": "20"})
         flag = old_config(40)
         flag["args"] += ["--ram-keep-gib", "12"]
         flag["args_written"] += ["--ram-keep-gib", "12"]
         no_copy = old_config(40)
         del no_copy["args_written"]                                                   # an older config: setup's number cannot be told from the person's
         not_the_rule = old_config(36)                                                 # not what the old rule gives for this PC
-        for label, cfg in (("user_args", mine), ("args edited", edited), ("written differs", edited_same), ("STRATA_RAM_KEEP_GIB", keep),
-                           ("STRATA_RESIDENT_HEADROOM_GIB", headroom), ("--ram-keep-gib", flag), ("no args_written", no_copy), ("a number of its own", not_the_rule)):
+        for label, cfg in (("user_args", mine), ("args edited", edited), ("written differs", edited_same), ("QUASAR_RAM_KEEP_GIB", keep),
+                           ("QUASAR_RESIDENT_HEADROOM_GIB", headroom), ("--ram-keep-gib", flag), ("no args_written", no_copy), ("a number of its own", not_the_rule)):
             self.assertIsNone(self.move(cfg), label)
 
     def test_an_env_setting_the_app_wrote_is_not_the_persons(self):
-        cfg = old_config(40, env={"STRATA_RAM_KEEP_GIB": "8"}, ui_resource_baseline={"workers": 6, "ramKeep": True})
+        cfg = old_config(40, env={"QUASAR_RAM_KEEP_GIB": "8"}, ui_resource_baseline={"workers": 6, "ramKeep": True})
         self.assertEqual(value(self.move(cfg)["args"], "--resident-budget-gib"), "47")
         app_budget = old_config(40, ui_resource_baseline={"workers": 6, "ramBudget": True})      # the 0.2.9 app's 80% rule wrote it
         self.assertIsNone(self.move(app_budget))
@@ -172,7 +172,7 @@ class Move(unittest.TestCase):
 
 
 class MoveFiles(unittest.TestCase):
-    """strata_cli/ram_budget_move.py: once per folder, byte-identical where nothing moves, the earlier file kept."""
+    """quasar_cli/ram_budget_move.py: once per folder, byte-identical where nothing moves, the earlier file kept."""
 
     def setUp(self):
         import tempfile
@@ -181,7 +181,7 @@ class MoveFiles(unittest.TestCase):
         self.patches = [mock.patch.object(setup, "ram_gb", lambda: 63.7), mock.patch.object(setup, "_unified_memory_pc", lambda: False)]
         for p in self.patches:
             p.start()
-        from strata_cli import ram_budget_move
+        from quasar_cli import ram_budget_move
         self.mod = ram_budget_move
 
     def tearDown(self):
@@ -193,42 +193,42 @@ class MoveFiles(unittest.TestCase):
         (self.dir / name).write_text(json.dumps(cfg, indent=1), encoding="utf-8")
 
     def test_moves_once_and_leaves_the_rest_alone(self):
-        self.write("strata-unsloth-ud-q4_k_xl.json", old_config(40))
+        self.write("quasar-unsloth-ud-q4_k_xl.json", old_config(40))
         mine = {**old_config(40), "user_args": ["--resident-budget-gib", "40"]}
-        self.write("strata-mine.json", mine)
-        self.write("strata-iq3_s.json", {"exe": "x", "args": ["--max-context", "8192"], "args_written": ["--max-context", "8192"]})
-        self.write("strata-unsloth-ud-q4_k_xl.shared-settings.json", {"temperature": 0.7})
+        self.write("quasar-mine.json", mine)
+        self.write("quasar-iq3_s.json", {"exe": "x", "args": ["--max-context", "8192"], "args_written": ["--max-context", "8192"]})
+        self.write("quasar-unsloth-ud-q4_k_xl.shared-settings.json", {"temperature": 0.7})
         before = {p.name: p.read_bytes() for p in self.dir.glob("*.json")}
         done = self.mod.run([self.dir], setup_module=setup, say=lambda t: None)
-        self.assertEqual(done, {str(self.dir): ["strata-unsloth-ud-q4_k_xl.json"]})
-        moved = json.loads((self.dir / "strata-unsloth-ud-q4_k_xl.json").read_text())
+        self.assertEqual(done, {str(self.dir): ["quasar-unsloth-ud-q4_k_xl.json"]})
+        moved = json.loads((self.dir / "quasar-unsloth-ud-q4_k_xl.json").read_text())
         self.assertEqual((value(moved["args"], "--resident-budget-gib"), moved[KEY]), ("47", 40))
-        self.assertEqual((self.dir / "strata-unsloth-ud-q4_k_xl.json.bak").read_bytes(), before["strata-unsloth-ud-q4_k_xl.json"])
-        for name in ("strata-mine.json", "strata-iq3_s.json", "strata-unsloth-ud-q4_k_xl.shared-settings.json"):
+        self.assertEqual((self.dir / "quasar-unsloth-ud-q4_k_xl.json.bak").read_bytes(), before["quasar-unsloth-ud-q4_k_xl.json"])
+        for name in ("quasar-mine.json", "quasar-iq3_s.json", "quasar-unsloth-ud-q4_k_xl.shared-settings.json"):
             self.assertEqual((self.dir / name).read_bytes(), before[name], name)                # byte-identical
         self.assertTrue((self.dir / self.mod.MARK).is_file())
-        after = (self.dir / "strata-unsloth-ud-q4_k_xl.json").read_bytes()
+        after = (self.dir / "quasar-unsloth-ud-q4_k_xl.json").read_bytes()
         self.assertEqual(self.mod.run([self.dir], setup_module=setup, say=lambda t: None), {})   # a second run looks at nothing
-        self.assertEqual((self.dir / "strata-unsloth-ud-q4_k_xl.json").read_bytes(), after)
+        self.assertEqual((self.dir / "quasar-unsloth-ud-q4_k_xl.json").read_bytes(), after)
 
     def test_even_without_the_mark_a_moved_config_is_not_moved_again(self):
-        self.write("strata-unsloth-ud-q4_k_xl.json", old_config(40))
+        self.write("quasar-unsloth-ud-q4_k_xl.json", old_config(40))
         self.mod.run([self.dir], setup_module=setup, say=lambda t: None)
         (self.dir / self.mod.MARK).unlink()
-        after = (self.dir / "strata-unsloth-ud-q4_k_xl.json").read_bytes()
+        after = (self.dir / "quasar-unsloth-ud-q4_k_xl.json").read_bytes()
         self.assertEqual(self.mod.run([self.dir], setup_module=setup, say=lambda t: None), {str(self.dir): []})
-        self.assertEqual((self.dir / "strata-unsloth-ud-q4_k_xl.json").read_bytes(), after)
+        self.assertEqual((self.dir / "quasar-unsloth-ud-q4_k_xl.json").read_bytes(), after)
 
     def test_a_folder_that_is_not_there_is_skipped(self):
         self.assertEqual(self.mod.run([self.dir / "nothing"], setup_module=setup), {})
 
 
 class TerminalStart(unittest.TestCase):
-    """A Terminal start (strata launch, strata serve, Docker) of a config the app has loaded in "Leave 20% for my work": the app saves setup's number, not its own swap."""
+    """A Terminal start (quasar launch, quasar serve, Docker) of a config the app has loaded in "Leave 20% for my work": the app saves setup's number, not its own swap."""
 
     def test_the_engine_gets_setup_number_whatever_the_app_saved(self):
         saved = old_config(47, ui_budget_work_gib=40, ui_resource_profile="work", ui_resource_baseline={"workers": 6, "reserve": 0, "ramBudget": False, "ramHeadroom": False, "ramKeep": False})
-        saved["exe"] = "strata"
+        saved["exe"] = "quasar"
         with contextlib.redirect_stdout(io.StringIO()):
             args = engine_args(saved)
         self.assertEqual(value(args, "--resident-budget-gib"), "47")

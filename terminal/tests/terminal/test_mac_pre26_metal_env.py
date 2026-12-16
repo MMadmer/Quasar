@@ -1,7 +1,7 @@
 """#7082 (and #3915): the Qwen Metal engine cannot start on macOS 15, because it compiles kernels that include
 <MetalPerformancePrimitives/...> (a header only macOS 26 ships) and ends the process when a library does not build.
 
-Control starts the engine with STRATA_METAL_PROMPT=window, STRATA_METAL_PROMPT_GEMM=0 and COOP_K4=0 on macOS below 26 for whatever of the three the
+Control starts the engine with QUASAR_METAL_PROMPT=window, QUASAR_METAL_PROMPT_GEMM=0 and COOP_K4=0 on macOS below 26 for whatever of the three the
 person has not set, with one line saying why.  Inkling and Hy4 are left alone.  The last class pins, from the engine's own source, the reading that
 makes the three settings enough: every library that holds an MPP kernel is compiled only behind one of them.
 """
@@ -20,10 +20,10 @@ ROOT = Path(__file__).resolve().parents[2]
 REPO = ROOT.parent
 sys.path.insert(0, str(ROOT))
 from serve import server  # noqa: E402
-from strata_control import mac_fit  # noqa: E402
+from quasar_control import mac_fit  # noqa: E402
 
-NAMES = ("STRATA_METAL_PROMPT", "STRATA_METAL_PROMPT_GEMM", "COOP_K4")
-WANT = {"STRATA_METAL_PROMPT": "window", "STRATA_METAL_PROMPT_GEMM": "0", "COOP_K4": "0"}
+NAMES = ("QUASAR_METAL_PROMPT", "QUASAR_METAL_PROMPT_GEMM", "COOP_K4")
+WANT = {"QUASAR_METAL_PROMPT": "window", "QUASAR_METAL_PROMPT_GEMM": "0", "COOP_K4": "0"}
 
 
 class Pre26Env(unittest.TestCase):
@@ -58,7 +58,7 @@ class Pre26Env(unittest.TestCase):
                         self.assertEqual(env[other], WANT[other])
 
     def test_all_three_set_changes_nothing(self):
-        env = {"STRATA_METAL_PROMPT": "gemm", "STRATA_METAL_PROMPT_GEMM": "1", "COOP_K4": "1"}
+        env = {"QUASAR_METAL_PROMPT": "gemm", "QUASAR_METAL_PROMPT_GEMM": "1", "COOP_K4": "1"}
         before = dict(env)
         self.assertEqual(mac_fit.pre26_metal_env(env, "15.8.3"), [])
         self.assertEqual(env, before)
@@ -74,7 +74,7 @@ class Pre26Env(unittest.TestCase):
     def test_the_note_names_only_what_was_added(self):
         note = mac_fit.pre26_metal_note("15.8.3", ["COOP_K4"])
         self.assertIn("COOP_K4=0", note)
-        self.assertNotIn("STRATA_METAL_PROMPT=", note)
+        self.assertNotIn("QUASAR_METAL_PROMPT=", note)
 
     def test_the_version_comes_from_sw_vers(self):
         class R:
@@ -112,11 +112,11 @@ class ServerStart(unittest.TestCase):
         return env, out.getvalue()
 
     def test_a_qwen_mac_config_on_macos_15_starts_with_the_values_and_says_why_once(self):
-        cfg = {"backend": "metal", "exe": "/x/strata", "env": {"STRATA_METAL_STREAM": "1"}}
+        cfg = {"backend": "metal", "exe": "/x/quasar", "env": {"QUASAR_METAL_STREAM": "1"}}
         env, said = self.child(cfg, "15.8.3")
         for n, v in WANT.items():
             self.assertEqual(env[n], v)
-        self.assertEqual(env["STRATA_METAL_STREAM"], "1")
+        self.assertEqual(env["QUASAR_METAL_STREAM"], "1")
         self.assertEqual(said.count("MetalPerformancePrimitives"), 1)
         self.assertIn("macOS 15.8.3", said)
         env2, said2 = self.child(cfg, "15.8.3")   # the retry with the MTP: same environment, no second line
@@ -124,25 +124,25 @@ class ServerStart(unittest.TestCase):
         self.assertEqual(said2, "")
 
     def test_the_config_env_and_the_persons_environment_win(self):
-        cfg = {"backend": "metal", "exe": "/x/strata", "env": {"COOP_K4": "1"}}
-        with mock.patch.dict(os.environ, {"STRATA_METAL_PROMPT_GEMM": "1"}):
+        cfg = {"backend": "metal", "exe": "/x/quasar", "env": {"COOP_K4": "1"}}
+        with mock.patch.dict(os.environ, {"QUASAR_METAL_PROMPT_GEMM": "1"}):
             env, said = self.child(cfg, "15.8.3")
         self.assertEqual(env["COOP_K4"], "1")
-        self.assertEqual(env["STRATA_METAL_PROMPT_GEMM"], "1")
-        self.assertEqual(env["STRATA_METAL_PROMPT"], "window")
-        self.assertIn("STRATA_METAL_PROMPT=window", said)
+        self.assertEqual(env["QUASAR_METAL_PROMPT_GEMM"], "1")
+        self.assertEqual(env["QUASAR_METAL_PROMPT"], "window")
+        self.assertIn("QUASAR_METAL_PROMPT=window", said)
         self.assertNotIn("COOP_K4=0", said)
 
     def test_macos_26_and_27_start_as_before(self):
         for ver in ("26.0", "27.3"):
-            env, said = self.child({"backend": "metal", "exe": "/x/strata"}, ver)
+            env, said = self.child({"backend": "metal", "exe": "/x/quasar"}, ver)
             for n in NAMES:
                 self.assertNotIn(n, env, ver)
             self.assertEqual(said, "")
 
     def test_inkling_and_hy4_are_left_alone(self):
-        for cfg in ({"backend": "metal", "exe": "/x/strata-inkling"}, {"backend": "metal", "arch": "inkling2_loop"},
-                    {"backend": "metal", "exe": "/x/strata-hy4"}, {"backend": "metal", "arch": "hy4flash"}):
+        for cfg in ({"backend": "metal", "exe": "/x/quasar-inkling"}, {"backend": "metal", "arch": "inkling2_loop"},
+                    {"backend": "metal", "exe": "/x/quasar-hy4"}, {"backend": "metal", "arch": "hy4flash"}):
             env, said = self.child(cfg, "15.8.3")
             for n in NAMES:
                 self.assertNotIn(n, env, cfg)
@@ -150,7 +150,7 @@ class ServerStart(unittest.TestCase):
 
     def test_other_platforms_and_backends_are_untouched(self):
         for platform, backend in (("win32", "metal"), ("linux", "metal"), ("darwin", "cuda"), ("darwin", "cpu"), ("darwin", None)):
-            cfg = {"exe": "/x/strata"}
+            cfg = {"exe": "/x/quasar"}
             if backend:
                 cfg["backend"] = backend
             env, said = self.child(cfg, "15.8.3", platform)
@@ -159,13 +159,13 @@ class ServerStart(unittest.TestCase):
             self.assertEqual(said, "")
 
     def test_the_tail_skip_default_is_still_there(self):
-        env, _ = self.child({"backend": "metal", "exe": "/x/strata"}, "15.8.3")
-        self.assertEqual(env["STRATA_ROUTE_TAIL_SKIP"], "0")
+        env, _ = self.child({"backend": "metal", "exe": "/x/quasar"}, "15.8.3")
+        self.assertEqual(env["QUASAR_ROUTE_TAIL_SKIP"], "0")
 
 
 class EngineReading(unittest.TestCase):
     """The reading that makes the three values enough, kept as a test of the engine's source (engine/metal at the 0.1.67 engine): a library with
-    an MPP kernel is compiled only behind STRATA_METAL_PROMPT=window (Window::prompt -> pc_setup), STRATA_METAL_PROMPT_GEMM=0
+    an MPP kernel is compiled only behind QUASAR_METAL_PROMPT=window (Window::prompt -> pc_setup), QUASAR_METAL_PROMPT_GEMM=0
     (prompt_gemm_init) or COOP_K4=0 (both coop_k4 probes).  A new compile site fails this test until the guard and this reading are redone."""
 
     metal = REPO / "engine" / "metal"
@@ -217,8 +217,8 @@ class EngineReading(unittest.TestCase):
         self.assertIn("if (!pc_setup(", chain)
         self.assertEqual(len(re.findall(r"[>.]prompt\(", window)), 1)
         self.assertIn("if (!windows && !g_window->streaming() && n >= min_rows) return g_window->prompt(", window)
-        self.assertIn('std::string(std::getenv("STRATA_METAL_PROMPT")) == "window"', window)
-        # (2) the prompt GEMM: stream_arena and the streaming branch of prompt_run_rows, both behind STRATA_METAL_PROMPT_GEMM=0
+        self.assertIn('std::string(std::getenv("QUASAR_METAL_PROMPT")) == "window"', window)
+        # (2) the prompt GEMM: stream_arena and the streaming branch of prompt_run_rows, both behind QUASAR_METAL_PROMPT_GEMM=0
         self.assertEqual(len(re.findall(r"[>.]?prompt_gemm_init\(err\)", window)), 2)   # the two callers
         self.assertIn("if (pg_on && !prompt_gemm_init(err)) return false;", window)
         self.assertIn('if (!(e && std::string(e) == "0") && n >= mn) {\n            if (!g_window->prompt_gemm_init(err)) return false;', window)
@@ -234,8 +234,8 @@ class EngineReading(unittest.TestCase):
         self.assertIn("sx_on_ && b.k4", chain[max(0, i - 2500):i])
         self.assertNotIn("q4m_mm.metal", "\n".join(ln.split("//")[0] for ln in (chain + window).splitlines()))
         self.assertNotIn("MetalPerformancePrimitives", (self.metal / "kernels" / "q4m_moe.metal").read_text(encoding="utf-8"))
-        # (5) the emulation the proof of all this runs on: STRATA_METAL_EMULATE_PRE26=1 makes the compile of any library that includes MPP fail
-        self.assertIn("STRATA_METAL_EMULATE_PRE26", self.read("src/mtl_rt.mm"))
+        # (5) the emulation the proof of all this runs on: QUASAR_METAL_EMULATE_PRE26=1 makes the compile of any library that includes MPP fail
+        self.assertIn("QUASAR_METAL_EMULATE_PRE26", self.read("src/mtl_rt.mm"))
 
 
 if __name__ == "__main__":

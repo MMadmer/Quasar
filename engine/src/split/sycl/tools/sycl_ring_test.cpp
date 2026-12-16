@@ -1,7 +1,7 @@
 #include "portable_env.hpp"
 #include "kernels.hpp"
 #include "engine_parts.hpp"
-#include "strata/kprof.hpp"
+#include "quasar/kprof.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -151,7 +151,7 @@ static void check_event_recording() {
 }
 
 static void check_event_mailbox(bool profiling = false) {
-    profiling = profiling || strata::kprof::enabled();
+    profiling = profiling || quasar::kprof::enabled();
     auto& q = fnx::sycl_port::current_queue();
     const auto properties = profiling
         ? sycl::property_list{sycl::property::queue::in_order{},
@@ -174,7 +174,7 @@ static void check_event_mailbox(bool profiling = false) {
             mailbox.wait(&consumer, &key, 1);
             const int value = 917;
             {
-                strata::kprof::Section section(&source, "mailbox copy producer");
+                quasar::kprof::Section section(&source, "mailbox copy producer");
                 source.memcpy(device_data, &value, sizeof(value));
             }
             mailbox.signal(&source, &key, 2);
@@ -184,7 +184,7 @@ static void check_event_mailbox(bool profiling = false) {
                 throw std::runtime_error("Mailbox lost its copy dependency");
             const auto start = std::chrono::steady_clock::now();
             {
-                strata::kprof::Section section(&source, "mailbox delayed producer");
+                quasar::kprof::Section section(&source, "mailbox delayed producer");
                 source.submit([&](sycl::handler& handler) {
                     handler.host_task([=] {
                         std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -216,7 +216,7 @@ static void check_event_mailbox(bool profiling = false) {
                                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
                             const int at = c * 64 + int(seq - 1);
                             {
-                                strata::kprof::Section section(&stream, "mailbox peer producer");
+                                quasar::kprof::Section section(&stream, "mailbox peer producer");
                                 stream.single_task([=] { data[at] = int(seq) + 1000 * c; });
                             }
                             mailbox.signal(&stream, keys + 1 - c, seq);
@@ -357,7 +357,7 @@ int main(int argc, char** argv) {
                          std::string(argv[1]) == "--profile-mailbox" ||
                          std::string(argv[1]) == "--profile-queue-mailbox")) {
             const bool profiling = std::string(argv[1]) != "--event-mailbox";
-            if (std::string(argv[1]) == "--profile-mailbox") setenv("STRATA_KPROF", "1", 1);
+            if (std::string(argv[1]) == "--profile-mailbox") setenv("QUASAR_KPROF", "1", 1);
             check_event_mailbox(profiling);
             return 0;
         }

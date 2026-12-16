@@ -2,7 +2,7 @@
 #include <cstdio>
 
 int main() {
-    strata::q4lite::MultiRowGraphs<int*> cache;
+    quasar::q4lite::MultiRowGraphs<int*> cache;
     int pre = 0, post = 0, ordinary = 0;
     auto destroy = [](int* graph) { ++*graph; };
     cache.gwin_pre[8] = &pre;

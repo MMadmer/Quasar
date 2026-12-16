@@ -1,6 +1,6 @@
 // #5800: the load-time conversion of the dense / small tensors (Gguf::convert_small_tensors) runs on several threads.  The bytes must not depend on the
 // thread count: a synthetic one-file GGUF (an IQ3_S routed expert so the file counts as a mixed set; BF16 and Q6_K dense matrices, a BF16 router, a Q2_0
-// tensor, a Q8_0 one that is left alone) is loaded with STRATA_CONVERT_THREADS=1 (the old loop) and with 8; every tensor must have the same type, size and
+// tensor, a Q8_0 one that is left alone) is loaded with QUASAR_CONVERT_THREADS=1 (the old loop) and with 8; every tensor must have the same type, size and
 // bytes, and the same number must be converted.  A tensor that cannot be converted must still end the load with the error, whatever the thread count.
 //   bin/convert_parallel_test        (CPU only, writes one file under $TMPDIR or /tmp and removes it)
 #include <cstdint>
@@ -119,9 +119,9 @@ int main() {
     ts.push_back(bf16_matrix("token_embd.weight", 128, 400));                         // the big one: BF16 -> Q8_0
     check(write_gguf(path, ts), "the test file is written");
 
-    setenv("STRATA_CONVERT_THREADS", "1", 1);
+    setenv("QUASAR_CONVERT_THREADS", "1", 1);
     fnx::Gguf serial(path);
-    setenv("STRATA_CONVERT_THREADS", "8", 1);
+    setenv("QUASAR_CONVERT_THREADS", "8", 1);
     fnx::Gguf parallel(path);
     check(serial.converted() == 24 * 3 + 2 + 0 && serial.converted() > 0, "the single-threaded load converts 24 x 3 dense tensors, the Q2_0 one and the embedding table: " + std::to_string(serial.converted()));
     check(serial.converted() == parallel.converted(), "the same number of tensors converted");
@@ -152,14 +152,14 @@ int main() {
     ts.push_back(bf16_matrix("blk.9.attn_output.weight", 30, 4));   // 30 columns: not a whole number of Q8_0 blocks
     check(write_gguf(path, ts), "the second test file is written");
     for (const char* n : {"1", "8"}) {
-        setenv("STRATA_CONVERT_THREADS", n, 1);
+        setenv("QUASAR_CONVERT_THREADS", n, 1);
         bool threw = false;
         try {
             fnx::Gguf g(path);
         } catch (const std::exception& e) {
             threw = std::string(e.what()).find("blk.9.attn_output.weight") != std::string::npos;
         }
-        check(threw, std::string("a bad tensor ends the load with its name, STRATA_CONVERT_THREADS=") + n);
+        check(threw, std::string("a bad tensor ends the load with its name, QUASAR_CONVERT_THREADS=") + n);
     }
     std::remove(path.c_str());
     std::printf("convert_parallel_test: %d checks, %d failed\n", checks, failures);

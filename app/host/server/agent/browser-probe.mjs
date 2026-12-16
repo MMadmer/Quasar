@@ -41,7 +41,7 @@ export function clearBrowserCache() {
 /** @returns {{found: boolean, name: string|null, path: string|null}} */
 export function findBrowser({ platform = process.platform, env = process.env, exists = existsSync, whichImpl = spawnSync, cache = exists === existsSync, now = Date.now } = {}) {
   const cacheKey = cache
-    ? `${platform}|${env?.STRATA_BROWSER_PATH ?? ''}|${env?.PROGRAMFILES ?? ''}|${env?.['PROGRAMFILES(X86)'] ?? ''}|${env?.LOCALAPPDATA ?? ''}|${env?.PATH ?? ''}`
+    ? `${platform}|${env?.QUASAR_BROWSER_PATH ?? ''}|${env?.PROGRAMFILES ?? ''}|${env?.['PROGRAMFILES(X86)'] ?? ''}|${env?.LOCALAPPDATA ?? ''}|${env?.PATH ?? ''}`
     : null;
   if (cacheKey) {
     const cached = browserCache.get(cacheKey);

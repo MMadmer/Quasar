@@ -120,7 +120,7 @@ struct Dot {
 /// The float64 semantics of rule E for one weight row (K values, in its blocks) times one activation row (K/32 ActBlocks).
 /// Q8_0 / Q6_K: sum_i w_i * (d_a q_i). Q4_K: sum_i (d sc q_i) * (d_a qa_i)  -  dmin m_j * s_a per 32-block, s_a the float s.
 /// `mag` is the sum of the absolute values of the terms (the min term as |dmin m s|).
-inline Dot oracle_dot(int type, const uint8_t* w, int64_t K, const strata::hy4_flash::own::ActBlock* a) {
+inline Dot oracle_dot(int type, const uint8_t* w, int64_t K, const quasar::hy4_flash::own::ActBlock* a) {
     Dot r;
     const int be = block_elems(type);
     std::vector<double> y(256);
@@ -161,9 +161,9 @@ inline Dot oracle_dot(int type, const uint8_t* w, int64_t K, const strata::hy4_f
 }
 
 /// Quantise `rows` rows of K floats by rule E (host reference).
-inline std::vector<strata::hy4_flash::own::ActBlock> quantize_rows(const float* x, const int32_t* ids, int64_t K,
+inline std::vector<quasar::hy4_flash::own::ActBlock> quantize_rows(const float* x, const int32_t* ids, int64_t K,
                                                                    int64_t ld, int64_t rows) {
-    std::vector<strata::hy4_flash::own::ActBlock> out(static_cast<std::size_t>(rows * ((K + 31) / 32)));
+    std::vector<quasar::hy4_flash::own::ActBlock> out(static_cast<std::size_t>(rows * ((K + 31) / 32)));
     const int64_t nb = (K + 31) / 32;
     for (int64_t r = 0; r < rows; ++r) {
         const int64_t sr = ids ? ids[r] : r;
@@ -173,7 +173,7 @@ inline std::vector<strata::hy4_flash::own::ActBlock> quantize_rows(const float* 
                 const int64_t c = b * 32 + i;
                 tmp[i] = c < K ? x[sr * ld + c] : 0.f;
             }
-            strata::hy4_flash::own::quantize_act_block(tmp, &out[static_cast<std::size_t>(r * nb + b)]);
+            quasar::hy4_flash::own::quantize_act_block(tmp, &out[static_cast<std::size_t>(r * nb + b)]);
         }
     }
     return out;

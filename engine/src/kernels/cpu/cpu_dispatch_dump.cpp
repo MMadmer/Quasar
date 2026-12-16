@@ -6,8 +6,8 @@
 //
 // For every pair: --experts random experts (ggml-quantized random weights, valid scales), nt = 1..nt-max tokens, whole rows and
 // row ranges that start and end off any vector boundary (tails), the Default and the WindowInvariant entry points.
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/native_expert.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/native_expert.hpp"
 
 #include "ggml.h"
 #include "ggml-cpu.h"
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace cpu = strata::kernels::cpu;
+namespace cpu = quasar::kernels::cpu;
 
 namespace {
 
@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
         float* ff[kMaxT];
         float* out[kMaxT];
         for (int t = 0; t < kMaxT; ++t) { act[t] = xa[(size_t) t].data(); hq[t] = ha[(size_t) t].data(); ff[t] = ffv[(size_t) t].data(); out[t] = outv[(size_t) t].data(); }
-        // a Q2_0 down (or gate/up) takes the pool's own path (pool.cpp): the activation as an ActQ and Strata's Q2_0 rows, not ggml's dot
+        // a Q2_0 down (or gate/up) takes the pool's own path (pool.cpp): the activation as an ActQ and Quasar's Q2_0 rows, not ggml's dot
         const bool q2_down = cpu::q2_native_kernels(f.d_type), q2_gu = cpu::q2_native_kernels(f.gu_type);
         std::vector<cpu::ActQ> h2(q2_down ? kMaxT : 0), x2(q2_gu ? kMaxT : 0);
         const cpu::ActQ* a2[kMaxT] = {};

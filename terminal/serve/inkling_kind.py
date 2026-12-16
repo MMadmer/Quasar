@@ -1,4 +1,4 @@
-"""The Inkling-2-Mini engine as serve sees it: its own shape engine program (`strata-inkling`, component `strata-inkling`),
+"""The Inkling-2-Mini engine as serve sees it: its own shape engine program (`quasar-inkling`, component `quasar-inkling`),
 with native DSpark speculative drafting, on-demand in-process Vision, `--gpus 2` dual-GPU EP, and `1..64` continuous-batching parallelism (`--parallel`).
 """
 from __future__ import annotations
@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 ARCH = "inkling2_loop"
-EXE_PREFIX = "strata-inkling"
-REFERENCE = "component:strata-inkling"
+EXE_PREFIX = "quasar-inkling"
+REFERENCE = "component:quasar-inkling"
 END_TEXTS = ("<|content_model_end_sampling|>", "<|endoftext|>")
 IMAGE_PAD_TOKEN = "<|unused_200054|>"
 REFUSED = {
@@ -37,21 +37,21 @@ def is_inkling_exe(exe) -> bool:
 
 NO_DRAFTER_NOTE = "Inkling-2-Mini: this engine has no drafter it can use here, so it starts without one"
 NO_SIDECAR_NOTE = ("Inkling-2-Mini: no dflash2.safetensors beside the model, so it starts without a drafter (DFlash 2 is the one drafter; "
-                   "Strata's setup and update download the file beside a model they installed)")
+                   "Quasar's setup and update download the file beside a model they installed)")
 NO_IMAGES_NOTE = "Inkling-2-Mini: this engine does not read images yet, so it starts without the image reader"
-NO_IMAGES_REPLY = "this Inkling-2-Mini engine does not read images yet; update Strata or attach the Vision shard"
+NO_IMAGES_REPLY = "this Inkling-2-Mini engine does not read images yet; update Quasar or attach the Vision shard"
 _PROBES: dict = {}
 
 
 def wants_drafter(cfg: dict) -> bool:
-    from strata_control import inkling_family
+    from quasar_control import inkling_family
     raw = cfg.get("drafting")
     if raw is False:
         return False
     choice = str(raw if raw not in (None, "") else inkling_family.default_drafting(cfg.get("backend"))).strip().lower()
     if choice == "auto":
-        # measured at the first start of this placement (strata_control/inkling_probe.py); no valid probe yet = off, and needs_drafting_probe() says so
-        from strata_control import inkling_probe
+        # measured at the first start of this placement (quasar_control/inkling_probe.py); no valid probe yet = off, and needs_drafting_probe() says so
+        from quasar_control import inkling_probe
         return inkling_probe.decision_of(cfg) == "on"
     return choice not in ("off", "none", "false", "0")
 
@@ -64,9 +64,9 @@ def model_of(cfg_or_args) -> str | None:
 
 def needs_drafting_probe(cfg: dict) -> bool:
     """True when this run config wants the measured drafting choice ("drafting": "auto", or nothing chosen) and
-    has no probe valid for its current placement: the launcher should run strata_control.inkling_probe.probe_run_config before the real start.
+    has no probe valid for its current placement: the launcher should run quasar_control.inkling_probe.probe_run_config before the real start.
     Without the DFlash 2 file beside the model there is no drafter to measure: no probe, and the start is `--draft off`."""
-    from strata_control import inkling_family, inkling_probe
+    from quasar_control import inkling_family, inkling_probe
     raw = cfg.get("drafting")
     choice = str(raw if raw not in (None, "") else inkling_family.default_drafting(cfg.get("backend"))).strip().lower()
     return (raw is not False and choice == "auto"
@@ -98,7 +98,7 @@ def probe(exe: str | None, args: list, cfg: dict | None = None, timeout: float =
         return None
     if key in _PROBES:
         return _PROBES[key]
-    from strata_control.childenv import quiet_crash_env
+    from quasar_control.childenv import quiet_crash_env
     env = quiet_crash_env(dict(os.environ))
     dirs = [d for d in ((cfg or {}).get("lib_dirs") or []) if Path(d).is_dir()]
     if dirs:
@@ -120,8 +120,8 @@ def probe(exe: str | None, args: list, cfg: dict | None = None, timeout: float =
 
 
 def drafter_args(cfg: dict, info: dict | None = None) -> list[str]:
-    """Drafting is DFlash 2 and nothing else (0.2.23): on only when dflash2.safetensors is beside the model (or STRATA_INK_DFLASH2 names it); without it, `--draft off`."""
-    from strata_control import inkling_family
+    """Drafting is DFlash 2 and nothing else (0.2.23): on only when dflash2.safetensors is beside the model (or QUASAR_INK_DFLASH2 names it); without it, `--draft off`."""
+    from quasar_control import inkling_family
     if not wants_drafter(cfg) or inkling_family.dflash2_sidecar(model_of(cfg)) is None:
         return ["--draft", "off"]
     out = ["--draft", inkling_family.DEFAULT_DRAFTER]
@@ -191,7 +191,7 @@ def _drafting_off_note(items: list[str], info: dict | None) -> str:
 
 def _local_gpu_ordinals(n_gpus: int, max_g: int) -> str:
     """Map Helper..Main visibility order (`CUDA_VISIBLE_DEVICES`/`HIP_VISIBLE_DEVICES`/`ZE_AFFINITY_MASK`)
-    to Main-first local ordinals for `strata-inkling --gpus` (`gpu_ids[0]` is primary/Main)."""
+    to Main-first local ordinals for `quasar-inkling --gpus` (`gpu_ids[0]` is primary/Main)."""
     use = min(max_g, n_gpus)
     main = n_gpus - 1
     helpers = list(range(n_gpus - use, main))
@@ -214,7 +214,7 @@ def fit_dspark(args: list, info: dict | None, announce: bool = True) -> tuple[li
     """The drafter file this engine can read. An engine that does not list dspark_f32_widen=1 in its --info line cannot use the original
     mtp.safetensors (it drafts nothing the target accepts): the Unsloth Q8_0 file beside it is passed instead, and with none the run starts without a
     drafter. The file stays on disk, and a newer engine (the GUI engine picker) takes it again at the next start."""
-    from strata_control import inkling_family
+    from quasar_control import inkling_family
     if not info or "--dspark" not in args:
         return args, info
     i = args.index("--dspark")
@@ -228,18 +228,18 @@ def fit_dspark(args: list, info: dict | None, announce: bool = True) -> tuple[li
     if alt.is_file():
         out[i + 1] = str(alt)
         if announce:
-            print(f"[strata] this engine cannot read {inkling_family.MTP_FILE}; the drafter {alt.name} is used", flush=True)
+            print(f"[quasar] this engine cannot read {inkling_family.MTP_FILE}; the drafter {alt.name} is used", flush=True)
         return out, info
     del out[i:i + 2]
     if announce:
-        print(f"[strata] this engine cannot read {inkling_family.MTP_FILE} and there is no {alt.name} beside it: starting without the drafter", flush=True)
+        print(f"[quasar] this engine cannot read {inkling_family.MTP_FILE} and there is no {alt.name} beside it: starting without the drafter", flush=True)
     return out, {**info, "drafter": "none"}
 
 
 def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> list[str]:
-    """Build start args for `strata-inkling`, preserving `--parallel 1..64`, `--max-context`, `--vision`,
+    """Build start args for `quasar-inkling`, preserving `--parallel 1..64`, `--max-context`, `--vision`,
     Main-first `--gpus` + `--layer-split`, and `--draft dflash2|off`."""
-    from strata_control import inkling_family, user_args
+    from quasar_control import inkling_family, user_args
     args = list(cfg["args"])
     mine = user_args.capture(cfg)
     if mine:
@@ -269,7 +269,7 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
             args += ["--parallel", str(par)]
     # Propagate 2..4 GPU selection (`cfg["gpu"]` or `gpu_roles`) into Main-first `--gpus` and `--layer-split` (#6592, #6631).
     # child_env() exposes GPUs in Helper..Main order, so local ordinal N-1 is Main and 0..N-2 are Helpers;
-    # strata-inkling puts gpu_ids[0] as primary GPU, so pass Main first (`1,0`, `2,0,1`, `3,0,1,2`).
+    # quasar-inkling puts gpu_ids[0] as primary GPU, so pass Main first (`1,0`, `2,0,1`, `3,0,1,2`).
     from serve.server_parts.engines import gpu_list
     n_gpus = len(gpu_list(cfg))
     is_cuda = cfg.get("backend") not in ("hip", "sycl", "metal", "cpu")
@@ -290,7 +290,7 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
             args = _strip_flag(args, "--vram-experts-gb")
         if "--ram-experts-gb" not in mine_flags:
             args = _strip_flag(args, "--ram-experts-gb")
-    # strata-inkling reads --ram-experts-gb 0 as "no RAM tier, GPU + SSD only", but setup used to write 0.00 for a plan with every
+    # quasar-inkling reads --ram-experts-gb 0 as "no RAM tier, GPU + SSD only", but setup used to write 0.00 for a plan with every
     # expert on the card: drop that 0 (unless the person set it, or the plan streams from the SSD) so experts that do not fit go to RAM
     if "--ram-experts-gb" in args and "--ram-experts-gb" not in mine_flags and "--ssd-experts" not in args:
         at = args.index("--ram-experts-gb")
@@ -311,17 +311,17 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
         add = drafter_args(cfg, info)
         args += add
         if add[:2] == ["--draft", "off"] and announce:
-            print(f"[strata] {NO_SIDECAR_NOTE}", flush=True)
+            print(f"[quasar] {NO_SIDECAR_NOTE}", flush=True)
             _NOTE["text"] = NO_SIDECAR_NOTE
-    if announce and isinstance(cfg.get("drafting_probe"), dict):          # why drafting is on or off here, for /metrics and `strata launch --status`
-        from strata_control import inkling_family, inkling_probe
+    if announce and isinstance(cfg.get("drafting_probe"), dict):          # why drafting is on or off here, for /metrics and `quasar launch --status`
+        from quasar_control import inkling_family, inkling_probe
         text = inkling_probe.note(cfg)
         _NOTE["text"] = text
     if wants_images and (info or {}).get("images") != "1":
         at = args.index("--vision")
         del args[at:at + 2]
         if announce:
-            print(f"[strata] {NO_IMAGES_NOTE}", flush=True)
+            print(f"[quasar] {NO_IMAGES_NOTE}", flush=True)
     args = fit_vision_reader(args, cfg, info, announce)
     args = slot_cache_args(args, cfg, exe, announce)
     args = conversation_cache_args(args, cfg, exe, announce)
@@ -329,14 +329,14 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
 
 
 def conversation_cache_dir(args: list, environ=None) -> Path | None:
-    """The folder of the conversation cache for the model in `args` (--native): <Strata state folder>/conversations/<model file name>.  One folder per model, because the engine
+    """The folder of the conversation cache for the model in `args` (--native): <Quasar state folder>/conversations/<model file name>.  One folder per model, because the engine
     removes the files of another model, engine build or K/V layout it finds in its folder (two packs would delete each other's conversations in a shared one)."""
     try:
         native = args[args.index("--native") + 1]
     except (ValueError, IndexError):
         return None
     name = "".join(ch if (ch.isalnum() or ch in "-_.") else "_" for ch in Path(str(native)).name)[:120].strip("._") or "model"
-    from strata_control import paths
+    from quasar_control import paths
     return paths.state_base(environ) / "conversations" / name
 
 
@@ -344,7 +344,7 @@ def conversation_cache_args(args: list, cfg: dict, exe: str | None, announce: bo
     """0.2.25 item 1: `--conversation-cache-dir <state>/conversations/<model> --conversation-cache-gb N` for an Inkling engine that has the options, and only then.  On by default
     (inkling_family.CONVERSATION_CACHE_DEFAULT_ON, cap CONVERSATION_CACHE_GB); the run config's "conversation_cache_gb" changes the cap, 0 turns it off.  An option already in the
     arguments (the person's own) wins; an engine without the options (an older one refuses an option it does not know) is left alone."""
-    from strata_control import inkling_family
+    from quasar_control import inkling_family
     if "--conversation-cache-dir" in args or "--conversation-cache-gb" in args:
         return args
     if cfg.get("backend") in ("hip", "sycl", "metal", "cpu"):          # only the CUDA engine exports a conversation so far (the others print "cannot" and write nothing)
@@ -371,7 +371,7 @@ def conversation_cache_args(args: list, cfg: dict, exe: str | None, announce: bo
     except OSError:
         return args
     if announce:
-        print(f"[strata] conversation cache on disk: up to {gb:g} GB in {d} (a chat continues after a restart; \"conversation_cache_gb\": 0 turns it off)", flush=True)
+        print(f"[quasar] conversation cache on disk: up to {gb:g} GB in {d} (a chat continues after a restart; \"conversation_cache_gb\": 0 turns it off)", flush=True)
     return args + ["--conversation-cache-dir", str(d), "--conversation-cache-gb", f"{gb:g}"]
 
 
@@ -389,18 +389,18 @@ def slot_cache_args(args: list, cfg: dict, exe: str | None, announce: bool = Tru
         known = False
     if not known:
         if announce:
-            print('[strata] "slot_cache_mib" is set, but this engine has no --slot-cache-mib: conversations are not parked (update Strata)', flush=True)
+            print('[quasar] "slot_cache_mib" is set, but this engine has no --slot-cache-mib: conversations are not parked (update Quasar)', flush=True)
         return args
     if announce:
-        print(f"[strata] slot cache: up to {mib} MiB of RAM keep a conversation the engine would overwrite (a title, a summary, a helper), and put it back", flush=True)
+        print(f"[quasar] slot cache: up to {mib} MiB of RAM keep a conversation the engine would overwrite (a title, a summary, a helper), and put it back", flush=True)
     return args + ["--slot-cache-mib", str(mib)]
 
 
 def detected_reader(cfg: dict) -> tuple[str | None, float]:
-    """(the picture reader this machine's rule gives (strata_control/vision_reader.py inkling_reader) for a run config that has none, the card's memory in GiB):
+    """(the picture reader this machine's rule gives (quasar_control/vision_reader.py inkling_reader) for a run config that has none, the card's memory in GiB):
     from the backend and the card's total memory (NVML, the amdgpu files).  (None, 0.0) where it cannot be told: several cards, no reading, the CPU engine;
     the engine's own rule decides."""
-    from strata_control import vision_reader as VR
+    from quasar_control import vision_reader as VR
     backend = cfg.get("backend")
     if backend == "metal":
         return VR.inkling_reader(None, None, mac=True), 0.0
@@ -428,14 +428,14 @@ def fit_vision_reader(args: list, cfg: dict, info: dict | None, announce: bool =
     """`--vision-reader` for the engine that knows it (`--info` says vision_reader=1), dropped for one that does not (it refuses an option it does not know).
     A run config with `--vision` and no reader flag (written before the rule, or by the app's Pictures step) gets the reader this machine's rule gives, when the
     card can be read, so the server (picture size cap and silence allowance) and the engine agree; the person's own flag, in args or user_args, always stays."""
-    from strata_control import vision_reader as VR
+    from quasar_control import vision_reader as VR
     if "--vision" not in args:
         return VR.set_reader_arg(args, None)
     knows = (info or {}).get("vision_reader") == "1"
     have = VR.reader_arg(args)
     if have is not None and not knows:
         if announce:
-            print("[strata] Inkling-2-Mini: this engine does not take --vision-reader (its pictures are read as before); update Strata for the new rule", flush=True)
+            print("[quasar] Inkling-2-Mini: this engine does not take --vision-reader (its pictures are read as before); update Quasar for the new rule", flush=True)
         return VR.set_reader_arg(args, None)
     if have is None and knows:
         mode, gib = detected_reader(cfg)
@@ -443,7 +443,7 @@ def fit_vision_reader(args: list, cfg: dict, info: dict | None, announce: bool =
             if announce:
                 for _warn, text in VR.inkling_lines(None, mode, gib, "intel" if cfg.get("backend") == "sycl" else "", mac=cfg.get("backend") == "metal",
                                                     backend=str(cfg.get("backend") or "cuda")):
-                    print(f"[strata] {text}", flush=True)
+                    print(f"[quasar] {text}", flush=True)
             return VR.set_reader_arg(args, mode)
     return args                                          # "auto" (or no flag and no reading): the engine's own rule decides
 
@@ -459,11 +459,11 @@ def decode_path(text: str) -> str:
 # ---- #7043: the picture reader on the CPU --------------------------------------------------------------------------------------------
 # (Since the owner's decision of 2026-11-26 the reader follows the Qwen rule on every backend, CUDA included: the CPU reader under 24 GB, the card's from 24 GB; picture_reader()
 # below reads which one the engine chose.  The text that follows describes the CPU reader.)
-# strata-inkling reads a picture with its GPU encoder where it has one (HIP, SYCL, Metal) and otherwise, CUDA included, with the CPU one, which has
+# quasar-inkling reads a picture with its GPU encoder where it has one (HIP, SYCL, Metal) and otherwise, CUDA included, with the CPU one, which has
 # no size limit below 4096 x 4096 pixels: a 4535 x 3004 photo is 27,900 patches with full attention in 23 layers on one CPU thread of control, no
 # progress line and no cancel, minutes in which the engine answers nothing (and the 300 s watchdog ends it).  The engine has no option for the size,
 # so serve scales a picture down before it writes the file the engine reads: where the reader is the CPU (backend cuda or cpu), to at most
-# DEFAULT_MAX_PIXELS, 0.8 MP: where the measured CPU reader takes about a minute (a 1024 x 768 picture is not touched, a 1920 x 1080 screenshot is scaled to about 1190 x 670).  `inkling_image_max_mp` in the run config (or STRATA_INKLING_IMAGE_MAX_MP) sets
+# DEFAULT_MAX_PIXELS, 0.8 MP: where the measured CPU reader takes about a minute (a 1024 x 768 picture is not touched, a 1920 x 1080 screenshot is scaled to about 1190 x 670).  `inkling_image_max_mp` in the run config (or QUASAR_INKLING_IMAGE_MAX_MP) sets
 # another size in megapixels, 0 turns the cap off; a value above 0 applies on every backend.
 DEFAULT_MAX_PIXELS = 800_000
 GPU_PICTURE_BACKENDS = ("hip", "sycl", "metal")     # the old rule, kept for a config and an engine that say nothing about the reader (see picture_reader)
@@ -476,7 +476,7 @@ def picture_reader(cfg: dict | None, info: dict | None = None) -> str | None:
     said = str((info or {}).get("vision_reader") or "").strip().lower()
     if said in ("gpu", "cpu"):
         return said
-    from strata_control import vision_reader as VR
+    from quasar_control import vision_reader as VR
     asked = VR.reader_arg((cfg or {}).get("args"))
     return asked if asked in ("gpu", "cpu") else None
 
@@ -496,7 +496,7 @@ def image_cap_pixels(cfg: dict | None, environ=None, info: dict | None = None) -
     cfg = cfg or {}
     raw = cfg.get("inkling_image_max_mp")
     if raw is None or raw == "":
-        raw = (environ.get("STRATA_INKLING_IMAGE_MAX_MP") or "").strip() or None
+        raw = (environ.get("QUASAR_INKLING_IMAGE_MAX_MP") or "").strip() or None
     if raw is None:
         return DEFAULT_MAX_PIXELS if cpu_picture_reader(cfg, info) else 0
     try:
@@ -592,11 +592,11 @@ def picture_allowance_s(pixel_counts, cap: int = 0) -> float:
 
 
 def write_images(sources, load, normalize, cancel=None, folder=None) -> list[str]:
-    """Write normalized request images under unique per-request names (`strata-inkling-images`)."""
+    """Write normalized request images under unique per-request names (`quasar-inkling-images`)."""
     import hashlib
     import secrets
     import tempfile
-    base = Path(folder) if folder else Path(tempfile.gettempdir()) / "strata-inkling-images"
+    base = Path(folder) if folder else Path(tempfile.gettempdir()) / "quasar-inkling-images"
     base.mkdir(parents=True, exist_ok=True)
     nonce = secrets.token_hex(6)
     out: list[str] = []

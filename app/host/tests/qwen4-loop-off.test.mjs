@@ -11,11 +11,11 @@ import { capture } from '../server/native-user-args.mjs';
 const root = join(import.meta.dirname, '..');
 const LOOP = 'C:/m/Qwen4-35B-A3B-Loop.safetensors';
 const ALL = ['--loop-adapter', '--loop-passes', '--loop-coda', '--loop-direct-t1', '--loop', '--loop-file'];
-const strata = (extra = {}) => ({ exe: 'component:strata-q4-lite/strata-q4-lite', arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-balanced', backend: 'cuda', port: 8080,
+const quasar = (extra = {}) => ({ exe: 'component:quasar-q4-lite/quasar-q4-lite', arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-balanced', backend: 'cuda', port: 8080,
   args: ['--model', 'C:/m/Qwen4-35B-A3B-Balanced.strata', '--ple-gguf', 'C:/m/ple.gguf', '--max-ctx', '32768'], ...extra });
-const gguf = (extra = {}) => ({ exe: 'component:strata-q4-lite', arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-ud-q4_k_xl', backend: 'cuda', port: 8080,
+const gguf = (extra = {}) => ({ exe: 'component:quasar-q4-lite', arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-ud-q4_k_xl', backend: 'cuda', port: 8080,
   args: ['--native', 'C:/m/trunk40.gguf', '--ple-gguf', 'C:/m/shard2.gguf', '--max-context', '32768'], ...extra });
-const builds = { strata, gguf };
+const builds = { quasar, gguf };
 const noLoop = c => {
   for (const list of [c.args, c.user_args, c.args_written]) for (const f of ALL) assert.ok(!(list ?? []).includes(f), `${f} must not be in ${JSON.stringify(list)}`);
   assert.equal(c[QWEN4_LOOP_KEY], undefined);
@@ -47,7 +47,7 @@ test('the engine spelling (--loop N --loop-file F) and the server flag in args a
 });
 
 test('other options of the person survive an Off', () => {
-  const cfg = strata({ args: [...strata().args, '--loop-adapter', LOOP, '--loop-passes', '2', '--vram-reserve', '2048'], user_args: ['--vram-reserve', '2048', '--loop-adapter', LOOP, '--loop-passes', '2'] });
+  const cfg = quasar({ args: [...quasar().args, '--loop-adapter', LOOP, '--loop-passes', '2', '--vram-reserve', '2048'], user_args: ['--vram-reserve', '2048', '--loop-adapter', LOOP, '--loop-passes', '2'] });
   const off = qwen4WithLoop(cfg, 'off', null);
   assert.deepEqual(off.user_args, ['--vram-reserve', '2048']);
   assert.ok(off.args.includes('--vram-reserve'));
@@ -70,9 +70,9 @@ test('a stale flag with no key (Loop shows Off) is written Off again: the Load a
 });
 
 test('Loop On, or Off with nothing stale, is returned untouched (the same object)', () => {
-  const on = qwen4WithLoop(strata(), 'on', LOOP);
+  const on = qwen4WithLoop(quasar(), 'on', LOOP);
   assert.equal(qwen4WithoutStaleLoop(on), on);
-  const off = strata();
+  const off = quasar();
   assert.equal(qwen4WithoutStaleLoop(off), off);
 });
 

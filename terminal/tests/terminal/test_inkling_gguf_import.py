@@ -14,9 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from strata_cli.launch import adopt
-from strata_control import models
-from strata_control.profiles import ProfileError
+from quasar_cli.launch import adopt
+from quasar_control import models
+from quasar_control.profiles import ProfileError
 
 
 def _gguf_str(value: str) -> bytes:
@@ -51,9 +51,9 @@ def make_inkling_gguf(
     return header + b"\x00" * (-len(header) % 32) + b"\x00" * payload_bytes
 
 
-def make_fake_strata() -> bytes:
-    from tests.terminal.strata_fixtures import inkling_strata        # a small valid .strata (header, three sections, a stored-block manifest)
-    return inkling_strata()
+def make_fake_quasar() -> bytes:
+    from tests.terminal.quasar_fixtures import inkling_quasar        # a small valid .strata (header, three sections, a stored-block manifest)
+    return inkling_quasar()
 
 
 def write_fake_o200k_files(folder: Path) -> None:
@@ -135,13 +135,13 @@ class InklingGgufImportTests(unittest.TestCase):
         self.assertEqual(plan["file_count"], 2)
         self.assertEqual(plan["candidate_selection"]["family"], "inkling-2-mini")
 
-    def test_plan_import_local_strata_file_and_folder(self):
-        folder = self.root / "local-strata"
+    def test_plan_import_local_quasar_file_and_folder(self):
+        folder = self.root / "local-quasar"
         folder.mkdir()
         model_file = folder / "Inkling-2-Mini-SQ-20.strata"
         vision_file = folder / "Inkling-2-Mini-Vision.strata"
-        model_file.write_bytes(make_fake_strata())
-        vision_file.write_bytes(make_fake_strata())
+        model_file.write_bytes(make_fake_quasar())
+        vision_file.write_bytes(make_fake_quasar())
 
         self.assertIsNone(models.own_path_problem(str(model_file)))
         self.assertIsNone(models.own_path_problem(str(folder)))
@@ -174,7 +174,7 @@ class InklingGgufImportTests(unittest.TestCase):
         mmproj.write_bytes(b"GGUF\x03\x00\x00\x00")
         write_fake_o200k_files(folder)
 
-        data_dir = self.root / "Strata-data"
+        data_dir = self.root / "Quasar-data"
         install_dir = self.root / "install"
         install_dir.mkdir()
         data_dir.mkdir()
@@ -201,7 +201,7 @@ class InklingGgufImportTests(unittest.TestCase):
         self.assertIsNotNone(src)
         self.assertEqual(src[0], gguf)
         self.assertTrue(src[2])
-        self.assertIsNone(setup.inkling_find_local_vision(folder, data_dir, True))      # 0221: the mmproj is llama.cpp's (arch clip); strata-inkling reads only Vision.strata
+        self.assertIsNone(setup.inkling_find_local_vision(folder, data_dir, True))      # 0221: the mmproj is llama.cpp's (arch clip); quasar-inkling reads only Vision.strata
         self.assertFalse(hasattr(setup, "inkling_find_local_dspark"))              # 0.2.23: no DSpark file is looked for, passed or fetched
 
         fake_eng = self.root / "eng"
@@ -212,16 +212,16 @@ class InklingGgufImportTests(unittest.TestCase):
         with mock.patch.object(setup, "home", return_value=install_dir), \
              mock.patch.object(setup, "data_folder_for", return_value=(data_dir, "explicit")), \
              mock.patch.object(setup, "pip_install"), \
-             mock.patch.object(setup, "engine_step", return_value=(None, fake_eng, {"component": "strata-inkling"}, [], gpu, "none")), \
-             mock.patch.object(setup, "engine_exe", return_value="component:strata-inkling"), \
+             mock.patch.object(setup, "engine_step", return_value=(None, fake_eng, {"component": "quasar-inkling"}, [], gpu, "none")), \
+             mock.patch.object(setup, "engine_exe", return_value="component:quasar-inkling"), \
              mock.patch.object(setup, "inkling_fetch", side_effect=lambda a, name, folder, own: ((folder / name).write_bytes(b"v"), folder / name)[1]), \
              mock.patch.object(setup, "write_run_script", return_value=install_dir / "run.bat"):
             rc = setup.install_inkling2(args_ns, "inkling-2-mini", gpu, False, False, None, False, 8080, 32.0, None)
         self.assertEqual(rc, 0)
-        cfg_path = install_dir / "strata-inkling-2-mini-sq-15.json"
+        cfg_path = install_dir / "quasar-inkling-2-mini-sq-15.json"
         self.assertTrue(cfg_path.is_file())
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        self.assertEqual(cfg["exe"], "component:strata-inkling")
+        self.assertEqual(cfg["exe"], "component:quasar-inkling")
         self.assertEqual(cfg["arch"], "inkling2_loop")
         self.assertNotEqual(cfg["drafting"], "off")                                       # 0.2.32: the choice is kept; with no dflash2.safetensors beside the model the start says `--draft off`
         self.assertNotIn("--draft", cfg["args"])
@@ -244,7 +244,7 @@ class InklingGgufImportTests(unittest.TestCase):
         gguf = folder / "Inkling-2-Mini-IQ4_NL.gguf"
         gguf.write_bytes(make_inkling_gguf(architecture="inkling2_loop", expert_type=20))
         write_fake_o200k_files(folder)
-        data_dir = self.root / "Strata-data-2"
+        data_dir = self.root / "Quasar-data-2"
         install_dir = self.root / "install-2"
         install_dir.mkdir()
         data_dir.mkdir()
@@ -274,13 +274,13 @@ class InklingGgufImportTests(unittest.TestCase):
              mock.patch.object(setup, "data_folder_for", return_value=(data_dir, "explicit")), \
              mock.patch.object(setup, "pip_install"), \
              mock.patch.object(setup, "engine_step", return_value=(None, fake_eng, {"component": "missing"}, [], gpu, "none")), \
-             mock.patch.object(setup, "engine_exe", return_value="component:strata-inkling"), \
+             mock.patch.object(setup, "engine_exe", return_value="component:quasar-inkling"), \
              mock.patch.object(setup, "inkling_fetch", side_effect=SystemExit(1)), \
              mock.patch.object(setup, "warn") as warned, \
              mock.patch.object(setup, "write_run_script", return_value=install_dir / "run.bat"):
             rc = setup.install_inkling2(args_ns, "inkling-2-mini", gpu, False, False, None, False, 8080, 32.0, None)
         self.assertEqual(rc, 0)
-        cfg = json.loads((install_dir / "strata-inkling-2-mini-sq-10.json").read_text(encoding="utf-8"))
+        cfg = json.loads((install_dir / "quasar-inkling-2-mini-sq-10.json").read_text(encoding="utf-8"))
         self.assertNotEqual(cfg["drafting"], "off")                    # 0.2.32: no sidecar is decided at the start (`--draft off` there), not written
         self.assertNotIn("--draft", cfg["args"])
         self.assertNotIn("--vision", cfg["args"])
@@ -291,7 +291,7 @@ class InklingGgufImportTests(unittest.TestCase):
         self.assertNotIn("--dspark", cfg["args"])
         self.assertNotIn("reasoning_effort", cfg)
 
-    def test_adopt_plan_supports_inkling_gguf_and_strata(self):
+    def test_adopt_plan_supports_inkling_gguf_and_quasar(self):
         folder = self.root / "adopt-ink"
         folder.mkdir()
         gguf = folder / "Inkling-2-Mini-IQ4_NL.gguf"
@@ -316,7 +316,7 @@ class InklingGgufImportTests(unittest.TestCase):
         )
         self.assertEqual(problems, [])
         self.assertIsNotNone(cfg)
-        self.assertEqual(cfg["exe"], "component:strata-inkling")
+        self.assertEqual(cfg["exe"], "component:quasar-inkling")
         self.assertEqual(cfg["arch"], "inkling2_loop")
         self.assertNotEqual(cfg["drafting"], "off")                    # 0.2.32: adopt keeps the choice; no sidecar = `--draft off` at the start
         self.assertNotIn("--draft", cfg["args"])
@@ -324,7 +324,7 @@ class InklingGgufImportTests(unittest.TestCase):
         self.assertNotIn("reasoning_effort", cfg)
 
     def test_an_unsloth_mmproj_is_not_handed_to_the_engine_as_its_picture_reader(self):
-        """mmproj-BF16.gguf beside an Inkling GGUF is a llama.cpp file: given as --vision, strata-inkling answers "vision shard: Invalid .strata magic"
+        """mmproj-BF16.gguf beside an Inkling GGUF is a llama.cpp file: given as --vision, quasar-inkling answers "vision shard: Invalid .strata magic"
         and --info says images=0 (measured with the rc0 engine on an RTX 5090). The plan leaves --vision out, says why, and uses
         Inkling-2-Mini-Vision.strata when it is there."""
         folder = self.root / "adopt-ink-mm"
@@ -344,15 +344,15 @@ class InklingGgufImportTests(unittest.TestCase):
         self.assertNotIn("--vision", cfg["args"])
         self.assertTrue(any("mmproj-BF16.gguf" in n and "Vision" in n and ".strata" in n for n in notes), notes)
         # the Vision shard, when it is there, is used
-        from strata_control import inkling_family
+        from quasar_control import inkling_family
         vision = folder / inkling_family.VISION_FILE
         vision.write_bytes(b"STRATA\x00\x01")
         cfg, _ = adopt.plan(**kw)
         self.assertEqual(cfg["args"][cfg["args"].index("--vision") + 1], str(vision))
 
-    def test_strata_mcp_install_plan_accepts_inkling_gguf_file(self):
+    def test_quasar_mcp_install_plan_accepts_inkling_gguf_file(self):
         sys.path.insert(0, str(ROOT / "tools"))
-        import strata_mcp
+        import quasar_mcp
 
         folder = self.root / "mcp-ink"
         folder.mkdir()
@@ -360,10 +360,10 @@ class InklingGgufImportTests(unittest.TestCase):
         gguf.write_bytes(make_inkling_gguf(architecture="inkling2", expert_type=12))
         install_dir = self.root / "mcp-install"
         install_dir.mkdir()
-        strata = strata_mcp.Strata(install_dir, ROOT)
-        tools = strata_mcp.Tools(strata)
-        with mock.patch.object(strata, "hardware", return_value={"ram_gb": 32, "gpus": [{"index": 0, "name": "RTX 5070", "vram_gb": 12.0, "usable": True, "vendor": "nvidia"}]}), \
-             mock.patch.object(strata, "inkling_visible", return_value=True):
+        quasar = quasar_mcp.Quasar(install_dir, ROOT)
+        tools = quasar_mcp.Tools(quasar)
+        with mock.patch.object(quasar, "hardware", return_value={"ram_gb": 32, "gpus": [{"index": 0, "name": "RTX 5070", "vram_gb": 12.0, "usable": True, "vendor": "nvidia"}]}), \
+             mock.patch.object(quasar, "inkling_visible", return_value=True):
             plan, argv = tools.install_plan("inkling-2-mini", "SQ-15", 32768, "no", None, None, None, None, None, None, None, gguf_dir=str(gguf))
         self.assertEqual(plan["download_gb"], 0.0)
         self.assertIn("--gguf-dir", argv)

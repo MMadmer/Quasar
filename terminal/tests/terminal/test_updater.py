@@ -4,7 +4,7 @@ engines behind real schema-2 packages, the real start path for the test start.
 Proves: an update downloads (with resume), verifies signature and every hash, installs side by side, test-starts the new
 engine from a staging folder through the owner runtime, and only then switches; a failing test start leaves the old engine
 working; the previous version is kept and can be returned to; saved presets are marked, not touched; models are never
-fetched; nothing runs while an engine serves; and a start/serve process (STRATA_NO_ACQUIRE) cannot reach any of it."""
+fetched; nothing runs while an engine serves; and a start/serve process (QUASAR_NO_ACQUIRE) cannot reach any of it."""
 
 import hashlib
 import json
@@ -16,8 +16,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import acquisition, engine_component as ec, feed as feedmod, preset_marks, signing, updater
-from strata_control.targets import host_platform
+from quasar_control import acquisition, engine_component as ec, feed as feedmod, preset_marks, signing, updater
+from quasar_control.targets import host_platform
 from tests.terminal import update_fixture as fx
 
 # each case names the engine family and the folder tag of the machine it runs on (see UpdaterCase.setUp)
@@ -30,21 +30,21 @@ class UpdaterCase(unittest.TestCase):
         self.platform = host_platform()           # the machine this case really runs on: a package built here has to be one
         self.family = fx.local_family()           # this platform takes, or the resolver drops it before the test starts
         self.tag = f"{self.family['backend']}-{self.family['variant']}" if self.family["variant"] else self.family["backend"]
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-updater-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-updater-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.components = self.root / "components"
         self.state_base = self.root / "state"
         self.release = self.root / "release"
         self.release.mkdir()
-        for name in ("STRATA_NO_ACQUIRE", "STRATA_API_KEY", "STRATA_REQUIRE_SIGNED_COMPONENTS", "STRATA_UPDATE_TRUSTED_KEYS"):
+        for name in ("QUASAR_NO_ACQUIRE", "QUASAR_API_KEY", "QUASAR_REQUIRE_SIGNED_COMPONENTS", "QUASAR_UPDATE_TRUSTED_KEYS"):
             patch = mock.patch.dict(os.environ)
             patch.start()
             self.addCleanup(patch.stop)
             os.environ.pop(name, None)
         env = mock.patch.dict(os.environ, {
-            "STRATA_PROFILE_DIR": str(self.root / "profiles"), "STRATA_RUNTIME_DIR": str(self.root / "runtime"),
-            "STRATA_COMPONENTS_DIR": str(self.components), "STRATA_ENGINE_BACKEND": self.family["backend"],
+            "QUASAR_PROFILE_DIR": str(self.root / "profiles"), "QUASAR_RUNTIME_DIR": str(self.root / "runtime"),
+            "QUASAR_COMPONENTS_DIR": str(self.components), "QUASAR_ENGINE_BACKEND": self.family["backend"],
             "FAKE_ENGINE_MARK": str(self.root / "ran.txt")})
         env.start()
         self.addCleanup(env.stop)
@@ -65,7 +65,7 @@ class UpdaterCase(unittest.TestCase):
         # tester build passes its key
         self.test_keys = self.root / "test-trust.json"
         self.test_keys.write_text(json.dumps({"keys": [signing.public_part(self.key)]}))
-        patch = mock.patch.dict(os.environ, {"STRATA_UPDATE_TRUSTED_KEYS": str(self.test_keys)})
+        patch = mock.patch.dict(os.environ, {"QUASAR_UPDATE_TRUSTED_KEYS": str(self.test_keys)})
         patch.start()
         self.addCleanup(patch.stop)
         self.hardware = {"platform": self.platform, "backend": self.family["backend"], "runtime": None, "nvidia_driver": "610.47",
@@ -86,7 +86,7 @@ class UpdaterCase(unittest.TestCase):
         self.addCleanup(self._stop_runtime)
 
     def _stop_runtime(self):
-        from strata_control import runtime
+        from quasar_control import runtime
         try:
             if runtime._read_state("updtest") is not None:
                 runtime.stop("updtest", timeout=10)
@@ -94,7 +94,7 @@ class UpdaterCase(unittest.TestCase):
             pass
 
     def _run_config(self):
-        from tools.strata_tokenizer import BYTE_TO_UNICODE
+        from tools.quasar_tokenizer import BYTE_TO_UNICODE
         tokenizer = self.root / "tokenizer"
         tokenizer.mkdir()
         tokens = [BYTE_TO_UNICODE[i] for i in range(256)] + ["ab", "<|im_start|>", "<|im_end|>", "<|endoftext|>"]
@@ -134,7 +134,7 @@ class UpdaterCase(unittest.TestCase):
         return folders
 
     def ctx(self, **over):
-        values = dict(components=self.components, source=self.server.url + "/strata-feed.json", trusted=self.trusted,
+        values = dict(components=self.components, source=self.server.url + "/quasar-feed.json", trusted=self.trusted,
                       hardware=self.hardware, run_config=str(self.config), state_base=self.state_base, poll=0.05,
                       test_timeout=60, serving=lambda: [], environ=dict(os.environ))
         values.update(over)
@@ -166,7 +166,7 @@ class EngineUpdate(UpdaterCase):
         report = updater.check(self.ctx())
         self.assertEqual(report["engine"]["status"], "available")
         self.assertEqual((report["engine"]["installed"]["version"], report["engine"]["offered"]["version"]), ("0.1.45", "0.1.46"))
-        self.assertEqual([r[1] for r in self.server.requests], ["/strata-feed.json", "/strata-feed.json.sig"])
+        self.assertEqual([r[1] for r in self.server.requests], ["/quasar-feed.json", "/quasar-feed.json.sig"])
         self.assertEqual(self.engine_folders(), [f"0.1.45-{self.platform}-{self.tag}"])
 
     def test_update_downloads_verifies_test_starts_then_switches(self):
@@ -199,7 +199,7 @@ class EngineUpdate(UpdaterCase):
         self.assertEqual((marks[0]["from"]["version"], marks[0]["to"]["version"]), ("0.1.45", "0.1.46"))
         self.assert_user_data_untouched()
         # nothing but the feed and the engine archive was requested: no model, no app
-        self.assertEqual({r[1] for r in self.server.requests}, {"/strata-feed.json", "/strata-feed.json.sig", *{r[1] for r in self.archive_requests()}})
+        self.assertEqual({r[1] for r in self.server.requests}, {"/quasar-feed.json", "/quasar-feed.json.sig", *{r[1] for r in self.archive_requests()}})
         self.assertEqual(len(self.archive_requests()), 1)
         # a second update with nothing newer changes nothing and downloads nothing
         again = updater.run_update(self.ctx(), control=False)
@@ -207,7 +207,7 @@ class EngineUpdate(UpdaterCase):
         self.assertEqual(len(self.archive_requests()), 1)
 
     def test_failed_test_shutdown_keeps_the_current_engine_and_allows_a_retry(self):
-        from strata_control import runtime
+        from quasar_control import runtime
         self.install_current()
         self.publish(("0.1.46", fx.GOOD_ENGINE))
         started = {"ok": True, "state": "ready", "generation_ready": True}
@@ -250,7 +250,7 @@ class EngineUpdate(UpdaterCase):
         self.assertIn("did not start correctly on this computer", result["error"])
         self.assertIn("unchanged", result["error"])
         self.assertNotIn("server_exited", result["error"], "the engine's own words stay out of the sentence")
-        self.assertIn("strata update --force", result["error"])
+        self.assertIn("quasar update --force", result["error"])
         kept_log = self.components / ".updates" / "logs" / "test-start-0.1.47.log"
         self.assertIn(str(kept_log), result["error"])
         self.assertTrue(kept_log.is_file())
@@ -274,7 +274,7 @@ class EngineUpdate(UpdaterCase):
 
     def test_a_test_start_failed_by_a_dead_host_of_an_older_control_is_tried_again_without_force(self):
         """DIAG-WINHOST-0216: Controls up to 0.2.15 install the engine BEFORE the Control, so their own host (dead on a PC where WMI refuses the account)
-        fails the new engine's test start in the very run that installs the fixed Control. The next plain `strata update` must try the engine again."""
+        fails the new engine's test start in the very run that installs the fixed Control. The next plain `quasar update` must try the engine again."""
         dead = "ProfileError: runtime control is unavailable; inspect the private host log"
         self.install_current()
         self.publish(("0.1.47", fx.BAD_ENGINE))
@@ -476,7 +476,7 @@ class EngineUpdate(UpdaterCase):
     def test_a_process_that_forbids_acquiring_cannot_update(self):
         self.install_current()
         self.publish(("0.1.46", fx.GOOD_ENGINE))
-        with mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": "1"}):
             with self.assertRaises(acquisition.AcquisitionRefused):
                 updater.run_update(self.ctx(), control=False)
             with self.assertRaises(acquisition.AcquisitionRefused):
@@ -486,16 +486,16 @@ class EngineUpdate(UpdaterCase):
     def test_a_started_engine_check_does_not_import_the_updater(self):
         """The start path (engine_component, runtime) must not reach the update machinery or the network code."""
         import subprocess
-        code = ("import sys; import strata_control.engine_component, strata_control.runtime, strata_control.acquisition; "
-                "import strata_cli.cli as c; c.parser(); "
-                "print(sorted(m for m in sys.modules if m in ('strata_control.updater','strata_control.transfer','strata_control.feed')))")
+        code = ("import sys; import quasar_control.engine_component, quasar_control.runtime, quasar_control.acquisition; "
+                "import quasar_cli.cli as c; c.parser(); "
+                "print(sorted(m for m in sys.modules if m in ('quasar_control.updater','quasar_control.transfer','quasar_control.feed')))")
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(fx.ROOT))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), "[]")
 
 
 class OneEngineDecisionPerRun(UpdaterCase):
-    """(#7614) A `strata update` with nothing to do asked for the same engine decision three times — once per pass — plus once for
+    """(#7614) A `quasar update` with nothing to do asked for the same engine decision three times — once per pass — plus once for
     the prune check, and every ask is a full SHA-256 of every installed engine copy (12.7 s of hashing for nine copies on the
     issue's PC). The answer is remembered per disk state now: one run reads the bytes once, and a changed package, a pin or a
     state write is never answered from before the change."""
@@ -556,7 +556,7 @@ class StartPathSignature(UpdaterCase):
         super().setUp()
         self.pub = self.root / "feed-key.pub.json"
         self.pub.write_text(json.dumps({"keys": [signing.public_part(self.key)]}))
-        patch = mock.patch.dict(os.environ, {"STRATA_UPDATE_TRUSTED_KEYS": str(self.pub)})
+        patch = mock.patch.dict(os.environ, {"QUASAR_UPDATE_TRUSTED_KEYS": str(self.pub)})
         patch.start()
         self.addCleanup(patch.stop)
         ec.register_signature_verifier(None)
@@ -577,7 +577,7 @@ class StartPathSignature(UpdaterCase):
 
     def test_without_trusted_keys_a_signed_package_is_unverified_and_required_signing_refuses_it(self):
         folder = fx.build_package(self.root / "signed", "0.1.46", key=self.key)
-        with mock.patch.dict(os.environ, {"STRATA_UPDATE_TRUSTED_KEYS": ""}):
+        with mock.patch.dict(os.environ, {"QUASAR_UPDATE_TRUSTED_KEYS": ""}):
             ec.register_signature_verifier(None)
             self.assertEqual(ec.verify_signature(ec.read_manifest(folder)), "unverified")
             with self.assertRaises(ec.IntegrityProblem):
@@ -601,9 +601,9 @@ class TestStartLog(unittest.TestCase):
             sandbox = Path(directory)
             error = "is a native (IQ) pack: it needs --native SHARD1, --spec T (T >= 2) and --prefill CHUNK"
             (sandbox / "engine.log").write_text(
-                "strata generate: PCIe probe: " + "probe details " * 30 + "\n"
-                "strata generate: this CPU has no AVX-512: the expert kernels run on AVX-2\n"
-                "strata generate: /models/" + "long-model-name/" * 80 + error + "\n", encoding="utf-8")
+                "quasar generate: PCIe probe: " + "probe details " * 30 + "\n"
+                "quasar generate: this CPU has no AVX-512: the expert kernels run on AVX-2\n"
+                "quasar generate: /models/" + "long-model-name/" * 80 + error + "\n", encoding="utf-8")
             component = mock.Mock(version="0.1.54")
             tail = updater._log_tail(sandbox, component)
             self.assertTrue(tail.endswith(error))
@@ -619,7 +619,7 @@ class LazyModel(UpdaterCase):
     """A server that is "ready" with its model unloaded has not generated anything yet; the test start forces the load and the probe."""
 
     def run_default(self, started, verified, tail=None, *, stop_fault=None):
-        from strata_control import runtime
+        from quasar_control import runtime
         self.install_current()
         folder = fx.build_package(self.root / "lazy", "0.1.46", key=self.key)
         stage = self.root / "stage"
@@ -659,7 +659,7 @@ class LazyModel(UpdaterCase):
 
     def expired(self, phase, words, busy):
         # #3683: the engine log always mentions VRAM, so a wait that expired used to be blamed on a busy graphics card
-        tail = " | strata serve: 358 MiB of VRAM free with everything loaded"
+        tail = " | quasar serve: 358 MiB of VRAM free with everything loaded"
         with self.assertRaises(updater.TestStartFailed) as raised:
             self.run_default({"ok": False, "state": "starting", "error": "startup_wait_expired", "phase": phase}, {}, tail=tail)
         text = str(raised.exception)
@@ -695,7 +695,7 @@ class LazyModel(UpdaterCase):
                 kw["on_status"](status)
             return {"ok": True, "state": "ready", "generation_ready": True}
 
-        from strata_control import runtime
+        from quasar_control import runtime
         with mock.patch.object(runtime, "start", side_effect=fake_start), \
                 mock.patch.object(runtime, "stop", return_value={"ok": True, "state": "stopped"}):
             updater.default_test_start(stage, component, ctx)
@@ -710,10 +710,10 @@ class OtherComponents(UpdaterCase):
         public, secret = fx.minisign_pair()
         installer = os.urandom(5000)
         (self.release / "app").mkdir(parents=True, exist_ok=True)
-        (self.release / "app" / "Strata_setup.bin").write_bytes(installer)
+        (self.release / "app" / "Quasar_setup.bin").write_bytes(installer)
         sig = fx.minisign_sign(installer + (b"x" if tamper else b""), secret)
         app = {"version": version, "notes": "Faster starts.", "pub_date": "2026-10-15T00:00:00Z",
-               "platforms": {feedmod.TAURI_TARGETS[self.platform]: {"url": "app/Strata_setup.bin", "signature": sig,
+               "platforms": {feedmod.TAURI_TARGETS[self.platform]: {"url": "app/Quasar_setup.bin", "signature": sig,
                                                               "sha256": hashlib.sha256(installer).hexdigest(), "size": len(installer)}}}
         (self.root / "tauri.json").write_text(json.dumps(app))
         from feed_tool import build_feed
@@ -724,7 +724,7 @@ class OtherComponents(UpdaterCase):
 
     def test_the_app_installer_is_downloaded_and_its_signature_checked(self):
         public, installer = self.build_with_app()
-        ctx = self.ctx(app_version="0.1.0", environ={**os.environ, "STRATA_APP_UPDATE_PUBKEY": public})
+        ctx = self.ctx(app_version="0.1.0", environ={**os.environ, "QUASAR_APP_UPDATE_PUBKEY": public})
         report = updater.check(ctx)
         self.assertEqual((report["app"]["status"], report["app"]["offered"]), ("available", "0.2.0"))
         out = updater.run_update(ctx, engine=False, control=False, app=True)
@@ -734,11 +734,11 @@ class OtherComponents(UpdaterCase):
         self.assertEqual((self.release / "app" / "latest.json").exists(), True, "the Tauri updater's file is written beside the feed")
         self.assertEqual(self.engine_folders(), [], "an app-only update downloads 0 engine bytes")
         self.assertEqual(self.archive_requests(), [])
-        self.assertTrue(all(r[1].startswith(("/strata-feed", "/app/")) for r in self.server.requests))
+        self.assertTrue(all(r[1].startswith(("/quasar-feed", "/app/")) for r in self.server.requests))
 
     def test_an_installer_with_a_bad_signature_is_deleted(self):
         public, _ = self.build_with_app(tamper=True)
-        ctx = self.ctx(app_version="0.1.0", environ={**os.environ, "STRATA_APP_UPDATE_PUBKEY": public})
+        ctx = self.ctx(app_version="0.1.0", environ={**os.environ, "QUASAR_APP_UPDATE_PUBKEY": public})
         out = updater.run_update(ctx, engine=False, control=False, app=True)
         self.assertEqual(out["exit_code"], 5)
         self.assertIn("signature", out["results"][0]["error"])
@@ -746,7 +746,7 @@ class OtherComponents(UpdaterCase):
 
     def test_no_app_key_no_app_download(self):
         self.build_with_app()
-        ctx = self.ctx(app_version="0.1.0", environ={k: v for k, v in os.environ.items() if k != "STRATA_APP_UPDATE_PUBKEY"})
+        ctx = self.ctx(app_version="0.1.0", environ={k: v for k, v in os.environ.items() if k != "QUASAR_APP_UPDATE_PUBKEY"})
         with mock.patch.object(updater, "app_public_key", return_value=None):
             out = updater.run_update(ctx, engine=False, control=False, app=True)
         self.assertEqual(out["exit_code"], 5)
@@ -754,9 +754,9 @@ class OtherComponents(UpdaterCase):
 
     def test_control_is_staged_run_once_and_pointed_at(self):
         bundle = self.root / "control-bundle"
-        (bundle / "strata_control").mkdir(parents=True)
-        (bundle / "strata.py").write_text("print('strata 0.1.46 (python stub)')\n")
-        (bundle / "strata_control" / "__init__.py").write_text("")
+        (bundle / "quasar_control").mkdir(parents=True)
+        (bundle / "quasar.py").write_text("print('quasar 0.1.46 (python stub)')\n")
+        (bundle / "quasar_control" / "__init__.py").write_text("")
         from feed_tool import build_feed, pack_control
         (self.release / "control").mkdir()
         pack_control(bundle, self.release / "control", version="0.1.46", platform=self.platform)
@@ -765,7 +765,7 @@ class OtherComponents(UpdaterCase):
         self.assertEqual(out["results"][0]["status"], "updated", out)
         active = updater.active_control(self.components)
         self.assertEqual(active["version"], "0.1.46")
-        self.assertTrue((self.components / "control" / "0.1.46" / "strata.py").is_file())
+        self.assertTrue((self.components / "control" / "0.1.46" / "quasar.py").is_file())
         again = updater.run_update(self.ctx(), engine=False, control=True)
         self.assertEqual(again["results"][0]["status"], "current")
 
@@ -784,7 +784,7 @@ class OtherComponents(UpdaterCase):
         bundle = self.root / 'control-bundle'
         (bundle / 'serve').mkdir(parents=True)
         (bundle / 'data').mkdir()
-        (bundle / 'strata.py').write_text("print('strata 0.1.46')\n")
+        (bundle / 'quasar.py').write_text("print('quasar 0.1.46')\n")
         (bundle / 'serve' / 'server.py').write_text('pass\n')
         (bundle / 'data' / 'expert-profile.bin').write_bytes(b'current profile')
         python = Path('python/python.exe' if WINDOWS else 'python/bin/python3')
@@ -792,8 +792,8 @@ class OtherComponents(UpdaterCase):
         (bundle / python).write_bytes(b'embedded interpreter in the staged bundle')
         install = self.root / 'install'
         install.mkdir()
-        config = install / 'strata-qwen4.json'
-        config.write_text(json.dumps({'model_name': 'qwen4-35b-a3b', 'cwd': str(old), 'exe': 'strata', 'tokenizer': 'tok',
+        config = install / 'quasar-qwen4.json'
+        config.write_text(json.dumps({'model_name': 'qwen4-35b-a3b', 'cwd': str(old), 'exe': 'quasar', 'tokenizer': 'tok',
                                       'args': ['--expert-profile', str(old / 'data' / 'expert-profile.bin')]}))
         with mock.patch.object(setup, 'home', return_value=install), mock.patch.object(setup, 'ROOT', old), \
              mock.patch.object(sys, 'executable', str(old / python)):
@@ -805,8 +805,8 @@ class OtherComponents(UpdaterCase):
         (self.release / 'control').mkdir()
         pack_control(bundle, self.release / 'control', version='0.1.46', platform=self.platform)
         build_feed(self.release, key=self.key, sequence=1, control_dir=self.release / 'control')
-        ctx = self.ctx(environ={**os.environ, 'STRATA_INSTALL_DIR': str(install)})
-        probe = subprocess.CompletedProcess([], 0, stdout='strata 0.1.46')
+        ctx = self.ctx(environ={**os.environ, 'QUASAR_INSTALL_DIR': str(install)})
+        probe = subprocess.CompletedProcess([], 0, stdout='quasar 0.1.46')
         with mock.patch.object(updater, '_control_version', return_value=probe):
             out = updater.run_update(ctx, engine=False, control=True)
         self.assertEqual(out['results'][0]['status'], 'updated', out)
@@ -828,7 +828,7 @@ class OtherComponents(UpdaterCase):
     def test_a_control_that_cannot_run_is_not_switched_to(self):
         bundle = self.root / "control-bad"
         bundle.mkdir()
-        (bundle / "strata.py").write_text("import sys; sys.exit(9)\n")
+        (bundle / "quasar.py").write_text("import sys; sys.exit(9)\n")
         from feed_tool import build_feed, pack_control
         (self.release / "control").mkdir()
         pack_control(bundle, self.release / "control", version="0.1.46", platform=self.platform)
@@ -842,7 +842,7 @@ class OtherComponents(UpdaterCase):
     def test_a_control_bundle_may_link_inside_itself_and_nowhere_else(self):
         bundle = self.root / "control-links"
         (bundle / "python" / "lib").mkdir(parents=True)
-        (bundle / "strata.py").write_text("print('strata 0.1.46 (stub)')\n")
+        (bundle / "quasar.py").write_text("print('quasar 0.1.46 (stub)')\n")
         (bundle / "python" / "lib" / "libpython3.12.so").write_bytes(b"lib")
         os.symlink("libpython3.12.so", bundle / "python" / "lib" / "libpython3.so")
         from feed_tool import build_feed, pack_control
@@ -861,19 +861,19 @@ class OtherComponents(UpdaterCase):
         from feed_tool import build_feed
         (self.release / "control").mkdir()
         archive = self.release / "control" / "evil.tar.gz"
-        good = self.root / "strata.py"
-        good.write_text("print('strata 0.1.46')\n")
+        good = self.root / "quasar.py"
+        good.write_text("print('quasar 0.1.46')\n")
         for target in ("/etc/passwd", "../../outside", "a/../../../outside"):
             with self.subTest(target=target):
                 with tarfile.open(archive, "w:gz") as tar:
-                    tar.add(good, arcname="strata.py")
+                    tar.add(good, arcname="quasar.py")
                     info = tarfile.TarInfo("python/evil")
                     info.type, info.linkname = tarfile.SYMTYPE, target
                     tar.addfile(info)
                 data = archive.read_bytes()
                 (self.release / "control" / "evil.entry.json").write_text(json.dumps({
                     "version": "0.1.46", "platform": self.platform, "format": "tar.gz", "url": "control/evil.tar.gz", "size": len(data),
-                    "sha256": hashlib.sha256(data).hexdigest(), "installed_bytes": 100, "entry": "strata.py"}))
+                    "sha256": hashlib.sha256(data).hexdigest(), "installed_bytes": 100, "entry": "quasar.py"}))
                 build_feed(self.release, key=self.key, sequence=self.sequence + 1, control_dir=self.release / "control")
                 self.sequence += 1
                 out = updater.run_update(self.ctx(), engine=False, control=True)
@@ -883,14 +883,14 @@ class OtherComponents(UpdaterCase):
 
 
 class Cli(UpdaterCase):
-    """`strata update`, `strata components update|rollback` against a feed in a folder, with the test key file the way the
-    owner's local setup uses it (STRATA_UPDATE_TRUSTED_KEYS)."""
+    """`quasar update`, `quasar components update|rollback` against a feed in a folder, with the test key file the way the
+    owner's local setup uses it (QUASAR_UPDATE_TRUSTED_KEYS)."""
 
     def setUp(self):
         super().setUp()
         self.pub = self.root / "feed-key.pub.json"
         self.pub.write_text(json.dumps({"keys": [signing.public_part(self.key)]}))
-        patch = mock.patch.dict(os.environ, {"STRATA_UPDATE_TRUSTED_KEYS": str(self.pub)})
+        patch = mock.patch.dict(os.environ, {"QUASAR_UPDATE_TRUSTED_KEYS": str(self.pub)})
         patch.start()
         self.addCleanup(patch.stop)
         patch = mock.patch.object(updater, "detect_hardware", return_value=dict(self.hardware))
@@ -903,7 +903,7 @@ class Cli(UpdaterCase):
     def cli(self, *args):
         import io
         from contextlib import redirect_stderr, redirect_stdout
-        from strata_cli.cli import main
+        from quasar_cli.cli import main
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = main(list(args))
@@ -916,7 +916,7 @@ class Cli(UpdaterCase):
         self.install_current()
         self.publish(("0.1.46", fx.GOOD_ENGINE))
         self.assertEqual(self.cli("update", "--check", *self.common())[0], 0)
-        notice = "update available (engine 0.1.46): run `strata update`"
+        notice = "update available (engine 0.1.46): run `quasar update`"
         self.assertEqual(ec.cached_notice(self.components), notice)
         state_file = self.components / ec.UPDATE_STATE
         saved = json.loads(state_file.read_text(encoding="utf-8"))
@@ -941,16 +941,16 @@ class Cli(UpdaterCase):
         code, text, _ = self.cli("update", "--check", *self.common())
         self.assertEqual(code, 0)
         self.assertIn("update available: 0.1.45 -> 0.1.46", text)
-        self.assertEqual(ec.cached_notice(self.components), "update available (engine 0.1.46): run `strata update`")
+        self.assertEqual(ec.cached_notice(self.components), "update available (engine 0.1.46): run `quasar update`")
         code, listing, _ = self.cli("components", "engine", "--components-dir", str(self.components))
-        self.assertIn("update available (engine 0.1.46): run `strata update`", listing)
+        self.assertIn("update available (engine 0.1.46): run `quasar update`", listing)
         code, text, _ = self.cli("update", "--check", "--json", *self.common())
         self.assertEqual((code, json.loads(text)["engine"]["status"]), (0, "available"))
         code, text, _ = self.cli("update", *self.common())
         self.assertEqual(code, 0, text)
         self.assertIn("0.1.45 -> 0.1.46   updated (tested: started, answered one token, stopped)", text)
         self.assertIn("Saved tuning presets: marked for the short re-check (nothing was deleted).", text)
-        self.assertIn("strata components rollback", text)
+        self.assertIn("quasar components rollback", text)
         self.assertEqual(self.resolved(), "0.1.46")
         self.assertIsNone(ec.cached_notice(self.components))
         code, text, _ = self.cli("update", *self.common())
@@ -1036,20 +1036,20 @@ class Cli(UpdaterCase):
     def test_an_untrusted_or_forbidden_update_is_exit_5_and_fetches_nothing(self):
         self.install_current()
         self.publish(("0.1.46", fx.GOOD_ENGINE))
-        with mock.patch.dict(os.environ, {"STRATA_UPDATE_TRUSTED_KEYS": ""}):
+        with mock.patch.dict(os.environ, {"QUASAR_UPDATE_TRUSTED_KEYS": ""}):
             code, _, err = self.cli("update", *self.common())
             self.assertEqual(code, 5)
             self.assertIn("trusts no update key", err)
         wrong = self.root / "wrong.json"
         wrong.write_text(json.dumps({"keys": [signing.public_part(fx.make_key())]}))
-        with mock.patch.dict(os.environ, {"STRATA_UPDATE_TRUSTED_KEYS": str(wrong)}):
+        with mock.patch.dict(os.environ, {"QUASAR_UPDATE_TRUSTED_KEYS": str(wrong)}):
             code, _, err = self.cli("update", *self.common())
             self.assertEqual(code, 5)
             self.assertIn("does not trust", err)
-        with mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": "1"}):
             code, _, err = self.cli("update", *self.common())
             self.assertEqual(code, 5)
-            self.assertIn("STRATA_NO_ACQUIRE", err)
+            self.assertIn("QUASAR_NO_ACQUIRE", err)
         self.assertEqual(self.resolved(), "0.1.45")
         self.assertEqual(self.archive_requests(), [])
 
@@ -1068,7 +1068,7 @@ class AnotherCardFamilyNote(unittest.TestCase):
             report, offered = updater._choose_engine(SimpleNamespace(engine=[pkg]), ctx, SimpleNamespace(section=lambda name: {}))
         self.assertIsNone(offered)
         self.assertEqual(report["status"], "none-for-this-pc")
-        self.assertEqual(report["note"], "This build of Strata is for AMD RX 7000 cards. This computer has an AMD RX 9000 card (gfx1201). Ask for the RX 9000 build.")
+        self.assertEqual(report["note"], "This build of Quasar is for AMD RX 7000 cards. This computer has an AMD RX 9000 card (gfx1201). Ask for the RX 9000 build.")
 
 
 class FailedStartRecords(LazyModel):
@@ -1077,7 +1077,7 @@ class FailedStartRecords(LazyModel):
 
     def failing_start(self):
         def start(name, **kw):
-            runtime_dir = Path(os.environ["STRATA_RUNTIME_DIR"])           # the sandbox's, set by default_test_start
+            runtime_dir = Path(os.environ["QUASAR_RUNTIME_DIR"])           # the sandbox's, set by default_test_start
             runtime_dir.mkdir(parents=True, exist_ok=True)
             (runtime_dir / f"{name}.json").write_text(json.dumps({"pid": 4321, "token": "a1b2c3d4" * 8, "state": "starting"}), encoding="utf-8")
             (runtime_dir / f"{name}-{'a1b2c3d4' * 8}.child.json").write_text(json.dumps({"host_token": "a1b2c3d4" * 8, "child_pid": 111}), encoding="utf-8")
@@ -1088,7 +1088,7 @@ class FailedStartRecords(LazyModel):
         return start
 
     def test_the_runtime_records_of_a_failed_start_are_kept_without_tokens_or_keys(self):
-        from strata_control import runtime
+        from quasar_control import runtime
         self.install_current()
         folder = fx.build_package(self.root / "lazy", "0.1.46", key=self.key)
         stage = self.root / "stage"
@@ -1135,7 +1135,7 @@ class GoneVersionPathsInTheTestStart(UpdaterCase):
     is resolved to the current Control before the test start runs with the stage as its components folder (which has no control folder)."""
 
     def test_the_test_start_gets_the_current_control_paths(self):
-        from strata_control import profiles, runtime
+        from quasar_control import profiles, runtime
         self.install_current()
         current = self.components / "control" / "0.1.60"
         (current / "data").mkdir(parents=True)
@@ -1168,16 +1168,16 @@ class GoneVersionPathsInTheTestStart(UpdaterCase):
 
 
 class RunConfigEnvInTheTestStart(UpdaterCase):
-    """#6868: the app note and the issue thread tell people to put STRATA_HC_Q8_TC=0 and STRATA_HC_Q8_BF16TC=0 in the model's run config "env" so the
+    """#6868: the app note and the issue thread tell people to put QUASAR_HC_Q8_TC=0 and QUASAR_HC_Q8_BF16TC=0 in the model's run config "env" so the
     update's test start has them too. The test start writes the config's env into the sandbox config the server reads, and the server hands exactly that
-    env to the engine (serve.server.child_env), so those lines reach the engine under test, together with the test's own STRATA_PLE_AUTO_RAM=0."""
+    env to the engine (serve.server.child_env), so those lines reach the engine under test, together with the test's own QUASAR_PLE_AUTO_RAM=0."""
 
     def test_the_run_config_env_is_in_the_sandbox_config_and_in_the_engine_environment(self):
-        from strata_control import profiles, runtime
+        from quasar_control import profiles, runtime
         from serve.server import child_env
         self.install_current()
         cfg = json.loads(self.config.read_text())
-        cfg["env"] = {"STRATA_HC_Q8_TC": "0", "STRATA_HC_Q8_BF16TC": "0", "STRATA_HC_Q8": "0"}
+        cfg["env"] = {"QUASAR_HC_Q8_TC": "0", "QUASAR_HC_Q8_BF16TC": "0", "QUASAR_HC_Q8": "0"}
         self.config.write_text(json.dumps(cfg), encoding="utf-8")
         folder = fx.build_package(self.root / "lazy", "0.1.46", key=self.key)
         stage = self.root / "stage"
@@ -1191,38 +1191,38 @@ class RunConfigEnvInTheTestStart(UpdaterCase):
             seen.append(json.loads(Path(profile["source_config"]).read_text(encoding="utf-8")))
             return {"ok": True, "state": "ready", "generation_ready": True}
 
-        with mock.patch.dict(os.environ, {"STRATA_HC_Q8_TC": "1", "STRATA_HC_Q8_BF16TC": "1"}), \
+        with mock.patch.dict(os.environ, {"QUASAR_HC_Q8_TC": "1", "QUASAR_HC_Q8_BF16TC": "1"}), \
                 mock.patch.object(runtime, "start", side_effect=start), \
                 mock.patch.object(runtime, "stop", return_value={"ok": True, "state": "stopped"}):
             updater.default_test_start(stage, component, self.ctx())
             self.assertEqual(len(seen), 1)
-            self.assertEqual(seen[0]["env"], {"STRATA_HC_Q8_TC": "0", "STRATA_HC_Q8_BF16TC": "0", "STRATA_HC_Q8": "0", **updater.TEST_ENV})
+            self.assertEqual(seen[0]["env"], {"QUASAR_HC_Q8_TC": "0", "QUASAR_HC_Q8_BF16TC": "0", "QUASAR_HC_Q8": "0", **updater.TEST_ENV})
             engine_env = child_env(seen[0])            # what serve.server gives the engine it starts from that config
-            self.assertEqual((engine_env["STRATA_HC_Q8_TC"], engine_env["STRATA_HC_Q8_BF16TC"], engine_env["STRATA_HC_Q8"]), ("0", "0", "0"),
+            self.assertEqual((engine_env["QUASAR_HC_Q8_TC"], engine_env["QUASAR_HC_Q8_BF16TC"], engine_env["QUASAR_HC_Q8"]), ("0", "0", "0"),
                              "the config's env wins over the shell's, for the test start as for a normal start")
-            self.assertEqual(engine_env["STRATA_PLE_AUTO_RAM"], "0")
-        self.assertNotIn("STRATA_PLE_AUTO_RAM", json.loads(self.config.read_text()).get("env", {}), "the person's run config is not written by a test start")
+            self.assertEqual(engine_env["QUASAR_PLE_AUTO_RAM"], "0")
+        self.assertNotIn("QUASAR_PLE_AUTO_RAM", json.loads(self.config.read_text()).get("env", {}), "the person's run config is not written by a test start")
 
     def test_a_real_test_start_gives_the_stub_engine_the_run_config_env(self):
         """The whole path, nothing mocked: the real runtime starts the real server from the sandbox config, which starts the stub engine; the stub
         writes the environment it got. (The shell has the opposite values, and the config's must win.)"""
         self.install_current()
         cfg = json.loads(self.config.read_text())
-        cfg["env"] = {"STRATA_HC_Q8_TC": "0", "STRATA_HC_Q8_BF16TC": "0"}
+        cfg["env"] = {"QUASAR_HC_Q8_TC": "0", "QUASAR_HC_Q8_BF16TC": "0"}
         self.config.write_text(json.dumps(cfg), encoding="utf-8")
         engine = fx.GOOD_ENGINE.replace(
             "if '--version' in sys.argv:",
             "Path(os.environ['FAKE_ENGINE_MARK'] + '.env').write_text(' '.join(f\"{k}={os.environ.get(k)}\" for k in "
-            "('STRATA_HC_Q8_TC', 'STRATA_HC_Q8_BF16TC', 'STRATA_PLE_AUTO_RAM')))\nif '--version' in sys.argv:", 1)
+            "('QUASAR_HC_Q8_TC', 'QUASAR_HC_Q8_BF16TC', 'QUASAR_PLE_AUTO_RAM')))\nif '--version' in sys.argv:", 1)
         folder = fx.build_package(self.root / "lazy", "0.1.46", engine_source=engine, key=self.key)
         stage = self.root / "stage"
         (stage / "engine").mkdir(parents=True)
         shutil.copytree(folder, stage / "engine" / folder.name)
         component = ec.read_manifest(stage / "engine" / folder.name)
-        with mock.patch.dict(os.environ, {"STRATA_HC_Q8_TC": "1", "STRATA_HC_Q8_BF16TC": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_HC_Q8_TC": "1", "QUASAR_HC_Q8_BF16TC": "1"}):
             result = updater.default_test_start(stage, component, self.ctx())
         self.assertEqual(result["generation_ready"], True)
-        self.assertEqual((self.root / "ran.txt.env").read_text(), "STRATA_HC_Q8_TC=0 STRATA_HC_Q8_BF16TC=0 STRATA_PLE_AUTO_RAM=0")
+        self.assertEqual((self.root / "ran.txt.env").read_text(), "QUASAR_HC_Q8_TC=0 QUASAR_HC_Q8_BF16TC=0 QUASAR_PLE_AUTO_RAM=0")
 
 
 if __name__ == "__main__":

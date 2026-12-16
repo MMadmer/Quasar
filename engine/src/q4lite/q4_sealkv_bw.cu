@@ -5,13 +5,13 @@
 #include <cmath>
 #include <cstdint>
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <cuda_fp16.h>
 #else
 #include <hip/hip_fp16.h>
 #endif
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 
 constexpr int kStepPos   = 0;
@@ -735,4 +735,4 @@ void sealkv_attention(const SealKvState& st, const float* q, const int32_t* sel_
     }
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

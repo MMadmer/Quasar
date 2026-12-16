@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
-from strata_control import engine_component as ec  # noqa: E402
+from quasar_control import engine_component as ec  # noqa: E402
 
 
 class FeedEngine(unittest.TestCase):
@@ -55,7 +55,7 @@ class FeedEngine(unittest.TestCase):
         cmd = run.call_args.args[0]
         self.assertIn("update", cmd)
         self.assertIn("--no-control", cmd)
-        self.assertNotIn("STRATA_NO_ACQUIRE", run.call_args.kwargs["env"])        # this one step may fetch
+        self.assertNotIn("QUASAR_NO_ACQUIRE", run.call_args.kwargs["env"])        # this one step may fetch
         self.assertEqual((self.eng / setup.EXE).read_bytes(), b"new")
         meta = json.loads((self.eng / "BUILD.json").read_text(encoding="utf-8"))
         self.assertEqual((meta["version"], meta["source"]), ("0.1.46", "prebuilt"))
@@ -109,7 +109,7 @@ class FeedEngine(unittest.TestCase):
         self.assertGreaterEqual((0, 1, 46), setup.WIN_HIP_MIN_ENGINE)
 
     def test_the_amd_engine_fetch_tells_the_update_which_family_this_install_is(self):
-        """#4861: get_prebuilt_hip fetches the ready-made engine by running `strata update` as a child process. The
+        """#4861: get_prebuilt_hip fetches the ready-made engine by running `quasar update` as a child process. The
         child detects the GPU itself, and on a PC that has an NVIDIA card beside the AMD one that detection takes
         the NVIDIA card first (the documented order), so the AMD setup was handed the CUDA 13 package: it cannot
         run on the card and the update failed its own test start, ending in "no ready-made AMD engine"."""
@@ -118,13 +118,13 @@ class FeedEngine(unittest.TestCase):
                 mock.patch.object(setup, "ROOT", self.root), \
                 mock.patch.object(setup, "_urlopen", side_effect=OSError("HTTP Error 404")):
             self.assertIsNone(setup.get_prebuilt_hip(setup.PREBUILT_URL, gpu))
-        self.assertEqual(run.call_args.kwargs["env"].get("STRATA_ENGINE_BACKEND"), "hip")
+        self.assertEqual(run.call_args.kwargs["env"].get("QUASAR_ENGINE_BACKEND"), "hip")
 
     def test_the_fetched_package_is_checked_as_the_family_setup_was_told_to_use(self):
         """The second half of #4861, found on real mixed hardware by its reporter: after the fetch, setup read the
         package back with `ec.resolve(store, full=True)` and no family. `resolve()` then runs `detect_backend()`,
         which on a PC with an AMD card and an NVIDIA card takes the NVIDIA card first, so the hip package the update
-        had just fetched was refused with "This Strata is for AMD RX 9000 cards. Your PC has an NVIDIA card ..."
+        had just fetched was refused with "This Quasar is for AMD RX 9000 cards. Your PC has an NVIDIA card ..."
         (an `EngineMissing`, which is not a `ComponentProblem`, so it went to setup's top-level handler and stopped
         the install). The check must be asked for the family setup chose, exactly like the fetch is."""
         asked = {}

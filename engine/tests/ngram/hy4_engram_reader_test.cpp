@@ -1,6 +1,6 @@
 // tests/ngram/hy4_engram_reader_test.cpp - Verify 4-Module Hy4EngramReader (40 rows/4K page, FP8_E4M3, Cache Hit == Cache Miss)
-#include "strata/ngram/hy4_engram_reader.hpp"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/ngram/hy4_engram_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ngram;
+using namespace quasar::ngram;
 
 int main(int argc, char** argv) {
     if (argc < 2) {

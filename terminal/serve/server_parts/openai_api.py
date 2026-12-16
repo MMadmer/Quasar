@@ -86,7 +86,7 @@ class LogprobEntries:
         # of the same request makes new ones: the old ones are read to the end first); another request's never are.
         # A batch admission keeps its own lines on the request's cancel Event: the engine's is one attribute, and
         # the next request to read control lines may already have replaced it.
-        own = getattr(self.owner, "_strata_lp_lines", None)
+        own = getattr(self.owner, "_quasar_lp_lines", None)
         cur, old = (own if own is not None else getattr(eng, "lp_lines", None)), None
         if cur is not self.lines and getattr(cur, "owner", None) is self.owner:
             old, self.lines = self.lines, cur
@@ -166,8 +166,8 @@ def openai_collect(chunks) -> dict:
     for c in chunks:
         if c is None:                              # a heartbeat
             continue
-        if c.get("strata_mcp"):
-            mcp.append(c["strata_mcp"])
+        if c.get("quasar_mcp"):
+            mcp.append(c["quasar_mcp"])
         for k, v in (c["choices"][0].get("logprobs") or {}).items():
             lps.setdefault(k, []).extend(v)
         d = c["choices"][0]["delta"]
@@ -194,7 +194,7 @@ def openai_collect(chunks) -> dict:
     if calls:
         msg["tool_calls"] = calls
     if mcp:
-        msg["strata_mcp"] = mcp
+        msg["quasar_mcp"] = mcp
     out = {"id": last["id"], "object": "chat.completion", "created": last["created"], "model": last["model"],
            "choices": [{"index": 0, "message": msg, "finish_reason": last["choices"][0]["finish_reason"]}],
            "usage": last["usage"]}
@@ -203,10 +203,10 @@ def openai_collect(chunks) -> dict:
             {"reasoning_content": lps["reasoning_content"]} if lps.get("reasoning_content") else {})}
     if last.get("timings"):
         out["timings"] = last["timings"]
-    if last.get("strata_rejected_tool_calls"):
-        out["strata_rejected_tool_calls"] = last["strata_rejected_tool_calls"]
-    if last.get("strata_unread_tool_markup"):
-        out["strata_unread_tool_markup"] = last["strata_unread_tool_markup"]
+    if last.get("quasar_rejected_tool_calls"):
+        out["quasar_rejected_tool_calls"] = last["quasar_rejected_tool_calls"]
+    if last.get("quasar_unread_tool_markup"):
+        out["quasar_unread_tool_markup"] = last["quasar_unread_tool_markup"]
     return out
 
 

@@ -14,8 +14,8 @@
 #include <vector>
 
 #include "hy4_engram.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/ngram/hy4_engram_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/ngram/hy4_engram_reader.hpp"
 
 using namespace hy4;
 using Clock = std::chrono::steady_clock;
@@ -125,7 +125,7 @@ static void test_hash(const EngramMeta& m, const std::string& path) {
 // ---- correctness of fetch_raw against the existing Hy4EngramReader (no seed, no lru: plain disk truth)
 static void test_verify(const Args& a, const EngramMeta& m, const std::vector<uint8_t>& sec2) {
     std::string err;
-    strata::ngram::Hy4EngramReader truth;
+    quasar::ngram::Hy4EngramReader truth;
     if (!truth.open(a.shard, nullptr, 0, 0, err)) { printf("FAIL: truth reader: %s\n", err.c_str()); ++g_fail; return; }
     EngramIO io;
     if (!io.open(a.shard, sec2.data(), sec2.size(), (size_t)a.lru_rows, a.threads, a.qd, err)) { printf("FAIL: EngramIO open: %s\n", err.c_str()); ++g_fail; return; }
@@ -314,7 +314,7 @@ int main(int argc, char** argv) {
            m.token_map.size(), (long long)m.pad_id, m.pad_cid, (long long)m.total_rows, (long long)m.total_pages, secs(t0));
     std::vector<uint8_t> sec2;
     {
-        strata::artifact::StrataFileReader r;
+        quasar::artifact::QuasarFileReader r;
         if (!r.open(a.sq64, err)) { printf("sq64 open failed: %s\n", err.c_str()); return 1; }
         if (!r.read_section(2, sec2, err)) { printf("sec2 read failed: %s\n", err.c_str()); return 1; }
         printf("sec2: %zu bytes, magic %.4s\n", sec2.size(), (const char*)sec2.data());

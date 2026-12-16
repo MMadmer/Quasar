@@ -10,7 +10,7 @@
 //   y   [N, value_dim]  rmsnorm(o) * norm_w * sigmoid(z)       (output_gate_type sigmoid; norm_w is the plain HF weight, not 1 + w)
 //
 // Layout of the carried state (opaque to the caller, only the sizes matter): S  [S rows][hv][S cols] fp32 (hv*S*S floats), conv history [conv_dim][3] fp32.
-// The q/k <-> value head pairing is a COMPILE switch of the kernels (STRATA_GDN_PAIR_GROUPED, include/strata/kernels/gdn_pairing.hpp): the q4lite build defines it.
+// The q/k <-> value head pairing is a COMPILE switch of the kernels (QUASAR_GDN_PAIR_GROUPED, include/quasar/kernels/gdn_pairing.hpp): the q4lite build defines it.
 //
 // Calls: gdn_run (state advanced: decode N = 1, any prefill chunk), gdn_verify + gdn_commit (speculative window of up to 16 tokens: verify writes the outputs
 // and NO state, commit replays the first n_keep tokens into the state - Flash-Next's rollback design, no per-token snapshots).
@@ -22,7 +22,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct GdnShape {
     int hk = 16, hv = 32, S = 128, conv_k = 4;
@@ -37,7 +37,7 @@ inline constexpr int kGdnVerifyWideMax = 64;   // Blackwell Wide-32/64 linear su
 size_t gdn_state_bytes(const GdnShape& s);       // FP32 recurrent S: hv * S * S * 4
 size_t gdn_state_bytes_bf16(const GdnShape& s);  // BF16 recurrent S: hv * S * S * 2 (C32/C64 fast mode)
 size_t gdn_hist_bytes(const GdnShape& s);        // conv history: conv_dim * (conv_k - 1) * 4
-bool gdn_bf16_enabled();                         // STRATA_HALO_Q4 (fast form only): 30 MiB/slot BF16 recurrent state for S >= 2
+bool gdn_bf16_enabled();                         // QUASAR_HALO_Q4 (fast form only): 30 MiB/slot BF16 recurrent state for S >= 2
 
 struct GdnWeights {                          // device pointers, all fp32
     const float* conv = nullptr;             // [conv_dim][conv_k]   (HF conv1d.weight [conv_dim, 1, k])
@@ -48,7 +48,7 @@ struct GdnWeights {                          // device pointers, all fp32
 
 struct GdnState {
     float* S = nullptr;                      // FP32 recurrent state (gdn_state_bytes)
-    uint16_t* S_bf16 = nullptr;              // STRATA_HALO_Q4 fast form: BF16 recurrent state (S is null then)
+    uint16_t* S_bf16 = nullptr;              // QUASAR_HALO_Q4 fast form: BF16 recurrent state (S is null then)
     float* hist = nullptr;                   // gdn_hist_bytes
 };
 inline bool gdn_state_present(const GdnState& st) { return st.S != nullptr || st.S_bf16 != nullptr; }
@@ -59,7 +59,7 @@ struct GdnScratch {
     float* gate = nullptr;                   // [max_n][hv]
     float* beta = nullptr;                   // [max_n][hv]
     float* oc = nullptr;                     // [max_n][val_dim]   un-normed chunk-scan output
-    float* S_tmp = nullptr;                  // STRATA_HALO_Q4 fast form: 2 MiB FP32 scratch for BF16 prefill/verify interop
+    float* S_tmp = nullptr;                  // QUASAR_HALO_Q4 fast form: 2 MiB FP32 scratch for BF16 prefill/verify interop
     int32_t* keep = nullptr;                 // [4] device ints
     int max_n = 0;
 };
@@ -88,10 +88,10 @@ void gdn_state_reset(const GdnShape& s, const GdnState& st, cudaStream_t stream)
 bool gdn_run(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnScratch& sc, const float* qkv, const float* z, const float* a, const float* b,
              int N, float* y, cudaStream_t stream, std::string& err);
 
-// STRATA_HALO_Q4: single-stream batched 1-token decode across B active slots (supports both FP32 exact and BF16 fast states)
+// QUASAR_HALO_Q4: single-stream batched 1-token decode across B active slots (supports both FP32 exact and BF16 fast states)
 bool gdn_run_batch(const GdnShape& s, const GdnWeights& w, const GdnState* const* sts, int B, GdnScratch& sc, const float* qkv, const float* z, const float* a,
                    const float* b, float* y, cudaStream_t stream, std::string& err);
-// STRATA_HALO_Q4 (fast form): zero-spill FP16-h WMMA prefill returning y16_out (inside sc.oc) directly for dense_gemm_fwht_h16
+// QUASAR_HALO_Q4 (fast form): zero-spill FP16-h WMMA prefill returning y16_out (inside sc.oc) directly for dense_gemm_fwht_h16
 bool gdn_run_prefill_y16(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnScratch& sc, const float* qkv, const float* z, const float* a,
                          const float* b, int N, const uint16_t*& y16_out, cudaStream_t stream, std::string& err);
 
@@ -116,4 +116,4 @@ bool gdn_verify_tree(const GdnShape& s, const GdnWeights& w, const GdnState& st,
 bool gdn_commit_tree_dev(const GdnShape& s, const GdnWeights& w, const GdnState& st, GdnScratch& sc, const GdnVerifyBuf& vb,
                          int n, const int32_t* d_win_slots, const int32_t* keep_dev, cudaStream_t stream, std::string& err);
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

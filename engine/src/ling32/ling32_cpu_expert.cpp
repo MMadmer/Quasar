@@ -10,7 +10,7 @@
 #define LING32_CPU_AVX2 1
 #endif
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 namespace {
 
@@ -161,7 +161,7 @@ void sk_transpose_x(const float* x, int K, float* xT) {
 
 void sk_rows_exact(const uint8_t* W, int code, int nsb, int r0, int r1, const float* xT, float* out) {
 #if LING32_CPU_AVX2
-    static const bool ref_kernel = [] { const char* e = std::getenv("STRATA_L32_CPU_KERNEL"); return e && std::strcmp(e, "ref") == 0; }();   // =ref: the first (scalar unpack) kernel, for A/B runs
+    static const bool ref_kernel = [] { const char* e = std::getenv("QUASAR_L32_CPU_KERNEL"); return e && std::strcmp(e, "ref") == 0; }();   // =ref: the first (scalar unpack) kernel, for A/B runs
     if (!ref_kernel) {
         switch (code) {
         case 4: rows_fast<4>(W, nsb, r0, r1, xT, out); return;
@@ -179,4 +179,4 @@ void sk_rows_exact(const uint8_t* W, int code, int nsb, int r0, int r1, const fl
     }
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

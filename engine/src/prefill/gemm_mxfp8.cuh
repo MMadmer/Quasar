@@ -1,7 +1,7 @@
 // src/prefill/gemm_mxfp8.cuh - Clean-room MIT Blackwell (sm_120 / sm_121) cuBLASLt MXFP8 (VEC32_UE8M0) dense prefill.
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // v2 High-Throughput Edition:
 //   - Single-slab VRAM bump allocator for cached (W_fp8, SW) weights (0 cudaMalloc calls during prefill!);
@@ -9,7 +9,7 @@
 //   - Shape gate: q4_lite can include its 256-row HC down projection; other geometries retain N >= 1024.
 #pragma once
 
-#if !defined(__HIPCC__) && defined(STRATA_CUBLASLT_MXFP8)
+#if !defined(__HIPCC__) && defined(QUASAR_CUBLASLT_MXFP8)
 
 #include <cublasLt.h>
 #include <cuda_bf16.h>
@@ -17,8 +17,8 @@
 #include <cuda_fp8.h>
 #include <cuda_runtime.h>
 
-#include "strata/core/emulate.hpp"
-#include "strata/core/geometry.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/core/geometry.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -28,7 +28,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace strata::prefill::mxfp8 {
+namespace quasar::prefill::mxfp8 {
 
 __device__ __forceinline__ size_t sf_swizzle_off(int r, int kb, int kb_pad) {
     const int rt = r >> 7;
@@ -375,7 +375,7 @@ struct State {
         if (!slab_tried) {
             slab_tried = true;
             int64_t budget = 3072ll << 20;   // 3 GiB default slab if card has >= 7 GiB free VRAM
-            if (const char* v = std::getenv("STRATA_PF_MXFP8_CACHE_MIB"); v != nullptr && v[0] != '\0') {
+            if (const char* v = std::getenv("QUASAR_PF_MXFP8_CACHE_MIB"); v != nullptr && v[0] != '\0') {
                 budget = (int64_t) std::atoll(v) * (1ll << 20);
             }
             if (budget > 0) {
@@ -529,20 +529,20 @@ struct State {
                 bool (*dequant_fn)(void*, uint16_t*), void* dequant_ctx, uint16_t* dequant_buf) {
         // Default N >= 1024 across all geometries: N=256 (hc_down) is slower in MXFP8 and hurts KL.
         static const int64_t min_n = [] {
-            const char* v = std::getenv("STRATA_PF_MXFP8_MIN_N");
+            const char* v = std::getenv("QUASAR_PF_MXFP8_MIN_N");
             const int64_t n = v ? std::atoll(v) : 0;
             return n >= 128 ? n : (int64_t) 1024;
         }();
         static const int64_t min_t = [] {
-            const char* v = std::getenv("STRATA_PF_MXFP8_MIN_T");
+            const char* v = std::getenv("QUASAR_PF_MXFP8_MIN_T");
             return (v != nullptr && v[0] != '\0') ? (int64_t) std::atoll(v) : (int64_t) 1024;
         }();
         static const bool hcdown_on = [] {
-            const char* v = std::getenv("STRATA_PF_MXFP8_HCDOWN");
+            const char* v = std::getenv("QUASAR_PF_MXFP8_HCDOWN");
             return v != nullptr && v[0] == '1';
         }();
         static const bool n512_q86_on = [] {
-            const char* v = std::getenv("STRATA_PF_MXFP8_N512");
+            const char* v = std::getenv("QUASAR_PF_MXFP8_N512");
             return v != nullptr && v[0] == '1';
         }();
         uint8_t* p_wfp8 = nullptr;
@@ -616,7 +616,7 @@ struct State {
             const cudaError_t te = cudaGetLastError();
             if (te != cudaSuccess) {
                 if (beta != 0.0f) {
-                    std::fprintf(stderr, "strata prefill: MXFP8 copy_tail_rows_kernel failed after beta!=0 matmul: %s\n",
+                    std::fprintf(stderr, "quasar prefill: MXFP8 copy_tail_rows_kernel failed after beta!=0 matmul: %s\n",
                                  cudaGetErrorString(te));
                     std::exit(1);
                 }
@@ -625,8 +625,8 @@ struct State {
         }
         if (!logged) {
             logged = true;
-            std::fprintf(stderr, "strata prefill: Blackwell cuBLASLt MXFP8 (VEC32_UE8M0) dense GEMM active "
-                                 "(slab %zu MiB, STRATA_PF_MXFP8=0 disables)\n",
+            std::fprintf(stderr, "quasar prefill: Blackwell cuBLASLt MXFP8 (VEC32_UE8M0) dense GEMM active "
+                                 "(slab %zu MiB, QUASAR_PF_MXFP8=0 disables)\n",
                          slab_cap >> 20);
         }
         return true;
@@ -688,7 +688,7 @@ struct State {
             const cudaError_t te = cudaGetLastError();
             if (te != cudaSuccess) {
                 if (beta != 0.0f) {
-                    std::fprintf(stderr, "strata prefill: MXFP8 prequant copy_tail_rows_kernel failed after beta!=0 matmul: %s\n",
+                    std::fprintf(stderr, "quasar prefill: MXFP8 prequant copy_tail_rows_kernel failed after beta!=0 matmul: %s\n",
                                  cudaGetErrorString(te));
                     std::exit(1);
                 }
@@ -697,8 +697,8 @@ struct State {
         }
         if (!logged) {
             logged = true;
-            std::fprintf(stderr, "strata prefill: Blackwell cuBLASLt MXFP8 (VEC32_UE8M0) dense GEMM active "
-                                 "(slab %zu MiB, STRATA_PF_MXFP8=0 disables)\n",
+            std::fprintf(stderr, "quasar prefill: Blackwell cuBLASLt MXFP8 (VEC32_UE8M0) dense GEMM active "
+                                 "(slab %zu MiB, QUASAR_PF_MXFP8=0 disables)\n",
                          slab_cap >> 20);
         }
         return true;
@@ -707,7 +707,7 @@ struct State {
 
 inline bool enabled() {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_PF_MXFP8");
+        const char* v = std::getenv("QUASAR_PF_MXFP8");
         if (v == nullptr || v[0] == '\0') return 0;   // opt-in: E4M3 3-bit mantissa can perturb greedy logits on Q8_0/BF16 dense layers
         return std::atoi(v) != 0 ? 1 : 0;
     }();
@@ -723,8 +723,8 @@ inline bool enabled() {
         int ma = 0, mi = 0;
         const bool got = cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                          cudaDeviceGetAttribute(&mi, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
-        const int em_ma = strata::cc_major_of(ma);
-        const int em_mi = strata::cc_minor_of(mi);
+        const int em_ma = quasar::cc_major_of(ma);
+        const int em_mi = quasar::cc_minor_of(mi);
         const bool ok = got && em_ma == 12 && (em_mi == 0 || em_mi == 1);
         if (!ok) (void) cudaGetLastError();
         state = ok ? 1 : -1;
@@ -733,6 +733,6 @@ inline bool enabled() {
     return state > 0;
 }
 
-}  // namespace strata::prefill::mxfp8
+}  // namespace quasar::prefill::mxfp8
 
 #endif

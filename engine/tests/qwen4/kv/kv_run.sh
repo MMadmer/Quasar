@@ -1,12 +1,12 @@
 #!/bin/bash
 # One KV format of the UD-Q4_K_XL GGUF path on one GPU: speed/VRAM/needle/long logits (kv_bench.py), then the 36 golden probes (q4g_tf.py, step mode).
-# usage: kv_run.sh <root> <python> <fmt> <gpu> <outdir> [<exe, default root/a/b/strata>]
+# usage: kv_run.sh <root> <python> <fmt> <gpu> <outdir> [<exe, default root/a/b/quasar>]
 set -u
-R=$1; PY=$2; FMT=$3; GPU=$4; OUT=$5; EXE=${6:-$R/a/b/strata}
+R=$1; PY=$2; FMT=$3; GPU=$4; OUT=$5; EXE=${6:-$R/a/b/quasar}
 TAG=UD-Q4_K_XL
 PLE=$R/gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
 export CUDA_VISIBLE_DEVICES=$GPU
-export STRATA_NO_ARENA_THP=1
+export QUASAR_NO_ARENA_THP=1
 export LD_LIBRARY_PATH=/usr/local/cuda/lib64:${LD_LIBRARY_PATH:-}
 mkdir -p "$OUT"
 ARGS="--pack $R/a/pack-$TAG --native $R/a/trunk40-$TAG.gguf --native-dense-gguf $R/a/trunk40-$TAG.gguf --ple-gguf $PLE --expert-profile $R/a/expert-profile-40x256.bin --expert-cache auto --prefill 4096 --max-context 40960 --kv $FMT --vram-reserve-mib 512 --spec 2"

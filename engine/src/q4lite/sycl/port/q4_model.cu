@@ -9,7 +9,7 @@
 #include <cstring>
 #include <numeric>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 namespace {
 constexpr size_t kAlign = 256;
@@ -120,9 +120,9 @@ struct LoaderImpl {
 
     LoaderImpl(GpuModel& mm, const Q4File& ff, const LoadOptions& o, std::string& e)
         : m(mm), f(ff), opt(o), err(e) {
-#if defined(STRATA_USE_SYCL)
-        const char* pf = std::getenv("STRATA_Q4_PACK_FORCE");
-        do_pack = opt.pack_in_place && (std::getenv("STRATA_Q4_NO_PACK") == nullptr) && !(pf && pf[0] == '0');
+#if defined(QUASAR_USE_SYCL)
+        const char* pf = std::getenv("QUASAR_Q4_PACK_FORCE");
+        do_pack = opt.pack_in_place && (std::getenv("QUASAR_Q4_NO_PACK") == nullptr) && !(pf && pf[0] == '0');
 #else
         do_pack = false;
 #endif
@@ -187,7 +187,7 @@ struct LoaderImpl {
         const size_t row_raw = static_cast<size_t>(cols / 256) * sk_bytes(code);
         if (t->bytes != static_cast<uint64_t>(rows) * row_raw) { err = "tensor " + name + ": byte count"; return false; }
 
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
         if (!keep_raw && do_pack && (code == 8 || code == 6) && (cols % 64 == 0)) {
             const size_t qb = static_cast<size_t>(rows) * cols;
             const size_t eb = static_cast<size_t>(rows) * (cols / 64) * 4;
@@ -272,7 +272,7 @@ struct LoaderImpl {
                 }
                 if (!f.read_tensor(*t, 1, m.h_embed_buf_, err)) return false;
                 m.h_embed = m.h_embed_buf_;
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
                 // SYCL USM host memory is directly readable by device kernels (embed_s8k fetches only N rows over PCIe).
                 m.embed.p = m.h_embed_buf_;
 #endif
@@ -374,7 +374,7 @@ bool GpuModel::load(const Q4File& f, const LoadOptions& opt, std::string& err) {
 
     size_t freeb = 0, totalb = 0;
     cudaMemGetInfo(&freeb, &totalb);
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     const uint64_t min_vram_need = arena_size_ + opt.reserve_bytes + (L.do_pack ? kStage : 0);
     if (min_vram_need > freeb) {
         err = "not enough device memory for trunk + reserve: need " + std::to_string(min_vram_need >> 20) +
@@ -397,7 +397,7 @@ bool GpuModel::load(const Q4File& f, const LoadOptions& opt, std::string& err) {
     e = cudaMallocHost(&st, kStage);
     if (e != cudaSuccess) { err = cuda_err(e, "cudaMallocHost (stage)"); return false; }
     L.stage = static_cast<uint8_t*>(st);
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     if (L.do_pack) {
         e = cudaMalloc(reinterpret_cast<void**>(&L.d_repack_tmp), kStage);
         if (e != cudaSuccess) { err = cuda_err(e, "cudaMalloc (repack stage)"); cudaFreeHost(st); return false; }
@@ -430,7 +430,7 @@ bool GpuModel::load(const Q4File& f, const LoadOptions& opt, std::string& err) {
         const size_t n = static_cast<size_t>(cfg.n_layers) * cfg.n_exp;
         experts.resize(n);
         std::vector<const uint8_t*> slabs(n, nullptr);
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
         const uint64_t total_exp_bytes = f.section_bytes(4);
         std::vector<uint64_t> file_off(n, 0);
         uint64_t check_sum = 0;
@@ -656,7 +656,7 @@ bool GpuModel::load(const Q4File& f, const LoadOptions& opt, std::string& err) {
 bool GpuModel::build_packed_s8(uint64_t keep_free, std::string& err) {
     // When pack_in_place already packed all S8_K/S6_K trunk matrices into (qp, ep) during load(), nothing remains to duplicate!
     std::vector<DevMat*> mats;
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     auto add = [&](DevMat& m) { if (m.p && !m.qp && (m.code == 8 || m.code == 6) && m.cols % 64 == 0) mats.push_back(&m); };
 #else
     auto add = [&](DevMat& m) { if (m.p && !m.qp && m.code == 8 && m.cols % 64 == 0) mats.push_back(&m); };
@@ -700,7 +700,7 @@ bool GpuModel::build_packed_s8(uint64_t keep_free, std::string& err) {
             const size_t eb = al256(static_cast<size_t>(m->rows) * (m->cols / 64) * 4);
             int8_t* q = reinterpret_cast<int8_t*>(slab + cur); cur += qb;
             float* ep = reinterpret_cast<float*>(slab + cur);  cur += eb;
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
             gpu::repack_sk_s8(m->p, m->code, m->rows, m->cols, q, ep, nullptr);
 #else
             ling32::gpu::repack_s8(m->p, m->rows, m->cols, q, ep, nullptr);
@@ -771,4 +771,4 @@ std::string GpuModel::describe_expert_profile(const Q4File& f) const {
     return b;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

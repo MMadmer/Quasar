@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 struct TolPos {
     int pos = 0;
@@ -221,4 +221,4 @@ inline bool tol_pass(const TolSummary& s, const TolThresholds& t, std::string& w
     return why.empty();
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

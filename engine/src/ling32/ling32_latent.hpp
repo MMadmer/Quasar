@@ -12,7 +12,7 @@
 #include <cstring>
 #include <string>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 enum class LatentFmt : int { F32 = 0, F16 = 1, Q8 = 2, F16X2 = 3 };   // F16X2: fp32-class values as two fp16 planes (hi, lo / 2^-11), same bytes as F32, AMD WMMA kernel only
 
@@ -78,4 +78,4 @@ inline bool emul_parse(const std::string& spec, int* lat, int* pe) {   // "lat=q
     return true;
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

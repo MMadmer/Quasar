@@ -2,7 +2,7 @@
 # ab_gen.sh PAIRS CTX PROMPT BIN_A BIN_B [extra args for both]: interleaved A / B of the plain DECODE speed (generated tok/s of --gen 128 after a PROMPT-token prompt, max context CTX) of two binaries.
 # Prints one line per process and the medians / pairs-faster at the end.  Call it through l32run.sh (GPU lock).
 PAIRS=$1; CTX=$2; TOK=$3; A=$4; B=$5; shift 5
-M=$HOME/strata-mac/ling32/models/Ling-3.2-Air-SQ-96.strata
+M=$HOME/quasar-mac/ling32/models/Ling-3.2-Air-SQ-96.strata
 ra=(); rb=()
 for i in $(seq 1 $PAIRS); do
   for w in A B; do

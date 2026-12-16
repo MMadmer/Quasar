@@ -4,7 +4,7 @@
     python -I finalize_assets.py <root>          # root holds UPLOAD/ (made by assemble_release.py and passed by check_release.py)
 
 UPLOAD-ORDER.txt is the order publish_github.py uploads in: the archives by size descending, then the .sig files, then the tail files one by one with
-strata-feed.json LAST (a feed that names a file must never be visible before the file). First checks that SHA256SUMS.txt lists every other file with the right
+quasar-feed.json LAST (a feed that names a file must never be visible before the file). First checks that SHA256SUMS.txt lists every other file with the right
 sha256. Standard library only.
 """
 import sys
@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_plan as rp  # noqa: E402
 
 TAIL = ["install.sh", "install.ps1", "install-manifest.txt", "latest.json", "SHA256SUMS.txt",
-        "strata-feed.json.sig", "strata-feed-linux-aarch64.json.sig", "strata-feed-linux-aarch64.json", "strata-feed.json"]
+        "quasar-feed.json.sig", "quasar-feed-linux-aarch64.json.sig", "quasar-feed-linux-aarch64.json", "quasar-feed.json"]
 
 
 def finalize(root: Path):
@@ -33,8 +33,8 @@ def finalize(root: Path):
     first = sorted((n for n in allf if n not in TAIL and not n.endswith(".sig")), key=lambda n: (-(up / n).stat().st_size, n))
     first += sorted(n for n in allf if n.endswith(".sig") and n not in TAIL)
     order = first + tail
-    if set(order) != set(allf) or order[-1] != "strata-feed.json":
-        raise SystemExit("upload order is not complete (strata-feed.json must be in the folder and last)")
+    if set(order) != set(allf) or order[-1] != "quasar-feed.json":
+        raise SystemExit("upload order is not complete (quasar-feed.json must be in the folder and last)")
     (root / "UPLOAD-ORDER.txt").write_text("\n".join(order) + "\n", encoding="utf-8", newline="\n")
     return order, sum((up / n).stat().st_size for n in order)
 

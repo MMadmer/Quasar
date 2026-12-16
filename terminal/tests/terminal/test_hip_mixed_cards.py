@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import engine_component as ec, feed as feedmod
+from quasar_control import engine_component as ec, feed as feedmod
 
 LINUX = "linux-x86_64"
 

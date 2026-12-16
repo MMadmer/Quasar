@@ -27,13 +27,13 @@ test('an unknown window is not refused', () => {
   for (const w of [0, null, undefined, NaN]) assert.equal(agentWindowVerdict(w, {}).ok, true);
 });
 
-test('STRATA_AGENT_MIN_WINDOW moves or removes the floor', () => {
-  assert.equal(agentWindowVerdict(16384, { STRATA_AGENT_MIN_WINDOW: 'off' }).ok, true);
-  assert.equal(agentWindowVerdict(16384, { STRATA_AGENT_MIN_WINDOW: '0' }).ok, true);
-  assert.equal(agentMinWindow({ STRATA_AGENT_MIN_WINDOW: '40000' }), 40000);
-  assert.equal(agentWindowVerdict(32768, { STRATA_AGENT_MIN_WINDOW: '40000' }).ok, false);
-  assert.equal(agentWindowVerdict(65536, { STRATA_AGENT_MIN_WINDOW: '40000' }).ok, true);
-  assert.equal(agentMinWindow({ STRATA_AGENT_MIN_WINDOW: 'junk' }), agentMinWindow({}), 'a value that is no number is ignored');
+test('QUASAR_AGENT_MIN_WINDOW moves or removes the floor', () => {
+  assert.equal(agentWindowVerdict(16384, { QUASAR_AGENT_MIN_WINDOW: 'off' }).ok, true);
+  assert.equal(agentWindowVerdict(16384, { QUASAR_AGENT_MIN_WINDOW: '0' }).ok, true);
+  assert.equal(agentMinWindow({ QUASAR_AGENT_MIN_WINDOW: '40000' }), 40000);
+  assert.equal(agentWindowVerdict(32768, { QUASAR_AGENT_MIN_WINDOW: '40000' }).ok, false);
+  assert.equal(agentWindowVerdict(65536, { QUASAR_AGENT_MIN_WINDOW: '40000' }).ok, true);
+  assert.equal(agentMinWindow({ QUASAR_AGENT_MIN_WINDOW: 'junk' }), agentMinWindow({}), 'a value that is no number is ignored');
 });
 
 test('the sentence names the window, the fixed part and a window to load', () => {
@@ -47,7 +47,7 @@ test('the sentence names the window, the fixed part and a window to load', () =>
 test('the chat turn asks the check before it starts the agent', () => {
   const source = readFileSync(fileURLToPath(new URL('../server/index.mjs', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
   assert.match(source, /import \{ agentWindowVerdict, agentWindowNote \} from '\.\/agent\/agent-window\.mjs';/);
-  assert.match(source, /: !\(body\.remoteModel \|\| native\.hasLive\(\)\) \? 'The agent needs a loaded Strata model or an API model\.'\n\s+: agentWindowNoteFor\(body\);/);
+  assert.match(source, /: !\(body\.remoteModel \|\| native\.hasLive\(\)\) \? 'The agent needs a loaded Quasar model or an API model\.'\n\s+: agentWindowNoteFor\(body\);/);
   const fn = source.slice(source.indexOf('function agentWindowNoteFor(body)'), source.indexOf('async function runTurn('));
   assert.match(fn, /if \(body\?\.remoteModel \|\| !\(native\.hasLive\(\) \|\| body\?\.nativeModelId\)\) return null;/, 'an API model is never refused for its window');
   assert.match(fn, /native\.resolveInstance\(body\.nativeModelId \?\? native\.state\(\)\.defaultId\)\?\.context/);

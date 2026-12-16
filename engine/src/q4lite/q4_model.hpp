@@ -2,21 +2,21 @@
 //
 // Section 1 (the trunk) is uploaded tensor by tensor into one arena; the routed experts (Section 4) go as one block, addressed through the
 // Section 3 directory.  Dense S_K matrices stay in their file form (row-contiguous 256-weight superblocks, code 6 or 8) and are read by
-// Ling's S_K GEMV (strata::ling32::gpu::gemv_sk); the small BF16 matrices (router, GDN a/b, shared-expert gate) are widened to fp32.
-// The structure mirrors strata::ling32::GpuModel on purpose (the Metal / HIP ports follow Ling's).
+// Ling's S_K GEMV (quasar::ling32::gpu::gemv_sk); the small BF16 matrices (router, GDN a/b, shared-expert gate) are widened to fp32.
+// The structure mirrors quasar::ling32::GpuModel on purpose (the Metal / HIP ports follow Ling's).
 #pragma once
 
 #include "ling32_model.hpp"
 #include "q4_bw.hpp"
 #include "q4_gemv.hpp"          // DevMat, ExpertDesc (src/ling32, included, not edited)
-#include "q4_hc.hpp"            // STRATA_HALO_Q4 fast dense Q8_1 + v_dot4 launchers
+#include "q4_hc.hpp"            // QUASAR_HALO_Q4 fast dense Q8_1 + v_dot4 launchers
 #include "q4_prefill.hpp"       // dense_gemm: the tensor-core path of prefill batches
 #include "q4_verify_bw.hpp"     // Blackwell sm_120 m16n8k32 N=2..16 verify dense & MoE kernels
 #include "q4_vhead_bw.hpp"      // Blackwell lossless kBlocks=64 bit-plane S8_K lm_head verifier
 #include "q4_r9700.hpp"         // R9700 (gfx1201) per-device guard & sub-switches
 #include "q4_verify_r9700.hpp"  // R9700 gfx1201 Wave32 WMMA N=2..16 verify dense & MoE kernels
 #include "q4_vhead_r9700.hpp"   // R9700 gfx1201 lossless bit-plane S8_K lm_head verifier
-#include "strata/q4lite/q4_file.hpp"
+#include "quasar/q4lite/q4_file.hpp"
 
 #include <cuda_runtime.h>
 
@@ -26,13 +26,13 @@
 #include <unordered_set>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 using ling32::DevMat;
 using ling32::ExpertDesc;
 
 // "This matrix has data on the device".  ling32::DevMat's own conversion to bool is `p != nullptr` (the Ling engine's meaning, untouched); a Qwen4
-// stream-packed matrix (STRATA_Q4_PACK_S8) keeps only the packed copy (qp, ep) and no p, so every Qwen4 test for "is there such a matrix"
+// stream-packed matrix (QUASAR_Q4_PACK_S8) keeps only the packed copy (qp, ep) and no p, so every Qwen4 test for "is there such a matrix"
 // asks this instead.
 inline bool has_data(const DevMat& m) { return m.p != nullptr || m.qp != nullptr; }
 
@@ -47,7 +47,7 @@ struct HcWeights {
 struct GdnLayer {
     DevMat qkv, z, out;              // S6_K [conv_dim, D], S6_K [val_dim, D], S8_K [D, val_dim]
     const float *a = nullptr, *b = nullptr;          // fp32 [vheads, D] (0.2.29 default)
-    const uint16_t *a_bf16 = nullptr, *b_bf16 = nullptr; // native BF16 [vheads, D] (when STRATA_Q4_BF16_GATES / STRATA_Q4_ARCH=1)
+    const uint16_t *a_bf16 = nullptr, *b_bf16 = nullptr; // native BF16 [vheads, D] (when QUASAR_Q4_BF16_GATES / QUASAR_Q4_ARCH=1)
     const float *conv = nullptr;                  // fp32 [conv_dim, conv_k]  (HF conv1d.weight [conv_dim,1,k])
     const float *A_log = nullptr, *dt_bias = nullptr, *norm = nullptr;   // [vheads], [vheads], [vdim]
 };
@@ -61,7 +61,7 @@ struct AttnLayer {
 
 struct MoeLayer {
     const float* gate = nullptr;         // fp32 [n_exp, D] (0.2.29 default)
-    const uint16_t* gate_bf16 = nullptr; // native BF16 [n_exp, D] (when STRATA_Q4_BF16_GATES / STRATA_Q4_ARCH=1)
+    const uint16_t* gate_bf16 = nullptr; // native BF16 [n_exp, D] (when QUASAR_Q4_BF16_GATES / QUASAR_Q4_ARCH=1)
     DevMat sh_gate, sh_up, sh_down;  // S8_K [I_shared, D] x2, [D, I_shared]
     const float* sh_gate_w = nullptr;   // fp32 [D] (BF16 [1, D] on file): sigmoid(w . x) scales the shared expert
 };
@@ -84,13 +84,13 @@ struct Layer {
 
 // out[t][r] = W_row(r) . x_t for an S_K matrix.  N == 1 reads the packed copy of an S8_K matrix when the model built one (Ling's gemv_s8p1: aligned wide loads, bit-identical to gemv_sk).
 std::unordered_set<const uint8_t*>& s8f_skip();   // q4_model.cu
-// STRATA_Q4_D_S8F (default on, 0 = off): the decode GEMVs read the file form of the S8_K matrices (no packed copy needed; q4_gemv.cu gemv_s8f)
-inline bool d_s8f_on() { static const bool on = [] { const char* e = std::getenv("STRATA_Q4_D_S8F"); return !(e && e[0] == '0'); }(); return on; }   // default ON (STRATA_Q4_D_S8F=0 off): only matrices without a packed copy use it
-// STRATA_Q4_D_WIN=1: windows of 5..16 tokens (a speculative verify of K up to 15 drafts) run on the same GEMV as 1..4 (the per-token arithmetic is identical for every N) instead of Ling's generic gemv_sk
-inline bool g_win_gemv = false;   // set by the engine while it builds / runs a verify window (STRATA_Q4_D_WIN=0 keeps Ling's generic GEMV for windows of 5..16)
+// QUASAR_Q4_D_S8F (default on, 0 = off): the decode GEMVs read the file form of the S8_K matrices (no packed copy needed; q4_gemv.cu gemv_s8f)
+inline bool d_s8f_on() { static const bool on = [] { const char* e = std::getenv("QUASAR_Q4_D_S8F"); return !(e && e[0] == '0'); }(); return on; }   // default ON (QUASAR_Q4_D_S8F=0 off): only matrices without a packed copy use it
+// QUASAR_Q4_D_WIN=1: windows of 5..16 tokens (a speculative verify of K up to 15 drafts) run on the same GEMV as 1..4 (the per-token arithmetic is identical for every N) instead of Ling's generic gemv_sk
+inline bool g_win_gemv = false;   // set by the engine while it builds / runs a verify window (QUASAR_Q4_D_WIN=0 keeps Ling's generic GEMV for windows of 5..16)
 inline int g_win_dev = -1;        // active CUDA device during verify window (used by Blackwell m16n8k32 verify dispatch)
-inline int d_gemv_nmax() { static const int on = [] { const char* e = std::getenv("STRATA_Q4_D_WIN"); return e && e[0] == '0' ? 0 : (e && e[0] == '1' ? 2 : 1); }(); return (on == 2 || (on == 1 && g_win_gemv)) ? 16 : 4; }
-// STRATA_HALO_Q4 fast form: barrier-free WPR=1 Q8_1 + v_dot4 dense S8_K / S6_K decode & verify GEMVs (default false; set by Q4Engine::init only under halo == 2).
+inline int d_gemv_nmax() { static const int on = [] { const char* e = std::getenv("QUASAR_Q4_D_WIN"); return e && e[0] == '0' ? 0 : (e && e[0] == '1' ? 2 : 1); }(); return (on == 2 || (on == 1 && g_win_gemv)) ? 16 : 4; }
+// QUASAR_HALO_Q4 fast form: barrier-free WPR=1 Q8_1 + v_dot4 dense S8_K / S6_K decode & verify GEMVs (default false; set by Q4Engine::init only under halo == 2).
 inline bool g_halo_dense_q8 = false;
 inline bool g_halo_s6_q8 = false;
 inline void gemv_dense(const DevMat& m, const float* x, int N, float* out, int out_stride, cudaStream_t s) {
@@ -169,7 +169,7 @@ public:
     bool build_bw_vhead(uint64_t keep_free, std::string& err);
     uint64_t packed_bytes = 0;
     gpu::BwVheadBitplane vhead_bp;
-    // STRATA_HALO_Q4 fast form: optional Section-2 GPU hot-seed PLE (ple_hot_seed_ids_u32 + ple_hot_seed_q8_0, ~35.65 MB); returns true with ple_seed_rows == 0 if absent
+    // QUASAR_HALO_Q4 fast form: optional Section-2 GPU hot-seed PLE (ple_hot_seed_ids_u32 + ple_hot_seed_q8_0, ~35.65 MB); returns true with ple_seed_rows == 0 if absent
     bool load_ple_hot_seed(const Q4File& f, std::string& err);
     const uint8_t* d_ple_seed_q8 = nullptr;
     int ple_seed_rows = 0;
@@ -188,7 +188,7 @@ public:
     std::vector<ExpertDesc> experts; // host copy, [il * n_exp + eid]
     ExpertDesc* d_experts = nullptr;
     const uint8_t* const* d_slab_ptrs = nullptr;
-    // STRATA_RDNA23 hybrid CPU-GPU MoE split: device table with nullptr for host experts, host table with pinned pointers for host experts (nullptr for VRAM experts)
+    // QUASAR_RDNA23 hybrid CPU-GPU MoE split: device table with nullptr for host experts, host table with pinned pointers for host experts (nullptr for VRAM experts)
     std::vector<const uint8_t*> rdna23_host_slabs;
     std::vector<const uint8_t*> rdna23_vram_slabs;
     const uint8_t* const* d_vram_slab_ptrs = nullptr;
@@ -206,7 +206,7 @@ private:
     uint8_t* sec4_ = nullptr;
     uint8_t* h_embed_buf_ = nullptr;
     uint8_t* h_sec4_ = nullptr;        // pinned host block of the experts that do not fit the card (load_experts)
-    uint8_t* ple_seed_buf_ = nullptr;  // STRATA_HALO_Q4: device Q8_0 hot-seed PLE buffer
+    uint8_t* ple_seed_buf_ = nullptr;  // QUASAR_HALO_Q4: device Q8_0 hot-seed PLE buffer
     int device_ = 0;
     std::vector<void*> packed_bufs_;
     const uint8_t** slab_tab_ = nullptr;
@@ -214,4 +214,4 @@ private:
     friend struct LoaderImpl;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

@@ -1,6 +1,6 @@
-"""#5402: a PC with an AMD and an NVIDIA card. The person chose the AMD card in setup, and setup fetched the CUDA engine, because the `strata update` it
+"""#5402: a PC with an AMD and an NVIDIA card. The person chose the AMD card in setup, and setup fetched the CUDA engine, because the `quasar update` it
 runs for the ready-made engine picks the first make it finds (NVIDIA first) and knew nothing of the choice. setup.engine_from_feed now hands that
-update the engine family of the card setup chose (STRATA_ENGINE_BACKEND), unless the person set the variable themselves.
+update the engine family of the card setup chose (QUASAR_ENGINE_BACKEND), unless the person set the variable themselves.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import setup  # noqa: E402
-from strata_control import engine_component as ec  # noqa: E402
+from quasar_control import engine_component as ec  # noqa: E402
 
 
 class FeedUpdateGetsTheChosenMake(unittest.TestCase):

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/quant/arm/act_neon.cpp - the Neon contract's activation quantizers: NEON Q8_0 / Q8_1 (round half to even, vcvtnq),
@@ -6,9 +6,9 @@
 #include "tier_common.hpp"
 
 #include "../registry.hpp"
-#include "strata/quant/act.hpp"
+#include "quasar/quant/act.hpp"
 
-namespace strata::quant {
+namespace quasar::quant {
 namespace neon {
 
 #include "arm_helpers.inc"
@@ -27,4 +27,4 @@ const ActKernel kTable[] = {
 
 ActTable neon_act_table() noexcept { return {kTable, (int) (sizeof kTable / sizeof kTable[0])}; }
 
-}  // namespace strata::quant
+}  // namespace quasar::quant

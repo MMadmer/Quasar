@@ -11,12 +11,12 @@ TERMINAL = Path(__file__).resolve().parents[1]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from tools import inkling_tokenizer, strata_tokenizer
+from tools import inkling_tokenizer, quasar_tokenizer
 
 
 def _minimal_o200k_hf_json() -> dict:
     # Build a small but valid o200k-style byte-level BPE tokenizer.json
-    b2u = strata_tokenizer.bytes_to_unicode()
+    b2u = quasar_tokenizer.bytes_to_unicode()
     vocab = {b2u[b]: b for b in range(256)}
     next_id = 256
     merges = []
@@ -88,7 +88,7 @@ class TestInklingTokenizer(unittest.TestCase):
                 tokens[i] = t
             merges = [m for m in (p / "merges.txt").read_text(encoding="utf-8").split("\n") if m]
             types = json.loads((p / "token_type.json").read_text(encoding="utf-8"))
-            tok = strata_tokenizer.Tokenizer(tokens, merges, types, cfg["pre"], cfg["special_ids"])
+            tok = quasar_tokenizer.Tokenizer(tokens, merges, types, cfg["pre"], cfg["special_ids"])
             samples = [
                 "hello world! 1234567890",
                 "<|message_user|><|content_text|>Check x < y && a > b & \"quoted\" 'single'</tool_call><|end_message|>",

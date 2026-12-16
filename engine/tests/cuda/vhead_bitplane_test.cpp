@@ -1,12 +1,12 @@
 // tests/cuda/vhead_bitplane_test.cpp - Parity & latency test for exact 2-stage bit-plane LM head (Q8_0 & Q6_K).
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Verifies that vhead_bitplane_argmax matches brute-force native_mmvq + argmax_rows 100% bit-for-bit across
 // T = 1, 4, 8, 16 on both Q8_0 (type 8) and Q6_K (type 14), including full 248,320 x 2,560 vocabulary benchmark.
-#include "strata/kernels/vhead_bitplane.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "quasar/kernels/vhead_bitplane.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -30,7 +30,7 @@ void ck(cudaError_t e, const char* w) {
 }
 
 void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench) {
-    const size_t w_bytes = strata::kernels::native_mmvq_weight_bytes(ggml_type, n_in, n_out);
+    const size_t w_bytes = quasar::kernels::native_mmvq_weight_bytes(ggml_type, n_in, n_out);
     std::mt19937 rng(ggml_type == 8 ? 202601u : 202602u);
     std::vector<uint8_t> h_w(w_bytes);
 
@@ -122,7 +122,7 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
     int32_t* d_out = nullptr;
     ck(cudaMalloc(&d_w, w_bytes), "malloc w");
     ck(cudaMalloc(&d_x, h_x.size() * sizeof(float)), "malloc x");
-    ck(cudaMalloc(&d_xq, 2u * strata::kernels::native_q8_1_bytes(n_in, 8)), "malloc xq");
+    ck(cudaMalloc(&d_xq, 2u * quasar::kernels::native_q8_1_bytes(n_in, 8)), "malloc xq");
     ck(cudaMalloc(&d_logits, (size_t) 16 * (size_t) n_out * sizeof(float)), "malloc logits");
     ck(cudaMalloc(&d_out, 16 * sizeof(int32_t)), "malloc out");
 
@@ -132,27 +132,27 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
     cudaStream_t s = nullptr;
     ck(cudaStreamCreate(&s), "stream");
 
-    auto* bh = strata::kernels::vhead_bitplane_create(ggml_type, d_w, n_in, n_out);
+    auto* bh = quasar::kernels::vhead_bitplane_create(ggml_type, d_w, n_in, n_out);
     if (bh == nullptr) {
         std::fprintf(stderr, "vhead_bitplane_test: create failed for %s\n", name);
         std::exit(1);
     }
 
     for (int T : {1, 4, 8, 16}) {
-        // Quantize in <=8-col slices (native_quantize_q8_1 caps at STRATA_VERIFY_MAX_T = 8 in default CUDA builds)
+        // Quantize in <=8-col slices (native_quantize_q8_1 caps at QUASAR_VERIFY_MAX_T = 8 in default CUDA builds)
         for (int t0 = 0; t0 < T; t0 += 8) {
             const int nt = std::min(8, T - t0);
-            strata::kernels::native_quantize_q8_1(
+            quasar::kernels::native_quantize_q8_1(
                 d_x + (size_t) t0 * (size_t) n_in,
-                reinterpret_cast<uint8_t*>(d_xq) + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                reinterpret_cast<uint8_t*>(d_xq) + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                 n_in, nt, s);
         }
         // Reference: brute-force native_mmvq (in <=4-col slices matching native_mmvq MAX_NCOLS)
         for (int t0 = 0; t0 < T; t0 += 4) {
             const int nt = std::min(4, T - t0);
-            strata::kernels::native_mmvq(
+            quasar::kernels::native_mmvq(
                 ggml_type, d_w,
-                reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                 d_logits + (size_t) t0 * (size_t) n_out, n_in, n_out, nt, s);
         }
         ck(cudaStreamSynchronize(s), "ref sync");
@@ -170,7 +170,7 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
             ref_tok[t] = br;
         }
 
-        if (!strata::kernels::vhead_bitplane_argmax(bh, d_xq, T, d_out, s)) {
+        if (!quasar::kernels::vhead_bitplane_argmax(bh, d_xq, T, d_out, s)) {
             std::fprintf(stderr, "vhead_bitplane_test: launch failed for %s T=%d\n", name, T);
             std::exit(1);
         }
@@ -195,14 +195,14 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
             // Warmup + measure reference native_mmvq
             for (int i = 0; i < 3; ++i)
                 for (int t0 = 0; t0 < T; t0 += 4)
-                    strata::kernels::native_mmvq(ggml_type, d_w,
-                        reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                    quasar::kernels::native_mmvq(ggml_type, d_w,
+                        reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                         d_logits + (size_t) t0 * (size_t) n_out, n_in, n_out, std::min(4, T - t0), s);
             ck(cudaEventRecord(e0, s), "rec");
             for (int i = 0; i < NITER; ++i)
                 for (int t0 = 0; t0 < T; t0 += 4)
-                    strata::kernels::native_mmvq(ggml_type, d_w,
-                        reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                    quasar::kernels::native_mmvq(ggml_type, d_w,
+                        reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                         d_logits + (size_t) t0 * (size_t) n_out, n_in, n_out, std::min(4, T - t0), s);
             ck(cudaEventRecord(e1, s), "rec");
             ck(cudaEventSynchronize(e1), "sync");
@@ -210,9 +210,9 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
             ck(cudaEventElapsedTime(&ms_ref, e0, e1), "el");
             ms_ref /= NITER;
 
-            for (int i = 0; i < 3; ++i) strata::kernels::vhead_bitplane_argmax(bh, d_xq, T, d_out, s);
+            for (int i = 0; i < 3; ++i) quasar::kernels::vhead_bitplane_argmax(bh, d_xq, T, d_out, s);
             ck(cudaEventRecord(e0, s), "rec");
-            for (int i = 0; i < NITER; ++i) strata::kernels::vhead_bitplane_argmax(bh, d_xq, T, d_out, s);
+            for (int i = 0; i < NITER; ++i) quasar::kernels::vhead_bitplane_argmax(bh, d_xq, T, d_out, s);
             ck(cudaEventRecord(e1, s), "rec");
             ck(cudaEventSynchronize(e1), "sync");
             float ms_bp = 0.0f;
@@ -231,13 +231,13 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
     // on Round 2+ must track the new inputs and fresh materialized logits (regression guard for per-T bitplane state).
     {
         constexpr int GT = 4;
-        const size_t qrow_bytes = strata::kernels::native_q8_1_bytes(n_in, 1);
+        const size_t qrow_bytes = quasar::kernels::native_q8_1_bytes(n_in, 1);
         void* d_xq_replay = nullptr;
         ck(cudaMalloc(&d_xq_replay, (size_t) GT * qrow_bytes), "malloc xq_replay");
         cudaGraph_t graph = nullptr;
         cudaGraphExec_t exec = nullptr;
         ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "bp cap beg");
-        if (!strata::kernels::vhead_bitplane_argmax(bh, d_xq_replay, GT, d_out, s)) {
+        if (!quasar::kernels::vhead_bitplane_argmax(bh, d_xq_replay, GT, d_out, s)) {
             std::fprintf(stderr, "vhead_bitplane_test: graph capture launch failed for %s\n", name);
             std::exit(1);
         }
@@ -248,9 +248,9 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
         // Two distinct rounds with disjoint activation slices (rows 0..3, then rows 4..7)
         for (int round = 0; round < 2; ++round) {
             const int base_t = round * GT;
-            strata::kernels::native_quantize_q8_1(d_x + (size_t) base_t * (size_t) n_in, d_xq_replay, n_in, GT, s);
+            quasar::kernels::native_quantize_q8_1(d_x + (size_t) base_t * (size_t) n_in, d_xq_replay, n_in, GT, s);
             ck(cudaGraphLaunch(exec, s), "bp graph launch");
-            strata::kernels::native_mmvq(ggml_type, d_w, d_xq_replay, d_logits, n_in, n_out, GT, s);
+            quasar::kernels::native_mmvq(ggml_type, d_w, d_xq_replay, d_logits, n_in, n_out, GT, s);
             ck(cudaStreamSynchronize(s), "bp replay sync");
             std::vector<int32_t> got_tok(GT, -1);
             std::vector<float> h_logits((size_t) GT * (size_t) n_out);
@@ -274,7 +274,7 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
         ck(cudaFree(d_xq_replay), "free xq_replay");
     }
 
-    strata::kernels::vhead_bitplane_destroy(bh);
+    quasar::kernels::vhead_bitplane_destroy(bh);
     ck(cudaStreamDestroy(s), "destroy stream");
     ck(cudaFree(d_w), "free"); ck(cudaFree(d_x), "free"); ck(cudaFree(d_xq), "free");
     ck(cudaFree(d_logits), "free"); ck(cudaFree(d_out), "free");
@@ -284,7 +284,7 @@ void test_type(int ggml_type, const char* name, int n_in, int n_out, bool bench)
 
 int main(int argc, char** argv) {
     int n_dev = 0;
-    if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev <= 0 || !strata::kernels::vhead_bitplane_supported()) {
+    if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev <= 0 || !quasar::kernels::vhead_bitplane_supported()) {
         std::printf("vhead_bitplane_test: sm_80+ CUDA GPU required (skipped)\n");
         return 77;
     }

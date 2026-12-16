@@ -1,4 +1,4 @@
-// neon_model_q80: candidate float orders for the Q8_0 x Q8_0 dot against the oracle strata::quant::neon::dot_q8_0_q8_0 on random rows (P-8 probing).
+// neon_model_q80: candidate float orders for the Q8_0 x Q8_0 dot against the oracle quasar::quant::neon::dot_q8_0_q8_0 on random rows (P-8 probing).
 // The summation tree (found with neon_probe_q80): blocks in pairs into two accumulators (even / odd block), acc0 + acc1, then a last odd block.
 // Unknown: how one term (dw, da, I) is formed and whether it is fused into the accumulator.  form 0: (dw*da)*I, 1: (I*dw)*da, 2: (I*da)*dw.
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <random>
 #include <vector>
 
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 void dot_q8_0_q8_0(int, float*, const void*, const void*);
 }
 
@@ -69,7 +69,7 @@ int main() {
                 std::memcpy(&(*p)[34 * b], &h, 2);
             }
         float s = 0;
-        strata::quant::neon::dot_q8_0_q8_0(32 * nb, &s, W.data(), A.data());
+        quasar::quant::neon::dot_q8_0_q8_0(32 * nb, &s, W.data(), A.data());
         uint32_t us;
         std::memcpy(&us, &s, 4);
         for (int pf = 0; pf < 3; ++pf)

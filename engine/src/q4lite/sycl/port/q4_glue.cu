@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 namespace {
 __device__ __forceinline__ float sigmoidf_(float x) { return 1.0f / (1.0f + expf(-x)); }
@@ -284,22 +284,22 @@ void bias_add(float* x, const float* b, int N, int D, cudaStream_t s) { size_t t
 
 void hc_norm_rot(const float* h, const float* w, int N, int hc, int D, float eps, float* hn, float* rot_f32, void* out_q8, bool use_q8, cudaStream_t s) {
     hc_norm(h, w, N, hc, D, eps, hn, s);
-    if (use_q8) strata::ling32::gpu::quant_q8(hn, static_cast<strata::ling32::gpu::Q8Blk*>(out_q8), N, hc * D, true, s);
-    else strata::ling32::gpu::fwht128(hn, rot_f32, N, hc * D, s);
+    if (use_q8) quasar::ling32::gpu::quant_q8(hn, static_cast<quasar::ling32::gpu::Q8Blk*>(out_q8), N, hc * D, true, s);
+    else quasar::ling32::gpu::fwht128(hn, rot_f32, N, hc * D, s);
 }
 void hc_down_act_rot(float* t, int N, int rank, int hc, float* trot_f32, void* out_q8, bool use_q8, cudaStream_t s) {
     hc_down_act(t, N, rank, hc, s);
-    if (use_q8) strata::ling32::gpu::quant_q8(t, static_cast<strata::ling32::gpu::Q8Blk*>(out_q8), N, rank, true, s);
-    else strata::ling32::gpu::fwht128(t, trot_f32, N, rank, s);
+    if (use_q8) quasar::ling32::gpu::quant_q8(t, static_cast<quasar::ling32::gpu::Q8Blk*>(out_q8), N, rank, true, s);
+    else quasar::ling32::gpu::fwht128(t, trot_f32, N, rank, s);
 }
 void hc_mix_rot(const float* u, const float* hn, int N, int hc, int D, float* x, float* xr_f32, void* out_q8, bool use_q8, cudaStream_t s) {
     hc_mix(u, hn, N, hc, D, x, s);
-    if (use_q8) strata::ling32::gpu::quant_q8(x, static_cast<strata::ling32::gpu::Q8Blk*>(out_q8), N, D, true, s);
-    else strata::ling32::gpu::fwht128(x, xr_f32, N, D, s);
+    if (use_q8) quasar::ling32::gpu::quant_q8(x, static_cast<quasar::ling32::gpu::Q8Blk*>(out_q8), N, D, true, s);
+    else quasar::ling32::gpu::fwht128(x, xr_f32, N, D, s);
 }
 void gemv2_f32(const float* W1, int rows1, float* out1, const float* W2, int rows2, float* out2, int K, const float* x, int N, cudaStream_t s) {
-    strata::ling32::gpu::gemv_f32(W1, rows1, K, x, N, out1, s);
-    strata::ling32::gpu::gemv_f32(W2, rows2, K, x, N, out2, s);
+    quasar::ling32::gpu::gemv_f32(W1, rows1, K, x, N, out1, s);
+    quasar::ling32::gpu::gemv_f32(W2, rows2, K, x, N, out2, s);
 }
 namespace {
 __global__ void gemv_bf16_k(const uint16_t* W, int rows, int K, const float* x, int N, float* out) {
@@ -316,8 +316,8 @@ __global__ void gemv_bf16_k(const uint16_t* W, int rows, int K, const float* x, 
 void gemv_bf16(const uint16_t* W, int rows, int K, const float* x, int N, float* out, cudaStream_t s) {
     if (N > 0 && rows > 0) gemv_bf16_k<<<dim3((rows + 3) / 4, N), 128, 0, s>>>(W, rows, K, x, N, out);
 }
-bool vision_gpu_upload(const strata::ling32::VisionWeights&, const std::vector<float>&, const std::vector<float>&, const std::vector<float>&, const std::vector<float>&, int, Q4VisionGpuArena&, std::string& err) { err = "stub"; return false; }
+bool vision_gpu_upload(const quasar::ling32::VisionWeights&, const std::vector<float>&, const std::vector<float>&, const std::vector<float>&, const std::vector<float>&, int, Q4VisionGpuArena&, std::string& err) { err = "stub"; return false; }
 void vision_gpu_free(Q4VisionGpuArena&, int) {}
-bool vision_gpu_encode(const strata::ling32::VisionCfg&, const Q4VisionGpuArena&, const strata::ling32::PreparedImage&, int, std::vector<float>&, std::string& err) { err = "stub"; return false; }
+bool vision_gpu_encode(const quasar::ling32::VisionCfg&, const Q4VisionGpuArena&, const quasar::ling32::PreparedImage&, int, std::vector<float>&, std::string& err) { err = "stub"; return false; }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

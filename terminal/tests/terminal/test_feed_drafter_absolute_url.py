@@ -23,8 +23,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
 
 import feed_tool as ft  # noqa: E402
-from strata_control import drafting, drafting_fetch, signing, transfer  # noqa: E402
-from strata_control import feed as feedmod  # noqa: E402
+from quasar_control import drafting, drafting_fetch, signing, transfer  # noqa: E402
+from quasar_control import feed as feedmod  # noqa: E402
 
 FEED_URL = "https://github.com/Niko1221/Strata/releases/latest/download/strata-feed.json"
 EARLIER = "https://github.com/Niko1221/Strata/releases/download/v0.2.16/"
@@ -42,7 +42,7 @@ class AbsoluteDrafterUrl(unittest.TestCase):
         pins = mock.patch.multiple(drafting, TUNED_BYTES=len(PACK), TUNED_SHA256=hashlib.sha256(PACK).hexdigest())
         pins.start()
         self.addCleanup(pins.stop)
-        env = mock.patch.dict("os.environ", {"STRATA_COMPONENTS_DIR": str(self.root / "components")})
+        env = mock.patch.dict("os.environ", {"QUASAR_COMPONENTS_DIR": str(self.root / "components")})
         env.start()
         self.addCleanup(env.stop)
         self.keys = self.root / "keys"
@@ -60,7 +60,7 @@ class AbsoluteDrafterUrl(unittest.TestCase):
         ft.build_feed(out, key=ft._load_key(self.keys / "feed-key.json"), sequence=129, drafters_dir=entries)
         payload = (out / feedmod.FEED_NAME).read_bytes()
         signature = (out / (feedmod.FEED_NAME + ".sig")).read_bytes()
-        with mock.patch.dict("os.environ", {"STRATA_UPDATE_TRUSTED_KEYS": str(self.root / "trust.json")}):
+        with mock.patch.dict("os.environ", {"QUASAR_UPDATE_TRUSTED_KEYS": str(self.root / "trust.json")}):
             trusted = signing.load_trusted_keys()
             return feedmod.verify_and_parse(payload, signature, source=FEED_URL, trusted=trusted)
 
@@ -85,7 +85,7 @@ class AbsoluteDrafterUrl(unittest.TestCase):
             asked.append(url)
             Path(partial).write_bytes(PACK)
 
-        env = {"STRATA_UPDATE_TRUSTED_KEYS": str(self.root / "trust.json"), "STRATA_UPDATE_FEED": FEED_URL}
+        env = {"QUASAR_UPDATE_TRUSTED_KEYS": str(self.root / "trust.json"), "QUASAR_UPDATE_FEED": FEED_URL}
         with mock.patch.dict("os.environ", env), mock.patch.object(feedmod, "fetch", return_value=loaded), \
                 mock.patch.object(transfer, "download", side_effect=fake_download):
             found = drafting_fetch.tuned_from_feed(backend="metal")

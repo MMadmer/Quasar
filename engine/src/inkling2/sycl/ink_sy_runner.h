@@ -541,8 +541,8 @@ struct InkSyRunner {
             b_attn_sk_l = dalloc<float>(16ul * 24 * 64);
             b_attn_sk_o = dalloc<float>(16ul * 24 * 64 * 128);
         }
-        b_tail_stats = dalloc<uint64_t>((size_t)strata::ink::kInkTailVisits * strata::ink::kInkTailStatW);
-        dzero(b_tail_stats, (size_t)strata::ink::kInkTailVisits * strata::ink::kInkTailStatW * sizeof(uint64_t));
+        b_tail_stats = dalloc<uint64_t>((size_t)quasar::ink::kInkTailVisits * quasar::ink::kInkTailStatW);
+        dzero(b_tail_stats, (size_t)quasar::ink::kInkTailVisits * quasar::ink::kInkTailStatW * sizeof(uint64_t));
 #if INK_SY_HAS_JOINT_MATRIX
         b_moe_bk = dalloc<InkSyMoeBuckets>(1);
 #endif
@@ -767,8 +767,8 @@ struct InkSyRunner {
                     k_jm_gemm_bf16_sg16(Q(), reinterpret_cast<const uint16_t*>(ti.dev_ptr), N, K, X, Y, M);
                     break;
                 }
-                if (!acfg.fast && is_bmg_gpu() && M >= 64 && (K & 31) == 0 && !env_truthy_arc("STRATA_INK_NO_EXACT_XMX")) {
-                    static const bool bf16_1term_x = env_truthy_arc("STRATA_INK_BF16_1TERM_X");
+                if (!acfg.fast && is_bmg_gpu() && M >= 64 && (K & 31) == 0 && !env_truthy_arc("QUASAR_INK_NO_EXACT_XMX")) {
+                    static const bool bf16_1term_x = env_truthy_arc("QUASAR_INK_BF16_1TERM_X");
 #if INK_SY_HAS_ONEAPI_BF16
                     if (bf16_1term_x) k_jm_gemm_bf16_native_bm128_sg16<false>(Q(), reinterpret_cast<const uint16_t*>(ti.dev_ptr), N, K, X, Y, M);
                     else k_jm_gemm_bf16_native_bm128_sg16<true>(Q(), reinterpret_cast<const uint16_t*>(ti.dev_ptr), N, K, X, Y, M);
@@ -824,7 +824,7 @@ struct InkSyRunner {
                 break;
             case FMT_F32:
 #if INK_SY_HAS_JOINT_MATRIX
-                if (is_bmg_gpu() && M >= 64 && N >= 24 && (K & 31) == 0 && !env_truthy_arc("STRATA_INK_NO_EXACT_XMX")) {
+                if (is_bmg_gpu() && M >= 64 && N >= 24 && (K & 31) == 0 && !env_truthy_arc("QUASAR_INK_NO_EXACT_XMX")) {
                     if (acfg.fast) k_jm_gemm_f32_bm64_sg16<false>(Q(), reinterpret_cast<const float*>(ti.dev_ptr), N, K, X, Y, M);
                     else k_jm_gemm_f32_bm64_sg16<true>(Q(), reinterpret_cast<const float*>(ti.dev_ptr), N, K, X, Y, M);
                     break;
@@ -1049,7 +1049,7 @@ struct InkSyRunner {
                                        (acfg.fast || use_fp8_kv || positions[M - 1] >= b70_flash_prefill_min_pos());
         const bool use_quest_dec = use_splitk_dec && M >= 2 && use_fp8_kv && acfg.fast && b70_quest_enabled() &&
                                    b_quest_sel_blks != nullptr && max_pos_batch >= b70_quest_decode_blks() * 64;
-        const auto& tcfg = strata::ink::ink_tail_cfg();
+        const auto& tcfg = quasar::ink::ink_tail_cfg();
         const uint64_t graph_key = (uint64_t)(((record_dspark_ctx && use_dspark) || need_df2_ing) ? 1 : 0) |
                                    ((uint64_t)logits_mode << 1) |
                                    ((uint64_t)(out_argmax_host ? 1 : 0) << 3) |
@@ -1164,7 +1164,7 @@ struct InkSyRunner {
                         k_b70_ctrl_cat_rms_3x_sg16(b_in3, b_msgs, b_cat, M_stride, cat_stride, M);
                         sy_prof_fmark(FX_CCAT);
 #if INK_SY_HAS_JOINT_MATRIX
-                        if (is_bmg_gpu() && M >= 64 && ((int)t0.cols() & 31) == 0 && !env_truthy_arc("STRATA_INK_NO_EXACT_XMX")) {
+                        if (is_bmg_gpu() && M >= 64 && ((int)t0.cols() & 31) == 0 && !env_truthy_arc("QUASAR_INK_NO_EXACT_XMX")) {
                             if (acfg.fast) {
                                 k_jm_gemm_f32x3_bm64_sg16<false>(Q(),
                                     reinterpret_cast<const float*>(t0.dev_ptr), reinterpret_cast<const float*>(t1.dev_ptr),
@@ -1197,7 +1197,7 @@ struct InkSyRunner {
                         const float* wg2 = tf32(p + ".controllers.v.gain_weight");
                         const float* wf2 = tf32(p + ".controllers.v.forget_weight");
 #if INK_SY_HAS_JOINT_MATRIX
-                        if (is_bmg_gpu() && M >= 64 && c.gate_rank == 64 && !env_truthy_arc("STRATA_INK_NO_EXACT_XMX")) {
+                        if (is_bmg_gpu() && M >= 64 && c.gate_rank == 64 && !env_truthy_arc("QUASAR_INK_NO_EXACT_XMX")) {
                             float* g0 = b_cat;
                             float* f0 = b_cat + 3 * (size_t)M_stride;
                             if (acfg.fast) {
@@ -1332,10 +1332,10 @@ struct InkSyRunner {
                     dispatch_linear(man.get(p + ".attn.v_sconv.weight_proj"), in_v, b_vd_taps, M);
                 }
 #if INK_SY_HAS_ONEAPI_BF16
-            } else if (!acfg.fast && is_bmg_gpu() && b70_k && M >= 64 && !env_truthy_arc("STRATA_INK_NO_EXACT_XMX") &&
+            } else if (!acfg.fast && is_bmg_gpu() && b70_k && M >= 64 && !env_truthy_arc("QUASAR_INK_NO_EXACT_XMX") &&
                        tw_q.fmt == FMT_BF16 && tw_k.fmt == FMT_BF16 && tw_v.fmt == FMT_BF16 &&
                        tw_r.fmt == FMT_BF16 && tw_g.fmt == FMT_BF16) {
-                static const bool bf16_1term_x = env_truthy_arc("STRATA_INK_BF16_1TERM_X");
+                static const bool bf16_1term_x = env_truthy_arc("QUASAR_INK_BF16_1TERM_X");
                 if (!bf16_1term_x) {
                     k_b70_jm_qkvrg_bf16_bm128_sg16<true>(
                         Q(), reinterpret_cast<const uint16_t*>(tw_q.dev_ptr),
@@ -1714,7 +1714,7 @@ struct InkSyRunner {
                 const float* wf_m = tf32(p + ".controllers.mlp.forget_weight");
                 const float* nw_m = tf32(p + ".mlp_norm.weight");
 #if INK_SY_HAS_JOINT_MATRIX
-                if (is_bmg_gpu() && M >= 64 && c.gate_rank == 64 && !env_truthy_arc("STRATA_INK_NO_EXACT_XMX")) {
+                if (is_bmg_gpu() && M >= 64 && c.gate_rank == 64 && !env_truthy_arc("QUASAR_INK_NO_EXACT_XMX")) {
                     if (acfg.fast) {
                         k_jm_gemm_f32_bm64_sg16<false>(Q(), wg_m, D, 64, b_ctrl_gate, b_cat, M);
                         k_jm_gemm_f32_bm64_sg16<false>(Q(), wf_m, D, 64, b_ctrl_gate, b_cat + M_stride, M);
@@ -1768,7 +1768,7 @@ struct InkSyRunner {
                                        ((gu_f_l != FMT_GGUF_RAW || b70_gguf_gu_xmx_supported(g_gt_l)) &&
                                         (dn_f_l != FMT_GGUF_RAW || b70_gguf_dn_xmx_supported(g_dt_l)));
             const bool exact_xmx_moe = !acfg.fast && is_bmg_gpu() && b70_k && M >= 64 && gguf_bm128_ok &&
-                                       !use_bf16_sc && !env_truthy_arc("STRATA_INK_NO_EXACT_XMX");
+                                       !use_bf16_sc && !env_truthy_arc("QUASAR_INK_NO_EXACT_XMX");
             const bool exact_bm128 = exact_xmx_moe && (M >= 128 || any_gguf_l);
             const bool fast_bm128_f16 = acfg.fast && acfg.use_joint_matrix_xmx && is_bmg_gpu() && b70_k &&
                                         (M >= 128 || (M >= 64 && any_gguf_l)) && gguf_bm128_ok && !use_bf16_sc;
@@ -1788,7 +1788,7 @@ struct InkSyRunner {
             sy_prof_fmark(FX_GATE);
             const bool tail_allowed = !(mod->ep2_active && mod->q_peer) && !hybrid.active;
             const bool fast_dec_tail = acfg.fast && is_bmg_gpu() && tcfg.on && tail_allowed && !tcfg.calib &&
-                                       M <= 16 && visit >= 18 && env_truthy_arc("STRATA_INK_AGGR_DEC_TAIL");
+                                       M <= 16 && visit >= 18 && env_truthy_arc("QUASAR_INK_AGGR_DEC_TAIL");
             const bool tail_visit_on = (tcfg.on && tail_allowed && !tcfg.calib && ((tcfg.visit_mask >> visit) & 1ull) != 0) || fast_dec_tail;
             uint64_t* tcnt_ptr = (tcfg.on && tail_allowed && tcfg.stats) ? b_tail_stats : nullptr;
             half* yp_f16_ptr = fast_bm128_f16 ? reinterpret_cast<half*>(b_moe_yp) : nullptr;
@@ -1873,7 +1873,7 @@ struct InkSyRunner {
                     k_moe_reduce8_sg16_q(Q(), b_moe_yp, b_moe_raw, M, ex_g0, b_topk_idx);
                 }
 
-                // 4. Synchronize GPU 1 partial sum & reduce on GPU 0 (L0 device-event barrier when P2P + STRATA_INK_INTELARC=1!)
+                // 4. Synchronize GPU 1 partial sum & reduce on GPU 0 (L0 device-event barrier when P2P + QUASAR_INK_INTELARC=1!)
                 if (mod->ep2_p2p && acfg.active && acfg.use_l0_ep2_barrier) {
                     Q().ext_oneapi_submit_barrier({ev_g1});
                 } else {
@@ -1919,7 +1919,7 @@ struct InkSyRunner {
                         k_b70_jm_moe_dn_bm128_sg16<false, true>(Q(), ex_layer, b_topk_w, b_moe_bk, b_moe_pairs, max_xm_tiles, b_moe_h, b_moe_yp);
                     }
                 } else if (exact_bm128) {
-                    static const bool moe_2term = env_truthy_arc("STRATA_INK_MOE_2TERM");
+                    static const bool moe_2term = env_truthy_arc("QUASAR_INK_MOE_2TERM");
                     k_moe_plan_active_sg16(Q(), b_topk_idx, P, 1, b_moe_bk, b_moe_pairs, ex_layer, any_gguf_l);
                     if (any_gguf_l) {
                         if (gu_f == FMT_GGUF_RAW) {
@@ -2031,8 +2031,8 @@ struct InkSyRunner {
                 // On Xe2 (bmg_g31), Exact-SG32 FP32 FMA beats Q8_1 dp4a by 11%-32% on IQ* & Q4_K while avoiding
                 // 2 extra quant_q8_1 launches per layer; Q6_K (type 14) is 1.17x faster on dp4a at M<=16.
                 const bool use_gguf_dp4a = acfg.fast && M <= 16 &&
-                                           (env_truthy_arc("STRATA_INK_GGUF_DP4A") ||
-                                            (!env_truthy_arc("STRATA_INK_NO_GGUF_DP4A") && g_gt == 14u));
+                                           (env_truthy_arc("QUASAR_INK_GGUF_DP4A") ||
+                                            (!env_truthy_arc("QUASAR_INK_NO_GGUF_DP4A") && g_gt == 14u));
                 if (gu_f == FMT_GGUF_RAW && g_gt != 0) {
                     if (use_gguf_dp4a) {
                         gu_done = b70_dispatch_moe_gu_gguf_dp4a(g_gt, ex_layer, b_mlp_in, b_gguf_xq,
@@ -2405,7 +2405,7 @@ struct InkSyRunner {
     void warmup_decode_graphs(int slot, int prompt_len) {
 #if defined(SYCL_EXT_ONEAPI_GRAPH)
         if (!use_dflash2 || max_slots != 1 || slot != 0 || hybrid.active || (mod && mod->ep2_active && mod->q_peer)) return;
-        if (sy_prof().on || sy_kprof().on || graph_failed || env_truthy_arc("STRATA_INK_NO_GRAPH_WARMUP")) return;
+        if (sy_prof().on || sy_kprof().on || graph_failed || env_truthy_arc("QUASAR_INK_NO_GRAPH_WARMUP")) return;
         const bool bmg_def = is_bmg_gpu();
         const int g_env = sy_graph_env_mode();
         const bool want_graph = (g_env == 1) || (g_env < 0 && ((arc_cfg().active && arc_cfg().use_graph) || bmg_def));
@@ -2451,7 +2451,7 @@ struct InkSyRunner {
                       nullptr, 0, nullptr, nullptr, nullptr, nullptr, nullptr, /*record_only=*/true);
 
         // 3. Pre-record M=8 and M=12 speculative tree verify + tree_commit_graph_exec
-        if (!env_truthy_arc("STRATA_INK_NO_SPEC_TREE") && b70_kernels_enabled() && !use_bf16_sc && tree_kv_k_slab != nullptr) {
+        if (!env_truthy_arc("QUASAR_INK_NO_SPEC_TREE") && b70_kernels_enabled() && !use_bf16_sc && tree_kv_k_slab != nullptr) {
             for (int m_tree : {8, 12}) {
                 InkSyTreeMeta tmeta{};
                 tmeta.slot = slot;
@@ -2487,7 +2487,7 @@ struct InkSyRunner {
         const auto& unemb = man.get("model.llm.unembed.weight");
         float confs_local[16]{};
         float* confs = out_confs_opt ? out_confs_opt : confs_local;
-        const bool allow_pld = (arc_cfg().active || is_bmg_gpu()) && !env_truthy_arc("STRATA_INK_NO_PLD");
+        const bool allow_pld = (arc_cfg().active || is_bmg_gpu()) && !env_truthy_arc("QUASAR_INK_NO_PLD");
         return df2.draft_block8(
             slot, anchor_tok, anchor_pos, max_draft,
             man.get("model.llm.embed.weight"), tf32("model.llm.embed_norm.weight"), c.vocab_padded,
@@ -2514,7 +2514,7 @@ struct InkSyRunner {
                                      &was_pld, &pld_first, &pld_gen, raw_d7, raw_c7, confs);
         if (nd <= 0) return 0;
 
-        static const bool no_tree = env_truthy_arc("STRATA_INK_NO_SPEC_TREE");
+        static const bool no_tree = env_truthy_arc("QUASAR_INK_NO_SPEC_TREE");
         const bool can_tree = !no_tree && b70_kernels_enabled() && !use_bf16_sc &&
                               max_slots == 1 && slot == 0 && tree_kv_k_slab != nullptr;
         const bool chain_spliced = (nd >= 1 && (nd > 7 || draft[nd - 1] != raw_d7[nd - 1]));

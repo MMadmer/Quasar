@@ -1,5 +1,5 @@
 // #5996: the helper time limit (Settings > General; Off by default, or 30 minutes, 1 hour, 2 hours) and the note on a helper that has worked long.
-// Pure tests always run; the one with the real Harness needs STRATA_HARNESS_DIR and skips loudly without it.
+// Pure tests always run; the one with the real Harness needs QUASAR_HARNESS_DIR and skips loudly without it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -11,8 +11,8 @@ import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 import { ChildProjector, HELPER_LIMITS, helperLimitMin } from '../server/agent/children.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.QUASAR_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 const src = name => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const load = async name => {
   const { code } = await transform(src(name), { loader: 'ts', format: 'esm' });
@@ -81,7 +81,7 @@ test('the texts are in the catalog in all ten languages ("Off" is the existing s
 
 async function rig(t, helperLimitMs) {
   const worker = await startScriptedWorker({});
-  const dir = mkdtempSync(join(tmpdir(), 'strata-hl-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-hl-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   const local = [{ id: 'inst-1', label: 'Scripted', baseUrl: worker.url, modelId: 'scripted-model', context: 32768, slots: 4 }];
   const bridge = createAgentBridge({ dataDir: dir, localInstances: () => local, connections: () => [], env: process.env, startTimeoutMs: 90_000, helperLimitMs });

@@ -5,13 +5,13 @@
 // (q4_tier.cu) fills the VRAM pool with the best ones that fit the budget and puts the rest into pinned host memory.
 #pragma once
 
-#include "strata/q4lite/q4_file.hpp"
+#include "quasar/q4lite/q4_file.hpp"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 // The (layer, expert) pairs k = il * n_exp + eid, hottest first.  Source: Section 1 `sq.expert_profile_strp` (activation counts) when it parses, else `sq.rank_map`
 // (per layer: the experts in rank order, ranks interleaved over layers), else expert id order.  `how` says which one was used.
@@ -25,4 +25,4 @@ uint64_t q4_free_device_bytes(int device, uint64_t* total_bytes = nullptr, bool*
 // text for --info: what the profile / rank map blobs of the file look like (first bytes, sizes)
 std::string describe_profile(const Q4File& f);
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

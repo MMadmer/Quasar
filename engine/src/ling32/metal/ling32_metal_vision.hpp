@@ -4,7 +4,7 @@
 #pragma once
 
 #include "ling32_metal_vision_gpu.hpp"
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -18,11 +18,11 @@
 
 namespace l32m_vis {
 
-using strata::ling32::MmPositions;
-using strata::ling32::PreparedImage;
-using strata::ling32::VisionCfg;
-using strata::ling32::VisionRunOpts;
-using strata::ling32::VisionWeights;
+using quasar::ling32::MmPositions;
+using quasar::ling32::PreparedImage;
+using quasar::ling32::VisionCfg;
+using quasar::ling32::VisionRunOpts;
+using quasar::ling32::VisionWeights;
 
 // the picture part of one engine call (Engine::forward_mm): the tokens with is_embed[t] != 0 take the row embeds[t * D .. +D) instead of the embedding of their id, and, when mpos is
 // given, the MLA layers rotate with the (T, H, W) positions mpos[t * 3 .. +3) instead of the cache row (the cache row and the causal order stay the token order)
@@ -65,7 +65,7 @@ public:
         }
         if (!ok) {
             if (w_.blk.empty() && !w_.load(o_.file, err)) return false;
-            ok = strata::ling32::vision_encode_cpu(w_, im, out, err, o_.threads);
+            ok = quasar::ling32::vision_encode_cpu(w_, im, out, err, o_.threads);
         }
         if (ms) *ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         return ok;
@@ -92,7 +92,7 @@ struct MmPrompt {
 
 // ids: the prompt with either the expanded runs or ONE <|image_pad|> per picture.  Encodes every picture (in prompt order = the order of o.images).
 inline bool build_mm_prompt(VisionRun& vr, const VisionRunOpts& o, const std::vector<int>& ids_in, int D, MmPrompt& mp, std::string& err, bool log = true) {
-    using namespace strata::ling32;
+    using namespace quasar::ling32;
     VisionCfg c = vr.cfg();
     if (o.max_pixels > 0) c.max_pixels = std::min<int64_t>(c.max_pixels, o.max_pixels);
     if (c.out_dim != D) { err = "vision output width " + std::to_string(c.out_dim) + " != model width " + std::to_string(D); return false; }

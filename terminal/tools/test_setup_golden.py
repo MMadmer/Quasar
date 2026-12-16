@@ -57,9 +57,9 @@ def normalize(v, t: Path):
         return [normalize(x, t) for x in v]
     if isinstance(v, str):
         v = v.replace(str(t), "<T>").replace("\\", "/")
-        # the platform's own names of the programs (strata.exe or strata, strata-vision.exe or strata-vision, ...) so the baseline compares on Windows and Linux (#3325)
+        # the platform's own names of the programs (quasar.exe or quasar, quasar-vision.exe or quasar-vision, ...) so the baseline compares on Windows and Linux (#3325)
         for name, label in ((setup.HVEXE, "<HVEXE>"), (setup.VEXE, "<VEXE>"), (setup.EXE, "<EXE>")):
-            v = re.sub(rf"(?<![w.-]){re.escape(name)}(?![w.-])", label, v)   # #973: only the whole name, not "strata-x.log" on Linux
+            v = re.sub(rf"(?<![w.-]){re.escape(name)}(?![w.-])", label, v)   # #973: only the whole name, not "quasar-x.log" on Linux
         return v
     return v
 
@@ -68,7 +68,7 @@ def install(ram, found, argv, answers=None, extra=(), avx512=False, configs=()):
     """setup.main() on a mocked PC -> (exit code, printed text, the written config or None, the questions asked).
     answers: None = --yes (a question fails the run), "" = Enter for every question, a list of answers in order, or
     {words of a question: its answer} (Enter for the others).
-    extra: more patches (mock.patch objects).  configs: (name, dict) run configs already in the Strata folder."""
+    extra: more patches (mock.patch objects).  configs: (name, dict) run configs already in the Quasar folder."""
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         (t / "data" / "mtp" / "rt").mkdir(parents=True)
@@ -144,16 +144,16 @@ def install(ram, found, argv, answers=None, extra=(), avx512=False, configs=()):
                 except SystemExit as e:
                     code = e.code
         # the config this run wrote: a new file or one whose bytes changed, not just the newest time (a fast run on a coarse clock, GitHub's
-        # Windows runner, wrote strata-iq3_s.json in the same tick as the strata-iq3_xxs.json put here before it, and the name order won)
+        # Windows runner, wrote quasar-iq3_s.json in the same tick as the quasar-iq3_xxs.json put here before it, and the name order won)
         before = {name: json.dumps(c) for name, c in configs}
-        changed = [p for p in t.glob("strata-*.json") if before.get(p.name) != p.read_text(encoding="utf-8")]
-        written = sorted(changed or t.glob("strata-*.json"), key=lambda p: p.stat().st_mtime_ns)
+        changed = [p for p in t.glob("quasar-*.json") if before.get(p.name) != p.read_text(encoding="utf-8")]
+        written = sorted(changed or t.glob("quasar-*.json"), key=lambda p: p.stat().st_mtime_ns)
         cfg = None
         if written and code == 0:
             cfg = normalize(json.loads(written[-1].read_text(encoding="utf-8")), t)
-            # "args_written" (strata_control/user_args.py): the arguments as setup wrote them, so a later hand edit can be told; the golden configs keep their own keys
+            # "args_written" (quasar_control/user_args.py): the arguments as setup wrote them, so a later hand edit can be told; the golden configs keep their own keys
             assert cfg.pop("args_written", cfg.get("args")) == cfg.get("args"), "args_written is not the written args"
-            assert cfg.pop("state_epoch", None) == setup.state_epoch.CURRENT, "setup did not stamp the settings epoch"      # strata_control/state_epoch.py
+            assert cfg.pop("state_epoch", None) == setup.state_epoch.CURRENT, "setup did not stamp the settings epoch"      # quasar_control/state_epoch.py
         return code, out.getvalue(), cfg, asked
 
 

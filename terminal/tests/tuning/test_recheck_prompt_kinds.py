@@ -5,7 +5,7 @@ prompt speed (answers and memory still are)."""
 
 import unittest
 
-from strata_control import autotune
+from quasar_control import autotune
 from tests.tuning.stub_session import StubSession
 from tests.tuning.test_autotune import BASE, make_ctx
 
@@ -45,15 +45,15 @@ class PresetKeepsBothRates(unittest.TestCase):
         import os
         import tempfile
         from pathlib import Path
-        from strata_control import presets
+        from quasar_control import presets
         from tests.tuning import test_presets as tp
         with tempfile.TemporaryDirectory() as d:
-            os.environ["STRATA_PRESET_DIR"] = str(Path(d) / "presets")
+            os.environ["QUASAR_PRESET_DIR"] = str(Path(d) / "presets")
             try:
                 result = {**tp.RESULT, "chosen": {**tp.RESULT["chosen"], "pp_tok_s": 3000.0, "pp_long_tok_s": 4968.0}}
                 saved = presets.create(result, choices=presets.choices_from_config(tp.CFG), identity=tp.identity(), name="x")
             finally:
-                os.environ.pop("STRATA_PRESET_DIR", None)
+                os.environ.pop("QUASAR_PRESET_DIR", None)
         self.assertEqual((saved["measured"]["pp4k_tok_s"], saved["measured"]["pp_long_tok_s"]), (3000.0, 4968.0))
 
 

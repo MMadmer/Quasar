@@ -29,9 +29,9 @@
 #include <dlfcn.h>
 #endif
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 namespace {
 
 constexpr int kBwM  = 64;
@@ -498,7 +498,7 @@ k_bw_s8k_wire_to_f16(const uint8_t* __restrict__ W, size_t n_sb, __half* __restr
 }
 
 // =====================================================================================================================
-// 2B. Strata-native Per-Token x Per-Row Symmetric INT8 Quantization + Dequant Epilogue for cublasLt CUBLAS_COMPUTE_32I
+// 2B. Quasar-native Per-Token x Per-Row Symmetric INT8 Quantization + Dequant Epilogue for cublasLt CUBLAS_COMPUTE_32I
 //     Exact algebra: Y[t, r] = s_x[t] * s_w[r] * sum_k x_i8[t, k] * w_i8[r, k]  (1,676 TOPS native sm_120 INT8 TC!)
 // =====================================================================================================================
 __global__ void __launch_bounds__(256)
@@ -690,12 +690,12 @@ std::map<int, BwPrefillWs>& bw_pf_map() {
 }
 
 }  // namespace
-#endif  // !defined(STRATA_USE_HIP)
+#endif  // !defined(QUASAR_USE_HIP)
 
 bool bw_dense_gemm_qp(const int8_t* qp, const float* ep, int rows, int K, int N, int ns,
                       const int8_t* x1, const int8_t* x2, const float* xs,
                       float* out, int out_stride, int dev, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)qp; (void)ep; (void)rows; (void)K; (void)N; (void)ns; (void)x1; (void)x2; (void)xs; (void)out; (void)out_stride; (void)dev; (void)s;
     return false;
 #else
@@ -770,7 +770,7 @@ bool bw_dense_gemm_qp(const int8_t* qp, const float* ep, int rows, int K, int N,
 bool bw_dense_gemm_cublaslt_fp8(const uint8_t* W, int code, const int8_t* qp, const float* ep,
                                 int rows, int K, const float* x, int N,
                                 float* out, int out_stride, int dev, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)W; (void)code; (void)qp; (void)ep; (void)rows; (void)K; (void)x; (void)N; (void)out; (void)out_stride; (void)dev; (void)s;
     return false;
 #else
@@ -849,7 +849,7 @@ bool bw_dense_gemm_cublaslt_fp8(const uint8_t* W, int code, const int8_t* qp, co
         return ws.plans.emplace(key, pl).first->second;
     };
 
-    // Prefer Strata-native per-token x per-row INT8 cublasLtMatmul (CUBLAS_COMPUTE_32I, 1,676 TOPS) when enabled & safe:
+    // Prefer Quasar-native per-token x per-row INT8 cublasLtMatmul (CUBLAS_COMPUTE_32I, 1,676 TOPS) when enabled & safe:
     // Exclude K > 4096 (4-branch HC concatenated streams have disparate norms -> global INT8 scale drifts KL!) and small rows/K < 512 (FP16 cublasLt is faster & exact).
     const bool try_i8 = bw::lt_i8_on(dev) && rows >= 512 && K >= 512 && K <= 4096 &&
                         ((rows & 3) == 0) && ((N & 3) == 0) && ((out_stride & 3) == 0);
@@ -922,7 +922,7 @@ bool bw_dense_gemm_cublaslt_fp8(const uint8_t* W, int code, const int8_t* qp, co
 bool bw_dense_gemm_cublaslt_x16(const uint8_t* W, int code, const int8_t* qp, const float* ep,
                                 int rows, int K, const void* x_f16, int N,
                                 float* out, int out_stride, int dev, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)W; (void)code; (void)qp; (void)ep; (void)rows; (void)K; (void)x_f16; (void)N; (void)out; (void)out_stride; (void)dev; (void)s;
     return false;
 #else
@@ -1011,7 +1011,7 @@ bool bw_dense_gemm_cublaslt_x16(const uint8_t* W, int code, const int8_t* qp, co
 }
 
 void bw_prefill_warmup(int dev) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)dev;
 #else
     if (!bw::cublaslt_on(dev)) return;
@@ -1059,7 +1059,7 @@ void bw_prefill_warmup(int dev) {
 }
 
 void bw_prefill_release() {
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     std::lock_guard<std::mutex> lk(g_bw_pf_mu);
     if (!bw_pf_map().empty()) scratch_epoch_bump();
     for (auto& kv : bw_pf_map()) {
@@ -1086,4 +1086,4 @@ void bw_prefill_release() {
 #endif
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

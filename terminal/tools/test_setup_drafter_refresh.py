@@ -21,8 +21,8 @@ sys.path.insert(1, str(HERE.parent))
 import gsq_mtp_patch as G  # noqa: E402
 import mtp_fetch  # noqa: E402
 import setup  # noqa: E402
-from strata_control import drafter_source as DS  # noqa: E402
-from strata_control import prepared_files, qwen4_family as F  # noqa: E402
+from quasar_control import drafter_source as DS  # noqa: E402
+from quasar_control import prepared_files, qwen4_family as F  # noqa: E402
 
 UD, GSQ = "UD-Q4_K_XL", "GSQ-RCO-IQ2_S"
 HF = "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/%s/" % F.HF_REVISION
@@ -183,7 +183,7 @@ class GsqDrafter(unittest.TestCase):
     def serve(self, url, start=None, end=None, retries=6):
         self.ranges.append((start, end))
         if not self.net_ok:
-            from strata_control import netpolicy
+            from quasar_control import netpolicy
             raise netpolicy.NetFailure("huggingface.co", "offline")
         return Shard.NEW[start:end + 1]
 
@@ -209,7 +209,7 @@ class GsqDrafter(unittest.TestCase):
         trunk = self.folder / "trunk.gguf"
         trunk.write_bytes(b"trunk view")
         prepared_files.stamp(trunk, "qwen4_split_gguf", source=prepared_files.source_identity(shard, []))
-        cfg = self.folder / "strata-qwen4-35b-a3b-gsq-rco-iq2_s.json"
+        cfg = self.folder / "quasar-qwen4-35b-a3b-gsq-rco-iq2_s.json"
         cfg.write_text(json.dumps({"model_name": F.model_key(GSQ), "args": ["--native", str(trunk), "--ple-gguf", str(self.folder / "ple.gguf")], F.MTP_CONFIG_KEY: str(rt)}), encoding="utf-8")
         return shard, rt, trunk, cfg
 
@@ -289,10 +289,10 @@ class GsqDrafter(unittest.TestCase):
 
 
 class Launcher(unittest.TestCase):
-    """strata launch: an installed model whose draft layer is old gets `setup.py --refresh-draft-layer` before the start; any trouble there never stops the launch."""
+    """quasar launch: an installed model whose draft layer is old gets `setup.py --refresh-draft-layer` before the start; any trouble there never stops the launch."""
 
     def runner(self, cfg_path, lines=("making it",), boom=None):
-        from strata_cli.launch import runner as RN
+        from quasar_cli.launch import runner as RN
         calls, emitted = [], []
 
         class Proc:
@@ -314,7 +314,7 @@ class Launcher(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             old_rt(folder)
-            cfg = folder / "strata-x.json"
+            cfg = folder / "quasar-x.json"
             cfg.write_text(json.dumps({"model_name": F.model_key(UD), "args": [], F.MTP_CONFIG_KEY: str(folder / "mtp-rt")}), encoding="utf-8")
             RN, me, calls, emitted = self.runner(cfg)
             RN.Runner.refresh_old_drafter(me, cfg)
@@ -327,7 +327,7 @@ class Launcher(unittest.TestCase):
             folder = Path(d)
             rt = old_rt(folder)
             base = {"model_name": F.model_key(UD), "args": [], F.MTP_CONFIG_KEY: str(rt)}
-            cfg = folder / "strata-x.json"
+            cfg = folder / "quasar-x.json"
             for extra in ({"mtp": False}, {}):
                 cfg.write_text(json.dumps({**base, **extra}), encoding="utf-8")
                 RN, me, calls, _ = self.runner(cfg)
@@ -345,7 +345,7 @@ class Launcher(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             old_rt(folder)
-            cfg = folder / "strata-x.json"
+            cfg = folder / "quasar-x.json"
             cfg.write_text(json.dumps({"model_name": F.model_key(UD), "args": [], F.MTP_CONFIG_KEY: str(folder / "mtp-rt")}), encoding="utf-8")
             RN, me, calls, _ = self.runner(cfg, boom=OSError("no such file"))
             RN.Runner.refresh_old_drafter(me, cfg)                          # no exception

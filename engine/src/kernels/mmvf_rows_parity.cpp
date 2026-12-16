@@ -1,8 +1,8 @@
 // Exact multi-row BF16/F32 GEMV checks against independent single-row calls.
-// Run with STRATA_MMVF_ROWS=1; synthetic data, no model or private prompts.
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/core/q4_opt.hpp"
-#include "strata/kernels/window_limits.hpp"
+// Run with QUASAR_MMVF_ROWS=1; synthetic data, no model or private prompts.
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/core/q4_opt.hpp"
+#include "quasar/kernels/window_limits.hpp"
 #include <utility>
 #include <cuda_runtime.h>
 #include <cstdint>
@@ -12,22 +12,22 @@
 #include <random>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 static void ck(cudaError_t e) {
     if (e != cudaSuccess) { std::fprintf(stderr, "%s\n", cudaGetErrorString(e)); std::exit(2); }
 }
 template<class T> static T* alloc(size_t n) {
     T* p = nullptr; ck(cudaMalloc(&p, n * sizeof(T))); return p;
 }
-// Wide groups (T=17..64) with STRATA_ROUTER_WIDE=1 must match independent single-row FP32 MMVF bit-for-bit,
-// including tails and non-contiguous strides. (When STRATA_ROUTER_WIDE is off on sm_80+, #8211 defaults to
-// BF16 TC at T>=9 unless STRATA_BF16_TC=0 is set, so only run exact bitwise wide check when ROUTER_WIDE=1
-// or STRATA_BF16_TC=0.)
+// Wide groups (T=17..64) with QUASAR_ROUTER_WIDE=1 must match independent single-row FP32 MMVF bit-for-bit,
+// including tails and non-contiguous strides. (When QUASAR_ROUTER_WIDE is off on sm_80+, #8211 defaults to
+// BF16 TC at T>=9 unless QUASAR_BF16_TC=0 is set, so only run exact bitwise wide check when ROUTER_WIDE=1
+// or QUASAR_BF16_TC=0.)
 static int test_wide(cudaStream_t s) {
     if (k::kWindowMaxT <= 16) return 0;
-    const char* env = std::getenv("STRATA_ROUTER_WIDE");
+    const char* env = std::getenv("QUASAR_ROUTER_WIDE");
     const bool wide = env && std::strcmp(env, "1") == 0;
-    const char* tc_env = std::getenv("STRATA_BF16_TC");
+    const char* tc_env = std::getenv("QUASAR_BF16_TC");
     const bool tc_off = tc_env && tc_env[0] == '0' && tc_env[1] == '\0';
     if (!wide && !tc_off) return 0;
     int failures = 0;
@@ -74,8 +74,8 @@ static int test_wide(cudaStream_t s) {
 }
 
 int main() {
-    const char* flag = std::getenv("STRATA_MMVF_ROWS");
-    if (!flag || flag[0] != '1') { std::fprintf(stderr, "set STRATA_MMVF_ROWS=1\n"); return 2; }
+    const char* flag = std::getenv("QUASAR_MMVF_ROWS");
+    if (!flag || flag[0] != '1') { std::fprintf(stderr, "set QUASAR_MMVF_ROWS=1\n"); return 2; }
     cudaStream_t s; ck(cudaStreamCreate(&s));
     const int shapes[][2] = {{64,64},{192,67},{512,65},{640,128},{2048,256},{2560,48},
                              {2560,128},{2560,512},{2560,2560},{10240,320}};
@@ -122,7 +122,7 @@ int main() {
         const bool fused = k::bf16_gemv_fp32_mmvf_multi_aux(dx,ldx,dw,got,ldy,ni,no,nt,
                                                           dw+(size_t)no*ni,aux,3,s);
         if (fused) { ck(cudaStreamSynchronize(s)); compare(ref,got,count); compare(aref,aux,(size_t)nt*3); }
-        const bool expect_fused = (nt >= 2 || strata::core::q4_opt_enabled()) && no >= 64;
+        const bool expect_fused = (nt >= 2 || quasar::core::q4_opt_enabled()) && no >= 64;
         if (fused != expect_fused) { std::printf("FAIL eligibility\n"); ++mismatches; }
         ck(cudaGraphExecDestroy(exec)); ck(cudaGraphDestroy(graph));
         ck(cudaFree(dx)); ck(cudaFree(dw)); ck(cudaFree(ref)); ck(cudaFree(got)); ck(cudaFree(aux)); ck(cudaFree(aref));

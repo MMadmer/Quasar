@@ -1,12 +1,12 @@
-// src/prefill/lm_kernels_parity.cu - the two kernels of the layer-major prompt path (STRATA_PREFILL_LAYER_MAJOR=1,
+// src/prefill/lm_kernels_parity.cu - the two kernels of the layer-major prompt path (QUASAR_PREFILL_LAYER_MAJOR=1,
 // #3976 / #1670) against a host reference, on synthetic data of the model's width (N = 2560): no model, a few MiB.
 //   moe_shared_init   acc[t, :] = shared[t, :] * sigmoid(sg[t])      (the device sigmoid is __expf: within 1e-5 relative)
 //   moe_scatter_add   acc[u_tok[u], :] += sum_{j in [u_off[u], u_off[u+1])} u_w[j] * Dm[u_rows[j], :], in that j order,
 //                     one block per token and no atomics: the same bits as the host's fmaf chain, and the same bits on a
 //                     second launch (deterministic)
 // Exit 0 pass, 1 fail, 77 no CUDA device (ctest SKIP_RETURN_CODE).
-#include "strata/prefill/kernels.hpp"
-#include "strata/core/geometry.hpp"
+#include "quasar/prefill/kernels.hpp"
+#include "quasar/core/geometry.hpp"
 
 #include <cuda_runtime.h>
 
@@ -21,10 +21,10 @@
 
 namespace {
 
-constexpr int N = strata::core::kCompiledGeometry.n_embd;
-constexpr int HC = strata::core::kCompiledGeometry.hc;
+constexpr int N = quasar::core::kCompiledGeometry.n_embd;
+constexpr int HC = quasar::core::kCompiledGeometry.hc;
 constexpr int D = N * HC;
-constexpr int KU = strata::core::kCompiledGeometry.n_expert_used;
+constexpr int KU = quasar::core::kCompiledGeometry.n_expert_used;
 
 uint16_t f32_to_bf16_host(float f) {
     uint32_t u;
@@ -67,7 +67,7 @@ void check_shared_init(int64_t T, std::mt19937& g) {
     up(d_sh, shared);
     up(d_sg, sg);
     cudaMemset(d_acc, 0xff, shared.size() * 4);
-    strata::prefill::moe_shared_init(d_sh, d_sg, d_acc, T, nullptr);
+    quasar::prefill::moe_shared_init(d_sh, d_sg, d_acc, T, nullptr);
     ck(cudaDeviceSynchronize(), "sync");
     ck(cudaMemcpy(got.data(), d_acc, got.size() * 4, cudaMemcpyDeviceToHost), "download");
     double worst = 0;
@@ -141,7 +141,7 @@ void check_scatter(int64_t tokens, int64_t rows, int max_per_tok, uint32_t seed)
     std::vector<float> got1(acc0.size()), got2(acc0.size());
     for (int run = 0; run < 2; ++run) {
         up(d_acc, acc0);
-        strata::prefill::moe_scatter_add(d_Dm, d_ut, d_uo, d_ur, d_w, nu, d_acc, nullptr);
+        quasar::prefill::moe_scatter_add(d_Dm, d_ut, d_uo, d_ur, d_w, nu, d_acc, nullptr);
         ck(cudaDeviceSynchronize(), "sync");
         ck(cudaMemcpy((run ? got2 : got1).data(), d_acc, acc0.size() * 4, cudaMemcpyDeviceToHost), "download");
     }
@@ -190,12 +190,12 @@ void check_write_tok(int64_t T, int64_t ldx, uint32_t seed) {
     cudaMemset(d_x2, 0, (size_t) T * ldx * 2);
 
     // Reference: separate gr_write + gr_norm_rs
-    strata::prefill::gr_write(d_Rref, d_bo, d_inj, HC, T, nullptr);
-    strata::prefill::gr_norm_rs(d_Rref, d_wn, eps, d_rs_ref, d_x_ref, T, nullptr, nullptr, ldx, false);
+    quasar::prefill::gr_write(d_Rref, d_bo, d_inj, HC, T, nullptr);
+    quasar::prefill::gr_norm_rs(d_Rref, d_wn, eps, d_rs_ref, d_x_ref, T, nullptr, nullptr, ldx, false);
     // 1-block tok via gr_write_norm_rs
-    strata::prefill::gr_write_norm_rs(d_R1, d_bo, d_inj, HC, d_wn, eps, d_rs1, d_x1, T, nullptr, nullptr, ldx, false);
+    quasar::prefill::gr_write_norm_rs(d_R1, d_bo, d_inj, HC, d_wn, eps, d_rs1, d_x1, T, nullptr, nullptr, ldx, false);
     // 1-block tok + inject (run twice for determinism)
-    const bool ok_i1 = strata::prefill::gr_write_norm_rs_inject(
+    const bool ok_i1 = quasar::prefill::gr_write_norm_rs_inject(
         d_R2, d_bo, d_inj, HC, d_wn, d_wi, eps, d_rs2, d_x2, d_in1, T, nullptr, nullptr, ldx, false);
     std::vector<float> R_ref(R0.size()), R1(R0.size()), R2(R0.size());
     std::vector<float> rs_ref((size_t) T * HC), rs1((size_t) T * HC), rs2((size_t) T * HC);
@@ -214,7 +214,7 @@ void check_write_tok(int64_t T, int64_t ldx, uint32_t seed) {
     ck(cudaMemcpy(in1.data(), d_in1, in1.size() * 4, cudaMemcpyDeviceToHost), "dl");
 
     up(d_R2, R0);
-    const bool ok_i2 = strata::prefill::gr_write_norm_rs_inject(
+    const bool ok_i2 = quasar::prefill::gr_write_norm_rs_inject(
         d_R2, d_bo, d_inj, HC, d_wn, d_wi, eps, d_rs2, d_x2, d_in2, T, nullptr, nullptr, ldx, false);
     ck(cudaDeviceSynchronize(), "write_tok sync2");
     ck(cudaMemcpy(in2.data(), d_in2, in2.size() * 4, cudaMemcpyDeviceToHost), "dl");
@@ -289,13 +289,13 @@ void check_combine_write(int64_t T, int64_t ldx, uint32_t seed) {
     cudaMemset(d_x1, 0, (size_t) T * ldx * 2);
     cudaMemset(d_x2, 0, (size_t) T * ldx * 2);
 
-    strata::prefill::moe_combine(d_Dm32, d_slot, d_mw, d_sh, d_sg, d_bo_ref, T, nullptr);
-    strata::prefill::gr_write(d_Rref, d_bo_ref, d_inj, HC, T, nullptr);
-    strata::prefill::gr_norm_rs(d_Rref, d_wn, eps, d_rs_ref, d_x_ref, T, nullptr, nullptr, ldx, false);
+    quasar::prefill::moe_combine(d_Dm32, d_slot, d_mw, d_sh, d_sg, d_bo_ref, T, nullptr);
+    quasar::prefill::gr_write(d_Rref, d_bo_ref, d_inj, HC, T, nullptr);
+    quasar::prefill::gr_norm_rs(d_Rref, d_wn, eps, d_rs_ref, d_x_ref, T, nullptr, nullptr, ldx, false);
 
-    const bool ok1 = strata::prefill::gr_combine_f32_write_norm_rs(
+    const bool ok1 = quasar::prefill::gr_combine_f32_write_norm_rs(
         d_R1, d_Dm32, d_slot, d_mw, d_sh, d_sg, d_inj, HC, d_wn, eps, d_rs1, d_x1, T, nullptr, nullptr, ldx, false);
-    const bool ok2 = strata::prefill::gr_combine_f32_write_norm_rs_inject(
+    const bool ok2 = quasar::prefill::gr_combine_f32_write_norm_rs_inject(
         d_R2, d_Dm32, d_slot, d_mw, d_sh, d_sg, d_inj, HC, d_wn, d_wi, eps, d_rs2, d_x2, d_in1, T, nullptr, nullptr, ldx, false);
     ck(cudaDeviceSynchronize(), "combine_write sync1");
 
@@ -315,7 +315,7 @@ void check_combine_write(int64_t T, int64_t ldx, uint32_t seed) {
     ck(cudaMemcpy(in1.data(), d_in1, in1.size() * 4, cudaMemcpyDeviceToHost), "dl");
 
     up(d_R2, R0);
-    const bool ok3 = strata::prefill::gr_combine_f32_write_norm_rs_inject(
+    const bool ok3 = quasar::prefill::gr_combine_f32_write_norm_rs_inject(
         d_R2, d_Dm32, d_slot, d_mw, d_sh, d_sg, d_inj, HC, d_wn, d_wi, eps, d_rs2, d_x2, d_in2, T, nullptr, nullptr, ldx, false);
     ck(cudaDeviceSynchronize(), "combine_write sync2");
     ck(cudaMemcpy(in2.data(), d_in2, in2.size() * 4, cudaMemcpyDeviceToHost), "dl");
@@ -389,20 +389,20 @@ void bench_combine_write(int64_t T) {
     cudaMemset(d_wi, 0, (size_t) HC * D * 2);
 
     const float t_unfused = med([&] {
-        strata::prefill::moe_combine(d_Dm, d_slot, d_mw, d_sh, d_sg, d_bo, T, nullptr);
-        strata::prefill::gr_write_norm_rs(d_R, d_bo, d_inj, HC, d_wn, 1e-6f, d_rs, d_x, T, nullptr, nullptr, ldx, false);
+        quasar::prefill::moe_combine(d_Dm, d_slot, d_mw, d_sh, d_sg, d_bo, T, nullptr);
+        quasar::prefill::gr_write_norm_rs(d_R, d_bo, d_inj, HC, d_wn, 1e-6f, d_rs, d_x, T, nullptr, nullptr, ldx, false);
     });
     const float t_f32 = med([&] {
-        strata::prefill::gr_combine_f32_write_norm_rs(d_R, d_Dm, d_slot, d_mw, d_sh, d_sg, d_inj, HC, d_wn, 1e-6f, d_rs, d_x, T, nullptr, nullptr, ldx, false);
+        quasar::prefill::gr_combine_f32_write_norm_rs(d_R, d_Dm, d_slot, d_mw, d_sh, d_sg, d_inj, HC, d_wn, 1e-6f, d_rs, d_x, T, nullptr, nullptr, ldx, false);
     });
     const float t_f32_inj = med([&] {
-        strata::prefill::gr_combine_f32_write_norm_rs_inject(d_R, d_Dm, d_slot, d_mw, d_sh, d_sg, d_inj, HC, d_wn, d_wi, 1e-6f, d_rs, d_x, d_in_out, T, nullptr, nullptr, ldx, false);
+        quasar::prefill::gr_combine_f32_write_norm_rs_inject(d_R, d_Dm, d_slot, d_mw, d_sh, d_sg, d_inj, HC, d_wn, d_wi, 1e-6f, d_rs, d_x, d_in_out, T, nullptr, nullptr, ldx, false);
     });
     const float t_attn = med([&] {
-        strata::prefill::gr_write_norm_rs(d_R, d_bo, d_inj, HC, d_wn, 1e-6f, d_rs, d_x, T, nullptr, nullptr, ldx, false);
+        quasar::prefill::gr_write_norm_rs(d_R, d_bo, d_inj, HC, d_wn, 1e-6f, d_rs, d_x, T, nullptr, nullptr, ldx, false);
     });
     const float t_attn_inj = med([&] {
-        strata::prefill::gr_write_norm_rs_inject(d_R, d_bo, d_inj, HC, d_wn, d_wi, 1e-6f, d_rs, d_x, d_in_out, T, nullptr, nullptr, ldx, false);
+        quasar::prefill::gr_write_norm_rs_inject(d_R, d_bo, d_inj, HC, d_wn, d_wi, 1e-6f, d_rs, d_x, d_in_out, T, nullptr, nullptr, ldx, false);
     });
     std::printf("  T=%-6lld combine+write: unfused %.3f / f32 %.3f (%.2fx) / f32+inj %.3f (%.2fx) | attn_write: tok %.3f / +inj %.3f ms\n",
                 (long long) T, t_unfused, t_f32, t_unfused / t_f32, t_f32_inj, t_unfused / t_f32_inj, t_attn, t_attn_inj);

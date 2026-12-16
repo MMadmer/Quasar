@@ -1,10 +1,10 @@
 // tests/quant/ink_expert_split_test.cpp - the row-split expert evaluation used by the hybrid CPU pool at decode
 // (expert_m1_gu_rows / expert_m1_act / expert_m1_dn_rows) must give the same BITS as eval_inkling2_expert for every
 // split of the rows, for SF4, MX8, S2_K..S8_K and GGUF_RAW experts, in any order the slices run.
-// MIT License - Copyright (c) 2026 Strata contributors
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/quant/sk_codecs.hpp"
+// MIT License - Copyright (c) 2026 Quasar contributors
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/inkling2/inkling2_loop.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -14,8 +14,8 @@
 #include <string>
 #include <vector>
 
-using namespace strata::inkling2;
-using namespace strata::quant::sk;
+using namespace quasar::inkling2;
+using namespace quasar::quant::sk;
 
 namespace {
 
@@ -87,8 +87,8 @@ Expert make_gguf(const GgufType& gt, const GgufType& dt, bool interleaved, std::
     e.gu = e.dn = SkCode::GGUF_RAW;
     e.label = std::string("GGUF_RAW gu=") + gt.nm + " dn=" + dt.nm + (interleaved ? " interleaved" : " split");
     int gbe = 0, gbb = 0, dbe = 0, dbb = 0;
-    strata::block_geometry(gt.t, gbe, gbb);
-    strata::block_geometry(dt.t, dbe, dbb);
+    quasar::block_geometry(gt.t, gbe, gbb);
+    quasar::block_geometry(dt.t, dbe, dbb);
     const size_t grow = (kHidden / gbe) * gbb, drow = (kInter / dbe) * dbb;
     const size_t gu_total = 2 * kInter * grow, dn_total = kHidden * drow;
     const size_t dn_off = (32 + gu_total + 31) & ~size_t(31);
@@ -103,7 +103,7 @@ Expert make_gguf(const GgufType& gt, const GgufType& dt, bool interleaved, std::
     };
     fix(32, 2 * kInter, grow, gbb, gt.fp16_at);
     fix(dn_off, kHidden, drow, dbb, dt.fp16_at);
-    strata::quant::sk::GgufExpertHeader hdr{};
+    quasar::quant::sk::GgufExpertHeader hdr{};
     hdr.magic = 0x47475546u; hdr.gu_type = gt.t; hdr.dn_type = dt.t; hdr.flags = interleaved ? 1u : 0u;
     hdr.gate_scale = 1.0f; hdr.up_scale = 0.75f; hdr.dn_scale = 0.5f;
     std::memcpy(e.body.data(), &hdr, sizeof(hdr));

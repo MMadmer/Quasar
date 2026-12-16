@@ -1,6 +1,6 @@
 /**
- * Custom builds: the person's own compatible fine-tunes, merges and quantizations of a model Strata's engines already run, kept in place
- * (.strata or .gguf files on their own disk). Control writes one run config per build (`strata-<family>-custom-<name>.json`, with `custom: true`);
+ * Custom builds: the person's own compatible fine-tunes, merges and quantizations of a model Quasar's engines already run, kept in place
+ * (.strata or .gguf files on their own disk). Control writes one run config per build (`quasar-<family>-custom-<name>.json`, with `custom: true`);
  * this file turns those installed rows into versions of their parent model, so they are listed beside the official builds and are picked the same way.
  * Pure logic only (no screen code): the cleaning of the name, the choice of group and the size figures.
  */
@@ -23,7 +23,7 @@ export interface CustomRow {
 /** The display groups the Models screen shows (native-catalog.ts), by the id of the group. */
 export type CustomGroup = 'qwen3.8' | 'qwen3.6' | 'ornith' | 'hy4-flash' | 'inkling-2-mini' | 'qwen4-35b-a3b' | 'ling-3.2-air';
 
-/** Which display group a setup family belongs to; undefined for a family Strata does not run as a custom build. */
+/** Which display group a setup family belongs to; undefined for a family Quasar does not run as a custom build. */
 export function customGroupOf(baseFamily: string | undefined | null): CustomGroup | undefined {
   const f = String(baseFamily ?? '').toLowerCase();
   if (!f) return undefined;
@@ -37,9 +37,9 @@ export function customGroupOf(baseFamily: string | undefined | null): CustomGrou
 }
 
 /** The file types each display group's engine reads as a custom build. HY-4 Flash has no GGUF loader. */
-export const CUSTOM_FILE_TYPES: Record<CustomGroup, readonly ('gguf' | 'strata')[]> = {
-  'qwen3.8': ['gguf'], 'qwen3.6': ['gguf'], ornith: ['gguf'], 'hy4-flash': ['strata'], 'inkling-2-mini': ['strata', 'gguf'],
-  'qwen4-35b-a3b': ['gguf', 'strata'], 'ling-3.2-air': ['strata'],
+export const CUSTOM_FILE_TYPES: Record<CustomGroup, readonly ('gguf' | 'quasar')[]> = {
+  'qwen3.8': ['gguf'], 'qwen3.6': ['gguf'], ornith: ['gguf'], 'hy4-flash': ['quasar'], 'inkling-2-mini': ['quasar', 'gguf'],
+  'qwen4-35b-a3b': ['gguf', 'quasar'], 'ling-3.2-air': ['quasar'],
 };
 
 /** A name for the person to read: printable characters only, no path separators, one line, at most `max` characters. */
@@ -52,12 +52,12 @@ export function suggestedDisplayName(suggested: unknown, path: string): string {
   const fromCheck = cleanDisplayName(suggested);
   if (fromCheck) return fromCheck;
   const file = String(path ?? '').split(/[\\/]/).filter(Boolean).pop() ?? '';
-  return cleanDisplayName(file.replace(/-\d{5}-of-\d{5}(?=\.gguf$)/i, '').replace(/\.(gguf|strata)$/i, ''));
+  return cleanDisplayName(file.replace(/-\d{5}-of-\d{5}(?=\.gguf$)/i, '').replace(/\.(gguf|quasar)$/i, ''));
 }
 
 /** The file to hand to the installer for a custom build: the picked file itself (a folder can hold the official files too), else the checked folder. */
 export function customTarget(picked: string, modelDir: string | undefined, isCustom: boolean): string {
-  return isCustom && /\.(gguf|strata)$/i.test(picked) ? picked : (modelDir ?? picked);
+  return isCustom && /\.(gguf|quasar)$/i.test(picked) ? picked : (modelDir ?? picked);
 }
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
@@ -93,7 +93,7 @@ export function customVersion<T extends NativeSize & { sourceFamily?: string }>(
 
 /**
  * The display groups with every installed custom build added to its parent model, after the official builds. Groups are never changed in place.
- * A custom build whose family is not one Strata runs is left out; a group that has no entry yet (Ornith with nothing offered) is made.
+ * A custom build whose family is not one Quasar runs is left out; a group that has no entry yet (Ornith with nothing offered) is made.
  */
 export function withCustomBuilds<S extends NativeSize & { sourceFamily?: string }, G extends { family: string; title: string; sizes: S[]; images?: boolean; about?: string; experimental?: boolean }>(groups: G[], rows: readonly CustomRow[] | null | undefined): G[] {
   const custom = (rows ?? []).filter(r => r?.custom === true && typeof r.model === 'string' && r.model);

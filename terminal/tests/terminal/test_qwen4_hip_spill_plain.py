@@ -1,4 +1,4 @@
-"""Qwen4 on AMD (hip, strata-q4-lite): Auto starts a .strata tier plain where its experts spill out of the card's video memory (qwen4_fit.HIP_SPILL_PLAIN_WHY).
+"""Qwen4 on AMD (hip, quasar-q4-lite): Auto starts a .strata tier plain where its experts spill out of the card's video memory (qwen4_fit.HIP_SPILL_PLAIN_WHY).
 
 Measured 2026-12-15 (AMD-ONE, boxia RX 6700 XT 12 GB, Compact v3, the Control's own argv): MTP --spec 2 x1.02 at a short chat, x0.97 at a 4K prompt, and greedy ids at 4K differed from plain in 2 of 3
 rounds.  The fit number is the Control's own (qwen4_fit.vram_need_gib at 128K, int8 K/V, with the draft layer).  Drafting MTP by name (or --mtp on) still starts the drafter; a card that holds the tier, a unified
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import unittest
 
-from strata_control import drafting, qwen4_fit
+from quasar_control import drafting, qwen4_fit
 
 TIERS = ("Compact", "Balanced", "Ultra")
 

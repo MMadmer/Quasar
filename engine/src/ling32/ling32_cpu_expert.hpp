@@ -9,7 +9,7 @@
 
 #include <cstdint>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 constexpr int cpu_sk_bytes(int code) { return code == 4 ? 134 : code == 5 ? 166 : code == 6 ? 198 : 262; }
 
@@ -19,4 +19,4 @@ void sk_transpose_x(const float* x, int K, float* xT);
 // out[r] for rows r0 .. r1 - 1 of the S_K matrix at W (row r at W + r * nsb * superblock bytes), code 4 / 5 / 6 / 8, against the activation xT (nsb * 256 values).
 void sk_rows_exact(const uint8_t* W, int code, int nsb, int r0, int r1, const float* xT, float* out);
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

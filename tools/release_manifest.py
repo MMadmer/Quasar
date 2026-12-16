@@ -5,13 +5,13 @@
     python tools/release_manifest.py --write     write the manifest's versions into the current pages
 
 What it covers (standard library only, no network):
-  * the manifest against the code: app/Terminal version (terminal/strata_cli/__init__.py, app/host and app/desktop package
+  * the manifest against the code: app/Terminal version (terminal/quasar_cli/__init__.py, app/host and app/desktop package
     files, Cargo.toml) and Control/engine version (the CMake project version);
   * the three installer file names in the manifest's asset list;
-  * every installer file name (Strata-<version>-windows-x64-setup.exe, ...-linux-x86_64.AppImage, ...-macos-arm64.dmg)
+  * every installer file name (Quasar-<version>-windows-x64-setup.exe, ...-linux-x86_64.AppImage, ...-macos-arm64.dmg)
     in a current page: the version must be the manifest's, and the file must be in the release's asset list;
   * the version lines of the pages listed in LINES below;
-  * the release switch of every model family the release plan names ("planned_families" in the manifest, --families, STRATA_RELEASE_FAMILIES):
+  * the release switch of every model family the release plan names ("planned_families" in the manifest, --families, QUASAR_RELEASE_FAMILIES):
     a planned family whose terminal/data/<family>-sources.json still says "released": false fails the check.
 Release notes, measurement logs and docs/history/ keep the versions they were written with; tools/doc_pages.py says which
 pages are archived.  To bump a release: change the version sources, edit docs/data/release.json, run --write, run --check.
@@ -28,9 +28,9 @@ import doc_pages  # noqa: E402
 ROOT = doc_pages.ROOT
 MANIFEST = os.path.join(ROOT, "docs", "data", "release.json")
 
-INSTALLER_NAMES = ("Strata-{v}-windows-x64-setup.exe", "Strata-{v}-linux-x86_64.AppImage", "Strata-{v}-macos-arm64.dmg")
+INSTALLER_NAMES = ("Quasar-{v}-windows-x64-setup.exe", "Quasar-{v}-linux-x86_64.AppImage", "Quasar-{v}-macos-arm64.dmg")
 # Any installer-looking file name in a current page.  Group 1 is the version.
-INSTALLER_RE = re.compile(r"Strata-(\d+\.\d+(?:\.\d+)*)-(?:windows-x64-setup\.exe|linux-x86_64\.AppImage|macos-arm64\.dmg)")
+INSTALLER_RE = re.compile(r"Quasar-(\d+\.\d+(?:\.\d+)*)-(?:windows-x64-setup\.exe|linux-x86_64\.AppImage|macos-arm64\.dmg)")
 
 V = r"(\d+\.\d+(?:\.\d+)*)"
 # (page, regex, manifest keys): the regex has one group per key, each holding a version.  A rule that matches nothing is
@@ -38,8 +38,8 @@ V = r"(\d+\.\d+(?:\.\d+)*)"
 LINES = [
     ("docs/README.md", r"This documentation is for version " + V + r"\.", ["product_version"]),
     ("docs/INSTALL.md", r"\(version " + V + r"\)", ["product_version"]),
-    ("docs/AI_SETUP.md", r"install Strata \(version " + V + r"\)", ["product_version"]),
-    ("docs/SOURCE_INSTALL.md", r"use Strata \(version " + V + r"\)", ["product_version"]),
+    ("docs/AI_SETUP.md", r"install Quasar \(version " + V + r"\)", ["product_version"]),
+    ("docs/SOURCE_INSTALL.md", r"use Quasar \(version " + V + r"\)", ["product_version"]),
     ("AGENTS.md", r"^Version " + V + r", engine " + V + r"\.", ["product_version", "engine_version"]),
     ("docs/AI_REFERENCE.md", r"against the " + V + r" release tree \(app and Terminal " + V + r"; Control " + V + r", engines " + V + r"\)",
      ["product_version", "product_version", "control_version", "engine_version"]),
@@ -50,10 +50,10 @@ LINES = [
     ("tools/packaging/UPDATES.md", r"pack-control <control folder> --version " + V, ["control_version"]),
     ("tools/packaging/UPDATES.md", r"VERSION file\s*\n\s*# \(" + V + r"\)", ["control_version"]),
     ("tools/packaging/UPDATES.md", r'"version": "' + V + r'", "platform": "linux-x86_64", "backend": "cuda"', ["engine_version"]),
-    ("tools/packaging/UPDATES.md", r"engine/strata-engine-" + V + r"-linux-x86_64-cuda-cuda13", ["engine_version"]),
-    ("docs/MEDIA_KIT.md", r"for Strata " + V + r"\.", ["product_version"]),
+    ("tools/packaging/UPDATES.md", r"engine/quasar-engine-" + V + r"-linux-x86_64-cuda-cuda13", ["engine_version"]),
+    ("docs/MEDIA_KIT.md", r"for Quasar " + V + r"\.", ["product_version"]),
     ("tools/packaging/README.md", r"\(app and Terminal " + V + r", Control " + V + r", engines " + V + r"\)", ["product_version", "control_version", "engine_version"]),
-    ("tools/packaging/ENGINE-COMPONENT.md", r'"name": "strata-engine", "version": "' + V + '"', ["engine_version"]),
+    ("tools/packaging/ENGINE-COMPONENT.md", r'"name": "quasar-engine", "version": "' + V + '"', ["engine_version"]),
     ("tools/packaging/ENGINE-COMPONENT.md", r"package_engine.py --src <build folder> --backend cuda --version " + V, ["engine_version"]),
 ]
 
@@ -75,10 +75,10 @@ def first(rel_path, pattern):
 
 def code_versions():
     """Where the versions come from in the source tree: name -> (value found, manifest key)."""
-    cmake = first("engine/CMakeLists.txt", r"^project\(strata VERSION ([0-9.]+) ")
+    cmake = first("engine/CMakeLists.txt", r"^project\(quasar VERSION ([0-9.]+) ")
     return {
         # the Terminal says the product version, or (a Control-only hotfix such as 0.2.13.1) the manifest's optional terminal_version
-        "terminal/strata_cli/__init__.py": (first("terminal/strata_cli/__init__.py", r'^PRODUCT_VERSION = "([^"]+)"'), "terminal_version"),
+        "terminal/quasar_cli/__init__.py": (first("terminal/quasar_cli/__init__.py", r'^PRODUCT_VERSION = "([^"]+)"'), "terminal_version"),
         "app/host/package.json": (json.loads(read("app/host/package.json")).get("version"), "product_version"),
         "app/desktop/package.json": (json.loads(read("app/desktop/package.json")).get("version"), "product_version"),
         "app/desktop/src-tauri/Cargo.toml": (first("app/desktop/src-tauri/Cargo.toml", r'^version = "([^"]+)"'), "product_version"),
@@ -94,7 +94,7 @@ def held_installers(manifest):
 
 
 def expand(manifest):
-    kinds = set()                                          # "Strata-0.2.28-macos-arm64.dmg" -> "Strata--macos-arm64.dmg": the installer kind a held name stands for
+    kinds = set()                                          # "Quasar-0.2.28-macos-arm64.dmg" -> "Quasar--macos-arm64.dmg": the installer kind a held name stands for
     for h in held_installers(manifest):
         m = INSTALLER_RE.fullmatch(h)
         if m:
@@ -144,7 +144,7 @@ def release_switch_problems(families, data_dir=None):
 
     A family that is planned for the release but whose terminal/data/<family>-sources.json still says `"released": false` ships hidden: its
     sources are ignored and it is in no model list (0.2.25: Ling was nearly shipped like that). `families` is the list the release plan names
-    (the manifest's "planned_families", the --families option or STRATA_RELEASE_FAMILIES). A family whose sources file has no `released`
+    (the manifest's "planned_families", the --families option or QUASAR_RELEASE_FAMILIES). A family whose sources file has no `released`
     word has no switch and passes; a file that is missing, unreadable or whose `released` is anything but the real true fails."""
     data_dir = data_dir or os.path.join(ROOT, "terminal", "data")
     problems = []
@@ -193,7 +193,7 @@ def check(manifest, families=()):
             # release stays the one the feed points at) adds Control packages to that release and builds no engine.
             carried = bool(manifest.get("engines_from")) \
                 and _vkey(manifest["control_version"]) > _vkey(want) \
-                and any(a.startswith("strata-engine-%s-" % want) for a in manifest["assets"])
+                and any(a.startswith("quasar-engine-%s-" % want) for a in manifest["assets"])
             if found != manifest["control_version"] or not (found == want or found.startswith(want + ".") or carried):
                 problems.append("%s says %s, docs/data/release.json %s is %s (control_version %s)" % (where, found, key, want, manifest["control_version"]))
         elif found != want:
@@ -235,13 +235,13 @@ def main(argv=None):
     g.add_argument("--check", action="store_true")
     g.add_argument("--write", action="store_true")
     ap.add_argument("--families", default="", help="model families the release plan names (comma separated, ids as in terminal/data/<family>-sources.json); "
-                    "the check fails when one still ships \"released\": false. Added to \"planned_families\" of docs/data/release.json and to STRATA_RELEASE_FAMILIES.")
+                    "the check fails when one still ships \"released\": false. Added to \"planned_families\" of docs/data/release.json and to QUASAR_RELEASE_FAMILIES.")
     args = ap.parse_args(argv)
     manifest = load()
     if args.write:
         changed = write(manifest)
         print("updated %d page(s)%s" % (len(changed), "".join("\n  " + c for c in changed)))
-    problems = check(manifest, split_families(args.families) + split_families(os.environ.get("STRATA_RELEASE_FAMILIES", "")))
+    problems = check(manifest, split_families(args.families) + split_families(os.environ.get("QUASAR_RELEASE_FAMILIES", "")))
     for p in problems:
         print("FAIL " + p)
     print("release manifest: %s" % ("%d problem(s)" % len(problems) if problems else "ok (%s, engine %s)" % (manifest["product_version"], manifest["engine_version"])))

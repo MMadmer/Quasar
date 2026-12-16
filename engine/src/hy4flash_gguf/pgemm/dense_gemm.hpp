@@ -1,4 +1,4 @@
-// Strata's own dequantisation kernels and dense fp16 GEMM for the Hy4-Flash GGUF engine (clean-room: written from
+// Quasar's own dequantisation kernels and dense fp16 GEMM for the Hy4-Flash GGUF engine (clean-room: written from
 // phaseA-tests/hy4gguf/FORMAT-SPEC.md; the only third-party code involved is NVIDIA's cuBLAS).
 //
 //  * dequant_f16 / dequant_f32: rows of a Q8_0 / Q4_K / Q6_K (and F32, F16, BF16) matrix into fp16 / float32.
@@ -17,7 +17,7 @@
 #include <memory>
 #include <string>
 
-namespace strata::hy4_flash::pgemm {
+namespace quasar::hy4_flash::pgemm {
 
 /// GGUF type ids handled: F32 0, F16 1, Q8_0 8, Q4_K 12, Q6_K 14, BF16 30.
 bool dequant_supported(int type);
@@ -46,4 +46,4 @@ private:
     std::unique_ptr<Impl> p_;
 };
 
-}  // namespace strata::hy4_flash::pgemm
+}  // namespace quasar::hy4_flash::pgemm

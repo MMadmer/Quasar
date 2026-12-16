@@ -9,7 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-from strata_control import qwen4_fit  # noqa: E402
+from quasar_control import qwen4_fit  # noqa: E402
 
 
 class Repair(unittest.TestCase):
@@ -33,7 +33,7 @@ class Repair(unittest.TestCase):
         body = src[src.index("def install_qwen4_main("):]
         body = body[:body.index("\ndef ", 10)]
         self.assertIn("qwen4_defer_drafter(a, mtp_mode, main_here) and not (", body)
-        self.assertIn("qwen4_family.find_file(qwen4_family.MTP_FILE, strata, [folder, *extra]) is None", body)
+        self.assertIn("qwen4_family.find_file(qwen4_family.MTP_FILE, quasar, [folder, *extra]) is None", body)
         self.assertIn("qwen4_main_repairs_drafter(mtp_mode, own, vram_gib, unified, model, backend", body)
         self.assertIn("say(QWEN4_MTP_REPAIR_LINE.format(", body)                                  # the repair says itself (QA's update test looks for this line)
 

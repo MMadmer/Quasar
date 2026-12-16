@@ -25,11 +25,11 @@
 
 #include "hy4_json.h"
 #include "hy4_manifest.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/ngram/hy4_engram_reader.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/ngram/hy4_engram_reader.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
-using namespace strata;
+using namespace quasar;
 using hy4::JVal;
 
 static double now_s() {
@@ -45,7 +45,7 @@ using hy4::F_S2; using hy4::F_S3; using hy4::F_S4; using hy4::F_S5; using hy4::F
 struct Model {
     Cfg c;
     Engram e;
-    artifact::StrataFileReader rd;
+    artifact::QuasarFileReader rd;
     std::unordered_map<std::string, TInfo> T;
     std::vector<uint8_t> trunk;
     uint64_t sec4_off = 0;

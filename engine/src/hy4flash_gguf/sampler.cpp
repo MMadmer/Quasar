@@ -1,5 +1,5 @@
-// src/hy4flash_gguf/sampler.cpp - see include/strata/hy4flash_gguf/sampler.hpp.
-#include "strata/hy4flash_gguf/sampler.hpp"
+// src/hy4flash_gguf/sampler.cpp - see include/quasar/hy4flash_gguf/sampler.hpp.
+#include "quasar/hy4flash_gguf/sampler.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <unordered_set>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 const char* arg(int argc, char** argv, const char* flag) {
@@ -164,4 +164,4 @@ std::int64_t Sampler::pick(const float* logits, std::int64_t n_vocab,
     return cand_.back().second;   // rounding left `u` past the end
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

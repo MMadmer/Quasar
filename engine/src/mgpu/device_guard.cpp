@@ -1,9 +1,9 @@
 // src/mgpu/device_guard.cpp - DeviceGuard (GPU builds).
-#include "strata/mgpu/device_guard.hpp"
+#include "quasar/mgpu/device_guard.hpp"
 
 #include "rt.hpp"
 
-namespace strata::mgpu {
+namespace quasar::mgpu {
 
 int DeviceGuard::current() {
     int d = -1;
@@ -34,4 +34,4 @@ DeviceGuard::~DeviceGuard() {
     if (ok_ && switched_) (void) cudaSetDevice(prev_);
 }
 
-}  // namespace strata::mgpu
+}  // namespace quasar::mgpu

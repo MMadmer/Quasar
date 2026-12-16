@@ -13,7 +13,7 @@ import { build } from 'esbuild';
 const root = join(import.meta.dirname, '..');
 const bundle = async entry => {
   const out = await build({ stdin: { contents: `export * from '${entry}';`, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.json': 'json' }, logLevel: 'silent' });
-  const tmp = mkdtempSync(join(tmpdir(), 'strata-word-table-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'quasar-word-table-'));
   try { writeFileSync(join(tmp, 'mod.mjs'), out.outputFiles[0].text); return await import(pathToFileURL(join(tmp, 'mod.mjs')).href); } finally { rmSync(tmp, { recursive: true, force: true }); }
 };
 const { withWordTable, wordTableExtraGb, wordTableShownExtra } = await bundle('./src/lib/qwen4');

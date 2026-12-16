@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""golden_compare.py - compare `strata-ling32 --jobs` output with L32-ART's golden set (phaseA-tests/ling32/golden, see its README.md).
+"""golden_compare.py - compare `quasar-ling32 --jobs` output with L32-ART's golden set (phaseA-tests/ling32/golden, see its README.md).
 
     python golden_compare.py make-jobs GOLDEN_DIR OUT.jsonl [--gen 128] [--tf 64]       prompts + continuations of the golden .npz files -> the engine's jobs file
     python golden_compare.py compare   GOLDEN_DIR ENGINE_OUT_DIR [--json OUT.json]       the gate numbers

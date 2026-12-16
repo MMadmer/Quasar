@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from strata_control import drafting  # noqa: E402
+from quasar_control import drafting  # noqa: E402
 
 
 class SyclDflash2Planning(unittest.TestCase):

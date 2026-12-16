@@ -1,12 +1,12 @@
 // engine/metal/src/hy4flash_gguf/model.h - hy4-flash's weights for the Metal engine.
 //
 // THE TWO GGUF READERS HAVE DIFFERENT JOBS, and mixing them up crashes the process:
-//   * `strata::GgufModel` (include/strata/artifact/gguf_reader.hpp, header-only) reads the METADATA of BOTH
+//   * `quasar::GgufModel` (include/quasar/artifact/gguf_reader.hpp, header-only) reads the METADATA of BOTH
 //     shards.  It is the only one that may touch shard 2, whose single tensor is the 59 GiB Engram table in
 //     F8_E4M3 (GGUF type 43).
 //   * `gguf::File` (metal/src/gguf_lite.h) gives the TENSOR OFFSETS, and only for SHARD 1: its
 //     block geometry is own_quant.h's (hy4q::block_bytes), which knows 43 for the size only; the Engram table is read by
-//     strata::GgufModel and never by this reader.
+//     quasar::GgufModel and never by this reader.
 //
 // WHAT IS RESIDENT AND WHAT IS NOT.  `load_dense` reads everything but the routed experts into one anonymous
 // Metal buffer with F_NOCACHE preads (no file cache, so the pages are the engine's and nothing else's), and
@@ -24,20 +24,20 @@
 #include "engine/stream.h"
 #include "gguf_lite.h"
 #include "mtl_rt.h"
-#include "strata/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
 
 #include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 enum { kGate = 0, kUp = 1, kDown = 2 };
 
 /// One expert ordinal's three weight slices, as byte ranges of the GGUF.
 ///
-/// THE ORDINAL IS NOT THE BLOCK ID (include/strata/hy4flash_gguf/geometry.hpp): block 0 is the dense FFN and has no
+/// THE ORDINAL IS NOT THE BLOCK ID (include/quasar/hy4flash_gguf/geometry.hpp): block 0 is the dense FFN and has no
 /// experts, blocks 1..41 are ordinals 0..40, and the MTP block takes the last ordinal, 41.  Every per-expert
 /// statistic, the profile and the arena key off the ordinal, so an off-by-one here reads another block's experts.
 struct ExpertSlices {
@@ -72,7 +72,7 @@ struct Model {
     uint64_t dense_bytes = 0;            ///< what was read (0 until load_dense)
     double load_s = 0;
     mtl::Buffer dense;
-    strata::metal_engine::ExpertStream stream;
+    quasar::metal_engine::ExpertStream stream;
 
     /// Shard 1's entry for `name`, or nullptr.  After `load_dense` a dense tensor's `offset` is its offset in
     /// `dense`, not in the file.
@@ -93,4 +93,4 @@ std::string load_dense(Model& m, mtl::Context& cx);
 /// One line per fact, for `--help`-style output: the geometry, the dense plan and the expert types per ordinal.
 std::string describe(const Model& m);
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

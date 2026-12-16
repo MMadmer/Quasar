@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import drafting, drafting_fetch
+from quasar_control import drafting, drafting_fetch
 from tests.terminal.launch_support import run_cli
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -60,14 +60,14 @@ class IntelCardsAreToldByName(unittest.TestCase):
         self.assertNotIn("has not been tested", h("sycl", ["arc_a"]).line)
 
     def test_the_probe_gives_the_card_class_on_a_sycl_computer(self):
-        from strata_control import engine_component
+        from quasar_control import engine_component
         with mock.patch.object(drafting, "_HARDWARE", []), mock.patch.object(drafting, "_HARDWARE_MISS", []), mock.patch.object(engine_component, "detect_backend", return_value=("sycl", "test")),                 mock.patch.object(engine_component, "cuda_archs_present", return_value=[]), mock.patch.object(engine_component, "hip_archs_present", return_value=[]),                 mock.patch.object(drafting, "sycl_archs_present", return_value=["arc_a"]):
             self.assertEqual(drafting.detect_hardware(), ("sycl", ["arc_a"]))
         with mock.patch.object(drafting, "_HARDWARE", []), mock.patch.object(drafting, "_HARDWARE_MISS", []), mock.patch.object(engine_component, "detect_backend", return_value=("sycl", "test")),                 mock.patch.object(engine_component, "cuda_archs_present", return_value=[]), mock.patch.object(engine_component, "hip_archs_present", return_value=[]),                 mock.patch.object(drafting, "sycl_archs_present", return_value=["arc_b"]):
             self.assertEqual(drafting.hardware_support(*drafting.detect_hardware()).level, "untested")
 
     def test_the_adapters_of_a_windows_pc_and_the_sysfs_cards_of_a_linux_one(self):
-        from strata_control import engine_component, intel_spec
+        from quasar_control import engine_component, intel_spec
         adapters = [{"vendor": "8086", "device": 0x56A1, "name": "Intel(R) Arc(TM) A750 Graphics"}, {"vendor": "10de", "device": 1, "name": "NVIDIA GeForce"},
                     {"vendor": "8086", "device": 0x4680, "name": "Intel(R) UHD Graphics 770"}]
         with mock.patch.object(drafting.os, "name", "nt"), mock.patch.object(engine_component, "windows_display_adapters", return_value=adapters):
@@ -78,12 +78,12 @@ class IntelCardsAreToldByName(unittest.TestCase):
 
 
 class ADriverThatIsNotReadyYet(unittest.TestCase):
-    """A service started at boot: `strata serve` looks at the card about 0.4 s after it starts. On Ubuntu with an RTX 4080 SUPER that was before the
+    """A service started at boot: `quasar serve` looks at the card about 0.4 s after it starts. On Ubuntu with an RTX 4080 SUPER that was before the
     NVIDIA driver answered (nvidia-smi exit 9, only the boot framebuffer in /sys/class/drm), and the start 12 s later chose the MTP with "DFlash2 isn't
     available on this graphics card" on every boot; a restart of the service gave DFlash2."""
 
     def probes(self, backend, archs):
-        from strata_control import engine_component
+        from quasar_control import engine_component
         return mock.patch.multiple(engine_component, detect_backend=mock.Mock(return_value=(backend, "test")),
                                    cuda_archs_present=mock.Mock(return_value=list(archs)), hip_archs_present=mock.Mock(return_value=[]))
 
@@ -100,14 +100,14 @@ class ADriverThatIsNotReadyYet(unittest.TestCase):
                 self.assertEqual(drafting.detect_hardware(), ("cuda", ["sm_89"]), "later (the start 12 s after boot) it is asked again")
 
     def test_a_card_that_was_found_is_looked_up_once(self):
-        from strata_control import engine_component
+        from quasar_control import engine_component
         with mock.patch.object(drafting, "_HARDWARE", []), mock.patch.object(drafting, "_HARDWARE_MISS", []), self.probes("cuda", ["sm_89"]):
             self.assertEqual([drafting.detect_hardware(), drafting.detect_hardware()], [("cuda", ["sm_89"])] * 2)
             self.assertEqual(engine_component.detect_backend.call_count, 1)
 
 
 class WhereTheEngineCanRunIt(unittest.TestCase):
-    """DFlash2 exists in the engines of drafting.DFLASH2_BACKENDS (CUDA, HIP, Metal; CMakeLists.txt STRATA_HAVE_DFLASH2): the choice is offered, and applied, only there."""
+    """DFlash2 exists in the engines of drafting.DFLASH2_BACKENDS (CUDA, HIP, Metal; CMakeLists.txt QUASAR_HAVE_DFLASH2): the choice is offered, and applied, only there."""
 
     def test_the_matrix(self):
         h = drafting.hardware_support
@@ -296,7 +296,7 @@ class OfflineAndReuse(unittest.TestCase):
 
 
 class OneRequestAtATime(unittest.TestCase):
-    """DFlash2 cannot run beside request slots (--batch); Strata fills slots in by itself, so a choice that means DFlash2 (named, or Auto) means one request."""
+    """DFlash2 cannot run beside request slots (--batch); Quasar fills slots in by itself, so a choice that means DFlash2 (named, or Auto) means one request."""
 
     def test_the_choice_that_means_dflash2_on_a_computer_that_can_run_it(self):
         want = drafting.wants_one_request
@@ -381,11 +381,11 @@ class TheQ4Pack(unittest.TestCase):
 
 
 class TheTerminalStep(unittest.TestCase):
-    """strata launch: the Drafting step exists only where there is something to choose."""
+    """quasar launch: the Drafting step exists only where there is something to choose."""
 
     def flow(self, family, hardware):
         from types import SimpleNamespace
-        from strata_cli.launch.screens import flow_for
+        from quasar_cli.launch.screens import flow_for
         ctx = SimpleNamespace(computer=SimpleNamespace(usable_gpus=[0]), settings=SimpleNamespace(family=family))
         with mock.patch.object(drafting, "detect_hardware", return_value=hardware), serving_dflash2():
             return flow_for(ctx)
@@ -405,8 +405,8 @@ class TheTerminalStep(unittest.TestCase):
 
     def test_the_choice_is_saved_as_the_flag_would_and_auto_writes_nothing(self):
         from types import SimpleNamespace
-        from strata_cli.launch import settings as S
-        from strata_cli.launch.screens import DraftingScreen
+        from quasar_cli.launch import settings as S
+        from quasar_cli.launch.screens import DraftingScreen
         self.assertEqual([k for k, _ in DraftingScreen.CHOICES], list(S.DRAFTING_MODES))
         for key, saved in (("dflash2", "dflash2"), ("auto", None), ("off", "off")):
             fake = SimpleNamespace(ctx=SimpleNamespace(settings=S.LaunchSettings(), base_config=lambda: None), menu=lambda key=key: SimpleNamespace(current=SimpleNamespace(key=key)))

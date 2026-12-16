@@ -1,20 +1,20 @@
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/cuda/vhead_bitplane_r9700.cuh - Radeon AI PRO R9700 (gfx1201, Wave32 INT8 WMMA 16x16x16)
 // exact 2-stage Cauchy-Schwarz Bit-Plane LM head repack & Stage 1 kernels (Q8_0, Q6_K, Q4_K, Q5_K).
-// Included only from vhead_bitplane.cu under #if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906).
+// Included only from vhead_bitplane.cu under #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906).
 #pragma once
 
 #if defined(__HIP_DEVICE_COMPILE__) && (defined(__gfx1200__) || defined(__gfx1201__))
-#define STRATA_VHEAD_GFX12 1
+#define QUASAR_VHEAD_GFX12 1
 using vhr_i8x8_t  = int __attribute__((ext_vector_type(2)));
 using vhr_i32x8_t = int __attribute__((ext_vector_type(8)));
 __device__ __forceinline__ vhr_i32x8_t vhr_wmma_s8(vhr_i8x8_t a, vhr_i8x8_t b, vhr_i32x8_t c) {
     return __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32_gfx12(true, a, true, b, c, false);
 }
 #else
-#define STRATA_VHEAD_GFX12 0
+#define QUASAR_VHEAD_GFX12 0
 #endif
 
 // ---- gfx1201 Wave32 WMMA 16x16x16 Repack Kernels ----
@@ -243,7 +243,7 @@ __global__ void __launch_bounds__(128) vhead_stage1_r97_kernel(
     const float* __restrict__ x_sum, int n_in, int n_out, int T,
     int32_t* __restrict__ d_max_lo, float* __restrict__ d_tile_hi,
     unsigned long long* __restrict__ d_seed_best) {
-#if STRATA_VHEAD_GFX12
+#if QUASAR_VHEAD_GFX12
     constexpr bool IS_Q6K  = (MODE == 1);
     constexpr bool HAS_OFF = (MODE == 2);
     constexpr int kActPad  = 264;  // 256B (8 * 32B) + 8B pad -> 8B aligned & 0 LDS bank conflicts!

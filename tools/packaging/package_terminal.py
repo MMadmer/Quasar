@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build the self-contained Strata Terminal distribution for Windows x64, Linux x86_64, Linux aarch64 (the DGX Spark) or macOS arm64.
+"""Build the self-contained Quasar Terminal distribution for Windows x64, Linux x86_64, Linux aarch64 (the DGX Spark) or macOS arm64.
 
 The requirement this exists for (checklist P04, and the owner's rule that starting or serving never fetches Python
 packages from the internet): a user installs the terminal without Desktop, and needs no development checkout, no
 system Python, no pip run, no compiler. So the archive carries its own Python runtime and its own dependencies, and
-the `strata` launchers prefer them.
+the `quasar` launchers prefer them.
 
 What goes in
 ------------
@@ -17,12 +17,12 @@ What goes in
   transitive, is named with an exact version and the SHA-256 of the wheel(s) accepted, so nothing else can land in
   the bundle. pip itself is the one the interpreter shipped with (not upgraded), and it is removed from the bundle
   after that install, with ensurepip's spare wheel (drop_pip, #5303): the bundle never runs pip;
-* the application: `strata.py`, `strata_control`, `strata_cli`, `serve`, a `VERSION` file and the docs the CLI
+* the application: `quasar.py`, `quasar_control`, `quasar_cli`, `serve`, a `VERSION` file and the docs the CLI
   references;
 * the read-only tooling under `tools/` that the terminal paths import. Everything else under `tools/` is engine
   installation and preparation work and is deliberately excluded: the serving import graph must not pull it in
   (tests/terminal/test_no_acquisition.py checks that);
-* launchers: `bin/strata.cmd` and `bin/strata-direct.ps1` (Windows; the PowerShell one is not called strata.ps1, which PowerShell would run before strata.cmd), `bin/strata` (Linux, macOS).
+* launchers: `bin/quasar.cmd` and `bin/quasar-direct.ps1` (Windows; the PowerShell one is not called quasar.ps1, which PowerShell would run before quasar.cmd), `bin/quasar` (Linux, macOS).
 
 What does NOT go in
 -------------------
@@ -97,45 +97,45 @@ PYTHON_PIN = {**PYTHON_PINS["darwin-arm64"], "target": "darwin-arm64"}
 
 #: The application, as paths relative to ROOT (copied to the same place in the archive).
 PAYLOAD = (
-    "strata.py",
-    "strata_control",
-    "strata_cli",
+    "quasar.py",
+    "quasar_control",
+    "quasar_cli",
     "serve",
     "requirements.txt",
     "requirements-monitor.txt",
     "docs/MANAGEMENT_PROTOCOL.md",
-    "docs/TERMINAL_LAUNCH.md",         # the README below points at it (`strata launch`); it used to be missing from the archive
-    "data/gguf_fingerprints.json",     # `strata models import --plan` names a known file set from this table
-    "bench/prompts/standard-v1",       # `strata bench run` (the standard benchmark) sends these frozen requests; hashed byte for byte
+    "docs/TERMINAL_LAUNCH.md",         # the README below points at it (`quasar launch`); it used to be missing from the archive
+    "data/gguf_fingerprints.json",     # `quasar models import --plan` names a known file set from this table
+    "bench/prompts/standard-v1",       # `quasar bench run` (the standard benchmark) sends these frozen requests; hashed byte for byte
 )
 
 #: `tools/` modules the terminal paths import. Adding one here is a deliberate act: this list is what keeps
 #: installation/preparation code out of the serving import graph.
 TOOLS_SUBSET = (
-    "strata_tokenizer.py",
+    "quasar_tokenizer.py",
     "gguf_reader.py",
-    "dflash2_pack.py",     # the DFlash2 drafter: strata_control/drafting_fetch.py packs the download with it (numpy only)
+    "dflash2_pack.py",     # the DFlash2 drafter: quasar_control/drafting_fetch.py packs the download with it (numpy only)
 )
 
-#: What `strata launch` and the desktop app's installer need on top of the read-only terminal: the model catalog and GPU probe
-#: (tools/strata_mcp.py reads setup.py's tables) and the install job, which downloads the model the user chose, prepares it with
-#: the bundled tools and writes a run config naming "component:strata-engine". setup.py runs in its CONTROL mode there
-#: (STRATA_CONTROL_INSTALL=1: no pip, no engine fetch, no compiler). Entry points; their local imports under tools/ come with them.
+#: What `quasar launch` and the desktop app's installer need on top of the read-only terminal: the model catalog and GPU probe
+#: (tools/quasar_mcp.py reads setup.py's tables) and the install job, which downloads the model the user chose, prepares it with
+#: the bundled tools and writes a run config naming "component:quasar-engine". setup.py runs in its CONTROL mode there
+#: (QUASAR_CONTROL_INSTALL=1: no pip, no engine fetch, no compiler). Entry points; their local imports under tools/ come with them.
 #: The same list the app's Control component stages (app/desktop/scripts/stage-control.py uses these names).
-INSTALLER_FILES = ("setup.py", "ref/load.py")   # ref/load.py: strata_pack.py (the Q2_0 AVX-512 repack) imports it
+INSTALLER_FILES = ("setup.py", "ref/load.py")   # ref/load.py: quasar_pack.py (the Q2_0 AVX-512 repack) imports it
 #: calibrate: setup.py imports it after a tune (calibrate_config, and the earlier tuning that a rerun applies); it was missing from this
 #: list in 0.1.47, so every launch after a tune failed (#3613, #3467). setup_tool_imports() below also reads setup.py itself, so a tools/
 #: module it starts to import is never forgotten again; tests/terminal/test_bundle_imports.py checks the staged bundle.
-INSTALLER_TOOLS = ("strata_mcp", "iq_pack", "strata_pack", "pack_index", "mtp_fetch", "mtp_pack", "mtp_rt", "draft_vocab",
-                   "strata_tokenizer", "gguf_reader", "calibrate")
-#: tools run BY PATH (`python tools/.../x.py`) by setup.py, strata_cli or strata_control: no import names them, so setup_tool_imports() cannot find
-#: them.  setup.py's by-path tools (nvfp4_local_pack, strata_bench, strata_inspect) were missing from the bundle once.
+INSTALLER_TOOLS = ("quasar_mcp", "iq_pack", "quasar_pack", "pack_index", "mtp_fetch", "mtp_pack", "mtp_rt", "draft_vocab",
+                   "quasar_tokenizer", "gguf_reader", "calibrate")
+#: tools run BY PATH (`python tools/.../x.py`) by setup.py, quasar_cli or quasar_control: no import names them, so setup_tool_imports() cannot find
+#: them.  setup.py's by-path tools (nvfp4_local_pack, quasar_bench, quasar_inspect) were missing from the bundle once.
 #: tests/terminal/test_bundle_tools_paths.py reads the by-path references out of the source and fails when one is missing from the bundle.
-INSTALLER_SCRIPTS = ("nvfp4_local_pack", "strata_bench", "strata_inspect", "qwen4_split_gguf", "mtp_qwen4_rt", "qwen4_mtp_rt", "gsq_mtp_patch", "qwen4_strata_to_gguf", "qwen4_mtp_strata_to_gguf", "qwen4_strata_pack_fix", "qwen4_vision_strata_to_gguf", "qwen4_mtp_strata_rt")      # the Qwen4-35B-A3B preparation tools strata_control/qwen4_family.py runs by path (UD-Q4_K_XL, the Metal .strata route, and the main-engine .strata route's drafter runtime)
+INSTALLER_SCRIPTS = ("nvfp4_local_pack", "quasar_bench", "quasar_inspect", "qwen4_split_gguf", "mtp_qwen4_rt", "qwen4_mtp_rt", "gsq_mtp_patch", "qwen4_quasar_to_gguf", "qwen4_mtp_quasar_to_gguf", "qwen4_quasar_pack_fix", "qwen4_vision_quasar_to_gguf", "qwen4_mtp_quasar_rt")      # the Qwen4-35B-A3B preparation tools quasar_control/qwen4_family.py runs by path (UD-Q4_K_XL, the Metal .strata route, and the main-engine .strata route's drafter runtime)
 INSTALLER_DATA = "data"           # draft vocabularies, expert profiles: 2 MB
-#: gguf-py and llama.cpp's HF converter at the llama.cpp pin (third_party/strata-gguf-py, 1.8 MB, MIT): the preparation tools import them, so
+#: gguf-py and llama.cpp's HF converter at the llama.cpp pin (third_party/quasar-gguf-py, 1.8 MB, MIT): the preparation tools import them, so
 #: no llama.cpp download is needed to prepare a model (before 0.2.15 the installed Terminal fetched the 170 MB zip for this)
-INSTALLER_THIRD_PARTY = ("third_party/strata-gguf-py",)
+INSTALLER_THIRD_PARTY = ("third_party/quasar-gguf-py",)
 #: the Mac install's tools (setup.py's mac_control_setup runs them by path): Unsloth's many-shard sets become ONE GGUF for the Metal engine (stdlib only, 15 KB)
 INSTALLER_METAL_TOOLS = ("metal_repack", "stream_experts")
 
@@ -296,7 +296,7 @@ def install_locked(py: Path, lock: Path, root: Path, wheelhouse: Path | None = N
 
 def drop_build_path_launchers(root: Path, staging: Path, target: str) -> list[str]:
     """pip writes console-script launchers that name the build-time interpreter by absolute path: they break the
-    moment the archive is extracted elsewhere. `python -m <module>` and the `strata` launchers replace them."""
+    moment the archive is extracted elsewhere. `python -m <module>` and the `quasar` launchers replace them."""
     gone = []
     if target.startswith("windows"):
         scripts = root / "python" / "Scripts"
@@ -324,7 +324,7 @@ def drop_pip(root: Path, target: str) -> dict:
     may not import pip at all: tests/terminal/test_no_acquisition.py). What it carried was dead weight a scanner flags: its own old
     copies of certifi, urllib3, msgpack and setuptools under pip/_vendor, and ensurepip's spare pip wheel with older ones still.
     Removed: site-packages/pip and its dist-info, pip launchers left in the interpreter's bin / Scripts, and ensurepip/_bundled/*.whl
-    (the ensurepip module stays; `python -m venv` from the bundle then needs --without-pip, which nothing in Strata does).
+    (the ensurepip module stays; `python -m venv` from the bundle then needs --without-pip, which nothing in Quasar does).
     -> {"version": the removed pip's version or None, "paths": the removed paths relative to root}."""
     windows = target.startswith("windows")
     lib = root / "python" / ("Lib" if windows else f"lib/python{PYTHON_VERSION.rsplit('.', 1)[0]}")
@@ -354,14 +354,14 @@ def drop_pip(root: Path, target: str) -> dict:
 
 
 #: The bundled interpreter's own start-up file (site-packages/sitecustomize.py, imported by `site` in every process of this python, also
-#: `python -c` and `-I`): no process of the bundle may reach CPython 3.12's `_wmi` (DIAG-WINHOST-0216). Every Strata entry point also does it
+#: `python -c` and `-I`): no process of the bundle may reach CPython 3.12's `_wmi` (DIAG-WINHOST-0216). Every Quasar entry point also does it
 #: itself (tests/terminal/test_wmi_guard.py); this covers a process nothing of ours starts first (a `python -c`, a tool run by path).
-SITECUSTOMIZE = '''"""Strata Terminal bundle: CPython 3.12's WMI helper must never run in a Strata process.
+SITECUSTOMIZE = '''"""Quasar Terminal bundle: CPython 3.12's WMI helper must never run in a Quasar process.
 
 On Windows `platform.system()` / `uname()` ask WMI through `_wmi.exec_query`. When WMI refuses the account (a standard user over an ssh logon,
 0x80041003) the query takes seconds, `exec_query` gives up after 100 ms and returns, and its worker thread later reads a struct on the caller's
 gone stack: an access violation that ends the whole process (0xC0000005). Without `_wmi`, `platform` answers from the registry, `ver` and the
-environment, as it did before Python 3.12. See strata_control/sysinfo.py.
+environment, as it did before Python 3.12. See quasar_control/sysinfo.py.
 """
 import sys
 if sys.platform == "win32":
@@ -375,7 +375,7 @@ def add_sitecustomize(root: Path, target: str) -> str:
     lib = root / "python" / ("Lib" if windows else f"lib/python{PYTHON_VERSION.rsplit('.', 1)[0]}")
     path = lib / "site-packages" / "sitecustomize.py"
     if path.exists() and path.read_text(encoding="utf-8") != SITECUSTOMIZE:
-        raise SystemExit(f"{path} already exists and is not Strata's: refusing to replace it")
+        raise SystemExit(f"{path} already exists and is not Quasar's: refusing to replace it")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(SITECUSTOMIZE, encoding="utf-8", newline="\n")
     return path.relative_to(root).as_posix()
@@ -420,7 +420,7 @@ def setup_tool_imports(source: Path = ROOT) -> list[str]:
 
 
 def engine_part(source: Path) -> Path:
-    """Where the engine-side installer files (metal/tools, third_party/strata-gguf-py) are: engine/ of the checkout, or a tree in the
+    """Where the engine-side installer files (metal/tools, third_party/quasar-gguf-py) are: engine/ of the checkout, or a tree in the
     archive's layout (a test's fake tree, a staged Terminal)."""
     return REPO / "engine" if Path(source).resolve() == ROOT.resolve() else source
 
@@ -456,7 +456,7 @@ def add_installer(folder: Path, source: Path = ROOT) -> dict:
         shutil.copytree(engine_part(source) / name, folder / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         copied.append(name + "/")
     return {"files": copied, "data": INSTALLER_DATA, "setup_sha256": sha256(folder / "setup.py"),
-            "mode": "STRATA_CONTROL_INSTALL=1: downloads the chosen model, prepares it, installs no package and no engine"}
+            "mode": "QUASAR_CONTROL_INSTALL=1: downloads the chosen model, prepares it, installs no package and no engine"}
 
 
 def write_archive(root: Path, name: str, out_dir: Path, kind: str) -> Path:
@@ -475,10 +475,10 @@ def write_archive(root: Path, name: str, out_dir: Path, kind: str) -> Path:
 
 
 def build_commit(explicit: str | None = None) -> str | None:
-    """The full commit this archive is built from: --commit, the STRATA_COMMIT variable, STRATA_BUILD_COMMIT (a Docker build
+    """The full commit this archive is built from: --commit, the QUASAR_COMMIT variable, QUASAR_BUILD_COMMIT (a Docker build
     copies the files without .git and without git), or `git rev-parse HEAD` of the source tree. None when none of them gives
     40 hex digits (a tree copy without .git)."""
-    for candidate in (explicit, os.environ.get("STRATA_COMMIT"), os.environ.get("STRATA_BUILD_COMMIT")):
+    for candidate in (explicit, os.environ.get("QUASAR_COMMIT"), os.environ.get("QUASAR_BUILD_COMMIT")):
         if candidate and re.fullmatch(r"[0-9a-fA-F]{40}", candidate.strip()):
             return candidate.strip().lower()
     try:
@@ -502,12 +502,12 @@ def main() -> int:
     ap.add_argument("--skip-deps", action="store_true",
                     help="skip the locked install (layout checks only; the result is NOT distributable)")
     ap.add_argument("--commit", default=None, metavar="SHA",
-                    help="the full commit the sources come from, for a tree copy that has no .git (or set STRATA_COMMIT); "
-                         "`strata bench run` records it, and a standard benchmark without it is nonconforming")
+                    help="the full commit the sources come from, for a tree copy that has no .git (or set QUASAR_COMMIT); "
+                         "`quasar bench run` records it, and a standard benchmark without it is nonconforming")
     ap.add_argument("--keep-staging", action="store_true")
     ap.add_argument("--no-installer", action="store_true",
-                    help="leave out setup.py, tools/strata_mcp.py and data/ (the read-only terminal of earlier releases; "
-                         "`strata launch` then cannot list or install models)")
+                    help="leave out setup.py, tools/quasar_mcp.py and data/ (the read-only terminal of earlier releases; "
+                         "`quasar launch` then cannot list or install models)")
     ap.add_argument("--cache", default=None, help="where the pinned interpreter archive is cached")
     ap.add_argument("--wheelhouse", default=None,
                     help="install the locked wheels from this folder (lock_wheels.py --download) and fetch nothing")
@@ -519,8 +519,8 @@ def main() -> int:
                          "bundled interpreter. Use --skip-deps for a layout check.")
     commit = build_commit(args.commit)
     if commit is None:
-        message = ("the commit of these sources is unknown (no .git here, no --commit, no STRATA_COMMIT): the archive would carry "
-                   "no COMMIT file, and every `strata bench run` on it would be nonconforming")
+        message = ("the commit of these sources is unknown (no .git here, no --commit, no QUASAR_COMMIT): the archive would carry "
+                   "no COMMIT file, and every `quasar bench run` on it would be nonconforming")
         if not args.skip_deps:
             raise SystemExit(message)
         print("warning: " + message)
@@ -528,14 +528,14 @@ def main() -> int:
     version = args.version or _source_version()
     out_dir = Path(args.out).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    name = f"strata-terminal-{version}-{target}"
+    name = f"quasar-terminal-{version}-{target}"
 
-    cache = Path(args.cache) if args.cache else Path(tempfile.gettempdir()) / "strata-packaging-cache"
+    cache = Path(args.cache) if args.cache else Path(tempfile.gettempdir()) / "quasar-packaging-cache"
     cache.mkdir(parents=True, exist_ok=True)
     archive = fetch_python(target, cache)
     lock = lock_for(target)
 
-    staging = Path(tempfile.mkdtemp(prefix="strata-terminal-build-"))
+    staging = Path(tempfile.mkdtemp(prefix="quasar-terminal-build-"))
     root = staging / name
     root.mkdir(parents=True)
     try:
@@ -566,16 +566,16 @@ def main() -> int:
             shutil.copy2(src, tools_dir / item)
         installer = None if args.no_installer else add_installer(root)
         (root / "VERSION").write_text(version + "\n", encoding="utf-8")
-        # the commit the archive was built from: `strata bench run` records it (an archive has no .git to ask)
+        # the commit the archive was built from: `quasar bench run` records it (an archive has no .git to ask)
         if commit:
             (root / "COMMIT").write_text(commit + "\n", encoding="utf-8")
 
         bin_dir = root / "bin"
         bin_dir.mkdir(exist_ok=True)
-        launchers = ["strata.cmd", "strata-direct.ps1"] if target.startswith("windows") else ["strata"]
+        launchers = ["quasar.cmd", "quasar-direct.ps1"] if target.startswith("windows") else ["quasar"]
         for launcher in launchers:
             shutil.copy2(ROOT / "bin" / launcher, bin_dir / launcher)
-            if launcher == "strata":
+            if launcher == "quasar":
                 (bin_dir / launcher).chmod(0o755)
 
         installed: dict[str, str] = {}
@@ -587,7 +587,7 @@ def main() -> int:
             removed = drop_build_path_launchers(root, staging, target)
             pip_removed = drop_pip(root, target)            # #5303: the build's tool, not the bundle's
             print(f"  removed pip {pip_removed['version']} and its spare wheel ({len(pip_removed['paths'])} paths)")
-            print(f"  wrote {add_sitecustomize(root, target)} (no _wmi in a Strata process)")
+            print(f"  wrote {add_sitecustomize(root, target)} (no _wmi in a Quasar process)")
         stdlib_pruned = prune_python_stdlib(root, target)
         if stdlib_pruned:
             print(f"  pruned non-runtime stdlib bloat ({len(stdlib_pruned)} paths)")
@@ -643,7 +643,7 @@ def main() -> int:
 def _source_version() -> str:
     """The version the source reports, so the artifact name cannot disagree with the code."""
     text = (REPO / "engine" / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
-    # `project(strata VERSION 0.1.44.1 LANGUAGES C CXX ...)` - the version is a dotted run of numbers and must be
+    # `project(quasar VERSION 0.1.44.1 LANGUAGES C CXX ...)` - the version is a dotted run of numbers and must be
     # read as one. Taking "everything after VERSION" yields "0.1.44.1.LANGUAGES.CXX".
     m = re.search(r"^\s*project\([^)]*?VERSION\s+([0-9]+(?:\.[0-9]+)+)", text, re.MULTILINE)
     return m.group(1) if m else "0.0.0"
@@ -652,22 +652,22 @@ def _source_version() -> str:
 def _readme(version: str, target: str) -> str:
     win = target.startswith("windows")
     ext = "zip" if win else "tar.gz"
-    stem = f"strata-terminal-{version}-{target}"
+    stem = f"quasar-terminal-{version}-{target}"
     if win:
         install = f"""    Expand-Archive {stem}.zip .
     cd {stem}
-    .\\bin\\strata.cmd --help
+    .\\bin\\quasar.cmd --help
 
-Put `bin\\` on your PATH to get the `strata` command everywhere (cmd.exe and PowerShell):
+Put `bin\\` on your PATH to get the `quasar` command everywhere (cmd.exe and PowerShell):
 
     setx PATH "%PATH%;%CD%\\bin"
 """
     else:
         install = f"""    tar xzf {stem}.tar.gz
     cd {stem}
-    ./bin/strata --help
+    ./bin/quasar --help
 
-Put `bin/` on your PATH to get the `strata` command everywhere:
+Put `bin/` on your PATH to get the `quasar` command everywhere:
 
     echo "export PATH=\\"$PWD/bin:$PATH\\"" >> ~/.profile
 """
@@ -675,14 +675,14 @@ Put `bin/` on your PATH to get the `strata` command everywhere:
            "    [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)   # GB free" if win else
            "    free -g" if not target.startswith("darwin") else
            "    Activity Monitor > Memory, or:  vm_stat   (free + inactive pages x 16 KB)")
-    return f"""Strata Terminal {version} ({target})
+    return f"""Quasar Terminal {version} ({target})
 {'=' * (len(version) + len(target) + 18)}
 
 This is the terminal distribution. It carries its own Python {PYTHON_VERSION} and its own packages, so you do not
-need Python, pip, Node, a compiler or a development checkout. Serving and watching (`strata serve`, `strata runtime`,
-`strata monitor`) never install or download anything; if something is missing, the error names the command that
-installs it. Only two commands fetch files, and only when you run them: `strata launch` (the engine and the model you
-choose, after it tells you the size) and `strata update` (the engine and the Strata components).
+need Python, pip, Node, a compiler or a development checkout. Serving and watching (`quasar serve`, `quasar runtime`,
+`quasar monitor`) never install or download anything; if something is missing, the error names the command that
+installs it. Only two commands fetch files, and only when you run them: `quasar launch` (the engine and the model you
+choose, after it tells you the size) and `quasar update` (the engine and the Quasar components).
 
 Install
 -------
@@ -693,29 +693,29 @@ A model of tens of GB needs free memory. Check how much is free first:
 
 {ram}
 
-Close other programs (browsers use a lot) if it is less than the model needs; `strata launch` shows what each model needs.
+Close other programs (browsers use a lot) if it is less than the model needs; `quasar launch` shows what each model needs.
 
 What it does NOT include
 ------------------------
 The **engine** is a separate, independently versioned component and is not bundled: the right engine package
-depends on your OS, CPU and GPU. `strata launch` (or `strata update`) fetches the one for your card from the signed
-release feed; or point Strata at one with STRATA_ENGINE. Model weights are likewise not included: `strata launch`
+depends on your OS, CPU and GPU. `quasar launch` (or `quasar update`) fetches the one for your card from the signed
+release feed; or point Quasar at one with QUASAR_ENGINE. Model weights are likewise not included: `quasar launch`
 downloads the one you choose (the installer files setup.py and tools/ are in this archive for that).
 
 Useful commands
 ---------------
-    strata launch                     choose a model, tune it, serve it and watch it (guided screens; docs/TERMINAL_LAUNCH.md)
-    strata connect opencode           the setup for a coding app on the running server (also codex, claude-code, omp, pi, hermes, openclaw)
-    strata --version                  the version and the interpreter it runs on
-    strata doctor                     read-only component inventory
-    strata profile list               saved serving profiles
-    strata status                     one read-only telemetry snapshot
-    strata monitor                    the terminal monitor
-    strata serve --profile NAME       start the inference server in the foreground
-    strata serve --engine mock ...    a scripted engine for client tests (no GPU, no model)
-    strata runtime start|status|stop  run a profile as a managed background instance
+    quasar launch                     choose a model, tune it, serve it and watch it (guided screens; docs/TERMINAL_LAUNCH.md)
+    quasar connect opencode           the setup for a coding app on the running server (also codex, claude-code, omp, pi, hermes, openclaw)
+    quasar --version                  the version and the interpreter it runs on
+    quasar doctor                     read-only component inventory
+    quasar profile list               saved serving profiles
+    quasar status                     one read-only telemetry snapshot
+    quasar monitor                    the terminal monitor
+    quasar serve --profile NAME       start the inference server in the foreground
+    quasar serve --engine mock ...    a scripted engine for client tests (no GPU, no model)
+    quasar runtime start|status|stop  run a profile as a managed background instance
 
-Existing installs are found in place: the run configs (strata-<model>.json) and the data folder remembered in
+Existing installs are found in place: the run configs (quasar-<model>.json) and the data folder remembered in
 settings.json are used where they are; nothing is copied or moved.
 
 Verification

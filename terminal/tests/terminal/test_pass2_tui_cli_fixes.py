@@ -1,11 +1,11 @@
-"""Regression tests for Pass 2 TUI/CLI, setup.py, and strata_control fixes:
-- #6469: --prompt-cache-spread alignment in strata launch derive_config & BOOL_FLAGS
+"""Regression tests for Pass 2 TUI/CLI, setup.py, and quasar_control fixes:
+- #6469: --prompt-cache-spread alignment in quasar launch derive_config & BOOL_FLAGS
 - #6691: Intel Arc SYCL setup & adopt for Inkling-2-Mini (.strata/.gguf/.safetensors) & Hy4-Flash (.strata/.safetensors)
 - #6672: Inkling-2-Mini GGUF import (inkling2 / inkling2_loop, Unsloth + mainline) & inkling_local_source is_gguf fix
 - #6670: Inkling-2-Mini --drafting off explicitly emits --draft off in setup, adopt, apply_choices, derive_config & TUI
 - #6681: Inkling-2-Mini KV cache options restricted to fp16/fp8 on HIP/Metal/SYCL (k8v4/k8v8 clamped & hidden)
 - #6678: Multi-GPU (2x RTX 3090 + RTX 3060 Ti with GPU roles) install_inkling2 & install_hy4_flash
-- #6695: strata_control/drafting.py:gguf_facts() skips string arrays (general.tags, general.languages)
+- #6695: quasar_control/drafting.py:gguf_facts() skips string arrays (general.tags, general.languages)
 - #6662: setup.py:gpus() records free_gb alongside vram_gb and respects free memory for tier/vision sizing
 """
 
@@ -26,9 +26,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import setup  # noqa: E402
-from strata_cli.launch import adopt, modelstate, runner as R, screens, settings as S  # noqa: E402
-from strata_cli.launch.app import LaunchApp  # noqa: E402
-from strata_control import drafting, inkling_family, models, tune_knobs  # noqa: E402
+from quasar_cli.launch import adopt, modelstate, runner as R, screens, settings as S  # noqa: E402
+from quasar_cli.launch.app import LaunchApp  # noqa: E402
+from quasar_control import drafting, inkling_family, models, tune_knobs  # noqa: E402
 from tests.terminal.launch_support import Home  # noqa: E402
 from tests.terminal.test_drafting_file_fit import _s as gguf_str  # noqa: E402
 from tests.terminal.test_inkling_gguf_import import make_inkling_gguf, write_fake_o200k_files  # noqa: E402
@@ -37,7 +37,7 @@ from tests.terminal.test_launch_tui import flat, make_ctx  # noqa: E402
 
 class PromptCacheSpread6469Tests(unittest.TestCase):
     BASE = {
-        "exe": "component:strata-engine",
+        "exe": "component:quasar-engine",
         "args": ["--native", "x.gguf", "--max-context", "131072", "--kv", "int8"],
         "port": 8080,
         "model_name": "qwen3.8-flash-next-iq3_s",
@@ -66,7 +66,7 @@ class PromptCacheSpread6469Tests(unittest.TestCase):
 
         # Native .strata engines (Hy4-Flash, Inkling-2-Mini) never receive --prompt-cache-spread
         ink_base = {
-            "exe": "component:strata-inkling",
+            "exe": "component:quasar-inkling",
             "arch": "inkling2_loop",
             "args": ["--native", "m.strata", "--max-context", "32768"],
         }
@@ -74,28 +74,28 @@ class PromptCacheSpread6469Tests(unittest.TestCase):
         self.assertNotIn("--prompt-cache-spread", ink_cfg["args"])
 
 
-class IntelArcNativeStrata6691Tests(unittest.TestCase):
+class IntelArcNativeQuasar6691Tests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
 
-    def test_adopt_inkling_strata_gguf_and_safetensors_on_sycl(self):
+    def test_adopt_inkling_quasar_gguf_and_safetensors_on_sycl(self):
         data_dir = self.root / "data"
         src_dir = ROOT
 
         # 1. Local .strata with companion tokenizer.json + chat_template.jinja (tokenizer built on the fly!)
-        strata_dir = self.root / "ink-strata"
-        strata_dir.mkdir()
-        strata_file = strata_dir / "Inkling-2-Mini-SQ-20.strata"
-        strata_file.write_bytes(b"STRATA\x00\x01" + b"\x00" * 64)
-        (strata_dir / inkling_family.VISION_FILE).write_bytes(b"STRATA\x00\x01" + b"\x00" * 64)
-        write_fake_o200k_files(strata_dir)
+        quasar_dir = self.root / "ink-quasar"
+        quasar_dir.mkdir()
+        quasar_file = quasar_dir / "Inkling-2-Mini-SQ-20.strata"
+        quasar_file.write_bytes(b"STRATA\x00\x01" + b"\x00" * 64)
+        (quasar_dir / inkling_family.VISION_FILE).write_bytes(b"STRATA\x00\x01" + b"\x00" * 64)
+        write_fake_o200k_files(quasar_dir)
 
         cfg, problems = adopt.plan(
             family="inkling-2-mini",
             model="SQ-20",
-            model_dir=strata_dir,
+            model_dir=quasar_dir,
             data_dir=data_dir,
             src=src_dir,
             context=32768,
@@ -108,10 +108,10 @@ class IntelArcNativeStrata6691Tests(unittest.TestCase):
         )
         self.assertEqual(problems, [])
         self.assertIsNotNone(cfg)
-        self.assertEqual(cfg["exe"], "component:strata-inkling")
+        self.assertEqual(cfg["exe"], "component:quasar-inkling")
         self.assertEqual(cfg["arch"], "inkling2_loop")
         self.assertEqual(cfg["backend"], "sycl")
-        self.assertEqual(cfg["args"][cfg["args"].index("--native") + 1], str(strata_file))
+        self.assertEqual(cfg["args"][cfg["args"].index("--native") + 1], str(quasar_file))
         self.assertEqual(cfg["args"][cfg["args"].index("--kv") + 1], "fp8")
         self.assertIn("--vision", cfg["args"])
         self.assertTrue(any("fp8" in n for n in notes))
@@ -144,9 +144,9 @@ class IntelArcNativeStrata6691Tests(unittest.TestCase):
         self.assertEqual(cfg_st["args"][cfg_st["args"].index("--draft") + 1], "off")
         self.assertNotIn("--dspark", cfg_st["args"])
 
-    def test_adopt_hy4_strata_and_safetensors_on_sycl(self):
+    def test_adopt_hy4_quasar_and_safetensors_on_sycl(self):
         data_dir = self.root / "data"
-        hy4_dir = self.root / "hy4-strata"
+        hy4_dir = self.root / "hy4-quasar"
         hy4_dir.mkdir()
         model_file = hy4_dir / "Hy4-Flash-SQ-64.strata"
         engram_file = hy4_dir / "Hy4-Flash-Engram-Q8.strata"
@@ -171,7 +171,7 @@ class IntelArcNativeStrata6691Tests(unittest.TestCase):
             backend="sycl",
         )
         self.assertEqual(problems, [])
-        self.assertEqual(cfg["exe"], "component:strata-hy4")
+        self.assertEqual(cfg["exe"], "component:quasar-hy4")
         self.assertEqual(cfg["arch"], "hy4flash")
         self.assertEqual(cfg["backend"], "sycl")
         self.assertEqual(cfg["args"][cfg["args"].index("--native") + 1], str(model_file))
@@ -201,7 +201,7 @@ class IntelArcNativeStrata6691Tests(unittest.TestCase):
         self.assertEqual(cfg_st["args"][cfg_st["args"].index("--native") + 1], str(st_dir))
         self.assertNotIn("--engram", cfg_st["args"])
 
-    def test_runner_setup_args_passes_backend_sycl_for_native_strata_on_linux(self):
+    def test_runner_setup_args_passes_backend_sycl_for_native_quasar_on_linux(self):
         for fam, mod in (("inkling-2-mini", "SQ-20"), ("hy4-flash", "SQ-64")):
             r = object.__new__(R.Runner)
             r.s = S.LaunchSettings(family=fam, model=mod, context=32768, vision="on")
@@ -213,7 +213,7 @@ class IntelArcNativeStrata6691Tests(unittest.TestCase):
             r.installed_card_args = lambda: []
             with mock.patch.object(R, "WINDOWS", False), \
                  mock.patch.object(R.sys, "platform", "linux"), \
-                 mock.patch("strata_control.engine_component.detect_backend", return_value=("sycl", "detected")):
+                 mock.patch("quasar_control.engine_component.detect_backend", return_value=("sycl", "detected")):
                 args = r.setup_args()
             self.assertIn("--backend", args, fam)
             self.assertEqual(args[args.index("--backend") + 1], "sycl", fam)
@@ -246,7 +246,7 @@ class InklingGguf6672AndDraftOff6670AndKv6681Tests(unittest.TestCase):
     def test_inkling_drafting_off_emits_explicit_draft_off_everywhere(self):
         # 1. derive_config
         base = {
-            "exe": "component:strata-inkling",
+            "exe": "component:quasar-inkling",
             "arch": "inkling2_loop",
             "args": ["--native", "m.strata", "--max-context", "65536"],
             "drafting": "dspark",
@@ -381,7 +381,7 @@ class MultiGpu6678RegressionTests(unittest.TestCase):
                     "inkling-2-mini", nv_cards[0], False, [], None, [1, 0], 8080, 96.0, None,
                 )
                 self.assertEqual(rc_ink, 0)
-                ink_cfg = json.loads((home / "strata-inkling-2-mini-sq-20.json").read_text(encoding="utf-8"))
+                ink_cfg = json.loads((home / "quasar-inkling-2-mini-sq-20.json").read_text(encoding="utf-8"))
                 self.assertEqual(ink_cfg["gpu"], [1, 0])
                 self.assertEqual(ink_cfg["gpu_roles"], {"0": "main", "1": "helper", "2": "off"})
                 self.assertIn("--layer-split", ink_cfg["args"])
@@ -394,7 +394,7 @@ class MultiGpu6678RegressionTests(unittest.TestCase):
                     "hy4-flash", nv_cards[0], False, [], None, [1, 0], 8080, 96.0, None,
                 )
                 self.assertEqual(rc_hy4, 0)
-                hy4_cfg = json.loads((home / "strata-hy4-flash-sq-64.json").read_text(encoding="utf-8"))
+                hy4_cfg = json.loads((home / "quasar-hy4-flash-sq-64.json").read_text(encoding="utf-8"))
                 self.assertEqual(hy4_cfg["gpu"], [1, 0])
                 self.assertEqual(hy4_cfg["gpu_roles"], {"0": "main", "1": "helper", "2": "off"})
 

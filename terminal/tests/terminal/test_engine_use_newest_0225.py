@@ -1,4 +1,4 @@
-"""0.2.25 (PLAN-0224 item 30, LIVE-TEST-0171): `strata components use newest` after a pin.
+"""0.2.25 (PLAN-0224 item 30, LIVE-TEST-0171): `quasar components use newest` after a pin.
 
 The pin of `components rollback` (and of a rolled-forward engine) can sit on the newest engine itself. `use newest` then said "already in use" and kept the pin, so the
 engine did not follow updates again, which is what the command is for. It now clears the pin when the engine in use is the newest one.
@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from strata_control import engine_component as ec, engine_library as lib, updater
+from quasar_control import engine_component as ec, engine_library as lib, updater
 from tests.terminal import update_fixture as fx
 from tests.terminal.test_engine_library import folder_of
 from tests.terminal.test_updater import UpdaterCase
@@ -29,7 +29,7 @@ class UseNewestAfterAPin(UpdaterCase):
         self.addCleanup(patch.stop)
 
     def cli(self, *args):
-        from strata_cli.cli import main
+        from quasar_cli.cli import main
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = main(list(args))

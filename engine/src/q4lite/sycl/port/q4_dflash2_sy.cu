@@ -2,7 +2,7 @@
 #include "q4_dflash2_sy.hpp"
 
 #include "ling32_kernels.hpp"
-#include "strata/kernels/dflash2.hpp"
+#include "quasar/kernels/dflash2.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -13,15 +13,15 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
-namespace K = strata::kernels;
-namespace L = strata::ling32::gpu;
+namespace K = quasar::kernels;
+namespace L = quasar::ling32::gpu;
 
 namespace {
 
 inline void* qptr_of(cudaStream_t s) {
-    return static_cast<void*>(&strata::sy::queue_of(s));
+    return static_cast<void*>(&quasar::sy::queue_of(s));
 }
 
 bool df2_finite_row(const float* lg, int V) {
@@ -318,7 +318,7 @@ bool Q4Dflash2::load(const std::string& pack_path, int device, std::string& err,
     const Tensor* sc = find_opt("candidate_selector.successor_codebook");
     has_selector_ = (hp != nullptr && pc != nullptr && sc != nullptr);
     cb_q4_ = has_selector_ && (pc->dtype == "q4_0");
-    if (const char* am = std::getenv("STRATA_DF2_ATTN_CAUSAL"); am && am[0]) {
+    if (const char* am = std::getenv("QUASAR_DF2_ATTN_CAUSAL"); am && am[0]) {
         causal_attn_ = (std::strcmp(am, "1") == 0 || std::strcmp(am, "causal") == 0);
     }
     return true;
@@ -351,7 +351,7 @@ bool Q4Dflash2::init(const GpuModel& target, cudaStream_t stream, std::string& e
     target_ = &target;
     vocab_ = target.cfg.V;
     draft_vocab_ = (draft_vocab > 0 && draft_vocab < target.cfg.V) ? draft_vocab : target.cfg.V;
-    if (const char* dv = std::getenv("STRATA_Q4_DF2_VOCAB"); dv && dv[0]) {
+    if (const char* dv = std::getenv("QUASAR_Q4_DF2_VOCAB"); dv && dv[0]) {
         const int v = std::atoi(dv);
         if (v > 0 && v < target.cfg.V) draft_vocab_ = v;
     }
@@ -832,4 +832,4 @@ std::string Q4Dflash2::report() const {
     return oss.str();
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

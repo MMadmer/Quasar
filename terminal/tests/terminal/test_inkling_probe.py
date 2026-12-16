@@ -1,4 +1,4 @@
-"""The measured drafting choice (strata_control/inkling_probe.py, 0221-DSPARK): the decision rule, what a probe is valid for, the status sentence,
+"""The measured drafting choice (quasar_control/inkling_probe.py, 0221-DSPARK): the decision rule, what a probe is valid for, the status sentence,
 the probe driver on a fake engine, and how the run config's "auto" uses it."""
 import sys
 import unittest
@@ -10,7 +10,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from serve import inkling_kind  # noqa: E402
-from strata_control import inkling_family, inkling_probe as P  # noqa: E402
+from quasar_control import inkling_family, inkling_probe as P  # noqa: E402
 
 
 class FakeEngine:
@@ -195,13 +195,13 @@ class RunConfig(unittest.TestCase):
                 self.assertFalse(inkling_kind.needs_drafting_probe(effective), (backend, slots))
                 self.assertTrue(inkling_kind.wants_drafter(effective), (backend, slots))
                 with mock.patch.object(inkling_kind, "probe", return_value={"arch": "x", "drafter": "dspark", "spec_opts": "1"}):
-                    args = inkling_kind.engine_args(dict(effective), "/e/strata-inkling", announce=False)
+                    args = inkling_kind.engine_args(dict(effective), "/e/quasar-inkling", announce=False)
                 self.assertIn("--parallel", args)
                 self.assertEqual(args[args.index("--draft") + 1], "dflash2", (backend, slots))
             off = dict(file_cfg)
             P.record(off, {"decision": "off", "key": P.placement_key(off), "gains": {"code": 0.9, "chat": 0.8}})
             with mock.patch.object(inkling_kind, "probe", return_value={"arch": "x", "drafter": "dspark"}):
-                args = inkling_kind.engine_args(dict(off, parallel=4), "/e/strata-inkling", announce=False)
+                args = inkling_kind.engine_args(dict(off, parallel=4), "/e/quasar-inkling", announce=False)
             self.assertEqual(args[args.index("--draft") + 1], "off")           # an "off" decision is honoured at any slot count too
 
     def test_an_explicit_choice_is_never_overruled_and_an_explicit_off_never_probes(self):

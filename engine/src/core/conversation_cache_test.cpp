@@ -1,4 +1,4 @@
-#include "strata/core/conversation_cache.hpp"
+#include "quasar/core/conversation_cache.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -20,7 +20,7 @@ void* operator new(std::size_t n) {
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int checks = 0;
@@ -1198,7 +1198,7 @@ int main() {
               "the slot's chain supersedes the richer copy");
     }
     {
-        // STRATA_PARK_SEGPOOL_MIB: the segment pool's idle bytes count against the budget beside the images, are given back
+        // QUASAR_PARK_SEGPOOL_MIB: the segment pool's idle bytes count against the budget beside the images, are given back
         // first, and never change what the cache evicts, refuses or parks
         struct FakePool final : SegmentPoolBudget {
             size_t idle = 0, shrinks = 0, shrunk = 0;

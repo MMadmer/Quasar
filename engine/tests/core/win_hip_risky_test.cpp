@@ -1,11 +1,11 @@
-// win_hip_risky (include/strata/core/win_hip_risky.hpp): --adapt-async 1 and STRATA_ADAPT_OVERLAP=1 are refused on Windows HIP unless STRATA_WIN_HIP_RISKY=1.
+// win_hip_risky (include/quasar/core/win_hip_risky.hpp): --adapt-async 1 and QUASAR_ADAPT_OVERLAP=1 are refused on Windows HIP unless QUASAR_WIN_HIP_RISKY=1.
 // Both platforms, with and without the override, and the two lines. Host only: no GPU, no OS call.
 #include <cstdio>
 #include <string>
 
-#include "strata/core/win_hip_risky.hpp"
+#include "quasar/core/win_hip_risky.hpp"
 
-using namespace strata::core;
+using namespace quasar::core;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)
@@ -28,12 +28,12 @@ int main() {
     CHECK(win_hip_risky_decide(true, false, false, nullptr) == WinHipRisky::Allow);
     // the lines
     CHECK(win_hip_refused_line("--adapt-async 1") ==
-          "strata: --adapt-async 1 is off on Windows with an AMD card: it reset the display driver there during long answers. STRATA_WIN_HIP_RISKY=1 turns it on anyway.");
-    CHECK(win_hip_refused_line("STRATA_ADAPT_OVERLAP=1") ==
-          "strata: STRATA_ADAPT_OVERLAP=1 is off on Windows with an AMD card: it ended the first request with a GPU fault there, and it was only checked on NVIDIA cards. "
-          "STRATA_WIN_HIP_RISKY=1 turns it on anyway.");
+          "quasar: --adapt-async 1 is off on Windows with an AMD card: it reset the display driver there during long answers. QUASAR_WIN_HIP_RISKY=1 turns it on anyway.");
+    CHECK(win_hip_refused_line("QUASAR_ADAPT_OVERLAP=1") ==
+          "quasar: QUASAR_ADAPT_OVERLAP=1 is off on Windows with an AMD card: it ended the first request with a GPU fault there, and it was only checked on NVIDIA cards. "
+          "QUASAR_WIN_HIP_RISKY=1 turns it on anyway.");
     CHECK(win_hip_warning_line("--adapt-async 1") ==
-          "strata: STRATA_WIN_HIP_RISKY=1: --adapt-async 1 is on as asked, on Windows with an AMD card; it has reset the display driver or ended requests with a GPU fault there.");
+          "quasar: QUASAR_WIN_HIP_RISKY=1: --adapt-async 1 is on as asked, on Windows with an AMD card; it has reset the display driver or ended requests with a GPU fault there.");
     if (failed) { std::fprintf(stderr, "%d failed\n", failed); return 1; }
     std::printf("win_hip_risky_test: all ok\n");
     return 0;

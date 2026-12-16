@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import setup  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
-from strata_control import qwen4_fit as QF  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_fit as QF  # noqa: E402
 
 BIG = ("UD-Q5_K_XL", "UD-Q6_K_XL", "UD-Q8_K_XL")
 
@@ -59,18 +59,18 @@ class MacGgufFit(unittest.TestCase):
 
 
 class MacGgufVerdict(unittest.TestCase):
-    """The catalog row's word (tools/strata_mcp.py _qwen4_verdict, which the app's model list shows): a quant whose files do not fit the Mac's RAM is not "fits"."""
+    """The catalog row's word (tools/quasar_mcp.py _qwen4_verdict, which the app's model list shows): a quant whose files do not fit the Mac's RAM is not "fits"."""
 
     def test_the_catalog_word_for_a_16_gb_mac(self):
-        from strata_control import fit_label
-        from tools import strata_mcp
+        from quasar_control import fit_label
+        from tools import quasar_mcp
         for b in F.GGUF_BUILDS:
             q4 = advise(16, b)
             foot = (QF.gguf_trunk_bytes(b) + QF.gguf_ple_bytes(b)) / 1e9
-            word = strata_mcp.Strata._qwen4_verdict(q4, foot, 16, 0.0)
+            word = quasar_mcp.Quasar._qwen4_verdict(q4, foot, 16, 0.0)
             self.assertNotEqual(word, fit_label.FITS, b)
         q4 = advise(128, "UD-Q8_K_XL")
-        self.assertEqual(strata_mcp.Strata._qwen4_verdict(q4, 60.6, 128, 0.0), fit_label.FITS)
+        self.assertEqual(quasar_mcp.Quasar._qwen4_verdict(q4, 60.6, 128, 0.0), fit_label.FITS)
 
 
 if __name__ == "__main__":

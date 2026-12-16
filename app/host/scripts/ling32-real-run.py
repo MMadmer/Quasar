@@ -66,7 +66,7 @@ print("source files named:", sorted(files), flush=True)
 IS_WIN = os.name == "nt"
 control = SB / "control"
 if IS_WIN:
-    # the Control the desktop shell bundles: python\\python.exe (a venv launcher of this Python, with the packages of this Python on its path), strata.py and strata_control: a copy of this tree's terminal folder
+    # the Control the desktop shell bundles: python\\python.exe (a venv launcher of this Python, with the packages of this Python on its path), quasar.py and quasar_control: a copy of this tree's terminal folder
     if not control.exists():
         shutil.copytree(TERMINAL, control, ignore=shutil.ignore_patterns("__pycache__", "tests", "*.pyc"))
     venv = control / "python"
@@ -93,20 +93,20 @@ if os.environ.get("LING32_SIDECAR"):             # the MTP sidecar lives in anot
 
 port = free_port()
 env = dict(os.environ)
-env.update({"HOME": str(SB / "home"), "USERPROFILE": str(SB / "home"), "STRATA_HOME": str(SB / "host"), "STRATA_INSTALL_DIR": str(SB / "install"), "STRATA_DATA_DIR": str(SB / "data"),
-            "STRATA_COMPONENTS_DIR": str(comp), "STRATA_MODELS_DIR": str(SB / "Models"), "STRATA_SETTINGS_FILE": str(SB / "app-settings.json"), "STRATA_SANDBOX": "1",
+env.update({"HOME": str(SB / "home"), "USERPROFILE": str(SB / "home"), "QUASAR_HOME": str(SB / "host"), "QUASAR_INSTALL_DIR": str(SB / "install"), "QUASAR_DATA_DIR": str(SB / "data"),
+            "QUASAR_COMPONENTS_DIR": str(comp), "QUASAR_MODELS_DIR": str(SB / "Models"), "QUASAR_SETTINGS_FILE": str(SB / "app-settings.json"), "QUASAR_SANDBOX": "1",
             "XDG_CONFIG_HOME": str(SB / "xdg-config"), "XDG_DATA_HOME": str(SB / "xdg-data"), "TMPDIR": str(SB / "tmp"), "TEMP": str(SB / "tmp"), "TMP": str(SB / "tmp"),
-            "STRATA_WORKSPACE": str(SB / "Workspace"), "STRATA_DOCUMENTS_DIR": str(SB / "Documents"), "STRATA_PACKAGED": "1", "STRATA_REAL_ENGINE": "1", "STRATA_NO_ACQUIRE": "1",
-            "STRATA_CONTROL_DIR": str(control), "STRATA_BIND": "127.0.0.1", "STRATA_DIST": str(SB / "dist"), "PYTHONPATH": str(TERMINAL), "PYTHONUNBUFFERED": "1",
-            "STRATA_PORT": str(port), "PATH": str(NODE) + os.pathsep + env.get("PATH", "")})
+            "QUASAR_WORKSPACE": str(SB / "Workspace"), "QUASAR_DOCUMENTS_DIR": str(SB / "Documents"), "QUASAR_PACKAGED": "1", "QUASAR_REAL_ENGINE": "1", "QUASAR_NO_ACQUIRE": "1",
+            "QUASAR_CONTROL_DIR": str(control), "QUASAR_BIND": "127.0.0.1", "QUASAR_DIST": str(SB / "dist"), "PYTHONPATH": str(TERMINAL), "PYTHONUNBUFFERED": "1",
+            "QUASAR_PORT": str(port), "PATH": str(NODE) + os.pathsep + env.get("PATH", "")})
 # the engine package was copied in by hand (the feed has no Ling engine yet): a feed that cannot be read lets the installed engine run (shape_engine.ensure); a readable feed without the shape answers "none for this PC"
 (SB / "no-feed").mkdir(exist_ok=True)
-env["STRATA_UPDATE_FEED"] = str(SB / "no-feed" / "missing.json")
+env["QUASAR_UPDATE_FEED"] = str(SB / "no-feed" / "missing.json")
 if os.environ.get("LING32_SHOW") == "1":
-    env["STRATA_LING32_SHOW"] = "1"
+    env["QUASAR_LING32_SHOW"] = "1"
 else:
-    env.pop("STRATA_LING32_SHOW", None)                 # the catalog shows Ling because a source is configured, as it will at the release
-(SB / "dist" / "index.html").write_text("<!doctype html><title>Strata</title>", encoding="utf-8")
+    env.pop("QUASAR_LING32_SHOW", None)                 # the catalog shows Ling because a source is configured, as it will at the release
+(SB / "dist" / "index.html").write_text("<!doctype html><title>Quasar</title>", encoding="utf-8")
 log = open(SB / "host.log", "w")
 host = subprocess.Popen([str(NODE / ("node.exe" if os.name == "nt" else "node")), "server/index.mjs"], cwd=str(HOST), env=env, stdout=log, stderr=subprocess.STDOUT)
 BASE = f"http://127.0.0.1:{port}"
@@ -117,10 +117,10 @@ def call(method, path, body=None, timeout=300):
     global TOKEN
     if TOKEN is None:
         with urllib.request.urlopen(BASE + "/", timeout=30) as r:
-            m = re.search(r'name="strata-token" content="([^"]+)"', r.read().decode())
+            m = re.search(r'name="quasar-token" content="([^"]+)"', r.read().decode())
             TOKEN = m.group(1) if m else ""
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json", "Origin": BASE, "Host": f"127.0.0.1:{port}", "x-strata-token": TOKEN})
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json", "Origin": BASE, "Host": f"127.0.0.1:{port}", "x-quasar-token": TOKEN})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read() or b"null")
@@ -156,7 +156,7 @@ def disk_gb(path):
     return total / 1e9
 
 
-MODELS = SB / "Models" / "models" / "ling-3.2-air"          # the app's models folder (STRATA_MODELS_DIR)
+MODELS = SB / "Models" / "models" / "ling-3.2-air"          # the app's models folder (QUASAR_MODELS_DIR)
 rc = 1
 try:
     native = None
@@ -190,7 +190,7 @@ try:
     st, job = call("POST", "/api/native/operations", {"kind": "install", "args": args})
     check("install started", st in (200, 202), (st, str(job)[:200]))
     jid = job["id"]
-    cancelled = bool(OWN_DIR) or (MODELS / "Ling-3.2-Air-SQ-96.strata.done").exists()          # the model is here already (a second pass): nothing to cancel
+    cancelled = bool(OWN_DIR) or (MODELS / "Ling-3.2-Air-SQ-96.quasar.done").exists()          # the model is here already (a second pass): nothing to cancel
     last = ""
     while True:
         j, n = job_of(jid)
@@ -236,7 +236,7 @@ try:
     inst = next((m for m in (n.get("installed") or {}).get("models", []) if m.get("model") == "ling-3.2-air-sq-96"), None)
     check("installed row: ready, context 131072, pictures yes, draft layer on", bool(inst) and inst.get("ready") and inst.get("context") == 131072 and (inst.get("images") == "yes" or not PICTURES) and inst.get("draftLayer") is True,
           json.dumps({k: (inst or {}).get(k) for k in ("ready", "context", "images", "draftLayer", "missing")}))
-    cfg_path = next((SB / "install").glob("strata-ling-3.2-air-sq-96.json"), None)
+    cfg_path = next((SB / "install").glob("quasar-ling-3.2-air-sq-96.json"), None)
     if cfg_path:
         cfg = json.loads(cfg_path.read_text())
         print("RUNCONFIG", json.dumps({k: cfg.get(k) for k in ("arch", "thinking", "drafting", "backend")}), "args", [a if not str(a).startswith("/") else Path(a).name for a in cfg.get("args", [])], flush=True)

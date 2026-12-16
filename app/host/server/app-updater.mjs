@@ -3,7 +3,7 @@
  *
  * The desktop app updates itself with Tauri's signed updater, which lives in the Rust shell (app/desktop/src-tauri). The
  * UI is served by this host, so it cannot call the shell directly; the shell opens a loopback listener, protected by a
- * random token it hands only to this host (STRATA_SHELL_BRIDGE, STRATA_SHELL_TOKEN), and this module is its client.
+ * random token it hands only to this host (QUASAR_SHELL_BRIDGE, QUASAR_SHELL_TOKEN), and this module is its client.
  * Outside the desktop app (a browser, a test, a source checkout) there is no bridge and `createAppUpdater` returns null.
  *
  * The shell does the checking against the signed feed (its own minisign key) and the installing; nothing here downloads
@@ -17,10 +17,10 @@ export function connectionLost(error) {
 }
 
 export function createAppUpdater({ env = process.env, fetcher = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
-  const base = env.STRATA_SHELL_BRIDGE;
-  const token = env.STRATA_SHELL_TOKEN;
+  const base = env.QUASAR_SHELL_BRIDGE;
+  const token = env.QUASAR_SHELL_TOKEN;
   if (!base || !token || !/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) return null;
-  async function call(path, method = 'GET', timeoutMs = 120_000, fallback = 'The Strata app could not check for updates') {
+  async function call(path, method = 'GET', timeoutMs = 120_000, fallback = 'The Quasar app could not check for updates') {
     const response = await fetcher(`${base}${path}`, { method, headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(timeoutMs) });
     let body = null;
     try { body = await response.json(); } catch { /* no body */ }
@@ -32,7 +32,7 @@ export function createAppUpdater({ env = process.env, fetcher = fetch, sleep = m
   return {
     openHelper: (sessionId, helperId, name) => call(
       `/shell/helper?${new URLSearchParams({ sessionId, helperId, name })}`, 'POST', 10_000,
-      'The Strata app could not open the helper window',
+      'The Quasar app could not open the helper window',
     ),
     /** { available, version, current, notes } from the shell's updater (signature-verified metadata). */
     check: () => call('/app-update/check'),
@@ -57,7 +57,7 @@ export function createAppUpdater({ env = process.env, fetcher = fetch, sleep = m
       }
     },
     /**
-     * Apply a previously downloaded (`staged`) app update and restart Strata.
+     * Apply a previously downloaded (`staged`) app update and restart Quasar.
      */
     async apply({ onProgress = () => {}, signal = null, pollMs = 500, restartGraceMs = 20_000, now = () => Date.now() } = {}) {
       try { await call('/app-update/apply', 'POST'); }
@@ -97,7 +97,7 @@ export function createAppUpdater({ env = process.env, fetcher = fetch, sleep = m
           lostAt = null;
         } catch (error) {
           /* The installer ends the app when it starts (the shell, then this host): the shell's address stops answering while the update goes through. That is how
-             a successful update ends here, not a failure ("update-strata failed: fetch failed" in the log after every successful app update, 0.2.16 N-A2). The host
+             a successful update ends here, not a failure ("update-quasar failed: fetch failed" in the log after every successful app update, 0.2.16 N-A2). The host
              waits for its own end; only when it is still here after restartGraceMs is the lost connection the error. An answer from the shell (an error status) is
              never taken for this. */
           if (!connectionLost(error)) throw error;

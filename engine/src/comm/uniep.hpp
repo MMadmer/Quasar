@@ -4,12 +4,12 @@
 // reference of the combine; src/comm/uniep_kernels.cu holds the CUDA side.
 //
 // Switches (read once, all off by default; with every one unset nothing in the engine reads this file's plans):
-//   STRATA_UNIEP_MULTICAST=1        a token goes at most once to each card that holds one of its routed experts, with the
+//   QUASAR_UNIEP_MULTICAST=1        a token goes at most once to each card that holds one of its routed experts, with the
 //                                   bitmask of its top-k slots that card computes; the card expands it locally.
-//   STRATA_UNIEP_MULTICAST_EXACT=1  the combine keeps one row per (token, slot) and sums them in slot order, as the
+//   QUASAR_UNIEP_MULTICAST_EXACT=1  the combine keeps one row per (token, slot) and sums them in slot order, as the
 //                                   unsplit path does (bit-identical); unset = each card sums its own slots first and the
 //                                   cards' partials are added in card order (deterministic, a different rounding order).
-//   STRATA_UNIEP_COMM_COMP=1        the comm -> comp task cursor: one list of tasks per card, sends first, then compute
+//   QUASAR_UNIEP_COMM_COMP=1        the comm -> comp task cursor: one list of tasks per card, sends first, then compute
 //                                   tiles with the tokens that never left the card (no wait) ahead of the received ones.
 //
 // The arithmetic: with W cards holding equal shares of the experts and K routed experts per token drawn independently,
@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::comm::uniep {
+namespace quasar::comm::uniep {
 
 // ---------------------------------------------------------------------------------------------------------------- switches
 
@@ -38,15 +38,15 @@ inline bool env_flag(const char* name) {
     return v != nullptr && v[0] != '\0' && std::atoi(v) != 0;
 }
 inline bool multicast_on() {
-    static const bool on = env_flag("STRATA_UNIEP_MULTICAST");
+    static const bool on = env_flag("QUASAR_UNIEP_MULTICAST");
     return on;
 }
 inline bool multicast_exact() {
-    static const bool on = env_flag("STRATA_UNIEP_MULTICAST_EXACT");
+    static const bool on = env_flag("QUASAR_UNIEP_MULTICAST_EXACT");
     return on;
 }
 inline bool comm_comp_on() {
-    static const bool on = env_flag("STRATA_UNIEP_COMM_COMP");
+    static const bool on = env_flag("QUASAR_UNIEP_COMM_COMP");
     return on;
 }
 
@@ -292,4 +292,4 @@ inline int compact_rows(const int32_t* kind, int64_t n_tok, int64_t k, int32_t w
     return (int) sent.size();
 }
 
-}  // namespace strata::comm::uniep
+}  // namespace quasar::comm::uniep

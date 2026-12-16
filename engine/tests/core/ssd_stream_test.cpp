@@ -6,9 +6,9 @@
 //   3. VramCopybackQueue + IdlePreloader (<100us active yield)
 //   4. RouterLookahead v2: shared-expert residual input, 2-layer L+1/L+2 prediction, zero-drop latest mailbox
 
-#include "strata/core/moe_wave_plan.hpp"
-#include "strata/core/router_lookahead_v2.hpp"
-#include "strata/core/ssd_stream_scheduler.hpp"
+#include "quasar/core/moe_wave_plan.hpp"
+#include "quasar/core/router_lookahead_v2.hpp"
+#include "quasar/core/ssd_stream_scheduler.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -29,7 +29,7 @@
 
 namespace {
 
-using namespace strata::core;
+using namespace quasar::core;
 
 void test_proj_ready_overlap_and_slot_reuse() {
     constexpr size_t kBlob = 1536 * 1024;  // 1.5 MiB: gate+up = 1.0 MiB, down = 512 KiB

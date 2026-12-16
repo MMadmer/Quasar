@@ -44,7 +44,7 @@ export function storeFailure(error) {
   if (error instanceof ChatStoreError) return error;
   const code = error?.code;
   if (code === 'ENOSPC' || code === 'EDQUOT' || code === 'EFBIG') return new ChatStoreError('The disk is full.', 507, 'disk-full');
-  if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') return new ChatStoreError('Strata may not write its chat folder.', 403, 'permission');
+  if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') return new ChatStoreError('Quasar may not write its chat folder.', 403, 'permission');
   return new ChatStoreError(error?.message ?? 'The chat could not be written.', 500, code ?? 'write-failed');
 }
 
@@ -57,8 +57,8 @@ export function createChatStore({ dir, io = realIo, privateDir = () => {}, now =
   let index = new Map();   // id -> entry
   let indexDirty = false;
   const damaged = new Set();
-  const newer = new Set();   // chats saved by a newer Strata (format above CHAT_FORMAT): listed, never deleted or overwritten (#5421 review)
-  const NEWER_TEXT = 'This chat was saved by a newer version of Strata. Update Strata to open it.';
+  const newer = new Set();   // chats saved by a newer Quasar (format above CHAT_FORMAT): listed, never deleted or overwritten (#5421 review)
+  const NEWER_TEXT = 'This chat was saved by a newer version of Quasar. Update Quasar to open it.';
 
   const fileOf = id => join(root, `${id}.json`);
   const bytesOf = text => Buffer.byteLength(text, 'utf8');
@@ -92,7 +92,7 @@ export function createChatStore({ dir, io = realIo, privateDir = () => {}, now =
       }
       try {
         const parsed = JSON.parse(readFileSync(fileOf(id), 'utf8'));
-        // A chat saved by a newer Strata (a higher format) is not damaged: it is kept apart, never offered for deletion, never overwritten.
+        // A chat saved by a newer Quasar (a higher format) is not damaged: it is kept apart, never offered for deletion, never overwritten.
         if (Number.isInteger(parsed?.v) && parsed.v > CHAT_FORMAT) { newer.add(id); continue; }
         if (parsed?.v !== CHAT_FORMAT || !parsed.session || parsed.session.id !== id) throw new Error('not a chat file');
         map.set(id, entryOf(id, Number(parsed.rev) || 1, parsed.session, statSync(fileOf(id)).size));

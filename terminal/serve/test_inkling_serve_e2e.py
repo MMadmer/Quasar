@@ -28,7 +28,7 @@ TERMINAL = Path(__file__).resolve().parents[1]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from tools import inkling_tokenizer, strata_tokenizer
+from tools import inkling_tokenizer, quasar_tokenizer
 
 
 def _free_port() -> int:
@@ -49,8 +49,8 @@ def _make_png_bytes(width: int = 8, height: int = 8) -> bytes:
     )
 
 
-def _write_test_tokenizer(tok_dir: Path) -> strata_tokenizer.Tokenizer:
-    b2u = strata_tokenizer.bytes_to_unicode()
+def _write_test_tokenizer(tok_dir: Path) -> quasar_tokenizer.Tokenizer:
+    b2u = quasar_tokenizer.bytes_to_unicode()
     vocab = {b2u[b]: b for b in range(256)}
     vocab["he"] = 256
     added = [
@@ -110,7 +110,7 @@ def _write_test_tokenizer(tok_dir: Path) -> strata_tokenizer.Tokenizer:
         tokens[i] = t
     merges = [m for m in (tok_dir / "merges.txt").read_text(encoding="utf-8").split("\n") if m]
     types = json.loads((tok_dir / "token_type.json").read_text(encoding="utf-8"))
-    return strata_tokenizer.Tokenizer(tokens, merges, types, cfg["pre"], cfg["special_ids"])
+    return quasar_tokenizer.Tokenizer(tokens, merges, types, cfg["pre"], cfg["special_ids"])
 
 
 def _post_json(url: str, body: dict, headers: dict | None = None, timeout: float = 30.0) -> dict:
@@ -154,13 +154,13 @@ class _MockServerHarness:
         encoded = [self.tok.encode(s, parse_special=True) for s in scripts]
         self.script_path.write_text(json.dumps(encoded), encoding="utf-8")
 
-        # Create a small wrapper executable script named strata-inkling.bat / strata-inkling so kind detection triggers
+        # Create a small wrapper executable script named quasar-inkling.bat / quasar-inkling so kind detection triggers
         mock_py = TERMINAL / "tools" / "inkling_mock_engine.py"
         if os.name == "nt":
-            self.exe = tmp / "strata-inkling.bat"
+            self.exe = tmp / "quasar-inkling.bat"
             self.exe.write_text(f'@echo off\r\n"{sys.executable}" "{mock_py}" %*\r\n', encoding="utf-8")
         else:
-            self.exe = tmp / "strata-inkling"
+            self.exe = tmp / "quasar-inkling"
             self.exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{mock_py}" "$@"\n', encoding="utf-8")
             self.exe.chmod(0o755)
 
@@ -198,9 +198,9 @@ class _MockServerHarness:
     def __enter__(self):
         env = os.environ.copy()
         env["PYTHONPATH"] = str(TERMINAL)
-        env["STRATA_DATA_DIR"] = str(self.tmp / "data")
+        env["QUASAR_DATA_DIR"] = str(self.tmp / "data")
         self.proc = subprocess.Popen(
-            [sys.executable, str(TERMINAL / "serve" / "server.py"), "--engine", "strata", "--config", str(self.cfg_path),
+            [sys.executable, str(TERMINAL / "serve" / "server.py"), "--engine", "quasar", "--config", str(self.cfg_path),
              "--host", "127.0.0.1", "--port", str(self.port), "--no-api-key"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
         )

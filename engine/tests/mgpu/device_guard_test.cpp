@@ -1,11 +1,11 @@
 // tests/mgpu/device_guard_test.cpp - DeviceGuard switches the current device and puts it back.  Needs one GPU (two for the switching checks);
 // exit 77 = a stated skip on a machine with none.
-#include "strata/mgpu/device_guard.hpp"
+#include "quasar/mgpu/device_guard.hpp"
 
 #include <cstdio>
 #include <string>
 
-using strata::mgpu::DeviceGuard;
+using quasar::mgpu::DeviceGuard;
 
 namespace {
 int g_fail = 0;

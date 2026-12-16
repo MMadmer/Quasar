@@ -9,7 +9,7 @@ const NBSP = ' ';
 const add = {
   en: {
     lg01: 'On a Mac the whole model stays in memory (about 84 GB), with no memory tiers.',
-    lg02: 'Ling-3.2-Air cannot run with this much memory. Strata will try it; more RAM or video memory helps.',
+    lg02: 'Ling-3.2-Air cannot run with this much memory. Quasar will try it; more RAM or video memory helps.',
     lg03: 'Memory plan: the whole model fits in video memory.',
     lg04: 'Memory plan: {0} GB in video memory, {1} GB in RAM.',
     lg05: 'Memory plan: {0} GB in video memory, {1} GB in RAM, {2} GB read from the SSD while it answers (slower).',
@@ -27,7 +27,7 @@ const add = {
   },
   de: {
     lg01: 'Auf einem Mac bleibt das ganze Modell im Speicher (etwa 84 GB), ohne Speicherstufen.',
-    lg02: 'Ling-3.2-Air kann mit so wenig Speicher nicht laufen. Strata versucht es trotzdem; mehr RAM oder Grafikspeicher hilft.',
+    lg02: 'Ling-3.2-Air kann mit so wenig Speicher nicht laufen. Quasar versucht es trotzdem; mehr RAM oder Grafikspeicher hilft.',
     lg03: 'Speicherplan: Das ganze Modell passt in den Grafikspeicher.',
     lg04: 'Speicherplan: {0} GB im Grafikspeicher, {1} GB im RAM.',
     lg05: 'Speicherplan: {0} GB im Grafikspeicher, {1} GB im RAM, {2} GB werden während der Antwort von der SSD gelesen (langsamer).',
@@ -45,7 +45,7 @@ const add = {
   },
   fr: {
     lg01: `Sur un Mac, tout le modèle reste en mémoire (environ 84 Go), sans niveaux de mémoire.`,
-    lg02: `Ling-3.2-Air ne peut pas fonctionner avec si peu de mémoire. Strata essaiera quand même${NBSP}; plus de RAM ou de mémoire vidéo aide.`,
+    lg02: `Ling-3.2-Air ne peut pas fonctionner avec si peu de mémoire. Quasar essaiera quand même${NBSP}; plus de RAM ou de mémoire vidéo aide.`,
     lg03: `Plan mémoire${NBSP}: tout le modèle tient dans la mémoire vidéo.`,
     lg04: `Plan mémoire${NBSP}: {0} Go en mémoire vidéo, {1} Go en RAM.`,
     lg05: `Plan mémoire${NBSP}: {0} Go en mémoire vidéo, {1} Go en RAM, {2} Go lus depuis le SSD pendant la réponse (plus lent).`,
@@ -63,7 +63,7 @@ const add = {
   },
   es: {
     lg01: 'En un Mac, todo el modelo se queda en memoria (unos 84 GB), sin niveles de memoria.',
-    lg02: 'Ling-3.2-Air no puede funcionar con tan poca memoria. Strata lo intentará igualmente; más RAM o memoria de vídeo ayuda.',
+    lg02: 'Ling-3.2-Air no puede funcionar con tan poca memoria. Quasar lo intentará igualmente; más RAM o memoria de vídeo ayuda.',
     lg03: 'Plan de memoria: todo el modelo cabe en la memoria de vídeo.',
     lg04: 'Plan de memoria: {0} GB en la memoria de vídeo, {1} GB en RAM.',
     lg05: 'Plan de memoria: {0} GB en la memoria de vídeo, {1} GB en RAM, {2} GB se leen del SSD mientras responde (más lento).',
@@ -81,7 +81,7 @@ const add = {
   },
   ru: {
     lg01: 'На Mac вся модель остаётся в памяти (около 84 ГБ), без уровней памяти.',
-    lg02: 'Ling-3.2-Air не может работать с таким объёмом памяти. Strata всё равно попробует; больше ОЗУ или видеопамяти поможет.',
+    lg02: 'Ling-3.2-Air не может работать с таким объёмом памяти. Quasar всё равно попробует; больше ОЗУ или видеопамяти поможет.',
     lg03: 'План памяти: вся модель помещается в видеопамять.',
     lg04: 'План памяти: {0} ГБ в видеопамяти, {1} ГБ в ОЗУ.',
     lg05: 'План памяти: {0} ГБ в видеопамяти, {1} ГБ в ОЗУ, {2} ГБ читаются с SSD во время ответа (медленнее).',
@@ -99,7 +99,7 @@ const add = {
   },
   pt: {
     lg01: 'Num Mac, o modelo inteiro fica na memória (cerca de 84 GB), sem níveis de memória.',
-    lg02: 'O Ling-3.2-Air não consegue funcionar com tão pouca memória. O Strata vai tentar mesmo assim; mais RAM ou memória de vídeo ajuda.',
+    lg02: 'O Ling-3.2-Air não consegue funcionar com tão pouca memória. O Quasar vai tentar mesmo assim; mais RAM ou memória de vídeo ajuda.',
     lg03: 'Plano de memória: o modelo inteiro cabe na memória de vídeo.',
     lg04: 'Plano de memória: {0} GB na memória de vídeo, {1} GB na RAM.',
     lg05: 'Plano de memória: {0} GB na memória de vídeo, {1} GB na RAM, {2} GB lidos do SSD enquanto responde (mais lento).',
@@ -117,7 +117,7 @@ const add = {
   },
   zh: {
     lg01: '在 Mac 上，整个模型都留在内存中（约 84 GB），没有内存分级。',
-    lg02: 'Ling-3.2-Air 无法在这么少的内存下运行。Strata 仍会尝试；增加内存或显存会有帮助。',
+    lg02: 'Ling-3.2-Air 无法在这么少的内存下运行。Quasar 仍会尝试；增加内存或显存会有帮助。',
     lg03: '内存方案：整个模型放得进显存。',
     lg04: '内存方案：{0} GB 在显存，{1} GB 在内存。',
     lg05: '内存方案：{0} GB 在显存，{1} GB 在内存，{2} GB 在回答时从固态硬盘读取（较慢）。',
@@ -135,7 +135,7 @@ const add = {
   },
   ja: {
     lg01: 'Mac ではモデル全体がメモリに載ります（約 84 GB）。メモリの階層はありません。',
-    lg02: 'Ling-3.2-Air はこのメモリ量では動作できません。Strata は試みますが、RAM かビデオメモリを増やすと役立ちます。',
+    lg02: 'Ling-3.2-Air はこのメモリ量では動作できません。Quasar は試みますが、RAM かビデオメモリを増やすと役立ちます。',
     lg03: 'メモリ計画：モデル全体がビデオメモリに収まります。',
     lg04: 'メモリ計画：ビデオメモリ {0} GB、RAM {1} GB。',
     lg05: 'メモリ計画：ビデオメモリ {0} GB、RAM {1} GB、{2} GB は応答中に SSD から読み込みます（遅くなります）。',
@@ -153,7 +153,7 @@ const add = {
   },
   ko: {
     lg01: 'Mac에서는 모델 전체가 메모리에 머뭅니다(약 84GB). 메모리 단계는 없습니다.',
-    lg02: 'Ling-3.2-Air는 이 정도 메모리로는 실행할 수 없습니다. Strata가 그래도 시도하며, RAM이나 비디오 메모리를 늘리면 도움이 됩니다.',
+    lg02: 'Ling-3.2-Air는 이 정도 메모리로는 실행할 수 없습니다. Quasar가 그래도 시도하며, RAM이나 비디오 메모리를 늘리면 도움이 됩니다.',
     lg03: '메모리 계획: 모델 전체가 비디오 메모리에 들어갑니다.',
     lg04: '메모리 계획: 비디오 메모리 {0}GB, RAM {1}GB.',
     lg05: '메모리 계획: 비디오 메모리 {0}GB, RAM {1}GB, {2}GB는 답하는 동안 SSD에서 읽습니다(더 느림).',
@@ -171,7 +171,7 @@ const add = {
   },
   he: {
     lg01: 'ב-Mac כל המודל נשאר בזיכרון (בערך 84 GB), בלי שכבות זיכרון.',
-    lg02: 'Ling-3.2-Air לא יכול לרוץ עם כל כך מעט זיכרון. Strata ינסה בכל זאת; יותר RAM או זיכרון וידאו עוזרים.',
+    lg02: 'Ling-3.2-Air לא יכול לרוץ עם כל כך מעט זיכרון. Quasar ינסה בכל זאת; יותר RAM או זיכרון וידאו עוזרים.',
     lg03: 'תוכנית זיכרון: כל המודל נכנס לזיכרון הווידאו.',
     lg04: 'תוכנית זיכרון: {0} GB בזיכרון הווידאו, {1} GB ב-RAM.',
     lg05: 'תוכנית זיכרון: {0} GB בזיכרון הווידאו, {1} GB ב-RAM, {2} GB נקראים מה-SSD בזמן התשובה (לאט יותר).',

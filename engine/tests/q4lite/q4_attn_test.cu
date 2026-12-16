@@ -23,7 +23,7 @@
 #define MKDIR(p) mkdir(p, 0755)
 #endif
 
-using namespace strata::q4lite;
+using namespace quasar::q4lite;
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, cudaGetErrorString(e_)); std::exit(2); } } while (0)
 

@@ -1,7 +1,7 @@
 // metal/src/engine/iq_host.cpp - the host-side helpers of src/kernels/cuda/iq_kernels.cu the shared host code reads
 // (format tables, row sizes, the native expert blob layout).  The kernels themselves are not ported: on Metal the
 // decode window runs mac-kern's chain (metal/src/engine/window.cpp).  Copied from iq_kernels.cu; keep in step.
-#include "strata/kernels/iq_kernels.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
 
 #define GGML_COMMON_DECL_CPP
 #include "ggml-common.h"
@@ -10,7 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 // agentionai's trellis types (Gyro): TQ2_T (144), TQK6 (145), TQK7 (146); 128 weights a block
 bool is_tq(int t) { return t == 144 || t == 145 || t == 146 || t == 147 || t == 148 || t == 149; }
@@ -21,13 +21,13 @@ bool is_iq(int t) {
 // Q2_K (10): an expert format only (moe.metal GU_SET(T_Q2_K) / DNK_SET(T_Q2_K), moe_mm.metal MM3/MM4/MM6/MM_GU2 sets, since
 // 9e3ad2778f).  Kept out of is_iq() so iq_supported() / embed_type_supported() answer as before for every other tensor.
 bool expert_only(int t) { return t == 10; }
-// values per block of the types the grouped expert kernels take (0 = none): STRATA_GU_FMTS / STRATA_D_FMTS
+// values per block of the types the grouped expert kernels take (0 = none): QUASAR_GU_FMTS / QUASAR_D_FMTS
 int gu_qk(int t) {
     switch (t) {
         case 16: case 17: case 18: case 21: case 22: case 23: case 29: case 12: case 13: case 14: return 256;
         case 10: case 11: return 256;   // Q2_K, Q3_K gate/up (the GSQ-RCO k-quant builds of Qwen4-35B-A3B; moe.metal GU_SET)
         case 42: return 64;
-        case 144: case 145: case 147: case 148: case 149: return 128;   // TQ2_T / TQK6 / TQP5-7 gate/up (the CUDA engine's STRATA_GU_FMTS)
+        case 144: case 145: case 147: case 148: case 149: return 128;   // TQ2_T / TQK6 / TQP5-7 gate/up (the CUDA engine's QUASAR_GU_FMTS)
         case 8: return 32;   // Q8_0 (the UD-Q5/Q6_K_XL packs); Q5_0 / Q4_0 / Q4_1 gate/up have no Metal kernel (moe.metal GU_SET)
         default: return 0;
     }
@@ -35,7 +35,7 @@ int gu_qk(int t) {
 int d_qk(int t) {
     switch (t) {
         case 23: return 256;
-        case 10: return 256;   // Q2_K down (moe.metal DNK_SET(T_Q2_K) under STRATA_KQ_DOWN, which window.cpp kq_down_prelude sets for a Q2_K down)
+        case 10: return 256;   // Q2_K down (moe.metal DNK_SET(T_Q2_K) under QUASAR_KQ_DOWN, which window.cpp kq_down_prelude sets for a Q2_K down)
         case 21: case 11: case 12: case 13: case 14: return 256;   // IQ3_S, Q3_K, Q4_K, Q5_K, Q6_K down (UD files at expert widths divisible by 256: Q4-KQ; moe.metal DNK_SET / DN_SET, moe_mm.metal MM3_DN / MM6_DN1 / MM_DN2_KQ)
         case 42: return 64;
         case 144: case 146: case 147: case 148: case 149: return 128;   // TQ2_T / TQK7 / TQP5-7 down
@@ -106,4 +106,4 @@ size_t native_expert_scratch_bytes(int64_t cap, int64_t n_ff) {
     return 3 * ((f + 255) & ~(size_t) 255) + (((size_t) cap * (size_t) (n_ff / 32) * sizeof(block_q8_1) + 255) & ~(size_t) 255);
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

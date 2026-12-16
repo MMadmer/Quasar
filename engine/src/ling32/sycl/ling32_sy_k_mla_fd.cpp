@@ -19,7 +19,7 @@
 #include <map>
 #include <mutex>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 constexpr int kFdHG = 8;          // heads per work-group (= sub-groups per work-group)
@@ -42,7 +42,7 @@ FdScratch& fd_scratch(int H) {
     static std::mutex mu;
     static std::map<std::pair<int, int>, FdScratch> tabs;
     std::lock_guard<std::mutex> g(mu);
-    const auto key = std::make_pair(strata::sy::cur_dev(), H);
+    const auto key = std::make_pair(quasar::sy::cur_dev(), H);
     auto it = tabs.find(key);
     if (it != tabs.end()) return it->second;
     FdScratch sc;
@@ -259,7 +259,7 @@ void mla_attn_fd(const float* qabs, const float* q, const void* cache, const int
 
 void mla_attn(const float* qabs, const float* q, const void* cache, const int* d_pos0, float* ctx, int N, int H, int nope, int rope, int kv_lora, float scale, bool cache_f32_b, cudaStream_t s) {
     // the context length is on the device (d_pos0), so the choice is by geometry only; at a short context the flash kernel costs about the same as the original (slices beyond L return at once)
-    static const bool force_orig = std::getenv("STRATA_L32_MLA_FD_ORIG") != nullptr;   // A/B switch
+    static const bool force_orig = std::getenv("QUASAR_L32_MLA_FD_ORIG") != nullptr;   // A/B switch
     if (!force_orig && mla_attn_fd_supported(N, H, rope, kv_lora, cache_f32_b)) mla_attn_fd(qabs, q, cache, d_pos0, ctx, N, H, nope, rope, kv_lora, scale, s, 3);
     else mla_attn_orig(qabs, q, cache, d_pos0, ctx, N, H, nope, rope, kv_lora, scale, cache_f32_b, s);
 }
@@ -273,10 +273,10 @@ void mla_attn_fd(const float* qabs, const float* q, const void* cache, const int
         std::abort();
     }
     const FdScratch& sc = fd_scratch(H);
-    static const int rb_env = std::getenv("STRATA_L32_MLA_FD_RB") ? std::atoi(std::getenv("STRATA_L32_MLA_FD_RB")) : 1;      // tuning switches: rows per QK batch (1, 2)
-    static const int ns_env = std::getenv("STRATA_L32_MLA_FD_NS") ? std::min(kFdMaxSplits, std::max(1, std::atoi(std::getenv("STRATA_L32_MLA_FD_NS")))) : kFdSplitsDef;   // slices
+    static const int rb_env = std::getenv("QUASAR_L32_MLA_FD_RB") ? std::atoi(std::getenv("QUASAR_L32_MLA_FD_RB")) : 1;      // tuning switches: rows per QK batch (1, 2)
+    static const int ns_env = std::getenv("QUASAR_L32_MLA_FD_NS") ? std::min(kFdMaxSplits, std::max(1, std::atoi(std::getenv("QUASAR_L32_MLA_FD_NS")))) : kFdSplitsDef;   // slices
     const int ns = ns_env;
-    static const int pvu_env = std::getenv("STRATA_L32_MLA_FD_PVU") ? std::atoi(std::getenv("STRATA_L32_MLA_FD_PVU")) : 1;   // and PV rows in flight (1, 2, 4)
+    static const int pvu_env = std::getenv("QUASAR_L32_MLA_FD_PVU") ? std::atoi(std::getenv("QUASAR_L32_MLA_FD_PVU")) : 1;   // and PV rows in flight (1, 2, 4)
     if (stages & 1) {
         const float* cf = static_cast<const float*>(cache);
 #define L32_FD_S1(RB_, PVU_) fd_stage1<RB_, PVU_>(qabs, q, cf, d_pos0, sc.part, sc.ml, N, H, nope, rope, scale, ns, s)
@@ -287,4 +287,4 @@ void mla_attn_fd(const float* qabs, const float* q, const void* cache, const int
     if (stages & 2) fd_stage2(sc.part, sc.ml, d_pos0, ctx, N, H, ns, s);
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

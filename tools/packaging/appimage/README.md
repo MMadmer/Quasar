@@ -1,6 +1,6 @@
 # Linux AppImage build (one script)
 
-`build_appimage.sh` builds `Strata-<app version>-linux-x86_64.AppImage` from a release commit on a Linux build host. It replaces the
+`build_appimage.sh` builds `Quasar-<app version>-linux-x86_64.AppImage` from a release commit on a Linux build host. It replaces the
 hand-run chain of the 0.2.25 release (a warm-up script, a final script, three repair scripts and five resume scripts that lived outside the
 repo, about 3 hours from the hash to the AppImage). It is resumable, re-runnable, and works on a fresh Ubuntu 22.04 or 24.04 rented box (root, internet, 16+
 cores, 40 GB free). Where the owner PC has to send something, it sends compressed files with retries (the uplink to a rented box is about
@@ -70,7 +70,7 @@ Logs: `<state>/log/<stage>.log`.
 | apt packages, jammy base | the Ubuntu mirrors |
 | source | the public repo (or a `git archive` upload) |
 | Terminal archive | built on the builder (or uploaded) |
-| Harness stage | uploaded: the staged Linux Harness (`pnpm deploy --prod` of the pinned Harness commit plus the three Strata patches). Make the archive and the manifest numbers with `pack_inputs.sh` on the box that has the stage; `check_harness_bundle.py` proves it is the pinned one |
+| Harness stage | uploaded: the staged Linux Harness (`pnpm deploy --prod` of the pinned Harness commit plus the three Quasar patches). Make the archive and the manifest numbers with `pack_inputs.sh` on the box that has the stage; `check_harness_bundle.py` proves it is the pinned one |
 | AppImage runtime | uploaded (944,632 B, not on the public type2-runtime releases any more) |
 
 To change an input, change the manifest in the same commit as the product pin it belongs to.

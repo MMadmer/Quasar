@@ -1,6 +1,6 @@
 // ink_metal_iq_grids.metal - Exact GGUF GSQ-RCO IQ2/IQ3_S/IQ1_S codebook tables for Metal
-// Extracted bit-identically from cuda/ink_iq_grids.cuh (strata-quant-common.h tables).
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors
+// Extracted bit-identically from cuda/ink_iq_grids.cuh (quasar-quant-common.h tables).
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors
 
 constant uchar kMtlKsignsIq2[128] = {
     0, 129, 130, 3,

@@ -1,8 +1,8 @@
-# Strata Engine - top-level build.
+# Quasar Engine - top-level build.
 #
-# One project builds the engine for every backend: CUDA (STRATA_ENABLE_CUDA), HIP (STRATA_ENABLE_HIP; the layer-split
-# engine is the STRATA_BUILD_SPLIT option), the CPU-only build, and the test
-# programs.  The Intel Arc (SYCL) engine is a separate project in sycl/ (STRATA_ENABLE_SYCL), and the Metal engine
+# One project builds the engine for every backend: CUDA (QUASAR_ENABLE_CUDA), HIP (QUASAR_ENABLE_HIP; the layer-split
+# engine is the QUASAR_BUILD_SPLIT option), the CPU-only build, and the test
+# programs.  The Intel Arc (SYCL) engine is a separate project in sycl/ (QUASAR_ENABLE_SYCL), and the Metal engine
 # one in metal/.  CMakePresets.json has the CPU check preset (`cmake --preset cpu-check`) and the compile-only
 # backend presets used by tools/check and the CI workflows; the release scripts in packaging/ pass their own flags.
 #
@@ -10,58 +10,58 @@
 # building for a pre-Ampere arch would produce a binary that runs and is wrong about its own performance, which is
 # the worst of both outcomes.
 cmake_minimum_required(VERSION 3.24)
-project(strata VERSION 0.1.82 LANGUAGES CXX)
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/strata_geometry.cmake)   # -DSTRATA_GEOMETRY=<name>: the model shape the kernels are compiled for (default flash_next, no flag added)
-# The build is cut by backend (cleanup 5.4): each file below only DEFINES macros (strata_<part>()), which run here, in this scope, at the place their
+project(quasar VERSION 0.1.82 LANGUAGES CXX)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/quasar_geometry.cmake)   # -DQUASAR_GEOMETRY=<name>: the model shape the kernels are compiled for (default flash_next, no flag added)
+# The build is cut by backend (cleanup 5.4): each file below only DEFINES macros (quasar_<part>()), which run here, in this scope, at the place their
 # block used to be - so this file reads in the order the old single CMakeLists.txt evaluated.
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/strata_ggml.cmake)          # which ggml: the vendored third_party/strata-ggml, or -DSTRATA_ORACLE_GGML_DIR (tests only)
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/cpu.cmake)         # strata_kernels_cpu, the native (ggml-cpu) expert rows, the CPU tests
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/quant.cmake)       # strata_quant: the Strata quant layer (no ggml) and its oracle tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/quasar_ggml.cmake)          # which ggml: the vendored third_party/quasar-ggml, or -DQUASAR_ORACLE_GGML_DIR (tests only)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/cpu.cmake)         # quasar_kernels_cpu, the native (ggml-cpu) expert rows, the CPU tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/quant.cmake)       # quasar_quant: the Quasar quant layer (no ggml) and its oracle tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/clean_p2.cmake)    # the clean-room round: unit tests of the rewritten pieces (tests/clean_p2)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/clean_p2_neon.cmake)   # arm64: the NEON tier tests
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/cuda.cmake)        # NVIDIA: toolchain, Strata's prompt kernels (strata_pf_own)
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/hip.cmake)         # AMD: gfx906 compat, Strata's prompt kernels on HIP
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/strata_gpu_engine.cmake)    # the GPU engine both of them build
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/mgpu.cmake)        # strata_mgpu: the shared multi-GPU layer (topology probe, planner, transports), P0
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/comm.cmake)        # strata_comm: expert-parallel dispatch, one copy per card (STRATA_UNIEP_MULTICAST), tests
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/bridge.cmake)      # strata_bridge: the hybrid cache translator (.strata-bridge), opt-in library + tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/cuda.cmake)        # NVIDIA: toolchain, Quasar's prompt kernels (quasar_pf_own)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/hip.cmake)         # AMD: gfx906 compat, Quasar's prompt kernels on HIP
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/quasar_gpu_engine.cmake)    # the GPU engine both of them build
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/mgpu.cmake)        # quasar_mgpu: the shared multi-GPU layer (topology probe, planner, transports), P0
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/comm.cmake)        # quasar_comm: expert-parallel dispatch, one copy per card (QUASAR_UNIEP_MULTICAST), tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backends/bridge.cmake)      # quasar_bridge: the hybrid cache translator (.strata-bridge), opt-in library + tests
 # EXPERIMENTAL: the Intel Arc engine, the SYCL port in sycl/ (PR #423; icpx + oneMKL, docs/INTEL_ARC.md). It is its
 # own project that takes the unported sources from src/; with this on, nothing below is configured.
-option(STRATA_ENABLE_SYCL "EXPERIMENTAL: build the Intel Arc (SYCL) engine from sycl/ - docs/INTEL_ARC.md" OFF)
-if(STRATA_ENABLE_SYCL)
-  if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
-    message(FATAL_ERROR "STRATA_ENABLE_SYCL is a separate backend; leave STRATA_ENABLE_CUDA and STRATA_ENABLE_HIP off")
+option(QUASAR_ENABLE_SYCL "EXPERIMENTAL: build the Intel Arc (SYCL) engine from sycl/ - docs/INTEL_ARC.md" OFF)
+if(QUASAR_ENABLE_SYCL)
+  if(QUASAR_ENABLE_CUDA OR QUASAR_ENABLE_HIP)
+    message(FATAL_ERROR "QUASAR_ENABLE_SYCL is a separate backend; leave QUASAR_ENABLE_CUDA and QUASAR_ENABLE_HIP off")
   endif()
-  message(WARNING "STRATA_ENABLE_SYCL: the Intel Arc engine is experimental (community port, docs/INTEL_ARC.md)")
+  message(WARNING "QUASAR_ENABLE_SYCL: the Intel Arc engine is experimental (community port, docs/INTEL_ARC.md)")
   add_subdirectory(sycl)
   return()
 endif()
-add_compile_definitions(STRATA_VERSION="${PROJECT_VERSION}")
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/strata_symbols.cmake)   # -DSTRATA_KEEP_SYMBOLS=ON: host debug information, same machine code (release scripts keep the symbol files)
+add_compile_definitions(QUASAR_VERSION="${PROJECT_VERSION}")
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/quasar_symbols.cmake)   # -DQUASAR_KEEP_SYMBOLS=ON: host debug information, same machine code (release scripts keep the symbol files)
 # issue #31: release builds keep a PDB beside the exe (not shipped in it), so a minidump from a stalled engine can
 # be read back to the exact source line
-if(MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT STRATA_KEEP_SYMBOLS)   # (STRATA_KEEP_SYMBOLS has its own /Z7 + /DEBUG, cmake/strata_symbols.cmake)
+if(MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT QUASAR_KEEP_SYMBOLS)   # (QUASAR_KEEP_SYMBOLS has its own /Z7 + /DEBUG, cmake/quasar_symbols.cmake)
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/Zi>)
   add_link_options(/DEBUG /OPT:REF /OPT:ICF)
 endif()
 
 # The prebuilt release (setup.py downloads it, so users need no compiler): ggml's CPU backend for any AVX2 CPU
-# instead of this machine's (Strata's own AVX-512 kernels are per-file and chosen at run time either way), and
+# instead of this machine's (Quasar's own AVX-512 kernels are per-file and chosen at run time either way), and
 # the MSVC runtime linked in, so no Visual C++ redistributable is needed.
-option(STRATA_PORTABLE "build for other PCs: AVX2 baseline, static MSVC runtime" OFF)
+option(QUASAR_PORTABLE "build for other PCs: AVX2 baseline, static MSVC runtime" OFF)
 # EXPERIMENTAL, opt-in: an engine for CPUs without AVX2 (#394, #595, #623), compiled on that PC.  ggml-cpu, which then
 # computes every CPU expert row, is built for this floor instead of AVX2 or the build host: "avx" (Sandy/Ivy Bridge:
-# AVX, no FMA/F16C/AVX2) or "none" (SSE4.2 + POPCNT: Nehalem/Westmere).  Strata's own AVX2/AVX-512 kernels stay in the
+# AVX, no FMA/F16C/AVX2) or "none" (SSE4.2 + POPCNT: Nehalem/Westmere).  Quasar's own AVX2/AVX-512 kernels stay in the
 # binary behind their CPU checks; the router lookahead gets an AVX1 kernel.  Empty (the default) changes nothing.
-set(STRATA_ISA_FLOOR "" CACHE STRING "experimental older-CPU build: empty (default, AVX2 floor), avx, or none (SSE4.2)")
-set_property(CACHE STRATA_ISA_FLOOR PROPERTY STRINGS "" avx none)
-if(NOT STRATA_ISA_FLOOR STREQUAL "" AND NOT STRATA_ISA_FLOOR STREQUAL "avx" AND NOT STRATA_ISA_FLOOR STREQUAL "none")
-  message(FATAL_ERROR "STRATA_ISA_FLOOR must be empty, avx or none (got '${STRATA_ISA_FLOOR}')")
+set(QUASAR_ISA_FLOOR "" CACHE STRING "experimental older-CPU build: empty (default, AVX2 floor), avx, or none (SSE4.2)")
+set_property(CACHE QUASAR_ISA_FLOOR PROPERTY STRINGS "" avx none)
+if(NOT QUASAR_ISA_FLOOR STREQUAL "" AND NOT QUASAR_ISA_FLOOR STREQUAL "avx" AND NOT QUASAR_ISA_FLOOR STREQUAL "none")
+  message(FATAL_ERROR "QUASAR_ISA_FLOOR must be empty, avx or none (got '${QUASAR_ISA_FLOOR}')")
 endif()
-if(STRATA_ISA_FLOOR AND STRATA_PORTABLE)
-  message(FATAL_ERROR "STRATA_ISA_FLOOR (an older-CPU build) and STRATA_PORTABLE (the AVX2 release build) exclude each other")
+if(QUASAR_ISA_FLOOR AND QUASAR_PORTABLE)
+  message(FATAL_ERROR "QUASAR_ISA_FLOOR (an older-CPU build) and QUASAR_PORTABLE (the AVX2 release build) exclude each other")
 endif()
-if(STRATA_PORTABLE AND MSVC)
+if(QUASAR_PORTABLE AND MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 endif()
 
@@ -70,22 +70,22 @@ endif()
 # Cyrillic letters arrived as other bytes, or as "?" where the page has no such letter, and the model did not open. This manifest
 # makes the process's ANSI code page UTF-8 (Windows 10 1903 and newer; older Windows ignores it and nothing changes), so the
 # command line, fopen and std::ifstream all take UTF-8.
-function(strata_utf8_manifest target)
+function(quasar_utf8_manifest target)
   if(MSVC)
-    target_sources(${target} PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/strata-utf8.manifest)
+    target_sources(${target} PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/quasar-utf8.manifest)
   endif()
 endfunction()
 
 # The AVX kernels exist for x86 only.  On aarch64 (DGX Spark / GB10) portable.cpp stands in for them and
 # native experts run on ggml-cpu's NEON dot products.
 if(NOT CMAKE_SYSTEM_PROCESSOR OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|x64|X64|i[3-6]86|x86|X86)$")   # an unset processor stays the x86 build, as before
-  set(STRATA_CPU_X86 ON)
+  set(QUASAR_CPU_X86 ON)
 else()
-  set(STRATA_CPU_X86 OFF)
+  set(QUASAR_CPU_X86 OFF)
 endif()
-if(STRATA_ISA_FLOOR AND NOT STRATA_CPU_X86)
-  message(WARNING "STRATA_ISA_FLOOR is an x86 older-CPU build and does not apply to ${CMAKE_SYSTEM_PROCESSOR}; ignored")
-  set(STRATA_ISA_FLOOR "" CACHE STRING "" FORCE)
+if(QUASAR_ISA_FLOOR AND NOT QUASAR_CPU_X86)
+  message(WARNING "QUASAR_ISA_FLOOR is an x86 older-CPU build and does not apply to ${CMAKE_SYSTEM_PROCESSOR}; ignored")
+  set(QUASAR_ISA_FLOOR "" CACHE STRING "" FORCE)
 endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -94,100 +94,100 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-option(STRATA_ENABLE_CUDA "Build the CUDA targets (Phase 2+)" OFF)
+option(QUASAR_ENABLE_CUDA "Build the CUDA targets (Phase 2+)" OFF)
 # AMD gfx906 (MI50, wave64): the same .cu sources compiled as HIP through the gfx906 compat layer.  The CUDA runtime and
-# cuBLAS names are mapped by the headers in include/strata/platform/hip_compat/, which go first on the include path,
+# cuBLAS names are mapped by the headers in include/quasar/platform/hip_compat/, which go first on the include path,
 # and CUDA::cudart / CUDA::cublas become aliases of HIP's targets, so every CUDA target below stays as it is.  This is
-# separate from STRATA_ENABLE_HIP (the wave32 RDNA backend): with it on, STRATA_ENABLE_CUDA is on and
-# STRATA_ENABLE_HIP stays off, so every "CUDA" branch of the tree is the one taken.
-option(STRATA_HIP_GFX906 "Build the CUDA targets for AMD gfx906 through HIP (wave64 compat layer)" OFF)
-if(STRATA_HIP_GFX906)
-  if(STRATA_ENABLE_HIP)
-    message(FATAL_ERROR "STRATA_HIP_GFX906 and STRATA_ENABLE_HIP are separate backends; enable only one")
+# separate from QUASAR_ENABLE_HIP (the wave32 RDNA backend): with it on, QUASAR_ENABLE_CUDA is on and
+# QUASAR_ENABLE_HIP stays off, so every "CUDA" branch of the tree is the one taken.
+option(QUASAR_HIP_GFX906 "Build the CUDA targets for AMD gfx906 through HIP (wave64 compat layer)" OFF)
+if(QUASAR_HIP_GFX906)
+  if(QUASAR_ENABLE_HIP)
+    message(FATAL_ERROR "QUASAR_HIP_GFX906 and QUASAR_ENABLE_HIP are separate backends; enable only one")
   endif()
-  set(STRATA_ENABLE_CUDA ON CACHE BOOL "" FORCE)
+  set(QUASAR_ENABLE_CUDA ON CACHE BOOL "" FORCE)
 endif()
-option(STRATA_ENABLE_HIP "Build the HIP targets for wave32 AMD GPUs (gfx1100, gfx1201; gfx1012/gfx1030 unvalidated)" OFF)
-# llama.cpp's MMQ prompt kernels are no longer in the tree (0.2.16): every CUDA and HIP build compiles Strata's own prompt kernels (strata_pf_own)
+option(QUASAR_ENABLE_HIP "Build the HIP targets for wave32 AMD GPUs (gfx1100, gfx1201; gfx1012/gfx1030 unvalidated)" OFF)
+# llama.cpp's MMQ prompt kernels are no longer in the tree (0.2.16): every CUDA and HIP build compiles Quasar's own prompt kernels (quasar_pf_own)
 # and the FP16 path.  MMQ comparison builds come from the v0.2.15 tag.
-# The community-made AMD changes (include/strata/core/amd_community.hpp): on by default.  This option is the build half of the one
-# switch STRATA_AMD_COMMUNITY_TUNING: OFF compiles the portable signed-byte dot for gfx1010 again (the SDWA sequence of #4855).
-# The rocBLAS tables are switched at run time (STRATA_AMD_COMMUNITY_TUNING=0).
-option(STRATA_AMD_COMMUNITY_TUNING "Compile the community-made gfx1010 SDWA dot product (the runtime switch of the same name controls the gfx1030 rocBLAS tables)" ON)
-if(NOT STRATA_AMD_COMMUNITY_TUNING)
-  add_compile_definitions(STRATA_AMD_COMMUNITY_DOT_OFF=1)
+# The community-made AMD changes (include/quasar/core/amd_community.hpp): on by default.  This option is the build half of the one
+# switch QUASAR_AMD_COMMUNITY_TUNING: OFF compiles the portable signed-byte dot for gfx1010 again (the SDWA sequence of #4855).
+# The rocBLAS tables are switched at run time (QUASAR_AMD_COMMUNITY_TUNING=0).
+option(QUASAR_AMD_COMMUNITY_TUNING "Compile the community-made gfx1010 SDWA dot product (the runtime switch of the same name controls the gfx1030 rocBLAS tables)" ON)
+if(NOT QUASAR_AMD_COMMUNITY_TUNING)
+  add_compile_definitions(QUASAR_AMD_COMMUNITY_DOT_OFF=1)
 endif()
-# The rows one verify / batch window holds (include/strata/kernels/window_limits.hpp): 8, the 0.2.7 window, or 16 (four pipelined
+# The rows one verify / batch window holds (include/quasar/kernels/window_limits.hpp): 8, the 0.2.7 window, or 16 (four pipelined
 # groups of 16 slots = 64 slots on a four-card split, docs/BATCHING.md).  Only the CUDA and HIP engines are built from
 # these sources with a wide window; the SYCL and Metal builds never read this variable and keep 8.  A window of up to
 # 8 rows runs the kernels it always ran, whichever is chosen (the wide instantiations are extra code).  "auto" = 16 for
 # the HIP engines (a HIP code object loads on first use, so the extra kernels cost nothing until a wide window forms)
 # and 8 for CUDA, which loads every kernel at start (CUDA_MODULE_LOADING=EAGER: the wide kernels would take VRAM from
-# the expert cache of every card); -DSTRATA_WINDOW_MAX_T=16 builds the wide CUDA engine.
-option(STRATA_BW_Q4_BUILD "opt-in Blackwell sm_120a-real build additions for STRATA_BW_Q4=1 (default OFF)" OFF)
-set(STRATA_WINDOW_MAX_T "auto" CACHE STRING "rows of a verify / batch window: 8, 12, 16, 32, 64 or auto (Blackwell 64, HIP 16, CUDA 8)")
-set_property(CACHE STRATA_WINDOW_MAX_T PROPERTY STRINGS auto 8 12 16 32 64)
-if(NOT STRATA_WINDOW_MAX_T STREQUAL "auto" AND NOT STRATA_WINDOW_MAX_T STREQUAL "8" AND NOT STRATA_WINDOW_MAX_T STREQUAL "12" AND NOT STRATA_WINDOW_MAX_T STREQUAL "16" AND NOT STRATA_WINDOW_MAX_T STREQUAL "32" AND NOT STRATA_WINDOW_MAX_T STREQUAL "64")
-  message(FATAL_ERROR "STRATA_WINDOW_MAX_T must be auto, 8, 12, 16, 32 or 64 (got '${STRATA_WINDOW_MAX_T}')")
+# the expert cache of every card); -DQUASAR_WINDOW_MAX_T=16 builds the wide CUDA engine.
+option(QUASAR_BW_Q4_BUILD "opt-in Blackwell sm_120a-real build additions for QUASAR_BW_Q4=1 (default OFF)" OFF)
+set(QUASAR_WINDOW_MAX_T "auto" CACHE STRING "rows of a verify / batch window: 8, 12, 16, 32, 64 or auto (Blackwell 64, HIP 16, CUDA 8)")
+set_property(CACHE QUASAR_WINDOW_MAX_T PROPERTY STRINGS auto 8 12 16 32 64)
+if(NOT QUASAR_WINDOW_MAX_T STREQUAL "auto" AND NOT QUASAR_WINDOW_MAX_T STREQUAL "8" AND NOT QUASAR_WINDOW_MAX_T STREQUAL "12" AND NOT QUASAR_WINDOW_MAX_T STREQUAL "16" AND NOT QUASAR_WINDOW_MAX_T STREQUAL "32" AND NOT QUASAR_WINDOW_MAX_T STREQUAL "64")
+  message(FATAL_ERROR "QUASAR_WINDOW_MAX_T must be auto, 8, 12, 16, 32 or 64 (got '${QUASAR_WINDOW_MAX_T}')")
 endif()
-if(STRATA_ENABLE_HIP OR STRATA_ENABLE_CUDA)
-  if(STRATA_WINDOW_MAX_T STREQUAL "auto")
-    if(STRATA_BW_Q4_BUILD)
-      set(_strata_window_max_t 64)
-    elseif(STRATA_ENABLE_HIP)
+if(QUASAR_ENABLE_HIP OR QUASAR_ENABLE_CUDA)
+  if(QUASAR_WINDOW_MAX_T STREQUAL "auto")
+    if(QUASAR_BW_Q4_BUILD)
+      set(_quasar_window_max_t 64)
+    elseif(QUASAR_ENABLE_HIP)
       # gfx12-only builds (the rx9070 package: gfx1200;gfx1201, the R9700's): 64 rows (Tree32, C4..C64). A build that
       # also holds other cards' code objects (an all-arch source / Windows build) keeps 16, as before.
-      set(_strata_hip_all_gfx12 FALSE)
+      set(_quasar_hip_all_gfx12 FALSE)
       if(";${CMAKE_HIP_ARCHITECTURES};" MATCHES ";gfx1201;")
-        set(_strata_hip_all_gfx12 TRUE)
+        set(_quasar_hip_all_gfx12 TRUE)
         foreach(_a IN LISTS CMAKE_HIP_ARCHITECTURES)
           if(NOT _a MATCHES "^gfx120[01]$")
-            set(_strata_hip_all_gfx12 FALSE)
+            set(_quasar_hip_all_gfx12 FALSE)
           endif()
         endforeach()
       endif()
-      if(_strata_hip_all_gfx12)
-        set(_strata_window_max_t 64)
+      if(_quasar_hip_all_gfx12)
+        set(_quasar_window_max_t 64)
       else()
-        set(_strata_window_max_t 16)
+        set(_quasar_window_max_t 16)
       endif()
     else()
-      set(_strata_window_max_t 8)
+      set(_quasar_window_max_t 8)
     endif()
   else()
-    set(_strata_window_max_t ${STRATA_WINDOW_MAX_T})
+    set(_quasar_window_max_t ${QUASAR_WINDOW_MAX_T})
   endif()
-  add_compile_definitions(STRATA_VERIFY_MAX_T=${_strata_window_max_t})
-  message(STATUS "Strata: verify / batch windows hold up to ${_strata_window_max_t} rows")
+  add_compile_definitions(QUASAR_VERIFY_MAX_T=${_quasar_window_max_t})
+  message(STATUS "Quasar: verify / batch windows hold up to ${_quasar_window_max_t} rows")
 endif()
 # Q6_K gate/up in the grouped expert kernels (Unsloth's UD-Q6_K_XL, and layer 2 of UD-Q5_K_XL; docs/QUANTS.md).  On by
 # default since MODEL-UPDATE Phase 1: one more instance per grouped kernel in iq_kernels.cu, +19 KB of sm_60 code,
-# measured to leave every expert-cache slot count as it was (P100, R9700).  -DSTRATA_Q6K_EXPERTS=OFF drops it.
-option(STRATA_Q6K_EXPERTS "Build the Q6_K gate/up grouped expert kernels (UD-Q6_K_XL, UD-Q5_K_XL)" ON)
-if(STRATA_Q6K_EXPERTS)
-  add_compile_definitions(STRATA_Q6K_EXPERTS=1)
+# measured to leave every expert-cache slot count as it was (P100, R9700).  -DQUASAR_Q6K_EXPERTS=OFF drops it.
+option(QUASAR_Q6K_EXPERTS "Build the Q6_K gate/up grouped expert kernels (UD-Q6_K_XL, UD-Q5_K_XL)" ON)
+if(QUASAR_Q6K_EXPERTS)
+  add_compile_definitions(QUASAR_Q6K_EXPERTS=1)
 endif()
-if(STRATA_ENABLE_CUDA AND STRATA_ENABLE_HIP AND NOT STRATA_HIP_GFX906)
-  message(FATAL_ERROR "STRATA_ENABLE_CUDA and STRATA_ENABLE_HIP are separate backends; enable only one")
+if(QUASAR_ENABLE_CUDA AND QUASAR_ENABLE_HIP AND NOT QUASAR_HIP_GFX906)
+  message(FATAL_ERROR "QUASAR_ENABLE_CUDA and QUASAR_ENABLE_HIP are separate backends; enable only one")
 endif()
-if(STRATA_ENABLE_HIP)
+if(QUASAR_ENABLE_HIP)
   include(cmake/hip_backend.cmake)
 endif()
 # Tests are on by default when the build can run them.  What they need: their sources (src/**/*_test.cpp, tests/core,
 # bench/micro; a source drop without them has nothing to build) and the x86 CPU kernels, which most of the CPU suite drives
-# (arm64 stays off by default: -DSTRATA_BUILD_TESTS=ON still builds what builds there).  GPU tests are registered only
-# when STRATA_ENABLE_CUDA / STRATA_ENABLE_HIP is on, and the configure summary below says which kinds were registered, so
-# a missing GPU is a stated skip and never a silent pass.  Release builds say -DSTRATA_BUILD_TESTS=OFF themselves
+# (arm64 stays off by default: -DQUASAR_BUILD_TESTS=ON still builds what builds there).  GPU tests are registered only
+# when QUASAR_ENABLE_CUDA / QUASAR_ENABLE_HIP is on, and the configure summary below says which kinds were registered, so
+# a missing GPU is a stated skip and never a silent pass.  Release builds say -DQUASAR_BUILD_TESTS=OFF themselves
 # (packaging/, setup.py, Dockerfile, spark/).
-set(_strata_tests_default OFF)
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/core AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/bench/micro AND STRATA_CPU_X86)
-  set(_strata_tests_default ON)
+set(_quasar_tests_default OFF)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/core AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/bench/micro AND QUASAR_CPU_X86)
+  set(_quasar_tests_default ON)
 endif()
-option(STRATA_BUILD_TESTS "Build the test suite" ${_strata_tests_default})
+option(QUASAR_BUILD_TESTS "Build the test suite" ${_quasar_tests_default})
 # A test that needs a model file (a real expert blob from a pack, which is not in the source tree): registered as the real test
 # when the file is there, and otherwise as a stated skip that ctest lists as "Skipped" with this reason, never as a pass of nothing
 # and not as a failure on a machine that has no pack.
-function(strata_add_pack_test name needs)
+function(quasar_add_pack_test name needs)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${needs}")
     add_test(NAME ${name} COMMAND ${ARGN} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   else()
@@ -195,24 +195,24 @@ function(strata_add_pack_test name needs)
     set_tests_properties(${name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED: ")
   endif()
 endfunction()
-option(STRATA_BUILD_CONVERSATION_TESTS "Build standalone conversation cache tests" OFF)
-option(STRATA_WERROR "Treat compiler warnings as errors" OFF)
+option(QUASAR_BUILD_CONVERSATION_TESTS "Build standalone conversation cache tests" OFF)
+option(QUASAR_WERROR "Treat compiler warnings as errors" OFF)
 # #2027: defined here, before the GPU section reads it to register the native-expert tests (it was defined at the
 # native-experts section far below, so a first configure registered four tests fewer than the second)
-option(STRATA_NATIVE_EXPERTS "Native (IQ) expert support through ggml-cpu" ON)
-# Own-stack phase 2: the CPU expert pool's dot products, activation quantizers and the --mtp-q4 requantizer come from the Strata quant layer
+option(QUASAR_NATIVE_EXPERTS "Native (IQ) expert support through ggml-cpu" ON)
+# Own-stack phase 2: the CPU expert pool's dot products, activation quantizers and the --mtp-q4 requantizer come from the Quasar quant layer
 # (src/quant, no ggml-cpu in the pool) instead of ggml-cpu's type traits.  OFF keeps the ggml path, selectable for two releases.  Default ON on x86 (AVX /
 # AVX2 tiers) and on arm64 (the NEON tier: bit-exact against ggml-cpu's NEON dots, tests/quant/run_oracle.sh and pool_rows_bench on the Spark and the Mac,
 # token gates identical).  arm64 was OFF until the gate/up loop's store-forwarding stall was fixed (OWN-2N2); the Spark pool decode then measured
-# 0.992 of ggml's over 18 interleaved pairs.  -DSTRATA_OWN_CPU_QUANT=OFF builds the ggml-cpu pool.
-option(STRATA_OWN_CPU_QUANT "CPU expert pool on the Strata quant layer (src/quant) instead of ggml-cpu's type traits" ON)
+# 0.992 of ggml's over 18 interleaved pairs.  -DQUASAR_OWN_CPU_QUANT=OFF builds the ggml-cpu pool.
+option(QUASAR_OWN_CPU_QUANT "CPU expert pool on the Quasar quant layer (src/quant) instead of ggml-cpu's type traits" ON)
 
-if(STRATA_BUILD_CONVERSATION_TESTS)
+if(QUASAR_BUILD_CONVERSATION_TESTS)
   enable_testing()
   add_executable(conversation_cache_test src/core/conversation_cache_test.cpp)
   target_include_directories(conversation_cache_test PRIVATE include)
   add_test(NAME conversation_cache_test COMMAND conversation_cache_test)
-  # STRATA_PARK_SEGPOOL_MIB: the arena behind the conversation buffers' segments (header-only; a fake OS counts the calls)
+  # QUASAR_PARK_SEGPOOL_MIB: the arena behind the conversation buffers' segments (header-only; a fake OS counts the calls)
   find_package(Threads REQUIRED)
   add_executable(conversation_segment_pool_test src/core/conversation_segment_pool_test.cpp)
   target_include_directories(conversation_segment_pool_test PRIVATE include)
@@ -252,7 +252,7 @@ if(STRATA_BUILD_CONVERSATION_TESTS)
   add_executable(session_save_reclaim_test src/core/session_save_reclaim_test.cpp src/core/conversation_file.cpp)
   target_include_directories(session_save_reclaim_test PRIVATE include)
   add_test(NAME session_save_reclaim_test COMMAND session_save_reclaim_test)
-  if(STRATA_WITH_LOOP_BUILD)
+  if(QUASAR_WITH_LOOP_BUILD)
     add_executable(loop_adapter_test src/kernels/loop_adapter_test.cpp src/core/conversation_file.cpp)
     target_include_directories(loop_adapter_test PRIVATE include)
     target_compile_features(loop_adapter_test PRIVATE cxx_std_17)
@@ -261,14 +261,14 @@ if(STRATA_BUILD_CONVERSATION_TESTS)
   endif()
 endif()
 
-if(STRATA_HIP_GFX906)
-  strata_hip_gfx906_toolchain()
-elseif(STRATA_ENABLE_CUDA)
-  strata_cuda_toolchain()
-elseif(STRATA_ENABLE_HIP)
-  set(_strata_gpu_runtime_target strata_hip_runtime)
-  set(_strata_gpu_blas_target ${STRATA_HIP_BLAS_TARGETS})
-  set(_strata_gpu_include_directories ${STRATA_HIP_COMPAT_INCLUDE_DIR})
+if(QUASAR_HIP_GFX906)
+  quasar_hip_gfx906_toolchain()
+elseif(QUASAR_ENABLE_CUDA)
+  quasar_cuda_toolchain()
+elseif(QUASAR_ENABLE_HIP)
+  set(_quasar_gpu_runtime_target quasar_hip_runtime)
+  set(_quasar_gpu_blas_target ${QUASAR_HIP_BLAS_TARGETS})
+  set(_quasar_gpu_include_directories ${QUASAR_HIP_COMPAT_INCLUDE_DIR})
 endif()
 
 # Warnings live on an INTERFACE target the project's own code links, NOT in add_compile_options: applied
@@ -278,8 +278,8 @@ endif()
 # Every flag is guarded by COMPILE_LANGUAGE:CXX.  Without that guard nvcc receives bare `/W4 /utf-8` and dies
 # with "A single input file is required for a non-link phase" - it parses them as inputs rather than host
 # flags.  Host flags for CUDA must go through -Xcompiler, which is what COMPILE_LANGUAGE:CUDA does below.
-add_library(strata_warnings INTERFACE)
-target_compile_options(strata_warnings INTERFACE
+add_library(quasar_warnings INTERFACE)
+target_compile_options(quasar_warnings INTERFACE
   $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:MSVC>>:/W4>
   $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:MSVC>>:/utf-8>
   $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Wall>
@@ -287,29 +287,29 @@ target_compile_options(strata_warnings INTERFACE
   $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CXX_COMPILER_ID:MSVC>>:-Xcompiler=/W4>
   $<$<COMPILE_LANGUAGE:HIP>:-Wall>
   $<$<COMPILE_LANGUAGE:HIP>:-Wextra>)
-if(STRATA_WERROR)
-  target_compile_options(strata_warnings INTERFACE
+if(QUASAR_WERROR)
+  target_compile_options(quasar_warnings INTERFACE
     $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:MSVC>>:/WX>
     $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Werror>
     $<$<COMPILE_LANGUAGE:HIP>:-Werror>)
 endif()
 
-# ---- strata_artifact -------------------------------------------------------
+# ---- quasar_artifact -------------------------------------------------------
 # Header-only, and that is a deliberate property rather than an unfinished split: the GGUF reader and the
 # scalar dequantizers hold no state worth hiding, and a header-only boundary cannot introduce a
 # duplicate-symbol or missing-declaration bug into code that is already validated against the real artifact.
-add_library(strata_artifact INTERFACE)
-target_include_directories(strata_artifact INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(strata_artifact INTERFACE strata_warnings)
+add_library(quasar_artifact INTERFACE)
+target_include_directories(quasar_artifact INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(quasar_artifact INTERFACE quasar_warnings)
 
-add_executable(strata-gguf src/artifact/gguf_reader.cpp)
-target_link_libraries(strata-gguf PRIVATE strata_artifact)
+add_executable(quasar-gguf src/artifact/gguf_reader.cpp)
+target_link_libraries(quasar-gguf PRIVATE quasar_artifact)
 
-add_executable(strata-dequant src/artifact/dequant.cpp)
-target_link_libraries(strata-dequant PRIVATE strata_artifact)
+add_executable(quasar-dequant src/artifact/dequant.cpp)
+target_link_libraries(quasar-dequant PRIVATE quasar_artifact)
 # this file is now nothing but the CLI entry point, and its inherited guard spells that as a "selftest"
-target_compile_definitions(strata-dequant PRIVATE STRATA_DEQUANT_SELFTEST)
-if(STRATA_BUILD_TESTS)
+target_compile_definitions(quasar-dequant PRIVATE QUASAR_DEQUANT_SELFTEST)
+if(QUASAR_BUILD_TESTS)
   add_executable(batch_telemetry_test src/core/batch_telemetry_test.cpp)
   target_include_directories(batch_telemetry_test PRIVATE include)
   add_test(NAME batch_telemetry_test COMMAND batch_telemetry_test)
@@ -350,12 +350,12 @@ if(STRATA_BUILD_TESTS)
   add_executable(ink_batch_budget_test tests/core/ink_batch_budget_test.cpp)
   target_include_directories(ink_batch_budget_test PRIVATE src/inkling2)
   add_test(NAME ink_batch_budget_test COMMAND ink_batch_budget_test)
-  # the elastic expert pool of strata-inkling (the K/V takes 2 MiB chunks from the coldest experts) and the FP16 scaling of the K8V8 / K8V4 tensor-core attention: simulated chunks, no GPU
+  # the elastic expert pool of quasar-inkling (the K/V takes 2 MiB chunks from the coldest experts) and the FP16 scaling of the K8V8 / K8V4 tensor-core attention: simulated chunks, no GPU
   add_executable(ink_elastic_sec4_test tests/core/ink_elastic_sec4_test.cpp)
   target_include_directories(ink_elastic_sec4_test PRIVATE include src/inkling2)
   add_test(NAME ink_elastic_sec4_test COMMAND ink_elastic_sec4_test)
   set_tests_properties(ink_elastic_sec4_test PROPERTIES TIMEOUT 60)
-  # #6770 / #6755: when strata-inkling's CUDA global K/V may grow in VRAM (net growth, not the whole new K/V; no GPU)
+  # #6770 / #6755: when quasar-inkling's CUDA global K/V may grow in VRAM (net growth, not the whole new K/V; no GPU)
   add_executable(ink_cold_lane_test tests/core/ink_cold_lane_test.cpp)
   target_include_directories(ink_cold_lane_test PRIVATE include)
   add_test(NAME ink_cold_lane_test COMMAND ink_cold_lane_test)
@@ -384,11 +384,11 @@ if(STRATA_BUILD_TESTS)
   add_executable(mapped_pages_test tests/core/mapped_pages_test.cpp)
   target_include_directories(mapped_pages_test PRIVATE include)
   add_test(NAME mapped_pages_test COMMAND mapped_pages_test)
-  # strata-inkling's hot-expert tier: the Qwen-style adaptive rules over a pool of slots (no GPU)
+  # quasar-inkling's hot-expert tier: the Qwen-style adaptive rules over a pool of slots (no GPU)
   add_executable(ink_expert_policy_test tests/core/ink_expert_policy_test.cpp)
   target_include_directories(ink_expert_policy_test PRIVATE include)
   add_test(NAME ink_expert_policy_test COMMAND ink_expert_policy_test)
-  # the pinned host arena rule of strata-inkling (cap, floor, override, no GPU)
+  # the pinned host arena rule of quasar-inkling (cap, floor, override, no GPU)
   add_executable(ink_pin_rule_test tests/core/ink_pin_rule_test.cpp)
   target_include_directories(ink_pin_rule_test PRIVATE include)
   add_test(NAME ink_pin_rule_test COMMAND ink_pin_rule_test)
@@ -447,21 +447,21 @@ if(STRATA_BUILD_TESTS)
   add_test(NAME logit_bias_test COMMAND logit_bias_test)
   # the reader refuses a duplicate tensor name at open, naming it (a synthetic GGUF: no model, no GPU)
   add_executable(gguf_reader_test src/artifact/gguf_reader_test.cpp)
-  target_link_libraries(gguf_reader_test PRIVATE strata_artifact)
+  target_link_libraries(gguf_reader_test PRIVATE quasar_artifact)
   add_test(NAME gguf_reader_test COMMAND gguf_reader_test)
   # a split model's shards and their joint view: missing shard, split keys, duplicates, truncation (synthetic)
   add_executable(gguf_split_test tests/core/gguf_split_test.cpp)
-  target_link_libraries(gguf_split_test PRIVATE strata_artifact)
+  target_link_libraries(gguf_split_test PRIVATE quasar_artifact)
   add_test(NAME gguf_split_test COMMAND gguf_split_test)
   # the model families (qwen4exp, qwen35moe): the guards, the geometry from metadata, the layout tables (synthetic)
   add_executable(model_family_test tests/core/model_family_test.cpp)
-  target_link_libraries(model_family_test PRIVATE strata_artifact)
+  target_link_libraries(model_family_test PRIVATE quasar_artifact)
   add_test(NAME model_family_test COMMAND model_family_test)
   # how --batch cuts a prompt read into pieces (a layer split with no slot decoding must still reach a BYIELD)
   add_executable(batch_read_test tests/program/batch_read_test.cpp)
   target_include_directories(batch_read_test PRIVATE include)
   add_test(NAME batch_read_test COMMAND batch_read_test)
-  # token-budgeted sub-chunk prefill yield beside decoding writers (STRATA_PREFILL_YIELD_TOKENS)
+  # token-budgeted sub-chunk prefill yield beside decoding writers (QUASAR_PREFILL_YIELD_TOKENS)
   add_executable(prefill_yield_test tests/program/prefill_yield_test.cpp)
   target_compile_features(prefill_yield_test PRIVATE cxx_std_17)
   add_test(NAME prefill_yield_test COMMAND prefill_yield_test)
@@ -471,7 +471,7 @@ if(STRATA_BUILD_TESTS)
   add_test(NAME gdn_chunk_layout_test COMMAND gdn_chunk_layout_test)
   # the model's geometry from its metadata, and the check against the kernels' compiled shape (synthetic)
   add_executable(gguf_geometry_test tests/core/gguf_geometry_test.cpp)
-  target_link_libraries(gguf_geometry_test PRIVATE strata_artifact)
+  target_link_libraries(gguf_geometry_test PRIVATE quasar_artifact)
   add_test(NAME gguf_geometry_test COMMAND gguf_geometry_test)
 
   # the hipBLASLt tuning header's architecture gate: RDNA4 siblings share solution IDs, RDNA3 siblings share
@@ -484,7 +484,7 @@ if(STRATA_BUILD_TESTS)
   add_executable(split_part_price_test tests/program/split_part_price_test.cpp)
   target_include_directories(split_part_price_test PRIVATE include)
   add_test(NAME split_part_price_test COMMAND split_part_price_test)
-  # STRATA_RESIDENT_PIN read for the automatic RAM copy too, and that copy's clamp line names no flag (header-only, no GPU)
+  # QUASAR_RESIDENT_PIN read for the automatic RAM copy too, and that copy's clamp line names no flag (header-only, no GPU)
   add_executable(resident_ram_copy_test tests/core/resident_ram_copy_test.cpp)
   target_include_directories(resident_ram_copy_test PRIVATE include)
   add_test(NAME resident_ram_copy_test COMMAND resident_ram_copy_test)
@@ -543,17 +543,17 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(test_q4_phase1_logic PRIVATE include)
   add_test(NAME test_q4_phase1_logic COMMAND test_q4_phase1_logic)
 
-  # #5715: strata-q36's one-session context check (the reporter's 12 GB card from its log): header-only, no GPU
+  # #5715: quasar-q36's one-session context check (the reporter's 12 GB card from its log): header-only, no GPU
   add_executable(q36_context_fit_test tests/program/q36_context_fit_test.cpp)
   target_include_directories(q36_context_fit_test PRIVATE include)
   add_test(NAME q36_context_fit_test COMMAND q36_context_fit_test)
-  # #5012: the qwen35moe engine's INFO line for the Monitor's expert cache (strata/qwen35/expert_info.hpp; no GPU)
+  # #5012: the qwen35moe engine's INFO line for the Monitor's expert cache (quasar/qwen35/expert_info.hpp; no GPU)
   add_executable(q36_expert_info_test tests/program/q36_expert_info_test.cpp)
   target_include_directories(q36_expert_info_test PRIVATE include)
   add_test(NAME q36_expert_info_test COMMAND q36_expert_info_test)
   # #6522 / #6425: qwen35moe per-layer head_count_kv array, feed_forward_length=0, and hybrid staging headroom (no GPU)
   add_executable(q36_metadata_test src/qwen35/q36_metadata_test.cpp)
-  target_link_libraries(q36_metadata_test PRIVATE strata_artifact)
+  target_link_libraries(q36_metadata_test PRIVATE quasar_artifact)
   add_test(NAME q36_metadata_test COMMAND q36_metadata_test)
 
   # the default CPU prefill share is not armed when every expert is resident (#1595): header-only rule, no GPU
@@ -566,22 +566,22 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(low_vram_rules_test PRIVATE include)
   add_test(NAME low_vram_rules_test COMMAND low_vram_rules_test)
 
-  # the Turing (sm_75) kernel series is on by default, STRATA_SM75_PERF=0 turns it off (#7041, #7076): header-only rule
+  # the Turing (sm_75) kernel series is on by default, QUASAR_SM75_PERF=0 turns it off (#7041, #7076): header-only rule
   add_executable(sm75_series_test src/core/sm75_series_test.cpp)
   target_include_directories(sm75_series_test PRIVATE include)
   add_test(NAME sm75_series_test COMMAND sm75_series_test)
 
-  # the 4-row dot kernels of the native expert path follow the token count (STRATA_DOT_X4=1 / 0 force them; #6552, #7075): header-only rule
+  # the 4-row dot kernels of the native expert path follow the token count (QUASAR_DOT_X4=1 / 0 force them; #6552, #7075): header-only rule
   add_executable(dot_x4_policy_test src/core/dot_x4_policy_test.cpp)
   target_include_directories(dot_x4_policy_test PRIVATE include)
   add_test(NAME dot_x4_policy_test COMMAND dot_x4_policy_test)
 
-  # the serve watchdog's limits (STRATA_WATCHDOG_S / _IO_S) parse without undefined behaviour (#6861: negative seconds in the log)
+  # the serve watchdog's limits (QUASAR_WATCHDOG_S / _IO_S) parse without undefined behaviour (#6861: negative seconds in the log)
   add_executable(watchdog_limits_test src/core/watchdog_limits_test.cpp)
   target_include_directories(watchdog_limits_test PRIVATE include)
   add_test(NAME watchdog_limits_test COMMAND watchdog_limits_test)
 
-  # #4870 mid-coverage adaptive defaults (every 2 / 192 swaps / decay 0.92) are opt-in (STRATA_ADAPT_MID=1): header-only rule, no GPU
+  # #4870 mid-coverage adaptive defaults (every 2 / 192 swaps / decay 0.92) are opt-in (QUASAR_ADAPT_MID=1): header-only rule, no GPU
   add_executable(adapt_coverage_rules_test src/core/adapt_coverage_rules_test.cpp)
   target_include_directories(adapt_coverage_rules_test PRIVATE include)
   add_test(NAME adapt_coverage_rules_test COMMAND adapt_coverage_rules_test)
@@ -607,18 +607,18 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(fused_tile_rule_test PRIVATE include)
   add_test(NAME fused_tile_rule_test COMMAND fused_tile_rule_test)
 
-  # whether the staged walk (chunks below 1,024 tokens) takes the batched group entry: on by default in a CUDA build, opt-in in a HIP build, STRATA_PF_FUSED=1 / =0 both ways
+  # whether the staged walk (chunks below 1,024 tokens) takes the batched group entry: on by default in a CUDA build, opt-in in a HIP build, QUASAR_PF_FUSED=1 / =0 both ways
   # (header-only, no GPU)
   add_executable(staged_group_rule_test tests/prefill/staged_group_rule_test.cpp)
   target_include_directories(staged_group_rule_test PRIVATE include)
   add_test(NAME staged_group_rule_test COMMAND staged_group_rule_test)
 
-  # when a prompt layer's expert groups take our own int8 kernels (native_expert_i8): STRATA_EXPERT_I8 = 1 / 0 / unset, where unset means the HIP cards gfx1030 / 1031 / 1032 from
+  # when a prompt layer's expert groups take our own int8 kernels (native_expert_i8): QUASAR_EXPERT_I8 = 1 / 0 / unset, where unset means the HIP cards gfx1030 / 1031 / 1032 from
   # 256 entries per group and every other card keeps MMQ (header-only, no GPU)
   add_executable(i8_expert_rule_test tests/prefill/i8_expert_rule_test.cpp)
   target_include_directories(i8_expert_rule_test PRIVATE include)
   add_test(NAME i8_expert_rule_test COMMAND i8_expert_rule_test)
-  # which kernels carry one Qwen3.6 layer's prompt experts (strata-q36): fused > int8 (switch set to 1) > MMQ > int8 > grouped, in a build with and without MMQ (header-only, no GPU)
+  # which kernels carry one Qwen3.6 layer's prompt experts (quasar-q36): fused > int8 (switch set to 1) > MMQ > int8 > grouped, in a build with and without MMQ (header-only, no GPU)
   add_executable(q36_prompt_route_test tests/prefill/q36_prompt_route_test.cpp)
   target_include_directories(q36_prompt_route_test PRIVATE include)
   add_test(NAME q36_prompt_route_test COMMAND q36_prompt_route_test)
@@ -631,7 +631,7 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(lm_walk_rule_test PRIVATE include)
   add_test(NAME lm_walk_rule_test COMMAND lm_walk_rule_test)
 
-  # whether the staged walk's group entry also takes a layer with no MMQ tile that the fused kernels cover (research switch STRATA_PF_STAGED_FO=1, off by default; header-only, no GPU)
+  # whether the staged walk's group entry also takes a layer with no MMQ tile that the fused kernels cover (research switch QUASAR_PF_STAGED_FO=1, off by default; header-only, no GPU)
   add_executable(staged_fo_rule_test tests/prefill/staged_fo_rule_test.cpp)
   target_include_directories(staged_fo_rule_test PRIVATE include)
   add_test(NAME staged_fo_rule_test COMMAND staged_fo_rule_test)
@@ -651,7 +651,7 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(own_only_line_test PRIVATE include)
   add_test(NAME own_only_line_test COMMAND own_only_line_test)
 
-  # #6269: the start-up line for a STRATA_DENSE_MMQ that is set on in an engine without MMQ (header-only, no GPU)
+  # #6269: the start-up line for a QUASAR_DENSE_MMQ that is set on in an engine without MMQ (header-only, no GPU)
   add_executable(dense_mmq_notice_test tests/prefill/dense_mmq_notice_test.cpp)
   target_include_directories(dense_mmq_notice_test PRIVATE include)
   add_test(NAME dense_mmq_notice_test COMMAND dense_mmq_notice_test)
@@ -668,23 +668,23 @@ if(STRATA_BUILD_TESTS)
 
   # the expert-paths bench's per-expert blob change never touches a scale byte of the gate/up format's block (test-only header; no GPU, no ggml)
   add_executable(bench_blob_layout_test tests/prefill/bench_blob_layout_test.cpp)
-  # with the quant layer (STRATA_NATIVE_EXPERTS, defined further down): the table's geometry against strata::quant::type_info too
-  target_link_libraries(bench_blob_layout_test PRIVATE $<TARGET_NAME_IF_EXISTS:strata_quant>)
-  target_compile_definitions(bench_blob_layout_test PRIVATE $<$<TARGET_EXISTS:strata_quant>:BBL_HAVE_QUANT=1>)
+  # with the quant layer (QUASAR_NATIVE_EXPERTS, defined further down): the table's geometry against quasar::quant::type_info too
+  target_link_libraries(bench_blob_layout_test PRIVATE $<TARGET_NAME_IF_EXISTS:quasar_quant>)
+  target_compile_definitions(bench_blob_layout_test PRIVATE $<$<TARGET_EXISTS:quasar_quant>:BBL_HAVE_QUANT=1>)
   add_test(NAME bench_blob_layout_test COMMAND bench_blob_layout_test)
 
-  # STRATA_SWITCH_POINT (on by default for NVIDIA sm_86, one GPU): the floor from the card's share of non-resident experts, a cost estimate of the staged and the streamed walk (header-only, no GPU)
+  # QUASAR_SWITCH_POINT (on by default for NVIDIA sm_86, one GPU): the floor from the card's share of non-resident experts, a cost estimate of the staged and the streamed walk (header-only, no GPU)
   add_executable(switch_point_rule_test tests/prefill/switch_point_rule_test.cpp)
   target_include_directories(switch_point_rule_test PRIVATE include)
   add_test(NAME switch_point_rule_test COMMAND switch_point_rule_test)
 
-  # whether the CUDA fused prompt kernels take the Gyro trellis experts by default (STRATA_PF_FUSED_TQ unset: the sm_86 cards with 80+ SMs; =1 any card; =0 off): the pure
+  # whether the CUDA fused prompt kernels take the Gyro trellis experts by default (QUASAR_PF_FUSED_TQ unset: the sm_86 cards with 80+ SMs; =1 any card; =0 off): the pure
   # rule, pinned for every card class (header-only, no GPU)
   add_executable(fused_tq_default_test tests/prefill/fused_tq_default_test.cpp)
   target_include_directories(fused_tq_default_test PRIVATE include)
   add_test(NAME fused_tq_default_test COMMAND fused_tq_default_test)
 
-  # whether a HIP device's fused prompt kernels take the Gyro trellis experts (gfx12 with STRATA_PF_FUSED_TQ=1; gfx1151 by STRATA_PF_TQ_G1151 and its Windows
+  # whether a HIP device's fused prompt kernels take the Gyro trellis experts (gfx12 with QUASAR_PF_FUSED_TQ=1; gfx1151 by QUASAR_PF_TQ_G1151 and its Windows
   # default): the pure rule, pinned over every input (header-only, no GPU)
   add_executable(fused_tq_hip_test tests/prefill/fused_tq_hip_test.cpp)
   target_include_directories(fused_tq_hip_test PRIVATE include)
@@ -701,35 +701,35 @@ if(STRATA_BUILD_TESTS)
   add_executable(nvfp4_device_dispatch_test tests/prefill/nvfp4_device_dispatch_test.cpp)
   target_include_directories(nvfp4_device_dispatch_test PRIVATE include)
   add_test(NAME nvfp4_device_dispatch_test COMMAND nvfp4_device_dispatch_test)
-  # REVIEW-NV: the #8211 card rule (strata/core/nv8211.hpp): opt-in on every card, the 12.0 SKU table, the switches
+  # REVIEW-NV: the #8211 card rule (quasar/core/nv8211.hpp): opt-in on every card, the 12.0 SKU table, the switches
   add_executable(nv8211_rule_test tests/core/nv8211_rule_test.cpp)
   target_include_directories(nv8211_rule_test PRIVATE include)
   add_test(NAME nv8211_rule_test COMMAND nv8211_rule_test)
 
-  # Value-checked env-flag helpers (strata/core/env_flag.hpp): explicit "=0" must parse as OFF (header-only, no GPU)
+  # Value-checked env-flag helpers (quasar/core/env_flag.hpp): explicit "=0" must parse as OFF (header-only, no GPU)
   add_executable(env_flag_test tests/core/env_flag_test.cpp)
   target_include_directories(env_flag_test PRIVATE include)
   add_test(NAME env_flag_test COMMAND env_flag_test)
 
-  # STRATA_SELECT_TWO_PASS: the bound between the single-pass and 3xTF32 QSA block scores and the cut-off rule that
+  # QUASAR_SELECT_TWO_PASS: the bound between the single-pass and 3xTF32 QSA block scores and the cut-off rule that
   # keeps the selection (header-only, no GPU)
   add_executable(qsa_two_pass_test tests/prefill/qsa_two_pass_test.cpp)
   target_include_directories(qsa_two_pass_test PRIVATE include)
   add_test(NAME qsa_two_pass_test COMMAND qsa_two_pass_test)
-  # STRATA_SELECT_TWO_PASS: the request's parse and the line it prints once where the scorer cannot run (no GPU)
+  # QUASAR_SELECT_TWO_PASS: the request's parse and the line it prints once where the scorer cannot run (no GPU)
   add_executable(qsa_two_pass_status_test tests/prefill/qsa_two_pass_status_test.cpp)
   target_include_directories(qsa_two_pass_status_test PRIVATE include)
   add_test(NAME qsa_two_pass_status_test COMMAND qsa_two_pass_status_test
            "${CMAKE_CURRENT_BINARY_DIR}/qsa_two_pass_status_test.log")
            
-  # STRATA_PREFILL_ROUTED_STREAM: the prompt stream's issuer walk and route gate, on a simulated link and consumer
+  # QUASAR_PREFILL_ROUTED_STREAM: the prompt stream's issuer walk and route gate, on a simulated link and consumer
   # (header-only, no GPU)
   add_executable(routed_stream_test tests/prefill/routed_stream_test.cpp)
   target_include_directories(routed_stream_test PRIVATE include)
   target_link_libraries(routed_stream_test PRIVATE Threads::Threads)
   add_test(NAME routed_stream_test COMMAND routed_stream_test)
 
-  # PR #4006: STRATA_PREFILL_TIMING does not record a mark in the phase already running (header-only, no GPU)
+  # PR #4006: QUASAR_PREFILL_TIMING does not record a mark in the phase already running (header-only, no GPU)
   add_executable(timer_marks_test tests/prefill/timer_marks_test.cpp)
   target_include_directories(timer_marks_test PRIVATE include)
   add_test(NAME timer_marks_test COMMAND timer_marks_test)
@@ -754,12 +754,12 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(adaptive_range_test PRIVATE include)
   add_test(NAME adaptive_range_test COMMAND adaptive_range_test)
 
-  # P0.1 (lite): STRATA_MANIFEST, the machine-readable record of the selected paths, tensor formats, engine and budgets (header-only, no GPU)
+  # P0.1 (lite): QUASAR_MANIFEST, the machine-readable record of the selected paths, tensor formats, engine and budgets (header-only, no GPU)
   add_executable(run_manifest_test tests/core/run_manifest_test.cpp)
   target_include_directories(run_manifest_test PRIVATE include)
   add_test(NAME run_manifest_test COMMAND run_manifest_test)
 
-  # STRATA_KV_HOST_LAZY / STRATA_KV_HOST_SHRINK: lazy KV host pinning, shrink remap, and split host ranges (header-only, no GPU)
+  # QUASAR_KV_HOST_LAZY / QUASAR_KV_HOST_SHRINK: lazy KV host pinning, shrink remap, and split host ranges (header-only, no GPU)
   if(UNIX)
     add_executable(kv_lazy_test tests/core/kv_lazy_test.cpp)
     target_include_directories(kv_lazy_test PRIVATE include)
@@ -767,7 +767,7 @@ if(STRATA_BUILD_TESTS)
     add_test(NAME kv_lazy_test COMMAND kv_lazy_test)
   endif()
 
-  # STRATA_ROPE_TABLE_SKIP=1: opt-in QSA RoPE table omission decision matrix (header-only, no GPU)
+  # QUASAR_ROPE_TABLE_SKIP=1: opt-in QSA RoPE table omission decision matrix (header-only, no GPU)
   add_executable(rope_table_skip_test tests/core/rope_table_skip_test.cpp)
   target_include_directories(rope_table_skip_test PRIVATE include)
   add_test(NAME rope_table_skip_test COMMAND rope_table_skip_test)
@@ -789,11 +789,11 @@ if(STRATA_BUILD_TESTS)
   add_test(NAME per_device_flag_test_legacy COMMAND per_device_flag_test --legacy)
   set_tests_properties(per_device_flag_test_legacy PROPERTIES WILL_FAIL TRUE)
 
-  # #5672, #5738: --adapt-async 1 and STRATA_ADAPT_OVERLAP=1 are refused on Windows HIP unless STRATA_WIN_HIP_RISKY=1 (the decision and the two lines; header-only, no GPU)
+  # #5672, #5738: --adapt-async 1 and QUASAR_ADAPT_OVERLAP=1 are refused on Windows HIP unless QUASAR_WIN_HIP_RISKY=1 (the decision and the two lines; header-only, no GPU)
   add_executable(win_hip_risky_test tests/core/win_hip_risky_test.cpp)
   target_include_directories(win_hip_risky_test PRIVATE include)
   add_test(NAME win_hip_risky_test COMMAND win_hip_risky_test)
-  # PR 7310: when STRATA_PEER_AUTONOMOUS may run (adaptive overlap, sm_120, experts on both cards; header-only, no GPU)
+  # PR 7310: when QUASAR_PEER_AUTONOMOUS may run (adaptive overlap, sm_120, experts on both cards; header-only, no GPU)
   add_executable(peer_autonomous_policy_test tests/core/peer_autonomous_policy_test.cpp)
   target_include_directories(peer_autonomous_policy_test PRIVATE include)
   add_test(NAME peer_autonomous_policy_test COMMAND peer_autonomous_policy_test)
@@ -808,102 +808,102 @@ if(STRATA_BUILD_TESTS)
   add_test(NAME vram_guard_test COMMAND vram_guard_test)
 endif()
 
-# ---- strata_plan ----------------------------------------------------------
+# ---- quasar_plan ----------------------------------------------------------
 # Also header-only.  A "planner" that hides state would be one whose decision is not inspectable, and the
 # whole point of P1.S9 is that the decision is arithmetic you can check by hand.
-add_library(strata_plan INTERFACE)
-target_include_directories(strata_plan INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(strata_plan INTERFACE strata_warnings)
+add_library(quasar_plan INTERFACE)
+target_include_directories(quasar_plan INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(quasar_plan INTERFACE quasar_warnings)
 
-add_executable(strata-plan src/plan/plan_main.cpp)
-target_link_libraries(strata-plan PRIVATE strata_plan)
+add_executable(quasar-plan src/plan/plan_main.cpp)
+target_link_libraries(quasar-plan PRIVATE quasar_plan)
 
-# ---- strata_core (GPU runtime) ---------------------------------------------
+# ---- quasar_core (GPU runtime) ---------------------------------------------
 # Only built when a GPU backend is on, so the Phase 1 targets keep working without a toolkit.
-strata_gpu_engine()
+quasar_gpu_engine()
 
-strata_cpu_kernels()
+quasar_cpu_kernels()
 
 # ---- plan v0.3 P6: the i-quant models' CPU experts (IQ2_XS / IQ3_XXS files) ----
 #
 # The CPU computes a native expert with ggml-cpu's own dot products (`ggml_get_type_traits_cpu`), so an IQ
 # weight means exactly what it means in llama.cpp.  ggml is built static from the tree vendored in
-# third_party/strata-ggml (frozen at the llama.cpp commit in third_party/ggml/VERSION.txt, see its UPSTREAM.md): no download.
-# -DSTRATA_ORACLE_GGML_DIR=<llama.cpp checkout> builds the TEST oracle from that checkout instead (a test oracle only: it needs STRATA_BUILD_TESTS=ON).
-strata_ggml_resolve("${CMAKE_CURRENT_SOURCE_DIR}")
-if(STRATA_NATIVE_EXPERTS)
+# third_party/quasar-ggml (frozen at the llama.cpp commit in third_party/ggml/VERSION.txt, see its UPSTREAM.md): no download.
+# -DQUASAR_ORACLE_GGML_DIR=<llama.cpp checkout> builds the TEST oracle from that checkout instead (a test oracle only: it needs QUASAR_BUILD_TESTS=ON).
+quasar_ggml_resolve("${CMAKE_CURRENT_SOURCE_DIR}")
+if(QUASAR_NATIVE_EXPERTS)
   enable_language(C)
-  if(STRATA_ENABLE_CUDA AND NOT STRATA_ENABLE_HIP AND NOT STRATA_HIP_GFX906)
-    option(STRATA_BUILD_HY4_FLASH "Build the HY4-Flash GGUF CUDA engine (opt-in until its gates pass)" OFF)
+  if(QUASAR_ENABLE_CUDA AND NOT QUASAR_ENABLE_HIP AND NOT QUASAR_HIP_GFX906)
+    option(QUASAR_BUILD_HY4_FLASH "Build the HY4-Flash GGUF CUDA engine (opt-in until its gates pass)" OFF)
   else()
-    set(STRATA_BUILD_HY4_FLASH OFF)
+    set(QUASAR_BUILD_HY4_FLASH OFF)
   endif()
   # (the Hy4 GGUF engine needs no ggml: its CPU experts run on its own row kernels, src/hy4flash_gguf/cpu/own_rows*)
-  # ggml-base / ggml-cpu only where something links them: the tests (ggml as the oracle) and the ggml-cpu pool (STRATA_OWN_CPU_QUANT=OFF).
-  # A release engine (tests off, Strata's own pool) configures, builds and links no ggml; the ggml tools below exist only with it.
-  if(STRATA_BUILD_TESTS OR NOT STRATA_OWN_CPU_QUANT)
-    strata_ggml_configure_root()
+  # ggml-base / ggml-cpu only where something links them: the tests (ggml as the oracle) and the ggml-cpu pool (QUASAR_OWN_CPU_QUANT=OFF).
+  # A release engine (tests off, Quasar's own pool) configures, builds and links no ggml; the ggml tools below exist only with it.
+  if(QUASAR_BUILD_TESTS OR NOT QUASAR_OWN_CPU_QUANT)
+    quasar_ggml_configure_root()
   else()
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)   # (what strata_ggml_configure_root sets for the whole project)
-    message(STATUS "Strata: no ggml in this build (own CPU pool, no MMQ, tests off)")
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)   # (what quasar_ggml_configure_root sets for the whole project)
+    message(STATUS "Quasar: no ggml in this build (own CPU pool, no MMQ, tests off)")
   endif()
-  strata_cpu_native_experts()
-  strata_quant_layer()
-  if(STRATA_ENABLE_CUDA)
-    strata_cuda_pf_own()   # Strata's own prompt kernels
-    if(STRATA_BUILD_HY4_FLASH)
+  quasar_cpu_native_experts()
+  quasar_quant_layer()
+  if(QUASAR_ENABLE_CUDA)
+    quasar_cuda_pf_own()   # Quasar's own prompt kernels
+    if(QUASAR_BUILD_HY4_FLASH)
       include(cmake/hy4_flash_gguf.cmake)
     endif()
-  elseif(STRATA_ENABLE_HIP)
-    strata_hip_pf_own()
+  elseif(QUASAR_ENABLE_HIP)
+    quasar_hip_pf_own()
   endif()
-  if(STRATA_ENABLE_CUDA)
-    strata_cuda_prompt_tests()
-  elseif(STRATA_ENABLE_HIP AND TARGET ggml-base)   # (these test programs read ggml's headers and link ggml-base as their oracle)
-    strata_hip_prompt_tests()
+  if(QUASAR_ENABLE_CUDA)
+    quasar_cuda_prompt_tests()
+  elseif(QUASAR_ENABLE_HIP AND TARGET ggml-base)   # (these test programs read ggml's headers and link ggml-base as their oracle)
+    quasar_hip_prompt_tests()
   endif()
-  if(STRATA_ENABLE_HIP AND TARGET ggml-base)
+  if(QUASAR_ENABLE_HIP AND TARGET ggml-base)
     # Optional real-model diagnostic: pass the GGUF shard containing the native PLE key.
     add_executable(hip_ple_iq4 tests/hip/ple_iq4.cpp)
-    target_link_libraries(hip_ple_iq4 PRIVATE strata_kernels strata_hip_runtime ggml-base)
+    target_link_libraries(hip_ple_iq4 PRIVATE quasar_kernels quasar_hip_runtime ggml-base)
   endif()
   if(TARGET ggml-cpu)   # (the programs against ggml, to the matching endif: only in a build that has ggml)
   # the NVFP4 AVX-512 and AVX2 rows vs ggml-cpu's vec_dot, and their speed (CPU only; optional arg: a pack's experts.bin)
   add_executable(nvfp4_avx512_parity src/kernels/cpu/nvfp4_avx512_parity.cpp)
-  target_link_libraries(nvfp4_avx512_parity PRIVATE strata_kernels_cpu)
-  if(STRATA_ISA_FLOOR)   # ggml-cpu without AVX2 / FMA: its dot is not the AVX2 one, so no bit-equality check (cmake/backends/cpu.cmake)
-    target_compile_definitions(nvfp4_avx512_parity PRIVATE STRATA_TEST_GGML_WITHOUT_AVX2=1)
+  target_link_libraries(nvfp4_avx512_parity PRIVATE quasar_kernels_cpu)
+  if(QUASAR_ISA_FLOOR)   # ggml-cpu without AVX2 / FMA: its dot is not the AVX2 one, so no bit-equality check (cmake/backends/cpu.cmake)
+    target_compile_definitions(nvfp4_avx512_parity PRIVATE QUASAR_TEST_GGML_WITHOUT_AVX2=1)
   endif()
   add_test(NAME nvfp4_cpu_parity COMMAND nvfp4_avx512_parity)   # random blocks; the AVX2 rows bit-equal to ggml's
   set_tests_properties(nvfp4_cpu_parity PROPERTIES TIMEOUT 120)
-  if(STRATA_ENABLE_CUDA)   # the NVFP4 decode kernels vs ggml's reference
+  if(QUASAR_ENABLE_CUDA)   # the NVFP4 decode kernels vs ggml's reference
     add_executable(nvfp4_expert_gpu_parity src/kernels/nvfp4_expert_gpu_parity.cpp)
-    target_link_libraries(nvfp4_expert_gpu_parity PRIVATE strata_kernels ggml-base CUDA::cudart)
+    target_link_libraries(nvfp4_expert_gpu_parity PRIVATE quasar_kernels ggml-base CUDA::cudart)
   endif()
   endif()   # TARGET ggml-cpu
-  if(STRATA_ENABLE_CUDA)
+  if(QUASAR_ENABLE_CUDA)
     # the decode experts' weight bandwidth on random blobs of a format pair, and an output hash (bit-for-bit checks)
     add_executable(nvfp4_decode_bench src/kernels/nvfp4_decode_bench.cpp)
-    target_link_libraries(nvfp4_decode_bench PRIVATE strata_kernels CUDA::cudart)
+    target_link_libraries(nvfp4_decode_bench PRIVATE quasar_kernels CUDA::cudart)
   endif()
-  if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
+  if(QUASAR_ENABLE_CUDA OR QUASAR_ENABLE_HIP)
     if(TARGET ggml-cpu)   # (both read ggml's headers and run ggml-cpu as the reference)
     add_executable(native_expert_parity src/kernels/native_expert_parity.cpp)
-    target_include_directories(native_expert_parity PRIVATE ${_strata_gpu_include_directories})
-    # strata_engine: the --load-check mode runs the engine's start-up checks (NativeDense, check_experts_gguf)
-    target_link_libraries(native_expert_parity PRIVATE strata_engine strata_kernels strata_kernels_cpu strata_artifact ${_strata_gpu_runtime_target})
+    target_include_directories(native_expert_parity PRIVATE ${_quasar_gpu_include_directories})
+    # quasar_engine: the --load-check mode runs the engine's start-up checks (NativeDense, check_experts_gguf)
+    target_link_libraries(native_expert_parity PRIVATE quasar_engine quasar_kernels quasar_kernels_cpu quasar_artifact ${_quasar_gpu_runtime_target})
     add_executable(native_expert_bench src/kernels/native_expert_bench.cpp)
-    target_include_directories(native_expert_bench PRIVATE ${_strata_gpu_include_directories})
-    target_link_libraries(native_expert_bench PRIVATE strata_kernels strata_kernels_cpu strata_artifact ${_strata_gpu_runtime_target})
+    target_include_directories(native_expert_bench PRIVATE ${_quasar_gpu_include_directories})
+    target_link_libraries(native_expert_bench PRIVATE quasar_kernels quasar_kernels_cpu quasar_artifact ${_quasar_gpu_runtime_target})
     endif()
-    if(STRATA_ENABLE_CUDA AND STRATA_EXPERIMENTAL_SM60 AND TARGET ggml-base)
-      # STRATA_EXPERT_NIBBLE (include/strata/core/expert_nibble.hpp): the 4-bit gate/up expert slots against the
+    if(QUASAR_ENABLE_CUDA AND QUASAR_EXPERIMENTAL_SM60 AND TARGET ggml-base)
+      # QUASAR_EXPERT_NIBBLE (include/quasar/core/expert_nibble.hpp): the 4-bit gate/up expert slots against the
       # production kernels and the GGUF blobs, bit for bit, on a real model's layers (needs a GP100); --header: the
       # contract's host half, no GPU
       add_executable(iq_nibble_parity src/kernels/iq_nibble_parity.cpp)
-      target_include_directories(iq_nibble_parity PRIVATE ${_strata_gpu_include_directories})
-      target_link_libraries(iq_nibble_parity PRIVATE strata_kernels strata_kernels_cpu strata_artifact ggml-base ${_strata_gpu_runtime_target})
-      if(STRATA_BUILD_TESTS)
+      target_include_directories(iq_nibble_parity PRIVATE ${_quasar_gpu_include_directories})
+      target_link_libraries(iq_nibble_parity PRIVATE quasar_kernels quasar_kernels_cpu quasar_artifact ggml-base ${_quasar_gpu_runtime_target})
+      if(QUASAR_BUILD_TESTS)
         add_test(NAME iq_nibble_parity_header COMMAND iq_nibble_parity --header)
         # the synthetic experts of every gate/up x down format pair, no model (skips with 77 on a card that is not a GP100)
         add_test(NAME iq_nibble_parity_synthetic COMMAND iq_nibble_parity --synthetic-only)
@@ -912,14 +912,14 @@ if(STRATA_NATIVE_EXPERTS)
     endif()
     # MODEL-UPDATE: the dense Q8_0 GEMVs at the engine's shapes against the memory bandwidth (a benchmark, no test)
     add_executable(q8_gemv_bench src/kernels/q8_gemv_bench.cpp)
-    target_include_directories(q8_gemv_bench PRIVATE ${_strata_gpu_include_directories})
-    target_link_libraries(q8_gemv_bench PRIVATE strata_kernels ${_strata_gpu_runtime_target})
-    # EXPDEC (docs/EXPERTDEC.md): the grouped experts' default kernels against STRATA_EXPDEC=1 at T = 1..4, bit for bit
+    target_include_directories(q8_gemv_bench PRIVATE ${_quasar_gpu_include_directories})
+    target_link_libraries(q8_gemv_bench PRIVATE quasar_kernels ${_quasar_gpu_runtime_target})
+    # EXPDEC (docs/EXPERTDEC.md): the grouped experts' default kernels against QUASAR_EXPDEC=1 at T = 1..4, bit for bit
     # and in microseconds, on synthetic blobs read cold from DRAM
     add_executable(expdec_bench EXCLUDE_FROM_ALL src/kernels/expdec_bench.cpp)
-    target_include_directories(expdec_bench PRIVATE ${_strata_gpu_include_directories})
-    target_link_libraries(expdec_bench PRIVATE strata_kernels ${_strata_gpu_runtime_target})
-    if(STRATA_BUILD_TESTS AND STRATA_ENABLE_CUDA)
+    target_include_directories(expdec_bench PRIVATE ${_quasar_gpu_include_directories})
+    target_link_libraries(expdec_bench PRIVATE quasar_kernels ${_quasar_gpu_runtime_target})
+    if(QUASAR_BUILD_TESTS AND QUASAR_ENABLE_CUDA)
       # Unsloth UD-Q4_K_XL's three expert pairs (and Q8_0 alone, its embedding) on synthetic ggml-quantized weights
       # at 2560/640: GPU and CPU experts against the float reference, GPU dequantizers against to_float.
       # q4_K/q5_0 and q5_0/q8_0: a plain llama-quantize "_M" tier GGUF (not Unsloth's dynamic method) commonly
@@ -930,14 +930,14 @@ if(STRATA_NATIVE_EXPERTS)
       # q4_0/q4_0 and q4_0/q4_1: a plain llama-quantize Q4_0 file (bartowski's Qwen3.8-Flash-Next-Q4_0: gate/up Q4_0,
       # down Q4_0 on 42 layers and Q4_1 on 6)
       # q6_K/q8_0: Unsloth UD-Q6_K_XL gate/up Q6_K with Q8_0 down (docs/UNSLOTH_Q6.md). Layer 2 is q8_0/q8_0, already listed.
-      set(_strata_parity_pairs q4_K/q5_1 q4_K/q8_0 q5_K/q8_0 q8_0/q8_0 q4_K/q5_0 q5_0/q8_0 q4_0/q4_0 q4_0/q4_1)
-      if(STRATA_Q6K_EXPERTS)
-        list(APPEND _strata_parity_pairs q6_K/q8_0)
+      set(_quasar_parity_pairs q4_K/q5_1 q4_K/q8_0 q5_K/q8_0 q8_0/q8_0 q4_K/q5_0 q5_0/q8_0 q4_0/q4_0 q4_0/q4_1)
+      if(QUASAR_Q6K_EXPERTS)
+        list(APPEND _quasar_parity_pairs q6_K/q8_0)
       else()   # a pair without GPU kernels (Q6_K gate/up) is refused by native_expert_supported, not run
         add_test(NAME native_expert_parity_refuses_q6_K COMMAND native_expert_parity --synthetic q6_K/q8_0)
         set_tests_properties(native_expert_parity_refuses_q6_K PROPERTIES WILL_FAIL TRUE)
       endif()
-      foreach(_pair ${_strata_parity_pairs})
+      foreach(_pair ${_quasar_parity_pairs})
         string(REPLACE "/" "_" _name "${_pair}")
         add_test(NAME native_expert_parity_${_name} COMMAND native_expert_parity --synthetic ${_pair})
         set_tests_properties(native_expert_parity_${_name} PROPERTIES TIMEOUT 120)
@@ -954,18 +954,18 @@ if(STRATA_NATIVE_EXPERTS)
       endforeach()
       # the dense projections (Q5_0, Q6_K, Q5_K, Q4_K, Q8_0, IQ4_XS, IQ4_NL ...): decode MMVQ and the prompt's dequantizers
       add_executable(native_dense_parity src/kernels/native_dense_parity.cpp)
-      target_include_directories(native_dense_parity PRIVATE ${_strata_gpu_include_directories})
-      target_link_libraries(native_dense_parity PRIVATE strata_kernels ggml-base ${_strata_gpu_runtime_target})
+      target_include_directories(native_dense_parity PRIVATE ${_quasar_gpu_include_directories})
+      target_link_libraries(native_dense_parity PRIVATE quasar_kernels ggml-base ${_quasar_gpu_runtime_target})
       add_test(NAME native_dense_parity COMMAND native_dense_parity)
       set_tests_properties(native_dense_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
       # APR: the trellis expert types and the Hadamard activation rotation, when ggml comes from the agention fork
       # (the only tree with these types; marked by its ggml-cuda/tq.cuh)
-      if(STRATA_ORACLE_GGML_DIR AND EXISTS "${STRATA_ORACLE_GGML_DIR}/ggml/src/ggml-cuda/tq.cuh")
-        set(_strata_tq_pairs tqk6/tqk7 tq2_t/tq2_t)
-        if(EXISTS "${STRATA_ORACLE_GGML_DIR}/ggml/src/ggml-cuda/template-instances/mmq-instance-tqp5.cu")   # Gyro-L's pair trellis
-          list(APPEND _strata_tq_pairs tqp5/tqp5 tqp6/tqp6 tqp7/tqp7)
+      if(QUASAR_ORACLE_GGML_DIR AND EXISTS "${QUASAR_ORACLE_GGML_DIR}/ggml/src/ggml-cuda/tq.cuh")
+        set(_quasar_tq_pairs tqk6/tqk7 tq2_t/tq2_t)
+        if(EXISTS "${QUASAR_ORACLE_GGML_DIR}/ggml/src/ggml-cuda/template-instances/mmq-instance-tqp5.cu")   # Gyro-L's pair trellis
+          list(APPEND _quasar_tq_pairs tqp5/tqp5 tqp6/tqp6 tqp7/tqp7)
         endif()
-        foreach(_pair ${_strata_tq_pairs})
+        foreach(_pair ${_quasar_tq_pairs})
           string(REPLACE "/" "_" _name "${_pair}")
           add_test(NAME native_expert_parity_${_name} COMMAND native_expert_parity --synthetic ${_pair})
           add_test(NAME native_expert_parity_hadamard_${_name} COMMAND native_expert_parity --synthetic-hadamard ${_pair})
@@ -979,11 +979,11 @@ if(STRATA_NATIVE_EXPERTS)
   # Round 0214 (the new Unsloth Qwen3.8-Flash-Next quants UD-IQ1_M .. UD-IQ4_XS), CUDA and HIP: every expert type pair the
   # sets use at 2560/640 (GPU decode kernels, the CPU pool and the prompt path's dequantizers against ggml), and the dense
   # tensor types (Q5_0, Q6_K, the K-quants, IQ4_NL, IQ4_XS, Q2_0) through native_mmvq.
-  if(STRATA_BUILD_TESTS AND (STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP))
-    set(_strata_new_gu iq1_m iq2_xxs iq2_xs iq2_s q2_0 iq3_xxs iq4_xs)
-    set(_strata_new_dn q2_0 iq4_nl q5_0 q8_0)
-    foreach(_g ${_strata_new_gu})
-      foreach(_d ${_strata_new_dn})
+  if(QUASAR_BUILD_TESTS AND (QUASAR_ENABLE_CUDA OR QUASAR_ENABLE_HIP))
+    set(_quasar_new_gu iq1_m iq2_xxs iq2_xs iq2_s q2_0 iq3_xxs iq4_xs)
+    set(_quasar_new_dn q2_0 iq4_nl q5_0 q8_0)
+    foreach(_g ${_quasar_new_gu})
+      foreach(_d ${_quasar_new_dn})
         add_test(NAME native_expert_parity_new_${_g}_${_d} COMMAND native_expert_parity --synthetic ${_g}/${_d})
         set_tests_properties(native_expert_parity_new_${_g}_${_d} PROPERTIES TIMEOUT 300)
       endforeach()
@@ -998,53 +998,53 @@ if(STRATA_NATIVE_EXPERTS)
       endforeach()
     endforeach()
     add_executable(native_dense_types_parity src/kernels/native_dense_types_parity.cpp)
-    target_include_directories(native_dense_types_parity PRIVATE ${_strata_gpu_include_directories})
-    target_link_libraries(native_dense_types_parity PRIVATE strata_kernels strata_kernels_cpu ${_strata_gpu_runtime_target})
+    target_include_directories(native_dense_types_parity PRIVATE ${_quasar_gpu_include_directories})
+    target_link_libraries(native_dense_types_parity PRIVATE quasar_kernels quasar_kernels_cpu ${_quasar_gpu_runtime_target})
     add_test(NAME native_dense_types_parity COMMAND native_dense_types_parity)
     set_tests_properties(native_dense_types_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   endif()
   # #296's real-weight checks (OrcaRouter Q4_K_S files; docs/ORCA_Q4_K_S.md) - test programs, not part of a release
-  if((STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP) AND STRATA_BUILD_TESTS)
+  if((QUASAR_ENABLE_CUDA OR QUASAR_ENABLE_HIP) AND QUASAR_BUILD_TESTS)
     add_executable(ple_q5_parity src/kernels/ple_q5_parity.cpp)
-    target_link_libraries(ple_q5_parity PRIVATE strata_kernels strata_artifact ggml-base ${_strata_gpu_runtime_target})
+    target_link_libraries(ple_q5_parity PRIVATE quasar_kernels quasar_artifact ggml-base ${_quasar_gpu_runtime_target})
     add_executable(q5_projection_parity src/kernels/q5_projection_parity.cpp)
-    target_include_directories(q5_projection_parity PRIVATE ${_strata_gpu_include_directories})
-    target_link_libraries(q5_projection_parity PRIVATE strata_kernels strata_artifact ggml-base ${_strata_gpu_runtime_target})
+    target_include_directories(q5_projection_parity PRIVATE ${_quasar_gpu_include_directories})
+    target_link_libraries(q5_projection_parity PRIVATE quasar_kernels quasar_artifact ggml-base ${_quasar_gpu_runtime_target})
     # #291: the FP8 PLE table (tools/ple_fp8_pack.py) through PleTable vs the checkpoint's own values
     add_executable(ple_fp8_parity src/kernels/ple_fp8_parity.cpp)
-    target_link_libraries(ple_fp8_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+    target_link_libraries(ple_fp8_parity PRIVATE quasar_kernels ${_quasar_gpu_runtime_target})
   endif()
-elseif(STRATA_BUILD_TESTS)
+elseif(QUASAR_BUILD_TESTS)
   # without the native experts (the cpu-check preset) there is no ggml, but the quant layer needs none: its own tests (quant_selftest,
   # nvfp4_decode_model_test) are built and run here too; the ggml oracle tests (quant_parity and the benches against ggml-cpu) stay native-only
-  set(STRATA_QUANT_NO_GGML ON)
-  strata_quant_layer()
+  set(QUASAR_QUANT_NO_GGML ON)
+  quasar_quant_layer()
 endif()
 
-if(STRATA_ENABLE_CUDA AND STRATA_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bench/micro/hit_cpu_order_parity.cu")
+if(QUASAR_ENABLE_CUDA AND QUASAR_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bench/micro/hit_cpu_order_parity.cu")
   add_executable(hit_cpu_order_parity bench/micro/hit_cpu_order_parity.cu)
-  target_link_libraries(hit_cpu_order_parity PRIVATE strata_kernels strata_kernels_cpu ${_strata_gpu_runtime_target})
+  target_link_libraries(hit_cpu_order_parity PRIVATE quasar_kernels quasar_kernels_cpu ${_quasar_gpu_runtime_target})
 endif()
 
-strata_cpu_tests()
+quasar_cpu_tests()
 
 # the shared multi-GPU layer (P0: the probe, the planner, the transports; no engine calls it yet)
-strata_mgpu()
+quasar_mgpu()
 
-# expert-parallel dispatch, one copy per destination card (STRATA_UNIEP_MULTICAST, opt-in): its tests and kernels
-strata_comm()
+# expert-parallel dispatch, one copy per destination card (QUASAR_UNIEP_MULTICAST, opt-in): its tests and kernels
+quasar_comm()
 
 # the hybrid cache translator between Qwen hybrid models (.strata-bridge sidecars): a library and its tests, opt-in
-strata_bridge()
+quasar_bridge()
 
 # CUDA release kernels must not spill or keep a per-thread array in local memory: every access there is a round trip
 # to device memory in the hottest loops the engine has, and nothing on the build machine says so without -Xptxas -v
 # or a GPU.  tools/check_cuda_spills.py reads the resource usage the compiler wrote into the kernel libraries
 # (cuobjdump: STACK and LOCAL per entry function and per sm_) and fails on any kernel outside its ALLOWED table, which
 # carries the measured allowance of the kernels that hold such an array on purpose.  CUDA only: HIP has no cuobjdump.
-strata_cuda_spill_guard()
+quasar_cuda_spill_guard()
 
-if(STRATA_BUILD_TESTS)
+if(QUASAR_BUILD_TESTS)
   enable_testing()
   # Model-level checks may be absent from source distributions.
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
@@ -1053,40 +1053,40 @@ if(STRATA_BUILD_TESTS)
 endif()
 
 # ---- HIP gfx906: every CUDA source of the tree is compiled as HIP ----
-strata_hip_gfx906_sources()
+quasar_hip_gfx906_sources()
 
-# ---- strata-split: the opt-in engine that splits every layer across 2-4 NVIDIA cards (src/split, from sFNX, MIT, John Fink) ----
+# ---- quasar-split: the opt-in engine that splits every layer across 2-4 NVIDIA cards (src/split, from sFNX, MIT, John Fink) ----
 # OFF by default, Linux + CUDA or HIP only, no other target depends on it; see src/split/CMakeLists.txt and docs/SPLIT_ENGINE.md.
-option(STRATA_BUILD_SPLIT "Build strata-split: sFNX's split-every-layer engine, host-memory exchange (Linux, CUDA or HIP gfx1201, 2-4 cards)" OFF)
-if(STRATA_BUILD_SPLIT)
+option(QUASAR_BUILD_SPLIT "Build quasar-split: sFNX's split-every-layer engine, host-memory exchange (Linux, CUDA or HIP gfx1201, 2-4 cards)" OFF)
+if(QUASAR_BUILD_SPLIT)
   add_subdirectory(src/split)
 endif()
 
-# ---- strata-ling32: inclusionAI Ling-3.2-Air .strata v1.1 engine (src/ling32: 35 KDA + 7 absorbed MLA, 40 x 512-expert ALF-LB MoE, CUDA) ----
+# ---- quasar-ling32: inclusionAI Ling-3.2-Air .strata v1.1 engine (src/ling32: 35 KDA + 7 absorbed MLA, 40 x 512-expert ALF-LB MoE, CUDA) ----
 # OFF by default.  A standalone project (own zstd lookup, own tests): `cmake -S engine/src/ling32 -B build-ling32 -DLING32_CUDA=ON`, or turn this on to build it
 # inside the engine tree (the CUDA targets also need -DLING32_CUDA=ON).  No existing target depends on it.
-option(STRATA_BUILD_LING32 "Build strata-ling32: Ling-3.2-Air .strata v1.1 engine (CUDA, Mode A)" OFF)
-if(STRATA_BUILD_LING32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/ling32/CMakeLists.txt")
+option(QUASAR_BUILD_LING32 "Build quasar-ling32: Ling-3.2-Air .strata v1.1 engine (CUDA, Mode A)" OFF)
+if(QUASAR_BUILD_LING32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/ling32/CMakeLists.txt")
   add_subdirectory(src/ling32 ling32)
 endif()
 
-# ---- strata-hy4: Tencent Hy4-Flash 220B-A12B .strata engine (src/hy4flash/run, CUDA sm_70+ or HIP) ----
-# OFF by default so existing CI presets stay unchanged; unified CMake build alongside strata / strata-q36 / strata-split / strata-inkling.
-option(STRATA_BUILD_HY4 "Build strata-hy4: Tencent Hy4-Flash .strata engine (CUDA or HIP)" OFF)
-if(STRATA_BUILD_HY4)
-  if(NOT STRATA_ENABLE_CUDA AND NOT STRATA_ENABLE_HIP)
-    message(FATAL_ERROR "STRATA_BUILD_HY4 requires STRATA_ENABLE_CUDA=ON or STRATA_ENABLE_HIP=ON (Metal/SYCL have dedicated scripts in src/hy4flash/)")
+# ---- quasar-hy4: Tencent Hy4-Flash 220B-A12B .strata engine (src/hy4flash/run, CUDA sm_70+ or HIP) ----
+# OFF by default so existing CI presets stay unchanged; unified CMake build alongside quasar / quasar-q36 / quasar-split / quasar-inkling.
+option(QUASAR_BUILD_HY4 "Build quasar-hy4: Tencent Hy4-Flash .strata engine (CUDA or HIP)" OFF)
+if(QUASAR_BUILD_HY4)
+  if(NOT QUASAR_ENABLE_CUDA AND NOT QUASAR_ENABLE_HIP)
+    message(FATAL_ERROR "QUASAR_BUILD_HY4 requires QUASAR_ENABLE_CUDA=ON or QUASAR_ENABLE_HIP=ON (Metal/SYCL have dedicated scripts in src/hy4flash/)")
   endif()
-  find_path(STRATA_HY4_ZSTD_INCLUDE_DIR zstd.h)
-  find_library(STRATA_HY4_ZSTD_LIBRARY NAMES zstd libzstd zstd_static)
-  set(_strata_hy4_zstd_bundled OFF)
-  if(STRATA_HY4_ZSTD_INCLUDE_DIR AND STRATA_HY4_ZSTD_LIBRARY)
-    set(_strata_hy4_reader src/artifact/strata_reader.cpp)
+  find_path(QUASAR_HY4_ZSTD_INCLUDE_DIR zstd.h)
+  find_library(QUASAR_HY4_ZSTD_LIBRARY NAMES zstd libzstd zstd_static)
+  set(_quasar_hy4_zstd_bundled OFF)
+  if(QUASAR_HY4_ZSTD_INCLUDE_DIR AND QUASAR_HY4_ZSTD_LIBRARY)
+    set(_quasar_hy4_reader src/artifact/quasar_reader.cpp)
   elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/zstd-dec/zstd.h")
     enable_language(C)
     set(_hy4_zstd_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/zstd-dec")
-    if(NOT TARGET strata_zstd_dec)
-      add_library(strata_zstd_dec STATIC
+    if(NOT TARGET quasar_zstd_dec)
+      add_library(quasar_zstd_dec STATIC
         ${_hy4_zstd_dir}/common/debug.c
         ${_hy4_zstd_dir}/common/entropy_common.c
         ${_hy4_zstd_dir}/common/error_private.c
@@ -1098,27 +1098,27 @@ if(STRATA_BUILD_HY4)
         ${_hy4_zstd_dir}/decompress/zstd_decompress.c
         ${_hy4_zstd_dir}/decompress/zstd_decompress_block.c
       )
-      target_include_directories(strata_zstd_dec PUBLIC ${_hy4_zstd_dir} ${_hy4_zstd_dir}/common ${_hy4_zstd_dir}/decompress)
-      target_compile_definitions(strata_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
+      target_include_directories(quasar_zstd_dec PUBLIC ${_hy4_zstd_dir} ${_hy4_zstd_dir}/common ${_hy4_zstd_dir}/decompress)
+      target_compile_definitions(quasar_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
     endif()
-    set(_strata_hy4_reader src/artifact/strata_reader.cpp)
-    set(_strata_hy4_zstd_bundled ON)
-    message(STATUS "STRATA_BUILD_HY4: using bundled third_party/zstd-dec (strata_zstd_dec) for native .strata manifest decompression")
+    set(_quasar_hy4_reader src/artifact/quasar_reader.cpp)
+    set(_quasar_hy4_zstd_bundled ON)
+    message(STATUS "QUASAR_BUILD_HY4: using bundled third_party/zstd-dec (quasar_zstd_dec) for native .strata manifest decompression")
   else()
-    message(WARNING "STRATA_BUILD_HY4: libzstd not found; building strata-hy4 with sidecar manifest reader (strata_reader_nozstd.cpp)")
-    set(_strata_hy4_reader src/hy4flash/metal/strata_reader_nozstd.cpp)
+    message(WARNING "QUASAR_BUILD_HY4: libzstd not found; building quasar-hy4 with sidecar manifest reader (quasar_reader_nozstd.cpp)")
+    set(_quasar_hy4_reader src/hy4flash/metal/quasar_reader_nozstd.cpp)
   endif()
-  set(_strata_hy4_gpu_srcs src/hy4flash/run/hy4_main.hip.cpp src/hy4flash/run/mla_attn.hip.cpp)
-  if(STRATA_ENABLE_CUDA)
-    set_source_files_properties(${_strata_hy4_gpu_srcs} PROPERTIES LANGUAGE CUDA)
+  set(_quasar_hy4_gpu_srcs src/hy4flash/run/hy4_main.hip.cpp src/hy4flash/run/mla_attn.hip.cpp)
+  if(QUASAR_ENABLE_CUDA)
+    set_source_files_properties(${_quasar_hy4_gpu_srcs} PROPERTIES LANGUAGE CUDA)
   else()
-    set_source_files_properties(${_strata_hy4_gpu_srcs} PROPERTIES LANGUAGE HIP)
+    set_source_files_properties(${_quasar_hy4_gpu_srcs} PROPERTIES LANGUAGE HIP)
   endif()
-  add_executable(strata-hy4 ${_strata_hy4_gpu_srcs}
-    src/hy4flash/run/hy4_engram.cpp src/hy4flash/run/hy4_cpu_experts.cpp src/hy4flash/run/hy4_cpu_k512.cpp ${_strata_hy4_reader})
-  strata_utf8_manifest(strata-hy4)
-  target_include_directories(strata-hy4 PRIVATE include src/hy4flash/run)
-  if(STRATA_CPU_X86)
+  add_executable(quasar-hy4 ${_quasar_hy4_gpu_srcs}
+    src/hy4flash/run/hy4_engram.cpp src/hy4flash/run/hy4_cpu_experts.cpp src/hy4flash/run/hy4_cpu_k512.cpp ${_quasar_hy4_reader})
+  quasar_utf8_manifest(quasar-hy4)
+  target_include_directories(quasar-hy4 PRIVATE include src/hy4flash/run)
+  if(QUASAR_CPU_X86)
     if(MSVC)
       set_source_files_properties(src/hy4flash/run/hy4_cpu_experts.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
       set_source_files_properties(src/hy4flash/run/hy4_cpu_k512.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX512")
@@ -1127,41 +1127,41 @@ if(STRATA_BUILD_HY4)
     endif()
   endif()
   find_package(Threads REQUIRED)
-  if(STRATA_ENABLE_CUDA)
-    target_compile_options(strata-hy4 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>)
-    target_link_libraries(strata-hy4 PRIVATE strata_quant CUDA::cudart CUDA::cublas Threads::Threads)
+  if(QUASAR_ENABLE_CUDA)
+    target_compile_options(quasar-hy4 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>)
+    target_link_libraries(quasar-hy4 PRIVATE quasar_quant CUDA::cudart CUDA::cublas Threads::Threads)
   else()
-    target_link_libraries(strata-hy4 PRIVATE strata_quant strata_hip_runtime Threads::Threads)
+    target_link_libraries(quasar-hy4 PRIVATE quasar_quant quasar_hip_runtime Threads::Threads)
   endif()
-  if(STRATA_HY4_ZSTD_INCLUDE_DIR AND STRATA_HY4_ZSTD_LIBRARY)
-    target_include_directories(strata-hy4 PRIVATE "${STRATA_HY4_ZSTD_INCLUDE_DIR}")
-    target_link_libraries(strata-hy4 PRIVATE "${STRATA_HY4_ZSTD_LIBRARY}")
-  elseif(_strata_hy4_zstd_bundled)
-    target_link_libraries(strata-hy4 PRIVATE strata_zstd_dec)
+  if(QUASAR_HY4_ZSTD_INCLUDE_DIR AND QUASAR_HY4_ZSTD_LIBRARY)
+    target_include_directories(quasar-hy4 PRIVATE "${QUASAR_HY4_ZSTD_INCLUDE_DIR}")
+    target_link_libraries(quasar-hy4 PRIVATE "${QUASAR_HY4_ZSTD_LIBRARY}")
+  elseif(_quasar_hy4_zstd_bundled)
+    target_link_libraries(quasar-hy4 PRIVATE quasar_zstd_dec)
   endif()
 endif()
 
-# ---- strata-inkling: standalone Inkling-2-Mini (.strata v1.1) shape-engine binary (CMake component `inkling2`) ----
-option(STRATA_BUILD_INKLING "Build strata-inkling: Inkling-2-Mini (.strata v1.1) looped MoE engine (alias of STRATA_BUILD_INKLING2)" ON)
-option(STRATA_BUILD_INKLING2 "Build strata-inkling: Inkling-2-Mini (.strata v1.1) looped MoE engine + Vision + 1..64 continuous batching" ON)
-if((STRATA_BUILD_INKLING AND STRATA_BUILD_INKLING2) AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/inkling2/CMakeLists.txt")
+# ---- quasar-inkling: standalone Inkling-2-Mini (.strata v1.1) shape-engine binary (CMake component `inkling2`) ----
+option(QUASAR_BUILD_INKLING "Build quasar-inkling: Inkling-2-Mini (.strata v1.1) looped MoE engine (alias of QUASAR_BUILD_INKLING2)" ON)
+option(QUASAR_BUILD_INKLING2 "Build quasar-inkling: Inkling-2-Mini (.strata v1.1) looped MoE engine + Vision + 1..64 continuous batching" ON)
+if((QUASAR_BUILD_INKLING AND QUASAR_BUILD_INKLING2) AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/inkling2/CMakeLists.txt")
   add_subdirectory(src/inkling2)
 endif()
 
 # What this configure registered, so a missing capability is a stated skip (tools/check prints this line too).
-if(STRATA_BUILD_TESTS)
-  set(_strata_test_kinds "cpu")
-  if(STRATA_ENABLE_CUDA)
-    string(APPEND _strata_test_kinds ", cuda")
-  elseif(STRATA_ENABLE_HIP)
-    string(APPEND _strata_test_kinds ", hip")
+if(QUASAR_BUILD_TESTS)
+  set(_quasar_test_kinds "cpu")
+  if(QUASAR_ENABLE_CUDA)
+    string(APPEND _quasar_test_kinds ", cuda")
+  elseif(QUASAR_ENABLE_HIP)
+    string(APPEND _quasar_test_kinds ", hip")
   else()
-    string(APPEND _strata_test_kinds " (gpu tests not registered: neither STRATA_ENABLE_CUDA nor STRATA_ENABLE_HIP is on)")
+    string(APPEND _quasar_test_kinds " (gpu tests not registered: neither QUASAR_ENABLE_CUDA nor QUASAR_ENABLE_HIP is on)")
   endif()
-  if(NOT STRATA_NATIVE_EXPERTS)
-    string(APPEND _strata_test_kinds " (native-expert tests not registered: STRATA_NATIVE_EXPERTS=OFF)")
+  if(NOT QUASAR_NATIVE_EXPERTS)
+    string(APPEND _quasar_test_kinds " (native-expert tests not registered: QUASAR_NATIVE_EXPERTS=OFF)")
   endif()
-  message(STATUS "strata tests: ON - ${_strata_test_kinds}")
+  message(STATUS "quasar tests: ON - ${_quasar_test_kinds}")
 else()
-  message(STATUS "strata tests: OFF (STRATA_BUILD_TESTS=OFF)")
+  message(STATUS "quasar tests: OFF (QUASAR_BUILD_TESTS=OFF)")
 endif()

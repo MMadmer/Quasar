@@ -1,7 +1,7 @@
-#include "strata/sycl_queue.hpp"
+#include "quasar/sycl_queue.hpp"
 #include <cstdio>
 #include <mutex>
-#include "strata/prefill/bmg_gate_up.hpp"
+#include "quasar/prefill/bmg_gate_up.hpp"
 
 #include <cstdlib>
 #include <cute/layout.hpp>
@@ -13,7 +13,7 @@
 #endif
 #include <sycl/ext/intel/experimental/grf_size_properties.hpp>
 
-namespace strata::prefill::bmg_gate_up {
+namespace quasar::prefill::bmg_gate_up {
 namespace {
 constexpr int kInput = 2560;
 constexpr int kGateUp = 1280;
@@ -242,15 +242,15 @@ void project_middle(sycl::queue& queue, const uint16_t* input, const uint16_t* w
 bool supported(const sycl::queue& queue) {
     const auto dev = queue.get_device();
     if (queue.get_backend() != sycl::backend::ext_oneapi_level_zero ||
-        strata::intel_gpu_gen(dev) != strata::IntelGpuGen::Battlemage ||
-        strata::intel_gpu_xe3(dev)) {
+        quasar::intel_gpu_gen(dev) != quasar::IntelGpuGen::Battlemage ||
+        quasar::intel_gpu_xe3(dev)) {
         return false;
     }
-    if (const char* force = std::getenv("STRATA_SYCL_BMG_ROUTED_EXPERTS"); force != nullptr && force[0] != '\0') {
+    if (const char* force = std::getenv("QUASAR_SYCL_BMG_ROUTED_EXPERTS"); force != nullptr && force[0] != '\0') {
         return force[0] != '0';
     }
     // A runtime device check, not the build: the Windows AOT package (bmg-g31) and the Linux JIT package (SPIR-V) answer the same: G31 on, G21 off unless =1 (INT-0178, REVIEW-INTEL F6).
-    return !strata::intel_gpu_bmg_g21(dev);
+    return !quasar::intel_gpu_bmg_g21(dev);
 }
 
 bool run(sycl::queue& q, const uint16_t* x, const uint16_t* w, uint16_t* h, int rows) {
@@ -270,7 +270,7 @@ bool run(sycl::queue& q, const uint16_t* x, const uint16_t* w, uint16_t* h, int 
     }
     static std::once_flag announced;
     std::call_once(announced, [] {
-        if (std::getenv("STRATA_TRACE")) std::fputs("strata trace: TLA expert gate/up submitted\n", stderr);
+        if (std::getenv("QUASAR_TRACE")) std::fputs("quasar trace: TLA expert gate/up submitted\n", stderr);
     });
     return true;
 }

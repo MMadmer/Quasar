@@ -1,6 +1,6 @@
-// src/q4lite/q4_main.cpp - strata-q4-lite: the Qwen4-35B-A3B .strata engine.
+// src/q4lite/q4_main.cpp - quasar-q4-lite: the Qwen4-35B-A3B .strata engine.
 //
-//   strata-q4-lite --model Qwen4-35B-A3B-Compact.strata --ple-gguf Qwen4-35B-A3B-PLE-Q4.gguf [options] MODE
+//   quasar-q4-lite --model Qwen4-35B-A3B-Compact.strata --ple-gguf Qwen4-35B-A3B-PLE-Q4.gguf [options] MODE
 //
 // MODE:
 //   --ids 1,2,3 [--gen N]               greedy continuation of the token ids (prints ids)
@@ -11,9 +11,9 @@
 //   --mtp MTP.strata [--spec K] [--mtp-vocab N (draft head over the first N token ids, default 65536, 0 = all)] [--spec-eager]         speculative decoding (K drafts per round, 1..3, default 2) for --ids ... --gen N (greedy: the ids are the plain greedy ones)
 //   --prompts FILE --gen N [--mtp ...]  one comma-separated id list per line: plain greedy, then (with --mtp) speculative, compared, with tok/s and the acceptance per step
 // Options: --kv fp16|int8|fp8|k8v4|q4_0 (fp16) --max-tokens N (256) --max-ctx N (8192) --device N --top K (256) --capture-dir DIR --version
-#include "strata/core/q4_arch_switch.hpp"
-#include "strata/ling32/ling32_json.hpp"
-#include "strata/q4lite/q4_file.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
+#include "quasar/ling32/ling32_json.hpp"
+#include "quasar/q4lite/q4_file.hpp"
 
 #include "q4_engine.hpp"
 #include "q4_bw.hpp"
@@ -25,17 +25,17 @@
 #include "q4_batch.hpp"
 #include "q4_serve_batch.hpp"
 #include "q4_elastic.hpp"
-#include "strata/core/vmm.hpp"
+#include "quasar/core/vmm.hpp"
 #include "q4_kv_elastic.hpp"
-#include "strata/platform/memory.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/spec/suffix_drafter.hpp"
+#include "quasar/platform/memory.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/spec/suffix_drafter.hpp"
 #include "q4_mtp_reserve.hpp"
 #include "q4_rdna23.hpp"
 #include "q4_moe_cpu_rdna23.hpp"
 #include "q4_specmoeoff.hpp"
-#include "strata/core/rdna23_opt.hpp"
-#include "strata/kernels/qsa_select.hpp"
+#include "quasar/core/rdna23_opt.hpp"
+#include "quasar/kernels/qsa_select.hpp"
 #include "q4_halo.hpp"
 #include "q4_r9700_draft.hpp"
 #include "q4_r9700_pf.hpp"
@@ -64,18 +64,18 @@
 #define Q4LITE_VERSION "dev"
 #endif
 
-using namespace strata::q4lite;
+using namespace quasar::q4lite;
 
 namespace {
 struct Opts {
     std::string model, ple, ids_csv, ids_file, jobs, out, capture_dir, mtp, prompts;
     std::string draft_kind, dflash2, draft_vocab, draft_tap, draft_fallback, lookup_sizes;
-    float draft_conf = -1.0f;           // --draft-conf F (default 0.35 on sm_120 under STRATA_BW_Q4=1, else 0.0)
+    float draft_conf = -1.0f;           // --draft-conf F (default 0.35 on sm_120 under QUASAR_BW_Q4=1, else 0.0)
     int df2_tree_n = -1;                // --tree 0|1 or window width (-1 = auto 16 when bw::tree16_on else 8)
     int suffix_draft = 4;               // --suffix-draft N
     int draft_cap = 16;                 // --draft-cap N
     bool draft_cap_set = false, spec_set = false;
-    float temp = 0.0f, top_p = 1.0f; int top_k = 64; uint64_t seed = 0; int mtp_screen = -1;   // -1 = auto when STRATA_Q4_ARCH=1/STRATA_Q4_SCREEN_AUTO=1, 0 = off, 1 = forced on
+    float temp = 0.0f, top_p = 1.0f; int top_k = 64; uint64_t seed = 0; int mtp_screen = -1;   // -1 = auto when QUASAR_Q4_ARCH=1/QUASAR_Q4_SCREEN_AUTO=1, 0 = off, 1 = forced on
     int mtp_vocab = 65536;
     int lookup_cons = 0;                // --lookup-cons N: consensus lookup (needs --lookup), a single occurrence needs an N-token match
     float mtp_conf = 0.0f;              // --mtp-conf TAU: windows keep the MTP drafts while the product of the head's top-1 probabilities is >= TAU
@@ -85,12 +85,12 @@ struct Opts {
     std::string loop_file, loop_coda = "auto";   // the owner's Loop (--loop N --loop-file PATH [--loop-coda auto|universal|compact]); auto: compact on the Compact tier, universal otherwise
     int loop_passes = 0;
     // pictures (q4_vision.hpp): --vision Vision.strata; the weights go to the card at the first picture (a picture that does not fit is read by the CPU encoder)
-    std::string vision, vision_device = "auto", encode_image;   // --vision FILE, --vision-device auto|gpu|cpu, --encode-image PICTURE --out FILE (SVE1 record, the reader's own output: the gate against strata-vision)
+    std::string vision, vision_device = "auto", encode_image;   // --vision FILE, --vision-device auto|gpu|cpu, --encode-image PICTURE --out FILE (SVE1 record, the reader's own output: the gate against quasar-vision)
     long long vision_max_pixels = 0;    // --vision-max-pixels N (the default budget is 1024 picture tokens = 1,048,576 pixels)
     double vision_idle = 0.0;           // --vision-idle S: free the card's copy after S idle seconds (0: keep)
     long long vision_reserve_mib = -1;  // --vision-reserve-mib N: VRAM kept free of experts for the picture reader (-1: its weights + one 1024-token picture)
     bool features = false;              // --features: one line of what this build can do (the Control asks before it passes --vision)
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     int gen = 0, max_tokens = 1024, max_ctx = 8192, device = 0, top = 256, spec = 2, kv_format = 0;   // HIP: 1024-token prompt chunks (R9700 Compact: 4K prefill 4.7 s at 256, 3.6 s at 1024)
 #else
     int gen = 0, max_tokens = 256, max_ctx = 8192, device = 0, top = 256, spec = 2, kv_format = 0;
@@ -108,7 +108,7 @@ struct Opts {
     uint64_t vram_reserve_mb = 640;     // --vram-reserve MB
     bool vram_reserve_set = false;
     int parallel = 1;                   // --parallel N (--batch / --slots): batch slots
-    long long prefill_yield_tokens = -1;   // --prefill-yield-tokens N: -1 = not given (STRATA_PREFILL_YIELD_TOKENS decides; unset = off), 0 = off
+    long long prefill_yield_tokens = -1;   // --prefill-yield-tokens N: -1 = not given (QUASAR_PREFILL_YIELD_TOKENS decides; unset = off), 0 = off
     bool par_test = false;
     bool mtp_q4_selftest = false;       // --mtp-q4-selftest: the Q4_G64 draft-head GEMV against references (random data, no model)
     int embed_host = -1;                // --embed-host on|off|auto
@@ -122,7 +122,7 @@ struct Opts {
     std::string ple_io = "auto";         // --ple-io auto|direct|ram|mmap: the PLE (engram) table. auto: locked in RAM when it fits the RAM left after the experts, else read from the drive; direct: always the drive; ram: always RAM
     long long test_pin_limit_mib = 0;   // --test-pin-limit-mib N: test hook, a pinned request above N MiB fails (the fail-soft shrink of the RAM tier)
     int usage_swaps = 64;               // --usage-swaps N: swaps per round of the runtime expert usage tracking (0 = off)
-    std::string usage_profile = "auto"; // --usage-profile PATH|auto|off: the per-user profile of the experts the runs really used (auto: STRATA_HOME/q4lite-usage/<model file>.bin)
+    std::string usage_profile = "auto"; // --usage-profile PATH|auto|off: the per-user profile of the experts the runs really used (auto: QUASAR_HOME/q4lite-usage/<model file>.bin)
     long long ram_budget_mib = -1;      // --ram-budget-mib N: pinned RAM the expert tier may hold; the coldest experts beyond it are read from the model file (the SSD tier). -1 auto: physical RAM less --ram-reserve-mib (2 GiB); 0: no limit
 };
 
@@ -259,7 +259,7 @@ bool parse_args(int argc, char** argv, Opts& o) {
             if (ar > 0) { w += " "; w += next(); }
             o.ignored.push_back(w);
         }
-        else { std::fprintf(stderr, "strata-q4-lite: unknown option %s\n", a.c_str()); return false; }
+        else { std::fprintf(stderr, "quasar-q4-lite: unknown option %s\n", a.c_str()); return false; }
     }
     return true;
 }
@@ -280,10 +280,10 @@ void topk_row(const float* lg, int V, int K, int* ids, float* vals, float& lse) 
     for (int i = 0; i < V; ++i) s += std::exp(static_cast<double>(lg[i]) - m);
     lse = static_cast<float>(m + std::log(s));
 }
-// --vision FILE --encode-image PICTURE --out FILE [--vision-device gpu|cpu]: the reader alone (no model, no engine): writes strata-vision's record (int32 'SVE1', n_tokens, nx, ny, n_embd, then
-// float32 [n_tokens][n_embd]) so the output can be compared with `strata-vision --mmproj` on the same picture
+// --vision FILE --encode-image PICTURE --out FILE [--vision-device gpu|cpu]: the reader alone (no model, no engine): writes quasar-vision's record (int32 'SVE1', n_tokens, nx, ny, n_embd, then
+// float32 [n_tokens][n_embd]) so the output can be compared with `quasar-vision --mmproj` on the same picture
 int encode_image_mode(const Opts& o) {
-    if (o.vision.empty() || o.out.empty()) { std::fprintf(stderr, "usage: strata-q4-lite --vision Vision.strata --encode-image PICTURE --out FILE [--vision-device gpu|cpu] [--vision-max-pixels N]\n"); return 2; }
+    if (o.vision.empty() || o.out.empty()) { std::fprintf(stderr, "usage: quasar-q4-lite --vision Vision.strata --encode-image PICTURE --out FILE [--vision-device gpu|cpu] [--vision-max-pixels N]\n"); return 2; }
     VisionOpts vo;
     vo.file = o.vision;
     vo.backend = o.vision_device;
@@ -307,10 +307,10 @@ int encode_image_mode(const Opts& o) {
 }  // namespace
 
 int main(int argc, char** argv) {
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     // CUDA 12 loads a kernel's module on its first launch (lazy loading): the first prompt batches pay ~80 ms for it (4K prompt on a 4090: 0.69 s lazy, 0.61 s eager).  Eager loading moves that to the start.
-    // The user's CUDA_MODULE_LOADING wins; STRATA_Q4_LAZY_MODULES=1 keeps CUDA's default.
-    if (!std::getenv("CUDA_MODULE_LOADING") && !std::getenv("STRATA_Q4_LAZY_MODULES")) {
+    // The user's CUDA_MODULE_LOADING wins; QUASAR_Q4_LAZY_MODULES=1 keeps CUDA's default.
+    if (!std::getenv("CUDA_MODULE_LOADING") && !std::getenv("QUASAR_Q4_LAZY_MODULES")) {
 #ifdef _WIN32
         _putenv_s("CUDA_MODULE_LOADING", "EAGER");
 #else
@@ -320,8 +320,8 @@ int main(int argc, char** argv) {
 #endif
     Opts o;
     if (!parse_args(argc, argv, o)) return 2;
-    if (o.qsa_lsa) strata::kernels::qsa_ward_lsa_set(true);
-    if (o.rdna23_selftest || (gpu::rdna23_master_enabled() && std::getenv("STRATA_RDNA23_SELFTEST") && std::getenv("STRATA_RDNA23_SELFTEST")[0] == '1')) {   // the variable only with STRATA_RDNA23=1 (a server with it set must not exit)
+    if (o.qsa_lsa) quasar::kernels::qsa_ward_lsa_set(true);
+    if (o.rdna23_selftest || (gpu::rdna23_master_enabled() && std::getenv("QUASAR_RDNA23_SELFTEST") && std::getenv("QUASAR_RDNA23_SELFTEST")[0] == '1')) {   // the variable only with QUASAR_RDNA23=1 (a server with it set must not exit)
         std::string rep;
         const bool ok = cpu::rdna23_cpu_moe_selftest(rep);
         std::printf("%s\n", rep.c_str());
@@ -336,63 +336,63 @@ int main(int argc, char** argv) {
     // the MTP drafter (203 MiB weights, 254 MiB experts, 147 MiB scratch + KV) and the graphs of its verify window are allocated AFTER the experts took the card: they come out of the reserve.
     // Measured on a 12 GB RTX 3060: 640 MiB ends with "spec: window graph instantiate: out of memory", 900 MiB runs.
     if (!o.mtp.empty() && o.vram_reserve_mb < 1000) o.vram_reserve_mb = 1000;
-    // REVIEW-NV M6b: Seal4 / Seal2 is a lossy KV codec of the NVIDIA FAST mode: only with STRATA_NV_Q4=1 (not EXACT) on a card it accepts
+    // REVIEW-NV M6b: Seal4 / Seal2 is a lossy KV codec of the NVIDIA FAST mode: only with QUASAR_NV_Q4=1 (not EXACT) on a card it accepts
     if ((o.kv_format == 5 || o.kv_format == 6) && !bw::sealkv_on(o.device)) {
-        std::fprintf(stderr, "--kv seal4 / seal2 needs STRATA_NV_Q4=1 (FAST mode, a build with -DQ4LITE_BW_Q4=ON) on a supported NVIDIA card; use fp16, int8, fp8, k8v4 or q4_0\n");
+        std::fprintf(stderr, "--kv seal4 / seal2 needs QUASAR_NV_Q4=1 (FAST mode, a build with -DQ4LITE_BW_Q4=ON) on a supported NVIDIA card; use fp16, int8, fp8, k8v4 or q4_0\n");
         return 2;
     }
     // REVIEW-NV M3: the #8211 suffix index (8 ways + the 6-gram table) only with the switch on; otherwise the 0.1.75.1 index
-    strata::spec::SuffixDrafter::set_v2_default(bw::enabled(o.device));
-    // the CPU side of STRATA_RDNA23 in the shared code (ngram.cpp's row dedup reads strata::core::rdna23_cpu_active) follows this card's guard, as generate.cpp does it for strata
-    if (gpu::rdna23_master_enabled() && !gpu::rdna23_check_device(o.device).active) strata::core::rdna23_cpu_gate().store(false, std::memory_order_release);
+    quasar::spec::SuffixDrafter::set_v2_default(bw::enabled(o.device));
+    // the CPU side of QUASAR_RDNA23 in the shared code (ngram.cpp's row dedup reads quasar::core::rdna23_cpu_active) follows this card's guard, as generate.cpp does it for quasar
+    if (gpu::rdna23_master_enabled() && !gpu::rdna23_check_device(o.device).active) quasar::core::rdna23_cpu_gate().store(false, std::memory_order_release);
     if (o.mtp.empty() && !o.vram_reserve_set && gpu::rdna23_check_device(o.device).active) {
         const uint64_t want_mb = (!o.jobs.empty() || o.capture) ? 1200 : (o.max_tokens >= 512 ? 960 : 640);
         if (o.vram_reserve_mb < want_mb) o.vram_reserve_mb = want_mb;
     }
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     // HIP: the serve loop's speculative rounds (SpecDecoder) run on the verify-window GRAPHS, which are off by default on HIP (plain decode is faster without them while the shared expert forks a
     // second stream).  Without them window_ok() is false and every request decodes plain although the drafter is loaded (#7882: spec=mtp in INFO, no speed-up, no drafts).  With the drafter on, run
     // the graphs on one stream (the two-stream fork/join breaks hipGraph, 46 vs 129 tok/s greedy MTP on the R9700; one stream + graphs = plain decode speed).  An explicit setting wins.
-    // STRATA_RDNA23 uses stream-ordered eager verify windows + concurrent 2-stream + hybrid CPU-GPU MoE, so do not force STRATA_Q4_GRAPH / STRATA_Q4_ONE_STREAM there.
+    // QUASAR_RDNA23 uses stream-ordered eager verify windows + concurrent 2-stream + hybrid CPU-GPU MoE, so do not force QUASAR_Q4_GRAPH / QUASAR_Q4_ONE_STREAM there.
     if (o.serve && !o.mtp.empty() && o.spec > 0 && !gpu::rdna23_mtp_on(o.device)) {
 #ifdef _WIN32
-        if (!std::getenv("STRATA_Q4_GRAPH")) _putenv_s("STRATA_Q4_GRAPH", "1");
-        if (!strata::core::q4_arch_enabled() && !std::getenv("STRATA_Q4_ONE_STREAM")) _putenv_s("STRATA_Q4_ONE_STREAM", "1");
+        if (!std::getenv("QUASAR_Q4_GRAPH")) _putenv_s("QUASAR_Q4_GRAPH", "1");
+        if (!quasar::core::q4_arch_enabled() && !std::getenv("QUASAR_Q4_ONE_STREAM")) _putenv_s("QUASAR_Q4_ONE_STREAM", "1");
 #else
-        setenv("STRATA_Q4_GRAPH", "1", 0);
-        if (!strata::core::q4_arch_enabled()) setenv("STRATA_Q4_ONE_STREAM", "1", 0);
+        setenv("QUASAR_Q4_GRAPH", "1", 0);
+        if (!quasar::core::q4_arch_enabled()) setenv("QUASAR_Q4_ONE_STREAM", "1", 0);
 #endif
     }
 #endif
-    if (o.version) { std::printf("strata-q4-lite %s\n", Q4LITE_VERSION); return 0; }
-#if defined(STRATA_USE_HIP)
+    if (o.version) { std::printf("quasar-q4-lite %s\n", Q4LITE_VERSION); return 0; }
+#if defined(QUASAR_USE_HIP)
     if (o.features) { std::printf("features vision=1 mtp=1 loop=1 parallel=1 serve=1%s version=%s\n", r9700_df2_on(o.device) ? " dflash2=1" : "", Q4LITE_VERSION); return 0; }
 #else
     if (o.features) { std::printf("features vision=1 mtp=1 loop=1 parallel=1 serve=1 dflash2=1 version=%s\n", Q4LITE_VERSION); return 0; }
 #endif
     if (o.mtp_q4_selftest) { std::string rep; const bool ok = mtp_q4_selftest(o.device, rep); std::printf("%smtp-q4-selftest: %s\n", rep.c_str(), ok ? "PASS" : "FAIL"); return ok ? 0 : 1; }
     if (!o.encode_image.empty()) return encode_image_mode(o);
-    if (o.model.empty()) { std::fprintf(stderr, "usage: strata-q4-lite --model FILE.strata [--ple-gguf PLE.gguf] (--ids ... | --jobs ... --out DIR | --info)\n"); return 2; }
-    // STRATA_HALO_Q4=1 (q4_halo.hpp: off by default; only on a real Strix Halo - gfx1151, 40 CUs, integrated - anything else refuses with one line and runs the stock paths).
-    // 1 = exact form (greedy ids identical to the switch off), 2 = fast form (STRATA_HALO_Q4_EXACT unset).  Every decision below that reads `halo` is the stock one when it is 0.
+    if (o.model.empty()) { std::fprintf(stderr, "usage: quasar-q4-lite --model FILE.strata [--ple-gguf PLE.gguf] (--ids ... | --jobs ... --out DIR | --info)\n"); return 2; }
+    // QUASAR_HALO_Q4=1 (q4_halo.hpp: off by default; only on a real Strix Halo - gfx1151, 40 CUs, integrated - anything else refuses with one line and runs the stock paths).
+    // 1 = exact form (greedy ids identical to the switch off), 2 = fast form (QUASAR_HALO_Q4_EXACT unset).  Every decision below that reads `halo` is the stock one when it is 0.
     const int halo = halo_q4_mode(o.device);
-    const bool halo_pack = halo && halo_q4_env_sub("STRATA_HALO_Q4_PACK", false);   // keep the packed S8_K copies (A/B)
+    const bool halo_pack = halo && halo_q4_env_sub("QUASAR_HALO_Q4_PACK", false);   // keep the packed S8_K copies (A/B)
     const int r9700_pf = r9700_pf_mode(o.device);
-    const bool r9700_nopack = r9700_pf != 0 && r9700_pf_env_sub("STRATA_R9700_Q4_PF_NOPACK", true);
-#if defined(STRATA_USE_HIP)
+    const bool r9700_nopack = r9700_pf != 0 && r9700_pf_env_sub("QUASAR_R9700_Q4_PF_NOPACK", true);
+#if defined(QUASAR_USE_HIP)
     // halo: every decode step (plain decode too, not only the drafter's windows) on hipGraphs on ONE stream (the two-stream fork / join breaks hipGraph); an explicit setting wins,
-    // STRATA_HALO_Q4_GRAPH=0 leaves both alone
-    if ((halo && halo_q4_env_sub("STRATA_HALO_Q4_GRAPH", true)) || (r9700_draft_on(o.device) && r9700_mtp_graph_on(o.device))) {
+    // QUASAR_HALO_Q4_GRAPH=0 leaves both alone
+    if ((halo && halo_q4_env_sub("QUASAR_HALO_Q4_GRAPH", true)) || (r9700_draft_on(o.device) && r9700_mtp_graph_on(o.device))) {
 #ifdef _WIN32
-        if (!std::getenv("STRATA_Q4_GRAPH")) _putenv_s("STRATA_Q4_GRAPH", "1");
-        if (!std::getenv("STRATA_Q4_ONE_STREAM")) _putenv_s("STRATA_Q4_ONE_STREAM", "1");
+        if (!std::getenv("QUASAR_Q4_GRAPH")) _putenv_s("QUASAR_Q4_GRAPH", "1");
+        if (!std::getenv("QUASAR_Q4_ONE_STREAM")) _putenv_s("QUASAR_Q4_ONE_STREAM", "1");
 #else
-        setenv("STRATA_Q4_GRAPH", "1", 0);
-        setenv("STRATA_Q4_ONE_STREAM", "1", 0);
+        setenv("QUASAR_Q4_GRAPH", "1", 0);
+        setenv("QUASAR_Q4_ONE_STREAM", "1", 0);
 #endif
     }
 #endif
-    if (halo) std::fprintf(stderr, "strata-q4-lite: STRATA_HALO_Q4 on (%s form): one-stream decode graphs, %s, device argmax for greedy requests%s\n", halo == 1 ? "exact" : "fast",
+    if (halo) std::fprintf(stderr, "quasar-q4-lite: QUASAR_HALO_Q4 on (%s form): one-stream decode graphs, %s, device argmax for greedy requests%s\n", halo == 1 ? "exact" : "fast",
                            halo_pack ? "packed S8_K copies kept" : "no packed S8_K copies (file-form kernels)", halo == 2 ? ", Q8_1 expert activations" : "");
     if (o.serve) {   // only protocol lines on stdout: keep a dup of it for them, point the process's own stdout (reports) at stderr
         std::fflush(stdout);
@@ -411,7 +411,7 @@ int main(int argc, char** argv) {
         buf << idf.rdbuf();
         o.ids_csv = buf.str();
     }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     if (!o.chunk_set) {
         // CUDA prefill chunk by card size (0.2.27): a bigger chunk is much faster (16K prompt, int8 path: 256 -> 1024 tokens = 4830 -> 6995 tok/s on a 4090, 925 -> 1223 on a 3060) but its buffers come out of the
         // experts' VRAM: on a 12 GB RTX 3060 chunk 1024 keeps 82 % of the experts resident (decode 62.4 -> 53.4 tok/s), 512 keeps 95 %.  So: >= 20 GiB cards 1024, 14..20 GiB 512, smaller cards 256.
@@ -436,20 +436,20 @@ int main(int argc, char** argv) {
         }
     }
 #else
-    if (halo == 2 && !o.chunk_set && halo_q4_env_sub("STRATA_HALO_Q4_CHUNK4K", true)) o.max_tokens = 4096;
+    if (halo == 2 && !o.chunk_set && halo_q4_env_sub("QUASAR_HALO_Q4_CHUNK4K", true)) o.max_tokens = 4096;
 #endif
     constexpr int kMaxChunk = 4096;   // native_qsa_rms_norm_rope fails above this (found on GB10 with --max-tokens 33000): prefill goes in chunks of at most 4096 tokens until ATTN fixes it
-    const int eff_max_chunk = (r9700_pf != 0 && r9700_pf_env_sub("STRATA_R9700_Q4_PF_UNCLAMP", true)) ? 16384 : kMaxChunk;
+    const int eff_max_chunk = (r9700_pf != 0 && r9700_pf_env_sub("QUASAR_R9700_Q4_PF_UNCLAMP", true)) ? 16384 : kMaxChunk;
     if (r9700_pf != 0 && !o.chunk_set) {
-        const int pf_ch = r9700_pf_env_sub_int("STRATA_R9700_Q4_PF_CHUNK", 4096);
+        const int pf_ch = r9700_pf_env_sub_int("QUASAR_R9700_Q4_PF_CHUNK", 4096);
         if (pf_ch >= 256) o.max_tokens = std::min(pf_ch, eff_max_chunk);
     }
     if (o.max_tokens > eff_max_chunk) {
-        std::fprintf(stderr, "strata-q4-lite: note: the prefill chunk (--max-tokens / --chunk %d) is clamped to %d tokens (attention kernel limit); longer prompts are fed in several chunks\n", o.max_tokens, eff_max_chunk);
+        std::fprintf(stderr, "quasar-q4-lite: note: the prefill chunk (--max-tokens / --chunk %d) is clamped to %d tokens (attention kernel limit); longer prompts are fed in several chunks\n", o.max_tokens, eff_max_chunk);
         o.max_tokens = eff_max_chunk;
     }
     for (const std::string& w : o.ignored)
-        std::fprintf(stderr, "strata-q4-lite: note: %s is accepted and ignored (that feature is not built into this engine yet)\n", w.c_str());
+        std::fprintf(stderr, "quasar-q4-lite: note: %s is accepted and ignored (that feature is not built into this engine yet)\n", w.c_str());
     std::string err;
     Q4File f;
     if (!f.open(o.model, err)) { std::fprintf(stderr, "open: %s\n", err.c_str()); return 1; }
@@ -461,7 +461,7 @@ int main(int argc, char** argv) {
         want_df2 = false;
     }
     if (want_df2 && o.parallel > 1) {
-        std::fprintf(stderr, "strata-q4-lite: DFlash2 does not run with --parallel %d yet; falling back to %s\n",
+        std::fprintf(stderr, "quasar-q4-lite: DFlash2 does not run with --parallel %d yet; falling back to %s\n",
                      o.parallel, !o.mtp.empty() ? "MTP" : "batched decode");
         want_df2 = false;
     }
@@ -481,7 +481,7 @@ int main(int argc, char** argv) {
         for (char& ch : tier_lc) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         const Q4MtpPlan plan_m = q4_mtp_plan(free_b >> 20, fec ? 0 : static_cast<uint64_t>(file_b >> 20), o.max_tokens, o.chunk_set, o.max_ctx, std::max(1, o.parallel), o.vram_reserve_mb,
                                              tier_lc.find("ultra") != std::string::npos, halo == 2 ? kHaloLazyPerTokenMib : 0.0);   // halo fast: the lazily allocated workspaces of the 4096-token chunk are part of the plan (REVIEW-STRIX M4)
-        for (const std::string& n : plan_m.notes) std::fprintf(stderr, "strata-q4-lite: note: %s\n", n.c_str());
+        for (const std::string& n : plan_m.notes) std::fprintf(stderr, "quasar-q4-lite: note: %s\n", n.c_str());
         o.max_tokens = plan_m.chunk;
         if (o.parallel > plan_m.slots) o.parallel = plan_m.slots;
         if (plan_m.drop_mtp) o.mtp.clear();
@@ -510,29 +510,29 @@ int main(int argc, char** argv) {
             const Q4Dflash2Plan plan_d = q4_dflash2_plan(plan_free_mib, fec ? 0 : static_cast<uint64_t>(file_b >> 20),
                                                          o.max_tokens, o.chunk_set, o.vram_reserve_mb, pack_mib,
                                                          halo == 2 ? kHaloLazyPerTokenMib : 0.0);
-            for (const std::string& n : plan_d.notes) std::fprintf(stderr, "strata-q4-lite: note: %s\n", n.c_str());
+            for (const std::string& n : plan_d.notes) std::fprintf(stderr, "quasar-q4-lite: note: %s\n", n.c_str());
             o.max_tokens = plan_d.chunk;
             if (plan_d.drop_df2) want_df2 = false;
             else o.vram_reserve_mb = plan_d.reserve_mib;
         } else {
             const uint64_t extra_mib = q4_dflash2_extra_mib(o.max_tokens, pack_mib);
             o.vram_reserve_mb += extra_mib;
-            std::fprintf(stderr, "strata-q4-lite: note: VRAM reserve +%llu MiB for DFlash2 beside MTP (now %llu MiB)\n",
+            std::fprintf(stderr, "quasar-q4-lite: note: VRAM reserve +%llu MiB for DFlash2 beside MTP (now %llu MiB)\n",
                          static_cast<unsigned long long>(extra_mib), static_cast<unsigned long long>(o.vram_reserve_mb));
         }
     }
-    // STRATA_RDNA23's prefill stage buffer (q4_engine.cu ensure_pf_stage) is taken on the first prompt chunk, after the experts filled the card down to the reserve, so it
+    // QUASAR_RDNA23's prefill stage buffer (q4_engine.cu ensure_pf_stage) is taken on the first prompt chunk, after the experts filled the card down to the reserve, so it
     // comes on top of the reserve computed above (the drafter's plan, or the RDNA23 bump).  An explicit --vram-reserve is the person's and is left as given.
     if (!o.vram_reserve_set && gpu::rdna23_pf_stage_on(o.device)) {
         const uint64_t st_mib = q4_rdna23_stage_reserve_mib(gpu::rdna23_pf_stage_mib());
         o.vram_reserve_mb += st_mib;
-        std::fprintf(stderr, "strata-q4-lite: note: VRAM reserve +%llu MiB for the STRATA_RDNA23 prefill stage buffer (now %llu MiB)\n", static_cast<unsigned long long>(st_mib),
+        std::fprintf(stderr, "quasar-q4-lite: note: VRAM reserve +%llu MiB for the QUASAR_RDNA23 prefill stage buffer (now %llu MiB)\n", static_cast<unsigned long long>(st_mib),
                      static_cast<unsigned long long>(o.vram_reserve_mb));
     }
     if (!o.vram_reserve_set && (specmoeoff::specmoeoff_on() || specmoeoff::more_prefetch_on())) {
         const uint64_t sm_mib = 64;   // double-buffered 2x24 MiB staging slab + MoRE/table scratch
         o.vram_reserve_mb += sm_mib;
-        std::fprintf(stderr, "strata-q4-lite: note: VRAM reserve +%llu MiB for SpecMoEOff++ staging (now %llu MiB)\n",
+        std::fprintf(stderr, "quasar-q4-lite: note: VRAM reserve +%llu MiB for SpecMoEOff++ staging (now %llu MiB)\n",
                      static_cast<unsigned long long>(sm_mib), static_cast<unsigned long long>(o.vram_reserve_mb));
     }
     // ---- pictures: the file's header only (a missing / foreign / truncated file = one line, pictures off, the model runs text).  The card keeps the reader's weights + one picture free of experts.
@@ -571,7 +571,7 @@ int main(int argc, char** argv) {
     cudaSetDevice(o.device);
     bool integrated = false;
     free0 = q4_free_device_bytes(o.device, &total0, &integrated);
-    const int el_mode = o.elastic >= 0 ? o.elastic : ((!integrated && strata::core::vmm_available()) ? 1 : 0);   // auto: the elastic tier wherever the driver can map virtual memory
+    const int el_mode = o.elastic >= 0 ? o.elastic : ((!integrated && quasar::core::vmm_available()) ? 1 : 0);   // auto: the elastic tier wherever the driver can map virtual memory
     void* ballast = nullptr;   // --vram-cap-mib: the card looks like N MiB (everything below sees the real free memory)
     if (o.vram_cap_mib > 0 && free0 > (static_cast<uint64_t>(o.vram_cap_mib) << 20)) {
         const uint64_t hold = free0 - (static_cast<uint64_t>(o.vram_cap_mib) << 20);
@@ -593,17 +593,17 @@ int main(int argc, char** argv) {
     }
     lo.embed_on_host = o.embed_host == 1 || (o.embed_host < 0 && auto_embed_host);   // 12 GB partial-VRAM cards: the 520 MB embedding table stays in pinned host memory (one row copy per token)
     if (!model.load(f, lo, err)) { std::fprintf(stderr, "load: %s\n", err.c_str()); return 1; }
-    if (halo == 2 && halo_q4_env_sub("STRATA_HALO_Q4_PLE_SEED", false) && !model.load_ple_hot_seed(f, err)) {
+    if (halo == 2 && halo_q4_env_sub("QUASAR_HALO_Q4_PLE_SEED", false) && !model.load_ple_hot_seed(f, err)) {
         std::fprintf(stderr, "PLE hot seed: %s (continuing without GPU hot seed)\n", err.c_str());
         err.clear();
     }
 
-    strata::kernels::PleTable ple;
+    quasar::kernels::PleTable ple;
     if (!o.ple.empty()) {
-        strata::kernels::PleIoOptions io;
-        if (const char* pm = std::getenv("STRATA_Q4_PLE_IO")) {   // test hook: ram = memory-mapped and locked in RAM, mmap = memory-mapped; default = direct SSD reads
-            if (std::string(pm) == "ram") { io.mode = strata::kernels::PleIo::Mmap; io.lock = true; }
-            else if (std::string(pm) == "mmap") io.mode = strata::kernels::PleIo::Mmap;
+        quasar::kernels::PleIoOptions io;
+        if (const char* pm = std::getenv("QUASAR_Q4_PLE_IO")) {   // test hook: ram = memory-mapped and locked in RAM, mmap = memory-mapped; default = direct SSD reads
+            if (std::string(pm) == "ram") { io.mode = quasar::kernels::PleIo::Mmap; io.lock = true; }
+            else if (std::string(pm) == "mmap") io.mode = quasar::kernels::PleIo::Mmap;
         }
         if (!ple.open(o.ple, err, io)) { std::fprintf(stderr, "PLE open: %s\n", err.c_str()); return 1; }
         std::printf("PLE table %s: %llu rows\n", ple.format(), static_cast<unsigned long long>(ple.rows()));
@@ -627,7 +627,7 @@ int main(int argc, char** argv) {
         const std::uintmax_t wf_b = o.model.empty() ? 0 : std::filesystem::file_size(o.model, wf_ec);
         eo.allow_wide_win = (slots_asked <= 1) && !wf_ec && (free0 > static_cast<uint64_t>(wf_b) + (1536ull << 20));
     }
-    eo.profile = o.profile || std::getenv("STRATA_Q4_PROFILE") != nullptr;
+    eo.profile = o.profile || std::getenv("QUASAR_Q4_PROFILE") != nullptr;
     KvElastic kv_el;
     if (el_mode) { eo.kv_elastic = &kv_el; eo.kv_init_cells = (slots_asked > 1 && !o.kv_init_set) ? std::min(o.kv_init_cells, 1024) : o.kv_init_cells; }   // --parallel: 1024 cells per slot at start, the pools grow with each slot's context
     std::vector<std::unique_ptr<KvElastic>> kv_els;   // --parallel with elastic KV: one KvElastic per extra slot (its own virtual pools)
@@ -655,7 +655,7 @@ int main(int argc, char** argv) {
         eopt.swaps_per_round = std::max(0, o.usage_swaps);
         eopt.test_pin_limit_bytes = o.test_pin_limit_mib > 0 ? static_cast<uint64_t>(o.test_pin_limit_mib) << 20 : 0;
         if (o.usage_profile == "auto") {
-            const char* sh = std::getenv("STRATA_HOME");
+            const char* sh = std::getenv("QUASAR_HOME");
             const char* hm = std::getenv("HOME");
             if (!hm) hm = std::getenv("USERPROFILE");
             std::string dir = sh && *sh ? std::string(sh) : (hm && *hm ? std::string(hm) + "/.strata" : std::string());
@@ -671,7 +671,7 @@ int main(int argc, char** argv) {
         for (auto& k : kv_els) eopt.kv_reserve_bytes += k->full_bytes_total() > k->mapped_bytes() ? k->full_bytes_total() - k->mapped_bytes() : 0;   // every slot can grow to the full context
         if (o.ram_budget_mib >= 0) eopt.ram_budget_bytes = static_cast<uint64_t>(o.ram_budget_mib) << 20;
         else {   // auto: leave 10 GiB of the physical RAM to the system, the PLE table's reads and the rest; fewer than that and nothing is held back
-            eopt.ram_budget_bytes = auto_ram_budget(strata::platform::total_physical_memory());
+            eopt.ram_budget_bytes = auto_ram_budget(quasar::platform::total_physical_memory());
         }
         if (o.vram_budget_gb >= 0.0) eopt.vram_cap_bytes = static_cast<uint64_t>(o.vram_budget_gb * 1073741824.0);
         std::string how = "expert id order";
@@ -683,8 +683,8 @@ int main(int argc, char** argv) {
         std::printf("experts: %d in VRAM (%.2f GiB), %d in pinned host memory (%.2f GiB), ranked by %s; card free before %.2f GiB (elastic)\n", model.experts_vram, model.expert_vram_bytes / 1073741824.0,
                     model.experts_host, model.expert_host_bytes / 1073741824.0, how.c_str(), freeb / 1073741824.0);
         std::printf("%s\n%s\n", kv_el.report().c_str(), el_experts.report().c_str());
-        const bool allow_host_pack = strata::core::q4_arch_flag("STRATA_Q4_PACK_S8");
-        if (!std::getenv("STRATA_Q4_NO_PACK") && !(halo && !halo_pack) && !r9700_nopack && (allow_host_pack || model.experts_host == 0) && !model.build_packed_s8(eopt.floor_bytes, err)) { std::fprintf(stderr, "pack: %s\n", err.c_str()); return 1; }
+        const bool allow_host_pack = quasar::core::q4_arch_flag("QUASAR_Q4_PACK_S8");
+        if (!std::getenv("QUASAR_Q4_NO_PACK") && !(halo && !halo_pack) && !r9700_nopack && (allow_host_pack || model.experts_host == 0) && !model.build_packed_s8(eopt.floor_bytes, err)) { std::fprintf(stderr, "pack: %s\n", err.c_str()); return 1; }
         if (!model.build_bw_vhead(eopt.floor_bytes, err)) { std::fprintf(stderr, "bw vhead: %s\n", err.c_str()); return 1; }
         std::printf("%s, packed S8 %s %.2f GiB%s\n", model.report().c_str(), (model.packed_bytes > 0 && !model.head.p) ? "in-place" : "copies", model.packed_bytes / 1073741824.0, model.h_embed ? ", embed_tokens on the host" : "");
     } else {
@@ -699,8 +699,8 @@ int main(int argc, char** argv) {
         if (!model.load_experts(f, plan, err)) { std::fprintf(stderr, "load experts: %s\n", err.c_str()); return 1; }
         std::printf("experts: %d in VRAM (%.2f GiB), %d in pinned host memory (%.2f GiB), ranked by %s; card free before %.2f GiB\n", model.experts_vram, model.expert_vram_bytes / 1073741824.0,
                     model.experts_host, model.expert_host_bytes / 1073741824.0, how.c_str(), freeb / 1073741824.0);
-        const bool allow_host_pack = strata::core::q4_arch_flag("STRATA_Q4_PACK_S8");
-        if (!std::getenv("STRATA_Q4_NO_PACK") && !(halo && !halo_pack) && !r9700_nopack && (allow_host_pack || model.experts_host == 0) && !model.build_packed_s8(reserve, err)) { std::fprintf(stderr, "pack: %s\n", err.c_str()); return 1; }
+        const bool allow_host_pack = quasar::core::q4_arch_flag("QUASAR_Q4_PACK_S8");
+        if (!std::getenv("QUASAR_Q4_NO_PACK") && !(halo && !halo_pack) && !r9700_nopack && (allow_host_pack || model.experts_host == 0) && !model.build_packed_s8(reserve, err)) { std::fprintf(stderr, "pack: %s\n", err.c_str()); return 1; }
         if (!model.build_bw_vhead(reserve, err)) { std::fprintf(stderr, "bw vhead: %s\n", err.c_str()); return 1; }
         std::printf("%s, packed S8 %s %.2f GiB%s\n", model.report().c_str(), (model.packed_bytes > 0 && !model.head.p) ? "in-place" : "copies", model.packed_bytes / 1073741824.0, model.h_embed ? ", embed_tokens on the host" : "");
     }
@@ -708,7 +708,7 @@ int main(int argc, char** argv) {
     // ---- the PLE (engram) table: RAM before the drive.  The experts took their share of the RAM budget first (they are read hundreds of times a token, the table 16 rows); when the table fits what is
     // left it is locked in RAM, otherwise its rows are read from the drive (4 KiB direct reads with a row cache).
     if (!o.ple.empty() && o.ple_io != "direct") {
-        const uint64_t phys = strata::platform::total_physical_memory();
+        const uint64_t phys = quasar::platform::total_physical_memory();
         const uint64_t cap = o.ram_budget_mib > 0 ? static_cast<uint64_t>(o.ram_budget_mib) << 20 : auto_ram_budget(phys);
         const uint64_t pinned = el_mode == 1 ? el_experts.pinned_bytes() : model.expert_host_bytes;
         const uint64_t room = cap > pinned ? cap - pinned : 0;
@@ -720,12 +720,12 @@ int main(int argc, char** argv) {
                                    false;
 #endif
         if (o.ple_io == "ram" || o.ple_io == "mmap" || halo_mmap_ple || (cap > 0 && need + (1ull << 30) <= room)) {
-            strata::kernels::PleIoOptions rio;
-            rio.mode = strata::kernels::PleIo::Mmap;
+            quasar::kernels::PleIoOptions rio;
+            rio.mode = quasar::kernels::PleIo::Mmap;
             rio.lock = (o.ple_io != "mmap") && !halo_mmap_ple;   // mmap / Strix Halo <48 GiB Windows RAM: unlocked mmap + PrefetchVirtualMemory (no 20 GiB VirtualLock thrash)
             ple.close();
             std::string perr;
-            const bool rdna_ple_mmap = gpu::rdna23_check_device(o.device).active && !std::getenv("STRATA_RDNA23_NO_PLE_MMAP");
+            const bool rdna_ple_mmap = gpu::rdna23_check_device(o.device).active && !std::getenv("QUASAR_RDNA23_NO_PLE_MMAP");
             if (ple.open(o.ple, perr, rio) && (ple.locked() || o.ple_io == "mmap" || rdna_ple_mmap || halo_mmap_ple)) {
                 std::printf("PLE table: %s in RAM (%.1f GiB; RAM budget %.1f GiB, experts pinned %.1f GiB)\n", ple.locked() ? "locked" : "mapped", need / 1073741824.0, cap / 1073741824.0, pinned / 1073741824.0);
             } else if (bw::enabled(o.device) && o.ple_io != "ram") {
@@ -737,13 +737,13 @@ int main(int argc, char** argv) {
                 } else {
                     std::fprintf(stderr, "PLE table: mmap fallback failed (%s): reading rows from the drive\n", perr.c_str());
                     ple.close();
-                    strata::kernels::PleIoOptions dio;
+                    quasar::kernels::PleIoOptions dio;
                     if (!ple.open(o.ple, err, dio)) { std::fprintf(stderr, "PLE open: %s\n", err.c_str()); return 1; }
                 }
             } else {
                 std::fprintf(stderr, "PLE table: the lock in RAM failed (%s): reading rows from the drive\n", perr.c_str());
                 ple.close();
-                strata::kernels::PleIoOptions dio;
+                quasar::kernels::PleIoOptions dio;
                 if (!ple.open(o.ple, err, dio)) { std::fprintf(stderr, "PLE open: %s\n", err.c_str()); return 1; }
             }
         } else {
@@ -762,21 +762,21 @@ int main(int argc, char** argv) {
         mtp.profile = eo.profile;
         mtp.set_head_rows(o.mtp_vocab);
         if (o.mtp_tail > 0 && !mtp.set_tail(o.mtp_tail, err)) { std::fprintf(stderr, "MTP tail: %s\n", err.c_str()); return 1; }
-        else if ((halo && o.mtp_tail == 0 && halo_q4_env_sub("STRATA_HALO_Q4_MTP_TAIL", true)) || (r9700_draft_on(o.device) && o.mtp_tail == 0)) { if (!mtp.set_tail(4, err)) { std::fprintf(stderr, "MTP tail: %s\n", err.c_str()); return 1; } }
+        else if ((halo && o.mtp_tail == 0 && halo_q4_env_sub("QUASAR_HALO_Q4_MTP_TAIL", true)) || (r9700_draft_on(o.device) && o.mtp_tail == 0)) { if (!mtp.set_tail(4, err)) { std::fprintf(stderr, "MTP tail: %s\n", err.c_str()); return 1; } }
         const bool has_screen = f.man().find2("top64k_screen_ids_i32") != nullptr && f.man().find2("dfly_screen_head_s4k") != nullptr;
-        const bool no_screen_env = std::getenv("STRATA_Q4_NO_SCREEN") && std::getenv("STRATA_Q4_NO_SCREEN")[0] == '1';
-#if defined(STRATA_USE_HIP)
+        const bool no_screen_env = std::getenv("QUASAR_Q4_NO_SCREEN") && std::getenv("QUASAR_Q4_NO_SCREEN")[0] == '1';
+#if defined(QUASAR_USE_HIP)
         const bool auto_screen_dflt = false;
 #else
         const bool auto_screen_dflt = (model.head.code != 8);
 #endif
-        const bool auto_screen = (strata::core::q4_arch_env_set("STRATA_Q4_SCREEN_AUTO")
-                                     ? strata::core::q4_arch_env_on("STRATA_Q4_SCREEN_AUTO")
-                                     : (strata::core::q4_arch_fast() && auto_screen_dflt)) && !no_screen_env;
+        const bool auto_screen = (quasar::core::q4_arch_env_set("QUASAR_Q4_SCREEN_AUTO")
+                                     ? quasar::core::q4_arch_env_on("QUASAR_Q4_SCREEN_AUTO")
+                                     : (quasar::core::q4_arch_fast() && auto_screen_dflt)) && !no_screen_env;
         const bool want_screen = (o.mtp_screen == 1) || (o.mtp_screen < 0 && has_screen && auto_screen);
         if (want_screen) {
             if (!mtp.load_screen(f, err)) { std::fprintf(stderr, "MTP screen: %s\n", err.c_str()); return 1; }
-        } else if (o.mtp_screen != 0 && halo && halo_q4_env_sub("STRATA_HALO_Q4_SCREEN", false)) {
+        } else if (o.mtp_screen != 0 && halo && halo_q4_env_sub("QUASAR_HALO_Q4_SCREEN", false)) {
             std::string serr;
             if (!mtp.load_screen(f, serr)) std::fprintf(stderr, "MTP screen: %s (using sub-row file-form head)\n", serr.c_str());
         }
@@ -794,7 +794,7 @@ int main(int argc, char** argv) {
         if (df2_ok) df2_ok = df2.init(model, eng.stream(), err);
         if (df2_ok) df2_ok = df2_runner.init(eng, df2, err);
         if (!df2_ok) {
-            std::fprintf(stderr, "strata-q4-lite: DFlash2 unavailable (%s); falling back to %s\n",
+            std::fprintf(stderr, "quasar-q4-lite: DFlash2 unavailable (%s); falling back to %s\n",
                          err.c_str(), use_mtp ? "MTP" : "plain decode");
             df2_runner.destroy();
             df2.destroy();
@@ -888,11 +888,11 @@ int main(int argc, char** argv) {
         for (char& ch : sc.model_base) if (ch == ' ') ch = '_';
         if (use_mtp) {
             sc.mtp = &mtp;
-            // owner/gpu-rdna23: STRATA_RDNA23 spec-K / lookup overrides (HIP RX 7900 XT / RX 6700 XT only);
+            // owner/gpu-rdna23: QUASAR_RDNA23 spec-K / lookup overrides (HIP RX 7900 XT / RX 6700 XT only);
             // owner/gpu-rtxpro6000: the NVIDIA spec boost (bw::spec_boost_on). Off by default, each on its own cards.
             int eff_k = o.spec;
             if (gpu::rdna23_mtp_on(o.device)) {
-                if (const char* sk = std::getenv("STRATA_RDNA23_SPEC_K"); sk && sk[0]) eff_k = std::atoi(sk);
+                if (const char* sk = std::getenv("QUASAR_RDNA23_SPEC_K"); sk && sk[0]) eff_k = std::atoi(sk);
                 else if (eff_k == 2 && model.experts_host > 0) eff_k = 3;
             }
             int eff_spec = std::min(8, std::max(1, eff_k));
@@ -905,7 +905,7 @@ int main(int argc, char** argv) {
             sc.lookup.min_match = o.lookup;
             sc.lookup.max_t = o.lookup_max_t;
             if (gpu::rdna23_mtp_on(o.device) && !o.lookup_set) {
-                const char* lk = std::getenv("STRATA_RDNA23_LOOKUP");
+                const char* lk = std::getenv("QUASAR_RDNA23_LOOKUP");
                 if (!(lk && lk[0] == '0')) {
                     sc.lookup.min_match = (lk && lk[0]) ? std::max(1, std::atoi(lk)) : 3;
                     sc.lookup.max_t = std::min(16, std::max(sc.lookup.max_t, 9));
@@ -924,12 +924,12 @@ int main(int argc, char** argv) {
             sc.draft_conf = eff_draft_conf;
         }
         sc.slots = eng.slots();
-        // STRATA_PREFILL_YIELD_TOKENS / --prefill-yield-tokens (opt-in; off = the passes read cfg.chunk tokens, as before)
-        sc.prefill_yield_tokens = strata::program::prefill_yield::tokens_setting(o.prefill_yield_tokens, std::getenv("STRATA_PREFILL_YIELD_TOKENS"), std::getenv("STRATA_Q4_ARCH"));
-        sc.prefill_yield_exact = strata::program::prefill_yield::exact_setting(std::getenv("STRATA_PREFILL_YIELD_TOKENS_EXACT"));
+        // QUASAR_PREFILL_YIELD_TOKENS / --prefill-yield-tokens (opt-in; off = the passes read cfg.chunk tokens, as before)
+        sc.prefill_yield_tokens = quasar::program::prefill_yield::tokens_setting(o.prefill_yield_tokens, std::getenv("QUASAR_PREFILL_YIELD_TOKENS"), std::getenv("QUASAR_Q4_ARCH"));
+        sc.prefill_yield_exact = quasar::program::prefill_yield::exact_setting(std::getenv("QUASAR_PREFILL_YIELD_TOKENS_EXACT"));
         if (sc.prefill_yield_tokens > 0 && sc.slots > 1)
-            std::fprintf(stderr, "strata-q4-lite: prefill yield: a prompt pass beside decoding slots reads %d tokens (of %d)%s\n",
-                         strata::program::prefill_yield::q4_pass_tokens(sc.chunk, sc.prefill_yield_tokens, sc.prefill_yield_exact, true), sc.chunk,
+            std::fprintf(stderr, "quasar-q4-lite: prefill yield: a prompt pass beside decoding slots reads %d tokens (of %d)%s\n",
+                         quasar::program::prefill_yield::q4_pass_tokens(sc.chunk, sc.prefill_yield_tokens, sc.prefill_yield_exact, true), sc.chunk,
                          sc.prefill_yield_exact ? " (exact: whole chunks)" : "");
         sc.n_embd = model.cfg.D;
         if (vision_on && eng.mm_enabled()) sc.vision = &vision;
@@ -986,7 +986,7 @@ int main(int argc, char** argv) {
             const double pf = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             if (eo.profile) {
                 const std::string pr = eng.profile_report(true);
-                if (r9700_pf != 0 || std::getenv("STRATA_Q4_PROFILE") != nullptr) std::printf("prefill profile:\n%s", pr.c_str());
+                if (r9700_pf != 0 || std::getenv("QUASAR_Q4_PROFILE") != nullptr) std::printf("prefill profile:\n%s", pr.c_str());
             }
             auto t1 = std::chrono::steady_clock::now();
             for (int g = 0; g < o.gen; ++g) {
@@ -1110,7 +1110,7 @@ int main(int argc, char** argv) {
             std::string ln;
             while (std::getline(jf, ln)) {
                 if (ln.find_first_not_of(" \t\r\n") == std::string::npos) continue;
-                strata::ling32::json::JVal j = strata::ling32::json::json_parse(ln);
+                quasar::ling32::json::JVal j = quasar::ling32::json::json_parse(ln);
                 JobB jb;
                 jb.id = j.at("id").str();
                 for (const auto& v : j.at("full_ids").a) jb.ids.push_back(static_cast<int>(v.i()));
@@ -1182,7 +1182,7 @@ int main(int argc, char** argv) {
         int n_jobs = 0;
         while (std::getline(jf, line)) {
             if (line.find_first_not_of(" \t\r\n") == std::string::npos) continue;
-            strata::ling32::json::JVal j = strata::ling32::json::json_parse(line);
+            quasar::ling32::json::JVal j = quasar::ling32::json::json_parse(line);
             const std::string id = j.at("id").str();
             std::vector<int> ids;
             for (const auto& v : j.at("full_ids").a) ids.push_back(static_cast<int>(v.i()));

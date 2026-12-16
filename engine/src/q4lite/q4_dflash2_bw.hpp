@@ -1,6 +1,6 @@
-// src/q4lite/q4_dflash2_bw.hpp - Native Blackwell sm_120 DFlash2 (Qwen4-35B-A3B 16/2/128/2048) drafter for strata-q4-lite.
+// src/q4lite/q4_dflash2_bw.hpp - Native Blackwell sm_120 DFlash2 (Qwen4-35B-A3B 16/2/128/2048) drafter for quasar-q4-lite.
 //
-// Clean-room Strata-MIT implementation:
+// Clean-room Quasar-MIT implementation:
 // - Loads DF2P v1 .pack weights (e.g. dflash2_q4.pack, ~145 MiB) onto the GPU with tiled Q4_0/Q8_0 planes.
 // - Reuses Ultra.strata's GPU-resident embed_tokens (S8_K + FWHT-128 inverse) and q4_vhead_bw S8_K bit-plane
 //   lm_head (0 MiB extra draft head VRAM, ~0.09 ms exact top-16 across all 7 draft positions!).
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 class Q4Dflash2 {
 public:
@@ -39,7 +39,7 @@ public:
     Q4Dflash2(const Q4Dflash2&) = delete;
     Q4Dflash2& operator=(const Q4Dflash2&) = delete;
 
-    // Load DF2P v1 .pack onto `device` (NVIDIA sm_75+ Turing or newer; STRATA_BW_Q4_DF2=0 disables).
+    // Load DF2P v1 .pack onto `device` (NVIDIA sm_75+ Turing or newer; QUASAR_BW_Q4_DF2=0 disables).
     bool load(const std::string& pack_path, int device, std::string& err);
 
     // Override tap style after load ("block-input" or "output"; Qwen4 DFlash2 packs default to block-input).
@@ -205,7 +205,7 @@ private:
     uint32_t*   sl_q4_      = nullptr;  // R9700 GPU-quantized Q4_G64 shortlist [sl_rows_, N_/8] (~51 MiB)
     float*      sl_sc_      = nullptr;  // R9700 Q4_G64 group scales [sl_rows_, N_/64]
     int32_t*    sl_id_map_  = nullptr;  // R9700 shortlist row -> true vocab ID map [sl_rows_]
-    strata::ling32::gpu::Q8Blk* sl_xq_ = nullptr;  // R9700 Q8_1 quantized fn_rot_ [kDrafts, N_/64]
+    quasar::ling32::gpu::Q8Blk* sl_xq_ = nullptr;  // R9700 Q8_1 quantized fn_rot_ [kDrafts, N_/64]
     int         sl_rows_    = 0;
     float*      logits_     = nullptr;  // [kDrafts, sl_rows_ or vocab_]
     uint32_t*   topscratch_ = nullptr;  // df2_topk scratch
@@ -226,8 +226,8 @@ private:
     float    chain_thresh_  = 0.80f;
 };
 
-// High-level Tree16 + SuffixIndex + DFlash2 speculative runner for strata-q4-lite (--draft dflash2 / --dflash2 & --serve).
-// 100% greedy bit-identical to plain T=1 under STRATA_BW_Q4_EXACT=1!
+// High-level Tree16 + SuffixIndex + DFlash2 speculative runner for quasar-q4-lite (--draft dflash2 / --dflash2 & --serve).
+// 100% greedy bit-identical to plain T=1 under QUASAR_BW_Q4_EXACT=1!
 class Q4Dflash2Runner {
 public:
     struct Stats {
@@ -277,4 +277,4 @@ private:
     bool ready_ = false;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

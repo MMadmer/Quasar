@@ -1,6 +1,6 @@
 // own::rms_norm_block / rms_norm_weighted_wide against the float64 definition, in place, and row independence.
 // out[r][c] = x[r][c] * rsqrt(mean_c(x[r][c]^2) + eps) * (w ? w[c] : 1).  (exit 77: no GPU)
-#include "strata/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
 
 #include <cuda_runtime.h>
 
@@ -11,7 +11,7 @@
 #include <random>
 #include <vector>
 
-namespace own = strata::hy4_flash::own;
+namespace own = quasar::hy4_flash::own;
 
 namespace {
 int g_checks = 0, g_fail = 0;

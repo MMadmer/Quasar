@@ -1,5 +1,5 @@
 /**
- * "Use model files I have" and the Downloads panel, on the host: a thin layer over Strata Control (`strata scan`, `strata downloads`). Control decides what the
+ * "Use model files I have" and the Downloads panel, on the host: a thin layer over Quasar Control (`quasar scan`, `quasar downloads`). Control decides what the
  * files are (by content), what is missing and where it would go, and runs the downloads in a background worker; the host only checks the request, asks, and
  * hands the answer to the page. Nothing here reads, moves or writes a model file.
  *
@@ -20,7 +20,7 @@ export function cleanPath(value, what = 'folder') {
 const VERIFY = new Set(['none', 'size', 'sha']);
 
 export function createDownloads({ control, newId = () => Math.random().toString(36).slice(2, 10) }) {
-  const need = () => { if (!control) throw new Error('This is part of the Strata app.'); return control; };
+  const need = () => { if (!control) throw new Error('This is part of the Quasar app.'); return control; };
   /* A check of the SHA-256 of every file reads tens of GB: it runs in the background and the page asks how far it is ("Verifying… 41%"). */
   const checks = new Map();
   return {

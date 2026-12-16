@@ -12,8 +12,8 @@ import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.QUASAR_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 
 test('only the Expert settings that differ from their defaults are sent; the thinking budget only while thinking is on', () => {
   assert.equal(samplingFromExpert({}), null);
@@ -39,14 +39,14 @@ test('only native agent calls delegate a minimum completion to the server tokeni
   const body = { tools: [{ type: 'function' }], max_completion_tokens: 1 };
   assert.deepEqual(shapeBody(body), body);
   assert.deepEqual(shapeBody(body, { nativeAgent: true }), {
-    ...body, max_completion_tokens: 1024, strata_min_completion_tokens: 1024,
+    ...body, max_completion_tokens: 1024, quasar_min_completion_tokens: 1024,
   });
   const title = { ...body, tools: [], max_completion_tokens: 32 };
   assert.deepEqual(shapeBody(title, { nativeAgent: true }), title);
   const expert = { ...body, max_completion_tokens: 4096 };
   assert.deepEqual(shapeBody(expert, { nativeAgent: true, sampling: { max_tokens: 256 } }), { ...expert, max_completion_tokens: 256 });
   const wide = { ...body, max_tokens: 8192, max_completion_tokens: undefined };
-  assert.deepEqual(shapeBody(wide, { nativeAgent: true }), { ...wide, strata_min_completion_tokens: 1024 });
+  assert.deepEqual(shapeBody(wide, { nativeAgent: true }), { ...wide, quasar_min_completion_tokens: 1024 });
 });
 
 test('the profile adds a response-settings copy of each shapeable route (local, or an OpenAI-style server on this network) and never of a cloud route', () => {
@@ -60,9 +60,9 @@ test('the profile adds a response-settings copy of each shapeable route (local, 
   });
   const local = profile.routes.find(r => r.kind === 'local');
   assert.deepEqual(Object.keys(local.shaped), ['0', '2048', '8192', '32768']);
-  assert.equal(local.shaped[8192], 'strata-local~s8192');
+  assert.equal(local.shaped[8192], 'quasar-local~s8192');
   assert.deepEqual(Object.keys(profile.shapeTargets).sort(), [...Object.values(local.shaped), ...Object.values(profile.routes.find(r => r.connectionId === 'lan').shaped)].sort());
-  assert.equal(profile.shapeTargets['strata-local~s0'], 'http://127.0.0.1:9001');
+  assert.equal(profile.shapeTargets['quasar-local~s0'], 'http://127.0.0.1:9001');
   assert.equal(profile.routes.find(r => r.connectionId === 'cloud').shaped, undefined);
   const doc = JSON.parse(profile.patch.slice(profile.patch.indexOf('[')));
   const providers = doc.find(e => e.id === 'llm-pi-ai').config.providers;
@@ -72,9 +72,9 @@ test('the profile adds a response-settings copy of each shapeable route (local, 
   const small = buildProfile({ local: [], connections: [{ id: 'own', name: 'Own', baseUrl: 'http://127.0.0.1:18798/v1', protocol: 'openai-chat', apiKey: '', models: [{ id: 'm', contextMax: 32768 }] }] });
   const own = JSON.parse(small.patch.slice(small.patch.indexOf('['))).find(e => e.id === 'llm-pi-ai').config.providers['api-own'];
   assert.equal(own.models[0].maxTokens, 9830, 'a server on this network keeps 30 percent of its window for the reply so long tasks can be compacted (it was 28672 of 32768: no room, no compaction)');
-  assert.match(profile.patch, /"baseURL": "http:\/\/127\.0\.0\.1:8791\/api\/internal\/agent-llm\/strata-local~s8192\/v1"/);
-  assert.match(profile.patch, /"x-strata-budget": "8192"/);
-  assert.match(profile.patch, /"provider": "strata-local~s8192"/, 'compaction keeps its timing on the copy too');
+  assert.match(profile.patch, /"baseURL": "http:\/\/127\.0\.0\.1:8791\/api\/internal\/agent-llm\/quasar-local~s8192\/v1"/);
+  assert.match(profile.patch, /"x-quasar-budget": "8192"/);
+  assert.match(profile.patch, /"provider": "quasar-local~s8192"/, 'compaction keeps its timing on the copy too');
   const plain = buildProfile({ local: [{ id: 'a', modelId: 'm', baseUrl: 'http://127.0.0.1:9001', context: 65536 }], connections: [] });
   assert.equal(plain.routes[0].shaped, undefined); assert.ok(!/~s/.test(plain.patch), 'without a forwarding address nothing changes');
 });
@@ -83,7 +83,7 @@ test('the forwarding endpoint adds the settings, streams the reply back and pass
   const seen = [];
   const upstream = http.createServer((req, res) => {
     let raw = ''; req.on('data', c => { raw += c; }); req.on('end', () => {
-      seen.push({ url: req.url, auth: req.headers.authorization, internal: req.headers['x-strata-budget'], body: raw ? JSON.parse(raw) : null });
+      seen.push({ url: req.url, auth: req.headers.authorization, internal: req.headers['x-quasar-budget'], body: raw ? JSON.parse(raw) : null });
       res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: one\n\n'); setTimeout(() => { res.write('data: two\n\n'); res.end(); }, 30);
     });
   });
@@ -101,14 +101,14 @@ test('the forwarding endpoint adds the settings, streams the reply back and pass
   assert.equal(a.status, 200); assert.match(a.text, /one[\s\S]*two/);
   assert.deepEqual(seen[0].body, { model: 'm', stream: true, messages: [], max_tokens: 100 }, 'defaults: the body is untouched'); assert.equal(seen[0].auth, 'Bearer abc'); assert.equal(seen[0].url, '/v1/chat/completions'); assert.equal(seen[0].internal, undefined, 'our own header is not forwarded');
   expert = { temperature: 0.1 };
-  await call('k1', { 'x-strata-budget': '8192' });
+  await call('k1', { 'x-quasar-budget': '8192' });
   assert.equal(seen[1].body.temperature, 0.1); assert.equal(seen[1].body.reasoning_budget_tokens, 8192);
   assert.equal((await call('nope')).status, 404);
 });
 
 test('native agent requests carry the selected response settings and output cap at 512K', { skip }, async (t) => {
   const worker = await startScriptedWorker({});
-  const dir = mkdtempSync(join(tmpdir(), 'strata-shape-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-shape-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   let expert = null; let front; let bridge;
   const proxy = createLlmProxy({ targetOf: key => bridge.llmTarget(key), samplingNow: () => expert });

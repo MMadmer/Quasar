@@ -1,5 +1,5 @@
 // src/mgpu/placement.cpp - plan_experts and plan_layers.  Pure arithmetic over a DeviceSet; no GPU call.  Model and defaults: placement.hpp.
-#include "strata/mgpu/placement.hpp"
+#include "quasar/mgpu/placement.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 #include <limits>
 #include <numeric>
 
-namespace strata::mgpu {
+namespace quasar::mgpu {
 
 const char* exact_name(Exact e) {
     switch (e) {
@@ -632,4 +632,4 @@ LayerSplit plan_layers(const LayerCosts& lc, const DeviceSet& dset, uint64_t kv_
     return out;
 }
 
-}  // namespace strata::mgpu
+}  // namespace quasar::mgpu

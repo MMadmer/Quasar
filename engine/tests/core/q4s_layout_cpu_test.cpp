@@ -6,10 +6,10 @@
 //      bit-exact parity against q4_moe_cpu.cpp::expert_forward across all 8 S_K codes (1..8), multi-token
 //      (nt = 1, 3, 7), multi-thread, both sxd_off = 0 and sxd_off = -1, and both zero-copy (j.q4s != nullptr)
 //      and header-prefixed (j.q4s == nullptr) job modes.
-#include "strata/core/q4s_header.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/native_expert.hpp"
-#include "strata/kernels/cpu/pool.hpp"
+#include "quasar/core/q4s_header.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/native_expert.hpp"
+#include "quasar/kernels/cpu/pool.hpp"
 
 #include "q4_moe_cpu.hpp"
 
@@ -27,9 +27,9 @@
 
 namespace {
 
-namespace cpu = strata::kernels::cpu;
-namespace q4c = strata::q4lite::cpu;
-namespace core = strata::core;
+namespace cpu = quasar::kernels::cpu;
+namespace q4c = quasar::q4lite::cpu;
+namespace core = quasar::core;
 
 static_assert(cpu::kNativeActBytes >= (size_t) cpu::H * sizeof(float),
               "kNativeActBytes must hold float32 FWHT-128 activations for Q4S");
@@ -41,7 +41,7 @@ struct TempDir {
     explicit TempDir(const char* tag) {
         const auto now = std::chrono::steady_clock::now().time_since_epoch().count();
         path = std::filesystem::temp_directory_path() /
-               ("strata_" + std::string(tag) + "_" + std::to_string((long long) now));
+               ("quasar_" + std::string(tag) + "_" + std::to_string((long long) now));
         std::filesystem::create_directories(path);
     }
     ~TempDir() {
@@ -79,8 +79,8 @@ SyntheticSlab make_synthetic_slab(int gu_code, int dn_code, int D, int I, bool h
     const uint32_t gu_off = has_sxd ? (uint32_t) (2 * I) : 0u;
     const uint32_t gu_sb = (uint32_t) ((size_t) (2 * I) * (size_t) D / 256);
     const uint32_t dn_sb = (uint32_t) ((size_t) D * (size_t) I / 256);
-    const uint32_t gu_sbb = (uint32_t) strata::q4lite::sb_bytes(gu_code);
-    const uint32_t dn_sbb = (uint32_t) strata::q4lite::sb_bytes(dn_code);
+    const uint32_t gu_sbb = (uint32_t) quasar::q4lite::sb_bytes(gu_code);
+    const uint32_t dn_sbb = (uint32_t) quasar::q4lite::sb_bytes(dn_code);
     const uint32_t dn_off = gu_off + gu_sb * gu_sbb;
     const uint32_t raw_bytes = dn_off + dn_sb * dn_sbb;
     // Pad up to 256-byte alignment (mirrors real 16 KiB padded Section 4 slabs, kept compact for fast tests).
@@ -145,8 +145,8 @@ void reference_q4s_forward(const SyntheticSlab& slab, int D, int I, const float*
         q4c::expert_forward(e, D, I, x_rot, /*lim=*/0.0f, /*post_silu=*/false, /*q8=*/false, ye);
         return;
     }
-    const int gu_sbb = strata::q4lite::sb_bytes(slab.meta.gu_code);
-    const int dn_sbb = strata::q4lite::sb_bytes(slab.meta.dn_code);
+    const int gu_sbb = quasar::q4lite::sb_bytes(slab.meta.gu_code);
+    const int dn_sbb = quasar::q4lite::sb_bytes(slab.meta.dn_code);
     const size_t gu_row_bytes = (size_t) (D / 256) * (size_t) gu_sbb;
     const size_t dn_row_bytes = (size_t) (I / 256) * (size_t) dn_sbb;
     const uint8_t* w_gu = slab.body.data() + slab.meta.gu_off;
@@ -155,7 +155,7 @@ void reference_q4s_forward(const SyntheticSlab& slab, int D, int I, const float*
     for (int r = 0; r < I; ++r) {
         const float g = q4c::dot_row(slab.meta.gu_code, w_gu + (size_t) r * gu_row_bytes, D, x_rot);
         const float u = q4c::dot_row(slab.meta.gu_code, w_gu + (size_t) (I + r) * gu_row_bytes, D, x_rot);
-        act[(size_t) r] = strata::q4lite::q4_swiglu(g, u, 0.0f, 0);
+        act[(size_t) r] = quasar::q4lite::q4_swiglu(g, u, 0.0f, 0);
     }
     q4c::fwht128(act.data(), act.data(), I);
     for (int r = 0; r < D; ++r) {
@@ -243,8 +243,8 @@ bool test_layout_v6_and_v5() {
                     const uint32_t gu_off = (sxd_off >= 0) ? (uint32_t) (2 * cpu::FF) : 0u;
                     const uint32_t gu_sb = (uint32_t) ((size_t) (2 * cpu::FF) * (size_t) cpu::H / 256);
                     const uint32_t dn_sb = (uint32_t) ((size_t) cpu::H * (size_t) cpu::FF / 256);
-                    const uint32_t dn_off = gu_off + gu_sb * (uint32_t) strata::q4lite::sb_bytes(gc);
-                    const uint32_t raw = dn_off + dn_sb * (uint32_t) strata::q4lite::sb_bytes(dc);
+                    const uint32_t dn_off = gu_off + gu_sb * (uint32_t) quasar::q4lite::sb_bytes(gc);
+                    const uint32_t raw = dn_off + dn_sb * (uint32_t) quasar::q4lite::sb_bytes(dc);
                     const uint32_t body_bytes = ((raw + 16383u) / 16384u) * 16384u;
 
                     want[(size_t) idx].gu_code = (uint8_t) gc;

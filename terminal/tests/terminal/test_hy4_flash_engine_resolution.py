@@ -1,5 +1,5 @@
-"""Where a Hy4-Flash GGUF start finds its engine: --engine-path / STRATA_BIN, a source build, or the installed engine component
-(Windows strata.exe and Linux strata), and the refusal of an engine that lacks the Hy4 GGUF engine."""
+"""Where a Hy4-Flash GGUF start finds its engine: --engine-path / QUASAR_BIN, a source build, or the installed engine component
+(Windows quasar.exe and Linux quasar), and the refusal of an engine that lacks the Hy4 GGUF engine."""
 from __future__ import annotations
 
 import os
@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from strata_cli.launch import settings as S
-from strata_control import engine_component as ec, hy4_flash
+from quasar_cli.launch import settings as S
+from quasar_control import engine_component as ec, hy4_flash
 
 GGUF_MARK = b"HY4_FLASH_EXPERT_HOST mode="
-EXE_NAME = "strata.exe" if os.name == "nt" else "strata"
+EXE_NAME = "quasar.exe" if os.name == "nt" else "quasar"
 
 
 def make_exe(path, gguf: bool) -> object:
@@ -23,7 +23,7 @@ def make_exe(path, gguf: bool) -> object:
 
 @pytest.fixture(autouse=True)
 def no_ambient_engine(monkeypatch):
-    monkeypatch.delenv("STRATA_BIN", raising=False)
+    monkeypatch.delenv("QUASAR_BIN", raising=False)
     monkeypatch.setattr(hy4_flash, "installed_engine", lambda: None)
 
 
@@ -47,14 +47,14 @@ def test_the_installed_engine_is_used_when_there_is_no_source_build(tmp_path, mo
     assert s.engine_path == str(installed.resolve())
 
 
-def test_engine_path_and_strata_bin_win_and_nothing_else_is_tried(tmp_path, monkeypatch):
+def test_engine_path_and_quasar_bin_win_and_nothing_else_is_tried(tmp_path, monkeypatch):
     installed = make_exe(tmp_path / "inst" / EXE_NAME, True)
     monkeypatch.setattr(hy4_flash, "installed_engine", lambda: installed)
     mine = make_exe(tmp_path / "mine" / EXE_NAME, True)
     assert hy4_flash.find_engine(S.LaunchSettings(engine_path=str(mine)), tmp_path) == mine.resolve()
-    monkeypatch.setenv("STRATA_BIN", str(mine))
+    monkeypatch.setenv("QUASAR_BIN", str(mine))
     assert hy4_flash.find_engine(S.LaunchSettings(), tmp_path) == mine.resolve()
-    monkeypatch.setenv("STRATA_BIN", str(tmp_path / "missing"))                # a named engine that is not there is not replaced by another
+    monkeypatch.setenv("QUASAR_BIN", str(tmp_path / "missing"))                # a named engine that is not there is not replaced by another
     assert hy4_flash.find_engine(S.LaunchSettings(), tmp_path) is None
     with pytest.raises(ValueError, match="local engine build"):
         hy4_flash.engine_path(S.LaunchSettings(engine_path=str(tmp_path / "missing")), tmp_path)
@@ -79,7 +79,7 @@ def test_an_engine_without_the_hy4_gguf_engine_is_refused_by_name(tmp_path, monk
 
 
 def test_no_engine_at_all_says_how_to_get_one(tmp_path):
-    with pytest.raises(ValueError, match="strata update"):
+    with pytest.raises(ValueError, match="quasar update"):
         hy4_flash.engine_path(S.LaunchSettings(), tmp_path / "terminal")
 
 

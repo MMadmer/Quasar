@@ -2,7 +2,7 @@
 //   smart_resize.expected.txt        "smart w h align min max -> w' h'" (44 lines)
 //   <pic>.<tw>x<th>.resize.expected.rgb   Pillow 12.1.0 Image.resize((tw, th), Image.BICUBIC) of <pic>.rgb
 //   <pic>.<tw>x<th>.pad.expected.rgb      the pad rule on top (black canvas, centred)
-// usage: image_resize_vectors_test [<image-vectors dir>]   (default: $STRATA_CLEAN_P2_DATA/image-vectors)
+// usage: image_resize_vectors_test [<image-vectors dir>]   (default: $QUASAR_CLEAN_P2_DATA/image-vectors)
 #include "image_prep.h"
 
 #include <cstdio>
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata_vit;
+using namespace quasar_vit;
 namespace fs = std::filesystem;
 
 static bool slurp(const fs::path& p, std::vector<uint8_t>& out) {
@@ -26,7 +26,7 @@ static bool slurp(const fs::path& p, std::vector<uint8_t>& out) {
 int main(int argc, char** argv) {
     std::string dir;
     if (argc > 1) dir = argv[1];
-    else if (const char* e = std::getenv("STRATA_CLEAN_P2_DATA")) dir = std::string(e) + "/image-vectors";
+    else if (const char* e = std::getenv("QUASAR_CLEAN_P2_DATA")) dir = std::string(e) + "/image-vectors";
     else dir = "tests/data/clean_p2/image-vectors";
     int fail = 0, ncase = 0;
     const bool fuzz = argc > 2 && std::string(argv[2]) == "fuzz";   // a directory of generated cases (image_resize_fuzz.py): no smart_resize file, any case count

@@ -2,8 +2,8 @@
 #include "model.h"
 
 #include "own_quant.h"
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/hy4flash_gguf/geometry.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -14,7 +14,7 @@
 #include <exception>
 #include <string>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 namespace {
 
@@ -186,4 +186,4 @@ std::string describe(const Model& m) {
     return out;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

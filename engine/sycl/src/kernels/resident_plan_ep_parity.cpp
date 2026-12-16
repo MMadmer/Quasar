@@ -9,8 +9,8 @@
 // n = 1..80 entries, ids from pools of 3..512 experts.  GPU, synthetic, no model.
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/ep_kernels.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/kernels/ep_kernels.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -18,7 +18,7 @@
 #include <random>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 int main() {
     const int K = 10, NE = 512;

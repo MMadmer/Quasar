@@ -10,8 +10,8 @@
 #include "q4_stageprof.hpp"
 #include "q4_vision.hpp"
 #include "ling32_kernels.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/ngram.hpp"
+#include "quasar/kernels/mrope.hpp"
+#include "quasar/kernels/ngram.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -23,9 +23,9 @@
 #include <utility>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
-namespace L = strata::ling32::gpu;
+namespace L = quasar::ling32::gpu;
 
 namespace {
 
@@ -50,7 +50,7 @@ void moe_routed(const GpuModel& m, MoeScratch& ms, int grouped_min_n, int il, in
     const Q4Cfg& c = m.cfg;
     const int lb = il * c.n_exp;
     const int P = N * c.top_k;
-    static const bool use_fused = std::getenv("STRATA_Q4_FUSED") != nullptr;
+    static const bool use_fused = std::getenv("QUASAR_Q4_FUSED") != nullptr;
     if (!act_q8 && use_fused && N == 1 && gpu::moe_experts_fused_ok(c.top_k, c.D, c.I_moe)) {
         gpu::moe_experts_fused(m.d_sec4, m.d_experts, lb, d_idx, c.top_k, c.D, c.I_moe, static_cast<const float*>(d_act_in),
                                0.0f, false, d_gu, d_ye, ms.ctr, m.d_slab_ptrs, s);
@@ -71,7 +71,7 @@ void moe_routed(const GpuModel& m, MoeScratch& ms, int grouped_min_n, int il, in
 struct Q4Engine::Impl {
     cudaStream_t s = nullptr;
     std::unique_ptr<Mixers> mix;
-    strata::kernels::PleTable* ple = nullptr;
+    quasar::kernels::PleTable* ple = nullptr;
     const LoopAdapter* loop = nullptr;
 
     PleHash hash;
@@ -122,7 +122,7 @@ struct Q4Engine::Impl {
 Q4Engine::Q4Engine() : p_(new Impl) {}
 Q4Engine::~Q4Engine() { destroy(); }
 
-bool Q4Engine::init(GpuModel& model, const EngineOptions& o, strata::kernels::PleTable* ple, std::string& err, const LoopAdapter* loop) {
+bool Q4Engine::init(GpuModel& model, const EngineOptions& o, quasar::kernels::PleTable* ple, std::string& err, const LoopAdapter* loop) {
     destroy();
     m_ = &model;
     opt = o;
@@ -263,13 +263,13 @@ bool Q4Engine::set_mrope_table(const int32_t* h_tab_3d, int cells, std::string& 
     if (!h_tab_3d || cells <= 0) return true;
     if (!dalloc(&I.d_mrope, static_cast<size_t>(cells) * 3, "mrope_table", err)) return false;
     if (!cu_ok(cudaMemcpy(I.d_mrope, h_tab_3d, static_cast<size_t>(cells) * 3 * sizeof(int32_t), cudaMemcpyHostToDevice), "mrope H2D", err)) return false;
-    strata::kernels::mrope_table_set(I.d_mrope);
+    quasar::kernels::mrope_table_set(I.d_mrope);
     return true;
 }
 
 void Q4Engine::clear_mrope_table() {
     if (!p_) return;
-    strata::kernels::mrope_table_set(nullptr);
+    quasar::kernels::mrope_table_set(nullptr);
     if (p_->d_mrope) { cudaFree(p_->d_mrope); p_->d_mrope = nullptr; }
 }
 
@@ -705,4 +705,4 @@ bool Q4Engine::forward_impl(const int* ids, int N, const Q4VisionSpan* spans, si
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

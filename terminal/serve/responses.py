@@ -33,7 +33,7 @@ import uuid
 
 from serve.frontend import Event, _late_system_to_user, _name_tool_results, _parts_of, cut_arguments, declared_parameters, effort_kwargs
 
-ENCRYPTED_PREFIX = "strata.r1:"                   # our own reasoning replay strings; others' are ignored
+ENCRYPTED_PREFIX = "quasar.r1:"                   # our own reasoning replay strings; others' are ignored
 HOSTED_TOOLS = ("web_search", "web_search_preview", "file_search", "computer_use_preview", "computer_use",
                 "code_interpreter", "image_generation", "local_shell", "mcp", "tool_search")
 CLIENT_TOOL_SEARCH = "tool_search"                # the template name of a client-side tool_search (it has none)
@@ -862,9 +862,9 @@ class Assembler:
             "total_tokens": prompt + n}
         # #3796 / (a): the markers /v1/chat/completions carries, at the top level of the response object
         if done.get("rejected_tool_calls"):
-            self.response["strata_rejected_tool_calls"] = done["rejected_tool_calls"]
+            self.response["quasar_rejected_tool_calls"] = done["rejected_tool_calls"]
         if done.get("unread_tool_markup"):
-            self.response["strata_unread_tool_markup"] = done["unread_tool_markup"]
+            self.response["quasar_unread_tool_markup"] = done["unread_tool_markup"]
         if length:
             self.response["status"] = "incomplete"
             self.response["incomplete_details"] = {"reason": "max_output_tokens"}

@@ -1,6 +1,6 @@
 // CUDA image encoder for the hy4-flash mmproj GGUF.
-#include "strata/hy4flash_gguf/vision.hpp"
-#include "strata/artifact/gguf_reader.hpp"
+#include "quasar/hy4flash_gguf/vision.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
 #include <cuda_bf16.h>
 #include <cublas_v2.h>
 #include <math_constants.h>
@@ -8,7 +8,7 @@
 #include <chrono>
 #include <fstream>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 using namespace vision;
 
@@ -327,4 +327,4 @@ std::unique_ptr<VisionPrompt> encode_pictures(const std::string& shard, const st
         return nullptr;
     }
 }
-} // namespace strata::hy4_flash
+} // namespace quasar::hy4_flash

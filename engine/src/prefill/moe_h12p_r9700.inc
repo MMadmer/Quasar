@@ -1,17 +1,17 @@
 // engine/src/prefill/moe_h12p_r9700.inc
 // Included inside moe_fused_iq.cu (inside anonymous namespace, under #if defined(__HIPCC__)).
-// RDNA 4 (gfx1201, Radeon AI PRO R9700, STRATA_R9700_Q4=1) 128-token-pair FP16 WMMA fused MoE kernels:
+// RDNA 4 (gfx1201, Radeon AI PRO R9700, QUASAR_R9700_Q4=1) 128-token-pair FP16 WMMA fused MoE kernels:
 //   1. native_h12p_bk32_kernel<WT, GU, D16>: Phase 9 2-CTA/CU kernel:
 //      - W64=true (IQ3_S, IQ3_XXS, IQ1_M, IQ2_XXS, IQ2_XS, K-quants): wt[128][64] (16 KiB) + bt[128][32] (8 KiB)
 //        <= 32,260 B LDS -> 2 CTAs/CU, ONLY 3 barriers per 64-K stage, ZERO hw[16] register buffer,
 //        prefetched h=1 bt loads, branchless n_nt==4 fast path!
 //      - W64=false (IQ2_S): wt[128][32] + bt[128][32] <= 30,224 B LDS -> STILL 2 CTAs/CU!
-//   2. native_h12p_kernel<WT, GU, D16>: 1-CTA/CU BK=64 fallback (STRATA_R9700_Q4_PF_H12P_BK32=0).
+//   2. native_h12p_kernel<WT, GU, D16>: 1-CTA/CU BK=64 fallback (QUASAR_R9700_Q4_PF_H12P_BK32=0).
 
 typedef _Float16 nh12_h8 __attribute__((ext_vector_type(8)));
 
 __device__ __forceinline__ nh_f8 nh12_wmma(nh12_h8 a, nh12_h8 b, nh_f8 c) {
-#if STRATA_NAT_W12
+#if QUASAR_NAT_W12
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32_gfx12(a, b, c);
 #else
     (void) a; (void) b;
@@ -30,7 +30,7 @@ template <int WT, bool GU, bool D16 = false, bool EXACT_UNPACK = false>
 __global__ void __launch_bounds__(NW_THREADS)
 native_h12p_bk32_kernel(const Batch b, const NativeGeom geo, const Tables tb, const _Float16* __restrict__ act,
                         const int32_t* __restrict__ src, _Float16* __restrict__ out, float* __restrict__ dm) {
-#if STRATA_NAT_W12
+#if QUASAR_NAT_W12
     constexpr bool W64 = (grid_bytes(WT) <= 4096);  // true for IQ3_S/IQ3_XXS/IQ1_M/IQ2_XXS/IQ2_XS/K-quants (<= 32,260 B -> 2 CTAs/CU!)
     constexpr int WT_LD = W64 ? 64 : 32;
     constexpr int BT_LD = 32;
@@ -44,7 +44,7 @@ native_h12p_bk32_kernel(const Batch b, const NativeGeom geo, const Tables tb, co
     constexpr int NTH = NW_THREADS;
     __shared__ __align__(32) _Float16 wt[NW_ROWS][WT_LD];
     __shared__ __align__(32) _Float16 bt[TP][BT_LD];
-    constexpr bool HG = !EXACT_UNPACK && STRATA_NH_HGRID && grid_bytes(WT) > 0 && grid_bytes(WT) <= 2048;
+    constexpr bool HG = !EXACT_UNPACK && QUASAR_NH_HGRID && grid_bytes(WT) > 0 && grid_bytes(WT) <= 2048;
     __shared__ __align__(16) uint8_t sgrid[HG ? 2 * GB : GB];
     constexpr bool SS = HG && sign_entries(WT) == 256;
     constexpr int SGN = SS ? 8 : (WT == T_IQ2_XXS || WT == T_IQ2_XS || WT == T_IQ2_S || WT == T_IQ3_XXS || WT == T_IQ3_S)
@@ -155,7 +155,7 @@ native_h12p_bk32_kernel(const Batch b, const NativeGeom geo, const Tables tb, co
                 }
                 return;
             }
-            if constexpr (HG || (STRATA_NH_Q2FAST && WT == T_Q2_0)) {
+            if constexpr (HG || (QUASAR_NH_Q2FAST && WT == T_Q2_0)) {
                 nh_put_fast<WT, SS>(raw, sgrid, ssign, hw);
                 return;
             }
@@ -389,7 +389,7 @@ template <int WT, bool GU, bool D16 = false>
 __global__ void __launch_bounds__(NW_THREADS)
 native_h12p_t64_kernel(const Batch b, const NativeGeom geo, const Tables tb, const _Float16* __restrict__ act,
                        const int32_t* __restrict__ src, _Float16* __restrict__ out, float* __restrict__ dm) {
-#if STRATA_NAT_W12
+#if QUASAR_NAT_W12
     constexpr int KD = GU ? GU_ROWS_K : D_ROWS_K;
     constexpr int NS = KD / 64;
     constexpr int NFB = (GU ? GU_ROWS_N : D_ROWS_N) / NW_ROWS;
@@ -400,7 +400,7 @@ native_h12p_t64_kernel(const Batch b, const NativeGeom geo, const Tables tb, con
     constexpr int NTH = NW_THREADS;
     __shared__ __align__(32) _Float16 wt[NW_ROWS][64];   // 16,384 B
     __shared__ __align__(32) _Float16 bt[TP][64];        //  8,192 B
-    constexpr bool HG = STRATA_NH_HGRID && grid_bytes(WT) > 0 && grid_bytes(WT) <= 2048;
+    constexpr bool HG = QUASAR_NH_HGRID && grid_bytes(WT) > 0 && grid_bytes(WT) <= 2048;
     __shared__ __align__(16) uint8_t sgrid[HG ? 2 * GB : GB];
     constexpr bool SS = HG && sign_entries(WT) == 256;
     constexpr int SGN = SS ? 8 : (WT == T_IQ2_XXS || WT == T_IQ2_XS || WT == T_IQ2_S || WT == T_IQ3_XXS || WT == T_IQ3_S)
@@ -476,7 +476,7 @@ native_h12p_t64_kernel(const Batch b, const NativeGeom geo, const Tables tb, con
         auto sub = [&](int s) { return GU256 ? 2 * (s & 3) + uj : uj; };
         auto put_wt64 = [&](const uint32_t (&raw)[raw_words(WT)]) {
             uint32_t hw[16];
-            if constexpr (HG || (STRATA_NH_Q2FAST && WT == T_Q2_0)) {
+            if constexpr (HG || (QUASAR_NH_Q2FAST && WT == T_Q2_0)) {
                 nh_put_fast<WT, SS>(raw, sgrid, ssign, hw);
             } else {
                 uint32_t q[8];
@@ -651,7 +651,7 @@ template <int WT, bool GU, bool D16 = false>
 __global__ void __launch_bounds__(NW_THREADS)
 native_h12p_dirb_kernel(const Batch b, const NativeGeom geo, const Tables tb, const _Float16* __restrict__ act,
                         const int32_t* __restrict__ src, _Float16* __restrict__ out, float* __restrict__ dm) {
-#if STRATA_NAT_W12
+#if QUASAR_NAT_W12
     constexpr int KD = GU ? GU_ROWS_K : D_ROWS_K;
     constexpr int NS = KD / 64;
     constexpr int NFB = (GU ? GU_ROWS_N : D_ROWS_N) / NW_ROWS;
@@ -661,7 +661,7 @@ native_h12p_dirb_kernel(const Batch b, const NativeGeom geo, const Tables tb, co
     constexpr int TP = 2 * kTileRows;
     constexpr int NTH = NW_THREADS;
     __shared__ __align__(32) _Float16 wt[NW_ROWS][64];   // 16,384 B (full BK=64 for ALL types including IQ2_S!)
-    constexpr bool HG = STRATA_NH_HGRID && grid_bytes(WT) > 0 && grid_bytes(WT) <= 2048;
+    constexpr bool HG = QUASAR_NH_HGRID && grid_bytes(WT) > 0 && grid_bytes(WT) <= 2048;
     __shared__ __align__(16) uint8_t sgrid[HG ? 2 * GB : GB];
     constexpr bool SS = HG && sign_entries(WT) == 256;
     constexpr int SGN = SS ? 8 : (WT == T_IQ2_XXS || WT == T_IQ2_XS || WT == T_IQ2_S || WT == T_IQ3_XXS || WT == T_IQ3_S)
@@ -748,7 +748,7 @@ native_h12p_dirb_kernel(const Batch b, const NativeGeom geo, const Tables tb, co
         auto sub = [&](int s) { return GU256 ? 2 * (s & 3) + uj : uj; };
         auto put_wt64 = [&](const uint32_t (&raw)[raw_words(WT)]) {
             uint32_t hw[16];
-            if constexpr (HG || (STRATA_NH_Q2FAST && WT == T_Q2_0)) {
+            if constexpr (HG || (QUASAR_NH_Q2FAST && WT == T_Q2_0)) {
                 nh_put_fast<WT, SS>(raw, sgrid, ssign, hw);
             } else {
                 uint32_t q[8];
@@ -922,12 +922,12 @@ int nh12_dirb_blocks_wgp() {
     return v;
 }
 
-// ---- 2. RDNA 4 BK=64 128x128 FP16 WMMA fallback (STRATA_R9700_Q4_PF_H12P_BK32=0) ----
+// ---- 2. RDNA 4 BK=64 128x128 FP16 WMMA fallback (QUASAR_R9700_Q4_PF_H12P_BK32=0) ----
 template <int WT, bool GU, bool D16 = false>
 __global__ void __launch_bounds__(NW_THREADS)
 native_h12p_kernel(const Batch b, const NativeGeom geo, const Tables tb, const _Float16* __restrict__ act,
                    const int32_t* __restrict__ src, _Float16* __restrict__ out, float* __restrict__ dm) {
-#if STRATA_NAT_W12
+#if QUASAR_NAT_W12
     constexpr int H12_LD = 64;
     constexpr int KD = GU ? GU_ROWS_K : D_ROWS_K;
     constexpr int NS = KD / 64;
@@ -940,7 +940,7 @@ native_h12p_kernel(const Batch b, const NativeGeom geo, const Tables tb, const _
     __shared__ __align__(32) _Float16 smem[(NW_ROWS + TP) * H12_LD];
     _Float16(*wt)[H12_LD] = reinterpret_cast<_Float16(*)[H12_LD]>(smem);
     _Float16(*bt)[H12_LD] = reinterpret_cast<_Float16(*)[H12_LD]>(smem + NW_ROWS * H12_LD);
-    constexpr bool HG = STRATA_NH_HGRID && grid_bytes(WT) > 0 && grid_bytes(WT) <= 2048;
+    constexpr bool HG = QUASAR_NH_HGRID && grid_bytes(WT) > 0 && grid_bytes(WT) <= 2048;
     __shared__ __align__(16) uint8_t sgrid[HG ? 2 * GB : GB];
     constexpr bool SS = HG && sign_entries(WT) == 256;
     constexpr int SGN = SS ? 8 : (WT == T_IQ2_XXS || WT == T_IQ2_XS || WT == T_IQ2_S || WT == T_IQ3_XXS || WT == T_IQ3_S)
@@ -1035,7 +1035,7 @@ native_h12p_kernel(const Batch b, const NativeGeom geo, const Tables tb, const _
             *reinterpret_cast<uint4*>(&bt[ur][((c0 + 3) ^ ur_swz) * 8]) = v3;
         };
         auto put = [&](const uint32_t (&raw)[raw_words(WT)]) {
-            if constexpr (HG || (STRATA_NH_Q2FAST && WT == T_Q2_0)) {
+            if constexpr (HG || (QUASAR_NH_Q2FAST && WT == T_Q2_0)) {
                 uint32_t hw[16];
                 nh_put_fast<WT, SS>(raw, sgrid, ssign, hw);
                 store_wt4(make_uint4(hw[0], hw[1], hw[2], hw[3]),
@@ -1199,7 +1199,7 @@ template <int WT, bool GU, bool D16 = false>
 __global__ void __launch_bounds__(NW_THREADS)
 native_w12p_kernel(const Batch b, const NativeGeom geo, const Tables tb, const uint8_t* __restrict__ act,
                    const int32_t* __restrict__ src, uint8_t* __restrict__ out, float* __restrict__ dm) {
-#if STRATA_NAT_W12
+#if QUASAR_NAT_W12
     constexpr int KD = GU ? GU_ROWS_K : D_ROWS_K;
     constexpr int NS = KD / 64;
     constexpr int ACT_LD = NS * AB;

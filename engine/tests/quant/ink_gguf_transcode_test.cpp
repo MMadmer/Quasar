@@ -1,6 +1,6 @@
 // engine/tests/quant/ink_gguf_transcode_test.cpp - Unit tests for GGUF_RAW -> S_K streaming expert transcoder
 // and Level Zero V1 default guard (Battlemage B70 oneMKL crash fix).
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -10,10 +10,10 @@
 #include <vector>
 
 #include "inkling2/ink_gguf_transcode.h"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/inkling2/inkling2_loop.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
-using namespace strata::quant::sk;
+using namespace quasar::quant::sk;
 using namespace ink2::transcode;
 
 static float cos_sim(const float* a, const float* b, size_t n) {
@@ -130,9 +130,9 @@ static bool test_gguf_raw_expert_transcode(uint32_t ggml_type, SkCode want_code,
     std::vector<float> x(H), y_ref(H), y_sk(H);
     uint32_t xrng = 0xCAFEBABEu;
     for (size_t i = 0; i < H; ++i) x[i] = prng_f(xrng) * 1.4f;
-    strata::inkling2::eval_inkling2_expert(raw.data(), SkCode::GGUF_RAW, SkCode::GGUF_RAW,
+    quasar::inkling2::eval_inkling2_expert(raw.data(), SkCode::GGUF_RAW, SkCode::GGUF_RAW,
                                            static_cast<uint32_t>(raw_dn_off), x.data(), H, I, y_ref.data());
-    strata::inkling2::eval_inkling2_expert(sk_body.data(), static_cast<SkCode>(out_gu), static_cast<SkCode>(out_dn_c),
+    quasar::inkling2::eval_inkling2_expert(sk_body.data(), static_cast<SkCode>(out_gu), static_cast<SkCode>(out_dn_c),
                                            out_dn, x.data(), H, I, y_sk.data());
     float c = cos_sim(y_ref.data(), y_sk.data(), H);
     printf("[test_gguf_raw_expert] ggml=%u code=%u interleaved=%d cos=%.6f (min=%.4f)\n",

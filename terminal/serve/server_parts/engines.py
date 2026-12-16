@@ -15,9 +15,9 @@ import threading
 import unicodedata
 from pathlib import Path
 from typing import Iterator, Protocol
-from strata_control import engine_component
-from strata_control import reader_room
-from strata_control import gpu_roles
+from quasar_control import engine_component
+from quasar_control import reader_room
+from quasar_control import gpu_roles
 
 from serve.server_parts.base import ENGINE_SILENCE_S
 
@@ -182,7 +182,7 @@ ENGINE_REQUEST = re.compile(
     r"(?P<gen>\d+) generated in (?P<gen_ms>[\d.]+) ms \((?P<tg>[\d.]+) tok/s\)")
 
 
-_echoing: set[str] = set()      # the logs echo_requests already follows (restart() runs StrataEngine.__init__ again)
+_echoing: set[str] = set()      # the logs echo_requests already follows (restart() runs QuasarEngine.__init__ again)
 
 
 DRAFT_HEAD_FAIL = "the draft head does not fit"
@@ -212,7 +212,7 @@ def commit_failure_hint(text: str) -> str:
 
 def start_failure_hint(log: str | None, offset: int) -> str:
     """#474: what to change when the engine stopped at the start because the MTP draft head did not fit the VRAM
-    left: the engine's own `strata mtp:` lines after that failure (0.1.36+: what it needs, what is free, the smaller
+    left: the engine's own `quasar mtp:` lines after that failure (0.1.36+: what it needs, what is free, the smaller
     subsets), else the same advice in words for an older engine.  "" for any other failure: the log says why."""
     if not log:
         return ""
@@ -224,8 +224,8 @@ def start_failure_hint(log: str | None, offset: int) -> str:
         return ""
     if DRAFT_HEAD_FAIL not in text:
         return commit_failure_hint(text)
-    said = [x.strip()[len("strata mtp: "):] for x in text.splitlines()
-            if x.strip().startswith("strata mtp: ") and ("draft head over" in x or "hint:" in x)]
+    said = [x.strip()[len("quasar mtp: "):] for x in text.splitlines()
+            if x.strip().startswith("quasar mtp: ") and ("draft head over" in x or "hint:" in x)]
     return ". mtp: " + DRAFT_HEAD_FAIL + ". " + (" ".join(said) if said else "Hint: " + DRAFT_HEAD_HINT)
 
 
@@ -340,7 +340,7 @@ def start_exit_note(rc: int | None, exe=None) -> str:
             note += f" ({', '.join(m.upper() for m in missing)} missing; {isa})"
         elif isa:
             note += f"; the CPU reports AVX, AVX2, FMA and F16C ({isa}), so this is a bug in the engine"
-        note += ".  Please report it with the CPU model (github.com/Niko1221/Strata/issues)."
+        note += ".  Please report it with the CPU model (github.com/MMadmer/Quasar/issues)."
     return note
 
 
@@ -361,7 +361,7 @@ def start_log_marks(log: str | None, offset: int) -> list:
 # A start that ends at once with the GPU runtime's own failure and none of the engine's lines: on ROCm, a start right
 # after the previous engine exited can fail inside the runtime's device/queue set-up while the old process's queues are
 # still being torn down ("terminate called after throwing an instance of 'rocr::AMD::hsa_exception'", or an exit with
-# nothing in the log).  Such a start is tried again after a short wait (STRATA_START_RETRIES, default 3; 0: never).
+# nothing in the log).  Such a start is tried again after a short wait (QUASAR_START_RETRIES, default 3; 0: never).
 TRANSIENT_START_MARKS = ("hsa_exception", "HSA_STATUS_ERROR", "hsaKmt")
 
 
@@ -404,7 +404,7 @@ def conversation_cache_view(info: dict, hist: list, totals: dict, parked: dict) 
     --conversation-cache-mib: budget, slots, what its log says) and how much of the prompts the cache gave back."""
     mib = info.get("conversation_cache_mib")
     if not (isinstance(mib, int) and mib > 0):
-        # strata-inkling's own budget (--slot-cache-mib, INFO slot_cache_mib; 0 when the load cannot park): the same card
+        # quasar-inkling's own budget (--slot-cache-mib, INFO slot_cache_mib; 0 when the load cannot park): the same card
         try:
             slot_mib = int(info.get("slot_cache_mib") or 0)
         except (TypeError, ValueError):
@@ -420,7 +420,7 @@ def conversation_cache_view(info: dict, hist: list, totals: dict, parked: dict) 
             "last_prompt": last.get("prompt_tokens") if last else None}
 
 
-_BTRACE = bool(os.environ.get("STRATA_BATCH_TRACE"))
+_BTRACE = bool(os.environ.get("QUASAR_BATCH_TRACE"))
 
 
 def btrace(*a):
@@ -438,7 +438,7 @@ FATAL_PREFIXES = ("ERR verify: timed out at layer ", "ERR verify batch: timed ou
 
 def parse_engine_stage_line(line: str) -> list[dict] | None:
     """Accept only the engine's final, contiguous stage plan (inclusive layer ends)."""
-    prefix = "strata serve: layer split: layers "
+    prefix = "quasar serve: layer split: layers "
     suffix = ", one hand-off per window"
     if not line.startswith(prefix) or not line.rstrip("\r\n").endswith(suffix):
         return None
@@ -676,7 +676,7 @@ def vision_start_error(line: str, log=None, code: int | None = None, waited: flo
 
 
 class VisionNoRoom(RuntimeError):
-    """The picture reader could not start because its card has no room for it (`room`: strata_control.reader_room.NoRoom)."""
+    """The picture reader could not start because its card has no room for it (`room`: quasar_control.reader_room.NoRoom)."""
 
     def __init__(self, message: str, room):
         super().__init__(message)
@@ -715,29 +715,29 @@ def card_roles_lines(cfg: dict) -> list[str]:
     """The plain lines printed at start: the roles (cards numbered as nvidia-smi numbers them), a hand-edited "gpu" that beat them, and the
     all-Off case.  SystemExit when every card is Off and the engine cannot start without one (the CUDA, HIP and SYCL engines)."""
     roles, problem = gpu_roles.saved_roles(cfg)
-    out = [f"[strata] {problem}"] if problem else []
+    out = [f"[quasar] {problem}"] if problem else []
     if roles is None:
         return out
     if gpu_all_off(cfg):
         if cfg.get("backend") in ("cpu", "metal") or sys.platform == "darwin":
-            out.append("[strata] every graphics card is Off: " + gpu_roles.CPU_ONLY_LINE)
+            out.append("[quasar] every graphics card is Off: " + gpu_roles.CPU_ONLY_LINE)
             return out
-        raise SystemExit("[strata] every graphics card is set to Off, and this engine cannot start without one. Turn a card on "
-                         "(Main or Helper) in the app or with strata launch --gpu-roles.")
+        raise SystemExit("[quasar] every graphics card is set to Off, and this engine cannot start without one. Turn a card on "
+                         "(Main or Helper) in the app or with quasar launch --gpu-roles.")
     word = {"main": "Main", "helper": "Helper", "off": "Off"}
-    out.append("[strata] card roles: " + ", ".join(f"{word[r]} GPU {i}" for r in ("main", "helper", "off")
+    out.append("[quasar] card roles: " + ", ".join(f"{word[r]} GPU {i}" for r in ("main", "helper", "off")
                                                     for i in sorted(roles) if roles[i] == r) + " (numbers as nvidia-smi gives them)")
     return out
 
 
 def engine_binary(exe: str, cfg: dict | None = None) -> str:
     """The file that holds the engine's own option strings, for a feature check that reads it.  The Intel launcher
-    (sycl/serve/strata-sycl.sh) is a shell script that runs its repo's STRATA_SYCL_BIN (default build-sycl-aot/strata)
+    (sycl/serve/quasar-sycl.sh) is a shell script that runs its repo's QUASAR_SYCL_BIN (default build-sycl-aot/quasar)
     in a container, so the check reads that binary, not the script.  Any other `exe` is the engine itself."""
     p = Path(exe)
-    if p.name == "strata-sycl.sh":
-        rel = ((cfg or {}).get("env") or {}).get("STRATA_SYCL_BIN") or os.environ.get("STRATA_SYCL_BIN") \
-            or "build-sycl-aot/strata"
+    if p.name == "quasar-sycl.sh":
+        rel = ((cfg or {}).get("env") or {}).get("QUASAR_SYCL_BIN") or os.environ.get("QUASAR_SYCL_BIN") \
+            or "build-sycl-aot/quasar"
         b = p.resolve().parents[2] / rel
         if b.is_file():
             return str(b)
@@ -795,10 +795,10 @@ def layer_split_of(cfg: dict) -> bool:
 
 
 def own_path_context_warning(cfg: dict, args: list, vram_mib: float | None) -> str | None:
-    """The sentence for a Qwen3.6 start whose --max-context does not fit its one card (strata_control/own_path_fit.py, the rule setup's menu
+    """The sentence for a Qwen3.6 start whose --max-context does not fit its one card (quasar_control/own_path_fit.py, the rule setup's menu
     uses); None for any other model, a context that fits, or a card that is not known.  Nothing about the start changes."""
     try:
-        from strata_control import custom_models, own_path_fit
+        from quasar_control import custom_models, own_path_fit
         fit = custom_models.own_path_inputs(cfg) or own_path_fit.from_model_name(cfg.get("model_name"))      # a custom build: the closest published size's rule
         if not fit or not vram_mib or "--max-context" not in args:
             return None
@@ -811,7 +811,7 @@ def own_path_context_warning(cfg: dict, args: list, vram_mib: float | None) -> s
 PARALLEL_MAX = 8      # without a layer split the engine's batch window holds at most 8 rows (kVerifyNarrowT); --batch-mtp waves more through it
 
 
-SPLIT_MAX_LANES = 8   # the all-cards split engine runs 1..8 lanes (strata_control/split_engine.py MAX_LANES)
+SPLIT_MAX_LANES = 8   # the all-cards split engine runs 1..8 lanes (quasar_control/split_engine.py MAX_LANES)
 
 
 def parallel_flag_conflicts(cfg: dict) -> bool:
@@ -845,16 +845,16 @@ def parallel_args(cfg: dict, args: list[str]) -> list[str]:
     if n is None or n is False:
         return []
     if isinstance(n, bool) or not isinstance(n, int):
-        print(f'[strata] "parallel" must be a whole number of requests (2..{PARALLEL_MAX}), not {n!r}: ignored',
+        print(f'[quasar] "parallel" must be a whole number of requests (2..{PARALLEL_MAX}), not {n!r}: ignored',
               flush=True)
         return []
     if n <= 1:
         return []
     # (on a layer split the pipelined groups each hold up to 8 slots - 16 in a HIP engine with wide windows - so more than 8 is
     # not a limit there: the engine says how many slots it runs, INFO batch_slots)
-    if (n > PARALLEL_MAX and "--batch-mtp" not in args and os.environ.get("STRATA_BATCH_MTP", "0") in ("", "0")
+    if (n > PARALLEL_MAX and "--batch-mtp" not in args and os.environ.get("QUASAR_BATCH_MTP", "0") in ("", "0")
             and not layer_split_of(cfg)):
-        print(f'[strata] "parallel": {n} - the engine runs at most {PARALLEL_MAX} requests together; it will use '
+        print(f'[quasar] "parallel": {n} - the engine runs at most {PARALLEL_MAX} requests together; it will use '
               f"{PARALLEL_MAX}", flush=True)
     return ["--batch", str(n)]
 
@@ -879,7 +879,7 @@ def pool_cores_args(cfg: dict, args: list[str]) -> list[str]:
     else:
         text = ""
     if not _POOL_CORES_OK.match(text):
-        print(f'[strata] "pool_cores" must be logical processor numbers like "0,2,4,6" or "2-14:2", not {value!r}: ignored '
+        print(f'[quasar] "pool_cores" must be logical processor numbers like "0,2,4,6" or "2-14:2", not {value!r}: ignored '
               "(the CPU workers keep their default placement)", flush=True)
         return []
     return ["--pool-cores", text]
@@ -954,13 +954,13 @@ def engine_has_text(exe: str, needle: bytes) -> bool | None:
 
 
 def draft_costs_dir() -> Path:
-    """Where the learned draft cost tables live: beside the saved tunings (strata_control/presets.py), in the user's Strata settings folder
-    (%APPDATA%\\Strata\\draft-costs, ~/.config/strata/draft-costs), which the Windows uninstaller's "remove my data" deletes with them.
-    STRATA_DRAFT_COSTS_DIR: another folder (tests and test jobs, which never write into a real settings folder)."""
-    explicit = os.environ.get("STRATA_DRAFT_COSTS_DIR")
+    """Where the learned draft cost tables live: beside the saved tunings (quasar_control/presets.py), in the user's Quasar settings folder
+    (%APPDATA%\\Quasar\\draft-costs, ~/.config/quasar/draft-costs), which the Windows uninstaller's "remove my data" deletes with them.
+    QUASAR_DRAFT_COSTS_DIR: another folder (tests and test jobs, which never write into a real settings folder)."""
+    explicit = os.environ.get("QUASAR_DRAFT_COSTS_DIR")
     if explicit:
         return Path(explicit).expanduser()
-    from strata_control import profiles
+    from quasar_control import profiles
     return profiles.profile_dir().parent / "draft-costs"
 
 
@@ -1026,7 +1026,7 @@ HIP_IGPU_ARCHS = engine_component.HIP_IGPU_ARCHS      # one list, also what the 
 
 
 def parse_hip_devices(text: str) -> list[dict]:
-    """`strata-device --list-devices`: [{"index", "name", "arch", "vram_gb", "integrated", "cannot_run"}], numbered as the HIP runtime numbers them."""
+    """`quasar-device --list-devices`: [{"index", "name", "arch", "vram_gb", "integrated", "cannot_run"}], numbered as the HIP runtime numbers them."""
     found: list[dict] = []
     for line in text.splitlines():
         s = line.strip()
@@ -1051,7 +1051,7 @@ def hip_no_card_message(devices: list[dict]) -> str:
     """The plain line when the engine has code for none of the computer's cards."""
     cards = ", ".join(f"{d['name'] or 'graphics card'} ({d['arch'] or 'unknown'}{', integrated' if d['integrated'] else ''})" for d in devices)
     built = next((m.group(1) for d in devices for m in [re.search(r"compiled for \(([^)]*)\)", d["cannot_run"] or "")] if m), "")
-    text = f"[strata] none of this computer's graphics cards has code in this Strata engine{f' (it is built for {built})' if built else ''}. Cards found: {cards}."
+    text = f"[quasar] none of this computer's graphics cards has code in this Quasar engine{f' (it is built for {built})' if built else ''}. Cards found: {cards}."
     note = engine_component.no_package_note([d["arch"] for d in devices])
     return text + (f" {note}" if note else "")
 
@@ -1097,16 +1097,16 @@ def _dir_writable(p: str) -> bool:
 
 
 def sh_stream_warning(env: dict, cfg: dict) -> str | None:
-    """#3895: the shared-expert fork (STRATA_SH_STREAM=1) together with KV streaming (--kv-resident) made one Windows RX 6900 XT fail on the first
+    """#3895: the shared-expert fork (QUASAR_SH_STREAM=1) together with KV streaming (--kv-resident) made one Windows RX 6900 XT fail on the first
     request ("verify: unspecified launch failure"); each alone, or Linux, did not. A warning, not a refusal: the person set the variable, the
     engine runs as asked, and the line says what to take out."""
-    if os.name != "nt" or str(env.get("STRATA_SH_STREAM", "")).strip() in ("", "0"):
+    if os.name != "nt" or str(env.get("QUASAR_SH_STREAM", "")).strip() in ("", "0"):
         return None
     args = [str(a) for a in cfg.get("args") or []]
     if "--kv-resident" not in args:
         return None
-    return ("[strata] WARNING: STRATA_SH_STREAM=1 with --kv-resident (KV streaming) failed on the first request on one Windows RX 6000 PC "
-            "(\"verify: unspecified launch failure\", #3895). If the engine stops that way, take STRATA_SH_STREAM out of the config's env "
+    return ("[quasar] WARNING: QUASAR_SH_STREAM=1 with --kv-resident (KV streaming) failed on the first request on one Windows RX 6000 PC "
+            "(\"verify: unspecified launch failure\", #3895). If the engine stops that way, take QUASAR_SH_STREAM out of the config's env "
             "(AMD runs without it by default) or run without --kv-resident, and tell us the card and the driver.")
 
 
@@ -1121,8 +1121,8 @@ def card_note(cfg: dict, env: dict) -> str | None:
         return None
     names = [f"CUDA{i}" for i in range(len(mine))]
     if len(mine) == 1:
-        return f"[strata] running on GPU {mine[0]} (as nvidia-smi numbers it); the engine's log calls it GPU 0 / CUDA0"
-    return (f"[strata] cards in stage order: GPU {', then GPU '.join(mine)} (as nvidia-smi numbers them); the engine's log calls them "
+        return f"[quasar] running on GPU {mine[0]} (as nvidia-smi numbers it); the engine's log calls it GPU 0 / CUDA0"
+    return (f"[quasar] cards in stage order: GPU {', then GPU '.join(mine)} (as nvidia-smi numbers them); the engine's log calls them "
             f"{', '.join(names)} - the first runs the first layers and the picture reader, the last runs the head and the draft layer")
 
 
@@ -1166,8 +1166,8 @@ def engine_arch_note(cfg: dict, cards: dict[int, int] | None = None, built: dict
         if not miss:
             return None
         names = ", ".join(f"sm_{m}" for m in miss)
-        return (f"[strata] this engine was built for {', '.join(f'sm_{a}' for a in archs)}, but a graphics card in use is {names}: long prompts "
-                "can stop with \"unspecified launch failure\". Update the engine (./setup.sh --update, or `strata update`) so it is built for every card in this PC.")
+        return (f"[quasar] this engine was built for {', '.join(f'sm_{a}' for a in archs)}, but a graphics card in use is {names}: long prompts "
+                "can stop with \"unspecified launch failure\". Update the engine (./setup.sh --update, or `quasar update`) so it is built for every card in this PC.")
     except Exception:
         return None
 
@@ -1190,7 +1190,7 @@ class ByteTokenizer:
         return self.encode_marked(text, parse_special, plain)[0]
 
     def encode_marked(self, text, parse_special=False, plain=()):
-        """encode() and its resume points (after each special), as strata_tokenizer's for PromptEncoder."""
+        """encode() and its resume points (after each special), as quasar_tokenizer's for PromptEncoder."""
         out, marks, i = [], [], 0
         while i < len(text):
             for k, s in enumerate(self.SPECIALS):

@@ -47,7 +47,7 @@ function subscribe(listener: () => void) {
   if (listeners.size === 1) {
     if (!isHidden()) void refresh();
     timer = setInterval(pollBoard, 4000);
-    window.addEventListener('strata:tasks', refreshBoard);
+    window.addEventListener('quasar:tasks', refreshBoard);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onBoardVisibility);
   }
   return () => {
@@ -55,7 +55,7 @@ function subscribe(listener: () => void) {
     if (!listeners.size && timer) {
       clearInterval(timer);
       timer = null;
-      window.removeEventListener('strata:tasks', refreshBoard);
+      window.removeEventListener('quasar:tasks', refreshBoard);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onBoardVisibility);
     }
   };

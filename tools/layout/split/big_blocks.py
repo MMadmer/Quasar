@@ -7,7 +7,7 @@ import sys
 path, a, b = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 mn = int(sys.argv[sys.argv.index("--min") + 1]) if "--min" in sys.argv else 150
 L = open(path, encoding="utf-8", errors="replace").read().split("\n")
-decl = re.compile(r"^    (?:const\s+|static\s+|constexpr\s+)*(?:auto|int|int32_t|int64_t|uint32_t|uint64_t|size_t|bool|double|float|std::[\w:<>,\* ]+|strata::[\w:<>,\* ]+|[A-Z]\w+)[&\*]?\s+[a-z_]\w*\s*(=|\{|\(|;|\[)")
+decl = re.compile(r"^    (?:const\s+|static\s+|constexpr\s+)*(?:auto|int|int32_t|int64_t|uint32_t|uint64_t|size_t|bool|double|float|std::[\w:<>,\* ]+|quasar::[\w:<>,\* ]+|[A-Z]\w+)[&\*]?\s+[a-z_]\w*\s*(=|\{|\(|;|\[)")
 decls = []
 blocks = []
 i = a

@@ -1,12 +1,12 @@
-// qsa_batch_problem (include/strata/kernels/qsa_batch_check.hpp): each failed predicate of the batch indexer append names itself (#5822).  No GPU.
+// qsa_batch_problem (include/quasar/kernels/qsa_batch_check.hpp): each failed predicate of the batch indexer append names itself (#5822).  No GPU.
 #include <cstdio>
 #include <limits>
 #include <string>
 
-#include "strata/kernels/qsa_batch_check.hpp"
+#include "quasar/kernels/qsa_batch_check.hpp"
 
-using strata::kernels::QsaBatchArgs;
-using strata::kernels::qsa_batch_problem;
+using quasar::kernels::QsaBatchArgs;
+using quasar::kernels::qsa_batch_problem;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)

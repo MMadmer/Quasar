@@ -593,7 +593,7 @@ export function ChatScreen() {
             const out = quotedMessage(quotes, text, numberQuotes);
             if (plan === 'steer') {
                 const id = session.id;
-                const key = `strata.chat-draft.${id}`;
+                const key = `quasar.chat-draft.${id}`;
                 if (steering.current.has(id)) return;
                 steering.current.add(id);
                 // Pictures use the ordinary send path. Leave them attached for the parked message.
@@ -739,8 +739,8 @@ function useSlashCommands(clear: () => void, setDraft: (value: string) => void):
         { id: 'research', label: '/research', hint: 'Search the web, read the pages and answer with sources', icon: 'search', run: () => setDraft('/research ') },
         { id: 'compact', label: '/compact', hint: 'Summarize the older messages so the chat is faster and has room again', icon: 'layers', run: () => { clear(); void sendMessage('/compact'); } },
         { id: 'loop', label: '/loop', hint: 'Repeat a message every few minutes while this chat is open', icon: 'refresh', run: () => setDraft('/loop 10m ') },
-        { id: 'website', label: '/website', hint: 'Open a website in the preview sidebar', icon: 'link', run: () => { clear(); window.dispatchEvent(new Event('strata:open-website')); } },
-        { id: 'preview', label: '/preview', hint: 'Open a local file in the preview sidebar', icon: 'file', run: () => { clear(); window.dispatchEvent(new Event('strata:open-preview')); } },
+        { id: 'website', label: '/website', hint: 'Open a website in the preview sidebar', icon: 'link', run: () => { clear(); window.dispatchEvent(new Event('quasar:open-website')); } },
+        { id: 'preview', label: '/preview', hint: 'Open a local file in the preview sidebar', icon: 'file', run: () => { clear(); window.dispatchEvent(new Event('quasar:open-preview')); } },
         { id: 'pause-for-update', label: '/pause-for-update', hint: 'Save progress and pause all agents for an update', icon: 'stop', run: () => { clear(); void pauseForUpdate(); } },
         { id: 'resume-agents', label: '/resume-agents', hint: 'Let the paused agents work again', icon: 'refresh', run: () => { clear(); void resumeAfterUpdate(); } },
         ...(demo ? [{ id: 'subagents', label: '/subagents', hint: 'Preview subagent statistics', icon: 'experts' as const, run: () => { clear(); createSubagentExample(); } }] : []),
@@ -814,7 +814,7 @@ function Composer({ composerRef, loaded, streaming, onSubmit, onKey, session, on
     onPreview: (a: PreviewArtifact) => void;
     textareaRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
-    const draftKey = `strata.chat-draft.${session?.id ?? 'new'}`;
+    const draftKey = `quasar.chat-draft.${session?.id ?? 'new'}`;
     const readSavedDraft = (key: string) => {
         const saved = sessionStorage.getItem(key);
         if (saved && !saved.trim()) {
@@ -975,7 +975,7 @@ function Composer({ composerRef, loaded, streaming, onSubmit, onKey, session, on
           <div className="st-composer" data-awaiting-answer={awaitingQuestion || undefined}>
           {tr(attachedFiles.length ? <div className="composer-attachments">{tr(attachedFiles.map(a => <div key={a.id} className="composer-att">{a.content ? <button type="button" className="composer-att__btn" onClick={() => onPreview({ id: a.id, kind: 'markdown', title: a.name, content: a.content! })}><Icon name="file" size={14}/><span>{a.name}</span></button> : <span className="composer-att__btn"><Icon name="file" size={14}/><span>{a.name}</span></span>}<IconBtn name="x" size={12} title={tr("Remove {0}", [a.name])} onClick={() => setAttachedFiles(prev => prev.filter(x => x.id !== a.id))}/></div>))}</div> : null)}
           {tr(photos.length ? <ChatPhotos photos={photos} onRemove={id => removeChatPhoto(id, session?.id)}/> : null)}
-          <textarea ref={textareaRef} rows={1} value={draft} disabled={awaitingQuestion} aria-label={tr("Message Strata")} placeholder={tr(awaitingQuestion ? 'Answer the question above to continue…' : canChat ? 'Message Strata…' : 'Load a model to start chatting…')} onFocus={() => setSlashDismissed(false)} onBlur={() => { ime.current.reset(); if (draftRef.current && !draftRef.current.trim()) setDraft(''); }} onCompositionStart={() => ime.current.compositionStart()} onCompositionEnd={(e) => ime.current.compositionEnd(e.timeStamp)} onPaste={(e) => {
+          <textarea ref={textareaRef} rows={1} value={draft} disabled={awaitingQuestion} aria-label={tr("Message Quasar")} placeholder={tr(awaitingQuestion ? 'Answer the question above to continue…' : canChat ? 'Message Quasar…' : 'Load a model to start chatting…')} onFocus={() => setSlashDismissed(false)} onBlur={() => { ime.current.reset(); if (draftRef.current && !draftRef.current.trim()) setDraft(''); }} onCompositionStart={() => ime.current.compositionStart()} onCompositionEnd={(e) => ime.current.compositionEnd(e.timeStamp)} onPaste={(e) => {
             // A picture on the clipboard (a screenshot, a copied image) is attached like a dropped file; text pastes as usual.
             const files = pastedFiles(e.clipboardData);
             if (!files.length)

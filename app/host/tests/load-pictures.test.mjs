@@ -4,7 +4,7 @@
  * exactly where its run config has them, and must never rewrite data_dir in the settings. No internet: the model loads without pictures and says so in one line.
  * Control is a fake that records what the host asked it to do; nothing here starts an engine or reaches a network.
  */
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -23,15 +23,15 @@ const listing = root => { const out = {}; const walk = dir => { for (const e of 
 /**
  * layout 'own'      the model's files in their own folder, its pack and draft layer in a data folder that is not the app's models folder (the owner's case)
  * layout 'normal'   everything under <data>/models/<tag>, <data>/packs, <data>/mtp (what the app's own download makes)
- * layout 'local'    a model added with "Use a local GGUF": files in the person's folder, pack and draft layer in a Strata data folder of that day
+ * layout 'local'    a model added with "Use a local GGUF": files in the person's folder, pack and draft layer in a Quasar data folder of that day
  */
 function fixture({ layout = 'own', vision = null, arch = undefined, onFetch = null, mmprojFile = false, engineRoot = null, epoch = undefined, q4 = null } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-lp-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-lp-test-'));
   const install = join(root, 'install'), data = join(root, 'host-data'), home = join(root, 'home'), modelsDir = join(home, 'models');
   for (const d of [install, data, modelsDir]) mkdirSync(d, { recursive: true });
-  const earlier = process.env.STRATA_INSTALL_DIR;
-  process.env.STRATA_INSTALL_DIR = install;
-  const dataFolder = layout === 'own' ? join(root, 'qwen-own') : layout === 'normal' ? join(root, 'Strata-data') : join(root, 'Strata-data');
+  const earlier = process.env.QUASAR_INSTALL_DIR;
+  process.env.QUASAR_INSTALL_DIR = install;
+  const dataFolder = layout === 'own' ? join(root, 'qwen-own') : layout === 'normal' ? join(root, 'Quasar-data') : join(root, 'Quasar-data');
   const modelFolder = layout === 'normal' ? join(dataFolder, 'models', 'IQ3_S') : layout === 'local' ? join(root, 'my-files', 'IQ3_S') : join(dataFolder, 'IQ3_S');
   const gguf = join(modelFolder, 'Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf');
   mkdirSync(modelFolder, { recursive: true });
@@ -41,30 +41,30 @@ function fixture({ layout = 'own', vision = null, arch = undefined, onFetch = nu
   writeFileSync(join(pack, 'native_experts.txt'), 'x'); writeFileSync(join(mtp, 'experts.bin'), 'e'); writeFileSync(join(dataFolder, 'mtp', 'mtp-q2_0.gguf'), 'm');
   const mmproj = join(dataFolder, 'models', 'mmproj-Qwen3.8-Flash-Next-BF16.gguf');
   if (mmprojFile) { mkdirSync(join(dataFolder, 'models'), { recursive: true }); writeFileSync(mmproj, 'mm'); }
-  const configPath = join(install, 'strata-iq3_s.json');
+  const configPath = join(install, 'quasar-iq3_s.json');
   const args = ['--pack', pack, '--native', gguf, '--ple-gguf', gguf.replace('00001', '00002'), '--mtp', mtp, '--max-context', '8192', '--kv', 'int8'];
-  const config = { exe: 'component:strata-engine', tokenizer: join(pack, 'tokenizer'), args, model_name: 'qwen3.8-flash-next-iq3_s', port: 8080, ...(arch ? { arch } : {}),
-    ...(vision ? { vision: { exe: join(root, 'engine', 'strata-vision'), mmproj, model: gguf, gpu: false, max_tokens: 300 } } : {}) };
+  const config = { exe: 'component:quasar-engine', tokenizer: join(pack, 'tokenizer'), args, model_name: 'qwen3.8-flash-next-iq3_s', port: 8080, ...(arch ? { arch } : {}),
+    ...(vision ? { vision: { exe: join(root, 'engine', 'quasar-vision'), mmproj, model: gguf, gpu: false, max_tokens: 300 } } : {}) };
   /* q4: a Qwen4 .strata tier (Compact) on the standalone host: Control's word on pictures (the catalog row's `images`), the card's make, and whether the engine stops when it starts with --vision */
   if (q4) {
     const q4dir = join(root, 'q4'); mkdirSync(q4dir, { recursive: true });
     for (const f of ['Qwen4-35B-A3B-Compact.strata', 'Qwen4-35B-A3B-Vision.strata', 'Qwen4-35B-A3B-PLE-Q4.gguf']) writeFileSync(join(q4dir, f), 'x');
-    Object.assign(config, { exe: 'component:strata-q4-lite/strata-q4-lite', arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-compact', backend: q4.backend ?? 'cuda',
+    Object.assign(config, { exe: 'component:quasar-q4-lite/quasar-q4-lite', arch: 'qwen4exp_q4_lite', model_name: 'qwen4-35b-a3b-compact', backend: q4.backend ?? 'cuda',
       args: ['--model', join(q4dir, 'Qwen4-35B-A3B-Compact.strata'), '--ple-gguf', join(q4dir, 'Qwen4-35B-A3B-PLE-Q4.gguf'), '--max-ctx', '8192', '--vision', join(q4dir, 'Qwen4-35B-A3B-Vision.strata')] });
     delete config.tokenizer;
   }
   writeFileSync(configPath, JSON.stringify(config));
-  const settingsFile = process.env.STRATA_SETTINGS_FILE;
-  writeFileSync(settingsFile, JSON.stringify({ data_dir: join(root, 'host-owned', 'Strata-data'), data_dir_at: 1700000000 }));
+  const settingsFile = process.env.QUASAR_SETTINGS_FILE;
+  writeFileSync(settingsFile, JSON.stringify({ data_dir: join(root, 'host-owned', 'Quasar-data'), data_dir_at: 1700000000 }));
   const calls = [], saved = [], rpc = [];
   const control = {
     control: { dir: join(root, 'control'), python: join(root, 'control', 'python', 'python') }, version: '0.2.9',
     async installedModels() {
       const gone = vision && !existsSync(mmproj);
       return { install_dir: install, models: [{ id: 'iq3_s', name: 'qwen3.8-flash-next-iq3_s', source_config: configPath, context_tokens: 8192, backend: 'cuda',
-        component_status: String(arch ?? '').startsWith('deepseek') ? 'retired' : gone ? 'missing_or_invalid' : 'present', ...(String(arch ?? '').startsWith('deepseek') ? { retired: 'deepseek', retired_line: 'DeepSeek - no longer supported.', refusal: 'DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw is a DeepSeek model. This version of Strata no longer runs DeepSeek models, so it was not started. Choose a Qwen model to run instead. If you no longer need the DeepSeek files, you can delete that folder to free the space.' } : {}), ...(gone ? { missing: [{ part: 'vision/mmproj', file: 'mmproj-Qwen3.8-Flash-Next-BF16.gguf', status: 'missing' }], issue_codes: ['COMPONENT_MISSING'] } : { missing: [], issue_codes: [] }) }] };
+        component_status: String(arch ?? '').startsWith('deepseek') ? 'retired' : gone ? 'missing_or_invalid' : 'present', ...(String(arch ?? '').startsWith('deepseek') ? { retired: 'deepseek', retired_line: 'DeepSeek - no longer supported.', refusal: 'DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw is a DeepSeek model. This version of Quasar no longer runs DeepSeek models, so it was not started. Choose a Qwen model to run instead. If you no longer need the DeepSeek files, you can delete that folder to free the space.' } : {}), ...(gone ? { missing: [{ part: 'vision/mmproj', file: 'mmproj-Qwen3.8-Flash-Next-BF16.gguf', status: 'missing' }], issue_codes: ['COMPONENT_MISSING'] } : { missing: [], issue_codes: [] }) }] };
     },
-    async engine() { return { usable: true, backend: 'cuda', components_dir: join(root, 'c'), engine: { version: '0.1.55', platform: 'linux-x86_64', backend: 'cuda', exe: join(root, 'engine', 'strata'), root: engineRoot ?? join(root, 'engine') } }; },
+    async engine() { return { usable: true, backend: 'cuda', components_dir: join(root, 'c'), engine: { version: '0.1.55', platform: 'linux-x86_64', backend: 'cuda', exe: join(root, 'engine', 'quasar'), root: engineRoot ?? join(root, 'engine') } }; },
     async saveProfile(name, path) { calls.push(['saveProfile', name]); saved.push(JSON.parse(readFileSync(path, 'utf8'))); return {}; },
     async start() { calls.push(['start']); if (q4?.stopsWithVision && saved.at(-1)?.args?.includes('--vision')) throw new ControlError('server_exited: the engine stopped before it was ready', { exitCode: 1, output: { error: { message: 'server_exited' } } }); return { ok: true, state: 'ready' }; },
     async stop() { return { ok: true }; },
@@ -74,7 +74,7 @@ function fixture({ layout = 'own', vision = null, arch = undefined, onFetch = nu
       options.onEvent?.({ event: 'progress', step: 'Downloading the picture files…', done: 9e8, total: 9e8 });
       mkdirSync(join(options.dataDir, 'models'), { recursive: true });
       writeFileSync(mmproj, 'mmproj');
-      return { ok: true, event: 'result', mmproj, vision: { exe: join(root, 'engine', 'strata-vision'), mmproj, model: gguf, gpu: false, max_tokens: 300, threads: 6 }, fetched: true, note: '', data_dir: options.dataFolder };
+      return { ok: true, event: 'result', mmproj, vision: { exe: join(root, 'engine', 'quasar-vision'), mmproj, model: gguf, gpu: false, max_tokens: 300, threads: 6 }, fetched: true, note: '', data_dir: options.dataFolder };
     },
   };
   const catalog = { families: [q4 ? { family: 'qwen4-35b-a3b', title: 'Qwen4-35B-A3B', about: 'x', images: q4.images !== false, experimental: false, sizes: [
@@ -83,7 +83,7 @@ function fixture({ layout = 'own', vision = null, arch = undefined, onFetch = nu
     contexts: [8192, 32768], recommendation: { family: 'qwen', model: 'IQ3_S', context: 32768 }, context_note: '' };
   const hardware = { ram_gb: 63, cpu: { name: 'cpu', cores: 12 }, engine_vendor: 'nvidia', gpus: [{ index: 0, name: 'NVIDIA GeForce RTX 5070', vendor: 'nvidia', vram_gb: 11.9, arch: 120, usable: true }] };
   const spawnProcess = (command, argv) => {
-    if (!String(argv[0]).endsWith('strata_mcp.py')) throw new Error('no process but the installer may be started in packaged mode: ' + command + ' ' + argv.join(' '));
+    if (!String(argv[0]).endsWith('quasar_mcp.py')) throw new Error('no process but the installer may be started in packaged mode: ' + command + ' ' + argv.join(' '));
     const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.exitCode = null;
     child.kill = () => { child.exitCode = 0; queueMicrotask(() => child.emit('exit', 0)); return true; };
     child.stdin = { write(line) {
@@ -91,10 +91,10 @@ function fixture({ layout = 'own', vision = null, arch = undefined, onFetch = nu
       if (message.method === 'tools/call') rpc.push(message.params);
       let result;
       if (message.method === 'initialize') result = { protocolVersion: '2024-11-05' };
-      else if (message.method === 'tools/list') result = { tools: ['strata_models', 'strata_status', 'strata_install', 'strata_remove', 'strata_reset_model'].map(name => ({ name })) };
-      else if (message.params.name === 'strata_reset_model') result = { structuredContent: message.params.arguments?.confirm ? { summary: 'Reset done' } : { summary: 'Plan: the run config goes back to the defaults; the files stay. Nothing was done yet.', plan: { keep: ['model files'] } } };
-      else if (message.params.name === 'strata_models') result = { structuredContent: catalog };
-      else if (message.params.name === 'strata_status') result = { structuredContent: { hardware, recommendation: catalog.recommendation, install: null, running: [], summary: 'x', ...(epoch === undefined ? {} : { installed: { models: [{ model: 'iq3_s', disk_gb: 1, ...(epoch === null ? {} : { settings_epoch: epoch }) }] } }) } };
+      else if (message.method === 'tools/list') result = { tools: ['quasar_models', 'quasar_status', 'quasar_install', 'quasar_remove', 'quasar_reset_model'].map(name => ({ name })) };
+      else if (message.params.name === 'quasar_reset_model') result = { structuredContent: message.params.arguments?.confirm ? { summary: 'Reset done' } : { summary: 'Plan: the run config goes back to the defaults; the files stay. Nothing was done yet.', plan: { keep: ['model files'] } } };
+      else if (message.params.name === 'quasar_models') result = { structuredContent: catalog };
+      else if (message.params.name === 'quasar_status') result = { structuredContent: { hardware, recommendation: catalog.recommendation, install: null, running: [], summary: 'x', ...(epoch === undefined ? {} : { installed: { models: [{ model: 'iq3_s', disk_gb: 1, ...(epoch === null ? {} : { settings_epoch: epoch }) }] } }) } };
       else if (Object.keys(message.params.arguments ?? {}).length === 0) result = { structuredContent: { summary: 'Install finished', install: { running: false, exit_code: 0 } } };
       else if (message.params.arguments?.confirm) result = { structuredContent: { summary: 'Install started', plan: {}, install: { running: true, step: '1/7 checking your PC' } } };
       else result = { structuredContent: { summary: 'Plan', plan: { title: 'Qwen3.8-Flash-Next IQ3_S', download_gb: 0, disk_short: null } } };
@@ -105,10 +105,10 @@ function fixture({ layout = 'own', vision = null, arch = undefined, onFetch = nu
   const native = createNativeControl({ control, directory: data, spawnProcess, fetcher: async () => Response.json({ status: 'ok' }), requests: () => [], modelsDirectory: () => modelsDir,
     hardwareProbe: () => [{ index: 0, vram_gb: 11.9 }] });
   const fetches = () => calls.filter(c => c[0] === 'picturesFetch').map(c => c[1]);
-  const installs = () => rpc.filter(p => p.name === 'strata_install');
+  const installs = () => rpc.filter(p => p.name === 'quasar_install');
   return { native, calls, saved, rpc, fetches, installs, root, install, data, home, modelsDir, dataFolder, modelFolder, gguf, pack, mtp, mmproj, configPath, args, settingsFile,
     config: () => JSON.parse(readFileSync(configPath, 'utf8')), settings: () => readFileSync(settingsFile, 'utf8'),
-    cleanup: () => { if (earlier === undefined) delete process.env.STRATA_INSTALL_DIR; else process.env.STRATA_INSTALL_DIR = earlier; rmSync(root, { recursive: true, force: true }); } };
+    cleanup: () => { if (earlier === undefined) delete process.env.QUASAR_INSTALL_DIR; else process.env.QUASAR_INSTALL_DIR = earlier; rmSync(root, { recursive: true, force: true }); } };
 }
 const loadOp = (f, args) => f.native.operation('load', { model: 'iq3_s', ...args });
 
@@ -140,7 +140,7 @@ test('own folder: Load with Read pictures on downloads only the picture files in
     assert.equal(f.installs().length, 0, 'the installer was not asked to do anything: no re-check, no second pack, no second draft layer');
     const [asked] = f.fetches();
     assert.equal(f.fetches().length, 1);
-    assert.equal(asked.dataDir, f.dataFolder, 'the data folder of the model, not <home>/Strata-data');
+    assert.equal(asked.dataDir, f.dataFolder, 'the data folder of the model, not <home>/Quasar-data');
     assert.equal(asked.configPath, f.configPath);
     assert.equal(asked.vision, 'yes');
     assert.equal(asked.family, 'qwen');
@@ -151,7 +151,7 @@ test('own folder: Load with Read pictures on downloads only the picture files in
     const added = Object.keys(after).filter(k => !(k in treeBefore));
     assert.deepEqual(added.map(k => k.replaceAll('\\', '/')), ['/models/mmproj-Qwen3.8-Flash-Next-BF16.gguf']);
     for (const [k, size] of Object.entries(treeBefore)) assert.equal(after[k], size, `${k} untouched`);
-    assert.equal(existsSync(join(f.home, 'Strata-data')), false, 'no second data folder next to the app\'s models folder');
+    assert.equal(existsSync(join(f.home, 'Quasar-data')), false, 'no second data folder next to the app\'s models folder');
     assert.equal(existsSync(join(f.root, 'host-data', 'mtp')), false);
     const config = f.config();
     assert.deepEqual(config.args, configBefore.args, 'the pack, the draft layer and the other arguments are exactly as they were');
@@ -258,15 +258,15 @@ test('nothing is downloaded unless the Load asked for pictures, and never for a 
   // prepared, the file is there
   f = fixture({ vision: true, mmprojFile: true });
   try { await f.native.refresh(true); assert.equal((await finish(f.native, loadOp(f, { vision: 'yes' }).id)).state, 'done'); assert.equal(f.fetches().length, 0); assert.ok(f.saved[0].vision); } finally { await f.native.close(); f.cleanup(); }
-  // a DeepSeek model of an earlier Strata (Control: retired): the load stops with Control's own words, fetches nothing and writes nothing
+  // a DeepSeek model of an earlier Quasar (Control: retired): the load stops with Control's own words, fetches nothing and writes nothing
   f = fixture({ arch: 'deepseek41' });
   try {
     const m = (await f.native.refresh(true)).installed.models[0];
-    assert.deepEqual(m.retired, { line: 'DeepSeek - no longer supported.', refusal: 'DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw is a DeepSeek model. This version of Strata no longer runs DeepSeek models, so it was not started. Choose a Qwen model to run instead. If you no longer need the DeepSeek files, you can delete that folder to free the space.' });
+    assert.deepEqual(m.retired, { line: 'DeepSeek - no longer supported.', refusal: 'DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw is a DeepSeek model. This version of Quasar no longer runs DeepSeek models, so it was not started. Choose a Qwen model to run instead. If you no longer need the DeepSeek files, you can delete that folder to free the space.' });
     assert.equal(m.ready, false);
     const job = await finish(f.native, loadOp(f, { vision: 'yes' }).id);
     assert.equal(job.state, 'error');
-    assert.match(String(job.error), /is a DeepSeek model\. This version of Strata no longer runs DeepSeek models, so it was not started\./);
+    assert.match(String(job.error), /is a DeepSeek model\. This version of Quasar no longer runs DeepSeek models, so it was not started\./);
     assert.equal(f.fetches().length, 0);
     assert.equal(f.saved.length, 0, 'no profile is saved');
   } finally { await f.native.close(); f.cleanup(); }
@@ -351,7 +351,7 @@ test('a model added with "Use a local GGUF" keeps its folder when the person lat
   const f = fixture({ layout: 'local' });
   try {
     await f.native.refresh(true);
-    const elsewhere = join(f.root, 'elsewhere', 'Strata-data');
+    const elsewhere = join(f.root, 'elsewhere', 'Quasar-data');
     mkdirSync(elsewhere, { recursive: true });
     f.native.setDownloadDirectory(elsewhere);
     const chosen = f.settings();
@@ -414,7 +414,7 @@ test('every sentence the Load of the picture files can say is in the catalog in 
   const words = host.slice(host.indexOf('const PICTURES_WORDS={'), host.indexOf('const PLAIN_PICTURE_CODES'));
   const hostSentences = [...words.matchAll(/:'([^']+)'/g)].map(m => m[1]);
   assert.equal(hostSentences.length, 8, 'download, check, loading, offline, disk, failed, gone, fit');
-  // the sentences Control's pictures module gives the page's button (strata_control/pictures.py WORDS, with the "Try again" the module adds)
+  // the sentences Control's pictures module gives the page's button (quasar_control/pictures.py WORDS, with the "Try again" the module adds)
   const python = ["There is no internet connection, so the picture files can't be downloaded now.", 'There is not enough free disk space for the picture files (about 1 GB).',
     'The picture files could not be downloaded. Try again; it continues where it stopped.', 'The downloaded picture files did not pass the safety check, so they were deleted. Try again.',
     'The picture files could not be downloaded. Try again.'];
@@ -422,7 +422,7 @@ test('every sentence the Load of the picture files can say is in the catalog in 
     if (sentence === 'Loading the model…') continue;   // already in the Drafting catalog
     assert.ok(english.includes(sentence), `in the catalog: ${sentence}`);
   }
-  const source = read('../../../terminal/strata_control/pictures.py');
+  const source = read('../../../terminal/quasar_control/pictures.py');
   for (const sentence of python.slice(0, 2)) assert.ok(source.includes(sentence.replace(' Try again; it continues where it stopped.', '')), `the module says: ${sentence}`);
   const slots = t => (t.match(/\{\d+\}/g) ?? []).sort().join();
   for (const [id, text] of Object.entries(catalogs.en)) for (const l of langs) {
@@ -433,12 +433,12 @@ test('every sentence the Load of the picture files can say is in the catalog in 
   }
 });
 
-// A14: Control's settings_epoch (strata_status installed.models[], strata_mcp.py describe_config) reaches the page's installed row; no answer, no key (the button stays Load model)
+// A14: Control's settings_epoch (quasar_status installed.models[], quasar_mcp.py describe_config) reaches the page's installed row; no answer, no key (the button stays Load model)
 test('settings_epoch: a Control answer with stale and refresh arrives in the installed row; no answer means no key', async () => {
-  let f = fixture({ epoch: { stale: true, refresh: true, why: 'its engine options were planned by an older Strata' } });
+  let f = fixture({ epoch: { stale: true, refresh: true, why: 'its engine options were planned by an older Quasar' } });
   try {
     const row = (await f.native.refresh(true)).installed.models[0];
-    assert.deepEqual(row.settings_epoch, { stale: true, refresh: true, why: 'its engine options were planned by an older Strata' });
+    assert.deepEqual(row.settings_epoch, { stale: true, refresh: true, why: 'its engine options were planned by an older Quasar' });
     assert.deepEqual(f.native.state().installed.models[0].settings_epoch, row.settings_epoch, 'the same row is what /api/native serves');
   } finally { await f.native.close(); f.cleanup(); }
   f = fixture({ epoch: { stale: false, refresh: false, why: null } });
@@ -474,22 +474,22 @@ test('reset: the plan text comes first and changes nothing; the job resets the m
     await f.native.refresh(true);
     const plan = await f.native.resetPlan({ model: 'iq3_s' });
     assert.match(plan.summary, /run config goes back to the defaults/);
-    assert.deepEqual(f.rpc.filter(p => p.name === 'strata_reset_model').map(p => p.arguments), [{ model: 'iq3_s' }], 'the plan call has no confirm');
+    assert.deepEqual(f.rpc.filter(p => p.name === 'quasar_reset_model').map(p => p.arguments), [{ model: 'iq3_s' }], 'the plan call has no confirm');
     await assert.rejects(f.native.resetPlan({ model: '../x' }), /Choose an installed model/);
     const bad = await finish(f.native, f.native.operation('reset', { model: 'iq3_s' }).id);
     assert.equal(bad.state, 'error');
     assert.match(String(bad.error), /Choose how to prepare/);
-    assert.equal(f.rpc.filter(p => p.name === 'strata_reset_model' && p.arguments.confirm).length, 0, 'nothing was reset without a way to prepare it again');
+    assert.equal(f.rpc.filter(p => p.name === 'quasar_reset_model' && p.arguments.confirm).length, 0, 'nothing was reset without a way to prepare it again');
     const before = f.rpc.length;
     const job = await finish(f.native, f.native.operation('reset', { model: 'iq3_s', install: { family: 'qwen', model: 'iq3_s', context: 8192 } }).id);
     assert.equal(job.state, 'done', job.error);
     const after = f.rpc.slice(before).map(p => p.name);
-    assert.ok(after.indexOf('strata_reset_model') >= 0 && after.indexOf('strata_install') > after.indexOf('strata_reset_model'), 'reset first, then the install: ' + after.join(','));
-    assert.deepEqual(f.rpc.slice(before).find(p => p.name === 'strata_reset_model').arguments, { model: 'iq3_s', confirm: true });
+    assert.ok(after.indexOf('quasar_reset_model') >= 0 && after.indexOf('quasar_install') > after.indexOf('quasar_reset_model'), 'reset first, then the install: ' + after.join(','));
+    assert.deepEqual(f.rpc.slice(before).find(p => p.name === 'quasar_reset_model').arguments, { model: 'iq3_s', confirm: true });
   } finally { await f.native.close(); f.cleanup(); }
 });
 
-// #7905: a Qwen4 UD GGUF runs on `strata`, where `--vision` is a bare switch: Read pictures on keeps the run config's section and never writes `--vision <file>` into the arguments
+// #7905: a Qwen4 UD GGUF runs on `quasar`, where `--vision` is a bare switch: Read pictures on keeps the run config's section and never writes `--vision <file>` into the arguments
 test('Qwen4 UD GGUF with Read pictures on: the picture section is kept, nothing is fetched, and no --vision argument is written', async () => {
   const f = fixture({ arch: 'qwen4exp_q4_lite', vision: true, mmprojFile: true });
   try {
@@ -517,7 +517,7 @@ test('Qwen4 UD GGUF with Read pictures on and the picture file gone: the model l
 });
 
 // Pictures on a Qwen4 .strata tier (Compact) on NVIDIA: the host takes Control's word (the catalog row's `images`: the installed engine has the reader), not its frozen table.
-// Measured 2026-12-08: strata-q4-lite 0.1.76 on an RTX 5070 reads pictures on Compact (phaseA-tests/gui0229/notes).
+// Measured 2026-12-08: quasar-q4-lite 0.1.76 on an RTX 5070 reads pictures on Compact (phaseA-tests/gui0229/notes).
 test('Qwen4 Compact on CUDA, Control says the engine reads pictures: the start keeps --vision and the instance reads pictures', async () => {
   const f = fixture({ q4: { backend: 'cuda', images: true } });
   try {

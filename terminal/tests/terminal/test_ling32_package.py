@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import components, shape_engine
+from quasar_control import components, shape_engine
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT.parent / "tools" / "packaging"
@@ -21,7 +21,7 @@ import verify_pkg  # noqa: E402
 WINDOWS = os.name == "nt"
 V = engine_version.engine_version()                 # the ONE version (engine/CMakeLists.txt): packages here are built with it
 PC = components.host_platform()
-EXE = "strata-ling32.exe" if WINDOWS else "strata-ling32"
+EXE = "quasar-ling32.exe" if WINDOWS else "quasar-ling32"
 
 
 def stage(folder: Path, binary: bytes = b"ling32-program-" * 50, notice: bool = True) -> Path:
@@ -39,7 +39,7 @@ def shutil_copy(src: Path, dst: Path) -> None:
 
 
 def ec_read(folder: Path):
-    from strata_control import engine_component as ec
+    from quasar_control import engine_component as ec
     return ec.read_manifest_any(folder)
 
 
@@ -56,7 +56,7 @@ class Package(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             folder = self.build(td)
             m = json.loads((folder / "engine-component.json").read_text())
-            self.assertEqual((m["id"], m["name"], m["shape"], m["entrypoint"]), ("strata-ling32", "strata-ling32", "ling32", EXE))
+            self.assertEqual((m["id"], m["name"], m["shape"], m["entrypoint"]), ("quasar-ling32", "quasar-ling32", "ling32", EXE))
             self.assertEqual(verify_pkg.check(folder, run=False), [])
             self.assertTrue((folder / "licenses" / "NOTICE-ling32.txt").is_file())
 
@@ -67,7 +67,7 @@ class Package(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             src = Path(td) / "s"
             src.mkdir()
-            (src / ("strata.exe" if WINDOWS else "strata")).write_bytes(b"qwen" * 50)
+            (src / ("quasar.exe" if WINDOWS else "quasar")).write_bytes(b"qwen" * 50)
             with self.assertRaises(SystemExit) as caught:
                 package_engine.build(src, backend="cuda", version=V, target=PC, out=Path(td) / "o", archs=("sm_80", "sm_86"), variant="cuda12")
             self.assertIn("without sm_60", str(caught.exception))
@@ -87,9 +87,9 @@ class Package(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             src = Path(td) / "s"
             src.mkdir()
-            (src / ("strata-inkling.exe" if WINDOWS else "strata-inkling")).write_bytes(b"ink" * 50)
+            (src / ("quasar-inkling.exe" if WINDOWS else "quasar-inkling")).write_bytes(b"ink" * 50)
             (Path(td) / "o").mkdir()
-            folder = package_engine.build(src, backend="cuda", version=V, target=PC, out=Path(td) / "o", entry="strata-inkling.exe" if WINDOWS else "strata-inkling",
+            folder = package_engine.build(src, backend="cuda", version=V, target=PC, out=Path(td) / "o", entry="quasar-inkling.exe" if WINDOWS else "quasar-inkling",
                                           archs=("sm_86",), variant="cuda13", shape="inkling2")
             problems = verify_pkg.check(folder, run=False)
             self.assertTrue(any("not the Ling engine" in p for p in problems), problems)
@@ -97,11 +97,11 @@ class Package(unittest.TestCase):
     @unittest.skipIf(WINDOWS, "the stub program is a shell script")
     def test_the_version_check_runs_the_program(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-            good = self.build(td, binary=("#!/bin/sh\necho 'strata-ling32 " + V + "'\n").encode())
+            good = self.build(td, binary=("#!/bin/sh\necho 'quasar-ling32 " + V + "'\n").encode())
             self.assertEqual(verify_pkg.check(good, run=True), [])
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-            bad = self.build(td, binary=b"#!/bin/sh\necho 'strata 0.1.70'\n")
-            self.assertTrue(any("not 'strata-ling32 <version>'" in p for p in verify_pkg.check(bad, run=True)))
+            bad = self.build(td, binary=b"#!/bin/sh\necho 'quasar 0.1.70'\n")
+            self.assertTrue(any("not 'quasar-ling32 <version>'" in p for p in verify_pkg.check(bad, run=True)))
 
     def test_the_packager_adds_the_notices_of_the_bundled_libraries_and_verify_pkg_checks_them(self):
         """The generic rule (tools/packaging/lib_notices.py, called by package_engine.py): the ROCm / LLVM libraries bring their notices into the package, and verify_pkg.py checks them."""
@@ -112,7 +112,7 @@ class Package(unittest.TestCase):
             (Path(td) / "out").mkdir()
             folder = package_engine.build(src, backend="cuda", version=V, target=PC, out=Path(td) / "out", entry=EXE, archs=("sm_86",), variant="cuda13", shape="ling32", include=["licenses/*"])
             names = {f["path"] for f in json.loads((folder / "engine-component.json").read_text())["files"]}
-            for n in ("rocm-hip.txt", "rocm-comgr-llvm.txt", "rocm-rocr.txt", "rocm-sysdeps.txt", "strata-static-components.txt", "NOTICE-ling32.txt"):
+            for n in ("rocm-hip.txt", "rocm-comgr-llvm.txt", "rocm-rocr.txt", "rocm-sysdeps.txt", "quasar-static-components.txt", "NOTICE-ling32.txt"):
                 self.assertIn(f"licenses/{n}", names)
             self.assertEqual(verify_pkg.check(folder, run=False), [])
             (folder / "licenses" / "rocm-hip.txt").unlink()                                 # a package that lost a notice fails verify_pkg
@@ -185,14 +185,14 @@ class Package(unittest.TestCase):
             folder.mkdir()
             (folder / "licenses").mkdir()
             (folder / "licenses" / "NOTICE-ling32.txt").write_text("MIT")
-            (folder / "strata-ling32").write_bytes(elf_with(["/usr/local/cuda-13.0/targets/sbsa-linux/lib"]))
-            self.assertEqual(len(verify_pkg.elf_check.problems(folder / "strata-ling32")), 1)
-            (folder / "strata-ling32").write_bytes(elf_with(["$ORIGIN"]))
-            self.assertEqual(verify_pkg.elf_check.problems(folder / "strata-ling32"), [])
+            (folder / "quasar-ling32").write_bytes(elf_with(["/usr/local/cuda-13.0/targets/sbsa-linux/lib"]))
+            self.assertEqual(len(verify_pkg.elf_check.problems(folder / "quasar-ling32")), 1)
+            (folder / "quasar-ling32").write_bytes(elf_with(["$ORIGIN"]))
+            self.assertEqual(verify_pkg.elf_check.problems(folder / "quasar-ling32"), [])
 
     def test_the_hip_release_list_covers_rdna2_and_rdna3_and_is_one_list(self):
         import re
-        from strata_control import ling32_family as LF
+        from quasar_control import ling32_family as LF
         want = {"gfx1030", "gfx1031", "gfx1032", "gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1150", "gfx1151", "gfx1200", "gfx1201"}
         self.assertEqual(set(LF.HIP_RELEASE_ARCHS), want)                                          # the owner's targets (2026-12-02): RDNA2 and RDNA3 with RDNA4 and the Strix chips
         sh = (PACK / "ling32" / "build_linux.sh").read_text(encoding="utf-8")
@@ -221,13 +221,13 @@ class Package(unittest.TestCase):
     def test_the_version_has_one_source_and_no_program_carries_a_literal(self):
         repo = PACK.parent.parent
         cmake = (repo / "engine" / "src" / "ling32" / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("project\\\\(strata VERSION", cmake)                                  # reads the shared engine project line
+        self.assertIn("project\\\\(quasar VERSION", cmake)                                  # reads the shared engine project line
         self.assertIn("LING32_VERSION=", cmake)                                             # and passes it to the program as a define
         self.assertEqual(engine_version.engine_version(), engine_version.PATTERN.search((repo / "engine" / "CMakeLists.txt").read_text(encoding="utf-8")).group(1))
         for rel in ("engine/src/ling32/ling32_main.cpp", "engine/src/ling32/metal/ling32_metal_main.cpp"):
             text = (repo / rel).read_text(encoding="utf-8")
             self.assertIn("#error", text, rel)                                              # no define, no build
-            self.assertNotRegex(text, r'"strata-ling32 \d', rel)                            # no literal version string
+            self.assertNotRegex(text, r'"quasar-ling32 \d', rel)                            # no literal version string
             self.assertNotRegex(text, r'#define\s+(L32|LING32)_VERSION\s+"', rel)           # no default one either
             self.assertIn("LING32_VERSION", text, rel)
         for rel in ("tools/packaging/ling32/build_linux.sh", "tools/packaging/ling32/build_mac.sh", "engine/src/ling32/metal/build_mac.sh"):
@@ -257,16 +257,16 @@ class Package(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             folder = self.build(td)
             comp = ec_read(folder)
-            self.assertEqual(verify_pkg.version_problems(folder, comp, f"strata-ling32 {V}", V), [])
-            self.assertEqual(verify_pkg.version_problems(folder, comp, f"strata-ling32 {V} (metal, build x)", V), [])      # the Mac program adds its build id
-            self.assertTrue(any("the program says" in p for p in verify_pkg.version_problems(folder, comp, "strata-ling32 0.2.24", V)))
-            self.assertTrue(any("the program says" in p for p in verify_pkg.version_problems(folder, comp, "strata 0.1.72", V)))
+            self.assertEqual(verify_pkg.version_problems(folder, comp, f"quasar-ling32 {V}", V), [])
+            self.assertEqual(verify_pkg.version_problems(folder, comp, f"quasar-ling32 {V} (metal, build x)", V), [])      # the Mac program adds its build id
+            self.assertTrue(any("the program says" in p for p in verify_pkg.version_problems(folder, comp, "quasar-ling32 0.2.24", V)))
+            self.assertTrue(any("the program says" in p for p in verify_pkg.version_problems(folder, comp, "quasar 0.1.72", V)))
             import feed_tool
             arch = Path(td) / "arch"
             arch.mkdir()
             entry = feed_tool.pack_engine(folder, arch)
             name = Path(entry["url"]).name
-            self.assertTrue(name.startswith(f"strata-ling32-{V}-"), name)                  # package_engine / feed_tool name it from the manifest version
+            self.assertTrue(name.startswith(f"quasar-ling32-{V}-"), name)                  # package_engine / feed_tool name it from the manifest version
 
     def test_the_scripts_exist_and_name_the_ling_shape(self):
         sh = (PACK / "ling32" / "build_linux.sh").read_text(encoding="utf-8")
@@ -274,9 +274,9 @@ class Package(unittest.TestCase):
         for text in (sh, py):
             self.assertIn("--shape ling32" if text is sh else '"--shape", "ling32"', text)
             self.assertIn("verify_pkg.py", text)
-            self.assertIn("strata-ling32", text)
-        self.assertEqual(shape_engine.exe_name("ling32", target="linux-x86_64"), "strata-ling32")
-        self.assertEqual(shape_engine.exe_name("ling32", target="windows-x86_64"), "strata-ling32.exe")
+            self.assertIn("quasar-ling32", text)
+        self.assertEqual(shape_engine.exe_name("ling32", target="linux-x86_64"), "quasar-ling32")
+        self.assertEqual(shape_engine.exe_name("ling32", target="windows-x86_64"), "quasar-ling32.exe")
 
 
 if __name__ == "__main__":

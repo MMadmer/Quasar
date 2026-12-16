@@ -33,10 +33,10 @@ const NOTES = {
   rewrites: 'I kept rewriting the plan, so I stopped here with the latest version. Tell me what to change, or approve it.',
   empty: 'I stopped without writing an answer. Send your message again, or say “continue”.',
   'work-only': 'The assistant stopped without a final answer. Its tool results are in the work log. Say “continue” to pick up from there.',
-  'repeated-work': 'The assistant kept getting the same tool result, so Strata stopped this run. The work is kept. Say “continue” with the next step.',
-  'no-progress': 'The assistant went several steps without a new result, so Strata stopped this run. The work is kept. Say “continue” with the next step.',
-  'repeated-thinking': 'The assistant kept repeating the same reasoning, so Strata stopped this run. Say “continue” with the next step.',
-  'recovery-limit': 'Strata stopped after two attempts to recover the reply. Any work already finished is kept. Say “continue” to go on.',
+  'repeated-work': 'The assistant kept getting the same tool result, so Quasar stopped this run. The work is kept. Say “continue” with the next step.',
+  'no-progress': 'The assistant went several steps without a new result, so Quasar stopped this run. The work is kept. Say “continue” with the next step.',
+  'repeated-thinking': 'The assistant kept repeating the same reasoning, so Quasar stopped this run. Say “continue” with the next step.',
+  'recovery-limit': 'Quasar stopped after two attempts to recover the reply. Any work already finished is kept. Say “continue” to go on.',
   'goal-failures': 'This goal kept running into the same errors, so I paused it. Look at the last steps, fix what is in the way, then resume the goal.',
 };
 export const GUARD_NOTES = Object.freeze({ ...NOTES });

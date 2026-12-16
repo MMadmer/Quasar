@@ -3,7 +3,7 @@ Source: the EULA.txt of the NVIDIA CUDA Toolkit each package is built with: 13.0
 
 This engine package carries unmodified copies of the NVIDIA CUDA runtime library (cudart) and, in some packages, the cuBLAS libraries (cublas, cublasLt) of the CUDA Toolkit it was built with.
 NVIDIA allows an application to redistribute these libraries with itself under the NVIDIA CUDA Toolkit End User License Agreement: they are on the redistributable list of its Attachment A
-(section 2.6 of the text below), and the agreement's redistribution conditions apply (the licence of this software remains the one of the Strata release; the NVIDIA libraries stay NVIDIA software).
+(section 2.6 of the text below), and the agreement's redistribution conditions apply (the licence of this software remains the one of the Quasar release; the NVIDIA libraries stay NVIDIA software).
 The NVIDIA graphics driver (libcuda, nvcuda.dll) is not part of the package: it comes with the user's driver.  The package built with CUDA 13 follows the first text, the one built with CUDA 12 the second.
 
 ==============================================================================

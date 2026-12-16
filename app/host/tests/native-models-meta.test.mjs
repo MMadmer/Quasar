@@ -19,7 +19,7 @@ function instance(over = {}) {
     context: 262144,
     gpus: [1],
     vision: true,
-    aliases: ['Strata', 'swift-iq3_s'],
+    aliases: ['Quasar', 'swift-iq3_s'],
     status: 'ready',
     loadedAt: '2026-11-17T22:27:55Z',
     metrics: { engine: { max_context: 262144 }, live: { state: 'idle' } },
@@ -38,14 +38,14 @@ test('native /v1/models rows carry the engine-side truth (#6180)', () => {
   assert.equal(canonical.meta.instanceId, 'e02a266a-1111-2222-3333-444455556666');
   assert.deepEqual(canonical.meta.gpus, [1]);
   assert.equal(canonical.meta.label, 'Swift 1.5 IQ3_S');
-  assert.deepEqual(canonical.meta.aliases, ['Strata', 'swift-iq3_s']);
+  assert.deepEqual(canonical.meta.aliases, ['Quasar', 'swift-iq3_s']);
 });
 
 test('alias entries are full rows with alias_of; the canonical tag alias does not duplicate', () => {
   const rows = nativeModelEntries([instance()]);
   const ids = rows.map(r => r.id);
-  assert.deepEqual(ids, ['swift-iq3_s', 'Strata'], 'only the distinct alias is added');
-  const alias = rows.find(r => r.id === 'Strata');
+  assert.deepEqual(ids, ['swift-iq3_s', 'Quasar'], 'only the distinct alias is added');
+  const alias = rows.find(r => r.id === 'Quasar');
   assert.equal(alias.alias_of, 'swift-iq3_s');
   assert.equal(alias.meta.n_ctx, 262144, 'alias rows mirror the engine: same full entry');
   assert.deepEqual(alias.architecture, { input_modalities: ['text', 'image'], output_modalities: ['text'] });
@@ -66,10 +66,10 @@ test('a text-only model advertises text input only', () => {
 
 test('every ready instance gets its own rows', () => {
   const rows = nativeModelEntries([
-    instance({ id: 'one', apiModelId: 'swift-iq3_s', aliases: ['Strata'] }),
+    instance({ id: 'one', apiModelId: 'swift-iq3_s', aliases: ['Quasar'] }),
     instance({ id: 'two', apiModelId: 'qwen-iq2_xs', model: 'qwen', label: 'Qwen', vision: false, aliases: [], metrics: { engine: { max_context: 32768 } }, context: 32768 }),
   ]);
-  assert.deepEqual(rows.map(r => r.id), ['swift-iq3_s', 'Strata', 'qwen-iq2_xs']);
+  assert.deepEqual(rows.map(r => r.id), ['swift-iq3_s', 'Quasar', 'qwen-iq2_xs']);
   assert.equal(rows.find(r => r.id === 'qwen-iq2_xs').meta.n_ctx, 32768);
 });
 
@@ -78,5 +78,5 @@ test('the native route in index.mjs uses nativeModelEntries instead of the strip
   const route = src.split('\n').find(l => l.includes("if(path==='/v1/models'&&method==='GET')"));
   assert.ok(route, 'the native /v1/models route line is found');
   assert.match(route, /nativeModelEntries/, 'the route delegates to the shared mapper');
-  assert.doesNotMatch(route, /owned_by:'strata',meta:\{instanceId/, 'the old inline stripped map is gone');
+  assert.doesNotMatch(route, /owned_by:'quasar',meta:\{instanceId/, 'the old inline stripped map is gone');
 });

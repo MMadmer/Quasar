@@ -22,12 +22,12 @@ from squant.codecs import (
     expert_body_bytes,
     fwht64_np,
 )
-from squant.strata_format import (
+from squant.quasar_format import (
     PROFILE_TIERED,
-    StrataExpertEntry,
-    StrataWriter,
+    QuasarExpertEntry,
+    QuasarWriter,
     pack_selfcheck_section,
-    verify_strata_file,
+    verify_quasar_file,
 )
 
 
@@ -75,7 +75,7 @@ def build_fixture(out_path: Path) -> None:
         dn_dots = [dot_sk_q8_1(enc_dn[r * dn_row_b : (r + 1) * dn_row_b], dn_code, x_latent) for r in range(4)]
 
         dir_entries.append(
-            StrataExpertEntry(
+            QuasarExpertEntry(
                 expert_id=idx,
                 gu_code_id=CODE_IDS[gu_code],
                 dn_code_id=CODE_IDS[dn_code],
@@ -105,7 +105,7 @@ def build_fixture(out_path: Path) -> None:
         "x_latent_f32_hex": x_latent.tobytes().hex(),
         "expected": expected_outputs,
     }
-    writer = StrataWriter(str(out_path), profile=PROFILE_TIERED, engram_shard_sha256=hashlib.sha256(b"fixture").digest())
+    writer = QuasarWriter(str(out_path), profile=PROFILE_TIERED, engram_shard_sha256=hashlib.sha256(b"fixture").digest())
     writer.write_manifest(manifest)
     writer.write_section_bytes(1, b"\x00" * 4096)
     writer.write_section_bytes(2, b"\x00" * 4096)
@@ -113,7 +113,7 @@ def build_fixture(out_path: Path) -> None:
     writer.write_section_bytes(4, bytes(bodies))
     writer.write_section_bytes(5, sec5)
     writer.finalize()
-    info = verify_strata_file(str(out_path), verify_hashes=True)
+    info = verify_quasar_file(str(out_path), verify_hashes=True)
     print(f"Wrote & verified Q1-13 .strata v1.0 fixture -> {out_path} ({out_path.stat().st_size/1e6:.2f} MB), {len(pairs)} mixed-code experts")
 
 

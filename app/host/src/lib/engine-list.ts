@@ -2,8 +2,8 @@ import type { NativeState } from './native';
 import { nativeCatalogModels } from './native-catalog';
 
 /** The parts of Settings > Engine that need no React: the list's shape, sizes, makes, version order, and which models need a newer engine. */
-/** One engine package installed on this computer, as Control lists it (`strata components engines`, strata_control/engine_library.py). */
-/** qwen, or the engine of a Qwen4 model shape: shape:<shape> (strata_control/engine_library.py SHAPE_PREFIX; an id, never shown). */
+/** One engine package installed on this computer, as Control lists it (`quasar components engines`, quasar_control/engine_library.py). */
+/** qwen, or the engine of a Qwen4 model shape: shape:<shape> (quasar_control/engine_library.py SHAPE_PREFIX; an id, never shown). */
 export type EngineFamily = 'qwen' | `shape:${string}`;
 export interface InstalledEngine {
   family: EngineFamily;
@@ -30,9 +30,9 @@ export interface InstalledEngine {
 }
 export interface EngineGroup { family: EngineFamily; /** a model shape's engine: its shape (q4_lite) */ shape?: string; /** null for a shape: the page names it (engineGroupTitle) */ title: string | null; engines: InstalledEngine[] }
 
-/** The plain name of a model shape's engine when the catalog has no title for it (mirrors strata_control/shape_engine.py PROGRAM_TITLES). */
+/** The plain name of a model shape's engine when the catalog has no title for it (mirrors quasar_control/shape_engine.py PROGRAM_TITLES). */
 const SHAPE_NAMES: Record<string, string> = { q4_lite: 'Qwen4-35B-A3B' };
-/** The model family of the feed that runs on a shape's engine (strata_control/shape_engine.py family_of). */
+/** The model family of the feed that runs on a shape's engine (quasar_control/shape_engine.py family_of). */
 const SHAPE_FAMILY_PREFIX = 'qwen4exp_';
 /**
  * The heading of a group in Settings > Engine: Control's title for the Qwen engine; for a model shape's engine the model's own title from the
@@ -68,7 +68,7 @@ export function versionLess(a: string, b: string): boolean {
 
 /**
  * The installed models that need a newer engine than `version` (the catalog's `engine_min`). A switch to an older engine warns about these and goes on:
- * Strata recommends, it does not force. Only the Qwen family has catalog minimums.
+ * Quasar recommends, it does not force. Only the Qwen family has catalog minimums.
  */
 export function modelsNeedingNewer(native: NativeState | null | undefined, engine: InstalledEngine): string[] {
   if (!native?.installed?.models.length || !native.catalog || engine.family !== 'qwen') return [];

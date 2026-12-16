@@ -1,5 +1,5 @@
 // Check adjacent-pair RoPE against the CUDA angle formula and test norm preservation at long positions.
-#include "strata/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #else
 #include <cuda_runtime.h>
@@ -80,7 +80,7 @@ void one(const std::string& name, int head_dim, int n_rot, int n_head, int n_tok
     }
     cudaMemcpy(dx, x.data(), x.size() * 4, cudaMemcpyHostToDevice);
     cudaMemcpy(dp, pos.data(), pos.size() * 4, cudaMemcpyHostToDevice);
-    strata::hy4_flash::rope_norm(dx, dy, head_dim, n_rot, n_head, n_tok, dp, base, g_stream);
+    quasar::hy4_flash::rope_norm(dx, dy, head_dim, n_rot, n_head, n_tok, dp, base, g_stream);
     cudaStreamSynchronize(g_stream);
     std::vector<float> got(x.size());
     cudaMemcpy(got.data(), dy, got.size() * 4, cudaMemcpyDeviceToHost);
@@ -120,11 +120,11 @@ void projection_guards() {
     int32_t* dp = nullptr;
     cudaMalloc(&d, 1 << 20);
     cudaMalloc(&dp, 64);
-    strata::hy4_flash::MlaProjected o{};
+    quasar::hy4_flash::MlaProjected o{};
     auto throws = [&](int qk_head, int n_rot) {
         try {
-            strata::hy4_flash::mla_project(d, d, 12, d, d, 12, d, 12, d, 64, 32, 16, qk_head, n_rot, 2, 1, dp,
-                                         1e-5f, 1e7f, d, o, /*cur_in=*/strata::hy4_flash::MatIn{}, g_stream);
+            quasar::hy4_flash::mla_project(d, d, 12, d, d, 12, d, 12, d, 64, 32, 16, qk_head, n_rot, 2, 1, dp,
+                                         1e-5f, 1e7f, d, o, /*cur_in=*/quasar::hy4_flash::MatIn{}, g_stream);
         } catch (const std::exception&) { return true; }
         return false;
     };
@@ -133,7 +133,7 @@ void projection_guards() {
 
     bool threw = false;
     try {
-        strata::hy4_flash::gather_slice(d, d, 256, 200, 64, 1, 1, g_stream);
+        quasar::hy4_flash::gather_slice(d, d, 256, 200, 64, 1, 1, g_stream);
     } catch (const std::exception&) { threw = true; }
     check(threw, "gather_slice refuses a slice that runs past the row (200 + 64 > 256)");
     cudaFree(d);
@@ -166,7 +166,7 @@ int main() {
         cudaMalloc(&dp, 16);
         auto throws = [&](int head_dim, int n_rot, float base) {
             try {
-                strata::hy4_flash::rope_norm(d, d, head_dim, n_rot, 1, 1, dp, base, g_stream);
+                quasar::hy4_flash::rope_norm(d, d, head_dim, n_rot, 1, 1, dp, base, g_stream);
             } catch (const std::exception&) { return true; }
             return false;
         };

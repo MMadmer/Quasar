@@ -1,5 +1,5 @@
-#include "strata/tp/mpi_runtime.hpp"
-#include "strata/tp/limits.hpp"
+#include "quasar/tp/mpi_runtime.hpp"
+#include "quasar/tp/limits.hpp"
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -7,7 +7,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::tp {
+namespace quasar::tp {
 MpiRuntime::MpiRuntime(int& argc, char**& argv, std::chrono::milliseconds timeout) : timeout_(timeout) {
     if (timeout.count() <= 0) throw std::runtime_error("MPI timeout must be positive");
     int provided;
@@ -128,4 +128,4 @@ void MpiRuntime::finish() {
     finished_ = true;
     if (result != MPI_SUCCESS) std::abort();
 }
-} // namespace strata::tp
+} // namespace quasar::tp

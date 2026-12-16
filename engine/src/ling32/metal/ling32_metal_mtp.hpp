@@ -4,7 +4,7 @@
 // The host then compares the drafts with the argmax rows (the accepted prefix a, the bonus token), and the next cycle starts from there.
 #pragma once
 
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 #include <random>
 #include <thread>
@@ -22,10 +22,10 @@ struct MtpModel {
 };
 
 static bool load_mtp(mtl::Context& cx, const Cfg& c, const std::string& path, MtpModel& M, std::string& err) {
-    using namespace strata;
-    artifact::StrataFileReader rd;
+    using namespace quasar;
+    artifact::QuasarFileReader rd;
     if (!rd.open(path, err)) return false;
-    if (rd.header().layout != artifact::StrataLayout::Page16K) { err = "not a .strata v1.1 file: " + path; return false; }
+    if (rd.header().layout != artifact::QuasarLayout::Page16K) { err = "not a .strata v1.1 file: " + path; return false; }
     std::string kind;
     if (!rd.manifest_top_string("kind", kind) || kind != "mtp_sidecar") { err = "not an MTP sidecar (manifest kind): " + path; return false; }
     json::JVal man;

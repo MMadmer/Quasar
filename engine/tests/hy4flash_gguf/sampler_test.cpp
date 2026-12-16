@@ -1,4 +1,4 @@
-#include "strata/hy4flash_gguf/sampler.hpp"
+#include "quasar/hy4flash_gguf/sampler.hpp"
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -6,7 +6,7 @@
 #include <cstdint>
 
 int main() {
-    using namespace strata::hy4_flash;
+    using namespace quasar::hy4_flash;
     const float logits[]={0.f,0.1f,0.2f};
     SamplerConfig c;c.seed=42;c.temperature=1.f;
     Sampler random(c);std::set<int64_t> seen;

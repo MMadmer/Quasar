@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 template <class T>
@@ -79,4 +79,4 @@ std::string read_bundle(std::vector<BundlePicture>& out, const std::string& path
     return {};
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

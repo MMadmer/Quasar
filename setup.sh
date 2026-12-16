@@ -1,8 +1,8 @@
 #!/bin/sh
-# Strata for Linux: the first run installs everything and starts the model; later runs just start it.
+# Quasar for Linux: the first run installs everything and starts the model; later runs just start it.
 # Needs only an NVIDIA driver (or, for an AMD Radeon card, the kernel's amdgpu driver: see docs/AMD_HIP.md).
 # Python (with venv) is installed through apt/dnf if it is missing (asks for sudo).
-# NixOS (or STRATA_UV=1) with uv installed: uv makes the project venv; every other Linux uses the standard venv.
+# NixOS (or QUASAR_UV=1) with uv installed: uv makes the project venv; every other Linux uses the standard venv.
 cd "$(dirname "$0")" || exit 1
 # the Terminal's sources and everything setup writes live in terminal/ (0.2.16 layout); an older clone's .venv moves there once
 if [ -f terminal/setup.py ]; then
@@ -24,10 +24,10 @@ if [ -x .venv/bin/python ] && ! .venv/bin/python -m pip --version >/dev/null 2>&
   rm -rf .venv
 fi
 if [ ! -x .venv/bin/python ]; then
-  # uv's own Python only on NixOS (its Python cannot load pip wheels' libraries), or when asked: STRATA_UV=1.
+  # uv's own Python only on NixOS (its Python cannot load pip wheels' libraries), or when asked: QUASAR_UV=1.
   # Everywhere else the standard venv stays the default (#662: a silent toolchain change was not wanted).
   UV=""
-  if [ "${STRATA_UV:-}" = "1" ] || grep -qi '^ID=nixos' /etc/os-release 2>/dev/null; then
+  if [ "${QUASAR_UV:-}" = "1" ] || grep -qi '^ID=nixos' /etc/os-release 2>/dev/null; then
     UV="$(command -v uv 2>/dev/null || true)"
   fi
   PY=""

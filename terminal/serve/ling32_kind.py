@@ -1,4 +1,4 @@
-"""The Ling-3.2-Air engine as serve sees it: another engine program (`strata-ling32`) behind the same `--serve` line protocol, with its own short list of arguments.
+"""The Ling-3.2-Air engine as serve sees it: another engine program (`quasar-ling32`) behind the same `--serve` line protocol, with its own short list of arguments.
 
 The program takes token ids and gives token ids (the chat template, the tokenizer, the thinking switch and the tool-call spelling are all on this side, serve/ling32_dialect.py),
 and takes none of the Flash-Next flags serve adds to a Qwen start (the drafter's flags, the card-fit rules, `--vram-reserve-mib`, `--resident-budget-gib`, `--batch`, the expert
@@ -7,7 +7,7 @@ the budgets and the opt-in switches into them) and every step that would rewrite
 it took before.
 
 The protocol is Hy4's (engine/src/hy4flash/run/hy4_serve.hip.h) plus what a tiered engine adds:
-    INFO engine=strata-ling32-serve-0 arch=ling32 backend=cuda model=F layers=42 vocab=157184 chunk=N session_reuse=1 tier=A|B|C vram_ranks=N ram_ranks=N ssd_ranks=N dyn_slots=N
+    INFO engine=quasar-ling32-serve-0 arch=ling32 backend=cuda model=F layers=42 vocab=157184 chunk=N session_reuse=1 tier=A|B|C vram_ranks=N ram_ranks=N ssd_ranks=N dyn_slots=N
          lookahead_k=N prefetch=0|1 turbo_ssd=0|1 spec=off|mtp images=0
     READY <max_ctx> stop
     per request:  [RESUME n]  PP <done> <total> <ms> <tok/s>  T <id> ...  STAT prefetch_hit=<0..1> h2d_mb_per_tok=<x> ssd_mb_per_tok=<x> decode_tps=<x> prefill_tps=<x> [spec_accept=<x> tok_per_verify=<x>]
@@ -27,8 +27,8 @@ import sys
 from pathlib import Path
 
 ARCH = "ling32"
-EXE_PREFIX = "strata-ling32"
-REFERENCE = "component:strata-ling32"
+EXE_PREFIX = "quasar-ling32"
+REFERENCE = "component:quasar-ling32"
 #: the ids that end a reply: <|role_end|> 156895 (config eos_token_id) and <|endoftext|> 156892 (pad)
 END_TEXTS = ("<|role_end|>", "<|endoftext|>")
 #: what the engine refuses to do for a request, with the reason a client reads (400 before anything is sent)
@@ -75,7 +75,7 @@ def is_ling32_model_path(path) -> bool:
 def thinking_default(cfg: dict | None) -> str:
     """"on" or "off": what a request that names no thinking level gets.  The launcher's `--thinking on|off` writes cfg["thinking"]; off is the family's default (P1: the
     template itself turns thinking ON when the variable is missing, so serve always passes it)."""
-    from strata_control import ling32_family
+    from quasar_control import ling32_family
     word = str((cfg or {}).get("thinking") or ling32_family.DEFAULT_THINKING).strip().lower()
     return "on" if word in ("on", "true", "1", "yes", "high") else "off"
 
@@ -89,7 +89,7 @@ def config_effort(cfg: dict | None) -> str | None:
 
 
 def parse_info(text: str) -> dict:
-    """The key=value facts of `strata-ling32 --info FILE --kv`'s line (arch=ling32 layers=42 vocab=157184 drafter=none images=0 tiers=A,B,C); {} when there is none."""
+    """The key=value facts of `quasar-ling32 --info FILE --kv`'s line (arch=ling32 layers=42 vocab=157184 drafter=none images=0 tiers=A,B,C); {} when there is none."""
     for line in str(text or "").splitlines():
         if line.startswith("arch="):
             return dict(p.split("=", 1) for p in line.split() if "=" in p)
@@ -110,7 +110,7 @@ def probe(exe: str | None, args: list, cfg: dict | None = None, timeout: float =
         return None
     if key in _PROBES:
         return _PROBES[key]
-    from strata_control.childenv import quiet_crash_env
+    from quasar_control.childenv import quiet_crash_env
     env = quiet_crash_env(dict(os.environ))
     dirs = [d for d in ((cfg or {}).get("lib_dirs") or []) if Path(d).is_dir()]
     if dirs:
@@ -128,7 +128,7 @@ def probe(exe: str | None, args: list, cfg: dict | None = None, timeout: float =
 NO_MTP_NOTE = "Ling-3.2-Air: this engine does not take the MTP sidecar (no `mtp` in its --info --kv line), so it starts without it"
 NO_MTP_FILE_NOTE = "Ling-3.2-Air: the MTP sidecar {path} is not there, so it starts without it"
 NO_IMAGES_NOTE = "Ling-3.2-Air: this engine does not read pictures yet, so it starts without the Vision shard"
-NO_IMAGES_REPLY = ("this Ling-3.2-Air engine does not read images yet; send the text of the picture, or update Strata (an engine that reads images says images=1 at its start)")
+NO_IMAGES_REPLY = ("this Ling-3.2-Air engine does not read images yet; send the text of the picture, or update Quasar (an engine that reads images says images=1 at its start)")
 
 
 def encode_path(path) -> str:
@@ -140,7 +140,7 @@ def write_images(sources, load, normalize, cancel=None, folder=None) -> list[str
     """The picture files of one request, in prompt order, for the engine to read (the form of Hy4's: serve/hy4_kind.write_images, with a folder of its own)."""
     import tempfile
     from serve import hy4_kind
-    return hy4_kind.write_images(sources, load, normalize, cancel, folder or Path(tempfile.gettempdir()) / "strata-ling32-images")
+    return hy4_kind.write_images(sources, load, normalize, cancel, folder or Path(tempfile.gettempdir()) / "quasar-ling32-images")
 
 
 def _vision_args(args: list, exe, cfg, announce: bool) -> list:
@@ -150,7 +150,7 @@ def _vision_args(args: list, exe, cfg, announce: bool) -> list:
         return args
     info = probe(exe, args, cfg) if exe else None
     if (info or {}).get("images") == "1":
-        from strata_control import ling32_family
+        from quasar_control import ling32_family
         backend = (cfg or {}).get("backend") or ("metal" if sys.platform == "darwin" else "")
         return ling32_family.with_pixel_cap(args, backend, engine_vision=(info or {}).get("vision"))            # a CPU-encoder backend downscales a big picture to about 1 MP (its cost grows with the patches squared)
     out, i = [], 0
@@ -161,7 +161,7 @@ def _vision_args(args: list, exe, cfg, announce: bool) -> list:
         out.append(args[i])
         i += 1
     if announce:
-        print(f"[strata] {NO_IMAGES_NOTE}", flush=True)
+        print(f"[quasar] {NO_IMAGES_NOTE}", flush=True)
     return out
 
 
@@ -190,18 +190,18 @@ def _mtp_args(args: list, exe, cfg, announce: bool) -> list:
     mode = mode if mode in ("auto", "on") else "auto"
     if not Path(str(path)).is_file():
         if announce:
-            print("[strata] " + NO_MTP_FILE_NOTE.format(path=path), flush=True)
+            print("[quasar] " + NO_MTP_FILE_NOTE.format(path=path), flush=True)
         return args
     if "--spec" in args:
         return args
-    from strata_control import ling32_family
+    from quasar_control import ling32_family
     backend = str((cfg or {}).get("backend") or "cuda").lower()
     if backend not in ling32_family.MTP_ENGINE_FLAGS:
         backend = "cuda"
     info = probe(exe, args, cfg) if exe else None            # every backend answers `--info FILE --kv` with mtp=1 (the Metal program since f9fbc1d186)
     if not has_mtp(info):
         if announce:
-            print(f"[strata] {NO_MTP_NOTE}", flush=True)
+            print(f"[quasar] {NO_MTP_NOTE}", flush=True)
         return args
     flag = "--mtp"
     if mode == "auto":
@@ -212,7 +212,7 @@ def _mtp_args(args: list, exe, cfg, announce: bool) -> list:
             sure = legacy or str((cfg or {}).get("ling32_plan_tier") or "") == "A" or backend == "metal"
             if not sure:
                 if announce:
-                    print(f"[strata] {NO_MTP_AUTO_NOTE}", flush=True)
+                    print(f"[quasar] {NO_MTP_AUTO_NOTE}", flush=True)
                 return args
     out = [*args, flag, str(path), *ling32_family.MTP_ENGINE_FLAGS[backend]]
     block = (cfg or {}).get("ling32_spec_block")
@@ -224,7 +224,7 @@ def _mtp_args(args: list, exe, cfg, announce: bool) -> list:
 def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> list[str]:
     """The arguments of a Ling-3.2-Air start: the config's (the launcher wrote --model, --ctx, --chunk, the fast path, --tier, the budgets, --turbo-ssd, --cpu-coexec, --map-experts),
     the options the person set by hand over them, `--pool-workers N` as `--threads N`, and nothing else.  Speculative decoding is never added here."""
-    from strata_control import user_args
+    from quasar_control import user_args
     args = list(cfg["args"])
     mine = user_args.capture(cfg)
     if mine:
@@ -314,10 +314,10 @@ def end_ids(tokenizer) -> set[int]:
 
 
 def _mtp_line(spec, h2d, asked) -> str | None:
-    """`mtp.line` of the status: None when no sidecar was asked for (nothing to say); else strata_control/ling32_fit.mtp_status_line."""
+    """`mtp.line` of the status: None when no sidecar was asked for (nothing to say); else quasar_control/ling32_fit.mtp_status_line."""
     if asked is None:
         return None
-    from strata_control import ling32_fit
+    from quasar_control import ling32_fit
     return ling32_fit.mtp_status_line(spec, h2d, asked)
 
 

@@ -1,6 +1,6 @@
-"""Issue 7905 / 7921 part 1: a Qwen4 GGUF run (program `strata`) keeps its picture reader at start.
+"""Issue 7905 / 7921 part 1: a Qwen4 GGUF run (program `quasar`) keeps its picture reader at start.
 
-The app's Load once wrote `--vision <...Qwen4-35B-A3B-Vision.strata>` into a GGUF build's run config; on `strata` `--vision` is a bare switch (the reader is the config's "vision" section), so the engine
+The app's Load once wrote `--vision <...Qwen4-35B-A3B-Vision.strata>` into a GGUF build's run config; on `quasar` `--vision` is a bare switch (the reader is the config's "vision" section), so the engine
 stopped at "unknown argument".  And a GGUF quant that is not one of GGUF_BUILDS (Q8_0, a custom name) lost `--vision` even with a valid reader section.  At start: the value goes, the section is used,
 the switch stays whatever the quant is called; a config without a reader, and the .strata tiers on the standalone host, are as before.
 
@@ -18,15 +18,15 @@ sys.path.insert(0, str(ROOT))
 
 from serve import qwen4_kind as K  # noqa: E402
 from serve import server  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
-EXE = "C:/engine/shapes/q4_lite/strata.exe"
-SECTION = {"exe": "C:/engine/strata-vision.exe", "mmproj": "C:/m/mmproj-BF16.gguf", "model": "C:/m/trunk40.gguf", "gpu": True, "max_tokens": 1024}
+EXE = "C:/engine/shapes/q4_lite/quasar.exe"
+SECTION = {"exe": "C:/engine/quasar-vision.exe", "mmproj": "C:/m/mmproj-BF16.gguf", "model": "C:/m/trunk40.gguf", "gpu": True, "max_tokens": 1024}
 SHARD = "C:/m/qwen4-35b-a3b/Qwen4-35B-A3B-Vision.strata"
 
 
 def gguf(name: str, vision_args: list, section=SECTION, backend: str = "cuda") -> dict:
-    cfg = {"exe": "component:strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": name, "backend": backend, "drafting": "off",
+    cfg = {"exe": "component:quasar-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": name, "backend": backend, "drafting": "off",
            "args": ["--native", "C:/m/trunk40.gguf", "--native-dense-gguf", "C:/m/trunk40.gguf", "--ple-gguf", "C:/m/shard2.gguf", *vision_args, "--spec", "2", "--max-context", "32768"]}
     if section is not None:
         cfg["vision"] = dict(section)
@@ -70,7 +70,7 @@ class SevenNineOhFive(unittest.TestCase):
         self.assertIn("--vision", start(gguf("qwen4-35b-a3b-ud-q8_0", ["--vision"])))
 
     def test_without_a_valid_reader_section_it_is_taken_out_for_an_unknown_quant(self):
-        for section in (None, {}, {"exe": "C:/engine/strata-vision.exe"}, {"mmproj": "C:/m/mmproj-BF16.gguf"}):
+        for section in (None, {}, {"exe": "C:/engine/quasar-vision.exe"}, {"mmproj": "C:/m/mmproj-BF16.gguf"}):
             with self.subTest(section=section):
                 self.assertNotIn("--vision", start(gguf("qwen4-35b-a3b-ud-q8_0", ["--vision", SHARD], section=section)))
 
@@ -83,8 +83,8 @@ class SevenNineOhFive(unittest.TestCase):
         self.assertEqual(args.count("--vision"), 1)
         self.assertNotIn(SHARD, args)
 
-    def test_a_strata_tier_on_the_standalone_host_is_as_before(self):
-        cfg = {"exe": "component:strata-q4-lite/strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "backend": "cuda", "drafting": "off",
+    def test_a_quasar_tier_on_the_standalone_host_is_as_before(self):
+        cfg = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "backend": "cuda", "drafting": "off",
                "args": ["--model", "C:/m/Qwen4-35B-A3B-Compact.strata", "--ple-gguf", "C:/m/ple.gguf", "--vision", SHARD, "--ctx", "32768"], "vision": dict(SECTION)}
         args = K.extra_args(cfg, cfg["args"], None, announce=False)
         self.assertNotIn("--vision", args)          # the engine takes no pictures there yet: unchanged, a valid section does not change it

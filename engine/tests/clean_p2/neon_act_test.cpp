@@ -1,4 +1,4 @@
-// neon_act_test: the NEON activation quantisers (arm_act_clean.inc, as strata::quant::neon::quantize_q8_{0,1,K}) against
+// neon_act_test: the NEON activation quantisers (arm_act_clean.inc, as quasar::quant::neon::quantize_q8_{0,1,K}) against
 //   Q8_0 / Q8_1 : a scalar model of FORMAT-SPEC Part II section 19 (row Neon): d = amax / 127, id = 1 / d (0 for d = 0), q = half-even(x * id), d stored as half(d),
 //                 Q8_1 adds s = half(d * sum q)
 //   Q8_K        : quantize_q8_K_ref of the layer (the Generic reference; the NEON code is bit-exact to it for the build's compiler)
@@ -11,15 +11,15 @@
 #include <random>
 #include <vector>
 
-#include "strata/quant/act.hpp"
+#include "quasar/quant/act.hpp"
 
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 void quantize_q8_0(const float*, void*, int64_t);
 void quantize_q8_1(const float*, void*, int64_t);
 void quantize_q8_K(const float*, void*, int64_t);
-}  // namespace strata::quant::neon
+}  // namespace quasar::quant::neon
 
-using namespace strata::quant;
+using namespace quasar::quant;
 
 static uint16_t f2h(float f) { __fp16 t = (__fp16)f; uint16_t u; std::memcpy(&u, &t, 2); return u; }
 

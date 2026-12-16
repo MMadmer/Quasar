@@ -1,13 +1,13 @@
 // Compare grouped append with serial slot appends, including mapped host KV and missing pages.
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/native_qsa_indexer.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/native_qsa_indexer.hpp"
 #include <cuda_runtime.h>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 static void ck(cudaError_t e) { if (e != cudaSuccess) { std::fprintf(stderr, "%s\n", cudaGetErrorString(e)); std::exit(2); } }
 template<class T> T* managed(size_t n) { T* p; ck(cudaMallocManaged(&p, n * sizeof(T))); std::memset(p, 0, n * sizeof(T)); return p; }
 template<class T> struct Mapped {

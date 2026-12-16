@@ -3,7 +3,7 @@
 // every cached row is read.  Prints ms per call, the cache bytes it must read, the effective GB/s, and the chunk count / kernel the planner chose.
 //   mla_latent_attn_long [--ctx 4096,16384,...] [--fmt f32,f16,q8] [--split N[,N...]] [--mode simt|tc] [--reps N] [--sinks]
 // --ntok N: N tokens per call (a verify batch), bit-exact per-query chunking like the engine; the time is the whole call.  --split overrides the chunk count (0 = the planner's own).  The time of one layer; a decode token runs 7 of them (8 with the MTP layer).
-#include "strata/kernels/mla_latent_attn.hpp"
+#include "quasar/kernels/mla_latent_attn.hpp"
 #include "ling32/ling32_kernels.hpp"
 
 #include <cuda_fp16.h>
@@ -22,7 +22,7 @@
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { std::printf("CUDA error %s at %d: %s\n", #x, __LINE__, cudaGetErrorString(e_)); std::exit(2); } } while (0)
 
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 static std::vector<int> parse_list(const char* s) {
     std::vector<int> v;
@@ -38,7 +38,7 @@ static std::vector<int> parse_list(const char* s) {
 //   * Q8: the int8 / scale / k_pe planes equal a host quantisation of the fp32 row the same kernel wrote (bit for bit), f16: the halves equal fp16(fp32 row)
 //   * attention over the Q8 / F16 caches against the fp32 cache (relative L2 error of ctx), and over the emulated (rounded fp32) caches, which must equal the real ones
 static int run_check() {
-    namespace g = strata::ling32;
+    namespace g = quasar::ling32;
     const int H = 32, R = 512, P = 64, NOPE = 128, W = R + P, QW = NOPE + P, CTX = 1536, NT = 64;
     const float scale = 1.0f / std::sqrt(192.0f);
     std::mt19937 rng(21);

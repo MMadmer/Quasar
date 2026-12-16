@@ -121,7 +121,7 @@ test('patched: two calls refused at once start one new session', async t => {
 });
 
 function staged(t, { source = original, manifest = { name: '@deepseek-ai/dsh-mcp-client', version: '0.2.1-alpha.3' } } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-harness-mcp-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-harness-mcp-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const file = join(root, HARNESS_MCP_SESSION_PATCH.file);
   mkdirSync(join(file, '..'), { recursive: true });

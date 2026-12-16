@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-// tests/core/dot_x4_bench.cpp - speed of the 4-row shared-activation kernels (dot_x4_kernel, STRATA_NO_DOT_X4 off) against four calls of the
-// 1-row kernel (STRATA_NO_DOT_X4=1 reaches it) on the same rows, per weight type: one cache-resident block (4 MiB of rows) and one DRAM stream
+// tests/core/dot_x4_bench.cpp - speed of the 4-row shared-activation kernels (dot_x4_kernel, QUASAR_NO_DOT_X4 off) against four calls of the
+// 1-row kernel (QUASAR_NO_DOT_X4=1 reaches it) on the same rows, per weight type: one cache-resident block (4 MiB of rows) and one DRAM stream
 // (512 MiB of rows, the shape of a cold expert read).  Prints GB/s and the ratio; always exits 0 (a measurement, not a gate).  #6552.
-#include "strata/quant/dot.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/quant/dot.hpp"
+#include "quasar/quant/types.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -14,15 +14,15 @@
 #include <random>
 #include <vector>
 
-using namespace strata::quant;
+using namespace quasar::quant;
 
 static double now_s() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 static void bench_type(Type wt, Type at, int n, size_t total_bytes, const char* regime) {
-    const TypeInfo* wi = strata::quant::type_info(wt);
-    const TypeInfo* ai = strata::quant::type_info(at);
+    const TypeInfo* wi = quasar::quant::type_info(wt);
+    const TypeInfo* ai = quasar::quant::type_info(at);
     const DotKernel* k1 = dot_kernel(wt, Arith::Avx2);
     const DotX4Kernel* k4 = dot_x4_kernel(wt, Arith::Avx2);
     if (wi == nullptr || ai == nullptr || k1 == nullptr || k4 == nullptr) {

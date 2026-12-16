@@ -8,11 +8,11 @@ import os
 
 import pytest
 
-from strata_cli.launch import settings as S
-from strata_control import engine_component as ec, hy4_flash, models
+from quasar_cli.launch import settings as S
+from quasar_control import engine_component as ec, hy4_flash, models
 from tests.terminal.test_models import gguf_fixture
 
-EXE = "strata.exe" if os.name == "nt" else "strata"
+EXE = "quasar.exe" if os.name == "nt" else "quasar"
 MARK = b"HY4_FLASH_EXPERT_HOST mode="
 WORDS = "Hy4-Flash GGUF is in the CUDA 13 engine: update the NVIDIA driver to 580 or newer, then run the update"
 
@@ -53,7 +53,7 @@ def test_the_refusal_is_specific_for_cuda12_and_generic_for_the_rest(tmp_path):
 
 
 def test_the_launcher_refuses_an_installed_cuda12_engine_with_the_cuda13_words(tmp_path, monkeypatch):
-    monkeypatch.delenv("STRATA_BIN", raising=False)
+    monkeypatch.delenv("QUASAR_BIN", raising=False)
     exe = engine(tmp_path / "inst", "cuda12", False)
     monkeypatch.setattr(hy4_flash, "installed_engine", lambda: exe)
     with pytest.raises(ValueError) as caught:
@@ -72,7 +72,7 @@ def hy4_file(tmp_path):
 
 
 def test_plan_import_says_cuda13_when_the_installed_nvidia_engine_is_cuda12(tmp_path, monkeypatch, hy4_file):
-    monkeypatch.setenv("STRATA_ENGINE_BACKEND", "cuda")
+    monkeypatch.setenv("QUASAR_ENGINE_BACKEND", "cuda")
     exe = engine(tmp_path / "inst", "cuda12", False)
     monkeypatch.setattr(hy4_flash, "installed_engine", lambda: exe)
     plan = models.plan_import(str(hy4_file))
@@ -84,7 +84,7 @@ def test_plan_import_says_cuda13_when_the_installed_nvidia_engine_is_cuda12(tmp_
 
 
 def test_plan_import_keeps_the_candidate_for_a_cuda_engine_that_has_it_or_is_not_cuda12(tmp_path, monkeypatch, hy4_file):
-    monkeypatch.setenv("STRATA_ENGINE_BACKEND", "cuda")
+    monkeypatch.setenv("QUASAR_ENGINE_BACKEND", "cuda")
     for variant, gguf in (("cuda12", True), ("cuda13", True), ("cuda13", False)):
         exe = engine(tmp_path / f"{variant}-{gguf}", variant, gguf)
         monkeypatch.setattr(hy4_flash, "installed_engine", lambda exe=exe: exe)
@@ -96,7 +96,7 @@ def test_plan_import_keeps_the_candidate_for_a_cuda_engine_that_has_it_or_is_not
 
 @pytest.mark.parametrize("backend", ["hip", "sycl", "metal"])
 def test_other_makes_keep_the_nvidia_only_words(tmp_path, monkeypatch, hy4_file, backend):
-    monkeypatch.setenv("STRATA_ENGINE_BACKEND", backend)
+    monkeypatch.setenv("QUASAR_ENGINE_BACKEND", backend)
     monkeypatch.setattr(hy4_flash, "installed_engine", lambda: engine(tmp_path / backend, "cuda12", False))
     plan = models.plan_import(str(hy4_file))
     assert plan["issues"] == ["hy4_flash_gguf_needs_nvidia"]

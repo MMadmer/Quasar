@@ -6,7 +6,7 @@
 // the upload is released right after it (peak host memory during the upload is the file's tensors, ~830 MiB).
 #pragma once
 
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <chrono>
 #include <condition_variable>
@@ -17,7 +17,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 struct VisionGpuStats {
     double upload_ms = 0, encode_ms = 0;
@@ -64,4 +64,4 @@ private:
 // total device memory of `device` (0 on error): the caller's backend choice (vision_default_backend)
 uint64_t vision_gpu_total_bytes(int device);
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

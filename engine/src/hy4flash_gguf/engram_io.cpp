@@ -1,8 +1,8 @@
 // src/hy4flash_gguf/engram_io.cpp - the type guard between Engram's row numbers and the engine's row reader.
-#include "strata/hy4flash_gguf/engram_io.hpp"
+#include "quasar/hy4flash_gguf/engram_io.hpp"
 
-#include "strata/kernels/ngram.hpp"
-#include "strata/ngram/ple_reader.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/ngram/ple_reader.hpp"
 
 #include <cstdlib>
 #include <cstring>
@@ -10,11 +10,11 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 EngramIo engram_io_mode() {
     static const EngramIo mode = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ENGRAM_IO");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ENGRAM_IO");
         if (v != nullptr && std::strcmp(v, "direct") == 0) return EngramIo::Direct;
         return EngramIo::Mmap;
     }();
@@ -95,4 +95,4 @@ const ngram::ReaderStats* EngramRows::stats() const {
     return impl_->reader.is_open() ? &impl_->reader.stats() : nullptr;
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

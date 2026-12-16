@@ -2,7 +2,7 @@
 // (Q8_0, Q4_0, Q5_1, Q4_K, Q5_K, Q6_K, IQ4_NL, IQ4_XS, IQ3_S, IQ3_XXS, IQ2_S), the activation rows quantized by the engine's own quantize_q8_1.
 //   moe_gate_up_big : the prompt path's expert products (BigJobs: a job is rows of one expert), all eleven formats;
 //   mmvq            : the decode matrix x vectors (Jobs), the five formats the engine's dense / shared path reads (Q8_0, Q4_K, Q5_K, Q5_1, Q6_K).
-// The expectation is strata::quant::dequant_row of each weight row dotted with the activation values the card's quantizer produced (float64); the bound
+// The expectation is quasar::quant::dequant_row of each weight row dotted with the activation values the card's quantizer produced (float64); the bound
 // is relative to the sum of the absolute terms.  This is the check of the lane splits, the job indexing and the row strides of the kernels, which
 // sycl_qdot_test.cpp (the dots alone) does not see.  Exit 0 when every case passes.
 #include "qdot.dp.hpp"
@@ -15,8 +15,8 @@
 #include <random>
 #include <vector>
 
-#include "strata/quant/dequant.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/quant/dequant.hpp"
+#include "quasar/quant/types.hpp"
 
 using namespace fnx;
 
@@ -34,7 +34,7 @@ uint16_t half_bits(float f) {
 
 struct Fmt {
     GgmlType t;
-    strata::quant::Type q;
+    quasar::quant::Type q;
     const char* name;
     int off_d, off_m;
     bool mmvq;
@@ -43,7 +43,7 @@ struct Fmt {
 
 int run_format(sycl::queue& q, const Fmt& f) {
     constexpr int E = 3, ROWS = 96, T = 7, K = N;   // experts, output rows, tokens, input width (the model's)
-    const strata::quant::TypeInfo* ti = strata::quant::type_info(f.q);
+    const quasar::quant::TypeInfo* ti = quasar::quant::type_info(f.q);
     const size_t row_bytes = (size_t) (K / ti->blck) * ti->bytes, mat_bytes = row_bytes * ROWS;
     std::mt19937 rng(1234 + (int) f.t);
     std::vector<uint8_t> w(mat_bytes * E);
@@ -79,7 +79,7 @@ int run_format(sycl::queue& q, const Fmt& f) {
     std::vector<float> deq(K);
     for (int e = 0; e < E; ++e)
         for (int r = 0; r < ROWS; ++r) {
-            strata::quant::dequant_row(f.q, w.data() + ((size_t) e * ROWS + r) * row_bytes, deq.data(), K);
+            quasar::quant::dequant_row(f.q, w.data() + ((size_t) e * ROWS + r) * row_bytes, deq.data(), K);
             for (int t = 0; t < T; ++t) {
                 double s = 0, m = 0;
                 for (int i = 0; i < K; ++i) {
@@ -180,12 +180,12 @@ int main() {
         sycl::queue& q = sycl_port::current_queue();
         std::printf("device: %s\n", q.get_device().get_info<sycl::info::device::name>().c_str());
         const Fmt fmts[] = {
-            {T_Q8_0, strata::quant::Type::Q8_0, "Q8_0", 0, -1, true},        {T_Q4_0, strata::quant::Type::Q4_0, "Q4_0", 0, -1, false},
-            {T_Q5_1, strata::quant::Type::Q5_1, "Q5_1", 0, 2, true},         {T_Q4_K, strata::quant::Type::Q4_K, "Q4_K", 0, 2, true},
-            {T_Q5_K, strata::quant::Type::Q5_K, "Q5_K", 0, 2, true},         {T_Q6_K, strata::quant::Type::Q6_K, "Q6_K", 208, -1, true, false},
-            {T_IQ4_NL, strata::quant::Type::IQ4_NL, "IQ4_NL", 0, -1, false}, {T_IQ4_XS, strata::quant::Type::IQ4_XS, "IQ4_XS", 0, -1, false},
-            {T_IQ3_S, strata::quant::Type::IQ3_S, "IQ3_S", 0, -1, false},    {T_IQ3_XXS, strata::quant::Type::IQ3_XXS, "IQ3_XXS", 0, -1, false},
-            {T_IQ2_S, strata::quant::Type::IQ2_S, "IQ2_S", 0, -1, false},
+            {T_Q8_0, quasar::quant::Type::Q8_0, "Q8_0", 0, -1, true},        {T_Q4_0, quasar::quant::Type::Q4_0, "Q4_0", 0, -1, false},
+            {T_Q5_1, quasar::quant::Type::Q5_1, "Q5_1", 0, 2, true},         {T_Q4_K, quasar::quant::Type::Q4_K, "Q4_K", 0, 2, true},
+            {T_Q5_K, quasar::quant::Type::Q5_K, "Q5_K", 0, 2, true},         {T_Q6_K, quasar::quant::Type::Q6_K, "Q6_K", 208, -1, true, false},
+            {T_IQ4_NL, quasar::quant::Type::IQ4_NL, "IQ4_NL", 0, -1, false}, {T_IQ4_XS, quasar::quant::Type::IQ4_XS, "IQ4_XS", 0, -1, false},
+            {T_IQ3_S, quasar::quant::Type::IQ3_S, "IQ3_S", 0, -1, false},    {T_IQ3_XXS, quasar::quant::Type::IQ3_XXS, "IQ3_XXS", 0, -1, false},
+            {T_IQ2_S, quasar::quant::Type::IQ2_S, "IQ2_S", 0, -1, false},
         };
         int fail = 0;
         for (const Fmt& f : fmts) fail += run_format(q, f);

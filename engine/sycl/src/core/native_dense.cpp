@@ -1,15 +1,15 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/sycl_queue.hpp"
-#include "strata/core/native_dense.hpp"
+#include "quasar/sycl_queue.hpp"
+#include "quasar/core/native_dense.hpp"
 #include <cstdlib>
-#include "strata/core/weights.hpp"
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/fused_gr_q8.hpp"
-#include "strata/platform/memory.hpp"
-#include "strata/core/geometry.hpp"
+#include "quasar/core/weights.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/fused_gr_q8.hpp"
+#include "quasar/platform/memory.hpp"
+#include "quasar/core/geometry.hpp"
 #include "b60_mtp_q8_cache.hpp"
 
 #include <algorithm>
@@ -26,7 +26,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::core {
+namespace quasar::core {
 namespace {
 int g_layer_lb = -1, g_layer_le = -1;   // set_layer_range; -1: every layer
 bool in_range(const std::string& name) {
@@ -34,9 +34,9 @@ bool in_range(const std::string& name) {
     const int l = std::atoi(name.c_str() + 4);
     return l >= g_layer_lb && l < g_layer_le;
 }
-// S23 experiment (STRATA_HC_Q8=1): the hyper-connection projections' Q8_0 bytes for the verify read
+// S23 experiment (QUASAR_HC_Q8=1): the hyper-connection projections' Q8_0 bytes for the verify read
 bool hc_q8_env() {
-    static const bool on = [] { const char* v = std::getenv("STRATA_HC_Q8"); return v != nullptr && v[0] == '1'; }();
+    static const bool on = [] { const char* v = std::getenv("QUASAR_HC_Q8"); return v != nullptr && v[0] == '1'; }();
     return on;
 }
 bool hc_q8_name(const std::string& name) {
@@ -135,9 +135,9 @@ std::vector<uint8_t> q8_0_of_half16(const uint16_t* x, uint64_t n, bool is_bf16)
     for (auto& th : pool) th.join();
     return out;
 }
-bool float_as_q8_0(const strata::TensorInfo& tensor, const WeightRef& ref) {
-    // INT-0178 (REVIEW-INTEL G5): the BF16/F16 -> Q8_0 conversion at load is lossy and was on with no way back; STRATA_SYCL_DENSE_Q8=0 keeps the file's own BF16/F16 projections (the pre-0.1.78 behaviour).
-    static const bool off = [] { const char* v = std::getenv("STRATA_SYCL_DENSE_Q8"); return v != nullptr && v[0] == '0'; }();
+bool float_as_q8_0(const quasar::TensorInfo& tensor, const WeightRef& ref) {
+    // INT-0178 (REVIEW-INTEL G5): the BF16/F16 -> Q8_0 conversion at load is lossy and was on with no way back; QUASAR_SYCL_DENSE_Q8=0 keeps the file's own BF16/F16 projections (the pre-0.1.78 behaviour).
+    static const bool off = [] { const char* v = std::getenv("QUASAR_SYCL_DENSE_Q8"); return v != nullptr && v[0] == '0'; }();
     if (off) return false;
     return (tensor.type == 30 || tensor.type == 1) && tensor.name != "blk.1.ple_key.weight" &&
            tensor.shape.size() == 2 && !ref.quantized() &&
@@ -145,7 +145,7 @@ bool float_as_q8_0(const strata::TensorInfo& tensor, const WeightRef& ref) {
            ref.ne0 > 0 && ref.ne0 <= INT_MAX && ref.ne1 > 0 && ref.ne1 <= INT_MAX && ref.ne0 % 32 == 0 &&
            tensor.shape[0] == (uint64_t) ref.ne0 && tensor.shape[1] == (uint64_t) ref.ne1;
 }
-bool eligible(const strata::TensorInfo& tensor, bool include_ple_key) {
+bool eligible(const quasar::TensorInfo& tensor, bool include_ple_key) {
     const auto& name = tensor.name;
     if (name.rfind("blk.", 0) != 0) return false;
     // Match the native PLE kernel: Q2_0, IQ3_XXS, IQ4_XS and Q8_0 (UD-Q4_K_XL). Other keys retain the packed BF16
@@ -161,7 +161,7 @@ bool eligible(const strata::TensorInfo& tensor, bool include_ple_key) {
 // The native dense matrices (one allocation each, ~300 of them) are carved out of a few big blocks. On an Arc A-series card
 // (i915) every kernel launch costs the host time proportional to the number of live device allocations (12 us with none,
 // 131 us with 300, 1.8 ms with 3000) and the kernels themselves run slower; the allocation size does not matter.
-// STRATA_DENSE_SLAB_MIB=<n>: block size in MiB (default 256 under the i915 driver, 0 = one allocation per matrix, which is
+// QUASAR_DENSE_SLAB_MIB=<n>: block size in MiB (default 256 under the i915 driver, 0 = one allocation per matrix, which is
 // what every other driver does); matrices of half a block or more keep their own allocation.
 struct DenseSlab {
     struct Block { void* base; size_t size; size_t used; };
@@ -171,13 +171,13 @@ struct DenseSlab {
 DenseSlab& dense_slab() { static DenseSlab s; return s; }
 size_t dense_slab_bytes() {
     static const size_t v = [] {
-        if (const char* e = std::getenv("STRATA_DENSE_SLAB_MIB")) return (size_t) (std::atol(e) > 0 ? std::atol(e) : 0) << 20;
-        if (strata::core::kCompiledGeometry.n_embd != 2560 &&
-            strata::intel_gpu_gen(dpct::get_in_order_queue().get_device()) == strata::IntelGpuGen::Battlemage)
+        if (const char* e = std::getenv("QUASAR_DENSE_SLAB_MIB")) return (size_t) (std::atol(e) > 0 ? std::atol(e) : 0) << 20;
+        if (quasar::core::kCompiledGeometry.n_embd != 2560 &&
+            quasar::intel_gpu_gen(dpct::get_in_order_queue().get_device()) == quasar::IntelGpuGen::Battlemage)
             return (size_t) 256 << 20;
         // on by default where it is measured: an Arc A-series card under the i915 driver (A750: 4K-token prompt 112.6 ->
         // 185.6 tok/s, output bit-identical); other drivers and cards keep one allocation per matrix
-        return strata::intel_gpu_driver() == "i915" ? ((size_t) 256 << 20) : (size_t) 0;
+        return quasar::intel_gpu_driver() == "i915" ? ((size_t) 256 << 20) : (size_t) 0;
     }();
     return v;
 }
@@ -190,12 +190,12 @@ bool dense_slab_owns(const void* p) {
 void* dense_alloc(size_t bytes) {
     const size_t sb = dense_slab_bytes();
     const size_t need = (bytes + 255) & ~(size_t) 255;
-    if (sb == 0 || need >= sb / 2) return strata::malloc_device_guarded(bytes, dpct::get_in_order_queue());
+    if (sb == 0 || need >= sb / 2) return quasar::malloc_device_guarded(bytes, dpct::get_in_order_queue());
     DenseSlab& s = dense_slab();
     std::lock_guard<std::mutex> lk(s.mu);
     for (auto& b : s.blocks)   // first fit: a gap left by a big matrix is filled by a later small one
         if (b.size - b.used >= need) { void* p = (uint8_t*) b.base + b.used; b.used += need; return p; }
-    void* base = strata::malloc_device_guarded(sb, dpct::get_in_order_queue(), "native dense block");
+    void* base = quasar::malloc_device_guarded(sb, dpct::get_in_order_queue(), "native dense block");
     if (base == nullptr) return nullptr;
     s.blocks.push_back({base, sb, need});
     return base;
@@ -203,7 +203,7 @@ void* dense_alloc(size_t bytes) {
 void dense_slab_free_blocks() {
     DenseSlab& s = dense_slab();
     std::lock_guard<std::mutex> lk(s.mu);
-    for (auto& b : s.blocks) { strata::device_alloc_unregister(b.base); sycl::free(b.base, dpct::get_in_order_queue()); }
+    for (auto& b : s.blocks) { quasar::device_alloc_unregister(b.base); sycl::free(b.base, dpct::get_in_order_queue()); }
     s.blocks.clear();
 }
 struct DeviceFree {
@@ -218,7 +218,7 @@ struct Pending {
     int type;
     uint64_t bytes;
     DevicePtr data;
-    DevicePtr packed;   // STRATA_Q8_PACKED=1 copy, or null
+    DevicePtr packed;   // QUASAR_Q8_PACKED=1 copy, or null
 };
 // The block with the most unused room is copied into an allocation of exactly its used size (and freed): the VRAM the
 // last, part-filled block would waste is the expert cache's (192 slots became 53 on an 8 GB card without this).
@@ -230,7 +230,7 @@ bool dense_slab_trim(std::vector<Pending>& pending) {
         if (s.blocks[i].size - s.blocks[i].used > best) { best = s.blocks[i].size - s.blocks[i].used; at = i; }
     if (at == s.blocks.size() || best < ((size_t) 4 << 20)) return true;
     DenseSlab::Block old = s.blocks[at];
-    void* fresh = strata::malloc_device_guarded(old.used, dpct::get_in_order_queue(), "native dense block");
+    void* fresh = quasar::malloc_device_guarded(old.used, dpct::get_in_order_queue(), "native dense block");
     if (fresh == nullptr) return true;   // keep the part-filled block
     dpct::get_in_order_queue().memcpy(fresh, old.base, old.used).wait();
     auto rebase = [&](DevicePtr& d) {
@@ -243,7 +243,7 @@ bool dense_slab_trim(std::vector<Pending>& pending) {
         std::lock_guard<std::mutex> lk(s.mu);
         s.blocks[at] = {fresh, old.used, old.used};   // the new block now owns those pointers
     }
-    strata::device_alloc_unregister(old.base);
+    quasar::device_alloc_unregister(old.base);
     sycl::free(old.base, dpct::get_in_order_queue());
     return true;
 }
@@ -256,9 +256,9 @@ bool NativeDense::served_names(const std::vector<std::string>& shards, bool incl
                                std::set<std::string>& out, std::string& err) {
     try {
         for (const auto& path : shards) {
-            strata::GgufFile gguf(path);
+            quasar::GgufFile gguf(path);
             for (const auto& tensor : gguf.tensors())
-                if (eligible(tensor, include_ple_key) && strata::kernels::native_mmvq_supported(tensor.type) &&
+                if (eligible(tensor, include_ple_key) && quasar::kernels::native_mmvq_supported(tensor.type) &&
                     tensor.shape.size() == 2)
                     out.insert(tensor.name);
         }
@@ -281,8 +281,8 @@ bool NativeDense::keep_unquantized_ple_key(const std::string& pack_dir, std::set
 }
 
 NativeDense::~NativeDense() {
-    strata::kernels::b60_release_dense_q8_caches();
-    for (const void* p : packed_keys_) strata::kernels::native_q8_0_packed_unregister(p);
+    quasar::kernels::b60_release_dense_q8_caches();
+    for (const void* p : packed_keys_) quasar::kernels::native_q8_0_packed_unregister(p);
     if (scratch_) sycl::free(scratch_, dpct::get_in_order_queue());
     for (void *p : weights_)
         if (!dense_slab_owns(p)) DPCT_CHECK_ERROR(sycl::free(p, dpct::get_in_order_queue()));
@@ -309,12 +309,12 @@ bool NativeDense::load(const std::vector<std::string> &shards,
         std::set<uint64_t> split_numbers;
         bool have_architecture = false;
         for (const auto& path : shards) {
-            strata::GgufFile gguf(path);
+            quasar::GgufFile gguf(path);
             const auto* count = gguf.get("split.count");
             const auto* number = gguf.get("split.no");
             const auto* tensors = gguf.get("split.tensors.count");
             if (gguf.get("general.architecture")) {
-                err = strata::check_engine_architecture(gguf);
+                err = quasar::check_engine_architecture(gguf);
                 if (!err.empty()) return false;
                 have_architecture = true;
                 if (count && number && tensors && number->u == 0 && count->u > 1) {
@@ -342,7 +342,7 @@ bool NativeDense::load(const std::vector<std::string> &shards,
             for (const auto& tensor : gguf.tensors()) {
                 int block_elements = 0, block_bytes = 0;
                 uint64_t elements = 1;
-                if (tensor.shape.empty() || !strata::block_geometry(tensor.type, block_elements, block_bytes) ||
+                if (tensor.shape.empty() || !quasar::block_geometry(tensor.type, block_elements, block_bytes) ||
                     tensor.shape[0] % (uint64_t) block_elements != 0) {
                     err = "native dense: invalid block geometry " + tensor.name; return false;
                 }
@@ -366,8 +366,8 @@ bool NativeDense::load(const std::vector<std::string> &shards,
                 }
                 // the uploads below read these: ask for them now so the reads overlap
                 if (eligible(tensor, include_ple_key) && !outside(tensor.name) &&
-                    strata::kernels::native_mmvq_supported(tensor.type))
-                    strata::platform::advise_willneed(gguf.tensor_data(tensor), bytes);
+                    quasar::kernels::native_mmvq_supported(tensor.type))
+                    quasar::platform::advise_willneed(gguf.tensor_data(tensor), bytes);
             }
             for (const auto& tensor : gguf.tensors()) {
                 if (!eligible(tensor, include_ple_key) || outside(tensor.name)) continue;
@@ -398,7 +398,7 @@ bool NativeDense::load(const std::vector<std::string> &shards,
                     pending.push_back(Pending{&ref, 8, (uint64_t) q8.size(), std::move(data), DevicePtr()});
                     continue;
                 }
-                if (!strata::kernels::native_mmvq_supported(tensor.type)) continue;
+                if (!quasar::kernels::native_mmvq_supported(tensor.type)) continue;
                 // #326: the pack keeps an unquantized (--compat-bf16) key, which the PLE reads from the arena
                 if (tensor.name == "blk.1.ple_key.weight" && !ref.quantized()) continue;
                 if (!ref.quantized() || tensor.shape.size() != 2 ||
@@ -406,7 +406,7 @@ bool NativeDense::load(const std::vector<std::string> &shards,
                     tensor.shape[0] != (uint64_t) ref.ne0 || tensor.shape[1] != (uint64_t) ref.ne1) {
                     err = "native dense: incompatible matrix " + tensor.name; return false;
                 }
-                const auto bytes = strata::kernels::native_mmvq_weight_bytes(
+                const auto bytes = quasar::kernels::native_mmvq_weight_bytes(
                     tensor.type, (int) ref.ne0, (int) ref.ne1);
                 void* allocation = nullptr;
                 auto status =
@@ -437,14 +437,14 @@ bool NativeDense::load(const std::vector<std::string> &shards,
                 }
                 max_in = (std::max)(max_in, (int) ref.ne0);
                 total += bytes;
-                // STRATA_Q8_PACKED=1: a second, packed copy of an eligible Q8_0 matrix for the decode MMVQ (the GGUF
+                // QUASAR_Q8_PACKED=1: a second, packed copy of an eligible Q8_0 matrix for the decode MMVQ (the GGUF
                 // copy stays: the prompt path's GEMMs read it).
                 DevicePtr packed;
                 if (tensor.type == 8 && tensor.name != "blk.1.ple_key.weight" &&   // the PLE has its own kernel
-                    strata::kernels::native_q8_0_packed_enabled() &&
-                    strata::kernels::native_q8_0_packed_eligible((int) ref.ne0, (int) ref.ne1)) {
+                    quasar::kernels::native_q8_0_packed_enabled() &&
+                    quasar::kernels::native_q8_0_packed_eligible((int) ref.ne0, (int) ref.ne1)) {
                     std::vector<uint8_t> host(bytes);
-                    strata::kernels::native_q8_0_pack_host(gguf.tensor_data(tensor), host.data(), (int) ref.ne0,
+                    quasar::kernels::native_q8_0_pack_host(gguf.tensor_data(tensor), host.data(), (int) ref.ne0,
                                                            (int) ref.ne1);
                     void* packed_allocation = nullptr;
                     auto packed_status = DPCT_CHECK_ERROR(
@@ -477,11 +477,11 @@ bool NativeDense::load(const std::vector<std::string> &shards,
                 }
                 pending.push_back(Pending{&ref, (int) tensor.type, bytes, std::move(data), std::move(packed)});
             }
-            // STRATA_HC_Q8=1: the hyper-connection down / up projections (the layers' and the final mixer's) as Q8_0 for
+            // QUASAR_HC_Q8=1: the hyper-connection down / up projections (the layers' and the final mixer's) as Q8_0 for
             // fused_gr_read_multi's Q8_0 read: the GGUF's own Q8_0 blocks (type 8, the Unsloth files), or Q8_0 of the
             // GGUF's BF16 values (type 30, the ISTA files; ggml's reference rounding, on the host).  Uploaded in the
             // read's split layout (fused_gr_q8_0_split_host).  The inject rows are not copied: the read takes the
-            // pack's BF16 ones, so STRATA_HC_Q8_INJECT has no effect here.  The BF16 copies stay in the arena (the
+            // pack's BF16 ones, so QUASAR_HC_Q8_INJECT has no effect here.  The BF16 copies stay in the arena (the
             // prompt path's GEMMs read them): the Q8_0 copies are extra VRAM on this port, not a replacement.
             if (hc_q8_requested())
                 for (const auto& tensor : gguf.tensors()) {
@@ -491,12 +491,12 @@ bool NativeDense::load(const std::vector<std::string> &shards,
                     if (found == table.table_.end() || found->second.hc_q8 != nullptr) continue;
                     auto& ref = found->second;
                     if (tensor.shape[0] != (uint64_t) ref.ne0 || tensor.shape[1] != (uint64_t) ref.ne1 || ref.ne0 % 32 != 0) {
-                        err = "native dense (STRATA_HC_Q8): incompatible matrix " + tensor.name; return false;
+                        err = "native dense (QUASAR_HC_Q8): incompatible matrix " + tensor.name; return false;
                     }
                     // the read is compiled for the model geometry (hc_lr rows of hc * n_embd, or the transpose)
-                    constexpr int64_t hc_dim = strata::core::kCompiledGeometry.hc_dim(), hc_lr = strata::core::kCompiledGeometry.hc_lr;
+                    constexpr int64_t hc_dim = quasar::core::kCompiledGeometry.hc_dim(), hc_lr = quasar::core::kCompiledGeometry.hc_lr;
                     if (!((ref.ne0 == hc_dim && ref.ne1 == hc_lr) || (ref.ne0 == hc_lr && ref.ne1 == hc_dim))) {
-                        err = "native dense (STRATA_HC_Q8): " + tensor.name + " is not a hyper-connection projection of the compiled geometry";
+                        err = "native dense (QUASAR_HC_Q8): " + tensor.name + " is not a hyper-connection projection of the compiled geometry";
                         return false;
                     }
                     const uint64_t n = (uint64_t) ref.ne0 * (uint64_t) ref.ne1, bytes = n / 32 * 34;
@@ -510,13 +510,13 @@ bool NativeDense::load(const std::vector<std::string> &shards,
                         blocks = q8.data();
                     }
                     std::vector<uint8_t> split((size_t) bytes);
-                    strata::kernels::fused_gr_q8_0_split_host(blocks, split.data(), ref.ne1, ref.ne0);
+                    quasar::kernels::fused_gr_q8_0_split_host(blocks, split.data(), ref.ne1, ref.ne0);
                     void* p = nullptr;
                     if (DPCT_CHECK_ERROR(
-                            p = (void *)strata::malloc_device_guarded(
+                            p = (void *)quasar::malloc_device_guarded(
                                 bytes, dpct::get_in_order_queue())) != 0 ||
                         DPCT_CHECK_ERROR(dpct::get_in_order_queue().memcpy(p, split.data(), bytes).wait()) != 0) {
-                        err = "native dense (STRATA_HC_Q8) upload " + tensor.name; return false;
+                        err = "native dense (QUASAR_HC_Q8) upload " + tensor.name; return false;
                     }
                     ref.hc_q8 = p;
                     weights_.push_back(p);
@@ -526,8 +526,8 @@ bool NativeDense::load(const std::vector<std::string> &shards,
         if (pending.empty()) { err = "native dense: no supported GDN/QSA matrices in supplied shards"; return false; }
         void* allocation = nullptr;
         const auto status =
-            DPCT_CHECK_ERROR(allocation = (void *)strata::malloc_device_guarded(
-                                 strata::kernels::native_q8_1_bytes(max_in),
+            DPCT_CHECK_ERROR(allocation = (void *)quasar::malloc_device_guarded(
+                                 quasar::kernels::native_q8_1_bytes(max_in),
                                  dpct::get_in_order_queue()));
         DevicePtr scratch(allocation);
         /*
@@ -557,11 +557,11 @@ bool NativeDense::load(const std::vector<std::string> &shards,
             item.ref->native_type = item.type;
             item.ref->native_q8_1 = scratch.get();
             if (item.type == 8 && !item.packed) {
-                strata::kernels::b60_register_dense_q8_candidate(
+                quasar::kernels::b60_register_dense_q8_candidate(
                     item.data.get(), (int) item.ref->ne1, (int) item.ref->ne0, dpct::get_current_device_id());
             }
             if (item.packed) {
-                strata::kernels::native_q8_0_packed_register(item.data.get(), item.packed.get(), (int) item.ref->ne0,
+                quasar::kernels::native_q8_0_packed_register(item.data.get(), item.packed.get(), (int) item.ref->ne0,
                                                              (int) item.ref->ne1);
                 packed_keys_.push_back(item.data.get());
                 packed_bytes += item.bytes;
@@ -571,12 +571,12 @@ bool NativeDense::load(const std::vector<std::string> &shards,
             weights_.push_back(item.data.release());
         }
         if (packed_count)
-            std::fprintf(stderr, "native dense: STRATA_Q8_PACKED=1 packed %zu Q8_0 matrices for decode (+%.1f MiB)\n",
+            std::fprintf(stderr, "native dense: QUASAR_Q8_PACKED=1 packed %zu Q8_0 matrices for decode (+%.1f MiB)\n",
                          packed_count, packed_bytes / 1048576.0);
         scratch_ = scratch.release();
         bytes_ = total + hc_q8_bytes;
         if (hc_q8_requested())
-            std::fprintf(stderr, "strata: STRATA_HC_Q8=1: %.2f GiB of Q8_0 hyper-connection projections for the verify read\n",
+            std::fprintf(stderr, "quasar: QUASAR_HC_Q8=1: %.2f GiB of Q8_0 hyper-connection projections for the verify read\n",
                          (double) hc_q8_bytes / 1073741824.0);
         return true;
     } catch (const std::exception& error) {
@@ -589,4 +589,4 @@ catch (sycl::exception const &exc) {
             << ", line:" << __LINE__ << std::endl;
   std::exit(1);
 }
-} // namespace strata::core
+} // namespace quasar::core

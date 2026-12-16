@@ -8,14 +8,14 @@ import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.QUASAR_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const words = frames => frames.filter(f => f.type === 'delta').map(f => f.text).join('');
 
 async function rig(t, env = process.env) {
   const worker = await startScriptedWorker({});
-  const dir = mkdtempSync(join(tmpdir(), 'strata-planrun-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-planrun-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   const events = { plan: [], queue: [], goal: [] };
   const local = [{ id: 'inst-1', label: 'Scripted', baseUrl: worker.url, modelId: 'scripted-model', context: 32768, slots: 2 }];
@@ -158,7 +158,7 @@ test('/research: gathering is not shown, a run that opened no pages is sent back
 });
 
 test('an opted-in plan pauses and can retry when the model claims completion without its Read receipt', { skip, timeout: 240_000 }, async t => {
-  const r = await rig(t, { ...process.env, STRATA_AGENT_PLAN_BRIEF: '1' });
+  const r = await rig(t, { ...process.env, QUASAR_AGENT_PLAN_BRIEF: '1' });
   const chat = 'p-proof';
   await r.bridge.planCommand({ ...r.base(chat), mode: 'manual', line: 'SCRIPT:planreply' });
   const plan = r.bridge.planState(chat);

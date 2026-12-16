@@ -1,5 +1,5 @@
 // The conversation cache's SSD tier: its folder per engine process and its budget (conversation_spill.hpp).  No GPU, no model.
-#include "strata/core/conversation_spill.hpp"
+#include "quasar/core/conversation_spill.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -13,7 +13,7 @@
 #include <fstream>
 #include <string>
 
-using namespace strata::core;
+using namespace quasar::core;
 namespace fs = std::filesystem;
 
 namespace {
@@ -53,7 +53,7 @@ int main() {
 
     // the folders: two live engines on one root keep each other's folder; a dead one's goes; nothing else is touched
     std::error_code ec;
-    const fs::path root = fs::temp_directory_path() / ("strata-spill-test-" + std::to_string(std::random_device{}()));
+    const fs::path root = fs::temp_directory_path() / ("quasar-spill-test-" + std::to_string(std::random_device{}()));
     {   // --conversation-spill-persist: a stable folder per model fingerprint; entries survive a restart, LRU at the cap, a grown conversation replaces its prefix
         auto img = [](std::vector<int32_t> ids, uint8_t fill) {
             SavedConversation s;
@@ -62,7 +62,7 @@ int main() {
             s.cvec = true;
             return s;
         };
-        const fs::path proot = fs::temp_directory_path() / ("strata-spill-persist-" + std::to_string(std::random_device{}()));
+        const fs::path proot = fs::temp_directory_path() / ("quasar-spill-persist-" + std::to_string(std::random_device{}()));
         fs::remove_all(proot, ec);
         const SessionFileIdentity A{0xa1, 5}, B{0xb2, 5}, A2{0xa1, 6};
         const uint64_t cap = uint64_t(5) << 20;   // three entries (about 1 MiB each, 2 MiB reserved per write)
@@ -220,7 +220,7 @@ int main() {
         check(fs::exists(root / "keepme" / "conv-1.session") && fs::exists(root / "notes.txt"), "nothing else under the root is touched");
         check(a.dir() != b2.dir() && a.file_for(7) != b2.file_for(7), "each engine writes its own files");
 #if !defined(_WIN32)
-        const fs::path outside = fs::temp_directory_path() / ("strata-spill-outside-" + std::to_string(std::random_device{}()));
+        const fs::path outside = fs::temp_directory_path() / ("quasar-spill-outside-" + std::to_string(std::random_device{}()));
         fs::create_directories(outside);
         touch(outside / "keep.txt");
         fs::create_directory_symlink(outside, root / "4244-0123456789abcdef", ec);

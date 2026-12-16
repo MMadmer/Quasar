@@ -1,8 +1,8 @@
-Intel oneAPI licence texts that go into every package that bundles an Intel oneAPI runtime library (SYCL engines: Ling-3.2-Air, Strata engine, Inkling-2, Hy4).
+Intel oneAPI licence texts that go into every package that bundles an Intel oneAPI runtime library (SYCL engines: Ling-3.2-Air, Quasar engine, Inkling-2, Hy4).
 They are required: lib_notices.ensure copies the set of the package platform into licenses/, and verify_pkg.py (tools/packaging/ling32) fails a SYCL package that lacks one.
 
 Sources (copied read-only and unmodified on 2026-12-02):
-- windows-2026.2: the full Intel oneAPI 2026.2 install on the B70 box (C:/strata-nvl/oneapi):
+- windows-2026.2: the full Intel oneAPI 2026.2 install on the B70 box (C:/quasar-nvl/oneapi):
     licensing/2026.2/licensing/2026.2/license.htm (the toolkit licence),
     compiler/2026.2/share/doc/compiler/licensing/c/LICENSE.rtf, c/third-party-programs.txt and openmp/third-party-programs.txt (DPC++/C++ compiler runtime, OpenMP),
     umf/1.2/share/doc/umf/LICENSE.TXT and licensing/third-party-programs.txt (Unified Memory Framework),

@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <vector>
 
-namespace d = strata::prefill::detail;
+namespace d = quasar::prefill::detail;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)

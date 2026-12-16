@@ -1,10 +1,10 @@
-"""0.2.25 (PLAN-0224 items 26-29): the engine of a model shape (Inkling-2-Mini's strata-inkling, here the test shape q4_lite) in the update's reports.
+"""0.2.25 (PLAN-0224 items 26-29): the engine of a model shape (Inkling-2-Mini's quasar-inkling, here the test shape q4_lite) in the update's reports.
 
 Found by the 0.1.71 client checks (LIVE-TEST-0171, REL-0171) on an Inkling-only PC:
-  * 26  `strata update --check` never listed the shape engine (only `strata update` brought it up to date);
-  * 27  the Monitor's `u` offered "to update the engine 0.1.69" and installed the Strata (Qwen) engine the person never had;
-  * 28  the start screen and the monitor knew a newer Strata engine only: no notice for an Inkling engine;
-  * 29  after `u` while the model was serving: "strata-inkling is now 0.1.71", though the running server keeps the old engine until it is restarted.
+  * 26  `quasar update --check` never listed the shape engine (only `quasar update` brought it up to date);
+  * 27  the Monitor's `u` offered "to update the engine 0.1.69" and installed the Quasar (Qwen) engine the person never had;
+  * 28  the start screen and the monitor knew a newer Quasar engine only: no notice for an Inkling engine;
+  * 29  after `u` while the model was serving: "quasar-inkling is now 0.1.71", though the running server keeps the old engine until it is restarted.
 """
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_cli import update_cmd  # noqa: E402
-from strata_control import engine_component as ec, engine_update, shape_engine, signing, updater  # noqa: E402
+from quasar_cli import update_cmd  # noqa: E402
+from quasar_control import engine_component as ec, engine_update, shape_engine, signing, updater  # noqa: E402
 from tests.terminal import update_fixture as fx  # noqa: E402
 from tests.terminal.test_shape_engine import SHAPE, Base, model_entry, tree as tree_of  # noqa: E402
 
@@ -39,7 +39,7 @@ class Case(Base):
         self.publish("0.1.59", "0.1.60", sequence=5, models=[model_entry()] if title_model else None)
 
     def only_a_shape_engine_here(self):
-        shutil.rmtree(self.comp / "engine")                       # an Inkling-only PC: the Strata engine was never installed
+        shutil.rmtree(self.comp / "engine")                       # an Inkling-only PC: the Quasar engine was never installed
 
 
 class Check(Case):
@@ -62,7 +62,7 @@ class Check(Case):
         text = out.getvalue()
         self.assertIn("Qwen4 Lite Test", text)
         self.assertIn("0.1.59 -> 0.1.60", text)
-        self.assertIn("To update: strata update", text)
+        self.assertIn("To update: quasar update", text)
 
     def test_a_current_shape_engine_is_listed_as_up_to_date_and_no_update_is_pointed_to(self):
         self.installed("0.1.60")
@@ -80,7 +80,7 @@ class Check(Case):
 
 
 class InklingOnly(Case):
-    def test_check_does_not_offer_to_install_the_strata_engine(self):
+    def test_check_does_not_offer_to_install_the_quasar_engine(self):
         self.with_old_engine_and_newer_in_feed()
         self.only_a_shape_engine_here()
         report = updater.check(self.ctx())
@@ -91,7 +91,7 @@ class InklingOnly(Case):
             update_cmd._print_check(report)
         self.assertNotIn("no engine installed yet", out.getvalue())
 
-    def test_the_update_brings_the_shape_engine_up_and_installs_no_strata_engine(self):
+    def test_the_update_brings_the_shape_engine_up_and_installs_no_quasar_engine(self):
         self.with_old_engine_and_newer_in_feed()
         self.only_a_shape_engine_here()
         with mock.patch.object(shape_engine, "_test_start", return_value=(True, "x")):
@@ -100,11 +100,11 @@ class InklingOnly(Case):
         self.assertNotIn("engine", components, out["results"])
         self.assertIn(shape_engine.component_id(SHAPE), components)
         self.assertEqual(shape_engine.newest_version(SHAPE, self.comp), "0.1.60")
-        self.assertFalse((self.comp / "engine").exists() and any((self.comp / "engine").iterdir()), "the Strata engine must not be installed")
+        self.assertFalse((self.comp / "engine").exists() and any((self.comp / "engine").iterdir()), "the Quasar engine must not be installed")
 
     def test_a_qwen_launch_that_wants_the_engine_gets_it_on_an_inkling_only_pc(self):
-        """rc1 fix #8 (found by REL-0225 on the 5090): `strata launch` of a Qwen model runs `strata update --no-control --want-engine`; without the flag
-        the update left the Strata engine out and the launch said there was no engine for the graphics card."""
+        """rc1 fix #8 (found by REL-0225 on the 5090): `quasar launch` of a Qwen model runs `quasar update --no-control --want-engine`; without the flag
+        the update left the Quasar engine out and the launch said there was no engine for the graphics card."""
         self.with_old_engine_and_newer_in_feed()
         self.only_a_shape_engine_here()
         ctx = self.ctx()
@@ -146,7 +146,7 @@ class InklingOnly(Case):
         feed = updater.open_feed(self.ctx(), updater.State(self.comp))
         self.assertEqual(updater.pending_changes(feed, self.ctx(), updater.State(self.comp), control=False), [])
 
-    def test_a_pc_with_nothing_installed_still_gets_the_strata_engine_from_an_update(self):
+    def test_a_pc_with_nothing_installed_still_gets_the_quasar_engine_from_an_update(self):
         shutil.rmtree(self.comp / "engine")
         self.publish("0.1.60", sequence=5)
         feed = updater.open_feed(self.ctx(), updater.State(self.comp))
@@ -169,7 +169,7 @@ class Notice(Case):
         note = engine_update.monitor_note(self.comp)
         self.assertIn("0.1.60", note)
         self.assertIn("Press u to update", note)
-        self.assertNotIn("strata-engine", note)
+        self.assertNotIn("quasar-engine", note)
         self.assertIn("update available", ec.cached_notice(self.comp))
 
     def test_the_app_sees_a_newer_shape_engine_as_its_engine_offer_and_the_terminal_notice_is_unchanged(self):
@@ -181,10 +181,10 @@ class Notice(Case):
         app = ec.app_offers(self.comp)
         self.assertEqual(app["engine"], "0.1.60")
         self.assertEqual(app["shapes"][SHAPE]["version"], "0.1.60", "the shapes row stays")
-        self.assertEqual(ec.status(self.comp)["update_available"]["engine"], "0.1.60", "`strata components engine`, which the app's host reads")
+        self.assertEqual(ec.status(self.comp)["update_available"]["engine"], "0.1.60", "`quasar components engine`, which the app's host reads")
         self.assertEqual(engine_update.notice(self.comp)["line"].count("0.1.60"), 1, "the start screen and the monitor do not name it twice")
 
-    def test_a_strata_engine_offer_of_its_own_is_not_replaced_by_the_shape_version(self):
+    def test_a_quasar_engine_offer_of_its_own_is_not_replaced_by_the_shape_version(self):
         self.with_old_engine_and_newer_in_feed()
         updater.check(self.ctx())
         with mock.patch.object(ec, "cached_offers", return_value={"engine": "0.1.70", "app": None, "shapes": {SHAPE: {"version": "0.1.60", "title": "t", "installed": "0.1.59", "bytes": 1}}}):
@@ -236,7 +236,7 @@ class Bar(Case):
 
 
 class InstallFile(Case):
-    """PLAN-0224 item 30 (LIVE-TEST-0171): `strata components install-file` refused the engine of a model shape ("engine-component.json is not an engine component (id 'strata-inkling')"),
+    """PLAN-0224 item 30 (LIVE-TEST-0171): `quasar components install-file` refused the engine of a model shape ("engine-component.json is not an engine component (id 'quasar-inkling')"),
     so an Inkling engine could not be put in place from a file (the offline path)."""
 
     def archive(self, version="0.1.59", key=None):
@@ -245,7 +245,7 @@ class InstallFile(Case):
         self.assertTrue(found, list((self.release / "shapes").iterdir()))
         return found[-1]
 
-    def test_the_file_is_installed_beside_the_strata_engine_and_started_once(self):
+    def test_the_file_is_installed_beside_the_quasar_engine_and_started_once(self):
         archive = self.archive()
         shutil.rmtree(self.comp / "shapes", ignore_errors=True)
         with mock.patch.object(shape_engine, "_test_start", return_value=(True, "x")) as started:
@@ -253,7 +253,7 @@ class InstallFile(Case):
         self.assertTrue(started.called)
         self.assertEqual((out["status"], out["changed"], out["shape"], out["installed_after"]), ("installed", True, SHAPE, "0.1.59"), out)
         self.assertEqual(shape_engine.newest_version(SHAPE, self.comp), "0.1.59")
-        self.assertEqual(self.strata_before, tree_of(self.comp / "engine"), "the Strata engine's files must not change")
+        self.assertEqual(self.quasar_before, tree_of(self.comp / "engine"), "the Quasar engine's files must not change")
         self.assertTrue(archive.is_file(), "the file the person chose stays where it is")
         self.assertIn("0.1.59", out["note"])
 
@@ -295,7 +295,7 @@ class InstallFile(Case):
         archive = self.archive()
         import io
         from contextlib import redirect_stdout
-        from strata_cli.cli import main
+        from quasar_cli.cli import main
         out = io.StringIO()
         with mock.patch.object(shape_engine, "_test_start", return_value=(True, "x")), mock.patch.object(updater, "detect_hardware", return_value=dict(self.hw)), \
                 mock.patch.object(updater, "serving_now", return_value=[]), redirect_stdout(out):
@@ -317,7 +317,7 @@ class AfterTheUpdate(Case):
         self.assertIn("0.1.60", text)
         self.assertIn("Qwen4 Lite Test", text)
         self.assertIn("Restart the model to use it", text)
-        self.assertNotIn("strata-q4-lite", text)
+        self.assertNotIn("quasar-q4-lite", text)
 
     def test_nothing_serving_no_restart_words(self):
         self.with_old_engine_and_newer_in_feed()

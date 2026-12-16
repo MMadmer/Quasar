@@ -1,4 +1,4 @@
-// src/q4lite/q4_gdn_halo.cuh - STRATA_HALO_Q4 (Strix Halo gfx1151):
+// src/q4lite/q4_gdn_halo.cuh - QUASAR_HALO_Q4 (Strix Halo gfx1151):
 //   1. Single-stream hipGraph-capturable batched GDN decode kernels for B = 1..64 slots:
 //        - k_halo_gdn_gates_conv_batch: computes gate/beta + conv1d + SiLU + L2-norm + hist shift for all B slots in 1 launch.
 //        - k_halo_gdn_step_norm_batch<false> (FP32 state, EXACT & FAST): bit-identical to fused_gdn_step_norm, 1 launch for all B slots.
@@ -6,14 +6,14 @@
 //          1 launch for all B slots (collapses 192 multi-stream launches + 7-thread OS barrier into 2 single-stream launches!).
 //   2. Fast coalesced BF16 <-> FP32 state conversion kernels for prefill/verify interop with gdn_wmma_scan.
 //
-// Included by q4_gdn.cu only. Never executed when STRATA_HALO_Q4 is off.
+// Included by q4_gdn.cu only. Never executed when QUASAR_HALO_Q4 is off.
 #pragma once
 
 #include <cuda_runtime.h>
 #include <cstdint>
 #include <cmath>
 
-namespace strata::q4lite::halo_gdn {
+namespace quasar::q4lite::halo_gdn {
 
 inline constexpr int kS = 128;
 inline constexpr int kRG = 4;
@@ -135,7 +135,7 @@ __global__ void __launch_bounds__(kS * kRG) k_halo_gdn_step_norm_batch(BatchPtrs
     const int col = threadIdx.x;                     // 0..127
     const int rg = threadIdx.y;                      // 0..3
     const int tid = rg * kS + col;
-    // Qwen4 grouped head pairing (STRATA_GDN_PAIR_GROUPED=1): qh = head / (h_v / h_k)
+    // Qwen4 grouped head pairing (QUASAR_GDN_PAIR_GROUPED=1): qh = head / (h_v / h_k)
     const int qh = head / (h_v / h_k);
 
     const float* hrow = h_in + static_cast<size_t>(row) * C;
@@ -211,8 +211,8 @@ __global__ void __launch_bounds__(kS * kRG) k_halo_gdn_step_norm_batch(BatchPtrs
     }
 }
 
-// ---- STRATA_HALO_Q4 (fast form): Zero-spill FP16-h GDN WMMA prefill (16-tok tiled conv_l2 -> h16 -> prep/scan -> y16) ----
-#if defined(STRATA_USE_HIP)
+// ---- QUASAR_HALO_Q4 (fast form): Zero-spill FP16-h GDN WMMA prefill (16-tok tiled conv_l2 -> h16 -> prep/scan -> y16) ----
+#if defined(QUASAR_USE_HIP)
 #if defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1103__) || defined(__gfx1150__) || defined(__gfx1151__)
 #define HALO_GDN_WMMA11 1
 #endif
@@ -542,6 +542,6 @@ __global__ void __launch_bounds__(kGwNw * 32) k_halo_gdn_wmma_scan_h16(float* __
 #pragma unroll
         for (int v = 0; v < 8; ++v) state[static_cast<size_t>(16 * j + 2 * v + hi) * rs + static_cast<size_t>(vh) * kS + col] = s[j][v];
 }
-#endif   // STRATA_USE_HIP
+#endif   // QUASAR_USE_HIP
 
-}  // namespace strata::q4lite::halo_gdn
+}  // namespace quasar::q4lite::halo_gdn

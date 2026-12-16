@@ -55,7 +55,7 @@
 #define Q4_SPECMOEOFF_HAVE_AVX512 0
 #endif
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 float half_to_float(uint16_t h) {
     const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;
@@ -321,7 +321,7 @@ const Rdna23Tables& spec_tables() {
 }
 
 int spec_detect_threads() {
-    if (const char* e = std::getenv("STRATA_Q4_SPECMOEOFF_THREADS")) {
+    if (const char* e = std::getenv("QUASAR_Q4_SPECMOEOFF_THREADS")) {
         const int v = std::atoi(e);
         if (v > 0) return std::min(v, 64);
     }
@@ -1312,4 +1312,4 @@ bool SpecMoeCpuPool::doorbell_armed() const {
     return p_ && p_->db_armed.load(std::memory_order_acquire);
 }
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

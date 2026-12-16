@@ -1,11 +1,11 @@
 #pragma once
-#include "strata/sycl_queue.hpp"
+#include "quasar/sycl_queue.hpp"
 #include "../bmg_prefill_options.hpp"
 #include <cstdint>
 #include <cstdlib>
 #include <sycl/sycl.hpp>
 
-namespace strata::prefill::bmg_rows {
+namespace quasar::prefill::bmg_rows {
 
 // Offsetting each sorted row by its expert's prefix leaves the upper half
 // of every expert interval available for FP32 gate/up scratch.
@@ -40,14 +40,14 @@ inline void copy_expert_rows(sycl::queue& queue, const uint16_t* input, const in
 // Load each segment of a token once and copy the same bits to its ten slots.
 inline bool scatter_expert_rows(sycl::queue& queue, const uint16_t* input, const int32_t* slot,
                                 uint16_t* output, int64_t tokens, int64_t experts, int64_t width) {
-    const bool enabled = strata::bmg::experts_enabled();
+    const bool enabled = quasar::bmg::experts_enabled();
     if (!enabled || tokens < 1 || tokens > 8192 || experts != 10 || width != 2560 ||
         ((reinterpret_cast<uintptr_t>(input) | reinterpret_cast<uintptr_t>(output)) & 31u) ||
         queue.get_backend() != sycl::backend::ext_oneapi_level_zero) return false;
     const auto device = queue.get_device();
-    if (strata::intel_gpu_gen(device) != strata::IntelGpuGen::Battlemage) return false;
+    if (quasar::intel_gpu_gen(device) != quasar::IntelGpuGen::Battlemage) return false;
 
     copy_expert_rows<false>(queue, input, slot, output, tokens, nullptr, nullptr);
     return true;
 }
-}  // namespace strata::prefill::bmg_rows
+}  // namespace quasar::prefill::bmg_rows

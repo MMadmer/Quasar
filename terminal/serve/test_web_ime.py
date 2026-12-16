@@ -36,11 +36,11 @@ class TheFieldsAskTheGuardFirst(unittest.TestCase):
         self.assertLess(scripts.index("ime.js"), scripts.index("app.js"))
 
     def test_the_composer(self):
-        self.assertIn('const composerIme = StrataIme.watch($("input"));', self.app)
+        self.assertIn('const composerIme = QuasarIme.watch($("input"));', self.app)
         self.assertRegex(self.app, r'\$\("input"\)\.addEventListener\("keydown", \(e\) => \{\s*if \(composerIme\(e\)\) return;')
 
     def test_the_rename_field_and_the_answer_editor(self):
-        self.assertEqual(self.ui.count("const imeKey = StrataIme.watch(input);"), 2)
+        self.assertEqual(self.ui.count("const imeKey = QuasarIme.watch(input);"), 2)
         self.assertRegex(self.ui, r'input\.addEventListener\("keydown", \(e\) => \{\s*if \(imeKey\(e\)\) return;')
         self.assertRegex(self.ui, r'input\.onkeydown = \(e\) => \{\s*if \(imeKey\(e\)\) return;')
 

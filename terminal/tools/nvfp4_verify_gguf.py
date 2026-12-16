@@ -30,7 +30,7 @@ from safetensors import safe_open
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from _paths import add_gguf_py, gguf_lib  # noqa: E402
 add_gguf_py()                                           # nvfp4_verify (below) loads llama.cpp's converter, which imports gguf-py itself
-_gguf = gguf_lib()                                      # the reader and dequantizers: tools/strata_gguf.py
+_gguf = gguf_lib()                                      # the reader and dequantizers: tools/quasar_gguf.py
 GGUFReader, Q, quants = _gguf.GGUFReader, _gguf.GGMLQuantizationType, _gguf.quants
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -117,7 +117,7 @@ def check_ple(model: pathlib.Path, ple: pathlib.Path, samples: int, rng: random.
     width, rows = int(t.shape[0]), int(t.shape[1])
     print("  PLE file: %s %s, %d rows x %d" % (ple.name, t.tensor_type.name, rows, width))
     if t.tensor_type == Q.I8:
-        meta = {k: f.contents() for k, f in reader.fields.items() if k.startswith("strata.ple.")}
+        meta = {k: f.contents() for k, f in reader.fields.items() if k.startswith("quasar.ple.")}
         fmt = meta.get("strata.ple.format")
         if fmt != "f8_e4m3":
             print("  PLE: I8 table with strata.ple.format = %r; this check reads f8_e4m3 (ple_fp8_pack.py)" % fmt)

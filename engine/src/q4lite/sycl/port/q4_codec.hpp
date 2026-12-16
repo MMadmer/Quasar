@@ -24,7 +24,7 @@
 #define Q4_HD
 #endif
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 constexpr int kCodeS15 = 1, kCodeS2K = 2, kCodeS3K = 3, kCodeS4K = 4, kCodeS5K = 5, kCodeS6K = 6, kCodeE8P = 7, kCodeS8K = 8;
 constexpr int kSbWeights = 256;
@@ -108,4 +108,4 @@ inline void build_e8p_codebook(uint8_t out[2048]) {
     }
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

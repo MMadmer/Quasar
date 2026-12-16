@@ -1,9 +1,9 @@
 // sycl/src/ngram/ple_reader.cpp - SYCL port: upstream src/ngram/ple_reader.cpp plus a per-gather timing trace
-// (STRATA_PLE_TRACE=1: where a decode round's PLE wait goes). See include/strata/ngram/ple_reader.hpp.
+// (QUASAR_PLE_TRACE=1: where a decode round's PLE wait goes). See include/quasar/ngram/ple_reader.hpp.
 #include <cstdio>
 #include <cstdlib>
-#include "strata/ngram/ple_reader.hpp"
-#include "strata/core/progress.hpp"   // #4682: a completed table read is progress for the serve watchdog
+#include "quasar/ngram/ple_reader.hpp"
+#include "quasar/core/progress.hpp"   // #4682: a completed table read is progress for the serve watchdog
 
 #include <algorithm>
 #include <chrono>
@@ -15,7 +15,7 @@
 #include <thread>
 #include <unordered_map>
 
-namespace strata::ngram {
+namespace quasar::ngram {
 
 using platform::Completion;
 using platform::DirectFile;
@@ -95,7 +95,7 @@ struct TicketState {
     double t_issue = 0, t_first = 0, t_last = 0;
 };
 bool ple_trace() {
-    static const bool v = std::getenv("STRATA_PLE_TRACE") != nullptr;
+    static const bool v = std::getenv("QUASAR_PLE_TRACE") != nullptr;
     return v;
 }
 
@@ -238,7 +238,7 @@ struct PleReader::Impl {
             free_slots.push_back(s);
             return false;
         }
-        strata::core::progress_beat();   // #4682: a slow drive that still returns rows is not a stopped engine (--ple-io direct: random 4 KiB reads, 16 a token)
+        quasar::core::progress_beat();   // #4682: a slow drive that still returns rows is not a stopped engine (--ple-io direct: random 4 KiB reads, 16 a token)
         record_latency(now_us() - j.issued_us);
         stats.bytes += c.bytes;
         const uint8_t* buf = slot_buf(s);
@@ -576,4 +576,4 @@ void PleReader::reset_stats() {
 uint64_t PleReader::cache_capacity() const { return impl_->cache.sets * WAYS; }
 uint64_t PleReader::cache_size() const { return impl_->cache.used; }
 
-}  // namespace strata::ngram
+}  // namespace quasar::ngram

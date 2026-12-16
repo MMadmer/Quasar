@@ -1,8 +1,8 @@
 """#3977 / #6239: "A model is running, so nothing was changed" with no model loaded.
 
 A managed-runtime record whose owner host is gone (the app was closed or crashed with a model loaded) reads as state "stale". `serving_now()` counted it
-as an engine that serves, so `strata update` refused with exit 7 and the app said a model is running. The person's workaround was to load a model once and
-unload it, which clears the record. `serving_now()` now clears a stale record the way `strata runtime stop` does for a lost host; a record that cannot
+as an engine that serves, so `quasar update` refused with exit 7 and the app said a model is running. The person's workaround was to load a model once and
+unload it, which clears the record. `serving_now()` now clears a stale record the way `quasar runtime stop` does for a lost host; a record that cannot
 be cleared, or whose owner is alive, still counts.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from strata_control import runtime, updater  # noqa: E402
+from quasar_control import runtime, updater  # noqa: E402
 
 
 class StaleRuntimeRecord(unittest.TestCase):

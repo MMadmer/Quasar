@@ -1,5 +1,5 @@
 {
- "upd01": "Para actualizar el motor, Strata tiene que detener el modelo cargado: {0}.",
+ "upd01": "Para actualizar el motor, Quasar tiene que detener el modelo cargado: {0}.",
  "upd02": "Primero se descarga el motor nuevo mientras el modelo sigue respondiendo. Después el modelo se detiene (las respuestas en curso terminan antes), se actualiza el motor y puedes volver a iniciar el modelo con los mismos ajustes. Tus modelos y ajustes se conservan.",
  "upd03": "Detener y actualizar",
  "upd04": "Preparando el motor nuevo. {0} sigue funcionando hasta que esté listo.",
@@ -16,7 +16,7 @@
  "upd15": "El modelo no se inició de nuevo",
  "upd16": "Puedes cargarlo de nuevo desde Modelos.",
  "upd17": "Hay un modelo en ejecución que no se inició desde esta aplicación, así que no se cambió nada. Deténlo y vuelve a actualizar el motor.",
- "upd18": "Strata descarga la actualización, detiene el modelo cargado si hay uno, instala la actualización y se reinicia. Se conservan tus modelos, chats y ajustes, y después el modelo se vuelve a cargar.",
+ "upd18": "Quasar descarga la actualización, detiene el modelo cargado si hay uno, instala la actualización y se reinicia. Se conservan tus modelos, chats y ajustes, y después el modelo se vuelve a cargar.",
  "upd19": "Otra actualización sigue en curso. Espera a que termine.",
  "upd20": "Preparando el modelo para el motor más rápido (una sola vez, unos {0} min)",
  "upd21": "El motor más rápido necesita {0} GB de espacio libre en disco una sola vez y en {2} hay {1} GB libres. No se ha cambiado nada; libere espacio y vuelva a pulsar «Cargar».",

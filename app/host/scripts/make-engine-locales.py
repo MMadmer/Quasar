@@ -28,12 +28,12 @@ add("Switch to an older engine to test something, then switch back to the newest
     "이전 엔진으로 바꿔 테스트한 뒤 다시 최신 엔진으로 돌아올 수 있습니다. 최신 버전으로의 업데이트는 '정보'에서 합니다.",
     "Passez à un moteur plus ancien pour tester quelque chose, puis revenez au plus récent. La mise à jour vers la dernière version se trouve dans « À propos ».",
     he="אפשר לעבור למנוע ישן יותר כדי לבדוק משהו, ואז לחזור לחדש ביותר. העדכון לגרסה האחרונה נמצא באודות.")
-add("Engines can be switched and deleted in the installed Strata app.",
-    "可以在已安装的 Strata 应用中切换和删除引擎。", "エンジンの切り替えと削除は、インストール済みの Strata アプリで行えます。",
-    "Engines lassen sich in der installierten Strata-App wechseln und löschen.", "Los motores se pueden cambiar y eliminar en la aplicación Strata instalada.",
-    "Переключать и удалять движки можно в установленном приложении Strata.", "Os motores podem ser trocados e excluídos no aplicativo Strata instalado.",
-    "엔진 전환과 삭제는 설치된 Strata 앱에서 할 수 있습니다.", "Les moteurs peuvent être changés et supprimés dans l'application Strata installée.",
-    he="אפשר להחליף ולמחוק מנועים באפליקציית Strata המותקנת.")
+add("Engines can be switched and deleted in the installed Quasar app.",
+    "可以在已安装的 Quasar 应用中切换和删除引擎。", "エンジンの切り替えと削除は、インストール済みの Quasar アプリで行えます。",
+    "Engines lassen sich in der installierten Quasar-App wechseln und löschen.", "Los motores se pueden cambiar y eliminar en la aplicación Quasar instalada.",
+    "Переключать и удалять движки можно в установленном приложении Quasar.", "Os motores podem ser trocados e excluídos no aplicativo Quasar instalado.",
+    "엔진 전환과 삭제는 설치된 Quasar 앱에서 할 수 있습니다.", "Les moteurs peuvent être changés et supprimés dans l'application Quasar installée.",
+    he="אפשר להחליף ולמחוק מנועים באפליקציית Quasar המותקנת.")
 add("The installed engines couldn't be read. Try again in a moment.",
     "无法读取已安装的引擎。请稍后重试。", "インストール済みのエンジンを読み取れませんでした。しばらくしてからもう一度お試しください。",
     "Die installierten Engines konnten nicht gelesen werden. Versuchen Sie es gleich noch einmal.", "No se pudieron leer los motores instalados. Inténtalo de nuevo en un momento.",
@@ -120,15 +120,15 @@ add("The newest engine can be downloaded again with Update in About.",
     "Новейший движок можно скачать снова через обновление в разделе «О программе».", "O motor mais recente pode ser baixado de novo com Atualizar em «Sobre».",
     "최신 엔진은 '정보'의 업데이트로 다시 내려받을 수 있습니다.", "Le moteur le plus récent peut être retéléchargé avec la mise à jour dans « À propos ».",
     he="אפשר להוריד שוב את המנוע החדש ביותר עם 'עדכון' באודות.")
-add("Strata can only download the newest engine, so a deleted older engine can't be brought back.",
-    "Strata 只能下载最新的引擎，所以删除后无法找回较旧的引擎。", "Strata がダウンロードできるのは最新のエンジンだけなので、削除した古いエンジンは元に戻せません。",
-    "Strata kann nur die neueste Engine herunterladen. Eine gelöschte ältere Engine lässt sich deshalb nicht wiederherstellen.",
-    "Strata solo puede descargar el motor más reciente, así que un motor anterior eliminado no se puede recuperar.",
-    "Strata может скачать только новейший движок, поэтому удалённый старый движок вернуть нельзя.",
-    "O Strata só pode baixar o motor mais recente, então um motor antigo excluído não pode ser recuperado.",
-    "Strata는 최신 엔진만 내려받을 수 있으므로, 삭제한 이전 엔진은 되돌릴 수 없습니다.",
-    "Strata ne peut télécharger que le moteur le plus récent : un ancien moteur supprimé ne peut donc pas être récupéré.",
-    he="Strata יכולה להוריד רק את המנוע החדש ביותר, ולכן אי אפשר להחזיר מנוע ישן שנמחק.")
+add("Quasar can only download the newest engine, so a deleted older engine can't be brought back.",
+    "Quasar 只能下载最新的引擎，所以删除后无法找回较旧的引擎。", "Quasar がダウンロードできるのは最新のエンジンだけなので、削除した古いエンジンは元に戻せません。",
+    "Quasar kann nur die neueste Engine herunterladen. Eine gelöschte ältere Engine lässt sich deshalb nicht wiederherstellen.",
+    "Quasar solo puede descargar el motor más reciente, así que un motor anterior eliminado no se puede recuperar.",
+    "Quasar может скачать только новейший движок, поэтому удалённый старый движок вернуть нельзя.",
+    "O Quasar só pode baixar o motor mais recente, então um motor antigo excluído não pode ser recuperado.",
+    "Quasar는 최신 엔진만 내려받을 수 있으므로, 삭제한 이전 엔진은 되돌릴 수 없습니다.",
+    "Quasar ne peut télécharger que le moteur le plus récent : un ancien moteur supprimé ne peut donc pas être récupéré.",
+    he="Quasar יכולה להוריד רק את המנוע החדש ביותר, ולכן אי אפשר להחזיר מנוע ישן שנמחק.")
 
 # ---- why an engine cannot be used on this computer
 add("This engine was made for a different operating system.",
@@ -142,10 +142,10 @@ add("This engine was made for a different kind of graphics card than this comput
     "Этот движок создан для другого типа видеокарты, чем в этом компьютере.", "Este motor foi feito para um tipo de placa de vídeo diferente da deste computador.",
     "이 엔진은 이 컴퓨터와 다른 종류의 그래픽 카드용입니다.", "Ce moteur a été conçu pour un autre type de carte graphique que celle de cet ordinateur.",
     he="המנוע הזה נבנה לסוג אחר של כרטיס מסך מזה שיש במחשב הזה.")
-add("This engine needs Strata {0} or newer.",
-    "此引擎需要 Strata {0} 或更新版本。", "このエンジンには Strata {0} 以降が必要です。", "Diese Engine braucht Strata {0} oder neuer.", "Este motor necesita Strata {0} o posterior.",
-    "Для этого движка нужна Strata {0} или новее.", "Este motor precisa do Strata {0} ou mais recente.", "이 엔진에는 Strata {0} 이상이 필요합니다.", "Ce moteur nécessite Strata {0} ou plus récent.",
-    he="המנוע הזה דורש Strata {0} ומעלה.")
+add("This engine needs Quasar {0} or newer.",
+    "此引擎需要 Quasar {0} 或更新版本。", "このエンジンには Quasar {0} 以降が必要です。", "Diese Engine braucht Quasar {0} oder neuer.", "Este motor necesita Quasar {0} o posterior.",
+    "Для этого движка нужна Quasar {0} или новее.", "Este motor precisa do Quasar {0} ou mais recente.", "이 엔진에는 Quasar {0} 이상이 필요합니다.", "Ce moteur nécessite Quasar {0} ou plus récent.",
+    he="המנוע הזה דורש Quasar {0} ומעלה.")
 add("This engine doesn't support this computer's graphics card.",
     "此引擎不支持这台电脑的显卡。", "このエンジンは、このコンピューターのグラフィックスカードに対応していません。", "Diese Engine unterstützt die Grafikkarte dieses Computers nicht.",
     "Este motor no admite la tarjeta gráfica de este equipo.", "Этот движок не поддерживает видеокарту этого компьютера.", "Este motor não oferece suporte à placa de vídeo deste computador.",
@@ -171,26 +171,26 @@ add("This engine's description is missing or damaged, so it can't be started.",
     he="התיאור של המנוע הזה חסר או פגום, ולכן אי אפשר להפעיל אותו.")
 
 # ---- updating moved to About: the words that sent people to Settings > Engine
-add("Strata didn’t recognise an engine for this computer. The model will download, but it may not run until the right engine is installed (Settings → About).",
-    "Strata 未能识别这台电脑的引擎。模型会下载，但在安装合适的引擎之前可能无法运行（设置 → 关于）。",
-    "Strata はこのコンピューター用のエンジンを認識できませんでした。モデルはダウンロードされますが、合ったエンジンをインストールするまで動かない可能性があります（設定 → 情報）。",
-    "Strata hat für diesen Computer keine Engine erkannt. Das Modell wird heruntergeladen, läuft aber möglicherweise erst, wenn die passende Engine installiert ist (Einstellungen → Über).",
-    "Strata no reconoció ningún motor para este equipo. El modelo se descargará, pero puede que no funcione hasta que se instale el motor adecuado (Ajustes → Acerca de).",
-    "Strata не распознала движок для этого компьютера. Модель скачается, но может не запуститься, пока не установлен подходящий движок (Настройки → О программе).",
-    "O Strata não reconheceu um motor para este computador. O modelo será baixado, mas pode não funcionar até que o motor certo seja instalado (Configurações → Sobre).",
-    "Strata가 이 컴퓨터용 엔진을 인식하지 못했습니다. 모델은 내려받지만, 알맞은 엔진이 설치되기 전에는 실행되지 않을 수 있습니다(설정 → 정보).",
-    "Strata n’a pas reconnu de moteur pour cet ordinateur. Le modèle sera téléchargé, mais il risque de ne pas fonctionner tant que le bon moteur n’est pas installé (Réglages → À propos).",
-    he="Strata לא זיהתה מנוע מתאים למחשב הזה. המודל יורד, אבל ייתכן שלא ירוץ עד שיותקן המנוע המתאים (הגדרות ← אודות).")
-add("Strata didn’t recognise an engine for this computer. The model is downloaded, but it can’t run until the right engine is installed. Open Settings → About.",
-    "Strata 未能识别这台电脑的引擎。模型已下载，但在安装合适的引擎之前无法运行。请打开 设置 → 关于。",
-    "Strata はこのコンピューター用のエンジンを認識できませんでした。モデルはダウンロード済みですが、合ったエンジンをインストールするまで動きません。設定 → 情報 を開いてください。",
-    "Strata hat für diesen Computer keine Engine erkannt. Das Modell ist heruntergeladen, läuft aber erst, wenn die passende Engine installiert ist. Öffnen Sie Einstellungen → Über.",
-    "Strata no reconoció ningún motor para este equipo. El modelo está descargado, pero no puede funcionar hasta que se instale el motor adecuado. Abre Ajustes → Acerca de.",
-    "Strata не распознала движок для этого компьютера. Модель скачана, но не запустится, пока не установлен подходящий движок. Откройте Настройки → О программе.",
-    "O Strata não reconheceu um motor para este computador. O modelo foi baixado, mas não pode funcionar até que o motor certo seja instalado. Abra Configurações → Sobre.",
-    "Strata가 이 컴퓨터용 엔진을 인식하지 못했습니다. 모델은 내려받았지만, 알맞은 엔진이 설치되기 전에는 실행할 수 없습니다. 설정 → 정보를 여세요.",
-    "Strata n’a pas reconnu de moteur pour cet ordinateur. Le modèle est téléchargé, mais il ne peut pas fonctionner tant que le bon moteur n’est pas installé. Ouvrez Réglages → À propos.",
-    he="Strata לא זיהתה מנוע מתאים למחשב הזה. המודל הורד, אבל הוא לא יוכל לרוץ עד שיותקן המנוע המתאים. יש לפתוח את הגדרות ← אודות.")
+add("Quasar didn’t recognise an engine for this computer. The model will download, but it may not run until the right engine is installed (Settings → About).",
+    "Quasar 未能识别这台电脑的引擎。模型会下载，但在安装合适的引擎之前可能无法运行（设置 → 关于）。",
+    "Quasar はこのコンピューター用のエンジンを認識できませんでした。モデルはダウンロードされますが、合ったエンジンをインストールするまで動かない可能性があります（設定 → 情報）。",
+    "Quasar hat für diesen Computer keine Engine erkannt. Das Modell wird heruntergeladen, läuft aber möglicherweise erst, wenn die passende Engine installiert ist (Einstellungen → Über).",
+    "Quasar no reconoció ningún motor para este equipo. El modelo se descargará, pero puede que no funcione hasta que se instale el motor adecuado (Ajustes → Acerca de).",
+    "Quasar не распознала движок для этого компьютера. Модель скачается, но может не запуститься, пока не установлен подходящий движок (Настройки → О программе).",
+    "O Quasar não reconheceu um motor para este computador. O modelo será baixado, mas pode não funcionar até que o motor certo seja instalado (Configurações → Sobre).",
+    "Quasar가 이 컴퓨터용 엔진을 인식하지 못했습니다. 모델은 내려받지만, 알맞은 엔진이 설치되기 전에는 실행되지 않을 수 있습니다(설정 → 정보).",
+    "Quasar n’a pas reconnu de moteur pour cet ordinateur. Le modèle sera téléchargé, mais il risque de ne pas fonctionner tant que le bon moteur n’est pas installé (Réglages → À propos).",
+    he="Quasar לא זיהתה מנוע מתאים למחשב הזה. המודל יורד, אבל ייתכן שלא ירוץ עד שיותקן המנוע המתאים (הגדרות ← אודות).")
+add("Quasar didn’t recognise an engine for this computer. The model is downloaded, but it can’t run until the right engine is installed. Open Settings → About.",
+    "Quasar 未能识别这台电脑的引擎。模型已下载，但在安装合适的引擎之前无法运行。请打开 设置 → 关于。",
+    "Quasar はこのコンピューター用のエンジンを認識できませんでした。モデルはダウンロード済みですが、合ったエンジンをインストールするまで動きません。設定 → 情報 を開いてください。",
+    "Quasar hat für diesen Computer keine Engine erkannt. Das Modell ist heruntergeladen, läuft aber erst, wenn die passende Engine installiert ist. Öffnen Sie Einstellungen → Über.",
+    "Quasar no reconoció ningún motor para este equipo. El modelo está descargado, pero no puede funcionar hasta que se instale el motor adecuado. Abre Ajustes → Acerca de.",
+    "Quasar не распознала движок для этого компьютера. Модель скачана, но не запустится, пока не установлен подходящий движок. Откройте Настройки → О программе.",
+    "O Quasar não reconheceu um motor para este computador. O modelo foi baixado, mas não pode funcionar até que o motor certo seja instalado. Abra Configurações → Sobre.",
+    "Quasar가 이 컴퓨터용 엔진을 인식하지 못했습니다. 모델은 내려받았지만, 알맞은 엔진이 설치되기 전에는 실행할 수 없습니다. 설정 → 정보를 여세요.",
+    "Quasar n’a pas reconnu de moteur pour cet ordinateur. Le modèle est téléchargé, mais il ne peut pas fonctionner tant que le bon moteur n’est pas installé. Ouvrez Réglages → À propos.",
+    he="Quasar לא זיהתה מנוע מתאים למחשב הזה. המודל הורד, אבל הוא לא יוכל לרוץ עד שיותקן המנוע המתאים. יש לפתוח את הגדרות ← אודות.")
 add("Update the engine (Settings, About), then try again.",
     "请更新引擎（设置，关于），然后重试。", "エンジンを更新して（設定、情報）、もう一度お試しください。", "Aktualisieren Sie die Engine (Einstellungen, Über) und versuchen Sie es dann erneut.",
     "Actualiza el motor (Ajustes, Acerca de) y vuelve a intentarlo.", "Обновите движок (Настройки, О программе) и попробуйте снова.", "Atualize o motor (Configurações, Sobre) e tente novamente.",
@@ -249,7 +249,7 @@ add("A newer engine is already on this computer. Update switches to it; nothing 
     he="מנוע חדש יותר כבר נמצא במחשב הזה. העדכון עובר אליו; שום דבר לא מורד.")
 # ---- the Use dialog of a Qwen4 model shape's engine (owner 11-09: {0} is the group's title, the model's own name; {1} the engine's version). Only the first
 # sentence is new: the two after it ("Your models and settings stay as they are. You can switch back at any time.") are the existing translations, taken from the
-# Strata engine's Use sentence below so they read exactly the same in every language.
+# Quasar engine's Use sentence below so they read exactly the same in every language.
 _SHAPE_FIRST = dict(en="{0} runs on engine {1} from its next start.",
                     zh="{0} 将从下次启动起使用引擎 {1}。", ja="{0} は次回の起動からエンジン {1} で動作します。",
                     de="{0} läuft ab dem nächsten Start mit Engine {1}.", es="{0} funcionará con el motor {1} a partir de su próximo inicio.",

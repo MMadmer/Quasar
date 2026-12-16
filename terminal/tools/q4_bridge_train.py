@@ -1,6 +1,6 @@
-"""q4_bridge_train.py - offline calibration of a Strata Cache Bridge and the `.strata-bridge` exporter.
+"""q4_bridge_train.py - offline calibration of a Quasar Cache Bridge and the `.strata-bridge` exporter.
 
-The C++ side (engine/include/strata/bridge/q4_cache_bridge.hpp) translates the live cache of one hybrid Gated DeltaNet +
+The C++ side (engine/include/quasar/bridge/q4_cache_bridge.hpp) translates the live cache of one hybrid Gated DeltaNet +
 QSA model into another's; this module fits the translator weights it loads (clean-room, after arXiv:2611.12062v1):
 
   Stage 1   closed-form ridge for the token-wise K/V maps W^K, W^V (inputs: the nu depth-matched source layers,
@@ -30,8 +30,8 @@ from typing import Callable
 
 import numpy as np
 
-# ---- container constants (strata_bridge_file.hpp) ---------------------------------------------------------------------
-MAGIC = b"STRATABR"
+# ---- container constants (quasar_bridge_file.hpp) ---------------------------------------------------------------------
+MAGIC = b"QUASARBR"
 VERSION = 1
 HEADER_BYTES = 512
 ENTRY_BYTES = 160

@@ -1,7 +1,7 @@
 """Lane NET item 4: the plan says what the start does.
 
 4a. A copy of the model installed in another data folder is not what a launch with --data-dir uses (installed_serves_request): the start runs setup
-    with the given folder, and setup takes model files only from there and from the folders it reuses (the remembered data folder, Strata's own). The plan
+    with the given folder, and setup takes model files only from there and from the folders it reuses (the remembered data folder, Quasar's own). The plan
     counted the other copy as installed ("About 1.2 GB": the start then fetched 112 GB, lane 10 on the V100 box).
 4b. The plan took any mmproj*.gguf as the picture reader; setup takes only the family's pinned file name (beside a person's own files by name, in the folder
     above it or its models/ only at the pinned size) and downloads 0.9 GB otherwise. Which file setup accepts is NOT changed here.
@@ -15,10 +15,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import modelstate
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import Runner
+from quasar_cli.launch import modelstate
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.catalog import Catalog
+from quasar_cli.launch.runner import Runner
 from tests.terminal.launch_support import HW_12, Home, catalog, not_intel
 from tests.terminal.test_own_files import IQ3XXS, gguf_bytes
 
@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         not_intel(self)                  # the plan asks the machine that runs the test whether the engine is the Intel one (p1006 has an Arc card: its plan drops the picture reader)
-        t = tempfile.TemporaryDirectory(prefix="strata-nettruth-")
+        t = tempfile.TemporaryDirectory(prefix="quasar-nettruth-")
         self.addCleanup(t.cleanup)
         self.base = Path(t.name)
 
@@ -49,7 +49,7 @@ class Base(unittest.TestCase):
         folder = self.model_files(data / "models" / "IQ3_XXS")
         pack = data / "packs" / "iq3_xxs"
         pack.mkdir(parents=True, exist_ok=True)
-        cfg = data / "strata-iq3_xxs.json"
+        cfg = data / "quasar-iq3_xxs.json"
         cfg.write_text(json.dumps({"exe": "x", "args": ["--native", str(folder / IQ3XXS[0]), "--pack", str(pack)]}), encoding="utf-8")
         return cfg
 

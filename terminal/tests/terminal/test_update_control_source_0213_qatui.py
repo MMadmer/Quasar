@@ -1,5 +1,5 @@
-"""Round 0213 QATUI: `strata update --check` on a SOURCE checkout printed `Control  ?: available (0.1.56)`: no installed Control and no VERSION file, so the version
-was unknown. A checkout runs its own tree: what is PRINTED is the project version in CMakeLists.txt, as `strata --version` says (build 0.1.56).
+"""Round 0213 QATUI: `quasar update --check` on a SOURCE checkout printed `Control  ?: available (0.1.56)`: no installed Control and no VERSION file, so the version
+was unknown. A checkout runs its own tree: what is PRINTED is the project version in CMakeLists.txt, as `quasar --version` says (build 0.1.56).
 Display only (owner 11-04): `decide_control`, which decides whether a Control copy is staged, works exactly as before.
 
     python -m pytest tests/terminal/test_update_control_source_0213_qatui.py
@@ -18,14 +18,14 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_cli import update_cmd  # noqa: E402
-from strata_control import engine_component as ec, updater  # noqa: E402
+from quasar_cli import update_cmd  # noqa: E402
+from quasar_control import engine_component as ec, updater  # noqa: E402
 
 
 class SourceTreeVersion(unittest.TestCase):
     def test_it_is_the_cmake_project_version(self):
         with tempfile.TemporaryDirectory() as t:
-            (Path(t) / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(strata VERSION 0.1.56 LANGUAGES CXX)\n", encoding="utf-8")
+            (Path(t) / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(quasar VERSION 0.1.56 LANGUAGES CXX)\n", encoding="utf-8")
             self.assertEqual(updater.source_tree_version(Path(t)), "0.1.56")
 
     def test_nothing_to_read_is_none(self):

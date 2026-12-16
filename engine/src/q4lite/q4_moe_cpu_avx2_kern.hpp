@@ -9,7 +9,7 @@
 
 #include "q4_moe_cpu_rdna23_kern.hpp"   // Rdna23Tables
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 // x[K] (K % 256 == 0) into the per-superblock transposed layout x_T[j][l] = x[8 l + j]; dst 32-byte aligned
 void spec_avx2_tu_transpose_vec(const float* src, int K, float* dst);
@@ -20,4 +20,4 @@ void spec_avx2_tu_fwht128_transpose(float* act, int I, float* act_t);
 void spec_avx2_tu_dot_rows(int code, int sbb, float half, const uint8_t* wbase, int r0, int r1, int nsb, const float* const* x_t_ptrs, int nt,
                            const Rdna23Tables& tab, const uint8_t* e8p, float* out_base, int out_stride, int out_row_base);
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

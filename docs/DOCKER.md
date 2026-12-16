@@ -1,6 +1,6 @@
-# Strata in Docker
+# Quasar in Docker
 
-Run Strata in a container with a prebuilt engine. Install Docker, the host GPU driver and the GPU-access
+Run Quasar in a container with a prebuilt engine. Install Docker, the host GPU driver and the GPU-access
 requirements in the table below. NVIDIA and AMD images can download and prepare a model on first start;
 Intel Arc needs prepared model files. Keep the data volume to reuse downloads and settings.
 
@@ -36,62 +36,62 @@ A wrong pick does no harm: the container starts, says in plain words that the en
 **Ready-made images are published from version 0.2.1 on**, to the GitHub Container Registry: `ghcr.io/niko1221/strata:<version>-<flavor>`
 (for example `0.2.20-cuda13`), and `ghcr.io/niko1221/strata:latest-<flavor>` for the newest release of that flavor. Pin the version
 tag if you want updates only when you decide. The examples below use these images. If you built an image yourself
-([Build it yourself](#build-it-yourself)), use the tag you gave it (for example `strata:0.2.20-cuda13`) in their place.
+([Build it yourself](#build-it-yourself)), use the tag you gave it (for example `quasar:0.2.20-cuda13`) in their place.
 
 ## One command per card
 
-Each command runs Strata in the background, keeps your files in the volume `strata-data`, and listens only on this computer
+Each command runs Quasar in the background, keeps your files in the volume `quasar-data`, and listens only on this computer
 (`127.0.0.1:8080`). Choose `FAMILY` and `MODEL`, and generate your own key. The examples below select ISTA-DASLab originals explicitly (for **Inkling-2-Mini** and **Tencent Hy4-Flash**, see [below](#inkling-2-mini-and-tencent-hy4-flash)). The first start downloads the model: watch it with
-`docker logs -f strata`. Already have the model's `.gguf`, `.strata`, or Hugging Face `.safetensors` files? Add `-e MODEL_PATH=/models -v /your/folder:/models:ro` and nothing is
+`docker logs -f quasar`. Already have the model's `.gguf`, `.strata`, or Hugging Face `.safetensors` files? Add `-e MODEL_PATH=/models -v /your/folder:/models:ro` and nothing is
 downloaded for the model itself ([Files you already have](#files-you-already-have)).
 
 **NVIDIA**
 
 ```sh
-docker run -d --name strata --gpus all -p 127.0.0.1:8080:8080 \
+docker run -d --name quasar --gpus all -p 127.0.0.1:8080:8080 \
   --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 \
-  -v strata-data:/data -e FAMILY=qwen -e MODEL=IQ3_XXS -e API_KEY=$(openssl rand -hex 24) \
+  -v quasar-data:/data -e FAMILY=qwen -e MODEL=IQ3_XXS -e API_KEY=$(openssl rand -hex 24) \
   ghcr.io/niko1221/strata:0.2.20-cuda13
 ```
 
 **AMD**
 
 ```sh
-docker run -d --name strata --device /dev/kfd --device /dev/dri \
+docker run -d --name quasar --device /dev/kfd --device /dev/dri \
   --group-add video --group-add $(getent group render | cut -d: -f3) -p 127.0.0.1:8080:8080 \
   --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 \
-  -v strata-data:/data -e FAMILY=qwen -e MODEL=IQ3_XXS -e API_KEY=$(openssl rand -hex 24) \
+  -v quasar-data:/data -e FAMILY=qwen -e MODEL=IQ3_XXS -e API_KEY=$(openssl rand -hex 24) \
   ghcr.io/niko1221/strata:0.2.20-rocm-gfx120x
 ```
 
 **Intel Arc**
 
 ```sh
-docker run -d --name strata --device /dev/dri --group-add $(getent group render | cut -d: -f3) \
+docker run -d --name quasar --device /dev/dri --group-add $(getent group render | cut -d: -f3) \
   -p 127.0.0.1:8080:8080 --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 \
-  -v strata-data:/data -e FAMILY=qwen -e MODEL=IQ3_S -e MODEL_PATH=/models -v /srv/gguf/IQ3_S:/models:ro \
+  -v quasar-data:/data -e FAMILY=qwen -e MODEL=IQ3_S -e MODEL_PATH=/models -v /srv/gguf/IQ3_S:/models:ro \
   -e API_KEY=$(openssl rand -hex 24) ghcr.io/niko1221/strata:0.2.20-sycl
 ```
 
 ### Inkling-2-Mini and Tencent Hy4-Flash
 
-Every `0.2.20` image bundles all three engines (`strata`, `strata-hy4`, and `strata-inkling`), so switching model families only changes `FAMILY` and `MODEL` (or use `:latest-<flavor>` to track the newest release):
+Every `0.2.20` image bundles all three engines (`quasar`, `quasar-hy4`, and `quasar-inkling`), so switching model families only changes `FAMILY` and `MODEL` (or use `:latest-<flavor>` to track the newest release):
 
-- **Inkling-2-Mini (Strata native `.strata`, GSQ-RCO or Unsloth GGUF):** set `FAMILY=inkling-2-mini` with `MODEL=SQ-20`, `SQ-15`, or `SQ-10` (native `.strata`), `GSQ-RCO-IQ3_S`, or `UD-Q4_K_XL`:
+- **Inkling-2-Mini (Quasar native `.strata`, GSQ-RCO or Unsloth GGUF):** set `FAMILY=inkling-2-mini` with `MODEL=SQ-20`, `SQ-15`, or `SQ-10` (native `.strata`), `GSQ-RCO-IQ3_S`, or `UD-Q4_K_XL`:
 
   ```sh
-  docker run -d --name strata --gpus all -p 127.0.0.1:8080:8080 \
+  docker run -d --name quasar --gpus all -p 127.0.0.1:8080:8080 \
     --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 \
-    -v strata-data:/data -e FAMILY=inkling-2-mini -e MODEL=SQ-15 \
+    -v quasar-data:/data -e FAMILY=inkling-2-mini -e MODEL=SQ-15 \
     -e API_KEY=$(openssl rand -hex 24) ghcr.io/niko1221/strata:0.2.20-cuda13
   ```
 
-- **Tencent Hy4-Flash (Strata native `.strata`):** set `FAMILY=hy4-flash` with `MODEL=SQ-64`, `SQ-96`, or `SQ-128`:
+- **Tencent Hy4-Flash (Quasar native `.strata`):** set `FAMILY=hy4-flash` with `MODEL=SQ-64`, `SQ-96`, or `SQ-128`:
 
   ```sh
-  docker run -d --name strata --gpus all -p 127.0.0.1:8080:8080 \
+  docker run -d --name quasar --gpus all -p 127.0.0.1:8080:8080 \
     --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 \
-    -v strata-data:/data -e FAMILY=hy4-flash -e MODEL=SQ-64 \
+    -v quasar-data:/data -e FAMILY=hy4-flash -e MODEL=SQ-64 \
     -e API_KEY=$(openssl rand -hex 24) ghcr.io/niko1221/strata:0.2.20-cuda13
   ```
 
@@ -99,17 +99,17 @@ To serve local `.strata`, `.gguf`, or official Hugging Face `.safetensors` files
 
 What the options are for: `--ulimit memlock=-1:-1` lets the engine pin the RAM it uses for the model, `--shm-size 2g` gives
 it shared memory, and `--stop-timeout 120` gives the model two minutes to unload when you stop the container (Docker's
-default 10 seconds is too short for a big model). Do not put a memory limit on the container: Strata plans from the whole
+default 10 seconds is too short for a big model). Do not put a memory limit on the container: Quasar plans from the whole
 computer's RAM and loads tens of GB.
 
 To print the key you made: `echo` it before you start (it is in your shell history otherwise), or ask the running container:
-`docker exec strata strata launch --show-key --preset docker`.
+`docker exec quasar quasar launch --show-key --preset docker`.
 
 ### Intel Arc
 
-Strata's downloader prepares NVIDIA and AMD cards. For an Arc card the container **uses prepared model files**: the model's
+Quasar's downloader prepares NVIDIA and AMD cards. For an Arc card the container **uses prepared model files**: the model's
 GGUF files in a folder you mount (`-v /srv/gguf/IQ3_S:/models:ro` and `-e MODEL_PATH=/models`), and the prepared pack and MTP
-layer in the data volume (`/data/Strata-data/packs/<model>` and `/data/Strata-data/mtp/rt`, made by the Intel installer on
+layer in the data volume (`/data/Quasar-data/packs/<model>` and `/data/Quasar-data/mtp/rt`, made by the Intel installer on
 this or another computer, see [INTEL.md](INTEL.md)). Without them the container tells you which file is missing and stops.
 Nothing is downloaded or prepared for Arc inside the container. Arc B-series cards (xe driver) stream the experts from the
 GGUF files, so the GGUF folder should be on a fast SSD.
@@ -128,17 +128,17 @@ docker compose -f docker-compose.nvidia.yml logs -f
 
 They set what the commands above set: the GPU (`deploy.resources.reservations.devices` for NVIDIA, `/dev/kfd` and
 `/dev/dri` plus the `video` and `render` groups for AMD, `/dev/dri` for Intel), `ulimits.memlock`, `shm_size`, a two-minute
-`stop_grace_period`, the `strata-data` volume, and the port bound to `127.0.0.1`. To let other computers reach it, set
-`STRATA_BIND=0.0.0.0` in `.env` and keep a real `API_KEY`.
+`stop_grace_period`, the `quasar-data` volume, and the port bound to `127.0.0.1`. To let other computers reach it, set
+`QUASAR_BIND=0.0.0.0` in `.env` and keep a real `API_KEY`.
 
 ## Settings
 
-Everything is an environment variable (`-e NAME=value`, or in compose). They are the same questions `strata launch` asks on its
+Everything is an environment variable (`-e NAME=value`, or in compose). They are the same questions `quasar launch` asks on its
 screens; leave out what you do not care about.
 
 | Variable | What it does | Default |
 | --- | --- | --- |
-| `MODEL` | model size: `IQ2_XS`, `IQ3_XXS`, `IQ3_S`, `Q2_0`, `UD-Q4_K_XL`, `SQ-20` / `SQ-15` / `SQ-10`, `GSQ-RCO-IQ3_S`, `UD-Q4_K_XL` (Inkling-2-Mini), `SQ-64` / `SQ-96` / `SQ-128` (Hy4-Flash), ... ([MODELS.md](MODELS.md)) | Strata picks what suits the card, and says so in the log |
+| `MODEL` | model size: `IQ2_XS`, `IQ3_XXS`, `IQ3_S`, `Q2_0`, `UD-Q4_K_XL`, `SQ-20` / `SQ-15` / `SQ-10`, `GSQ-RCO-IQ3_S`, `UD-Q4_K_XL` (Inkling-2-Mini), `SQ-64` / `SQ-96` / `SQ-128` (Hy4-Flash), ... ([MODELS.md](MODELS.md)) | Quasar picks what suits the card, and says so in the log |
 | `FAMILY` | `qwen`, `qwen36`, `hy4-flash`, `inkling-2-mini`, `unsloth`, `gyro`, `coder`, `swift`, `nvfp4`; use `qwen` for the original ISTA-DASLab packs | installer recommendation; may differ by hardware |
 | `MODEL_PATH` | model files you already have: a folder or one `.gguf`, `.strata`, or Hugging Face `.safetensors` file/folder, **inside the container** (mount it with `-v`, `:ro` is fine) | download |
 | `ALLOW_DOWNLOAD` | `1`: go on and download the model although model files of the older layout were left unread in `/data/models` (see [From the older image](#from-the-older-image)) | stop |
@@ -156,20 +156,20 @@ screens; leave out what you do not care about.
 | `TUNE_ALLOW_SMALL` | `1` passes `--tune-allow-small` to `launch` (allow tuning on a small card) | `0` |
 | `PORT` | the port inside the container | `8080` |
 | `PRESET` | the preset name in `/data` | `docker` |
-| `STRATA_SET` | advanced engine settings, space separated, like `strata launch --set` (`"prefill=65536 STRATA_PIN_BY_NEED=1"`) | none |
+| `QUASAR_SET` | advanced engine settings, space separated, like `quasar launch --set` (`"prefill=65536 QUASAR_PIN_BY_NEED=1"`) | none |
 
-The route tail skip (skipping rarely used parts of the model) is off in the container, as everywhere. `STRATA_SET="STRATA_ROUTE_TAIL_SKIP=7"` turns it on;
-the numbers for both choices are in [DETAILS.md](DETAILS.md#route-tail-skip-strata_route_tail_skip-off-by-default-since-0217).
+The route tail skip (skipping rarely used parts of the model) is off in the container, as everywhere. `QUASAR_SET="QUASAR_ROUTE_TAIL_SKIP=7"` turns it on;
+the numbers for both choices are in [DETAILS.md](DETAILS.md#route-tail-skip-quasar_route_tail_skip-off-by-default-since-0217).
 
 Your choices are saved as a preset in the volume. Start again with no settings and the saved preset is used; start with
 settings and they replace the saved ones (tuning results are kept). To change one thing, recreate the container with the new
-variable; the model and tuning stay in `/data`. Anything else: `docker exec strata strata launch --help`, or
-`docker run --rm IMAGE strata launch --plan --family qwen --model q2_0` to see what a choice would do without starting anything.
+variable; the model and tuning stay in `/data`. Anything else: `docker exec quasar quasar launch --help`, or
+`docker run --rm IMAGE quasar launch --plan --family qwen --model q2_0` to see what a choice would do without starting anything.
 
-What is in the volume `/data`: `Strata-data/` (model files, the prepared pack), `state/` (presets, tuning, the key), `install/`
+What is in the volume `/data`: `Quasar-data/` (model files, the prepared pack), `state/` (presets, tuning, the key), `install/`
 (run settings and logs), `home/`. The engine and the Terminal are in the image, so updating the image never touches your files.
 
-To keep it all on a big disk, mount a folder there instead of the named volume: `-v /mnt/big/strata:/data` (the folder must be writable by the
+To keep it all on a big disk, mount a folder there instead of the named volume: `-v /mnt/big/quasar:/data` (the folder must be writable by the
 container's user). Nothing large is written anywhere else in the container.
 
 ### Files you already have
@@ -185,22 +185,22 @@ Mount the folder with the model's `.gguf`, `.strata`, or Hugging Face `.safetens
   is 1.5 GB (the engine reads the experts from your GGUF files), the DFlash2 drafter 0.8 GB on disk (a 1.2 GB download, fetched once), and
   with `VISION=on` the picture reader 0.9 GB: 3.1 GB for the whole volume. With the MTP draft layer as the drafter instead (`DRAFTING=mtp`) the
   layer is about 6 GB, fetched once. `VISION=off` skips the picture reader.
-- Links to the files work when the links' targets are mounted too, and `MODEL` is set (without `MODEL`, Strata identifies the files itself
+- Links to the files work when the links' targets are mounted too, and `MODEL` is set (without `MODEL`, Quasar identifies the files itself
   and does not follow links).
-- Without `MODEL_PATH`, files you put into the volume by hand (`/data/Strata-data/models/<model folder>/`) are found as well, if they have the
+- Without `MODEL_PATH`, files you put into the volume by hand (`/data/Quasar-data/models/<model folder>/`) are found as well, if they have the
   published names.
 
 ## The API key
 
-The server listens on every address **inside** the container (that is what lets the published port work), and Strata does not
+The server listens on every address **inside** the container (that is what lets the published port work), and Quasar does not
 serve beyond this computer without a key. So a key is always on:
 
 - **You set it** with `API_KEY` (16 characters or more; `openssl rand -hex 24` makes one) or `API_KEY_FILE`.
 - **You do not**: the first start makes one, keeps it in the volume, and the log tells you how to show it:
-  `docker exec strata strata launch --show-key --preset docker`.
+  `docker exec quasar quasar launch --show-key --preset docker`.
 
 Publish the port as `-p 127.0.0.1:8080:8080` to keep it on this computer. Publish it as `-p 8080:8080` (or bind `0.0.0.0`) only
-when other computers should reach it, and then use a key you chose. Strata warns in the log when the key is short. Every
+when other computers should reach it, and then use a key you chose. Quasar warns in the log when the key is short. Every
 request must send `Authorization: Bearer <key>`; `GET /health` answers without one.
 
 ## Connect your coding apps
@@ -210,44 +210,44 @@ From outside the container, the address is the published port and the key is you
 - OpenAI-compatible apps: base URL `http://127.0.0.1:8080/v1`, API key = your key, model name from `GET /v1/models`.
 - Anthropic-compatible apps (Claude Code): base URL `http://127.0.0.1:8080`, same key.
 
-`strata connect` writes the settings file for OpenCode, Codex CLI, Claude Code, oh-my-pi, pi, Hermes Agent and OpenClaw, and
+`quasar connect` writes the settings file for OpenCode, Codex CLI, Claude Code, oh-my-pi, pi, Hermes Agent and OpenClaw, and
 checks that a prompt and a tool call work. **Inside** the container it fills in the key and the model for you:
 
 ```sh
-docker exec strata strata connect opencode          # prints the file and the environment
-docker exec strata strata connect opencode --check  # one prompt and one tool call, the way that app sends them
+docker exec quasar quasar connect opencode          # prints the file and the environment
+docker exec quasar quasar connect opencode --check  # one prompt and one tool call, the way that app sends them
 ```
 
 It prints `http://127.0.0.1:8080`, which is the address *inside* the container; on your computer use the published address
-(`-p 127.0.0.1:9000:8080` makes it `http://127.0.0.1:9000`). If your coding app runs on your computer, install the `strata`
-Terminal there ([TERMINAL_LAUNCH.md](TERMINAL_LAUNCH.md)) and run `strata connect opencode --url http://HOST:8080 --key <your key>`.
+(`-p 127.0.0.1:9000:8080` makes it `http://127.0.0.1:9000`). If your coding app runs on your computer, install the `quasar`
+Terminal there ([TERMINAL_LAUNCH.md](TERMINAL_LAUNCH.md)) and run `quasar connect opencode --url http://HOST:8080 --key <your key>`.
 
 ## Watch it and stop it
 
 ```sh
-docker logs -f strata                       # what it is doing (the first start: the download)
-docker exec -it strata strata monitor       # the live monitor (q leaves it, the server keeps running)
-docker exec strata strata monitor --once    # one snapshot, for scripts
+docker logs -f quasar                       # what it is doing (the first start: the download)
+docker exec -it quasar quasar monitor       # the live monitor (q leaves it, the server keeps running)
+docker exec quasar quasar monitor --once    # one snapshot, for scripts
 docker ps                                   # "healthy" once the model is loaded; "starting" while it downloads or loads
-docker stop strata                          # drains, unloads the model, frees the graphics memory, exits 0
-docker start strata                         # serving again in about a minute: the model and your choices are in the volume
+docker stop quasar                          # drains, unloads the model, frees the graphics memory, exits 0
+docker start quasar                         # serving again in about a minute: the model and your choices are in the volume
 ```
 
 The health check asks `GET /v1/models` with the key. During the first download the container shows `starting`, not `unhealthy`.
-`docker stop` sends SIGTERM; the container runs `strata launch --stop`, so the engine releases its memory properly. Give it time
+`docker stop` sends SIGTERM; the container runs `quasar launch --stop`, so the engine releases its memory properly. Give it time
 (`--stop-timeout 120` or compose's `stop_grace_period: 2m`): with the default 10 seconds a big model can be killed (exit 137).
 
 ## Updating
 
 ```sh
 docker pull ghcr.io/niko1221/strata:0.2.20-cuda13      # the new tag (or :latest-cuda13; with a self-built image, build it again instead)
-docker stop strata && docker rm strata
+docker stop quasar && docker rm quasar
 # run the same docker run command again with the new tag (compose: docker compose pull && docker compose up -d)
 ```
 
-The models, the prepared pack, your preset and tuning stay in the volume `strata-data`; nothing is downloaded again. A new
+The models, the prepared pack, your preset and tuning stay in the volume `quasar-data`; nothing is downloaded again. A new
 engine can make an old tuning result less useful: start once with `-e TUNE=quick -e RETUNE=1` to tune again.
-`strata update` inside the container is not the way to update: the engine is part of the image.
+`quasar update` inside the container is not the way to update: the engine is part of the image.
 
 ## Troubleshooting
 
@@ -267,7 +267,7 @@ docker run --rm --gpus all ubuntu nvidia-smi       # must list your card
 
 With Podman use CDI: `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, then `--device nvidia.com/gpu=all`. If Podman
 cannot read that file (Ubuntu 24.04's Podman 4.9), see [Podman](#podman-rootless-on-ubuntu) below.
-If `nvidia-smi` inside the container works but Strata says the driver is too old, you picked `cuda13` with a driver below 580:
+If `nvidia-smi` inside the container works but Quasar says the driver is too old, you picked `cuda13` with a driver below 580:
 use the `cuda12` image or update the driver.
 
 **AMD: `Permission denied` on `/dev/kfd`, or no card found.** The container needs the device files and your user (or the
@@ -280,9 +280,9 @@ SELinux (Fedora, RHEL) that still refuses the device files, add `--security-opt 
 `i915` or `xe` driver on the host (`ls /dev/dri/renderD*` must show a device; `lspci -k | grep -A3 -i arc` shows the driver in use).
 
 **SELinux (Fedora, RHEL, Rocky): `Permission denied` on a folder you mounted.** Add `:z` (shared) or `:Z` (private) to the
-mount: `-v /srv/gguf/IQ3_XXS:/models:ro,z`. A named volume like `strata-data` needs nothing.
+mount: `-v /srv/gguf/IQ3_XXS:/models:ro,z`. A named volume like `quasar-data` needs nothing.
 
-**The container is killed or the computer swaps.** Strata loads tens of GB into RAM: leave the container without a memory
+**The container is killed or the computer swaps.** Quasar loads tens of GB into RAM: leave the container without a memory
 limit, close other big programs, and pick a smaller `MODEL` ([MODELS.md](MODELS.md)). The log prints a warning when it sees a
 memory limit.
 
@@ -291,11 +291,11 @@ memory limit.
 
 **Port already in use.** Publish another host port: `-p 127.0.0.1:9000:8080` (inside the container it stays 8080).
 
-**The first start says it is downloading but nothing moves.** `docker logs -f strata` shows the percentage every few seconds;
+**The first start says it is downloading but nothing moves.** `docker logs -f quasar` shows the percentage every few seconds;
 an interrupted download continues where it stopped when you start the container again. The volume needs the model's size free
 (the log names it).
 
-**"No MODEL was set"** warning: fine, Strata chose a model for your card; set `MODEL` to choose yourself.
+**"No MODEL was set"** warning: fine, Quasar chose a model for your card; set `MODEL` to choose yourself.
 
 ### Podman (rootless, on Ubuntu)
 
@@ -322,9 +322,9 @@ GPU="$GPU -v /usr/bin/nvidia-smi:/usr/bin/nvidia-smi:ro"
 then use `$GPU` where the Docker commands have `--gpus all`:
 
 ```sh
-podman run -d --name strata $GPU -p 127.0.0.1:8080:8080 \
+podman run -d --name quasar $GPU -p 127.0.0.1:8080:8080 \
   --ulimit memlock=-1:-1 --shm-size 2g --stop-timeout 120 \
-  -v strata-data:/data -e FAMILY=qwen -e MODEL=IQ3_XXS -e API_KEY=$(openssl rand -hex 24) \
+  -v quasar-data:/data -e FAMILY=qwen -e MODEL=IQ3_XXS -e API_KEY=$(openssl rand -hex 24) \
   ghcr.io/niko1221/strata:0.2.17-cuda12
 ```
 
@@ -336,8 +336,8 @@ user manager (`user@<your user number>.service`), where it watches. Loading a mo
 earlier start left its copy of the model's files in the memory cache (17 GB on the test computer). `podman ps` can even go on saying
 "running" for a container whose processes are gone; `journalctl --user | grep "oomd killed"` shows the kill.
 
-- **From 0.2.17 the container gives that memory back itself** before the engine starts, and says so in its log (`[strata] memory guard:
-  freed 16 GB of memory that still held copies of this model's files ...`; `STRATA_OOMD_ROOM=0` turns it off). Measured on a Tesla P100
+- **From 0.2.17 the container gives that memory back itself** before the engine starts, and says so in its log (`[quasar] memory guard:
+  freed 16 GB of memory that still held copies of this model's files ...`; `QUASAR_OOMD_ROOM=0` turns it off). Measured on a Tesla P100
   computer with 62 GB of RAM, a start that had to build its pack first: the load was ended in 2 of 2 starts without it and went through in 2 of
   2 with it.
 - With an older image, give the cache of the model's files back yourself right before `podman run`, no root needed (it only forgets copies of
@@ -351,17 +351,17 @@ earlier start left its copy of the model's files in the memory cache (17 GB on t
 ## From the older image
 
 The 0.1.x image compiled the engine inside `docker build` and was set up with `setup.py`. The new ones are built from the engine
-package and start through `strata launch`. Mapping:
+package and start through `quasar launch`. Mapping:
 
 | Older variable | Now |
 | --- | --- |
 | `MODEL`, `FAMILY`, `CONTEXT`, `API_KEY`, `PORT`, `KV`, `GPU`, `GPUS`, `VISION` | the same (`VISION` takes `off\|on\|gpu\|cpu`; `no` / `yes` still work) |
 | `GGUF_DIR` | `MODEL_PATH` (the old name still works) |
 | `HOST` | not needed: the server listens on every address inside the container; choose where it is reachable with `-p` |
-| `LOW_RAM`, `RESIDENT_BUDGET_GIB`, `KV_STREAMING`, `LAYER_SPLIT`, `CONFIG`, `REINSTALL` | ignored with a warning; use `STRATA_SET` for engine settings and `strata launch --help` for the rest |
+| `LOW_RAM`, `RESIDENT_BUDGET_GIB`, `KV_STREAMING`, `LAYER_SPLIT`, `CONFIG`, `REINSTALL` | ignored with a warning; use `QUASAR_SET` for engine settings and `quasar launch --help` for the rest |
 
 A volume from the older image is picked up: the first start moves `/data/models`, `/data/packs` and `/data/mtp` into
-`/data/Strata-data` (a rename inside the volume: nothing is copied or downloaded again, and the prepared pack is kept). The old
+`/data/Quasar-data` (a rename inside the volume: nothing is copied or downloaded again, and the prepared pack is kept). The old
 `/data/config` is not read; the run settings are made again from the files. A folder you mounted yourself at one of those places
 is left alone: point `MODEL_PATH` at it. If model files are still in `/data/models` when the container starts (a folder you mounted there, or
 a move that failed) and `MODEL_PATH` is not set, the start **stops at once and says where the files are**: it would otherwise download the model
@@ -370,13 +370,13 @@ The container name, the volume and the port can stay as they were.
 
 ## Build it yourself
 
-This is the way to get an image for a computer without registry access or after changing Strata. You need an engine package
-folder (made by `tools/packaging/package_engine.py`, or fetched by `strata update` into a components folder) and Docker on Linux:
+This is the way to get an image for a computer without registry access or after changing Quasar. You need an engine package
+folder (made by `tools/packaging/package_engine.py`, or fetched by `quasar update` into a components folder) and Docker on Linux:
 
 ```sh
-tools/docker/build.sh --flavor cuda --engine ~/components/engine/<cuda13-package-folder> --tag strata:0.2.20-cuda13
-tools/docker/build.sh --flavor hip  --engine ~/components/engine/<hip-rx9070-package-folder> --tag strata:0.2.20-rocm-gfx120x
-tools/docker/build.sh --flavor sycl --engine ~/components/engine/<sycl-package-folder> --tag strata:0.2.20-sycl
+tools/docker/build.sh --flavor cuda --engine ~/components/engine/<cuda13-package-folder> --tag quasar:0.2.20-cuda13
+tools/docker/build.sh --flavor hip  --engine ~/components/engine/<hip-rx9070-package-folder> --tag quasar:0.2.20-rocm-gfx120x
+tools/docker/build.sh --flavor sycl --engine ~/components/engine/<sycl-package-folder> --tag quasar:0.2.20-sycl
 ```
 
 `build.sh` assembles the build context (the Terminal's files and the package) and runs `docker build`. The build makes the
@@ -386,12 +386,12 @@ to the system or the graphics driver (`tools/packaging/binary_deps.py`); finally
 library inside the finished image. A package that fails any of these stops the build. Nothing is pushed anywhere.
 `tools/docker/smoke-test.sh` runs the checks we ran on real cards (serves, key, chat, tool call, monitor, clean stop, memory freed, restart); see its first lines for the variables.
 
-**From source.** `docker build -t strata:src --build-arg STRATA_COMMIT=$(git rev-parse HEAD) -f tools/docker/Dockerfile.src .` in the
-repository compiles the CUDA 13 engines (`strata`, plus shape engines `strata-hy4` and `strata-inkling` by default; pass `--build-arg BUILD_HY4=0` or `--build-arg BUILD_INKLING=0` to omit them) inside Docker, packages them into `/opt/strata/components/engine/` and `/opt/strata/components/shapes/`, and puts them in the same kind of image
+**From source.** `docker build -t quasar:src --build-arg QUASAR_COMMIT=$(git rev-parse HEAD) -f tools/docker/Dockerfile.src .` in the
+repository compiles the CUDA 13 engines (`quasar`, plus shape engines `quasar-hy4` and `quasar-inkling` by default; pass `--build-arg BUILD_HY4=0` or `--build-arg BUILD_INKLING=0` to omit them) inside Docker, packages them into `/opt/quasar/components/engine/` and `/opt/quasar/components/shapes/`, and puts them in the same kind of image
 (`--build-arg CUDA_ARCHITECTURES=89` for one card only, much faster). The source Dockerfile is not the ready-made image's one, so it is
 named with `-f`; the build then takes its ignore list from `tools/docker/Dockerfile.src.dockerignore`. `.git` is not copied into the build,
-so the commit comes in as `STRATA_COMMIT`; without it the Terminal stage stops.
-For a GTX 10, P100 or V100 build the CUDA 12 variant: `docker build -t strata:src-cuda12 --build-arg STRATA_COMMIT=$(git rev-parse HEAD)
+so the commit comes in as `QUASAR_COMMIT`; without it the Terminal stage stops.
+For a GTX 10, P100 or V100 build the CUDA 12 variant: `docker build -t quasar:src-cuda12 --build-arg QUASAR_COMMIT=$(git rev-parse HEAD)
 -f tools/docker/Dockerfile.src --build-arg CUDA_IMAGE=nvidia/cuda:12.9.2-devel-ubuntu24.04 --build-arg CUDA_ARCHITECTURES="60;61;70;75;80;86;89" .`
 (the build turns on the Pascal / Volta code by itself when an architecture below 75 is listed, and names the package `cuda12` with
 driver 575.51). The picture reader comes with it: it is built for the same architectures as the engine (native `sm_60` / `sm_61` code, not
@@ -406,7 +406,7 @@ with `tools/packaging/package_engine.py` and use `tools/docker/build.sh`.
 The images are built from the **engine packages of a release**, never from a build on the runner, so an image holds exactly the
 files the signed update feed names. Nothing publishes by itself: a maintainer starts the workflow, after the owner's OK.
 
-1. Make the release first (its `strata-feed.json`, `strata-feed.json.sig` and the engine archives must be on the GitHub release).
+1. Make the release first (its `quasar-feed.json`, `quasar-feed.json.sig` and the engine archives must be on the GitHub release).
 2. GitHub, **Actions, Docker images, Run workflow** ([.github/workflows/docker-images.yml](../.github/workflows/docker-images.yml); the file has to be on
    the default branch to show up). Inputs: the release tag (`v0.2.20`), the flavors (empty: every flavor the release has a package
    for), **push** and **latest**. Run it once with **push off**: it builds every image and publishes nothing (a dry run).
@@ -417,8 +417,8 @@ files the signed update feed names. Nothing publishes by itself: a maintainer st
 5. Check one pull from a computer that is not logged in: `docker pull ghcr.io/niko1221/strata:0.2.20-cuda13`.
 
 For each flavor the job runs [docker/fetch-engines.py](../tools/docker/fetch-engines.py), which reads the release's signed feed (the
-Ed25519 key in `terminal/strata_control/update_keys.json`), downloads the package, and checks the archive's size and SHA-256, the manifest
-hash, the package signature and every file's hash, exactly as `strata update` does; a package that fails stops the job before
+Ed25519 key in `terminal/quasar_control/update_keys.json`), downloads the package, and checks the archive's size and SHA-256, the manifest
+hash, the package signature and every file's hash, exactly as `quasar update` does; a package that fails stops the job before
 anything is built. [docker/build.sh](../tools/docker/build.sh) then builds the image (and checks the package again inside the build), and
 the job starts the image once to see that the Terminal inside it runs.
 
@@ -447,11 +447,11 @@ The images run on the runner without a graphics card, so the card checks (`tools
 ## History / older measurements
 
 **Tested on real cards.** Checks (`tools/docker/smoke-test.sh`): the container serves, `GET /v1/models` answers (and refuses a request
-without the key), a one-word chat and a tool call work, `docker exec strata monitor --once` works, `docker stop` ends it with exit
+without the key), a one-word chat and a tool call work, `docker exec quasar monitor --once` works, `docker stop` ends it with exit
 code 0 and the graphics memory is free again, and a second start reuses the saved preset.
 
 | Date | Images built from | Card | Result |
 | --- | --- | --- | --- |
-| 2026-11-23 | 0.2.20 published images (engine 0.1.66, all three engines `strata`, `strata-hy4`, `strata-inkling` bundled) | `0.2.20-cuda13` on 2x RTX A4000 (driver 580.178.04, Podman 4.9.3); `0.2.20-rocm-gfx120x` on Radeon AI PRO R9700 (gfx1201, Podman 4.9.3); `0.2.20-sycl` image inspected | All three bundled engines verified (`ldd` clean, signed manifests) and `strata launch --plan` passed across Qwen3.8, Qwen3.6, Hy4-Flash, and Inkling-2-Mini. Live serving passed with `Qwen3.6-35B-A3B-UD-Q4_K_XL` on RTX A4000 (ready in 89 s, `401` without key, `healthcheck.sh`, chat, `monitor --once`, `connect opencode`, clean SIGTERM stop in 4 s with exit 0) and `Inkling-2-Mini-SQ-10` on R9700 (ready in 21 s, `401` without key, `healthcheck.sh`, `pong` chat, `monitor --once`, `connect opencode`, clean SIGTERM stop in <1 s with exit 0). |
+| 2026-11-23 | 0.2.20 published images (engine 0.1.66, all three engines `quasar`, `quasar-hy4`, `quasar-inkling` bundled) | `0.2.20-cuda13` on 2x RTX A4000 (driver 580.178.04, Podman 4.9.3); `0.2.20-rocm-gfx120x` on Radeon AI PRO R9700 (gfx1201, Podman 4.9.3); `0.2.20-sycl` image inspected | All three bundled engines verified (`ldd` clean, signed manifests) and `quasar launch --plan` passed across Qwen3.8, Qwen3.6, Hy4-Flash, and Inkling-2-Mini. Live serving passed with `Qwen3.6-35B-A3B-UD-Q4_K_XL` on RTX A4000 (ready in 89 s, `401` without key, `healthcheck.sh`, chat, `monitor --once`, `connect opencode`, clean SIGTERM stop in 4 s with exit 0) and `Inkling-2-Mini-SQ-10` on R9700 (ready in 21 s, `401` without key, `healthcheck.sh`, `pong` chat, `monitor --once`, `connect opencode`, clean SIGTERM stop in <1 s with exit 0). |
 | 2026-10-19 | 0.2.0-beta engine packages (engine 0.1.45.3), fetched and checked against the signed feed | `cuda13` and `cuda12` on one RTX A4000 (driver 580); `rocm-gfx120x` on one Radeon AI PRO R9700 | All passed. Serving 71-161 s after `docker run` with the prepared files; `docker stop` took 4-5 s with exit code 0. `rocm-gfx110x` and `rocm-gfx1151` passed the package and library checks but did not run on a card. On a computer without an AMD card the `rocm-gfx120x` container says the engine does not match the card and exits with code 3. |
 | 2026-10-17 | 0.1.45 engine packages | RTX 3060 (`cuda13`, `cuda12`), Radeon AI PRO R9700 (`rocm-gfx120x`), Intel Arc Pro B70 (`sycl`) | All checks passed on each. Not run on a card: `cuda12` on Pascal / Volta (it ran on the RTX 3060), `rocm-gfx110x` (RX 7000). |

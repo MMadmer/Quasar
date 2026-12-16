@@ -1,6 +1,6 @@
 """A client that has stopped does not own a handler thread, and does not own the engine's single turn.
 
-The handler's connection has a deadline (PEER_STALL_S, STRATA_PEER_STALL_S): the longest a socket operation may block
+The handler's connection has a deadline (PEER_STALL_S, QUASAR_PEER_STALL_S): the longest a socket operation may block
 with nothing moving either way.  Two peers that used to hold on for good:
 
   * one that connects and sends nothing at all - not even a request line;

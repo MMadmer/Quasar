@@ -5,28 +5,28 @@
 #include <cuda_fp16.h>
 #include <cstdint>
 #include <atomic>
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <mma.h>
 #endif
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace dev {
 
 constexpr float kNorm128 = 0.08838834764831845f;
 
 // ------------------------------------------------------------------------------------------------ programmatic dependent launch (no-ops below sm_90 and in plain launches)
 __device__ __forceinline__ void pdl_trigger() {   // the next kernel of the stream may be scheduled as soon as every block of this grid has issued this (or finished)
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900 && !defined(STRATA_USE_HIP)
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900 && !defined(QUASAR_USE_HIP)
     asm volatile("griddepcontrol.launch_dependents;" ::: "memory");
 #endif
 }
 __device__ __forceinline__ void pdl_wait() {   // returns once the previous kernels of the stream are complete and their writes visible
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900 && !defined(STRATA_USE_HIP)
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900 && !defined(QUASAR_USE_HIP)
     asm volatile("griddepcontrol.wait;" ::: "memory");
 #endif
 }
 __device__ __forceinline__ void prefetch_row_l2(const void* p, int bytes, int lane) {   // one warp pulls `bytes` of a weight row into L2 (128-byte lines) before the data dependency is resolved
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900 && !defined(STRATA_USE_HIP)
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900 && !defined(QUASAR_USE_HIP)
     const char* c = static_cast<const char*>(p);
     for (int o = lane * 128; o < bytes; o += 4096) asm volatile("prefetch.global.L2 [%0];" ::"l"(c + o));
 #endif
@@ -201,14 +201,14 @@ struct Stage {
     static constexpr int kB = Sk<CODE>::kBytes;
     static constexpr int kNw = (kB + 3 + 3) / 4;                          // words that cover a span of kB bytes starting at any byte offset
     static constexpr int kBytes = ((64 * kNw * 4) + 127) / 128 * 128;     // one stage (64 rows), padded to 128 B
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     static constexpr int kStages = 1;    // no async copy on AMD: one stage (the LDS is 64 KiB per workgroup)
 #else
     static constexpr int kStages = 2;
 #endif
 };
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 // no cp.async on AMD: the 4-byte copy goes through a register (the loads of one stage_issue are all in flight before the first store waits); commit / wait are no-ops
 __device__ __forceinline__ void cp_async4(void* smem_dst, const void* gsrc) { *static_cast<uint32_t*>(smem_dst) = *static_cast<const uint32_t*>(gsrc); }
 __device__ __forceinline__ void cp_async_commit() {}
@@ -258,7 +258,7 @@ __device__ __forceinline__ const uint8_t* stage_row(const uint8_t* stage, const 
 // ------------------------------------------------------------------------------------------------ exact-weight tensor-core helpers
 // The weights go to the tensor cores as small INTEGERS (exact in fp16): S8_K q, S4/5/6_K 2q - 2*half; the group scale (D * u / 255, times 1/2 for the odd-integer codes) is applied
 // to the fp32 group sums.  The float activations are split in two fp16 numbers (hi + lo, 22 bits), so a product costs two MMAs and has fp32-like accuracy.
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 // AMD WMMA (wave32), v_wmma_f32_16x16x16_f16.  gfx11 (RDNA3 / 3.5, gfx1151): A and B fragments are 16 halves per lane, lane l holds row (A) or column (B) l % 16 of the 16 k values (lanes 16..31 repeat lanes 0..15),
 // accumulator element i of lane l is (row 2 i + l / 16, column l % 16).  gfx12 (RDNA4, gfx1201): fragments are 8 halves, lane l holds row / column l % 16 and k = 8 (l / 16) .. 8 (l / 16) + 7,
 // accumulator element i of lane l is (row 8 (l / 16) + i, column l % 16).  Here A = the decoded weight tile (rows), B = the activation tile (tokens), so rows = M and tokens = N.
@@ -326,7 +326,7 @@ __device__ __forceinline__ void ldsm_x4(uint32_t (&r)[4], const void* p) {
 #endif
 }
 #endif
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 // ---- Volta (sm_70): WMMA 16x16x16 fp16 with fp32 accumulation.  Volta has no mma.sync m16n8k8 / m16n8k16 and no ldmatrix; the group step of the trunk GEMM and of the grouped experts (the 4 k16 steps of one
 // 64-wide group over a 16-row weight tile and TN tokens, all from the shared tiles the kernels already stage) runs on the WMMA API instead, and the accumulators are handed back in the m16n8 layout
 // the kernels' scale step expects (cg[2 q + h][0..3] = rows g / g + 8, tokens 16 q + 8 h + 2 t, +1), through a small per-warp shared tile (the fragment layout of WMMA is opaque).
@@ -396,7 +396,7 @@ inline size_t volta_extra_smem() { return 0; }   // AMD: no sm_70 accumulator ti
 #endif
 
 // 8 weights (two words of 4 bytes, see load_w8) -> 8 exact integers as fp16
-#if !defined(STRATA_USE_HIP) && !defined(L32_SLOW_DECODE)
+#if !defined(QUASAR_USE_HIP) && !defined(L32_SLOW_DECODE)
 // Two weights per half2 without float conversions: a byte b placed under the high byte 0x64 is the half 1024 + b (exact), so (b | 0x6400) - 1024 = b; S8_K: (b ^ 0x80) is q + 128, minus 1152 gives
 // the signed q; S4/5/6_K: q2 = 2 b - c in one half2 fma.  Every value is a small integer, the same fp16 numbers as the float path.
 template <int CODE>
@@ -493,4 +493,4 @@ __device__ __forceinline__ void split_x8(const float4& a, const float4& b, uint4
     lo = make_uint4(l[0], l[1], l[2], l[3]);
 }
 }  // namespace dev
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

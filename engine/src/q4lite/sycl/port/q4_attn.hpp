@@ -22,7 +22,7 @@
 #include <cstdint>
 #include <string>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct AttnShape {
     int nh = 16, nkv = 2, hd = 256, n_rot = 64;
@@ -74,7 +74,7 @@ struct AttnWeights {               // device fp32
 };
 void attn_gamma_1pw(const float* w, float* out, int n, cudaStream_t st);   // out = 1 + w (load time)
 
-// once per process before the first call: builds the float64 RoPE table (device) and registers it; sets STRATA_ROPE_TABLE=1 (the fast-math angles of the
+// once per process before the first call: builds the float64 RoPE table (device) and registers it; sets QUASAR_ROPE_TABLE=1 (the fast-math angles of the
 // analytic path are ~1e-3 rad off at 32K).  max_pos >= the largest max_ctx.
 bool attn_global_init(const AttnShape& s, int max_pos, std::string& err);
 void attn_global_release();
@@ -104,4 +104,4 @@ bool attn_run(const AttnShape& s, const AttnWeights& w, const AttnState& st, Att
 bool attn_rollback(const AttnShape& s, const AttnWeights& w, const AttnState& st, AttnScratch& sc, AttnVerifyBuf& vb, int n_keep, cudaStream_t stream,
                    std::string& err, const AttnOptions& opt = AttnOptions());
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

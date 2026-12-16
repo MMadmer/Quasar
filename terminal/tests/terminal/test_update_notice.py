@@ -1,7 +1,7 @@
 """The quiet line that says a newer engine is available, and the once-a-day check behind it (owner, 11-01).
 
 * the line comes from the last check's cached answer (a local file): one sentence, one next step, no network;
-* it is in the launch start screen and the launch monitor (and `strata update --check`), nowhere else;
+* it is in the launch start screen and the launch monitor (and `quasar update --check`), nowhere else;
 * the daily check is made by the launch monitor only, in a thread of its own, once a day, with a short timeout, and says NOTHING when it cannot reach
   the feed: no internet, blocked DNS, a proxy that refuses, a captive portal that answers junk, a connection that never answers.  The attempt is
   written before the network is touched, so a failure is not retried until tomorrow.  Offline, the launch, the monitor and the line behave exactly as
@@ -26,9 +26,9 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from strata_cli.launch import app as launch_app  # noqa: E402
-from strata_cli.launch.monitor_ext import LaunchMonitor  # noqa: E402
-from strata_control import engine_component as ec, engine_update, updater  # noqa: E402
+from quasar_cli.launch import app as launch_app  # noqa: E402
+from quasar_cli.launch.monitor_ext import LaunchMonitor  # noqa: E402
+from quasar_control import engine_component as ec, engine_update, updater  # noqa: E402
 from tests.terminal import update_fixture as fx  # noqa: E402
 from tests.terminal.launch_support import text_of  # noqa: E402
 from tests.terminal.test_launch_monitor import INFO, flat  # noqa: E402
@@ -57,7 +57,7 @@ class Cached(UpdaterCase):
         self.install_current("0.1.45")
         self.remember(engine="0.1.56")
         line = engine_update.notice_line(self.components)
-        self.assertEqual(line, "A new engine 0.1.56 (you have 0.1.45) is available. Update with `strata update`.")
+        self.assertEqual(line, "A new engine 0.1.56 (you have 0.1.45) is available. Update with `quasar update`.")
         self.assertEqual(engine_update.monitor_note(self.components), "New engine 0.1.56 is available. Press u to update.")
         self.assertNotIn("\n", line)
 
@@ -129,7 +129,7 @@ class DailyCheck(UpdaterCase):
         self.assertFalse(self.attempt_file().exists())
 
     def test_it_never_runs_in_a_process_that_forbids_acquiring(self):
-        with mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": "1"}):
             self.assertIsNone(engine_update.start_daily_check(root=self.components))
 
     def test_an_attempt_that_cannot_be_remembered_is_not_made(self):
@@ -177,13 +177,13 @@ class Offline(UpdaterCase):
         self.assertEqual(self.archive_requests(), [])
 
     def test_nothing_listens(self):
-        self.run_check("http://127.0.0.1:9/strata-feed.json")
+        self.run_check("http://127.0.0.1:9/quasar-feed.json")
 
     def test_dns_is_blocked(self):
-        self.run_check("https://strata-feed.invalid/strata-feed.json")
+        self.run_check("https://quasar-feed.invalid/quasar-feed.json")
 
     def test_a_proxy_that_refuses(self):
-        self.run_check("https://example.invalid/strata-feed.json",
+        self.run_check("https://example.invalid/quasar-feed.json",
                        env={"HTTPS_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9"})
 
     def test_a_captive_portal_that_answers_junk(self):
@@ -191,7 +191,7 @@ class Offline(UpdaterCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        self.run_check(f"http://127.0.0.1:{server.server_address[1]}/strata-feed.json")
+        self.run_check(f"http://127.0.0.1:{server.server_address[1]}/quasar-feed.json")
 
     def test_a_connection_that_never_answers(self):
         hang = socket.socket()
@@ -199,7 +199,7 @@ class Offline(UpdaterCase):
         hang.listen(5)
         self.addCleanup(hang.close)
         started = time.monotonic()
-        self.run_check(f"http://127.0.0.1:{hang.getsockname()[1]}/strata-feed.json", join=60.0)
+        self.run_check(f"http://127.0.0.1:{hang.getsockname()[1]}/quasar-feed.json", join=60.0)
         self.assertLess(time.monotonic() - started, 30, "the short timeout ended it")
 
     def test_a_second_try_the_same_day_makes_no_request_at_all(self):
@@ -211,7 +211,7 @@ class Offline(UpdaterCase):
         original = Portal.do_GET
         Portal.do_GET = lambda handler: (seen.append(handler.path), original(handler))[1]
         self.addCleanup(setattr, Portal, "do_GET", original)
-        feed = f"http://127.0.0.1:{server.server_address[1]}/strata-feed.json"
+        feed = f"http://127.0.0.1:{server.server_address[1]}/quasar-feed.json"
         self.run_check(feed)
         first = len(seen)
         self.assertGreater(first, 0)
@@ -220,7 +220,7 @@ class Offline(UpdaterCase):
 
 
 class OnTheScreens(TuiBase):
-    def note(self, text="A new engine 0.1.56 (you have 0.1.55) is available. Update with `strata update`."):
+    def note(self, text="A new engine 0.1.56 (you have 0.1.55) is available. Update with `quasar update`."):
         patch = mock.patch.object(engine_update, "notice_line", return_value=text)
         patch.start()
         self.addCleanup(patch.stop)
@@ -231,7 +231,7 @@ class OnTheScreens(TuiBase):
         async def case(app, pilot, ctx):
             t = " ".join(text_of(app).split())
             self.assertEqual(t.count("A new engine 0.1.56"), 1)
-            self.assertIn("Update with `strata update`", t)
+            self.assertIn("Update with `quasar update`", t)
         self.run_app(case)
 
     def test_the_start_screen_without_a_newer_engine_is_as_before(self):
@@ -267,7 +267,7 @@ class Monitor(unittest.TestCase):
     def test_the_daily_check_is_started_by_the_launch_monitor_only(self):
         with mock.patch.object(engine_update, "start_daily_check") as start:
             self.run_app(lambda app, pilot: asyncio.sleep(0))
-            start.assert_not_called()                                        # (plain monitors, tests, `strata monitor --url`)
+            start.assert_not_called()                                        # (plain monitors, tests, `quasar monitor --url`)
             self.run_app(lambda app, pilot: asyncio.sleep(0), info={**INFO, "daily_check": True})
             start.assert_called_once()
 
@@ -281,7 +281,7 @@ class Monitor(unittest.TestCase):
 
             def run(self):
                 return None
-        with mock.patch("strata_cli.launch.monitor_ext.LaunchMonitor", Stub):
+        with mock.patch("quasar_cli.launch.monitor_ext.LaunchMonitor", Stub):
             launch_app.run_monitor({"url": "http://127.0.0.1:8080", "urls": ["http://127.0.0.1:8080"], "key": "", "profile": "launch-x"})
         self.assertTrue(seen.get("daily_check"))
 
@@ -291,7 +291,7 @@ class Monitor(unittest.TestCase):
         hang.listen(5)
         self.addCleanup(hang.close)
         with tempfile_home() as home:
-            env = {"STRATA_COMPONENTS_DIR": home, "STRATA_UPDATE_FEED": f"http://127.0.0.1:{hang.getsockname()[1]}/strata-feed.json"}
+            env = {"QUASAR_COMPONENTS_DIR": home, "QUASAR_UPDATE_FEED": f"http://127.0.0.1:{hang.getsockname()[1]}/quasar-feed.json"}
             with mock.patch.dict(os.environ, env):
                 started = time.monotonic()
 
@@ -353,7 +353,7 @@ def tempfile_home():
     import tempfile
     # A check the app started in the background may still hold .updates/update.lock when the case ends (a file in use cannot be deleted on
     # Windows); the folder is scratch, so a leftover is not a failure of the case.
-    with tempfile.TemporaryDirectory(prefix="strata-notice-", ignore_cleanup_errors=True) as d:
+    with tempfile.TemporaryDirectory(prefix="quasar-notice-", ignore_cleanup_errors=True) as d:
         yield d
 
 

@@ -9,11 +9,11 @@
 
 #include "neon_fprev.hpp"
 
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 void dot_q4_K_q8_K(int, float*, const void*, const void*);
 void dot_q5_K_q8_K(int, float*, const void*, const void*);
 void dot_iq4_xs_q8_K(int, float*, const void*, const void*);
-}  // namespace strata::quant::neon
+}  // namespace quasar::quant::neon
 
 static uint16_t half_pow2(int k) { return (uint16_t)((k + 15) << 10); }   // 2^k, k in -14..15
 static uint16_t half_of(double v) {                                       // v = +-2^k, k in -24..15 (subnormal halves for k < -14)
@@ -64,7 +64,7 @@ static void set_leaf(Kind k, uint8_t* W, uint8_t* A, double vm, double vn) {
 }
 
 int main() {
-    using namespace strata::quant::neon;
+    using namespace quasar::quant::neon;
     struct K { const char* name; Kind kind; void (*fn)(int, float*, const void*, const void*); int wbytes; bool has_min; };
     const K ks[] = {{"q4_K", Q4K, dot_q4_K_q8_K, 144, true}, {"q5_K", Q5K, dot_q5_K_q8_K, 176, true}, {"iq4_xs", IQ4XS, dot_iq4_xs_q8_K, 136, false}};
     for (const K& k : ks) {

@@ -8,8 +8,8 @@ import sys
 import unittest
 from pathlib import Path
 
-import strata_cli
-from strata_control import feed as feedmod, updater
+import quasar_cli
+from quasar_control import feed as feedmod, updater
 from tests.terminal import test_updater
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,19 +37,19 @@ class VersionBump(unittest.TestCase):
         # 0.2.16 (the layout, own-stack and GUI / TUI release): the app and the Terminal are 0.2.16, Control and the engine packages 0.1.62 (0.1.61 went out as Control with 0.2.15 and is skipped as an engine number).
         # 0.2.21.1 (Control-only: the Inkling planner on HIP #7022, the install folder #7012): the Terminal is 0.2.21.1 and Control 0.1.68; the app stays 0.2.21 and every engine package 0.1.67 (the v0.2.21 files).
         # 0.2.21.2 (Control-only again: Inkling reads the config's thinking level #7035 and names its tool results #7051, the engine READY wait follows the load #7060, the page says where the API key comes from #7063, the conversation cache grows with the RAM #7044): the Terminal is 0.2.21.2 and Control 0.1.68.1 (0.1.68.1, not 0.1.69: the next engine number stays free, as 0.1.60.1 did); the app stays 0.2.21 and every engine package 0.1.67.
-        self.assertEqual(strata_cli.PRODUCT_VERSION, "0.2.32")
-        self.assertEqual(strata_cli.version(), "0.1.82")             # the CMake project version: Control
-        self.assertEqual(first("../engine/CMakeLists.txt", r"^project\(strata VERSION ([0-9.]+) "), "0.1.82")
+        self.assertEqual(quasar_cli.PRODUCT_VERSION, "0.2.32")
+        self.assertEqual(quasar_cli.version(), "0.1.82")             # the CMake project version: Control
+        self.assertEqual(first("../engine/CMakeLists.txt", r"^project\(quasar VERSION ([0-9.]+) "), "0.1.82")
         # the Metal engine's --version: the release script passes <engine version>-metal (tools/packaging/mac/build_engine.sh); a plain cmake build keeps this default
         metal = (ROOT.parent / "engine" / "metal" / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn('set(STRATA_METAL_VERSION "0.1.81-metal" CACHE STRING', metal)
-        self.assertIn('STRATA_VERSION="${STRATA_METAL_VERSION}"', metal)
-        self.assertIn('-DSTRATA_METAL_VERSION="$VERSION-metal"', (ROOT.parent / "tools" / "packaging" / "mac" / "build_engine.sh").read_text(encoding="utf-8"))
+        self.assertIn('set(QUASAR_METAL_VERSION "0.1.81-metal" CACHE STRING', metal)
+        self.assertIn('QUASAR_VERSION="${QUASAR_METAL_VERSION}"', metal)
+        self.assertIn('-DQUASAR_METAL_VERSION="$VERSION-metal"', (ROOT.parent / "tools" / "packaging" / "mac" / "build_engine.sh").read_text(encoding="utf-8"))
 
     def test_every_place_the_app_version_lives_says_0_2_3(self):
         self.assertEqual(first("../app/desktop/src-tauri/Cargo.toml", r'^version = "([^"]+)"'), "0.2.32")
         lock = (ROOT.parent / "app" / "desktop" / "src-tauri" / "Cargo.lock").read_text(encoding="utf-8")
-        self.assertRegex(lock, r'name = "strata-desktop"\r?\nversion = "0.2.32"')
+        self.assertRegex(lock, r'name = "quasar-desktop"\r?\nversion = "0.2.32"')
         self.assertEqual(json.loads((ROOT.parent / "app" / "desktop" / "package.json").read_text(encoding="utf-8"))["version"], "0.2.32")
         host = json.loads((ROOT.parent / "app" / "host" / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(host["version"], "0.2.32")
@@ -60,21 +60,21 @@ class VersionBump(unittest.TestCase):
         self.assertIn("Version 0.2.32, engine 0.1.81.", (ROOT.parent / "AGENTS.md").read_text(encoding="utf-8"))
         for name in ("README.md", "docs/lang/README.de.md", "docs/lang/README.es.md", "docs/lang/README.fr.md", "docs/lang/README.ja.md", "docs/lang/README.pl.md", "docs/lang/README.pt-BR.md", "docs/lang/README.zh-CN.md"):
             text = (ROOT.parent / name).read_text(encoding="utf-8")
-            self.assertRegex(text, r"Strata-0[.]2[.][0-9]+-", name)       # (the restyled READMEs state the app version through the download buttons; their owner moves them to the release)
-            self.assertNotIn("Strata-0.2.2-", text, name)
+            self.assertRegex(text, r"Quasar-0[.]2[.][0-9]+-", name)       # (the restyled READMEs state the app version through the download buttons; their owner moves them to the release)
+            self.assertNotIn("Quasar-0.2.2-", text, name)
 
     def test_version_prints_the_product_and_the_build(self):
-        done = subprocess.run([sys.executable, str(ROOT / "strata.py"), "--version"], capture_output=True, text=True, cwd=str(ROOT),
-                              env={**os.environ, "STRATA_NO_HANDOVER": "1"})
-        self.assertTrue(done.stdout.startswith("strata 0.2.32 (build 0.1.82;"), done.stdout)
+        done = subprocess.run([sys.executable, str(ROOT / "quasar.py"), "--version"], capture_output=True, text=True, cwd=str(ROOT),
+                              env={**os.environ, "QUASAR_NO_HANDOVER": "1"})
+        self.assertTrue(done.stdout.startswith("quasar 0.2.32 (build 0.1.82;"), done.stdout)
 
 
 class UpdateFromTheLastRelease(test_updater.UpdaterCase):
     def feed_with_control(self, version):
         bundle = self.root / "control-bundle"
-        (bundle / "strata_control").mkdir(parents=True)
-        (bundle / "strata.py").write_text(f"print('strata 0.2.3 (build {version})')\n")
-        (bundle / "strata_control" / "__init__.py").write_text("")
+        (bundle / "quasar_control").mkdir(parents=True)
+        (bundle / "quasar.py").write_text(f"print('quasar 0.2.3 (build {version})')\n")
+        (bundle / "quasar_control" / "__init__.py").write_text("")
         from feed_tool import build_feed, pack_control
         (self.release / "control").mkdir()
         pack_control(bundle, self.release / "control", version=version, platform=test_updater.PLATFORM)
@@ -93,6 +93,6 @@ class UpdateFromTheLastRelease(test_updater.UpdaterCase):
         self.assertEqual(updater.check(self.ctx())["control"]["status"], "current")
 
     def test_the_bumped_numbers_sort_above_the_last_release(self):
-        self.assertGreater(feedmod.version_key(strata_cli.version()), feedmod.version_key("0.1.47"))
+        self.assertGreater(feedmod.version_key(quasar_cli.version()), feedmod.version_key("0.1.47"))
         self.assertGreater(feedmod.version_key("0.1.48"), feedmod.version_key("0.1.46.3"))
         self.assertGreater(feedmod.version_key("0.1.48"), feedmod.version_key("0.1.45.3"))

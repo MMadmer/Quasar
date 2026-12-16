@@ -1,6 +1,6 @@
-// hy4_serve.hip.h - the `strata-hy4 --serve` front end: Strata's engine line protocol over Runner.
+// hy4_serve.hip.h - the `quasar-hy4 --serve` front end: Quasar's engine line protocol over Runner.
 //
-// serve (terminal/serve/server.py StrataEngine) starts the engine as `strata-hy4 --serve <args>` with text pipes and talks to it in lines; tokenizer, chat template, tool-call
+// serve (terminal/serve/server.py QuasarEngine) starts the engine as `quasar-hy4 --serve <args>` with text pipes and talks to it in lines; tokenizer, chat template, tool-call
 // parsing and the HTTP APIs stay in Python. The protocol is written down in phaseA-tests/hy4/HY4-INTEGRATION-DESIGN.md section 1:
 //
 //   stdout, at start:        INFO engine=... arch=hy4flash ...   then exactly one   READY <max_context> stop
@@ -61,7 +61,7 @@ struct ServeOpts {
     double vram_experts_gb = -1.0;
     double ram_experts_gb = -1.0;
     std::string layer_split;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     RemoteExperts* remote_experts = nullptr;
 #endif
 };
@@ -178,7 +178,7 @@ inline bool parse_gen(const std::string& line, GenReq& r, std::string& err) {
         else if (key == "seed") r.s.seed = (uint64_t)strtoull(val.c_str(), nullptr, 10);
         else if (key == "prefill") r.prefill_only = d != 0;
         else if (key == "image") r.images.push_back(pct_decode(val));  // HY4-VISION
-        else if (key == "pcie_frac" || key == "spec_min_p" || key == "prefill_pipe") continue;  // tuning keys of the Strata engine: not ours
+        else if (key == "pcie_frac" || key == "spec_min_p" || key == "prefill_pipe") continue;  // tuning keys of the Quasar engine: not ours
         else {
             err = "unsupported key " + key;
             return false;
@@ -282,7 +282,7 @@ inline int hy4_serve_main(const ServeOpts& o) {
         min_peer_tot = (min_peer_tot == 0) ? ptot : std::min(min_peer_tot, ptot);
     }
     if (!o.peer_devs.empty()) HCK(hipSetDevice(o.primary_gpu));
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     if (o.remote_experts) {
         g.expert_shard = 0;
         expert_split = true;
@@ -308,7 +308,7 @@ inline int hy4_serve_main(const ServeOpts& o) {
     r.index_topk = o.index_topk;
     r.index_on = o.no_index ? 0 : 1;
     r.tail_skip = o.tail_skip;
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     r.remote_experts = o.remote_experts;
 #endif
     std::string err;
@@ -339,7 +339,7 @@ inline int hy4_serve_main(const ServeOpts& o) {
     }
     std::unique_ptr<Spec> spec;
     if (use_spec) spec.reset(new Spec(r, df, o.spec));
-#ifdef STRATA_HY4_DISTRIBUTED
+#ifdef QUASAR_HY4_DISTRIBUTED
     if (o.remote_experts) o.remote_experts->start(r.Tc);
 #endif
     const int V = r.c.vocab, EOS = r.c.eos, EOT = 120008;

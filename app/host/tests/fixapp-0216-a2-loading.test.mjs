@@ -20,13 +20,13 @@ test('loading is not "no installation": the version list is awaited with a statu
   assert.equal(catalogLoading({ available: true, catalog: null, error: null, checking: false }), true, 'engine answered, catalog not yet');
   assert.equal(catalogLoading({ available: true, catalog: { families: [] }, error: null, checking: false }), false, 'the list is here');
   assert.equal(catalogLoading({ available: true, catalog: null, error: 'x', checking: false }), false, 'an error is shown, not waited for');
-  assert.equal(catalogLoading({ available: false, catalog: null, error: 'Connect a local Strata installation.', checking: false }), false, 'a real no-installation answer keeps Connect engine');
+  assert.equal(catalogLoading({ available: false, catalog: null, error: 'Connect a local Quasar installation.', checking: false }), false, 'a real no-installation answer keeps Connect engine');
 });
 
 test('the page draws the status line before the Connect block, with a live region', () => {
   const w = src('components/GuidedSetup.tsx');
   assert.match(w, /<\/> : catalogLoading\(native\) \? <div className="onboard-engine-connect" role="status"/);
-  assert.ok(w.indexOf('catalogLoading(native)') < w.indexOf('tr("Connect your Strata installation")'), 'the loading line comes before the Connect block');
+  assert.ok(w.indexOf('catalogLoading(native)') < w.indexOf('tr("Connect your Quasar installation")'), 'the loading line comes before the Connect block');
   assert.match(w, /\{tr\("Checking what your computer can run…"\)\}/);
   assert.match(w, /: tr\("This takes a few seconds\."\)\}/);   // after 12 s the same slot says it is still working (FIX2-APP A9)
 });

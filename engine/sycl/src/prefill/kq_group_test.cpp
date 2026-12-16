@@ -1,11 +1,11 @@
-// Pins the selection rule of include/strata/prefill/kq_group.hpp (host only, no device): which routed-expert layers take the grouped XMX
+// Pins the selection rule of include/quasar/prefill/kq_group.hpp (host only, no device): which routed-expert layers take the grouped XMX
 // product on Battlemage, and how many dequantized-expert slots the prompt path carves.  Layouts: the expert types of the intake fixtures
 // (terminal/tools/qwen4_intake_fixtures) and of the headers of the published GGUFs.
-#include "strata/prefill/kq_group.hpp"
+#include "quasar/prefill/kq_group.hpp"
 #include <cstdio>
 #include <vector>
 
-namespace kg = strata::prefill::kq_group;
+namespace kg = quasar::prefill::kq_group;
 
 namespace {
 struct Fmt { int gu_type, d_type; int64_t n_embd; };
@@ -18,7 +18,7 @@ std::vector<Fmt> layout(std::initializer_list<std::pair<int, int>> pairs, int64_
     for (const auto& p : pairs) v.push_back({p.first, p.second, n_embd});
     return v;
 }
-// Every published build Strata offers on Intel Arc (and the ones it does not, from the same repos), from the GGUF headers at the pinned
+// Every published build Quasar offers on Intel Arc (and the ones it does not, from the same repos), from the GGUF headers at the pinned
 // revisions: Flash-Next (ISTA GSQ-RCO, Swift 1.5, Coder, Gyro, Unsloth 38bb39 and v3.1 d96201, incl. UD-Q2_K_XL / UD-Q3_K_XL), Qwen4
 // (Unsloth UD-* incl. UD-Q2_K_XL / UD-Q3_K_XL, ISTA GSQ-RCO IQ* / Q2_K_XL, SC117, UkisAI), Ornith, and the four kquants.
 struct Build { const char* repo; const char* name; int64_t n_embd; bool kquants; std::vector<std::pair<int, int>> pairs; };
@@ -34,7 +34,7 @@ int main() {
     // ggml types
     constexpr int Q8_0 = 8, Q2_K = 10, Q3_K = 11, Q4_K = 12, Q5_K = 13, Q6_K = 14, IQ2_XXS = 16, IQ2_XS = 17, IQ3_XXS = 18,
                   IQ1_S = 19, IQ4_NL = 20, IQ3_S = 21, IQ2_S = 22, IQ4_XS = 23, IQ1_M = 29, Q2_0 = 42;
-    // STRATA_PF_KQ_GROUP as read: unset / other = -1 (the build's default), "0" = 0, "1" = 1
+    // QUASAR_PF_KQ_GROUP as read: unset / other = -1 (the build's default), "0" = 0, "1" = 1
     expect(kg::env_value(nullptr) == -1, true, "env: unset");
     expect(kg::env_value("") == -1, true, "env: empty");
     expect(kg::env_value("0") == 0, true, "env: 0");
@@ -42,22 +42,22 @@ int main() {
     expect(kg::env_value("x") == -1, true, "env: other");
     // the default build of the measurement: Windows, no oneMKL (Gemm::f16 = the engine's own XMX kernel)
     const bool gate_on = kg::gate(true, true, 0, -1, true);
-    expect(gate_on, true, "gate: Battlemage, SG16 built, STRATA_PF_XMX unset, switch unset, own XMX GEMM (no oneMKL)");
-    expect(kg::gate(true, true, 0, 1, true), true, "gate: STRATA_PF_KQ_GROUP=1, own XMX GEMM");
+    expect(gate_on, true, "gate: Battlemage, SG16 built, QUASAR_PF_XMX unset, switch unset, own XMX GEMM (no oneMKL)");
+    expect(kg::gate(true, true, 0, 1, true), true, "gate: QUASAR_PF_KQ_GROUP=1, own XMX GEMM");
     expect(kg::gate(false, true, 0, -1, true), false, "gate: not Battlemage (Alchemist and other GPUs keep their path)");
     expect(kg::gate(true, false, 0, -1, true), false, "gate: no SG16 kernels in the binary");
-    expect(kg::gate(true, true, 1, -1, true), false, "gate: STRATA_PF_XMX=1 decides alone");
-    expect(kg::gate(true, true, 2, -1, true), false, "gate: STRATA_PF_XMX=2 decides alone");
-    expect(kg::gate(true, true, 0, 0, true), false, "gate: STRATA_PF_KQ_GROUP=0");
-    // a oneMKL build (Linux by default): not measured, so off unless STRATA_PF_KQ_GROUP=1
+    expect(kg::gate(true, true, 1, -1, true), false, "gate: QUASAR_PF_XMX=1 decides alone");
+    expect(kg::gate(true, true, 2, -1, true), false, "gate: QUASAR_PF_XMX=2 decides alone");
+    expect(kg::gate(true, true, 0, 0, true), false, "gate: QUASAR_PF_KQ_GROUP=0");
+    // a oneMKL build (Linux by default): not measured, so off unless QUASAR_PF_KQ_GROUP=1
     expect(kg::gate(true, true, 0, -1, false), false, "gate: oneMKL build, switch unset: base path");
-    expect(kg::gate(true, true, 0, 0, false), false, "gate: oneMKL build, STRATA_PF_KQ_GROUP=0");
-    expect(kg::gate(true, true, 0, 1, false), true, "gate: oneMKL build, STRATA_PF_KQ_GROUP=1 (opt-in)");
-    expect(kg::gate(true, true, 1, 1, false), false, "gate: oneMKL build, STRATA_PF_XMX=1 decides alone");
+    expect(kg::gate(true, true, 0, 0, false), false, "gate: oneMKL build, QUASAR_PF_KQ_GROUP=0");
+    expect(kg::gate(true, true, 0, 1, false), true, "gate: oneMKL build, QUASAR_PF_KQ_GROUP=1 (opt-in)");
+    expect(kg::gate(true, true, 1, 1, false), false, "gate: oneMKL build, QUASAR_PF_XMX=1 decides alone");
     expect(kg::gate(false, true, 0, 1, false), false, "gate: oneMKL build, not Battlemage");
-    // the macro: this test is compiled the way the build defines STRATA_SYCL_NO_ONEMKL (CTest under -DSTRATA_SYCL_NO_ONEMKL=1 or not)
-#if defined(STRATA_SYCL_NO_ONEMKL)
-    expect(kg::gemm_own_xmx_build(), true, "build: STRATA_SYCL_NO_ONEMKL -> own XMX GEMM");
+    // the macro: this test is compiled the way the build defines QUASAR_SYCL_NO_ONEMKL (CTest under -DQUASAR_SYCL_NO_ONEMKL=1 or not)
+#if defined(QUASAR_SYCL_NO_ONEMKL)
+    expect(kg::gemm_own_xmx_build(), true, "build: QUASAR_SYCL_NO_ONEMKL -> own XMX GEMM");
 #else
     expect(kg::gemm_own_xmx_build(), false, "build: oneMKL -> not the own XMX GEMM");
 #endif
@@ -110,11 +110,11 @@ int main() {
     // GSQ-RCO-Q3_K_XL: an IQ4_XS gate/up with a Q3_K down is in scope (the down), IQ4_XS / IQ4_XS is not
     expect(kg::grouped(gate_on, IQ4_XS, Q3_K, 2048), true, "Q3_K_XL IQ4_XS/Q3_K grouped");
     expect(kg::grouped(gate_on, IQ4_XS, IQ4_XS, 2048), false, "Q3_K_XL IQ4_XS/IQ4_XS grouped");
-    // slots: 16 for a kquants pack with the gate on; 2 with the gate off; 16 under STRATA_PF_XMX=1 whatever the pack
+    // slots: 16 for a kquants pack with the gate on; 2 with the gate off; 16 under QUASAR_PF_XMX=1 whatever the pack
     expect(kg::slots(0, gate_on, gate_on && kg::any_layer_in_scope(q3kxxs), 16, 2) == 16, true, "kquants slots 16");
     expect(kg::slots(0, false, false, 16, 2) == 2, true, "kquants, gate off: slots 2");
-    expect(kg::slots(1, false, false, 16, 2) == 16, true, "STRATA_PF_XMX=1: slots 16");
-    expect(kg::slots(2, false, false, 16, 2) == 2, true, "STRATA_PF_XMX=2: slots 2");
+    expect(kg::slots(1, false, false, 16, 2) == 16, true, "QUASAR_PF_XMX=1: slots 16");
+    expect(kg::slots(2, false, false, 16, 2) == 2, true, "QUASAR_PF_XMX=2: slots 2");
     // the gate off: no layer grouped
     for (const auto& f : q3kxxs) expect(kg::grouped(false, f.gu_type, f.d_type, f.n_embd), false, "gate off: grouped");
 

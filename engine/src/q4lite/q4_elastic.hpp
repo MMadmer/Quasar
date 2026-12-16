@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 class Q4File;
 
@@ -92,4 +92,4 @@ private:
     uint64_t evicted_ = 0, promoted_ = 0;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

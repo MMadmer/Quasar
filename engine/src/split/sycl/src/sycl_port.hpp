@@ -2,8 +2,8 @@
 
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/sycl_doorbell.hpp"
-#include "strata/kprof.hpp"
+#include "quasar/sycl_doorbell.hpp"
+#include "quasar/kprof.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -93,7 +93,7 @@ inline sycl::queue& queue_of(unsigned id) {
     auto& t = detail::queue_table();
     std::lock_guard<std::mutex> lock(t.mutex);
     if (id >= detail::kMaxCards) throw std::runtime_error("SYCL split: more cards than the engine supports");
-    if (!t.dflt[id]) t.dflt[id] = detail::make_queue(id, strata::kprof::enabled());
+    if (!t.dflt[id]) t.dflt[id] = detail::make_queue(id, quasar::kprof::enabled());
     return *t.dflt[id];
 }
 inline sycl::queue& current_queue() { return queue_of(dpct::get_current_device_id()); }
@@ -103,7 +103,7 @@ inline sycl::queue* create_queue(bool profiling) {
     auto& t = detail::queue_table();
     std::lock_guard<std::mutex> lock(t.mutex);
     if (id >= detail::kMaxCards) throw std::runtime_error("SYCL split: more cards than the engine supports");
-    t.extra[id].push_back(detail::make_queue(id, profiling || strata::kprof::enabled()));
+    t.extra[id].push_back(detail::make_queue(id, profiling || quasar::kprof::enabled()));
     return t.extra[id].back().get();
 }
 inline void destroy_queue(sycl::queue* q) {
@@ -184,11 +184,11 @@ inline void mma_u8s8(int* c, const uint32_t* a, const uint32_t* b) {
 
 inline unsigned long long load_word(const unsigned long long* p) {
     sycl::atomic_fence(sycl::memory_order::acquire, sycl::memory_scope::system);
-    return strata::sys_load_mapped(p);
+    return quasar::sys_load_mapped(p);
 }
 
 inline void store_word(unsigned long long* p, unsigned long long v) {
-    strata::sys_store_mapped(p, v);
+    quasar::sys_store_mapped(p, v);
 }
 
 class StreamBarrier;
@@ -334,7 +334,7 @@ inline int cuStreamWriteValue32(dpct::queue_ptr q, dpct::device_ptr address,
                                  unsigned value, unsigned flags) {
     if (flags) throw std::runtime_error("SYCL split: unsupported stream write flags");
     auto* p = reinterpret_cast<unsigned*>(address);
-    q->single_task([=] { strata::sys_store(p, value); });
+    q->single_task([=] { quasar::sys_store(p, value); });
     return 0;
 }
 

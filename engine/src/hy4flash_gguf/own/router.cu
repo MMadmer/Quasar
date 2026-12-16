@@ -1,12 +1,12 @@
 // Hy4-Flash router: sigmoid gate + selection bias, top-16. Clean-room, from the model's definition (see own.hpp).
-#include "strata/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
 
 #include <cuda_runtime.h>
 
 #include <stdexcept>
 #include <string>
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 namespace {
 
 constexpr int kThreads = 256;
@@ -98,4 +98,4 @@ void router_sigmoid(const float* logits, const float* bias, std::int32_t* ids, f
     if (e != cudaSuccess) throw std::runtime_error(std::string("router_sigmoid: ") + cudaGetErrorString(e));
 }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

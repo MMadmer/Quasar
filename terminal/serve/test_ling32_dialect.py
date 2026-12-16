@@ -171,9 +171,9 @@ class TemplateTest(unittest.TestCase):
 
 class KindTest(unittest.TestCase):
     def test_detection(self):
-        self.assertTrue(K.is_ling32({"arch": "ling32"}) and K.is_ling32({"exe": "component:strata-ling32"}) and K.is_ling32({"exe": "C:\\x\\strata-ling32.exe"}))
-        self.assertFalse(K.is_ling32({"arch": "hy4flash", "exe": "strata-hy4"}) or K.is_ling32(None) or K.is_ling32({}))
-        self.assertTrue(K.is_ling32_exe("/opt/strata-ling32") and not K.is_ling32_exe("/opt/strata"))
+        self.assertTrue(K.is_ling32({"arch": "ling32"}) and K.is_ling32({"exe": "component:quasar-ling32"}) and K.is_ling32({"exe": "C:\\x\\quasar-ling32.exe"}))
+        self.assertFalse(K.is_ling32({"arch": "hy4flash", "exe": "quasar-hy4"}) or K.is_ling32(None) or K.is_ling32({}))
+        self.assertTrue(K.is_ling32_exe("/opt/quasar-ling32") and not K.is_ling32_exe("/opt/quasar"))
         self.assertTrue(K.is_ling32_model_path("D:/m/Ling-3.2-Air-SQ-96.strata") and K.is_ling32_model_path("ling-3.2-air-vision.strata") and not K.is_ling32_model_path("Hy4-Flash-SQ-64.strata"))
 
     def test_engine_args_keep_the_configs_and_translate_pool_workers(self):
@@ -218,7 +218,7 @@ class KindTest(unittest.TestCase):
             server.ENGINE_READY_S = 900.0
             server.apply_ready_timeout({"arch": "hy4flash"})
             self.assertEqual(server.ENGINE_READY_S, 900.0)
-            if "STRATA_ENGINE_READY_S" not in os.environ:
+            if "QUASAR_ENGINE_READY_S" not in os.environ:
                 server.apply_ready_timeout({"arch": "ling32"})
                 self.assertGreaterEqual(server.ENGINE_READY_S, 1800.0)
                 server.apply_ready_timeout({"arch": "ling32", "engine_ready_s": 120})
@@ -227,9 +227,9 @@ class KindTest(unittest.TestCase):
             server.ENGINE_READY_S = old
 
     def test_gen_keys(self):
-        from serve.server import StrataEngine as Engine
+        from serve.server import QuasarEngine as Engine
         k = Engine.sampling_keys({"temperature": 0.6, "top_p": 0.95, "top_k": 20, "seed": 7, "min_p": 0.1, "repetition_penalty": 1.2, "presence_penalty": 0.5,
-                                  "frequency_penalty": 0.3, "strata_tune": {"pcie_frac": 0.5}}, ling32=True)
+                                  "frequency_penalty": 0.3, "quasar_tune": {"pcie_frac": 0.5}}, ling32=True)
         self.assertEqual(k, " temperature=0.6 top_p=0.95 top_k=20 seed=7")
         self.assertEqual(Engine.sampling_keys({"top_k": 0}, ling32=True), " top_k=64")
         self.assertEqual(Engine.sampling_keys({"top_k": 500, "temperature": 0}, ling32=True), " top_k=64")
@@ -268,7 +268,7 @@ class KindTest(unittest.TestCase):
         import tempfile
         mock = TERMINAL / "tools" / "ling32_mock_engine.py"
         with tempfile.TemporaryDirectory() as td:
-            exe = Path(td) / ("strata-ling32.bat" if os.name == "nt" else "strata-ling32")
+            exe = Path(td) / ("quasar-ling32.bat" if os.name == "nt" else "quasar-ling32")
             exe.write_text(f'@echo off\r\n"{sys.executable}" "{mock}" %*\r\n' if os.name == "nt" else f'#!/bin/sh\nexec "{sys.executable}" "{mock}" "$@"\n', encoding="utf-8")
             exe.chmod(0o755)
             info = K.probe(str(exe), ["--model", str(Path(td) / "m.strata")])

@@ -1,5 +1,5 @@
-// Tencent Hy4-Flash in the app (strata-hy4 is its own engine program): the catalog shows it as its own group, the version fit follows the author's rank-cut verdict that the
-// catalog carries (strata_control/hy4_fit.py, pinned to the author's cases by terminal/tests/terminal/test_hy4_fit.py), and no Flash-Next option reaches its engine.
+// Tencent Hy4-Flash in the app (quasar-hy4 is its own engine program): the catalog shows it as its own group, the version fit follows the author's rank-cut verdict that the
+// catalog carries (quasar_control/hy4_fit.py, pinned to the author's cases by terminal/tests/terminal/test_hy4_fit.py), and no Flash-Next option reaches its engine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -27,9 +27,9 @@ const FAMILIES = [
 
 test('the run config says it is Hy4-Flash by its arch or its program', () => {
   assert.equal(isHy4({ arch: 'hy4flash' }), true);
-  assert.equal(isHy4({ exe: 'component:strata-hy4' }), true);
-  assert.equal(isHy4({ exe: 'C:\\x\\strata-hy4.exe' }), true);
-  assert.equal(isHy4({ exe: 'component:strata-engine', arch: 'qwen4exp' }), false);
+  assert.equal(isHy4({ exe: 'component:quasar-hy4' }), true);
+  assert.equal(isHy4({ exe: 'C:\\x\\quasar-hy4.exe' }), true);
+  assert.equal(isHy4({ exe: 'component:quasar-engine', arch: 'qwen4exp' }), false);
   assert.equal(isHy4(null), false);
   assert.equal(isHy4Family('hy4-flash'), true);
   assert.equal(isHy4Family('qwen'), false);
@@ -60,26 +60,26 @@ test('the version fit is the catalog verdict of the rank-cut rule', () => {
 });
 
 test('no Flash-Next option is written for the Hy4-Flash engine', () => {
-  const config = { arch: 'hy4flash', exe: 'component:strata-hy4', args: ['--native', 'm.strata', '--engram', 'e.strata', '--max-context', '32768'] };
+  const config = { arch: 'hy4flash', exe: 'component:quasar-hy4', args: ['--native', 'm.strata', '--engram', 'e.strata', '--max-context', '32768'] };
   const out = resourceSettings(config, { cpu: { cores: 16 }, ram_gb: 64 }, 'work', { arenaGb: 56 }, {});
   assert.deepEqual(out.args, config.args);
   for (const flag of ['--vram-reserve-mib', '--pool-workers', '--resident-budget-gib']) assert.ok(!out.args.includes(flag), flag);
   assert.equal(out.env, undefined);
   assert.equal(saferStart(config, { ram_gb: 64 }, {}, 'out of memory'), null);
   const qwen = resourceSettings({ args: ['--native', 'q.gguf'] }, { cpu: { cores: 16 }, ram_gb: 64 }, 'work', { arenaGb: 56 }, {});
-  assert.ok(qwen.args.includes('--vram-reserve-mib'), 'the Strata engine still gets them');
+  assert.ok(qwen.args.includes('--vram-reserve-mib'), 'the Quasar engine still gets them');
 });
 
 test('the environment speed switches do not apply to it', () => {
   for (const id of ['faster_long_prompts', 'faster_12gb_nvidia', 'route_tail_skip', 'faster_radeon_9000']) {
     assert.equal(speedSwitchApplies(id, { backend: 'cuda', arch: 'hy4flash', gpus: [{ vram_gb: 12, vendor: 'nvidia' }] }), false, id);
   }
-  assert.equal(speedSwitchApplies('route_tail_skip', { backend: 'cuda', gpus: [] }), true, 'the Strata engine keeps its switch');
+  assert.equal(speedSwitchApplies('route_tail_skip', { backend: 'cuda', gpus: [] }), true, 'the Quasar engine keeps its switch');
 });
 
 test('run-config validation accepts Hy4-Flash drafting: dfly2 and rejects it for Qwen', () => {
   const cfg = {
-    exe: 'component:strata-hy4',
+    exe: 'component:quasar-hy4',
     arch: 'hy4flash',
     model_name: 'hy4-flash-sq-64',
     port: 8095,
@@ -88,21 +88,21 @@ test('run-config validation accepts Hy4-Flash drafting: dfly2 and rejects it for
   };
   const checked = checkRunConfig(JSON.stringify(cfg, null, 2));
   assert.equal(checked.ok, true, JSON.stringify(checked.issues));
-  const qwen = checkRunConfig(JSON.stringify({ exe: 'component:strata-engine', drafting: 'dfly2' }, null, 2));
+  const qwen = checkRunConfig(JSON.stringify({ exe: 'component:quasar-engine', drafting: 'dfly2' }, null, 2));
   assert.equal(qwen.ok, false);
 });
 
 test('hy4VisionShard, withoutHy4Vision, runtimeVision, and markPictures handle built-in Vision shard cleanly', () => {
   const cfg = {
     arch: 'hy4flash',
-    exe: 'component:strata-hy4',
+    exe: 'component:quasar-hy4',
     args: ['--native', 'C:\\m\\Hy4-Flash-SQ-64.strata', '--vision', 'C:\\m\\Hy4-Flash-Vision.strata', '--max-context', '131072'],
   };
   assert.equal(hy4VisionShard(cfg), 'C:\\m\\Hy4-Flash-Vision.strata');
   assert.deepEqual(withoutHy4Vision(cfg.args), ['--native', 'C:\\m\\Hy4-Flash-SQ-64.strata', '--max-context', '131072']);
   assert.equal(runtimeVision(cfg, 'yes'), undefined);
   assert.equal(runtimeVision(cfg, 'no'), undefined);
-  const noShard = { arch: 'hy4flash', exe: 'component:strata-hy4', args: ['--native', 'C:\\m\\Hy4-Flash-SQ-64.strata'] };
+  const noShard = { arch: 'hy4flash', exe: 'component:quasar-hy4', args: ['--native', 'C:\\m\\Hy4-Flash-SQ-64.strata'] };
   assert.equal(hy4VisionShard(noShard), null);
   assert.throws(() => runtimeVision(noShard, 'yes'), /Prepare this model/);
   const marked = markPictures({ families: FAMILIES }, false);
@@ -110,7 +110,7 @@ test('hy4VisionShard, withoutHy4Vision, runtimeVision, and markPictures handle b
   const qwenFam = marked.families.find(f => f.family === 'qwen');
   assert.equal(hy4Fam.images, true);
   assert.equal(hy4Fam.sizes[0].images, true);
-  assert.equal(qwenFam.images, false, 'Qwen still requires strata-vision reader');
+  assert.equal(qwenFam.images, false, 'Qwen still requires quasar-vision reader');
   assert.equal(catalog.PICTURE_FETCH_FAMILIES.includes('hy4-flash'), true, 'Hy4-Flash supports on-demand Vision shard fetch');
   assert.equal(catalog.fetchesPictures({ sourceFamily: 'hy4-flash' }, true), true);
 });
@@ -126,12 +126,12 @@ test('Hy4-Flash profile uses Off/High/Max efforts (max -> max) while Qwen keeps 
     connections: [],
   });
   const providers = rows(built).find(e => e.id === 'llm-pi-ai').config.providers;
-  assert.deepEqual(providers['strata-local'].models[0].reasoningEfforts, HY4_LOCAL_EFFORTS);
-  assert.equal(providers['strata-local'].models[0].reasoningEfforts.max, 'max');
-  assert.deepEqual(providers['strata-local'].models[0].input, ['text', 'image']);
+  assert.deepEqual(providers['quasar-local'].models[0].reasoningEfforts, HY4_LOCAL_EFFORTS);
+  assert.equal(providers['quasar-local'].models[0].reasoningEfforts.max, 'max');
+  assert.deepEqual(providers['quasar-local'].models[0].input, ['text', 'image']);
   assert.equal(built.routes[0].vision, true);
-  assert.deepEqual(providers['strata-local-q1'].models[0].reasoningEfforts, LOCAL_EFFORTS);
-  assert.equal(providers['strata-local-q1'].models[0].reasoningEfforts.max, 'high');
+  assert.deepEqual(providers['quasar-local-q1'].models[0].reasoningEfforts, LOCAL_EFFORTS);
+  assert.equal(providers['quasar-local-q1'].models[0].reasoningEfforts.max, 'high');
   assert.equal(built.routes[1].vision, false);
 });
 
@@ -145,16 +145,16 @@ test('Hy4-Flash on-demand Vision fetch, Step 4 tune() vision preservation, and U
   const guided = read('../src/components/GuidedSetup.tsx');
   const settings = read('../src/components/NativeSettings.tsx');
   const sidebar = read('../src/app/Sidebar.tsx');
-  assert.match(nc, /vision:\(isNativeStrata\(current\.config\)\|\|current\.config\.vision\)\?args\.vision:'no'/);
+  assert.match(nc, /vision:\(isNativeQuasar\(current\.config\)\|\|current\.config\.vision\)\?args\.vision:'no'/);
   assert.match(nc, /withoutHy4Vision/);
   assert.match(bridge, /known\.vision === false && vision === true/);
   assert.match(bridge, /isHy4Route = route\.kind === 'local' && \/\^hy4-flash\/i\.test/);
   assert.match(composer, /hy4Efforts = \['Off', 'High', 'Max'\]/);
   assert.match(composer, /isHy4Active[\s\S]*'High' : isInklingActive \? 'Low' : isLingActive \? 'Off' : 'Medium'/);
-  assert.match(models, /isHy4Selected = isNativeStrataFamily\(selectedFamily\?\.family\)/);
+  assert.match(models, /isHy4Selected = isNativeQuasarFamily\(selectedFamily\?\.family\)/);
   assert.match(models, /!isHy4Selected \? <NativeTuneBadge/);
   assert.match(models, /!isHy4Selected \? <Btn icon="gauge"/);
-  assert.match(guided, /isHy4Selected = isNativeStrataFamily\(selectedFamily\?\.family\)/);
+  assert.match(guided, /isHy4Selected = isNativeQuasarFamily\(selectedFamily\?\.family\)/);
   assert.match(settings, /HY4_HIDDEN_FIELDS/);
   assert.match(settings, /isHy4 \? \['dfly2', 'off'\]/);
   assert.match(sidebar, /nativeFamily\?\.title \?\? nativeCurrent\?\.label/);
@@ -168,20 +168,20 @@ test('behavioral: native-control tune() and load on-demand Vision fetch keep Hy4
   const { tmpdir } = await import('node:os');
   const { createNativeControl } = await import('../server/native-control.mjs');
 
-  const root = mkdtempSync(join(realpathSync(tmpdir()), 'strata-hy4-vis-'));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'quasar-hy4-vis-'));
   const install = join(root, 'install'), data = join(root, 'host-data'), modelDir = join(root, 'data', 'models', 'hy4-flash');
   for (const d of [install, data, modelDir]) mkdirSync(d, { recursive: true });
-  const prevInstall = process.env.STRATA_INSTALL_DIR;
-  process.env.STRATA_INSTALL_DIR = install;
+  const prevInstall = process.env.QUASAR_INSTALL_DIR;
+  process.env.QUASAR_INSTALL_DIR = install;
   const nativeFile = join(modelDir, 'Hy4-Flash-SQ-64.strata');
   const engramFile = join(modelDir, 'Hy4-Flash-Engram-Q8.strata');
   const visionFile = join(modelDir, 'Hy4-Flash-Vision.strata');
   writeFileSync(nativeFile, 'sq64');
   writeFileSync(engramFile, 'engram');
-  const configPath = join(install, 'strata-hy4-flash-sq-64.json');
+  const configPath = join(install, 'quasar-hy4-flash-sq-64.json');
   const baseArgs = ['--native', nativeFile, '--engram', engramFile, '--max-context', '131072'];
   writeFileSync(configPath, JSON.stringify({
-    exe: 'component:strata-hy4', arch: 'hy4flash', model_name: 'hy4-flash-sq-64', port: 8095,
+    exe: 'component:quasar-hy4', arch: 'hy4flash', model_name: 'hy4-flash-sq-64', port: 8095,
     tokenizer: join(root, 'tok'), args: baseArgs, args_written: baseArgs,
   }));
 
@@ -191,7 +191,7 @@ test('behavioral: native-control tune() and load on-demand Vision fetch keep Hy4
     async installedModels() {
       return { install_dir: install, models: [{ id: 'hy4-flash-sq-64', name: 'hy4-flash-sq-64', source_config: configPath, context_tokens: 131072, backend: 'hip', component_status: 'present', missing: [], issue_codes: [] }] };
     },
-    async engine() { return { usable: true, backend: 'hip', components_dir: join(root, 'c'), engine: { version: '0.1.64', platform: 'win-x64', backend: 'hip', exe: join(root, 'engine', 'strata-hy4.exe'), root: join(root, 'engine') } }; },
+    async engine() { return { usable: true, backend: 'hip', components_dir: join(root, 'c'), engine: { version: '0.1.64', platform: 'win-x64', backend: 'hip', exe: join(root, 'engine', 'quasar-hy4.exe'), root: join(root, 'engine') } }; },
     async saveProfile(_name, path) { savedConfigs.push(JSON.parse(readFileSync(path, 'utf8'))); return {}; },
     async start() { return { ok: true, state: 'ready' }; },
     async stop() { return { ok: true }; },
@@ -213,9 +213,9 @@ test('behavioral: native-control tune() and load on-demand Vision fetch keep Hy4
         const msg = JSON.parse(line); if (!msg.id) return;
         let result = {};
         if (msg.method === 'initialize') result = { protocolVersion: '2024-11-05' };
-        else if (msg.method === 'tools/list') result = { tools: ['strata_models', 'strata_status'].map(name => ({ name })) };
-        else if (msg.params?.name === 'strata_models') result = { structuredContent: catalog };
-        else if (msg.params?.name === 'strata_status') result = { structuredContent: { hardware: { ram_gb: 128, cpu: { cores: 16 }, gpus: [{ index: 0, name: 'AMD Radeon RX 9070 XT', vram_gb: 16, usable: true, vendor: 'amd' }, { index: 1, name: 'AMD Radeon RX 9070 XT', vram_gb: 16, usable: true, vendor: 'amd' }] }, summary: 'ok' } };
+        else if (msg.method === 'tools/list') result = { tools: ['quasar_models', 'quasar_status'].map(name => ({ name })) };
+        else if (msg.params?.name === 'quasar_models') result = { structuredContent: catalog };
+        else if (msg.params?.name === 'quasar_status') result = { structuredContent: { hardware: { ram_gb: 128, cpu: { cores: 16 }, gpus: [{ index: 0, name: 'AMD Radeon RX 9070 XT', vram_gb: 16, usable: true, vendor: 'amd' }, { index: 1, name: 'AMD Radeon RX 9070 XT', vram_gb: 16, usable: true, vendor: 'amd' }] }, summary: 'ok' } };
         queueMicrotask(() => child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\n')));
       },
     };
@@ -272,7 +272,7 @@ test('behavioral: native-control tune() and load on-demand Vision fetch keep Hy4
     assert.equal(checkedMulti.ok, true, JSON.stringify(checkedMulti.issues));
   } finally {
     await native.close();
-    if (prevInstall === undefined) delete process.env.STRATA_INSTALL_DIR; else process.env.STRATA_INSTALL_DIR = prevInstall;
+    if (prevInstall === undefined) delete process.env.QUASAR_INSTALL_DIR; else process.env.QUASAR_INSTALL_DIR = prevInstall;
     rmSync(root, { recursive: true, force: true });
   }
 });

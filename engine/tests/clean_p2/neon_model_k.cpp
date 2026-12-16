@@ -8,11 +8,11 @@
 #include <random>
 #include <vector>
 
-namespace strata::quant::neon {
+namespace quasar::quant::neon {
 void dot_q4_K_q8_K(int, float*, const void*, const void*);
 void dot_q5_K_q8_K(int, float*, const void*, const void*);
 void dot_iq4_xs_q8_K(int, float*, const void*, const void*);
-}  // namespace strata::quant::neon
+}  // namespace quasar::quant::neon
 
 static float h2f(uint16_t h) { __fp16 t; std::memcpy(&t, &h, 2); return (float)t; }
 static const int8_t KV[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113};
@@ -111,9 +111,9 @@ int main() {
                 for (int t = 0; t < 16; ++t) { int s = 0; for (int i = 0; i < 16; ++i) s += qa[16 * t + i]; bs[t] = (int16_t)s; }
             }
             float s = 0;
-            if (kind == 0) strata::quant::neon::dot_q4_K_q8_K(256 * nb, &s, W.data(), A.data());
-            else if (kind == 1) strata::quant::neon::dot_q5_K_q8_K(256 * nb, &s, W.data(), A.data());
-            else strata::quant::neon::dot_iq4_xs_q8_K(256 * nb, &s, W.data(), A.data());
+            if (kind == 0) quasar::quant::neon::dot_q4_K_q8_K(256 * nb, &s, W.data(), A.data());
+            else if (kind == 1) quasar::quant::neon::dot_q5_K_q8_K(256 * nb, &s, W.data(), A.data());
+            else quasar::quant::neon::dot_iq4_xs_q8_K(256 * nb, &s, W.data(), A.data());
             uint32_t us;
             std::memcpy(&us, &s, 4);
             auto eq = [&](float m) { uint32_t um; std::memcpy(&um, &m, 4); return um == us; };

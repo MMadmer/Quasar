@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dist_compare.py A.txt B.txt C.txt - token-histogram comparison of strata-ling32 --dist-test outputs.
+"""dist_compare.py A.txt B.txt C.txt - token-histogram comparison of quasar-ling32 --dist-test outputs.
 A, B: the baseline sampler with two seeds (the sampling-noise reference), C: speculative decoding.  For the token at every position (and for the joint of
 positions 0-1) it prints the KL divergence between the empirical distributions of each pair, with 0.5 pseudo-counts on the bins either side has seen, and a
 'KL < 0.002' verdict for spec vs baseline.  Usage: python -I -B dist_compare.py base1 base2 spec"""

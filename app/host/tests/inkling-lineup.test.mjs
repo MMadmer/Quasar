@@ -1,6 +1,6 @@
 /**
  * The Inkling-2-Mini lineup of 0.2.23 (owner decision 2026-11-26) in the app:
- * Strata packs first (SQ-20, SQ-15, SQ-10), then GSQ-RCO IQ3_S, then Unsloth UD-Q4_K_XL; a quant that is no longer offered is listed only
+ * Quasar packs first (SQ-20, SQ-15, SQ-10), then GSQ-RCO IQ3_S, then Unsloth UD-Q4_K_XL; a quant that is no longer offered is listed only
  * while it is installed, last, marked "no longer offered"; DFlash 2 is the one drafting word.
  */
 import test from 'node:test';
@@ -35,7 +35,7 @@ test('the primary trio (SQ-20, GSQ-RCO IQ3_S, UD-Q4_K_XL) comes first, followed 
   const sent = ['SQ-15', 'UD-Q4_K_XL', 'SQ-10', 'GSQ-RCO-IQ3_S', 'SQ-20'];
   assert.deepEqual(catalog.orderInklingSizes(sent.map(m => ({ model: m }))).map(s => s.model), OFFERED);
   assert.deepEqual(OFFERED.map(m => catalog.inklingRank(m)), [0, 1, 2, 3, 4]);
-  assert.ok(catalog.inklingRank('SQ-99') > catalog.inklingRank('SQ-10'), 'an unknown Strata pack goes after the known ones');
+  assert.ok(catalog.inklingRank('SQ-99') > catalog.inklingRank('SQ-10'), 'an unknown Quasar pack goes after the known ones');
   assert.ok(catalog.inklingRank('UD-Q8_K_XL', false) > catalog.inklingRank('SQ-10'), 'a legacy quant is last');
 });
 
@@ -48,7 +48,7 @@ test('a quant that is no longer offered is hidden unless it is installed, then i
   assert.ok(shown.slice(0, 5).every(s => s.offered !== false));
 });
 
-test('labels: GSQ-RCO is its own edition, UD-Q4_K_XL omits redundant Unsloth prefix in title, the Strata packs have none', () => {
+test('labels: GSQ-RCO is its own edition, UD-Q4_K_XL omits redundant Unsloth prefix in title, the Quasar packs have none', () => {
   const group = inkling([family(OFFERED.map(m => size(m)))]);
   const by = Object.fromEntries(group.sizes.map(s => [s.model, s]));
   assert.equal(by['GSQ-RCO-IQ3_S'].edition, 'GSQ-RCO');
@@ -77,7 +77,7 @@ test('DFlash 2 is the one drafting choice of Inkling-2-Mini; the old word is sti
   const settings = read('../src/components/NativeSettings.tsx');
   assert.match(settings, /isInkling \? \['dflash2', 'off'\]/);
   assert.doesNotMatch(settings, /\['dspark', 'off'\]/);
-  const config = { arch: 'inkling2_loop', exe: 'component:strata-inkling', args: ['--native', 'Inkling-2-Mini-SQ-20.strata'] };
+  const config = { arch: 'inkling2_loop', exe: 'component:quasar-inkling', args: ['--native', 'Inkling-2-Mini-SQ-20.strata'] };
   for (const drafting of ['dflash2', 'dspark', 'off']) {
     const checked = checkRunConfig(JSON.stringify({ ...config, drafting }));
     assert.equal(checked.ok, true, `drafting ${drafting}: ${JSON.stringify(checked.issues)}`);

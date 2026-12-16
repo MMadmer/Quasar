@@ -37,7 +37,7 @@ double now() { return std::chrono::duration<double>(std::chrono::steady_clock::n
 }  // namespace
 
 int main(int argc, char** argv) {
-    using namespace strata::ink;
+    using namespace quasar::ink;
     const int reps = argc > 1 ? std::atoi(argv[1]) : 5;
     const size_t mib = argc > 2 ? (size_t)std::atoi(argv[2]) : 512;
     const bool has2 = host_avx2::available(), has5 = host_avx512::available();

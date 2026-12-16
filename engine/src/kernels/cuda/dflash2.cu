@@ -1,14 +1,14 @@
-// src/kernels/cuda/dflash2.cu - the small kernels of the DFlash2 drafter.  See include/strata/kernels/dflash2.hpp.
-#include "strata/kernels/dflash2.hpp"
-#include "strata/kernels/dflash2_mask.hpp"
+// src/kernels/cuda/dflash2.cu - the small kernels of the DFlash2 drafter.  See include/quasar/kernels/dflash2.hpp.
+#include "quasar/kernels/dflash2.hpp"
+#include "quasar/kernels/dflash2_mask.hpp"
 
-#include "strata/kernels/dp4a.hpp"
-#include "strata/kernels/gfx_arch.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/core/per_device_flag.hpp"
-#include "strata/core/r9700_q4_draft.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/nv8211.hpp"
+#include "quasar/kernels/dp4a.hpp"
+#include "quasar/kernels/gfx_arch.hpp"
+#include "quasar/kernels/pdl.hpp"
+#include "quasar/core/per_device_flag.hpp"
+#include "quasar/core/r9700_q4_draft.hpp"
+#include "quasar/core/sm120_series.hpp"
+#include "quasar/core/nv8211.hpp"
 #include "s26_tsum.cuh"
 
 #if !defined(__HIPCC__)
@@ -25,7 +25,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int HD = kDf2Hd;
@@ -64,7 +64,7 @@ __device__ __forceinline__ float df2_wave_max(float v) {
 
 template <int O>
 __device__ __forceinline__ int df2_xmov_i32(int v) {
-#if defined(__HIP_PLATFORM_AMD__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIP_PLATFORM_AMD__) && !defined(QUASAR_HIP_GFX906)
     if constexpr (O == 16) return __builtin_amdgcn_permlanex16(v, v, 0x76543210u, 0xfedcba98u, false, false);
     else return __builtin_amdgcn_update_dpp(0, v, 0x160 + O, 0xf, 0xf, false);
 #else
@@ -103,14 +103,14 @@ __device__ __forceinline__ void df2_reduce_store_cols(float (&acc)[R][8], int la
 
 #if defined(__HIP_PLATFORM_AMD__) && (defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || \
     defined(__gfx1103__) || defined(__gfx1150__) || defined(__gfx1151__))
-#define STRATA_DF2_WMMA_GFX11 1
+#define QUASAR_DF2_WMMA_GFX11 1
 #else
-#define STRATA_DF2_WMMA_GFX11 0
+#define QUASAR_DF2_WMMA_GFX11 0
 #endif
 #if defined(__HIP_PLATFORM_AMD__) && (defined(__gfx1200__) || defined(__gfx1201__))
-#define STRATA_DF2_WMMA_GFX12 1
+#define QUASAR_DF2_WMMA_GFX12 1
 #else
-#define STRATA_DF2_WMMA_GFX12 0
+#define QUASAR_DF2_WMMA_GFX12 0
 #endif
 
 // ---- the grouped dynamic 2-tap convolution over the block's rows
@@ -364,14 +364,14 @@ __global__ void __launch_bounds__(128) attn_part_kernel(const float* __restrict_
 }
 
 #if defined(__HIP_PLATFORM_AMD__)
-// Wave32 FP16 WMMA DFlash2 attention (gfx1100..gfx1151, STRATA_DFLASH_WMMA=1):
+// Wave32 FP16 WMMA DFlash2 attention (gfx1100..gfx1151, QUASAR_DFLASH_WMMA=1):
 // Stages Q[32][136] and K[32][136] / V^T[128][36] in _Float16 (~24.4 KiB LDS vs ~42 KiB FP32 -> 2x CTA occupancy).
 // All 4 Wave32s stay 100% active on S = Q * K^T (2x2 tiles of 16x16x16) and O += P * V (2x8 tiles of 16x16x16)
 // via direct __builtin_amdgcn_wmma_f32_16x16x16_f16_w32 (zero rocWMMA dependency).
 typedef _Float16 df2_h16 __attribute__((ext_vector_type(16)));
 typedef float df2_f8 __attribute__((ext_vector_type(8)));
 __device__ __forceinline__ df2_f8 df2_wmma_f16(df2_h16 a, df2_h16 b, df2_f8 c) {
-#if STRATA_DF2_WMMA_GFX11
+#if QUASAR_DF2_WMMA_GFX11
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a, b, c);
 #else
     (void) a; (void) b;
@@ -395,7 +395,7 @@ __global__ void __launch_bounds__(128) attn_part_wmma_gfx11_kernel(
     const float* __restrict__ kblk, const float* __restrict__ vblk,
     const int32_t* __restrict__ anchor_pos, int ring_slots, int window, int kv_heads, int groups_per_kv, float* __restrict__ part,
     const int64_t* __restrict__ tag, const int32_t* __restrict__ epoch_ptr, bool causal) {
-#if STRATA_DF2_WMMA_GFX11
+#if QUASAR_DF2_WMMA_GFX11
     __shared__ __align__(16) _Float16 Qs[32 * AS_H];
     __shared__ __align__(16) union {
         _Float16 Ks[32 * AS_H];
@@ -562,7 +562,7 @@ __global__ void __launch_bounds__(128) attn_part_wmma_gfx11_kernel(
 
 typedef _Float16 df2_h8 __attribute__((ext_vector_type(8)));
 __device__ __forceinline__ df2_f8 df2_wmma_f16_g12(df2_h8 a, df2_h8 b, df2_f8 c) {
-#if STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_WMMA_GFX12
     return __builtin_amdgcn_wmma_f32_16x16x16_f16_w32_gfx12(a, b, c);
 #else
     (void) a; (void) b;
@@ -574,14 +574,14 @@ __device__ __forceinline__ df2_h8 df2_ld_h8(const _Float16* p) {
     return *reinterpret_cast<const df2_h8*>(p);
 }
 
-// Native RDNA4 gfx1201 Wave32 FP16 WMMA DFlash2 attention with optional BF16 KV ring (STRATA_R9700_Q4=1)
+// Native RDNA4 gfx1201 Wave32 FP16 WMMA DFlash2 attention with optional BF16 KV ring (QUASAR_R9700_Q4=1)
 template <bool BF16_RING>
 __global__ void __launch_bounds__(128) attn_part_wmma_gfx12_kernel(
     const float* __restrict__ q, const void* __restrict__ kring, const void* __restrict__ vring,
     const float* __restrict__ kblk, const float* __restrict__ vblk,
     const int32_t* __restrict__ anchor_pos, int ring_slots, int window, int kv_heads, int groups_per_kv, float* __restrict__ part,
     const int64_t* __restrict__ tag, const int32_t* __restrict__ epoch_ptr, bool causal) {
-#if STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_WMMA_GFX12
     __shared__ __align__(16) _Float16 Qs[32 * AS_H];
     __shared__ __align__(16) union {
         _Float16 Ks[32 * AS_H];
@@ -757,34 +757,34 @@ __global__ void __launch_bounds__(128) attn_part_wmma_gfx12_kernel(
 }
 
 static bool df2_attn_wmma_g12_enabled() {
-    if (!strata::core::r9700_q4_draft_part("STRATA_R9700_Q4_DF2_WMMA", true)) return false;
-    static strata::core::PerDeviceFlag<> g12_dev;
+    if (!quasar::core::r9700_q4_draft_part("QUASAR_R9700_Q4_DF2_WMMA", true)) return false;
+    static quasar::core::PerDeviceFlag<> g12_dev;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { (void) cudaGetLastError(); return false; }
     return g12_dev.get(dev, [](int d) {
         cudaDeviceProp p;
-        return cudaGetDeviceProperties(&p, d) == cudaSuccess && strata::kernels::gfx_arch_is_gfx12(p.gcnArchName);
+        return cudaGetDeviceProperties(&p, d) == cudaSuccess && quasar::kernels::gfx_arch_is_gfx12(p.gcnArchName);
     });
 }
 
 static bool df2_attn_wmma_enabled() {
     static const int env = [] {
-        const char* v = std::getenv("STRATA_DFLASH_WMMA");
+        const char* v = std::getenv("QUASAR_DFLASH_WMMA");
         if (v == nullptr || v[0] == '\0') return -1;
         return v[0] != '0' ? 1 : 0;
     }();
     if (env == 0) return false;
-    static strata::core::PerDeviceFlag<> g11_dev;
+    static quasar::core::PerDeviceFlag<> g11_dev;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { (void) cudaGetLastError(); return false; }
     const bool g11 = g11_dev.get(dev, [](int d) {
         cudaDeviceProp p;
-        return cudaGetDeviceProperties(&p, d) == cudaSuccess && strata::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
+        return cudaGetDeviceProperties(&p, d) == cudaSuccess && quasar::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName);
     });
     if (!g11) return false;
     if (env > 0) return true;
-    const char* off11 = std::getenv("STRATA_GFX11_DEFAULTS");
-    const char* woff11 = std::getenv("STRATA_GFX11_WMMA_DEFAULTS");
+    const char* off11 = std::getenv("QUASAR_GFX11_DEFAULTS");
+    const char* woff11 = std::getenv("QUASAR_GFX11_WMMA_DEFAULTS");
     return !(off11 != nullptr && off11[0] == '0') && !(woff11 != nullptr && woff11[0] == '0');
 }
 #endif  // __HIP_PLATFORM_AMD__
@@ -793,12 +793,12 @@ static bool df2_attn_wmma_enabled() {
 // Uses PTX mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 for both S = Q * K^T (all 128 threads active)
 // and O = O * corr + P * V, keeping exact FP32 online softmax and full FP32 dynamic range via BF16 operands.
 #if !defined(__HIPCC__) && (!defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800)
-#define STRATA_DF2_TC_SM80 1
+#define QUASAR_DF2_TC_SM80 1
 #else
-#define STRATA_DF2_TC_SM80 0
+#define QUASAR_DF2_TC_SM80 0
 #endif
 
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
 __device__ __forceinline__ void df2_mma_bf16_m16n8k16(float (&d)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3,
                                                       uint32_t b0, uint32_t b1) {
     asm volatile(
@@ -809,7 +809,7 @@ __device__ __forceinline__ void df2_mma_bf16_m16n8k16(float (&d)[4], uint32_t a0
 }
 #endif
 
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
 constexpr int AS16 = 136;   // 128 bf16 + 8 pad (16-byte aligned, bank-conflict-free)
 constexpr int VS16 = 36;    // 32 bf16 + 4 pad (8-byte aligned)
 #endif
@@ -819,7 +819,7 @@ __global__ void __launch_bounds__(128) attn_part_tc_kernel(
     const float* kblk_, const float* vblk_,
     const int32_t* anchor_pos_, int ring_slots, int window, int kv_heads, int groups_per_kv, float* part_, int variant,
     const int64_t* tag_, const int32_t* epoch_ptr_, bool causal) {
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const float* DF2_PDL_RESTRICT q = q_;
     const float* DF2_PDL_RESTRICT kblk = kblk_;
     const float* DF2_PDL_RESTRICT vblk = vblk_;
@@ -1089,8 +1089,8 @@ __global__ void attn_merge_kernel(const float* part_, const int32_t* anchor_pos_
     quant_block(L > 0.0f ? o / L : 0.0f, (qgroup * 4 + g) * (HD / 32) + (d >> 5), row, q_heads * HD, xq_, xd_);
 }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
-// Opt-in STRATA_DF2_ATTN_SPLIT=1 kernels (CUDA sm_80+ BF16 KV ring, STACK:0 LOCAL:0 on sm_86 & sm_120):
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
+// Opt-in QUASAR_DF2_ATTN_SPLIT=1 kernels (CUDA sm_80+ BF16 KV ring, STACK:0 LOCAL:0 on sm_86 & sm_120):
 //   - attn_part_tc_single32_kernel: specialized loop-free 32-key-tile kernel (up to 65 chunks, 4x SM parallelism on q4_lite NKV<=4).
 //   - attn_part_tc_split_kernel<32, 32, 64>: 33-chunk split kernel for higher-NKV packs (Flash-Next NKV>4).
 //   - attn_merge_fast_kernel: 0-ULP cooperative SMEM merge (eliminates 128x redundant __expf and partial header reads).
@@ -1105,7 +1105,7 @@ attn_part_tc_split_kernel(const float* q_, const uint16_t* kring_, const uint16_
                           const float* kblk_, const float* vblk_,
                           const int32_t* anchor_pos_, int ring_slots, int window, int kv_heads, int groups_per_kv,
                           float* part_, const int64_t* tag_, const int32_t* epoch_ptr_, bool causal) {
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const float* DF2_PDL_RESTRICT q = q_;
     const uint16_t* DF2_PDL_RESTRICT kring = kring_;
     const uint16_t* DF2_PDL_RESTRICT vring = vring_;
@@ -1328,7 +1328,7 @@ attn_part_tc_single32_kernel(const float* q_, const uint16_t* kring_, const uint
                              const float* kblk_, const float* vblk_,
                              const int32_t* anchor_pos_, int ring_slots, int window, int kv_heads, int groups_per_kv,
                              float* part_, const int64_t* tag_, const int32_t* epoch_ptr_, bool causal) {
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const float* DF2_PDL_RESTRICT q = q_;
     const uint16_t* DF2_PDL_RESTRICT kring = kring_;
     const uint16_t* DF2_PDL_RESTRICT vring = vring_;
@@ -1638,10 +1638,10 @@ __global__ void __launch_bounds__(WARPS * 32) gemm8_kernel(Df2Segs segs, const i
                 const int4 x = xv[(size_t) c * (n_in / 16) + st * 32];
 #pragma unroll
                 for (int r = 0; r < R; ++r) {
-                    int isum = STRATA_DP4A(w[r].x, x.x, 0);
-                    isum = STRATA_DP4A(w[r].y, x.y, isum);
-                    isum = STRATA_DP4A(w[r].z, x.z, isum);
-                    isum = STRATA_DP4A(w[r].w, x.w, isum);
+                    int isum = QUASAR_DP4A(w[r].x, x.x, 0);
+                    isum = QUASAR_DP4A(w[r].y, x.y, isum);
+                    isum = QUASAR_DP4A(w[r].z, x.z, isum);
+                    isum = QUASAR_DP4A(w[r].w, x.w, isum);
                     acc[r][c] = fmaf(dw[r] * xs[c], (float) isum, acc[r][c]);
                 }
             }
@@ -1697,10 +1697,10 @@ __global__ void __launch_bounds__(WARPS * 32) gemm_rows_kernel(Df2Segs segs, con
             const int4 x = xv[(size_t) c * (n_in / 16) + st * 32];
 #pragma unroll
             for (int r = 0; r < R; ++r) {
-                int isum = STRATA_DP4A(w[r].x, x.x, 0);
-                isum = STRATA_DP4A(w[r].y, x.y, isum);
-                isum = STRATA_DP4A(w[r].z, x.z, isum);
-                isum = STRATA_DP4A(w[r].w, x.w, isum);
+                int isum = QUASAR_DP4A(w[r].x, x.x, 0);
+                isum = QUASAR_DP4A(w[r].y, x.y, isum);
+                isum = QUASAR_DP4A(w[r].z, x.z, isum);
+                isum = QUASAR_DP4A(w[r].w, x.w, isum);
                 acc[r][c] = fmaf(dw[r] * xs[c], (float) isum, acc[r][c]);
             }
         }
@@ -1751,16 +1751,16 @@ __global__ void __launch_bounds__(WARPS * 32) gemm4_kernel(Df2Segs segs, const i
 #pragma unroll
         for (int c = 0; c < 8; ++c) {
             const int4 x = xv[(size_t) c * (n_in / 16) + st * 32];
-            int xsum = STRATA_DP4A(0x01010101, x.x, 0);
-            xsum = STRATA_DP4A(0x01010101, x.y, xsum);
-            xsum = STRATA_DP4A(0x01010101, x.z, xsum);
-            xsum = STRATA_DP4A(0x01010101, x.w, xsum);
+            int xsum = QUASAR_DP4A(0x01010101, x.x, 0);
+            xsum = QUASAR_DP4A(0x01010101, x.y, xsum);
+            xsum = QUASAR_DP4A(0x01010101, x.z, xsum);
+            xsum = QUASAR_DP4A(0x01010101, x.w, xsum);
 #pragma unroll
             for (int r = 0; r < R; ++r) {
-                int isum = STRATA_DP4A(w[r].x, x.x, 0);
-                isum = STRATA_DP4A(w[r].y, x.y, isum);
-                isum = STRATA_DP4A(w[r].z, x.z, isum);
-                isum = STRATA_DP4A(w[r].w, x.w, isum);
+                int isum = QUASAR_DP4A(w[r].x, x.x, 0);
+                isum = QUASAR_DP4A(w[r].y, x.y, isum);
+                isum = QUASAR_DP4A(w[r].z, x.z, isum);
+                isum = QUASAR_DP4A(w[r].w, x.w, isum);
                 acc[r][c] = fmaf(dw[r] * xs[c], (float) (isum - 8 * xsum), acc[r][c]);
             }
         }
@@ -1808,16 +1808,16 @@ __global__ void __launch_bounds__(WARPS * 32) gemm4_rows_kernel(Df2Segs segs, co
 #pragma unroll
         for (int c = 0; c < 8; ++c) {
             const int4 x = xv[(size_t) c * (n_in / 16) + st * 32];
-            int xsum = STRATA_DP4A(0x01010101, x.x, 0);
-            xsum = STRATA_DP4A(0x01010101, x.y, xsum);
-            xsum = STRATA_DP4A(0x01010101, x.z, xsum);
-            xsum = STRATA_DP4A(0x01010101, x.w, xsum);
+            int xsum = QUASAR_DP4A(0x01010101, x.x, 0);
+            xsum = QUASAR_DP4A(0x01010101, x.y, xsum);
+            xsum = QUASAR_DP4A(0x01010101, x.z, xsum);
+            xsum = QUASAR_DP4A(0x01010101, x.w, xsum);
 #pragma unroll
             for (int r = 0; r < R; ++r) {
-                int isum = STRATA_DP4A(w[r].x, x.x, 0);
-                isum = STRATA_DP4A(w[r].y, x.y, isum);
-                isum = STRATA_DP4A(w[r].z, x.z, isum);
-                isum = STRATA_DP4A(w[r].w, x.w, isum);
+                int isum = QUASAR_DP4A(w[r].x, x.x, 0);
+                isum = QUASAR_DP4A(w[r].y, x.y, isum);
+                isum = QUASAR_DP4A(w[r].z, x.z, isum);
+                isum = QUASAR_DP4A(w[r].w, x.w, isum);
                 acc[r][c] = fmaf(dw[r] * xs[c], (float) (isum - 8 * xsum), acc[r][c]);
             }
         }
@@ -1831,7 +1831,7 @@ __global__ void __launch_bounds__(WARPS * 32) gemm4_rows_kernel(Df2Segs segs, co
 // each 128-thread CTA owns 16 output rows (two 8-row tiled groups), stages the 512-K activation step in smem (4.5 KB),
 // and splits the 16 K-blocks across 4 warps with 16-byte coalesced uint4 loads on Q4_0 weights (exact signed q - 8,
 // zero xsum overhead, zero weight smem, zero spills).
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
 __device__ __forceinline__ void df2_mma_s8_m16n8k32(int32_t (&d)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3,
                                                     uint32_t b0, uint32_t b1) {
     asm volatile(
@@ -1843,14 +1843,14 @@ __device__ __forceinline__ void df2_mma_s8_m16n8k32(int32_t (&d)[4], uint32_t a0
 
 #endif
 
-#if STRATA_DF2_TC_SM80 || STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_TC_SM80 || QUASAR_DF2_WMMA_GFX12
 // Exact bit-parallel conversion of four 4-bit unsigned nibbles q in [0..15] (in bytes 0..3) to signed int8 (q - 8) in [-8..7].
 __device__ __forceinline__ uint32_t df2_u4x4_to_s8x4(uint32_t q) {
     return (q & 0x07070707u) | ((~q & 0x08080808u) * 0x1Fu);
 }
 #endif
 
-#if STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_WMMA_GFX12
 using df2_i8x8_t  = int __attribute__((ext_vector_type(2)));
 using df2_i32x8_t = int __attribute__((ext_vector_type(8)));
 __device__ __forceinline__ df2_i32x8_t df2_wmma_s8_g12(df2_i8x8_t a, df2_i8x8_t b, df2_i32x8_t c) {
@@ -1858,13 +1858,13 @@ __device__ __forceinline__ df2_i32x8_t df2_wmma_s8_g12(df2_i8x8_t a, df2_i8x8_t 
 }
 #endif
 
-// Native RDNA4 gfx1201 Wave32 INT8 WMMA DFlash2 GEMM (STRATA_R9700_Q4=1):
+// Native RDNA4 gfx1201 Wave32 INT8 WMMA DFlash2 GEMM (QUASAR_R9700_Q4=1):
 // 128-thread CTA (4 waves) owns 16 output rows x ncols <= MAXC columns, splits 16 K-blocks of 32 across 4 waves,
 // unpacks Q4_0 weights directly to signed int8 (q - 8) via df2_u4x4_to_s8x4 (zero xsum overhead, 0 spills).
 template <bool Q4, int MAXC>
 __global__ void __launch_bounds__(128) gemm_tc_gfx12_kernel(Df2Segs segs, const int8_t* __restrict__ xq,
                                                             const float* __restrict__ xd, int n_in, int ncols) {
-#if STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_WMMA_GFX12
     constexpr int kNTiles = (MAXC + 15) / 16;
     // Pad LDS strides to eliminate 16-way bank conflicts on RDNA4:
     // 520 B = 130 banks (2 mod 32) -> 16 lanes x ds_read_b64 hit all 32 banks conflict-free (16x faster);
@@ -2000,7 +2000,7 @@ __global__ void __launch_bounds__(128) gemm_tc_kernel(Df2Segs segs, const int8_t
                                                       const float* xd_, int n_in, int ncols) {
     const int8_t* DF2_PDL_RESTRICT xq = xq_;
     const float* DF2_PDL_RESTRICT xd = xd_;
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     __shared__ alignas(16) int8_t s_xq[8][512];   // 4,096 B
     __shared__ float s_xd[8][16];                 //   512 B
     __shared__ float s_out[4][16][8];             // 2,048 B (total 6,656 B -> max occupancy)
@@ -2106,14 +2106,14 @@ __global__ void __launch_bounds__(128) gemm_tc_kernel(Df2Segs segs, const int8_t
 #endif
 }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
-// Opt-in STRATA_DF2_KV_FUSE=1: all-layer INT8 TC K/V projection (1 launch across all n_layers, STACK:0 LOCAL:0 on sm_86 & sm_120).
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
+// Opt-in QUASAR_DF2_KV_FUSE=1: all-layer INT8 TC K/V projection (1 launch across all n_layers, STACK:0 LOCAL:0 on sm_86 & sm_120).
 // Preserves the exact 4-warp stride-4 (s0+s1)+(s2+s3) reduction order of gemm_tc_kernel and gemm_batch_tc_kernel (0-ULP bitwise identical).
 template <bool Q4>
 __global__ void __launch_bounds__(128)
 gemm_kv_all_kernel(const Df2KvLayerDesc* __restrict__ layers, int n_layers, int heads,
                    const int8_t* xq_, const float* xd_, int n_in, int ncols) {
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const int8_t* DF2_PDL_RESTRICT xq = xq_;
     const float* DF2_PDL_RESTRICT xd = xd_;
     __shared__ alignas(16) int8_t s_xq[8][512];
@@ -2238,7 +2238,7 @@ gemm_kv_all_kernel(const Df2KvLayerDesc* __restrict__ layers, int n_layers, int 
 template <bool Q4>
 __global__ void __launch_bounds__(128) gemm_batch_tc_kernel(Df2Segs segs, const int8_t* __restrict__ xq,
                                                             const float* __restrict__ xd, int n_in, int ncols) {
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     __shared__ alignas(16) int8_t s_xq[64][128];  // 8,192 B (64 cols x 4 blocks of 32)
     __shared__ float s_xd[64][4];                 // 1,024 B
     __shared__ float s_out[4][16][8];             // 2,048 B (total 11.2 KB)
@@ -2553,7 +2553,7 @@ __device__ __forceinline__ uint16_t df2_f32_to_bf16_rn_hip(float v) {
 __global__ void kv_ring_bf16_kernel(const float* kin_, const float* vin_, const float* gk, const int32_t* pos_,
                                     const float* table_, uint16_t* kring_, uint16_t* vring_, int slots, int heads, float eps,
                                     int64_t* tag_, const int32_t* epoch_ptr_) {
-#if STRATA_DF2_TC_SM80 || STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_TC_SM80 || QUASAR_DF2_WMMA_GFX12
     const float* DF2_PDL_RESTRICT kin = kin_;
     const float* DF2_PDL_RESTRICT vin = vin_;
     const int32_t* DF2_PDL_RESTRICT pos = pos_;
@@ -2581,7 +2581,7 @@ __global__ void kv_ring_bf16_kernel(const float* kin_, const float* vin_, const 
     const size_t at = ((size_t) h * slots + slot) * HD + d;
     const float kval = d < 64 ? v * c - y[d + 64] * sn : v * c + y[d - 64] * sn;
     const float vval = vin[((size_t) r * heads + h) * HD + d];
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const __nv_bfloat16 kb = __float2bfloat16_rn(kval);
     const __nv_bfloat16 vb = __float2bfloat16_rn(vval);
     uint16_t ku, vu;
@@ -2601,14 +2601,14 @@ __global__ void kv_ring_bf16_kernel(const float* kin_, const float* vin_, const 
 #endif
 }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
-// Opt-in STRATA_DF2_KV_FUSE=1: all-layer K-norm + RoPE + KV ring write in 1 launch (grid: rows x heads x n_layers).
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
+// Opt-in QUASAR_DF2_KV_FUSE=1: all-layer K-norm + RoPE + KV ring write in 1 launch (grid: rows x heads x n_layers).
 // 0-ULP bitwise identical to per-layer kv_ring_bf16_kernel / kv_ring_kernel; stamps tag[slot] once at l==0, h==0, d==0.
 template <bool RING_BF16>
 __global__ void __launch_bounds__(128)
 kv_ring_all_kernel(const Df2KvLayerDesc* __restrict__ layers, const int32_t* pos_, const float* table_,
                    int slots, int heads, float eps, int64_t* tag_, const int32_t* epoch_ptr_) {
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const int32_t* DF2_PDL_RESTRICT pos = pos_;
     const float* DF2_PDL_RESTRICT table = table_;
     int64_t* DF2_PDL_RESTRICT tag = tag_;
@@ -2986,7 +2986,7 @@ __global__ void tap_gr_kernel(const float* __restrict__ R, int64_t R_stride, con
     out[(size_t) r * out_stride + i] = (rs + bo[(size_t) r * bo_stride + i] * wsum) / (float) hc;
 }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
 bool df2_current_dev(int& dev) {
     if (cudaGetDevice(&dev) != cudaSuccess) {
         (void) cudaGetLastError();
@@ -2996,14 +2996,14 @@ bool df2_current_dev(int& dev) {
 }
 
 bool df2_dev_is_sm80_plus(int dev) {
-    static strata::core::PerDeviceFlag<> sm80_dev;
+    static quasar::core::PerDeviceFlag<> sm80_dev;
     return sm80_dev.get(dev, [](int d) {
         int major = 0;
         if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, d) != cudaSuccess) {
             (void) cudaGetLastError();
             return false;
         }
-        if (strata::cc_major_of(major) < 8) return false;
+        if (quasar::cc_major_of(major) < 8) return false;
         cudaFuncAttributes fa{};
         // REVIEW-NV S3: ptxVersion too - a compute_75 PTX JIT-compiled for an sm_80 card reports binaryVersion 80 but holds the (void) stubs
         if (cudaFuncGetAttributes(&fa, attn_part_tc_kernel<false>) != cudaSuccess || fa.binaryVersion < 80 || fa.ptxVersion < 80) {
@@ -3016,15 +3016,15 @@ bool df2_dev_is_sm80_plus(int dev) {
 
 bool df2_attn_tc_env_ok() {
     static const bool ok = [] {
-        if (const char* e = std::getenv("STRATA_DF2_ATTN_TC"); e && e[0] == '0') return false;
+        if (const char* e = std::getenv("QUASAR_DF2_ATTN_TC"); e && e[0] == '0') return false;
         return true;
     }();
     return ok;
 }
 
 bool df2_dev_is_sm120(int dev) {
-    if (strata::qwen_defaults_026() || !strata::sm120_series()) return false;
-    static strata::core::PerDeviceFlag<> sm120_dev;
+    if (quasar::qwen_defaults_026() || !quasar::sm120_series()) return false;
+    static quasar::core::PerDeviceFlag<> sm120_dev;
     return sm120_dev.get(dev, [](int d) {
         int maj = 0, mnr = 0;
         if (cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, d) != cudaSuccess ||
@@ -3032,12 +3032,12 @@ bool df2_dev_is_sm120(int dev) {
             (void) cudaGetLastError();
             return false;
         }
-        return strata::is_sm120(maj, mnr) && strata::nv8211_device(d);   // a #8211 part: opt-in, strata/core/nv8211.hpp
+        return quasar::is_sm120(maj, mnr) && quasar::nv8211_device(d);   // a #8211 part: opt-in, quasar/core/nv8211.hpp
     });
 }
 
 bool df2_dev_is_sm120_hw(int dev) {
-    static strata::core::PerDeviceFlag<> sm120_hw;
+    static quasar::core::PerDeviceFlag<> sm120_hw;
     return sm120_hw.get(dev, [](int d) {
         int maj = 0, mnr = 0;
         if (cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, d) != cudaSuccess ||
@@ -3045,13 +3045,13 @@ bool df2_dev_is_sm120_hw(int dev) {
             (void) cudaGetLastError();
             return false;
         }
-        return strata::is_sm120(maj, mnr);   // strictly sm_120 (RTX 50 / PRO Blackwell); excludes sm_86, sm_89, sm_121
+        return quasar::is_sm120(maj, mnr);   // strictly sm_120 (RTX 50 / PRO Blackwell); excludes sm_86, sm_89, sm_121
     });
 }
 
 bool df2_sm120_gemm_opt_on() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_DF2_SM120_GEMM");
+        const char* e = std::getenv("QUASAR_DF2_SM120_GEMM");
         return e != nullptr && e[0] == '1';
     }();
     return on;
@@ -3059,7 +3059,7 @@ bool df2_sm120_gemm_opt_on() {
 
 bool df2_attn_split_opt_on() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_DF2_ATTN_SPLIT");
+        const char* e = std::getenv("QUASAR_DF2_ATTN_SPLIT");
         return e != nullptr && e[0] == '1';
     }();
     return on;
@@ -3067,7 +3067,7 @@ bool df2_attn_split_opt_on() {
 
 bool df2_kv_fuse_opt_on() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_DF2_KV_FUSE");
+        const char* e = std::getenv("QUASAR_DF2_KV_FUSE");
         return e != nullptr && e[0] == '1';
     }();
     return on;
@@ -3113,13 +3113,13 @@ void df2_attention(const float* q, const float* kring, const float* vring, const
 }
 
 bool df2_bf16_ring_supported() {
-    if (const char* e = std::getenv("STRATA_DF2_BF16_RING"); e && e[0] == '0') return false;
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+    if (const char* e = std::getenv("QUASAR_DF2_BF16_RING"); e && e[0] == '0') return false;
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     int dev = 0;
     return df2_attn_tc_env_ok() && df2_current_dev(dev) && df2_dev_is_sm80_plus(dev);
 #elif defined(__HIP_PLATFORM_AMD__)
     // FP32 KV ring (~2 MiB across 5 layers) fits 100% in gfx1201's 64 MiB L3 cache and avoids BF16 unpack ALU.
-    const char* e = std::getenv("STRATA_DF2_BF16_RING");
+    const char* e = std::getenv("QUASAR_DF2_BF16_RING");
     return (e && e[0] == '1') && df2_attn_wmma_g12_enabled();
 #else
     return false;
@@ -3127,7 +3127,7 @@ bool df2_bf16_ring_supported() {
 }
 
 int df2_attn_part_chunks(int kv_heads) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     int dev = 0;
     if (df2_attn_split_opt_on() && df2_bf16_ring_supported() && df2_current_dev(dev) && df2_dev_is_sm80_plus(dev)) {
         return kv_heads <= 4 ? 65 : 33;
@@ -3139,7 +3139,7 @@ int df2_attn_part_chunks(int kv_heads) {
 }
 
 bool df2_kv_fuse_supported() {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     int dev = 0;
     return df2_kv_fuse_opt_on() && g_gemm_variant == 0 && df2_current_dev(dev) && df2_dev_is_sm80_plus(dev);
 #else
@@ -3150,7 +3150,7 @@ bool df2_kv_fuse_supported() {
 void df2_record_kv_all(const Df2KvLayerDesc* layers, int n_layers, int heads, const void* xq, const float* xd,
                        const int32_t* pos, const float* table, int slots, int n_in, int ncols, float eps,
                        bool q4, bool ring_bf16, void* stream, int64_t* tag, const int32_t* epoch) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     int dev = 0;
     if (!df2_current_dev(dev) || !df2_dev_is_sm80_plus(dev))
         throw std::runtime_error("df2_record_kv_all: requires CUDA sm_80+ binary");
@@ -3199,7 +3199,7 @@ void df2_attention(const float* q, const float* kring, const float* vring, const
         attn_part_wmma_gfx11_kernel<<<grid, 128, 0, st>>>(q, kring, vring, kblk, vblk, anchor_pos, ring_slots, window, kv_heads, groups_per_kv, part, tag, epoch, causal);
         check("attn_part_wmma_gfx11");
     } else
-#elif !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#elif !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     int dev = 0;
     if (df2_attn_tc_env_ok() && df2_current_dev(dev) && df2_dev_is_sm80_plus(dev)) {
         launch_pdl(attn_part_tc_kernel<false>, grid, dim3(128), 0, st, q, static_cast<const void*>(kring), static_cast<const void*>(vring), kblk, vblk, anchor_pos, ring_slots, window, kv_heads, groups_per_kv, part, g_attn_variant, tag, epoch, causal);
@@ -3220,7 +3220,7 @@ void df2_attention(const float* q, const float* kring, const float* vring, const
 void df2_attention_bf16(const float* q, const uint16_t* kring, const uint16_t* vring, const float* kblk, const float* vblk, const int32_t* anchor_pos,
                         int ring_slots, int window, int q_heads, int kv_heads, float* part, void* xq, float* xd, void* stream,
                         const int64_t* tag, const int32_t* epoch, bool causal, int max_chunks) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     int dev = 0;
     if (!df2_current_dev(dev) || !df2_dev_is_sm80_plus(dev))
         throw std::runtime_error("df2_attention_bf16: requires CUDA sm_80+ binary");
@@ -3290,7 +3290,7 @@ void df2_kv_ring(const float* kin, const float* vin, const float* gk, const int3
 
 void df2_kv_ring_bf16(const float* kin, const float* vin, const float* gk, const int32_t* pos, const float* table, uint16_t* kring, uint16_t* vring, int slots, int rows,
                       int heads, float eps, void* stream, int64_t* tag, const int32_t* epoch) {
-#if (!defined(STRATA_USE_HIP) && !defined(__HIPCC__)) || defined(__HIP_PLATFORM_AMD__)
+#if (!defined(QUASAR_USE_HIP) && !defined(__HIPCC__)) || defined(__HIP_PLATFORM_AMD__)
     launch_pdl(kv_ring_bf16_kernel, dim3(rows, heads), dim3(HD), 0, (cudaStream_t) stream, kin, vin, gk, pos, table, kring, vring, slots, heads, eps, tag, epoch);
     check("kv_ring_bf16");
 #else
@@ -3320,26 +3320,26 @@ void df2_gemm_variant(int v) { g_gemm_variant = v; }
 void df2_attention_variant(int v) { g_attn_variant = v; }
 
 // The Q4_0 variant by matrix size (rows = all the launch's output rows).  Default 17 (two warps a block, two rows a warp, unroll 2) on non-sm_120 CUDA.
-// On sm_120 (RTX 50 / RTX PRO Blackwell, gated on STRATA_SM120_PERF and not STRATA_DEFAULTS=026, strictly excluding sm_121 GB10): 31 (1w x 1r, unroll 1)
+// On sm_120 (RTX 50 / RTX PRO Blackwell, gated on QUASAR_SM120_PERF and not QUASAR_DEFAULTS=026, strictly excluding sm_121 GB10): 31 (1w x 1r, unroll 1)
 // <=3072: v31 (1w x 1r), <=6144: v40, >6144: v45 (1w x 8r) (measured bitwise winners across all 16 Qwen4 & Flash-Next shapes on sm_120).  gfx12 (R9700, gfx1201, p620, 8 columns, cold weights, two bench runs): the same shape with unroll 1
 // (26) is 25-45% faster on every matrix of 1000 rows and more (gate+up 56 -> 44.5 us, down 39 -> 23.4, qkv 26.8 -> 21.4, o 23.6 -> 14.9, fc 61.5 -> 35.2, kv 15.2 -> 10.0), and one
 // warp a row with unroll 1 (31) is 2x faster on the 256 and 640 row matrices (akp / mkp 12.1 -> 6.3 us, selector 11.1 -> 5.2); all bitwise the same results.
 static int df2_q4_auto(int rows) {
-#if defined(STRATA_USE_HIP)
-    static strata::core::PerDeviceFlag<> rdna34_dev;   // per card (#4431): RDNA3 (gfx1100..gfx1151) + RDNA4 (gfx12) Wave32 tuning
+#if defined(QUASAR_USE_HIP)
+    static quasar::core::PerDeviceFlag<> rdna34_dev;   // per card (#4431): RDNA3 (gfx1100..gfx1151) + RDNA4 (gfx12) Wave32 tuning
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) (void) cudaGetLastError();
     const bool rdna34 = rdna34_dev.get(dev, [](int d) {
         cudaDeviceProp p;
         return cudaGetDeviceProperties(&p, d) == cudaSuccess &&
-               (strata::kernels::gfx_arch_is_gfx12(p.gcnArchName) || strata::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName));
+               (quasar::kernels::gfx_arch_is_gfx12(p.gcnArchName) || quasar::kernels::gfx_arch_is_gfx11_wmma(p.gcnArchName));
     });
     if (rdna34) return rows <= 640 ? 31 : 26;
-#elif !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#elif !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     int dev = 0;
     if (df2_current_dev(dev)) {
         if (df2_sm120_gemm_opt_on() && df2_dev_is_sm120_hw(dev)) {
-            // Opt-in STRATA_DF2_SM120_GEMM=1 (0-ULP bitwise identical to v17, STACK:0 LOCAL:0 on sm_120):
+            // Opt-in QUASAR_DF2_SM120_GEMM=1 (0-ULP bitwise identical to v17, STACK:0 LOCAL:0 on sm_120):
             // <=3072: v31 (down 2048: 10.2 vs 12.3 us), <=6144: v40, >6144: v41 (gate+up 12288: 12.2 vs 14.2/14.3 us).
             return rows <= 3072 ? 31 : rows <= 6144 ? 40 : 41;
         }
@@ -3358,15 +3358,15 @@ static int df2_q4_auto(int rows) {
 #endif
 
 // The Q8_0 variant by matrix size (rows = all the launch's output rows).  On sm_120 (RTX 50 / RTX PRO Blackwell,
-// gated on STRATA_SM120_PERF and not STRATA_DEFAULTS=026, strictly excluding sm_121 GB10): eliminate the rows >= 15000
+// gated on QUASAR_SM120_PERF and not QUASAR_DEFAULTS=026, strictly excluding sm_121 GB10): eliminate the rows >= 15000
 // cliff that dropped Qwen4 gate+up (12288 rows) into legacy gemm8_kernel<4>, and use 1w x 1r (v24/v26) across all
 // shapes (0 spill on sm_120, bitwise identical).
 static int df2_q8_auto(int rows) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     int dev = 0;
     if (df2_current_dev(dev)) {
         if (df2_sm120_gemm_opt_on() && df2_dev_is_sm120_hw(dev)) {
-            // Opt-in STRATA_DF2_SM120_GEMM=1 (0-ULP bitwise identical to v1, STACK:0 LOCAL:0 on sm_120):
+            // Opt-in QUASAR_DF2_SM120_GEMM=1 (0-ULP bitwise identical to v1, STACK:0 LOCAL:0 on sm_120):
             // <=3072: v24 (down/qkv/o/akp/sel), >3072: v15 (gate+up 12288: 18.8 vs 21.6/20.4 us).
             return rows <= 3072 ? 24 : 15;
         }
@@ -3397,7 +3397,7 @@ void df2_gemm(const Df2Mat* mats, int n, const void* xq, const float* xd, int n_
     const int8_t* xqp = static_cast<const int8_t*>(xq);
     cudaStream_t st = (cudaStream_t) stream;
     if (ncols > 8) {
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
         int dev = 0;
         if (g_gemm_variant == 0 && (rows & 15) == 0 && df2_current_dev(dev) && df2_dev_is_sm80_plus(dev)) {
             const dim3 grid((unsigned) (rows / 16), (unsigned) ((ncols + 63) / 64));
@@ -3413,7 +3413,7 @@ void df2_gemm(const Df2Mat* mats, int n, const void* xq, const float* xd, int n_
 #endif
 #if defined(__HIP_PLATFORM_AMD__)
         if (g_gemm_variant == 0 && (rows & 15) == 0 &&
-            strata::core::r9700_q4_draft_part("STRATA_R9700_Q4_DF2_GEMM_WMMA", true) && df2_attn_wmma_g12_enabled()) {
+            quasar::core::r9700_q4_draft_part("QUASAR_R9700_Q4_DF2_GEMM_WMMA", true) && df2_attn_wmma_g12_enabled()) {
             if (ncols <= 16) {
                 if (mats[0].q4) {
                     gemm_tc_gfx12_kernel<true, 16><<<dim3((unsigned) (rows / 16), 1u), 128, 0, st>>>(
@@ -3449,9 +3449,9 @@ void df2_gemm(const Df2Mat* mats, int n, const void* xq, const float* xd, int n_
         }
         return;
     }
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__)
     static const bool tc_gemm_env = [] {
-        const char* e = std::getenv("STRATA_DF2_GEMM_TC");
+        const char* e = std::getenv("QUASAR_DF2_GEMM_TC");
         return e != nullptr && e[0] != '\0' && e[0] != '0';
     }();
     if (g_gemm_variant == 0 && (rows & 15) == 0 && (prefer_tc || (tc_gemm_env && ncols >= 2 && rows >= 1024))) {
@@ -3471,11 +3471,11 @@ void df2_gemm(const Df2Mat* mats, int n, const void* xq, const float* xd, int n_
     (void) prefer_tc;
 #endif
     if (mats[0].q4) {   // the Q4_0 pack: 4 warps a block when the rows allow, else 2; the rows-a-warp variants (bitwise the same results) by matrix size
-        static const int tune4 = [] { const char* e = std::getenv("STRATA_DF2_GEMM4"); return e ? std::atoi(e) : 0; }();   // 0: the table; 1: 8 rows a warp as before; 10 and up: that variant for every matrix (bench / A/B)
+        static const int tune4 = [] { const char* e = std::getenv("QUASAR_DF2_GEMM4"); return e ? std::atoi(e) : 0; }();   // 0: the table; 1: 8 rows a warp as before; 10 and up: that variant for every matrix (bench / A/B)
         int v4 = g_gemm_variant != 0 ? g_gemm_variant : tune4 >= 10 ? tune4 : tune4 != 0 ? 1 : DF2_Q4_AUTO(rows);
 #if defined(__HIP_PLATFORM_AMD__)
         if (g_gemm_variant == 0 && tune4 == 0 && df2_attn_wmma_g12_enabled() && (rows % 16) == 0 &&
-            strata::core::r9700_q4_draft_part("STRATA_R9700_Q4_DF2_GEMM_WMMA_C8", false)) {
+            quasar::core::r9700_q4_draft_part("QUASAR_R9700_Q4_DF2_GEMM_WMMA_C8", false)) {
             gemm_tc_gfx12_kernel<true, 8><<<dim3((unsigned) (rows / 16), 1u), 128, 0, st>>>(segs, xqp, xd, n_in, ncols);
             check("gemm4_tc_gfx12_c8");
             return;
@@ -3531,7 +3531,7 @@ void df2_gemm(const Df2Mat* mats, int n, const void* xq, const float* xd, int n_
         check("gemm4");
         return;
     }
-    static const int tune = [] { const char* e = std::getenv("STRATA_DF2_GEMM"); return e ? std::atoi(e) : 1; }();   // 1 (default): auto table by matrix size, bitwise the same results; 0: legacy 8 rows a warp (gemm8_kernel); 2..26: force that variant for every matrix
+    static const int tune = [] { const char* e = std::getenv("QUASAR_DF2_GEMM"); return e ? std::atoi(e) : 1; }();   // 1 (default): auto table by matrix size, bitwise the same results; 0: legacy 8 rows a warp (gemm8_kernel); 2..26: force that variant for every matrix
     const int variant = g_gemm_variant != 0       ? g_gemm_variant
                         : tune == 0               ? (rows % 32 == 0 ? 1 : 2)
                         : tune >= 2 && tune <= 26 ? tune
@@ -3899,7 +3899,7 @@ __global__ void kv_pool_write_bf16_kernel(const float* __restrict__ kin, const f
                                           const int32_t* __restrict__ slot_ids, const float* __restrict__ table,
                                           uint16_t* __restrict__ kpool, uint16_t* __restrict__ vpool, int pool_cap,
                                           int heads, float eps, int32_t* __restrict__ pos_to_slot, int pos_map_cap) {
-#if STRATA_DF2_TC_SM80 || STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_TC_SM80 || QUASAR_DF2_WMMA_GFX12
     const int r = blockIdx.x, h = blockIdx.y, d = threadIdx.x;
     __shared__ float red[4];
     __shared__ float y[HD];
@@ -3919,7 +3919,7 @@ __global__ void kv_pool_write_bf16_kernel(const float* __restrict__ kin, const f
     // Store PRE-ROPE RMSNorm'd K so SelfExtend virtual RoPE rotates into in-distribution [0..2047] window!
     const float kval = v;
     const float vval = vin[((size_t) r * heads + h) * HD + d];
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const __nv_bfloat16 kb = __float2bfloat16_rn(kval);
     const __nv_bfloat16 vb = __float2bfloat16_rn(vval);
     uint16_t ku, vu;
@@ -3949,7 +3949,7 @@ __global__ void kv_ring_bf16_dual_kernel(const float* __restrict__ kin, const fl
                                          const int32_t* __restrict__ long_slot0,
                                          int32_t* __restrict__ pos_to_slot, int pos_map_cap,
                                          int heads, float eps, int64_t* __restrict__ tag, const int32_t* __restrict__ epoch_ptr) {
-#if STRATA_DF2_TC_SM80 || STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_TC_SM80 || QUASAR_DF2_WMMA_GFX12
     const int r = blockIdx.x, h = blockIdx.y, d = threadIdx.x;
     __shared__ float red[4];
     __shared__ float y[HD];
@@ -3969,7 +3969,7 @@ __global__ void kv_ring_bf16_dual_kernel(const float* __restrict__ kin, const fl
     const size_t rat = ((size_t) h * ring_slots + rslot) * HD + d;
     const float kval = d < 64 ? v * c - y[d + 64] * sn : v * c + y[d - 64] * sn;
     const float vval = vin[((size_t) r * heads + h) * HD + d];
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const __nv_bfloat16 kb = __float2bfloat16_rn(kval);
     const __nv_bfloat16 kbp = __float2bfloat16_rn(v);
     const __nv_bfloat16 vb = __float2bfloat16_rn(vval);
@@ -4125,7 +4125,7 @@ __global__ void __launch_bounds__(128) attn_part_wmma_gfx12_sparse_kernel(
     const float* __restrict__ kblk, const float* __restrict__ vblk,
     const int32_t* __restrict__ anchor_pos, int ring_slots, int window, int kv_heads, int groups_per_kv,
     float* __restrict__ part, const int64_t* __restrict__ tag, const int32_t* __restrict__ epoch_ptr, bool causal) {
-#if STRATA_DF2_WMMA_GFX12
+#if QUASAR_DF2_WMMA_GFX12
     __shared__ __align__(16) _Float16 Qs[32 * AS_H];
     __shared__ __align__(16) union {
         _Float16 Ks[32 * AS_H];
@@ -4414,11 +4414,11 @@ __global__ void __launch_bounds__(128) gather_rope_sparse_kv_kernel(
     const float c = (float) cos(ang);
     const float sn = (float) sin(ang);
     const float kval = d < 64 ? v * c - y[d + 64] * sn : v * c + y[d - 64] * sn;
-#if STRATA_DF2_TC_SM80
+#if QUASAR_DF2_TC_SM80
     const __nv_bfloat16 kro = __float2bfloat16_rn(kval);
     uint16_t ku;
     memcpy(&ku, &kro, 2);
-#elif STRATA_DF2_WMMA_GFX12
+#elif QUASAR_DF2_WMMA_GFX12
     const uint16_t ku = df2_f32_to_bf16_rn_hip(kval);
 #else
     const uint16_t ku = (uint16_t) (__float_as_uint(kval) >> 16);
@@ -4633,4 +4633,4 @@ void df2_eagle_inject(float* h, const float* feat, const int32_t* n_prefix_ptr, 
     check("eagle_inject");
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

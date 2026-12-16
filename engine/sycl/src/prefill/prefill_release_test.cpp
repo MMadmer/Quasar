@@ -10,7 +10,7 @@
 // Needs one SYCL device (the Arc, or a CPU device); exits 77 (skipped) without one.
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/prefill/prefill.hpp"
+#include "quasar/prefill/prefill.hpp"
 
 #include <cstdio>
 #include <vector>
@@ -27,7 +27,7 @@ int main() {
     std::printf("device: %s; default in-order queue at %p\n", before->get_device().get_info<sycl::info::device::name>().c_str(),
                 (void*) before);
     {
-        strata::prefill::Prefill p;
+        quasar::prefill::Prefill p;
         std::printf("Prefill made; reset()\n");
         p.reset();   // release() on a fresh prompt path, then a new one
         std::printf("reset() done; destroying it\n");

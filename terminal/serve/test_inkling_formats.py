@@ -11,28 +11,28 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
-import setup as strata_setup
-from strata_tokenizer import Tokenizer
+import setup as quasar_setup
+from quasar_tokenizer import Tokenizer
 
 
 def test_detect_inkling_source_format(tmp_path: Path):
-    strata_file = tmp_path / "Inkling-2-Mini-SQ-20.strata"
-    strata_file.write_bytes(b"STRATA01" + b"\x00" * 16)
-    assert strata_setup.detect_inkling_source_format(str(strata_file)) == "strata"
+    quasar_file = tmp_path / "Inkling-2-Mini-SQ-20.strata"
+    quasar_file.write_bytes(b"QUASAR01" + b"\x00" * 16)
+    assert quasar_setup.detect_inkling_source_format(str(quasar_file)) == "quasar"
 
     gguf_file = tmp_path / "Inkling-2-Mini-UD-Q4_K_XL.gguf"
     gguf_file.write_bytes(b"GGUF\x03\x00\x00\x00")
-    assert strata_setup.detect_inkling_source_format(str(gguf_file)) == "gguf"
+    assert quasar_setup.detect_inkling_source_format(str(gguf_file)) == "gguf"
 
     hf_dir = tmp_path / "Inkling-2-Mini"
     hf_dir.mkdir()
     (hf_dir / "model-00001-of-00001.safetensors").write_bytes(b"\x02\x00\x00\x00\x00\x00\x00\x00{}")
-    assert strata_setup.detect_inkling_source_format(str(hf_dir)) == "safetensors"
-    assert strata_setup.detect_inkling_source_format(str(hf_dir / "model-00001-of-00001.safetensors")) == "safetensors"
+    assert quasar_setup.detect_inkling_source_format(str(hf_dir)) == "safetensors"
+    assert quasar_setup.detect_inkling_source_format(str(hf_dir / "model-00001-of-00001.safetensors")) == "safetensors"
 
 
 def test_community_sources_and_import_args(tmp_path: Path):
-    sources = strata_setup.INKLING_COMMUNITY_SOURCES
+    sources = quasar_setup.INKLING_COMMUNITY_SOURCES
     assert "safetensors" in sources and "gguf" in sources
     assert sources["safetensors"]["repo"] == "thinkingmachines/Inkling-2-Mini"
     assert sources["gguf"]["repo"] == "unsloth/Inkling-2-Mini-GGUF"
@@ -41,7 +41,7 @@ def test_community_sources_and_import_args(tmp_path: Path):
 
     gguf_file = tmp_path / "model.gguf"
     gguf_file.write_bytes(b"GGUF\x03\x00\x00\x00")
-    args = strata_setup.build_inkling_import_args(
+    args = quasar_setup.build_inkling_import_args(
         str(gguf_file), gpus=2, ep_split=0.55, kv="k8v4", cpu_threads=6, vram_reserve_mib=1024
     )
     assert "--native" in args and str(gguf_file) in args

@@ -14,7 +14,7 @@ import { build } from 'esbuild';
 const root = join(import.meta.dirname, '..');
 const bundle = async entry => {
   const out = await build({ stdin: { contents: `export * from '${entry}';`, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', loader: { '.json': 'json' }, logLevel: 'silent' });
-  const tmp = mkdtempSync(join(tmpdir(), 'strata-load-decision-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'quasar-load-decision-'));
   try { writeFileSync(join(tmp, 'mod.mjs'), out.outputFiles[0].text); return await import(pathToFileURL(join(tmp, 'mod.mjs')).href); } finally { rmSync(tmp, { recursive: true, force: true }); }
 };
 const { loadsAsIs, movesToMain, moveNote, movesOnly } = await bundle('./src/lib/load-decision');
@@ -42,7 +42,7 @@ test('a real change of a choice still prepares again: context, K/V, low RAM, the
   assert.equal(loadsAsIs(installed({ draftLayer: false }), choices({ lingMtp: 'on' })), false, 'the draft layer asked for and missing');
   assert.equal(loadsAsIs(installed(), choices({ q4Loop: 'on' })), false, 'Loop turned on');
   assert.equal(loadsAsIs(installed({ q4Loop: 'on' }), choices({ q4Loop: 'on' })), true, 'Loop already on');
-  assert.equal(loadsAsIs(installed({ settings_epoch: { stale: true, refresh: true } }), choices()), false, 'a config planned by an older Strata is re-planned');
+  assert.equal(loadsAsIs(installed({ settings_epoch: { stale: true, refresh: true } }), choices()), false, 'a config planned by an older Quasar is re-planned');
   assert.equal(loadsAsIs(installed({ ready: false }), choices()), false, 'a model with files missing');
   assert.equal(loadsAsIs(undefined, choices()), false, 'not installed');
 });
@@ -75,11 +75,11 @@ test('the page decides with loadsAsIs and the condition is not repeated there; C
   assert.match(page, /import \{ loadsAsIs, moveNote, movesOnly \} from '\.\.\/lib\/load-decision';/);
   assert.match(page, /if \(installed && loadsAsIs\(installed, \{ context, vision, kv, lowRam, lingMtp, q4Loop, imagesOffered: !!selectedSize\?\.images, picturesByLoad, isLingSelected, isQ4Selected, q4Own, tunedKv: tunedNow\?\.fields\.kv, tunedLowRam: tunedNow\?\.fields\.lowRam, \.\.\.\(q4PleOptions\.length \? \{ q4Ple \} : \{\}\) \}\)\) \{/);
   assert.doesNotMatch(page, /context === installed\.context/);
-  const models = readFileSync(join(root, '../../terminal/strata_control/models.py'), 'utf8');
+  const models = readFileSync(join(root, '../../terminal/quasar_control/models.py'), 'utf8');
   assert.match(models, /"qwen4exp_q4_lite"[\s\S]{0,40}return \("--max-ctx", "--max-context", "--ctx"\)/);
 });
 
-/** The move to the main engine (owner, 2026-12-14: one engine): Control's row says `move` for a Qwen4 .strata model on strata-q4-lite that the route rule now sends to the main engine; `ok` = the disk and the reader allow it now. */
+/** The move to the main engine (owner, 2026-12-14: one engine): Control's row says `move` for a Qwen4 .strata model on quasar-q4-lite that the route rule now sends to the main engine; `ok` = the disk and the reader allow it now. */
 const MOVE_OK = { ok: true, minutes: 3, note: null };
 const MOVE_SHORT = { ok: false, minutes: 3, reason: 'disk', note: 'The faster engine needs 9 GB of free disk space once, and 4 GB is free on C:. Nothing was changed; free some space, then press Load again.' };
 
@@ -96,12 +96,12 @@ test('one engine: the move is the ONLY reason for the install when nothing the p
   assert.equal(movesOnly(installed({ move: MOVE_OK }), choices({ context: 65536 })), false, 'a changed context: the whole setup runs');
   assert.equal(movesOnly(installed({ move: MOVE_OK, kv: 'fp16' }), choices()), false, 'a changed K/V');
   assert.equal(movesOnly(installed({ move: MOVE_OK, ready: false }), choices()), false, 'a model with files missing');
-  assert.equal(movesOnly(installed({ move: MOVE_OK, settings_epoch: { stale: true, refresh: true } }), choices()), false, 'a config planned by an older Strata');
+  assert.equal(movesOnly(installed({ move: MOVE_OK, settings_epoch: { stale: true, refresh: true } }), choices()), false, 'a config planned by an older Quasar');
   assert.equal(movesOnly(installed({ move: null }), choices()), false, 'nothing to move');
   assert.equal(movesOnly(undefined, choices()), false);
 });
 
-test('one engine: a short disk (or no picture reader) keeps the decision `load` on strata-q4-lite, starts no job, and the page has one plain line with one next step', () => {
+test('one engine: a short disk (or no picture reader) keeps the decision `load` on quasar-q4-lite, starts no job, and the page has one plain line with one next step', () => {
   assert.equal(movesToMain(installed({ move: MOVE_SHORT })), false);
   assert.equal(loadsAsIs(installed({ move: MOVE_SHORT }), choices()), true, 'the model loads as it is');
   assert.equal(movesOnly(installed({ move: MOVE_SHORT }), choices()), false);

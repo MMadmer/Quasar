@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Strata UI audit.
+ * Quasar UI audit.
  *
  *   node scripts/audit-ui.mjs
  *

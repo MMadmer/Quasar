@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build the Windows package of the Ling-3.2-Air engine (strata-ling32.exe).  Local only: nothing is uploaded.
+"""Build the Windows package of the Ling-3.2-Air engine (quasar-ling32.exe).  Local only: nothing is uploaded.
 
     python tools/packaging/ling32/build_windows.py --version 0.2.25 --backend cuda --cuda-variant cuda13 --vcvars "C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Auxiliary/Build/vcvars64.bat"
     python tools/packaging/ling32/build_windows.py --version 0.2.25 --backend hip --hip-archs "gfx1151;gfx1201" --rocm C:/path/to/rocm
 
 CUDA: MSVC + the CUDA toolkit of the variant (CUDA_PATH names it; its bin/x64 DLLs are bundled by package_engine.py).  HIP: the ROCm SDK (hipcc, `--rocm`) as the 0.2.24 AMD packages.
-`--vcvars` is the Visual Studio environment script to run the build under (omit it from an "x64 Native Tools" prompt).  Steps: configure + build `strata-ling32` from engine/src/ling32, stage
+`--vcvars` is the Visual Studio environment script to run the build under (omit it from an "x64 Native Tools" prompt).  Steps: configure + build `quasar-ling32` from engine/src/ling32, stage
 the program + BUILD.json + licences, check that it names itself (`--version`), package it with package_engine.py --shape ling32, then verify_pkg.py.  On the owner PC a build is a heavy job
 (jobq --lock heavy) of 5 to 15 minutes.
 
@@ -131,25 +131,25 @@ def main(argv=None) -> int:
         build_id = f"release-{a.version}-ling32-win-hip"
 
     run(["cmake", "-G", "Ninja", "-S", str(REPO / "engine" / "src" / "ling32"), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release", *cfg, *extra], a.vcvars or None)
-    run(["cmake", "--build", str(build), "--target", "strata-ling32", "-j", str(os.cpu_count() or 4)], a.vcvars or None)
-    exe = next((p for p in (build / "strata-ling32.exe", *build.rglob("strata-ling32.exe")) if p.is_file()), None)
+    run(["cmake", "--build", str(build), "--target", "quasar-ling32", "-j", str(os.cpu_count() or 4)], a.vcvars or None)
+    exe = next((p for p in (build / "quasar-ling32.exe", *build.rglob("quasar-ling32.exe")) if p.is_file()), None)
     if exe is None:
-        print(f"build_windows.py: strata-ling32.exe was not built in {build}", file=sys.stderr)
+        print(f"build_windows.py: quasar-ling32.exe was not built in {build}", file=sys.stderr)
         return 1
 
-    stage = Path(tempfile.mkdtemp(prefix="strata-ling32-stage-"))
+    stage = Path(tempfile.mkdtemp(prefix="quasar-ling32-stage-"))
     try:
-        shutil.copy2(exe, stage / "strata-ling32.exe")
+        shutil.copy2(exe, stage / "quasar-ling32.exe")
         (stage / "BUILD.json").write_text(
             '{"version": "%s", "source": "tools/packaging/ling32/build_windows.py", "backend": "%s", "variant": "%s", "shape": "ling32"}\n' % (a.version, a.backend, variant), encoding="utf-8")
         (stage / "licenses").mkdir()
-        for src, name in ((REPO / "LICENSE", "LICENSE-strata.txt"), (PACK / "ling32" / "NOTICE-ling32.txt", "NOTICE-ling32.txt")):
+        for src, name in ((REPO / "LICENSE", "LICENSE-quasar.txt"), (PACK / "ling32" / "NOTICE-ling32.txt", "NOTICE-ling32.txt")):
             if src.is_file():
                 shutil.copy2(src, stage / "licenses" / name)
         # the licence texts of the bundled libraries are added by package_engine.py (tools/packaging/lib_notices.py); verify_pkg.py checks them
-        first = subprocess.run([str(stage / "strata-ling32.exe"), "--version"], capture_output=True, text=True, timeout=60).stdout.strip().splitlines()[:1]
-        if not first or first[0].strip() != f"strata-ling32 {a.version}":
-            print(f"build_windows.py: strata-ling32.exe --version said {first!r}, not 'strata-ling32 {a.version}'", file=sys.stderr)
+        first = subprocess.run([str(stage / "quasar-ling32.exe"), "--version"], capture_output=True, text=True, timeout=60).stdout.strip().splitlines()[:1]
+        if not first or first[0].strip() != f"quasar-ling32 {a.version}":
+            print(f"build_windows.py: quasar-ling32.exe --version said {first!r}, not 'quasar-ling32 {a.version}'", file=sys.stderr)
             return 1
         print("build_windows.py:", first[0])
         out.mkdir(parents=True, exist_ok=True)
@@ -167,7 +167,7 @@ def main(argv=None) -> int:
         for d in vc_redist_dirs(a.vcvars):
             search += ["--search", d]
         cmd = [a.python, str(PACK / "package_engine.py"), "--src", str(stage), "--backend", a.backend, "--version", a.version, "--out", str(out), *arch_args, *driver_args,
-               *(["--variant", variant] if variant else []), "--platform", "windows-x86_64", "--build-id", build_id, "--shape", "ling32", "--entrypoint", "strata-ling32.exe",
+               *(["--variant", variant] if variant else []), "--platform", "windows-x86_64", "--build-id", build_id, "--shape", "ling32", "--entrypoint", "quasar-ling32.exe",
                "--include", "licenses/*", *search]
         print("+", subprocess.list2cmdline(cmd), flush=True)
         subprocess.run(cmd, check=True)

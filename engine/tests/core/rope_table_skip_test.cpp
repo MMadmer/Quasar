@@ -1,5 +1,5 @@
-// tests/core/rope_table_skip_test.cpp - exhaustive truth-table test for STRATA_ROPE_TABLE_SKIP=1 policy (no GPU).
-#include "strata/core/rope_table_skip.hpp"
+// tests/core/rope_table_skip_test.cpp - exhaustive truth-table test for QUASAR_ROPE_TABLE_SKIP=1 policy (no GPU).
+#include "quasar/core/rope_table_skip.hpp"
 
 #include <cstdio>
 
@@ -15,7 +15,7 @@ int g_fail = 0;
 }  // namespace
 
 int main() {
-    using strata::core::qsa_rope_table_needed;
+    using quasar::core::qsa_rope_table_needed;
 
     // Exhaustive 16-case truth table: table is omitted ONLY when skip_opt_in && native_rope && native_indexer && !table_opt_in.
     for (int skip = 0; skip <= 1; ++skip)
@@ -28,7 +28,7 @@ int main() {
 
     // Explicit sanity checks on the key invariants.
     CHECK(qsa_rope_table_needed(false, true, true, false));     // default off: always builds table
-    CHECK(qsa_rope_table_needed(true, true, true, true));       // STRATA_ROPE_TABLE=1 wins over skip
+    CHECK(qsa_rope_table_needed(true, true, true, true));       // QUASAR_ROPE_TABLE=1 wins over skip
     CHECK(qsa_rope_table_needed(true, false, true, false));     // non-native rope requires table
     CHECK(qsa_rope_table_needed(true, true, false, false));     // non-native indexer requires table
     CHECK(!qsa_rope_table_needed(true, true, true, false));     // all conditions met: safe to omit

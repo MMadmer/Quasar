@@ -1,6 +1,6 @@
 /**
  * #6857: an update deleted the skills a person had in the agent's skills folder (skills-live). `materializeSkills` removed every folder that was not in
- * the current list. Now only folders Strata wrote are ever taken away, and those are moved aside, not deleted.
+ * the current list. Now only folders Quasar wrote are ever taken away, and those are moved aside, not deleted.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SKILLS_REMOVED, materializeSkills, skillFileText } from '../server/skill-files.mjs';
 
-const scratch = () => mkdtempSync(join(tmpdir(), 'strata-skill-live-'));
+const scratch = () => mkdtempSync(join(tmpdir(), 'quasar-skill-live-'));
 const cleanup = dir => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* best effort */ } };
 const put = (file, text) => { mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(file, text); };
 const skill = (id, body = 'Do the thing.') => ({ id, name: id, description: 'd', body, enabled: true });
@@ -22,7 +22,7 @@ const oldLayout = (live, name, { note = false } = {}) => {
 test('a folder the person put in the skills folder survives, with or without anything else in it (#6857)', () => {
   const dir = scratch(), live = join(dir, 'agent', 'skills-live');
   try {
-    // a hand-written skill with no Strata marker, a bare folder, and one that merely looks like Strata's quoted frontmatter but has other fields
+    // a hand-written skill with no Quasar marker, a bare folder, and one that merely looks like Quasar's quoted frontmatter but has other fields
     put(join(live, 'behavior-guidelines', 'SKILL.md'), '---\nname: behavior-guidelines\ndescription: Be brief\n---\nShort answers.');
     put(join(live, 'concise-answers', 'SKILL.md'), '---\nname: concise-answers\ndescription: "Be brief"\nallowed-tools: read\n---\nShort.');
     put(join(live, 'concise-answers', 'helper.ps1'), 'Write-Host hi');
@@ -35,7 +35,7 @@ test('a folder the person put in the skills folder survives, with or without any
   } finally { cleanup(dir); }
 });
 
-test('an upgrade from the 0.2.20 layout keeps the person\'s folders and still retires Strata\'s own (#6857)', () => {
+test('an upgrade from the 0.2.20 layout keeps the person\'s folders and still retires Quasar\'s own (#6857)', () => {
   const dir = scratch(), live = join(dir, 'agent', 'skills-live');
   try {
     // 0.2.20 left: two bundled skills (no copy note), one skill of a workspace folder (copy note), and no .strata-skills.json
@@ -48,7 +48,7 @@ test('an upgrade from the 0.2.20 layout keeps the person\'s folders and still re
     assert.match(readFileSync(join(live, 'code-review', 'SKILL.md'), 'utf8'), /new body/, 'a bundled skill from the old layout is updated in place, not duplicated');
     assert.equal(existsSync(join(live, 'code-review-2')), false);
     assert.equal(existsSync(join(live, 'user-profile', 'SKILL.md')), true, 'the person\'s skill stays');
-    assert.equal(existsSync(join(live, 'gone-skill')), false, 'a skill of Strata\'s that is no longer in the list is retired');
+    assert.equal(existsSync(join(live, 'gone-skill')), false, 'a skill of Quasar\'s that is no longer in the list is retired');
     const kept = readdirSync(join(dir, 'agent', SKILLS_REMOVED));
     assert.equal(kept.length, 1);
     assert.match(readFileSync(join(dir, 'agent', SKILLS_REMOVED, kept[0], 'SKILL.md'), 'utf8'), /old body/, 'and put aside, not deleted');
@@ -56,7 +56,7 @@ test('an upgrade from the 0.2.20 layout keeps the person\'s folders and still re
   } finally { cleanup(dir); }
 });
 
-test('after the first run only the folders named in the note are Strata\'s: a skill taken out of the app goes, the person\'s folder next to it stays (#6857)', () => {
+test('after the first run only the folders named in the note are Quasar\'s: a skill taken out of the app goes, the person\'s folder next to it stays (#6857)', () => {
   const dir = scratch(), live = join(dir, 'agent', 'skills-live');
   try {
     materializeSkills(live, [skill('alpha'), skill('beta')]);
@@ -66,7 +66,7 @@ test('after the first run only the folders named in the note are Strata\'s: a sk
     assert.equal(existsSync(join(live, 'alpha', 'SKILL.md')), true);
     assert.equal(existsSync(join(live, 'mine', 'SKILL.md')), true);
     assert.equal(readdirSync(join(dir, 'agent', SKILLS_REMOVED)).length, 1);
-    // a note that cannot be read does not make every folder Strata's
+    // a note that cannot be read does not make every folder Quasar's
     writeFileSync(join(live, '.strata-skills.json'), '{not json');
     materializeSkills(live, [skill('alpha')]);
     assert.equal(existsSync(join(live, 'mine', 'SKILL.md')), true);

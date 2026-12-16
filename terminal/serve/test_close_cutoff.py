@@ -1,6 +1,6 @@
 """#6055: a request the server had accepted, cut off because the server stops the engine under it.
 
-The stop path closes the engine (StrataEngine.close: STOP, then QUIT).  The engine ends the request that is still
+The stop path closes the engine (QuasarEngine.close: STOP, then QUIT).  The engine ends the request that is still
 reading its prompt with DONE ... cancel, and the server used to turn that into a successful reply with no tokens and
 finish_reason "length": a client could not tell it from a reply that ran out of tokens, so it did not send it again.
 It must fail instead (503, retry), alone and in a batch slot, streamed or not; a reply that finished before the stop

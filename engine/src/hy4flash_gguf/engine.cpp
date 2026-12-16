@@ -1,23 +1,23 @@
 // hy4-flash model loading, inference and verification benchmarks.
-#include "strata/hy4flash_gguf/engine.hpp"
+#include "quasar/hy4flash_gguf/engine.hpp"
 
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/artifact/model_family.hpp"
-#include "strata/core/native_dense.hpp"
-#include "strata/core/weights.hpp"
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/dfly.hpp"
-#include "strata/hy4flash_gguf/dfly_loop.hpp"
-#include "strata/hy4flash_gguf/forward.hpp"
-#include "strata/hy4flash_gguf/mat.hpp"
-#include "strata/hy4flash_gguf/sampler.hpp"
-#include "strata/hy4flash_gguf/serve.hpp"
-#include "strata/hy4flash_gguf/mtp.hpp"
-#include "strata/hy4flash_gguf/geometry.hpp"
-#include "strata/hy4flash_gguf/indexer.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/hy4flash_gguf/cpu/expert_layout.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/artifact/model_family.hpp"
+#include "quasar/core/native_dense.hpp"
+#include "quasar/core/weights.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/dfly.hpp"
+#include "quasar/hy4flash_gguf/dfly_loop.hpp"
+#include "quasar/hy4flash_gguf/forward.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
+#include "quasar/hy4flash_gguf/sampler.hpp"
+#include "quasar/hy4flash_gguf/serve.hpp"
+#include "quasar/hy4flash_gguf/mtp.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/indexer.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/cpu/expert_layout.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include "own/device.hpp"
 #include "own/host_alloc.hpp"
 
@@ -45,7 +45,7 @@
 extern "C" cudaError_t cudaProfilerStart(void);
 extern "C" cudaError_t cudaProfilerStop(void);
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 const char* model_path(int argc, char** argv) {
@@ -532,8 +532,8 @@ bool g_serving = false;
     if (oom)
         std::fprintf(stderr,
                      "hy4_flash: the GPU ran out of memory. The expert pool (--expert-vram), the context (--context), the KV format "
-                     "(STRATA_HY4_FLASH_KV: q8_0 takes less than f16), the prefill chunk (STRATA_HY4_FLASH_PREFILL_CHUNK) and the "
-                     "prompt length share the card. Lower the expert pool or the chunk, or let `strata.py launch --plan` size them "
+                     "(QUASAR_HY4_FLASH_KV: q8_0 takes less than f16), the prefill chunk (QUASAR_HY4_FLASH_PREFILL_CHUNK) and the "
+                     "prompt length share the card. Lower the expert pool or the chunk, or let `quasar.py launch --plan` size them "
                      "together for this card, KV format and context.\n");
     std::fflush(stderr);
     if (g_serving) {
@@ -578,9 +578,9 @@ int run_impl(int argc, char** argv) {
         return 2;
     }
 
-    // --hy4-device N / STRATA_HY4_FLASH_DEVICE: run on that CUDA device (the guard makes it current for the whole call and puts the old one back).
+    // --hy4-device N / QUASAR_HY4_FLASH_DEVICE: run on that CUDA device (the guard makes it current for the whole call and puts the old one back).
     // Not given: no cudaSetDevice at all, the engine runs on the process default exactly as before. --hy4-peer-device N /
-    // STRATA_HY4_FLASH_PEER_DEVICE only records a second device and makes the engine's pinned host memory Portable; nothing uses the peer yet.
+    // QUASAR_HY4_FLASH_PEER_DEVICE only records a second device and makes the engine's pinned host memory Portable; nothing uses the peer yet.
     std::optional<own::DeviceGuard> device_guard;
     struct DeviceOptionsReset {
         bool armed = false;
@@ -609,8 +609,8 @@ int run_impl(int argc, char** argv) {
             return 1;
         };
         int dev = -1, peer = -1;
-        const int r = parse_device("--hy4-device", "STRATA_HY4_FLASH_DEVICE", dev);
-        const int rp = parse_device("--hy4-peer-device", "STRATA_HY4_FLASH_PEER_DEVICE", peer);
+        const int r = parse_device("--hy4-device", "QUASAR_HY4_FLASH_DEVICE", dev);
+        const int rp = parse_device("--hy4-peer-device", "QUASAR_HY4_FLASH_PEER_DEVICE", peer);
         if (r < 0 || rp < 0) return 2;
         if (r > 0) {
             device_options_reset.armed = true;
@@ -632,12 +632,12 @@ int run_impl(int argc, char** argv) {
 
     ForwardOptions fo{};
     fo.resident_experts = has_flag(argc, argv, "--resident-experts");
-    if (has_flag(argc, argv, "--expert-host") || std::getenv("STRATA_HY4_FLASH_EXPERT_HOST_GIB")) {
-        std::fprintf(stderr, "hy4_flash: remove --expert-host / STRATA_HY4_FLASH_EXPERT_HOST_GIB; "
+    if (has_flag(argc, argv, "--expert-host") || std::getenv("QUASAR_HY4_FLASH_EXPERT_HOST_GIB")) {
+        std::fprintf(stderr, "hy4_flash: remove --expert-host / QUASAR_HY4_FLASH_EXPERT_HOST_GIB; "
                              "use --resident-experts for GPU/RAM placement or omit it for full host preload\n");
         return 2;
     }
-    if (!read_budget(argc, argv, "--expert-vram", "STRATA_HY4_FLASH_EXPERT_VRAM_GIB", fo.expert_vram_bytes)) {
+    if (!read_budget(argc, argv, "--expert-vram", "QUASAR_HY4_FLASH_EXPERT_VRAM_GIB", fo.expert_vram_bytes)) {
         std::fprintf(stderr, "hy4_flash: --expert-vram requires finite nonnegative GiB; "
                              "positive budgets must be at least one byte\n");
         return 2;
@@ -702,7 +702,7 @@ int run_impl(int argc, char** argv) {
     // Run a forward pass when input tokens are supplied.
     const bool serving = has_flag(argc, argv, "--serve");
     if (has_flag(argc, argv, "--mtp") && !serving) {
-        std::fprintf(stderr,"hy4-flash MTP currently uses --serve; launch it with strata.py launch --mtp on\n");
+        std::fprintf(stderr,"hy4-flash MTP currently uses --serve; launch it with quasar.py launch --mtp on\n");
         return 2;
     }
     const char* tok_arg = flag_value(argc, argv, "--tokens");
@@ -782,7 +782,7 @@ int run_impl(int argc, char** argv) {
             std::fputc('\n', rd.f);
         };
     }
-    if (const char* v = std::getenv("STRATA_POISON_SCRATCH")) fo.poison_scratch = std::atoi(v) != 0;
+    if (const char* v = std::getenv("QUASAR_POISON_SCRATCH")) fo.poison_scratch = std::atoi(v) != 0;
     fo.cache = &cache;
     // Held here, not inside the pass, so it survives from one decode step to the next - which is the whole
     // of what it buys. The first step fills it; every step after reads it.
@@ -1362,8 +1362,8 @@ int run_impl(int argc, char** argv) {
             };
             std::printf("VP_CONF depth=%d W=%d per_query=%d multi_exact=%d graphs=%d experts_resident=%d "
                         "width=%d top_k=%d\n",
-                        depth, W, env_on("STRATA_HY4_FLASH_VERIFY_PER_QUERY", false) ? 1 : 0,
-                        own::mmvq_multi_exact() ? 1 : 0, env_on("STRATA_HY4_FLASH_GRAPHS", true) ? 1 : 0,
+                        depth, W, env_on("QUASAR_HY4_FLASH_VERIFY_PER_QUERY", false) ? 1 : 0,
+                        own::mmvq_multi_exact() ? 1 : 0, env_on("QUASAR_HY4_FLASH_GRAPHS", true) ? 1 : 0,
                         resident ? 1 : 0, g.hc_width(), g.top_k);
 
             // A: eager single-token reference, every block kept.
@@ -1729,7 +1729,7 @@ int run_impl(int argc, char** argv) {
             return 2;
         }
         if (const char* shard = flag_value(argc, argv, "--vision-shard")) {
-#ifdef STRATA_HY4_FLASH_VISION
+#ifdef QUASAR_HY4_FLASH_VISION
             ss.vision_shard = shard;
             if (!probe_vision(shard, err)) {
                 std::fprintf(stderr, "hy4-flash vision: %s\n", err.c_str());
@@ -1801,7 +1801,7 @@ int run_impl(int argc, char** argv) {
     std::vector<int32_t> produced;
     std::vector<double> step_ms;
     PhaseTime pt{};
-    const bool want_phases = std::getenv("STRATA_HY4_FLASH_PHASES") != nullptr;
+    const bool want_phases = std::getenv("QUASAR_HY4_FLASH_PHASES") != nullptr;
     PhaseTime warm{};   ///< the same, reset after the first step: step 0 fills the residency and is not typical
     int reported = -1;   ///< the residency size last printed, so growth is reported and nothing else is
     // Split the prompt at the maximum supported forward width.
@@ -1946,7 +1946,7 @@ int run_impl(int argc, char** argv) {
     {   // S1 of the Engram I/O plan: what the row read costs, from the run being quoted
         double secs = 0.0;
         long steps = 0, requests = 0, recur = 0, distinct = 0;
-        strata::hy4_flash::engram_read_cost(secs, steps, requests, recur, distinct);
+        quasar::hy4_flash::engram_read_cost(secs, steps, requests, recur, distinct);
         if (steps > 0) {
             std::printf("  engram rows    %.3f ms a token reading %ld rows a step (%.1f us a row)\n",
                         secs * 1e3 / (double) steps, requests / steps,
@@ -1956,14 +1956,14 @@ int run_impl(int argc, char** argv) {
                             distinct, (double) recur / (double) requests,
                             recur == 0 ? " (no row was ever asked for twice)" : "");
             else
-                std::printf("                 STRATA_HY4_FLASH_ENGRAM_STATS=1 for the row recurrence rate\n");
+                std::printf("                 QUASAR_HY4_FLASH_ENGRAM_STATS=1 for the row recurrence rate\n");
         }
     }
 
     {
         double secs = 0.0, backlog = 0.0;
         long n = 0;
-        strata::hy4_flash::latent_moe_route_sync_cost(secs, backlog, n);
+        quasar::hy4_flash::latent_moe_route_sync_cost(secs, backlog, n);
         if (n > 0 && !step_ms.empty()) {
             const double t = (double) step_ms.size();
             std::printf("  route readback %ld drains a run: %.2f ms a token waiting on queued GPU work,\n"
@@ -2070,4 +2070,4 @@ int run_impl(int argc, char** argv) {
 }
 }  // namespace
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

@@ -38,7 +38,7 @@ inline uint32_t le32(const uint8_t* p) {
 inline float half_at(const uint8_t* p) { return f16_to_f32(le16(p)); }
 
 [[noreturn]] void die(const char* what, int type) {
-    std::fprintf(stderr, "strata_hy4_flash_metal: %s (type %d)\n", what, type);
+    std::fprintf(stderr, "quasar_hy4_flash_metal: %s (type %d)\n", what, type);
     std::exit(2);
 }
 
@@ -210,7 +210,7 @@ bool dequant_row_try(int type, const void* bytes, float* out, size_t n, const ch
 void dequant_row(int type, const void* bytes, float* out, size_t n) {
     const char* why = "";
     if (!dequant_row_try(type, bytes, out, n, &why)) {
-        std::fprintf(stderr, "strata_hy4_flash_metal: cannot dequantise type %d (%s): %s\n", type, type_name(type), why);
+        std::fprintf(stderr, "quasar_hy4_flash_metal: cannot dequantise type %d (%s): %s\n", type, type_name(type), why);
         std::exit(2);
     }
 }

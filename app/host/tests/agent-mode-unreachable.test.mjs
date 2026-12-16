@@ -1,4 +1,4 @@
-// #5070: a turn whose first call to the agent failed with "fetch failed" (the agent was not answering) was shown as "Strata could not set
+// #5070: a turn whose first call to the agent failed with "fetch failed" (the agent was not answering) was shown as "Quasar could not set
 // this chat to Bypass mode", and nothing about it was in the host log. A call that never got an answer is now told apart from an answer that
 // refused the mode: the chat says the assistant could not start (an existing sentence), the cause stays under Details and goes to the log.
 import test from 'node:test';
@@ -22,5 +22,5 @@ test('applyMode words the two cases apart and logs the unreachable one', () => {
   const src = readFileSync(new URL('../server/agent/agent-bridge.mjs', import.meta.url), 'utf8');
   const apply = src.slice(src.indexOf('async function applyMode('), src.indexOf("if (mode === 'manual' && !runtime.gateChecked)"));
   assert.match(apply, /if \(agentUnreachable\(e\)\) \{[\s\S]*log\(`agent · session \$\{sessionId\}: the agent did not answer while the chat's mode was set[\s\S]*throw new AgentUnavailable\('The assistant could not start\. Try again in a moment\.', 'agent-unreachable', why\);/);
-  assert.match(apply, /Strata could not set this chat to \$\{MODE_PRESETS\[mode\]\.name\} mode, so nothing ran\. Try again\./, 'a refused mode keeps its own sentence');
+  assert.match(apply, /Quasar could not set this chat to \$\{MODE_PRESETS\[mode\]\.name\} mode, so nothing ran\. Try again\./, 'a refused mode keeps its own sentence');
 });

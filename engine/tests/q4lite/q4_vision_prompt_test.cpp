@@ -1,16 +1,16 @@
-// tests/q4lite/q4_vision_prompt_test.cpp - the prompt side of Qwen4 pictures (strata-q4-lite --vision): placeholder expansion and the M-RoPE layout of the model processor, with no GPU and no weights.
+// tests/q4lite/q4_vision_prompt_test.cpp - the prompt side of Qwen4 pictures (quasar-q4-lite --vision): placeholder expansion and the M-RoPE layout of the model processor, with no GPU and no weights.
 //
 //   q4_vision_prompt_test            (exit 0 = all checks pass)
 //
-// Reference layout (what strata's GENI path does for the same model, generate.cpp: put(i + j, p, p + y, p + x); p += max(nx, ny)): a picture of lh x lw merged tokens at running position p has
+// Reference layout (what quasar's GENI path does for the same model, generate.cpp: put(i + j, p, p + y, p + x); p += max(nx, ny)): a picture of lh x lw merged tokens at running position p has
 // t = p, h = p + row, w = p + col; the text after it continues at p + max(lh, lw).  Text: the three axes equal the running position.
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <cstdio>
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 static int g_fail = 0;
 #define CHECK(cond, ...)                                                                  \

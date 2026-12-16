@@ -1,9 +1,9 @@
-// tests/cuda/native_moe_gated_test.cu - the gated combine (STRATA_LFUSE, native_moe_combine_multi_hits_gated) rounds the shared expert's
+// tests/cuda/native_moe_gated_test.cu - the gated combine (QUASAR_LFUSE, native_moe_combine_multi_hits_gated) rounds the shared expert's
 // scaled row on its own, then adds it, bitwise what shared_expert_multi's scale_rows store followed by the ungated combine gave (#5100).
 // nvcc ignores `#pragma clang fp contract(off)`, so the product used to be fused into the add (one rounding, `sum = fma(shared, g, sum)`).
 // Reference: a kernel that stores shared * g (the rounded product, written to memory) with the same gate expression, then
 // native_moe_combine_multi_hits on that row, plus misaligned scalar fallback parity.  Synthetic data, no model.  Exit 0 pass, 1 fail, 77 no CUDA device.
-#include "strata/kernels/native_moe.hpp"
+#include "quasar/kernels/native_moe.hpp"
 
 #include <cuda_runtime.h>
 
@@ -56,8 +56,8 @@ bool run_case(int N, int K, int T, int out_off, std::mt19937& rng, cudaStream_t 
     cudaMemcpy(d_g, gate.data(), T * 4, cudaMemcpyHostToDevice);
 
     scale_rows_ref<<<dim3((N + 255) / 256, T), 256, 0, s>>>(d_sh, d_g, d_ref_sh, N);
-    strata::kernels::native_moe_combine_multi_hits(d_hits, d_w, d_ref_sh, d_ref, N, K, T, s);
-    strata::kernels::native_moe_combine_multi_hits_gated(d_hits, d_w, d_sh, d_g, d_out, N, K, T, s);
+    quasar::kernels::native_moe_combine_multi_hits(d_hits, d_w, d_ref_sh, d_ref, N, K, T, s);
+    quasar::kernels::native_moe_combine_multi_hits_gated(d_hits, d_w, d_sh, d_g, d_out, N, K, T, s);
     if (!ck(cudaStreamSynchronize(s), "sync")) return false;
 
     std::vector<float> out(shared.size()), ref(shared.size());

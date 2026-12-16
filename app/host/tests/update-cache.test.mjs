@@ -12,7 +12,7 @@ const { readUpdateCache, saveUpdateCache, clearUpdateCache } = await load('updat
 
 const store = new Map();
 globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => void store.set(k, String(v)), removeItem: k => void store.delete(k) };
-const result = (status = 'available') => ({ checkedAt: '2026-10-19T10:00:00Z', strata: { status: 'current', message: 'ok' }, engine: { status, message: 'x' } });
+const result = (status = 'available') => ({ checkedAt: '2026-10-19T10:00:00Z', quasar: { status: 'current', message: 'ok' }, engine: { status, message: 'x' } });
 
 test('a saved check is read back for the same installed versions', () => {
   clearUpdateCache();

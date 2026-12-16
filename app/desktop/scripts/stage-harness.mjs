@@ -27,9 +27,9 @@ import { patchStagedHarnessMcpSession } from './harness-mcp-session.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : fallback; };
-const src = resolve(opt('src', process.env.STRATA_HARNESS_SRC ?? ''));
+const src = resolve(opt('src', process.env.QUASAR_HARNESS_SRC ?? ''));
 const out = resolve(opt('out', join(import.meta.dirname, '..', 'src-tauri', 'resources', 'harness')));
-if (!opt('src', process.env.STRATA_HARNESS_SRC) || !existsSync(join(src, 'apps', 'cli', 'lib', 'bin.js'))) {
+if (!opt('src', process.env.QUASAR_HARNESS_SRC) || !existsSync(join(src, 'apps', 'cli', 'lib', 'bin.js'))) {
   console.error('Give --src <a built Harness checkout> (apps/cli/lib/bin.js must exist).');
   process.exit(2);
 }
@@ -39,21 +39,21 @@ const platform = process.platform;
 // Every installer (Windows, Linux AppImage, macOS DMG) ships the same Harness: the commit and the patch set in harness-pin.json.
 // 0.2.23 and 0.2.24 did not: the Windows installer carried a 2026-10-16 staging with commit null and one of three patches (#5964 and #6014,
 // both filed by Windows users, were fixed in the repo but never reached the Windows installer). The commit is decided here, before anything is
-// built: the checkout's own HEAD, which must agree with STRATA_HARNESS_COMMIT when that is set, and which must be the pinned commit unless
+// built: the checkout's own HEAD, which must agree with QUASAR_HARNESS_COMMIT when that is set, and which must be the pinned commit unless
 // --allow-other-commit is given (a try-out of a newer Harness; its BUNDLE.json then fails tools/packaging/check_harness_bundle.py on purpose).
 const pin = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'harness-pin.json'), 'utf8'));
 let commit = null;
 {
   const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: src, encoding: 'utf8' });
   const head = r.status === 0 ? r.stdout.trim() : null;
-  const given = process.env.STRATA_HARNESS_COMMIT || null;
-  if (head && given && head !== given) { console.error(`STRATA_HARNESS_COMMIT ${given} is not the checkout's HEAD ${head}.`); process.exit(3); }
+  const given = process.env.QUASAR_HARNESS_COMMIT || null;
+  if (head && given && head !== given) { console.error(`QUASAR_HARNESS_COMMIT ${given} is not the checkout's HEAD ${head}.`); process.exit(3); }
   commit = head ?? given;
   if (head) {
     const dirty = spawnSync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: src, encoding: 'utf8' });
     if (dirty.status === 0 && dirty.stdout.trim()) console.warn('warning: the Harness checkout has uncommitted changes to tracked files; BUNDLE.json will name its HEAD anyway.');
   }
-  if (!commit) { console.error('The Harness commit is unknown: give a git checkout or STRATA_HARNESS_COMMIT.'); process.exit(3); }
+  if (!commit) { console.error('The Harness commit is unknown: give a git checkout or QUASAR_HARNESS_COMMIT.'); process.exit(3); }
   if (commit !== pin.commit && !args.includes('--allow-other-commit')) {
     console.error(`Harness ${commit} is not the pinned ${pin.commit} (app/desktop/harness-pin.json). Check out the pinned commit, or pass --allow-other-commit for a try-out.`);
     process.exit(3);
@@ -174,7 +174,7 @@ function prune(dir) {
 }
 prune(out);
 
-// Strata's provenance-recorded corrections apply only to this copy: the output budget, search results kept when one folder cannot be
+// Quasar's provenance-recorded corrections apply only to this copy: the output budget, search results kept when one folder cannot be
 // read (#5964), and a new MCP session when a restarted server no longer knows the old one (#6014).
 const patches = [patchStagedHarnessBudget(out), patchStagedHarnessSearch(out), patchStagedHarnessMcpSession(out)];
 

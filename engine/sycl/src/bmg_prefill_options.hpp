@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace strata::bmg {
+namespace quasar::bmg {
 
 enum class Mode { Auto, Enabled, Disabled };
 
@@ -14,13 +14,13 @@ inline Mode env_tri(const char* name) {
 }
 
 inline bool experts_enabled() {
-    static const auto setting = env_tri("STRATA_SYCL_BMG_ROUTED_EXPERTS");
+    static const auto setting = env_tri("QUASAR_SYCL_BMG_ROUTED_EXPERTS");
     return setting != Mode::Disabled;
 }
 
 inline Mode window_mode() {
-    static const auto setting = env_tri("STRATA_SYCL_BMG_EXPERT_WINDOW");
+    static const auto setting = env_tri("QUASAR_SYCL_BMG_EXPERT_WINDOW");
     return setting;
 }
 
-}  // namespace strata::bmg
+}  // namespace quasar::bmg

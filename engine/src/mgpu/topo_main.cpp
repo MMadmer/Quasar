@@ -1,11 +1,11 @@
-// src/mgpu/topo_main.cpp - `strata-topo`: probe the GPUs and print the topology (text, or JSON with --json).
+// src/mgpu/topo_main.cpp - `quasar-topo`: probe the GPUs and print the topology (text, or JSON with --json).
 //
-//   strata-topo [--json] [--out FILE] [--no-measure] [--devices 0,1] [--reps N] [--mib N]
+//   quasar-topo [--json] [--out FILE] [--no-measure] [--devices 0,1] [--reps N] [--mib N]
 //               [--no-doorbell] [--force-doorbell] [--no-p2p] [--force-p2p] [--keep-p2p]
 //
 // stdout carries only the report (JSON with --json); problems go to stderr.  Exit 0: at least one device was probed; 3: the runtime has none.
-// The Terminal's `strata topo --json` runs this program.  It changes nothing on the machine: a few hundred MiB of buffers while it measures, freed on exit.
-#include "strata/mgpu/probe.hpp"
+// The Terminal's `quasar topo --json` runs this program.  It changes nothing on the machine: a few hundred MiB of buffers while it measures, freed on exit.
+#include "quasar/mgpu/probe.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -16,12 +16,12 @@
 namespace {
 
 void usage() {
-    std::fputs("usage: strata-topo [--json] [--out FILE] [--no-measure] [--devices 0,1] [--reps N] [--mib N]\n"
+    std::fputs("usage: quasar-topo [--json] [--out FILE] [--no-measure] [--devices 0,1] [--reps N] [--mib N]\n"
                "                   [--no-doorbell] [--force-doorbell] [--no-p2p] [--force-p2p] [--keep-p2p]\n"
                "  Probes every GPU the runtime enumerates: PCIe link, copy and memory bandwidth, and for every pair the P2P path, the\n"
                "  staged route and the mapped-flag round trip (all measured).  --json prints the topology as JSON on stdout.\n"
                "  --no-measure  only what the runtime and the OS say, no copies and no kernels\n"
-               "  --no-p2p      never enable peer access (same as STRATA_PEER_NO_P2P=1)\n"
+               "  --no-p2p      never enable peer access (same as QUASAR_PEER_NO_P2P=1)\n"
                "  --force-p2p   try peer access even on a host-bridge board (#2666 shape: can fault a CUDA context there; for machines you can lose)\n"
                "  --keep-p2p    leave peer access enabled on the pairs that were proven\n"
                "  --force-doorbell  measure the flag round trip even on a card with a display watchdog\n",
@@ -31,13 +31,13 @@ void usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    strata::mgpu::ProbeOptions opt;
+    quasar::mgpu::ProbeOptions opt;
     bool json = false;
     std::string out;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&](const char* what) -> const char* {
-            if (i + 1 >= argc) { std::fprintf(stderr, "strata-topo: %s needs a value\n", what); std::exit(2); }
+            if (i + 1 >= argc) { std::fprintf(stderr, "quasar-topo: %s needs a value\n", what); std::exit(2); }
             return argv[++i];
         };
         if (a == "--json") json = true;
@@ -60,18 +60,18 @@ int main(int argc, char** argv) {
                 pos = c + 1;
             }
         } else if (a == "--help" || a == "-h") { usage(); return 0; }
-        else { std::fprintf(stderr, "strata-topo: unknown argument %s\n", a.c_str()); usage(); return 2; }
+        else { std::fprintf(stderr, "quasar-topo: unknown argument %s\n", a.c_str()); usage(); return 2; }
     }
-    const strata::mgpu::DeviceSet set = strata::mgpu::probe(opt);
+    const quasar::mgpu::DeviceSet set = quasar::mgpu::probe(opt);
     const std::string text = json ? set.to_json(true) : set.to_text();
     if (!out.empty()) {
         std::FILE* f = std::fopen(out.c_str(), "wb");
-        if (f == nullptr) { std::fprintf(stderr, "strata-topo: cannot write %s\n", out.c_str()); return 4; }
+        if (f == nullptr) { std::fprintf(stderr, "quasar-topo: cannot write %s\n", out.c_str()); return 4; }
         std::fwrite(text.data(), 1, text.size(), f);
         std::fclose(f);
     } else {
         std::fwrite(text.data(), 1, text.size(), stdout);
     }
-    for (const std::string& w : set.warnings) std::fprintf(stderr, "strata-topo: warning: %s\n", w.c_str());
+    for (const std::string& w : set.warnings) std::fprintf(stderr, "quasar-topo: warning: %s\n", w.c_str());
     return set.size() == 0 ? 3 : 0;
 }

@@ -13,17 +13,17 @@ import _paths  # noqa: E402
 class GgufPyLookup(unittest.TestCase):
     def test_install_dir_is_searched(self):
         with tempfile.TemporaryDirectory() as d:
-            gp = Path(d) / "third_party" / "strata-gguf-py"
+            gp = Path(d) / "third_party" / "quasar-gguf-py"
             (gp / "gguf").mkdir(parents=True)
-            env = {k: v for k, v in os.environ.items() if k != "STRATA_GGUF_PY"}
-            env["STRATA_INSTALL_DIR"] = d
+            env = {k: v for k, v in os.environ.items() if k != "QUASAR_GGUF_PY"}
+            env["QUASAR_INSTALL_DIR"] = d
             with mock.patch.dict(os.environ, env, clear=True), \
                     mock.patch.object(_paths, "ENGINE", Path(d) / "nowhere" / "pkg"):
                 self.assertEqual(_paths.gguf_py(), str(gp))
 
     def test_the_vendored_copy_is_found_without_any_download_or_setting(self):
-        """OWN-1B: third_party/strata-gguf-py ships with the sources and the Terminal/Control packages."""
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_GGUF_PY", "STRATA_INSTALL_DIR")}
+        """OWN-1B: third_party/quasar-gguf-py ships with the sources and the Terminal/Control packages."""
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_GGUF_PY", "QUASAR_INSTALL_DIR")}
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(_paths, "_install_dirs", return_value=[]):
             self.assertEqual(Path(_paths.gguf_py()), _paths.VENDORED)
             self.assertTrue((_paths.VENDORED / "gguf" / "__init__.py").is_file())
@@ -31,19 +31,19 @@ class GgufPyLookup(unittest.TestCase):
             self.assertTrue((Path(_paths.converter_dir()) / "conversion" / "qwen4exp.py").is_file())
 
     def test_the_environment_no_longer_selects_a_gguf_py(self):
-        """The two-release override STRATA_GGUF_PY is gone: a folder named there is not looked at."""
+        """The two-release override QUASAR_GGUF_PY is gone: a folder named there is not looked at."""
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "gguf").mkdir()
-            with mock.patch.dict(os.environ, {"STRATA_GGUF_PY": d}), mock.patch.object(_paths, "_install_dirs", return_value=[]):
+            with mock.patch.dict(os.environ, {"QUASAR_GGUF_PY": d}), mock.patch.object(_paths, "_install_dirs", return_value=[]):
                 self.assertEqual(Path(_paths.gguf_py()), _paths.VENDORED)
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_GGUF_PY", "STRATA_INSTALL_DIR")}
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_GGUF_PY", "QUASAR_INSTALL_DIR")}
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(_paths, "ENGINE", Path(d) / "a" / "b"), mock.patch.object(_paths, "_vendored", return_value=Path(d) / "none"), \
                 mock.patch.object(_paths, "_install_dirs", return_value=[]):
             with self.assertRaises(SystemExit) as cm:
                 _paths.gguf_py()
-            self.assertIn("third_party/strata-gguf-py", str(cm.exception))
-            self.assertNotIn("STRATA_GGUF_PY", str(cm.exception))
+            self.assertIn("third_party/quasar-gguf-py", str(cm.exception))
+            self.assertNotIn("QUASAR_GGUF_PY", str(cm.exception))
 
 
 if __name__ == "__main__":

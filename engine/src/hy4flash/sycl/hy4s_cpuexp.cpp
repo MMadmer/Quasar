@@ -22,14 +22,14 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 #if !defined(__AVX2__) || !defined(__BMI2__) || !defined(__F16C__)
 #error "hy4s_cpuexp needs AVX2 + BMI2 + F16C (compile with -march=native on a Zen3 / Haswell+ CPU)"
 #endif
 
 namespace hy4s {
-using namespace strata::quant::sk;
+using namespace quasar::quant::sk;
 
 namespace {
 
@@ -295,7 +295,7 @@ struct TLS {
 };
 
 struct CpuExperts::Impl {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     int fd = -1;
     int fdd = -1;  // O_DIRECT descriptor (reads that must not go through the page cache)
     std::atomic<uint64_t> direct_bytes{0}, cached_bytes{0}, miss_bytes{0};

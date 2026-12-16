@@ -15,7 +15,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import conversation_cache_size as C  # noqa: E402
+from quasar_control import conversation_cache_size as C  # noqa: E402
 
 GIB = 1024
 
@@ -102,7 +102,7 @@ class Args(unittest.TestCase):
 
     def test_the_switch_in_the_environment(self):
         args = ["--native", self.with_model(1)]
-        with mock.patch.dict("os.environ", {"STRATA_NO_AUTO_CONVERSATION_CACHE": "1"}):
+        with mock.patch.dict("os.environ", {"QUASAR_NO_AUTO_CONVERSATION_CACHE": "1"}):
             self.assertIs(C.args_with_budget(args, ram=self.BIG), args)
 
     def test_the_engines_own_floor_is_used(self):

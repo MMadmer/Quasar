@@ -1,6 +1,6 @@
 // src/kernels/cuda/ple.cu - P2.S4: the PLE block's GPU half.
 //
-// See include/strata/kernels/ple.hpp for the structure and for the `normalized`-is-the-conv-input finding.
+// See include/quasar/kernels/ple.hpp for the structure and for the `normalized`-is-the-conv-input finding.
 //
 // The legacy arithmetic below follows the captured CPU ggml graph
 // (`bench/micro/ple_in.bin` / `ple_out.bin`, produced by `ple_layer_xcheck.cpp`):
@@ -13,14 +13,14 @@
 //
 // The opt-in native BF16 path replaces only ple_value with the pinned CUDA single-token BF16/F32 MMVF.
 // A separate opt-in native postops path follows the pinned CUDA arithmetic after both projections.
-#include "strata/kernels/ple.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/s2_gemv_q8.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_ple_postops.hpp"
+#include "quasar/kernels/ple.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/quantize_act.hpp"
+#include "quasar/kernels/s2_gemv_q8.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/native_ple_postops.hpp"
 
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
@@ -31,7 +31,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int THREADS = 256;
@@ -406,7 +406,7 @@ __global__ void ple_iq4nl_dequant_kernel(const uint8_t* __restrict__ raw, int64_
 }
 
 // one thread a value: row r, block b (34 bytes: fp16 d, 32 int8 codes), element j of 32 (bitwise identical to
-// strata::dequantize_q8_0: (float)(int8_t)qs[j] * d).
+// quasar::dequantize_q8_0: (float)(int8_t)qs[j] * d).
 __global__ void ple_q8_0_dequant_kernel(const uint8_t* __restrict__ raw, int64_t n, float* __restrict__ out) {
     const int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
@@ -446,4 +446,4 @@ void ple_bf16_dequant(const uint8_t* raw, int64_t rows, float* out, void* stream
     ple_bf16_dequant_kernel<<<(unsigned) ((n + 255) / 256), 256, 0, (cudaStream_t) stream>>>(raw, n, out);
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

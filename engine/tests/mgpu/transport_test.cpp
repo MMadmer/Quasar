@@ -1,8 +1,8 @@
 // tests/mgpu/transport_test.cpp - the host-staged transport (always) and the peer-copy transport (where the probe proves P2P) on two real cards:
 // data both ways at several sizes, the epoch ring, the slot-busy rule, wait timeouts, abort, a two-thread stream of epochs, and the fallback of
 // make_transport.  Needs two GPUs; exit 77 = a stated skip.
-#include "strata/mgpu/probe.hpp"
-#include "strata/mgpu/transport.hpp"
+#include "quasar/mgpu/probe.hpp"
+#include "quasar/mgpu/transport.hpp"
 
 #include <cuda_runtime.h>
 
@@ -16,7 +16,7 @@
 #include <thread>
 #include <vector>
 
-using namespace strata::mgpu;
+using namespace quasar::mgpu;
 
 namespace {
 int g_fail = 0;

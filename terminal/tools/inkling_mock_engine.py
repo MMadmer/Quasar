@@ -1,4 +1,4 @@
-"""A stand-in for `strata-inkling --serve` speaking Strata's native line protocol (including 1..64 concurrent batch slots
+"""A stand-in for `quasar-inkling --serve` speaking Quasar's native line protocol (including 1..64 concurrent batch slots
 `BGEN`/`BADM`/`BT`/`BDONE`/`BSTOP` and single-stream `GEN`/`T`/`DONE`/`STOP`, plus `--info`, `--version`, and in-process Vision).
 
 Used by unit/E2E tests and the QA suite to exercise `serve/server.py`, `inkling_dialect.py`, `inkling_kind.py`,
@@ -59,7 +59,7 @@ def caps_of(env) -> dict:
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == ["--version"]:
-        say("strata-inkling 0.1.65")
+        say("quasar-inkling 0.1.65")
         return 0
     if args[:1] == ["--info"]:
         caps = caps_of(os.environ)

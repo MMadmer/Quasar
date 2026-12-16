@@ -1,5 +1,5 @@
 // src/kernels/spec_verify_parity.cpp - the GPU verifier of probabilistic draft acceptance (sample_tokens_spec) against
-// the host reference (include/strata/core/spec_prob.hpp), token for token.
+// the host reference (include/quasar/core/spec_prob.hpp), token for token.
 //
 // Random logits at three vocabulary sizes (one block, a few blocks, the engine's 248,320), windows of 2..8 rows,
 // chains with top_k / top_p / min_p / temperature and repetition penalties over a per-row history, drafts taken from
@@ -8,9 +8,9 @@
 // ties to the lowest index, top_p's cut in double, min_p in logit space, temperature), the Philox draws of the kernel
 // (u_pick = pos, u_accept = pos | 1<<62, u_resid = pos | 1<<63), and judges every row with spec_verify_row /
 // spec_sample.  Every out[t] must match, accepted or not.  Needs a GPU.
-#include "strata/core/coupled_draft.hpp"
-#include "strata/core/spec_prob.hpp"
-#include "strata/kernels/sampler.hpp"
+#include "quasar/core/coupled_draft.hpp"
+#include "quasar/core/spec_prob.hpp"
+#include "quasar/kernels/sampler.hpp"
 
 #include <cuda_runtime.h>
 
@@ -23,9 +23,9 @@
 #include <random>
 #include <vector>
 
-using strata::core::SpecP;
-using strata::core::SpecQ;
-using strata::kernels::SamplerParams;
+using quasar::core::SpecP;
+using quasar::core::SpecQ;
+using quasar::kernels::SamplerParams;
 
 namespace {
 
@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
     check(cudaMalloc((void**) &d_out, kMaxT * sizeof(int)), "malloc out");
     check(cudaMalloc((void**) &d_hist, (size_t) kMaxT * 64 * sizeof(int32_t)), "malloc hist");
     check(cudaMalloc((void**) &d_dtok, kMaxT * sizeof(int32_t)), "malloc dtok");
-    check(cudaMalloc((void**) &d_q, (size_t) kMaxT * strata::core::kSpecQStride * sizeof(int32_t)), "malloc q");
+    check(cudaMalloc((void**) &d_q, (size_t) kMaxT * quasar::core::kSpecQStride * sizeof(int32_t)), "malloc q");
     for (int nv : vocabs) {
         for (int T : Ts) {
             for (int rep = 0; rep < 24; ++rep) {
@@ -179,7 +179,7 @@ int main(int argc, char** argv) {
                 std::vector<PList> P((size_t) T), Q((size_t) T);
                 const int n_q = (int) (g() % (T));   // 0 .. T-1 rows with a list
                 std::vector<int32_t> dtok((size_t) (T - 1), 0);
-                std::vector<int32_t> qbuf((size_t) T * strata::core::kSpecQStride, -1);
+                std::vector<int32_t> qbuf((size_t) T * quasar::core::kSpecQStride, -1);
                 for (int t = 0; t < T; ++t) P[(size_t) t] = chain_list(logits[(size_t) t], rowhist[(size_t) t], p);
                 for (int t = 0; t < T - 1; ++t) {
                     if (t < n_q) {
@@ -189,8 +189,8 @@ int main(int argc, char** argv) {
                         SamplerParams q;
                         q.top_k = tk[g() % 5]; q.top_p = tp[g() % 3]; q.min_p = 0.0f; q.temperature = tt[g() % 4];
                         Q[(size_t) t] = chain_list(lq, {}, q);
-                        int32_t* row = qbuf.data() + (size_t) t * strata::core::kSpecQStride;
-                        float* prow = (float*) (row + strata::core::kSpecQEntries);
+                        int32_t* row = qbuf.data() + (size_t) t * quasar::core::kSpecQStride;
+                        float* prow = (float*) (row + quasar::core::kSpecQEntries);
                         for (size_t i = 0; i < Q[(size_t) t].id.size(); ++i) { row[i] = Q[(size_t) t].id[i]; prow[i] = Q[(size_t) t].pf[i]; }
                         // the draft: drawn from q
                         const float u = (float) (g() >> 40) * (1.0f / 16777216.0f);
@@ -208,7 +208,7 @@ int main(int argc, char** argv) {
                 check(cudaMemcpy(d_hist, hist.data(), hist.size() * sizeof(int32_t), cudaMemcpyHostToDevice), "up hist");
                 check(cudaMemcpy(d_dtok, dtok.data(), dtok.size() * sizeof(int32_t), cudaMemcpyHostToDevice), "up dtok");
                 check(cudaMemcpy(d_q, qbuf.data(), qbuf.size() * sizeof(int32_t), cudaMemcpyHostToDevice), "up q");
-                const bool ran = strata::kernels::sample_tokens_spec(d_logits, T, nv, pen ? d_hist : nullptr, pen ? 64 : 0, p,
+                const bool ran = quasar::kernels::sample_tokens_spec(d_logits, T, nv, pen ? d_hist : nullptr, pen ? 64 : 0, p,
                                                                      d_dtok, d_q, n_q, d_out, nullptr);
                 if (!ran) { std::printf("sample_tokens_spec did not run (nv %d T %d)\n", nv, T); return 1; }
                 check(cudaDeviceSynchronize(), "sync");
@@ -219,14 +219,14 @@ int main(int argc, char** argv) {
                     const SpecP sp{P[(size_t) t].id.data(), P[(size_t) t].p.data(), (int) P[(size_t) t].id.size()};
                     int32_t want;
                     if (t == T - 1) {
-                        want = strata::core::spec_sample(sp, host_philox_uniform(p.seed, pos));
+                        want = quasar::core::spec_sample(sp, host_philox_uniform(p.seed, pos));
                         ++plain;
                     } else {
                         SpecQ sq{nullptr, nullptr, -1};
                         if (t < n_q) sq = SpecQ{Q[(size_t) t].id.data(), Q[(size_t) t].pf.data(), (int) Q[(size_t) t].id.size()};
-                        const auto r = strata::core::spec_verify_row(sp, dtok[(size_t) t], sq,
-                                                                     host_philox_uniform(p.seed, pos | strata::core::kSpecCtrAccept),
-                                                                     host_philox_uniform(p.seed, pos | strata::core::kSpecCtrResid));
+                        const auto r = quasar::core::spec_verify_row(sp, dtok[(size_t) t], sq,
+                                                                     host_philox_uniform(p.seed, pos | quasar::core::kSpecCtrAccept),
+                                                                     host_philox_uniform(p.seed, pos | quasar::core::kSpecCtrResid));
                         want = r.token;
                         (r.accepted ? accepted : rejected) += 1;
                         qrows_total += t < n_q;
@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
     cudaFree(d_logits); cudaFree(d_out); cudaFree(d_hist); cudaFree(d_dtok); cudaFree(d_q);
     if (bad != 0) return 1;
 
-    // ---- Bit-exact parity of STRATA_MTP_FAST_PROB_SAMPLE (micro-tuned spec_draft_sample_select vs spec_draft_sample)
+    // ---- Bit-exact parity of QUASAR_MTP_FAST_PROB_SAMPLE (micro-tuned spec_draft_sample_select vs spec_draft_sample)
     // Covers all 3 span templates (<=65536 -> 1024, <=131072 -> 2048, <=262144 -> 4096), top_k in {0,1,5,20,64,100},
     // ties, -inf/-FLT_MAX/+inf/NaN, 2-tier dinv_ out-of-prefix indices, and R_dst == nullptr skip-copy.
     {
@@ -281,12 +281,12 @@ int main(int argc, char** argv) {
         check(cudaMalloc((void**) &d_step, 4 * sizeof(int32_t)), "malloc step");
         check(cudaMalloc((void**) &d_rref, (size_t) (kCap + 8) * sizeof(int32_t)), "malloc rref");
         check(cudaMalloc((void**) &d_rfast, (size_t) (kCap + 8) * sizeof(int32_t)), "malloc rfast");
-        check(cudaMalloc((void**) &d_qref, (size_t) 4 * strata::core::kSpecQStride * sizeof(int32_t)), "malloc qref");
-        check(cudaMalloc((void**) &d_qfast, (size_t) 4 * strata::core::kSpecQStride * sizeof(int32_t)), "malloc qfast");
+        check(cudaMalloc((void**) &d_qref, (size_t) 4 * quasar::core::kSpecQStride * sizeof(int32_t)), "malloc qref");
+        check(cudaMalloc((void**) &d_qfast, (size_t) 4 * quasar::core::kSpecQStride * sizeof(int32_t)), "malloc qfast");
         check(cudaMalloc((void**) &d_sub, (size_t) kTier1V * sizeof(int32_t)), "malloc sub");
         check(cudaMalloc((void**) &d_inv, (size_t) kFullV * sizeof(int32_t)), "malloc inv");
         check(cudaMalloc((void**) &d_sp, sizeof(SamplerParams)), "malloc sp");
-        check(cudaMalloc(&d_sc, strata::kernels::coupled_draft_scratch_bytes(kFullV)), "malloc sc");
+        check(cudaMalloc(&d_sc, quasar::kernels::coupled_draft_scratch_bytes(kFullV)), "malloc sc");
         check(cudaHostAlloc((void**) &h_mout, 64, cudaHostAllocMapped), "host mout");
         check(cudaHostAlloc((void**) &h_mprob, 64, cudaHostAllocMapped), "host mprob");
         check(cudaHostGetDevicePointer((void**) &m_mout, h_mout, 0), "dev mout");
@@ -348,16 +348,16 @@ int main(int argc, char** argv) {
                 check(cudaMemcpy(d_lfast, lhost.data(), lhost.size() * sizeof(float), cudaMemcpyHostToDevice), "up lfast");
                 check(cudaMemcpy(d_rref, h_ring.data(), h_ring.size() * sizeof(int32_t), cudaMemcpyHostToDevice), "up rref");
                 check(cudaMemcpy(d_rfast, h_ring.data(), h_ring.size() * sizeof(int32_t), cudaMemcpyHostToDevice), "up rfast");
-                check(cudaMemset(d_qref, 0, (size_t) 4 * strata::core::kSpecQStride * sizeof(int32_t)), "clr qref");
-                check(cudaMemset(d_qfast, 0, (size_t) 4 * strata::core::kSpecQStride * sizeof(int32_t)), "clr qfast");
+                check(cudaMemset(d_qref, 0, (size_t) 4 * quasar::core::kSpecQStride * sizeof(int32_t)), "clr qref");
+                check(cudaMemset(d_qfast, 0, (size_t) 4 * quasar::core::kSpecQStride * sizeof(int32_t)), "clr qfast");
                 check(cudaMemset(d_Rdst, 0, (size_t) kRStride * sizeof(float)), "clr Rdst");
                 h_mout[kStepJ] = -1;
                 h_mprob[kStepJ] = -1.0f;
 
-                strata::kernels::spec_draft_sample(d_lref, nv, use_sub ? d_sub : nullptr, use_sub ? d_inv : nullptr,
+                quasar::kernels::spec_draft_sample(d_lref, nv, use_sub ? d_sub : nullptr, use_sub ? d_inv : nullptr,
                                                    use_sub ? kFullV : nv, d_sp, d_rref, kCap, kStepJ, d_step, d_sc,
                                                    d_iref, d_pref, d_qref, gate_pick, tscale, nullptr);
-                const bool ok_fast = strata::kernels::spec_draft_sample_select(
+                const bool ok_fast = quasar::kernels::spec_draft_sample_select(
                     d_lfast, nv, use_sub ? d_sub : nullptr, use_sub ? d_inv : nullptr, use_sub ? kFullV : nv,
                     d_sp, d_rfast, kCap, kStepJ, d_step, d_sc, d_Rsrc, kRStride, d_row, skip_r ? nullptr : d_Rdst, d_tok,
                     d_ifast, d_pfast, d_qfast, m_mout, m_mprob, gate_pick, tscale, nullptr);
@@ -366,7 +366,7 @@ int main(int argc, char** argv) {
 
                 int32_t iref = 0, ifast = 0, tok_out = 0, rref_j = 0, rfast_j = 0;
                 float pref = 0.0f, pfast = 0.0f;
-                std::vector<int32_t> qref(strata::core::kSpecQStride), qfast(strata::core::kSpecQStride);
+                std::vector<int32_t> qref(quasar::core::kSpecQStride), qfast(quasar::core::kSpecQStride);
                 std::vector<float> Rdst((size_t) kRStride);
                 check(cudaMemcpy(&iref, d_iref, sizeof(int32_t), cudaMemcpyDeviceToHost), "down iref");
                 check(cudaMemcpy(&ifast, d_ifast, sizeof(int32_t), cudaMemcpyDeviceToHost), "down ifast");
@@ -375,9 +375,9 @@ int main(int argc, char** argv) {
                 check(cudaMemcpy(&pfast, d_pfast, sizeof(float), cudaMemcpyDeviceToHost), "down pfast");
                 check(cudaMemcpy(&rref_j, d_rref + kCap + kStepJ, sizeof(int32_t), cudaMemcpyDeviceToHost), "down rref");
                 check(cudaMemcpy(&rfast_j, d_rfast + kCap + kStepJ, sizeof(int32_t), cudaMemcpyDeviceToHost), "down rfast");
-                check(cudaMemcpy(qref.data(), d_qref + (size_t) kStepJ * strata::core::kSpecQStride,
+                check(cudaMemcpy(qref.data(), d_qref + (size_t) kStepJ * quasar::core::kSpecQStride,
                                  qref.size() * sizeof(int32_t), cudaMemcpyDeviceToHost), "down qref");
-                check(cudaMemcpy(qfast.data(), d_qfast + (size_t) kStepJ * strata::core::kSpecQStride,
+                check(cudaMemcpy(qfast.data(), d_qfast + (size_t) kStepJ * quasar::core::kSpecQStride,
                                  qfast.size() * sizeof(int32_t), cudaMemcpyDeviceToHost), "down qfast");
                 check(cudaMemcpy(Rdst.data(), d_Rdst, Rdst.size() * sizeof(float), cudaMemcpyDeviceToHost), "down Rdst");
                 bool r_ok = true;
@@ -407,7 +407,7 @@ int main(int argc, char** argv) {
         if (fast_bad != 0) return 1;
     }
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     // ---- Greedy fused select+prob+cond parity (mtp_greedy_select_prob_cond vs CPU exact reference)
     {
         constexpr int64_t kRStride = 8192;
@@ -469,7 +469,7 @@ int main(int argc, char** argv) {
                 check(cudaMemcpy(d_lg, lg.data(), lg.size() * sizeof(float), cudaMemcpyHostToDevice), "up glg");
                 check(cudaMemset(d_Rdst, 0, (size_t) kRStride * sizeof(float)), "clr gRdst");
                 h_mout[1] = -1; h_mprob[1] = -1.0f;
-                const bool ok = strata::kernels::mtp_greedy_select_prob_cond(
+                const bool ok = quasar::kernels::mtp_greedy_select_prob_cond(
                     d_lg, nv, use_sub ? d_sub : nullptr, d_Rsrc, kRStride, d_row, skip_r ? nullptr : d_Rdst,
                     d_id, d_prob, d_tok, m_mout, 1, m_mprob, d_sc, nullptr, nullptr);
                 check(cudaDeviceSynchronize(), "sync gcond");
@@ -503,7 +503,7 @@ int main(int argc, char** argv) {
     }
 #endif
 
-#if !defined(STRATA_USE_HIP) && defined(CUDART_VERSION) && CUDART_VERSION >= 12040
+#if !defined(QUASAR_USE_HIP) && defined(CUDART_VERSION) && CUDART_VERSION >= 12040
     // ---- CUDA 12.4+ direct-capture conditional graph + fused step-end + multi-slot isolation + T=0<->T>0 test
     {
         auto make_logits = [](int nv, int best_idx, float target_p) {
@@ -554,8 +554,8 @@ int main(int argc, char** argv) {
 
             check(cudaStreamBeginCaptureToGraph(sl[b].s, root_g, nullptr, nullptr, 0, cudaStreamCaptureModeThreadLocal),
                   "slot cap0");
-            const strata::kernels::MtpCondTail t0{sl[b].m_gate, sl[b].d_cum, (unsigned long long) h1, 1};
-            strata::kernels::mtp_greedy_select_prob_cond(sl[b].d_lg[0], kNV, nullptr, nullptr, 0, nullptr, nullptr,
+            const quasar::kernels::MtpCondTail t0{sl[b].m_gate, sl[b].d_cum, (unsigned long long) h1, 1};
+            quasar::kernels::mtp_greedy_select_prob_cond(sl[b].d_lg[0], kNV, nullptr, nullptr, 0, nullptr, nullptr,
                                                          sl[b].d_id, sl[b].d_prob, sl[b].d_tok, sl[b].m_mout, 0,
                                                          sl[b].m_mprob, sl[b].d_sc, &t0, sl[b].s);
             cudaStreamCaptureStatus cst = cudaStreamCaptureStatusNone;
@@ -583,8 +583,8 @@ int main(int argc, char** argv) {
 #endif
             check(cudaStreamBeginCaptureToGraph(sl[b].s, p1.conditional.phGraph_out[0], nullptr, nullptr, 0,
                                                 cudaStreamCaptureModeThreadLocal), "slot cap1");
-            const strata::kernels::MtpCondTail t1{nullptr, sl[b].d_cum, (unsigned long long) h2, 0};
-            strata::kernels::mtp_greedy_select_prob_cond(sl[b].d_lg[1], kNV, nullptr, nullptr, 0, nullptr, nullptr,
+            const quasar::kernels::MtpCondTail t1{nullptr, sl[b].d_cum, (unsigned long long) h2, 0};
+            quasar::kernels::mtp_greedy_select_prob_cond(sl[b].d_lg[1], kNV, nullptr, nullptr, 0, nullptr, nullptr,
                                                          sl[b].d_id, sl[b].d_prob, sl[b].d_tok, sl[b].m_mout, 1,
                                                          sl[b].m_mprob, sl[b].d_sc, &t1, sl[b].s);
             cudaGraph_t cap1 = nullptr;
@@ -603,7 +603,7 @@ int main(int argc, char** argv) {
 #endif
             check(cudaStreamBeginCaptureToGraph(sl[b].s, p2.conditional.phGraph_out[0], nullptr, nullptr, 0,
                                                 cudaStreamCaptureModeThreadLocal), "slot cap2");
-            strata::kernels::mtp_greedy_select_prob_cond(sl[b].d_lg[2], kNV, nullptr, nullptr, 0, nullptr, nullptr,
+            quasar::kernels::mtp_greedy_select_prob_cond(sl[b].d_lg[2], kNV, nullptr, nullptr, 0, nullptr, nullptr,
                                                          sl[b].d_id, sl[b].d_prob, sl[b].d_tok, sl[b].m_mout, 2,
                                                          sl[b].m_mprob, sl[b].d_sc, nullptr, sl[b].s);
             cudaGraph_t cap2 = nullptr;
@@ -665,8 +665,8 @@ int main(int argc, char** argv) {
             check(cudaMalloc((void**) &d_sp, sizeof(SamplerParams)), "scond sp");
             check(cudaMalloc((void**) &d_ring, (size_t) (kSCap + 8) * sizeof(int32_t)), "scond ring");
             check(cudaMalloc((void**) &d_sstep, 4 * sizeof(int32_t)), "scond step");
-            check(cudaMalloc((void**) &d_sq, (size_t) 4 * strata::core::kSpecQStride * sizeof(int32_t)), "scond q");
-            check(cudaMalloc(&d_ssc, strata::kernels::coupled_draft_scratch_bytes(kNV)), "scond sc");
+            check(cudaMalloc((void**) &d_sq, (size_t) 4 * quasar::core::kSpecQStride * sizeof(int32_t)), "scond q");
+            check(cudaMalloc(&d_ssc, quasar::kernels::coupled_draft_scratch_bytes(kNV)), "scond sc");
             check(cudaMemcpy(d_sp, &hsp, sizeof(SamplerParams), cudaMemcpyHostToDevice), "up scond sp");
             check(cudaMemset(d_ring, 0, (size_t) (kSCap + 8) * sizeof(int32_t)), "clr scond ring");
             const int32_t srec[4] = {10, 11, 2, 11};
@@ -678,8 +678,8 @@ int main(int argc, char** argv) {
             check(cudaGraphConditionalHandleCreate(&sh1, sroot, 0, cudaGraphCondAssignDefault), "scond h1");
             check(cudaStreamBeginCaptureToGraph(sl[0].s, sroot, nullptr, nullptr, 0, cudaStreamCaptureModeThreadLocal),
                   "scond cap0");
-            const strata::kernels::MtpCondTail st0{sl[0].m_gate, sl[0].d_cum, (unsigned long long) sh1, 1};
-            strata::kernels::spec_draft_sample_select(sl[0].d_lg[0], kNV, nullptr, nullptr, kNV, d_sp, d_ring, kSCap,
+            const quasar::kernels::MtpCondTail st0{sl[0].m_gate, sl[0].d_cum, (unsigned long long) sh1, 1};
+            quasar::kernels::spec_draft_sample_select(sl[0].d_lg[0], kNV, nullptr, nullptr, kNV, d_sp, d_ring, kSCap,
                                                       0, d_sstep, d_ssc, nullptr, 0, nullptr, nullptr, sl[0].d_tok,
                                                       sl[0].d_id, sl[0].d_prob, d_sq, sl[0].m_mout, sl[0].m_mprob,
                                                       0, 1.0f, sl[0].s, &st0);
@@ -707,7 +707,7 @@ int main(int argc, char** argv) {
 #endif
             check(cudaStreamBeginCaptureToGraph(sl[0].s, sp1.conditional.phGraph_out[0], nullptr, nullptr, 0,
                                                 cudaStreamCaptureModeThreadLocal), "scond cap1");
-            strata::kernels::spec_draft_sample_select(sl[0].d_lg[1], kNV, nullptr, nullptr, kNV, d_sp, d_ring, kSCap,
+            quasar::kernels::spec_draft_sample_select(sl[0].d_lg[1], kNV, nullptr, nullptr, kNV, d_sp, d_ring, kSCap,
                                                       1, d_sstep, d_ssc, nullptr, 0, nullptr, nullptr, sl[0].d_tok,
                                                       sl[0].d_id, sl[0].d_prob, d_sq, sl[0].m_mout, sl[0].m_mprob,
                                                       0, 1.0f, sl[0].s, nullptr);
@@ -792,7 +792,7 @@ int main(int argc, char** argv) {
         cp0.kind = cudaMemcpyDeviceToDevice;
         check(cudaGraphAddMemcpyNode(&n0, root_g, nullptr, 0, &cp0), "add cp0");
         void* g0_v = nullptr;
-        check((cudaError_t) strata::kernels::mtp_cond_add_gate_node(
+        check((cudaError_t) quasar::kernels::mtp_cond_add_gate_node(
                   root_g, n0, &g0_v, d_probs + 0, d_cum, m_gate, m_mout, 1, 1, (unsigned long long) h1),
               "add g0");
         cudaGraphNode_t prev = static_cast<cudaGraphNode_t>(g0_v);
@@ -815,7 +815,7 @@ int main(int argc, char** argv) {
         cp1.dstPtr = make_cudaPitchedPtr((void*) (m_mout + 1), sizeof(int32_t), 1, 1);
         check(cudaGraphAddMemcpyNode(&n1, p1.conditional.phGraph_out[0], nullptr, 0, &cp1), "add cp1");
         void* g1_v = nullptr;
-        check((cudaError_t) strata::kernels::mtp_cond_add_gate_node(
+        check((cudaError_t) quasar::kernels::mtp_cond_add_gate_node(
                   p1.conditional.phGraph_out[0], n1, &g1_v, d_probs + 1, d_cum, m_gate, m_mout, 2, 0,
                   (unsigned long long) h2),
               "add g1");

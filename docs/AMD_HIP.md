@@ -1,6 +1,6 @@
 # AMD Radeon: the HIP backend
 
-Strata runs on AMD Radeon cards through its HIP backend, the same engine as on NVIDIA compiled for AMD. This page is for
+Quasar runs on AMD Radeon cards through its HIP backend, the same engine as on NVIDIA compiled for AMD. This page is for
 people with an RX 6000, 7000 or 9000 card or a Radeon AI PRO R9700, and for anyone building the engine from source.
 The Ryzen AI Max "Strix Halo" APU has its own page: [STRIX_HALO.md](STRIX_HALO.md). Integrated Radeon chips in mini PCs are
 covered under [Integrated GPUs](#integrated-gpus-mini-pcs).
@@ -12,8 +12,8 @@ graphics driver must be installed (Windows: [AMD Software: Adrenalin Edition](ht
 Linux: the kernel's amdgpu driver, no ROCm install). Terminal:
 
 ```sh
-strata launch --plan       # shows what would happen, changes nothing
-strata launch              # sets up and serves
+quasar launch --plan       # shows what would happen, changes nothing
+quasar launch              # sets up and serves
 ```
 
 Source checkout on Linux ([SOURCE_INSTALL.md](SOURCE_INSTALL.md#amd-cards)):
@@ -22,7 +22,7 @@ Source checkout on Linux ([SOURCE_INSTALL.md](SOURCE_INSTALL.md#amd-cards)):
 ./setup.sh --backend hip
 ```
 
-Setup picks `--backend hip` by itself on a PC with no NVIDIA card Strata can use. Other AMD architectures and mixed AMD/NVIDIA
+Setup picks `--backend hip` by itself on a PC with no NVIDIA card Quasar can use. Other AMD architectures and mixed AMD/NVIDIA
 runs are not supported. Use the [package table](#ready-made-packages) to match your card.
 
 ## Supported cards
@@ -45,9 +45,9 @@ Strix Point (890M / 880M, gfx1150) and Krackan (860M / 840M, gfx1152) are named 
 <a id="ready-made-packages-023"></a>
 ## Ready-made packages
 
-The Terminal one-liner and `strata update` pick the package whose GPU code covers the card. The app installer
-(`Strata-0.2.32-windows-x64-setup.exe`, `Strata-0.2.32-linux-x86_64.AppImage`) has no engine inside: on its first start the app
-downloads the matching package for the card. You can also press **Update engine** in Settings (or run `strata update`).
+The Terminal one-liner and `quasar update` pick the package whose GPU code covers the card. The app installer
+(`Quasar-0.2.32-windows-x64-setup.exe`, `Quasar-0.2.32-linux-x86_64.AppImage`) has no engine inside: on its first start the app
+downloads the matching package for the card. You can also press **Update engine** in Settings (or run `quasar update`).
 
 | Package (variant) | OS | GPU code inside | ROCm |
 | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ The RX 6000 packages are offered only to a PC whose card reports gfx1030 or gfx1
 matrix cores, and hipBLASLt ships no gfx1030 kernels, so there is no tuning table.
 
 **Automatic card.** With no card named in the model's settings, the engine start asks the package's
-`strata-device --list-devices` and skips cards the package has no code for and integrated chips, while a card of its own can
+`quasar-device --list-devices` and skips cards the package has no code for and integrated chips, while a card of its own can
 run. `HIP_VISIBLE_DEVICES`, a `"gpu"` in the settings file or `hip_ordinal` is never overridden.
 
 **Tuning tables.** Each package carries the hipBLASLt tuning tables of `terminal/tools/hip` that match the hipBLASLt it bundles, as
@@ -85,9 +85,9 @@ until you ask:
 
 | Setting | Effect |
 | --- | --- |
-| `STRATA_HIPBLASLT_TABLE=on` (or `"hipblaslt_table": true` in the run config) | Use the packaged table when it matches |
-| `STRATA_HIPBLASLT_TABLE=off` | Never use it, also on Strix Halo |
-| `STRATA_HIPBLASLT_TUNING=<file>` | Use this table file; always kept |
+| `QUASAR_HIPBLASLT_TABLE=on` (or `"hipblaslt_table": true` in the run config) | Use the packaged table when it matches |
+| `QUASAR_HIPBLASLT_TABLE=off` | Never use it, also on Strix Halo |
+| `QUASAR_HIPBLASLT_TUNING=<file>` | Use this table file; always kept |
 
 The start log says which table was taken or why none was (`hipBLASLt tuning table: ...`). Please send that line and a
 prompt-speed run with `on` and `off` from an RX 7000 or Strix Halo card.
@@ -109,7 +109,7 @@ prompt-speed run with `on` and `off` from an RX 7000 or Strix Halo card.
 TheRock wheel index per family: `gfx110X-dgpu` (gfx1100, gfx1101), `gfx120X-all` (gfx1200, gfx1201), `gfx103X-all`
 (gfx1030), `gfx1151` (Strix Halo). Default versions: 7.10.0a20251120, 7.13.0a20260515 for `gfx103X-all`, 7.14.0a20260608 for
 `gfx1151`. When the index no longer offers the version, setup warns and takes the newest of the same line.
-`STRATA_ROCM_VERSION` and `STRATA_ROCM_INDEX` override them. The gfx1030 wheels are unvalidated; a system ROCm 7 is the
+`QUASAR_ROCM_VERSION` and `QUASAR_ROCM_INDEX` override them. The gfx1030 wheels are unvalidated; a system ROCm 7 is the
 tested path there.
 
 **Several cards.** Setup takes one card (the one with the most VRAM, or `--gpu N`) unless you name more.
@@ -128,9 +128,9 @@ reused. The Monitor shows the card's load, VRAM, temperature and power from Linu
 
 ## Windows
 
-Install the [app](INSTALL.md) (`Strata-0.2.32-windows-x64-setup.exe` from the
+Install the [app](INSTALL.md) (`Quasar-0.2.32-windows-x64-setup.exe` from the
 [release page](https://github.com/Niko1221/Strata/releases/latest); it downloads the engine for the card), or
-install the [Terminal](INSTALL.md#the-terminal) and run `strata launch`. You need Windows 10 or 11 (64-bit), a supported card
+install the [Terminal](INSTALL.md#the-terminal) and run `quasar launch`. You need Windows 10 or 11 (64-bit), a supported card
 and a current AMD driver. No ROCm or HIP SDK, no compiler, no admin rights. `START-HERE.bat --backend hip` is a
 source-checkout option for developers, not a way to start the released app.
 
@@ -139,14 +139,14 @@ source-checkout option for developers, not a way to start the released app.
   opt-in build ([RADEON_780M.md](RADEON_780M.md)).
 - **HIP runtime:** the engine folder holds its own `amdhip64_7.dll` and `amd_comgr.dll`, because Windows looks in the
   program's folder before System32, where some AMD drivers install an `amdhip64_7.dll` that crashes the bundled libraries. The
-  engine log names the runtime it loaded (`strata generate: HIP runtime ...`).
-- **Before the model download,** setup runs `engine\strata-device.exe --list-devices`. If the HIP runtime does not see the
+  engine log names the runtime it loaded (`quasar generate: HIP runtime ...`).
+- **Before the model download,** setup runs `engine\quasar-device.exe --list-devices`. If the HIP runtime does not see the
   card, setup stops and points to the driver. With an integrated Radeon, a discrete card is HIP device 1, not 0; `--gpu N` and
   the config's `"gpu"` are HIP numbers.
-- **Several cards:** use the app's card selector or `strata launch --gpu 0,1`. [MULTI_GPU.md](MULTI_GPU.md) lists the
+- **Several cards:** use the app's card selector or `quasar launch --gpu 0,1`. [MULTI_GPU.md](MULTI_GPU.md) lists the
   combinations measured. A tested Linux pair does not validate the same pair on Windows.
 - **VRAM budget:** `hipMemGetInfo` on Windows does not subtract what the desktop and other programs hold. The engine lowers
-  the free figure by what Windows' video memory budget for the process withholds (logged once). `STRATA_WDDM_BUDGET=0` turns
+  the free figure by what Windows' video memory budget for the process withholds (logged once). `QUASAR_WDDM_BUDGET=0` turns
   that off.
 - **Pinned expert arena (#3431):** the HIP runtime gives each page-locked range of the arena a second address for the GPU, and
   it takes any pointer of the process inside that range for the arena. Through engine 0.1.54 about one start in ten on an RX
@@ -154,42 +154,42 @@ source-checkout option for developers, not a way to start the released app.
   wrong until a restart, with no error (the log shows `KV streaming: 100.00% of 0 block reads` for each long prompt). The
   engine now keeps the address space below 1 TiB reserved, so its stacks and other memory are placed above the GPU addresses,
   and it reserves each GPU address range while the arena is pinned. When a range's GPU address still covers memory in use,
-  that range and the ones after it stay unpinned and the log says so (`strata pin: ... (#3431)`); that start reads prompts more
-  slowly but correctly. `STRATA_STACK_ISOLATE=0` runs the engine as before, without the reservation below 1 TiB.
-- **WMMA prompt attention** is opt-in on Windows (`STRATA_HIP_WMMA=1`); it is the default on gfx12 on Linux.
+  that range and the ones after it stay unpinned and the log says so (`quasar pin: ... (#3431)`); that start reads prompts more
+  slowly but correctly. `QUASAR_STACK_ISOLATE=0` runs the engine as before, without the reservation below 1 TiB.
+- **WMMA prompt attention** is opt-in on Windows (`QUASAR_HIP_WMMA=1`); it is the default on gfx12 on Linux.
 
 **Memory the system keeps (Qwen4-35B-A3B UD builds, #8413).** On a Windows PC with a discrete card the Control raises setup's
 `--vram-reserve-mib 512` to the engine's own Windows floor for the card (1280 MiB on a 16 GB card, 960 on 10 to 12 GB, 640 on 6 to 8 GB):
 below it Windows pages GPU memory to RAM, and a number on the command line switches the engine's own rule off. It also sets
-`STRATA_RAM_KEEP_GIB` (a fifth of the RAM, 5 to 8 GiB: 7 on a 31 GB PC), so the engine loads its pinned expert arena only if that much RAM
+`QUASAR_RAM_KEEP_GIB` (a fifth of the RAM, 5 to 8 GiB: 7 on a 31 GB PC), so the engine loads its pinned expert arena only if that much RAM
 stays free after it, and raises `--conversation-cache-min-free-mib` to the same number. A `--vram-reserve-mib`, `--ram-keep-gib` or RAM
-mode in the model's own options, or `STRATA_RAM_KEEP_GIB` in its environment (0 for none), wins; `"memory_guard": false` in the run
-config or `STRATA_NO_QWEN4_MEMORY_GUARD=1` turns the three off. On Linux none of this is on by default (the freezes reported there were not RAM
-running out, and the engine already keeps its own 4 GiB and honours container limits); `"memory_guard": true` or `STRATA_QWEN4_MEMORY_GUARD=1`
+mode in the model's own options, or `QUASAR_RAM_KEEP_GIB` in its environment (0 for none), wins; `"memory_guard": false` in the run
+config or `QUASAR_NO_QWEN4_MEMORY_GUARD=1` turns the three off. On Linux none of this is on by default (the freezes reported there were not RAM
+running out, and the engine already keeps its own 4 GiB and honours container limits); `"memory_guard": true` or `QUASAR_QWEN4_MEMORY_GUARD=1`
 asks for the RAM part (the number above and the conversation cache floor) on a discrete card. To record memory during a freeze, start
-`typeperf "\Memory\Available MBytes" "\Memory\Pages/sec" "\GPU Process Memory(*)\Dedicated Usage" -si 2 -o C:\Strata-memory.csv` in a
+`typeperf "\Memory\Available MBytes" "\Memory\Pages/sec" "\GPU Process Memory(*)\Dedicated Usage" -si 2 -o C:\Quasar-memory.csv` in a
 separate window before the model: the file is written as it goes and survives the reboot.
 
 **Reporting a Windows AMD run.** Give your card, the driver version (AMD Software > System), the output of the two commands
-below (from the Strata folder, after `set PATH=%CD%\engine\rocm\bin;%PATH%`), the end of `strata-<model>.log`, and the speed
+below (from the Quasar folder, after `set PATH=%CD%\engine\rocm\bin;%PATH%`), the end of `quasar-<model>.log`, and the speed
 lines the server window prints for a first answer.
 
 ```bat
-engine\strata-device.exe --list-devices
-engine\strata-device.exe --selftest
+engine\quasar-device.exe --list-devices
+engine\quasar-device.exe --selftest
 ```
 
-**Radeon RX 9000 on Windows: starts that hung (#7915, #7967).** A Qwen4 start on a gfx1200 / gfx1201 card now carries `STRATA_VERIFY_ASYNC_LAUNCH=1`, the
+**Radeon RX 9000 on Windows: starts that hung (#7915, #7967).** A Qwen4 start on a gfx1200 / gfx1201 card now carries `QUASAR_VERIFY_ASYNC_LAUNCH=1`, the
 switch the engine already sets for gfx11 and gfx1151: the first verify window is launched from a helper thread, so the thread that serves its doorbells is free.
 Before, about half the cold starts stopped after `captured the 1-token window` and `--batch` deadlocked; with it 10 of 10 starts and 40 to 50 restarts ran. A
-value of your own (`STRATA_VERIFY_ASYNC_LAUNCH=0` in the model's environment) wins, and so does `STRATA_GFX12_DEFAULTS=0`, the engine's off switch for all its gfx12
-defaults (the engine of the next round makes this launch the default itself; Strata passes the same value, so the two agree).
+value of your own (`QUASAR_VERIFY_ASYNC_LAUNCH=0` in the model's environment) wins, and so does `QUASAR_GFX12_DEFAULTS=0`, the engine's off switch for all its gfx12
+defaults (the engine of the next round makes this launch the default itself; Quasar passes the same value, so the two agree).
 
 **Building it yourself.** `terminal\tools\hip\build_windows.bat` (Visual Studio 2022 Build Tools with the C++ workload, Python, git; no
 admin, no AMD GPU) installs ROCm from AMD's TheRock wheels into `.rocm-win`, builds, and packages
-`dist\strata-windows-x64-hip.zip`. `START-HERE.bat --backend hip --prebuilt dist\` installs that one.
-`terminal\tools\hip\build_windows.bat tests` also builds the HIP tests. `STRATA_HIP_ARCHS` picks other architectures; for the RX 6000
-package use `STRATA_HIP_ARCHS="gfx1030;gfx1031"` and `package_engine.py --variant rdna2`.
+`dist\quasar-windows-x64-hip.zip`. `START-HERE.bat --backend hip --prebuilt dist\` installs that one.
+`terminal\tools\hip\build_windows.bat tests` also builds the HIP tests. `QUASAR_HIP_ARCHS` picks other architectures; for the RX 6000
+package use `QUASAR_HIP_ARCHS="gfx1030;gfx1031"` and `package_engine.py --variant rdna2`.
 
 ## Build
 
@@ -200,13 +200,13 @@ SSD for its PLE table.
 ```sh
 cmake -S engine -B build-hip \
   -DCMAKE_BUILD_TYPE=Release \
-  -DSTRATA_ENABLE_HIP=ON -DSTRATA_ENABLE_CUDA=OFF \
+  -DQUASAR_ENABLE_HIP=ON -DQUASAR_ENABLE_CUDA=OFF \
   -DCMAKE_HIP_ARCHITECTURES=gfx1100
-cmake --build build-hip --target strata -j2
+cmake --build build-hip --target quasar -j2
 ```
 
 `CMAKE_HIP_ARCHITECTURES` is `gfx1100`, `gfx1101`, `gfx1200`, `gfx1201`, or a list such as `"gfx1100;gfx1201"` (one binary
-for both). gfx1102, gfx1030 and gfx1031 build with a warning. At startup the engine and `strata-device` compare each GPU
+for both). gfx1102, gfx1030 and gfx1031 build with a warning. At startup the engine and `quasar-device` compare each GPU
 they use with the architectures the binary was compiled for and require wave32. A binary carried to another card stops with
 the card's name, its architecture and the build's list.
 
@@ -218,8 +218,8 @@ the card's name, its architecture and the build's list.
   ([Ready-made packages](#ready-made-packages) lists which); a build made with plain `cmake` and started
   through `terminal/serve/server.py` has none, and the prompt GEMMs fall back to plain hipBLAS. On Strix Halo (gfx1151) that read prompts
   20-25% slower in one report (1,043 against 826 tok/s at 8K, hipBLASLt 1.4.1, a single run per arm, not a paired A/B). Point
-  `STRATA_HIPBLASLT_TUNING` at the file in `tools/hip/` (`gfx1151-hipblaslt-100401.txt` for hipBLASLt 1.4.1), or copy it into a
-  `tuning/` folder next to the `strata` binary. The start log then has the line `prefill gemm: hipBLASLt tuning enabled (N rows,
+  `QUASAR_HIPBLASLT_TUNING` at the file in `tools/hip/` (`gfx1151-hipblaslt-100401.txt` for hipBLASLt 1.4.1), or copy it into a
+  `tuning/` folder next to the `quasar` binary. The start log then has the line `prefill gemm: hipBLASLt tuning enabled (N rows,
   gfx1151, version 100401)`; without it, no table was taken.
 
 Run the registered checks with:
@@ -233,7 +233,7 @@ ctest --test-dir build-hip --output-on-failure --timeout 60 -E '^(ple_parity|pla
 
 ### Hy4-Flash: experts on multiple AMD GPUs
 
-`strata-hy4 --gpus 0,1` (or `--gpus 2` / `--devices 0,1`) distributes routed experts across all selected AMD GPUs by default (`HY4_HIP_PEERS=1`). When PCIe peer access (`hipDeviceCanAccessPeer`) is available, partial activations transfer directly with `hipMemcpyPeerAsync`; when peer access is unavailable (or disabled with `HY4_PEER_NO_P2P=1`), the runner falls back automatically to async pinned host bounce buffers.
+`quasar-hy4 --gpus 0,1` (or `--gpus 2` / `--devices 0,1`) distributes routed experts across all selected AMD GPUs by default (`HY4_HIP_PEERS=1`). When PCIe peer access (`hipDeviceCanAccessPeer`) is available, partial activations transfer directly with `hipMemcpyPeerAsync`; when peer access is unavailable (or disabled with `HY4_PEER_NO_P2P=1`), the runner falls back automatically to async pinned host bounce buffers.
 
 Each peer card reserves workspace memory sized automatically for the active prefill chunk (`Tc`); set `HY4_PEER_RESERVE_MB` to override the per-peer reserve explicitly.
 
@@ -247,7 +247,7 @@ together.
 Start args for the original GSQ-RCO IQ3_XXS model (replace the paths):
 
 ```sh
-build-hip/strata --serve \
+build-hip/quasar --serve \
   --pack packs/iq3xxs \
   --native /path/to/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf \
   --ple-gguf /path/to/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_XXS-00002-of-00002.gguf \
@@ -258,11 +258,11 @@ build-hip/strata --serve \
 ```
 
 `--serve` is the engine's internal token protocol. For a browser or OpenAI API, put these args in the `args` array of the
-[server JSON example](ORCA.md#local-server), set `exe` to `build-hip/strata`, and use the matching pack's `tokenizer`
+[server JSON example](ORCA.md#local-server), set `exe` to `build-hip/quasar`, and use the matching pack's `tokenizer`
 directory:
 
 ```sh
-terminal/.venv/bin/python terminal/serve/server.py --engine strata --config strata-hip.json --port 8080
+terminal/.venv/bin/python terminal/serve/server.py --engine quasar --config quasar-hip.json --port 8080
 ```
 
 - Select the AMD device with `ROCR_VISIBLE_DEVICES` or `HIP_VISIBLE_DEVICES` if needed.
@@ -279,22 +279,22 @@ terminal/.venv/bin/python terminal/serve/server.py --engine strata --config stra
 the experts of those slots must also sit in RAM. After the first request of a start the engine prints
 `FileExpertSource: N of M of the prompt path's lendable slots keep their experts in RAM too`. When N is not M, the missing
 experts are read from the pack during the prompt (also a `WARNING` line). The resident set is sized from `MemAvailable` at
-start minus `STRATA_RESIDENT_HEADROOM_GIB` (default 4). If N is short of M, lower the headroom a little and restart; if the
+start minus `QUASAR_RESIDENT_HEADROOM_GIB` (default 4). If N is short of M, lower the headroom a little and restart; if the
 machine then swaps or stalls, raise it. Re-check after a ROCm update.
 
 ### Switches for shared-expert and draft streams
 
 | Switch | Default | Effect |
 | --- | --- | --- |
-| `STRATA_SH_STREAM=1` | Off on HIP, except the gfx1151 table | Shared-expert fork on its own stream. Output is identical; speed goes both ways by PC. `./setup.sh --calibrate` measures it and writes it to the config's `"env"` only when it wins by more than 3%. |
-| `STRATA_MTP_SIDE_STREAM` | Off on HIP, on for gfx103x | `=0` turns it off on gfx103x, `=1` creates it on another HIP card |
-| `STRATA_DENSE_MMQ=1` | No effect since 0.2.16 | The engine has no MMQ kernels any more, so the dense prompt projections always run as dequantize + hipBLAS. Before 0.2.16 this switched them to int8 MMQ kernels. The engine says so at start-up when the setting is on. |
-| `STRATA_HIP_ADAPT_KERNEL_COPY=1` | Off | Adaptive-tier swaps copied by a kernel instead of the SDMA engine; a workaround for a gfx1030 hang with MMQ prompts and adaptive swaps (untested by the reporter) |
+| `QUASAR_SH_STREAM=1` | Off on HIP, except the gfx1151 table | Shared-expert fork on its own stream. Output is identical; speed goes both ways by PC. `./setup.sh --calibrate` measures it and writes it to the config's `"env"` only when it wins by more than 3%. |
+| `QUASAR_MTP_SIDE_STREAM` | Off on HIP, on for gfx103x | `=0` turns it off on gfx103x, `=1` creates it on another HIP card |
+| `QUASAR_DENSE_MMQ=1` | No effect since 0.2.16 | The engine has no MMQ kernels any more, so the dense prompt projections always run as dequantize + hipBLAS. Before 0.2.16 this switched them to int8 MMQ kernels. The engine says so at start-up when the setting is on. |
+| `QUASAR_HIP_ADAPT_KERNEL_COPY=1` | Off | Adaptive-tier swaps copied by a kernel instead of the SDMA engine; a workaround for a gfx1030 hang with MMQ prompts and adaptive swaps (untested by the reporter) |
 
-**Why `STRATA_SH_STREAM` goes both ways.** The fork has to hide something. With experts on the CPU in the window, the shared expert forks
-off only after the doorbell is published (`STRATA_SH_FORK_LATE`, `engine/src/core/verify.cpp`), so it runs while the GPU would otherwise wait for the
+**Why `QUASAR_SH_STREAM` goes both ways.** The fork has to hide something. With experts on the CPU in the window, the shared expert forks
+off only after the doorbell is published (`QUASAR_SH_FORK_LATE`, `engine/src/core/verify.cpp`), so it runs while the GPU would otherwise wait for the
 CPU pool. On a 16 GB card whose cache holds only part of the experts that wait is about half of a verify window (one RX 6900 XT under Linux,
-4,859 slots, `STRATA_DECODE_TIMING=1`: GPU-reach wait 20.7 of 39.1 ms per window), which is where #1272's gain comes from. When every routed
+4,859 slots, `QUASAR_DECODE_TIMING=1`: GPU-reach wait 20.7 of 39.1 ms per window), which is where #1272's gain comes from. When every routed
 expert is on the GPU there is no wait to fill, and the fork is two cross-stream event dependencies per layer and nothing else: 7fd67dd measured
 it on an R9700 with `--resident-experts` and the KV stream path running (48,067-token prompt), 43.4 tok/s with the fork against 62.9 without;
 a 256-token prompt barely moved (65.4 and 62.7). Windows adds its own cost to every cross-stream dependency (#816).
@@ -302,12 +302,12 @@ a 256-token prompt barely moved (65.4 and 62.7). Windows adds its own cost to ev
 **Windows with KV streaming: leave it off.** On one RX 6900 XT under Windows 11 (the 0.2.3 `rdna2` package, engine 0.1.48, Qwen3.8-Flash-Next
 IQ3_S, 64K context, `--kv int8 --kv-resident 32768 --vram-reserve-mib 1536`) the fork together with KV streaming stopped the engine on its first
 request ("verify: unspecified launch failure", in other starts first reported by the MTP draft step; exit code 0xC0000409). With the fork off, or
-without `--kv-resident`, the same setup answered normally. Removing the other switches one at a time (`STRATA_HIP_PROMPT_F16`, `STRATA_HC_PERSIST`,
-`STRATA_HIP_ADAPT_KERNEL_COPY`, `STRATA_PREFILL_CPU_SHARE`, `STRATA_PIPED_CONCURRENT`, `STRATA_PREFILL_STREAM_MIN`, `STRATA_IO_THREADS`, a rocBLAS
-table) did not clear it; removing `STRATA_SH_STREAM` did. Two RX 6900 XT under Linux (layer split, the same model, the fork and `--kv-resident
+without `--kv-resident`, the same setup answered normally. Removing the other switches one at a time (`QUASAR_HIP_PROMPT_F16`, `QUASAR_HC_PERSIST`,
+`QUASAR_HIP_ADAPT_KERNEL_COPY`, `QUASAR_PREFILL_CPU_SHARE`, `QUASAR_PIPED_CONCURRENT`, `QUASAR_PREFILL_STREAM_MIN`, `QUASAR_IO_THREADS`, a rocBLAS
+table) did not clear it; removing `QUASAR_SH_STREAM` did. Two RX 6900 XT under Linux (layer split, the same model, the fork and `--kv-resident
 32768`) have served without the fault since 0.1.40. It is one PC and one card, and the faulting kernel was not isolated. So `--calibrate` does
-not measure the fork on Windows when KV streaming is on, `strata tune` never picks it there, and a config that sets it by hand gets a warning
-line at the start; nothing is refused. If you have an RX 6000 card on Windows and want to help, run it once with `STRATA_SH_STREAM=1` and
+not measure the fork on Windows when KV streaming is on, `quasar tune` never picks it there, and a config that sets it by hand gets a warning
+line at the start; nothing is refused. If you have an RX 6000 card on Windows and want to help, run it once with `QUASAR_SH_STREAM=1` and
 `--kv-resident` and tell us in [#3895](https://github.com/Niko1221/Strata/pull/3895) whether the first request answered, with the card and the driver.
 
 
@@ -318,28 +318,28 @@ them in the server config's `env`, or in the shell.
 
 | Switch | Cards | Default | Effect |
 | --- | --- | --- | --- |
-| `STRATA_HIP_WMMA` | gfx12; gfx11 on request | gfx12 Linux: on with int8 KV. Windows and gfx11: `=1` | QSA prompt attention on the matrix cores. `=0` off; `=auto` takes it for batches of `STRATA_HIP_WMMA_MIN_Q` (64) or more queries, on gfx12 and now also on gfx11 (RX 7000, Strix Halo gfx1151, Radeon 780M); the 64 was measured on the R9700 only. Not bitwise: greedy text can differ from about token 50 on. |
-| `STRATA_PF_FUSED` | gfx12 native IQ packs; integrated gfx11 | gfx12 Linux: on for IQ3_S, IQ3_XXS and Q2_0 gate/up. Integrated gfx11 on Linux (Radeon 780M / 760M gfx1103, 890M / 880M gfx1150, Strix Halo gfx1151): on. IQ2 formats on gfx12, discrete gfx11 and Windows (the Strix Halo on Windows has it in its own set): `=1` | Prompt experts on int8 matrix-core kernels instead of MMQ. `=0` keeps MMQ in a build that has it (the release builds of 0.2.16 and later have none: `=0` there runs the prompt experts on the native int8 kernels, #6251); `STRATA_PF_FUSED_NATIVE=0` keeps MMQ with the flag set. Radeon 780M, Q2_0: prompt x1.30 at 2K tokens and x1.13 at 8K, no change at 300 and 1,000 tokens; forced-token KL against the FP16 path (24 prompts of 2,048 tokens, 64 tokens each) 0.0060 against 0.0054 for MMQ (ratio 1.10, 95% CI 0.93 to 1.37). The 890M / 880M and Strix Halo take it by the same rule and were not run. |
-| `STRATA_SCORES_THREAD` | gfx12, gfx1100 | gfx12: on; gfx1100: `=1` | Exact long-prompt QSA scorer (below). `=0` off. |
-| `STRATA_SELECT_WMMA=1` | gfx12 | Off | Matrix-core block scorer for the QSA top-k; selects slightly differently |
-| `STRATA_HC_Q8` | gfx12, gfx1151 | On | 8-bit hyper-connection weights; `=0` restores the bf16 read ([below](#strix-halo-8-bit-hyper-connection-weights-default-on-gfx1151)) |
-| `STRATA_GDN_CHUNKED=1` | gfx11 | Off | Chunked prompt GDN (next section) |
-| `STRATA_PF_GEMM`, `STRATA_PF_PAD` | gfx11 only | Off | RDNA4 runs neither; the engine does not pad where no kernel reads the stride |
-| `STRATA_HIP_ROUTER_OLD=1` | all HIP | Off | Run the portable MoE router kernel instead of the fast one |
-| `STRATA_PREFILL_WARM=0` | all | On | Turn off the warm-up BF16 and FP16 products run while the expert arena loads |
-| `STRATA_HIP_QUEUE_PRIME=0` | gfx1200, gfx1201, Linux | On | Turn off the ordered opening of two GPU queues at start (it avoids slow starts) |
-| `STRATA_PLE_AUTO_RAM=0` | all | On where the RAM fits | Keep the n-gram table in RAM when `--ple-io` was not given (RDNA4: 8K prompt +22.5%, see [RDNA4](#rdna4-gfx1201)); `=0` keeps the direct reads |
-| `STRATA_TOPK_OLD=1`, `STRATA_TOPK_STREAM=0` | HIP | Off | Run the original top-k kernel, or the register kernel in the 90K-135K band |
+| `QUASAR_HIP_WMMA` | gfx12; gfx11 on request | gfx12 Linux: on with int8 KV. Windows and gfx11: `=1` | QSA prompt attention on the matrix cores. `=0` off; `=auto` takes it for batches of `QUASAR_HIP_WMMA_MIN_Q` (64) or more queries, on gfx12 and now also on gfx11 (RX 7000, Strix Halo gfx1151, Radeon 780M); the 64 was measured on the R9700 only. Not bitwise: greedy text can differ from about token 50 on. |
+| `QUASAR_PF_FUSED` | gfx12 native IQ packs; integrated gfx11 | gfx12 Linux: on for IQ3_S, IQ3_XXS and Q2_0 gate/up. Integrated gfx11 on Linux (Radeon 780M / 760M gfx1103, 890M / 880M gfx1150, Strix Halo gfx1151): on. IQ2 formats on gfx12, discrete gfx11 and Windows (the Strix Halo on Windows has it in its own set): `=1` | Prompt experts on int8 matrix-core kernels instead of MMQ. `=0` keeps MMQ in a build that has it (the release builds of 0.2.16 and later have none: `=0` there runs the prompt experts on the native int8 kernels, #6251); `QUASAR_PF_FUSED_NATIVE=0` keeps MMQ with the flag set. Radeon 780M, Q2_0: prompt x1.30 at 2K tokens and x1.13 at 8K, no change at 300 and 1,000 tokens; forced-token KL against the FP16 path (24 prompts of 2,048 tokens, 64 tokens each) 0.0060 against 0.0054 for MMQ (ratio 1.10, 95% CI 0.93 to 1.37). The 890M / 880M and Strix Halo take it by the same rule and were not run. |
+| `QUASAR_SCORES_THREAD` | gfx12, gfx1100 | gfx12: on; gfx1100: `=1` | Exact long-prompt QSA scorer (below). `=0` off. |
+| `QUASAR_SELECT_WMMA=1` | gfx12 | Off | Matrix-core block scorer for the QSA top-k; selects slightly differently |
+| `QUASAR_HC_Q8` | gfx12, gfx1151 | On | 8-bit hyper-connection weights; `=0` restores the bf16 read ([below](#strix-halo-8-bit-hyper-connection-weights-default-on-gfx1151)) |
+| `QUASAR_GDN_CHUNKED=1` | gfx11 | Off | Chunked prompt GDN (next section) |
+| `QUASAR_PF_GEMM`, `QUASAR_PF_PAD` | gfx11 only | Off | RDNA4 runs neither; the engine does not pad where no kernel reads the stride |
+| `QUASAR_HIP_ROUTER_OLD=1` | all HIP | Off | Run the portable MoE router kernel instead of the fast one |
+| `QUASAR_PREFILL_WARM=0` | all | On | Turn off the warm-up BF16 and FP16 products run while the expert arena loads |
+| `QUASAR_HIP_QUEUE_PRIME=0` | gfx1200, gfx1201, Linux | On | Turn off the ordered opening of two GPU queues at start (it avoids slow starts) |
+| `QUASAR_PLE_AUTO_RAM=0` | all | On where the RAM fits | Keep the n-gram table in RAM when `--ple-io` was not given (RDNA4: 8K prompt +22.5%, see [RDNA4](#rdna4-gfx1201)); `=0` keeps the direct reads |
+| `QUASAR_TOPK_OLD=1`, `QUASAR_TOPK_STREAM=0` | HIP | Off | Run the original top-k kernel, or the register kernel in the 90K-135K band |
 
 ### Opt-in chunked prompt GDN on gfx11
 
-`STRATA_GDN_CHUNKED=1` runs the prompt's gated DeltaNet recurrence in 16-token chunks on the gfx11 matrix cores, with FP16
+`QUASAR_GDN_CHUNKED=1` runs the prompt's gated DeltaNet recurrence in 16-token chunks on the gfx11 matrix cores, with FP16
 operands and FP32 accumulation, and fuses the output norm. It is off by default because rounding differs from the
 token-by-token FP32 recurrence. The CUDA switch of the same name uses a separate FP32 implementation. `=2` is the same as 1
 here.
 
 The HIP path accepts gfx1100, gfx1101, gfx1102, gfx1150 and gfx1151 and prompt chunks of at least 64 tokens. Other cards,
-shorter chunks, an output row stride not divisible by eight, and `STRATA_GDN_REC_HEADS` use the existing recurrence. Speed
+shorter chunks, an output row stride not divisible by eight, and `QUASAR_GDN_REC_HEADS` use the existing recurrence. Speed
 and numerical checks were run on gfx1151 only.
 
 > **Measured on:** Ryzen AI Max+ 395 (gfx1151), ROCm 7.14.1, UD-IQ4_XS, engine version not recorded, whole-prompt `prompt_ms`, 11 alternating
@@ -367,10 +367,10 @@ for i in 1 2 3; do ./build-hip/hip_gdn_chunked --bench-default; ./build-hip/hip_
 
 ### Exact long-prompt QSA scorer
 
-`STRATA_SCORES_THREAD=1` enables a HIP port of the exact score kernel on gfx1100 for batches of at least 64 queries with at
-least 16,385 live index blocks. On gfx12 it is on by default for those batches and `STRATA_SCORES_THREAD=0` turns it off. It
+`QUASAR_SCORES_THREAD=1` enables a HIP port of the exact score kernel on gfx1100 for batches of at least 64 queries with at
+least 16,385 live index blocks. On gfx12 it is on by default for those batches and `QUASAR_SCORES_THREAD=0` turns it off. It
 is bitwise equal to the warp scorer. The default, short-prompt and decode paths keep the existing scorer.
-`STRATA_SCORES_THREAD_TRACE=1` prints an engagement line.
+`QUASAR_SCORES_THREAD_TRACE=1` prints an engagement line.
 
 > **Measured on:** Radeon AI PRO R9700 (gfx1201), 256-query batches, fresh prompts, engine 0.1.45.
 
@@ -410,17 +410,17 @@ engine, and remove it to go back. If the engine runs in a systemd unit, limit it
 The RX 9070 / 9070 XT and the Radeon AI PRO R9700 run the same kernels as gfx1100: wave32, 64 KiB of LDS per workgroup, the
 signed dot4 instruction and a 100 MHz wall clock. Switch defaults for gfx12 are in [Speed switches](#speed-switches).
 
-- **Inkling-2-Mini fast kernel set (Radeon AI PRO R9700 32 GB only):** `--fast-kernels` (or `STRATA_INK_FAST_KERNELS=1`, also `STRATA_INK_R9700=1`)
+- **Inkling-2-Mini fast kernel set (Radeon AI PRO R9700 32 GB only):** `--fast-kernels` (or `QUASAR_INK_FAST_KERNELS=1`, also `QUASAR_INK_R9700=1`)
   runs the card's extra kernels: the Q8 trunk with the column-2027 pin, GQA-4 attention, K-coalesced MoE, the Q4 unembed screen, the
   DFlash 2 fast path, the on-GPU candidate rows and a prefill chunk of 16384 (2048 with `--parallel 2` or more). It is the faster mode: answers differ slightly
-  from the default, so it is off unless you ask. Without it an R9700 runs what 0.2.23 ran (`STRATA_INK_R9700=0` turns every R9700 kernel off,
-  `STRATA_INK_R9700_EXACT=1` asks for the lossless form), with the candidate rows from two users up (`STRATA_INK_R9700_CAND=1` or `0` written out wins) and the 0.2.23 batched drafter step, and with a prompt step that
+  from the default, so it is off unless you ask. Without it an R9700 runs what 0.2.23 ran (`QUASAR_INK_R9700=0` turns every R9700 kernel off,
+  `QUASAR_INK_R9700_EXACT=1` asks for the lossless form), with the candidate rows from two users up (`QUASAR_INK_R9700_CAND=1` or `0` written out wins) and the 0.2.23 batched drafter step, and with a prompt step that
   as 0.2.23 had: 8192 tokens for one user (long prompts read about 1.7 times faster than in 0.2.23, same answers), 2048 for two to fifteen users, 512 for sixteen or more, and with
   one user 512 when the free VRAM after start-up is under the big step's extra scratch (about 5.7 GiB) plus 2 GiB.
-  The engine prints the chosen step once at start. `STRATA_INK_R9700_CHUNK=N` written out always wins over this rule. On any other card the flag prints one line and changes nothing. A request
+  The engine prints the chosen step once at start. `QUASAR_INK_R9700_CHUNK=N` written out always wins over this rule. On any other card the flag prints one line and changes nothing. A request
   that samples (temperature above 0) always takes the exact full-vocabulary rows, and a prefill step whose scratch cannot be
   allocated is read again in smaller pieces. The switches are in [SETTINGS.md](SETTINGS.md).
-- **Build and tests:** `-DCMAKE_HIP_ARCHITECTURES=gfx1201 -DSTRATA_BUILD_TESTS=ON`. On an R9700,
+- **Build and tests:** `-DCMAKE_HIP_ARCHITECTURES=gfx1201 -DQUASAR_BUILD_TESTS=ON`. On an R9700,
   `ple_parity` (needs the Q2_0 fixture) and `expert_multi_test` (needs AVX-512) fail for reasons outside the GPU.
 - **Architecture check:** a gfx1100-only build stops on a gfx1201 card at startup with a plain message.
 - **hipBLASLt:** the gfx120X wheel's hipBLASLt is 1.2.0 and no table ships for it, so Linux `rx9070` uses plain hipBLAS. A
@@ -434,11 +434,11 @@ signed dot4 instruction and a 100 MHz wall clock. Switch defaults for gfx12 are 
   `"split_skip_if_fits": true` (opt-in) runs such a pair on the first card alone when it holds every profiled expert.
   The conversation cache refuses a split at start (exit 2). See [MULTI_GPU.md](MULTI_GPU.md).
 - **First prompt after a start** pays two one-time hipBLAS library loads. The engine runs a tiny BF16 and FP16 product while the
-  arena loads so the first request does not carry them (`STRATA_COLD_TRACE=1` times them).
-- **Pictures:** the card's reader (`strata-vision-hip`) keeps about 1.4 GiB of VRAM. It has not run on an RDNA3 card
+  arena loads so the first request does not carry them (`QUASAR_COLD_TRACE=1` times them).
+- **Pictures:** the card's reader (`quasar-vision-hip`) keeps about 1.4 GiB of VRAM. It has not run on an RDNA3 card
   (gfx1100-gfx1102) or on Windows with an AMD card.
 - **PLE table residency (0.2.7):** when `--ple-io` is not given and the machine has room for the n-gram table plus
-  8 GiB, the engine keeps the table in RAM (`--ple-io ram`: map, pre-touch, mlock attempt; `STRATA_PLE_AUTO_RAM=0`
+  8 GiB, the engine keeps the table in RAM (`--ple-io ram`: map, pre-touch, mlock attempt; `QUASAR_PLE_AUTO_RAM=0`
   turns the policy off, an explicit `--ple-io` always wins). The rows are random reads in a 26.8 GiB table, so this
   is the one prompt lever that paid on this card. Measured on p620 (R9700 32 GB, IQ3_S, engine 0.1.51, 24576 expert
   pairs of which 13207 resident): 8K prompt 2045 tok/s with direct reads, 2276 with `mmap`, **2506 with the table in
@@ -453,7 +453,7 @@ signed dot4 instruction and a 100 MHz wall clock. Switch defaults for gfx12 are 
   (+4.7%), prompt speed unchanged. Under `terminal/serve/server.py` a short chat decodes 84.4 -> 93.2 (+10.4%). The CPU lane
   rounds a missing expert's FP32 rows differently from the GPU lane, so this changes bits: the first-token KL of 0.0
   against 0.55 is **0.0013 mean** (median 0.0011, max 0.0047, same top-1 in 12 of 12 prompts), below the engine's own
-  implementation-noise scale. gfx12 native packs therefore **start** at 0.15 (`STRATA_PCIE_FRAC_DEFAULT=old` restores
+  implementation-noise scale. gfx12 native packs therefore **start** at 0.15 (`QUASAR_PCIE_FRAC_DEFAULT=old` restores
   0.55; an explicit `--pcie-frac` always wins); the CUDA and gfx11 parts keep their own measured values. This is the same
   class of finding as the pcie-frac default being wrong on the 3060 and P100 in the CUDA plan.
 - **Not validated:** answer-quality benchmarks and contexts beyond 16K on the 9070 XT.
@@ -480,14 +480,14 @@ The engine prints one line at start-up that names what it set.
 
 | Switch | What it does |
 | --- | --- |
-| `STRATA_HIP_WMMA=1` | Prompt attention on the matrix cores (needs `--kv int8`) |
-| `STRATA_PF_GEMM=1` | The prompt's FP16 projections on the 128 x 256 WMMA GEMM |
-| `STRATA_PA_FAST=1` | Prompt attention with single FP16 q and p |
-| `STRATA_SELECT_WMMA=1` | The block scorer on the matrix cores |
-| `STRATA_HC_UPMIX=1` | The hyper-connection up projection with its epilogue |
+| `QUASAR_HIP_WMMA=1` | Prompt attention on the matrix cores (needs `--kv int8`) |
+| `QUASAR_PF_GEMM=1` | The prompt's FP16 projections on the 128 x 256 WMMA GEMM |
+| `QUASAR_PA_FAST=1` | Prompt attention with single FP16 q and p |
+| `QUASAR_SELECT_WMMA=1` | The block scorer on the matrix cores |
+| `QUASAR_HC_UPMIX=1` | The hyper-connection up projection with its epilogue |
 
-`STRATA_IGPU_PROMPT_SET=0` turns the whole set off, `=1` turns it on where it is not the default. Each switch keeps `=0` as its
-off switch. `STRATA_IGPU_DEFAULTS=0` turns the set off whatever else is set. The same code applies on Windows but was not
+`QUASAR_IGPU_PROMPT_SET=0` turns the whole set off, `=1` turns it on where it is not the default. Each switch keeps `=0` as its
+off switch. `QUASAR_IGPU_DEFAULTS=0` turns the set off whatever else is set. The same code applies on Windows but was not
 tested there. Strix Halo has separate speed switches ([STRIX_HALO.md](STRIX_HALO.md)).
 
 > **Measured on:** Radeon 780M (Ryzen 7 255), Q2_0, `--kv int8`, 4K prompt, engine version not recorded, one run each.
@@ -503,7 +503,7 @@ switches round differently from the old path; on an R9700 with the same kernels 
 
 **The 780M resets its GPU on some firmware.** On the current Ubuntu firmware (gc 11.0.1 MES) a GPU reset can follow when the
 kernel evicts the process's GPU queues while a kernel with barriers runs ([RADEON_780M.md](RADEON_780M.md)). The prompt set does
-not cause it. `STRATA_ARENA_PIN_GIB=none` shortened the eviction time but did not stop the resets and cost 1-4% speed, so it
+not cause it. `QUASAR_ARENA_PIN_GIB=none` shortened the eviction time but did not stop the resets and cost 1-4% speed, so it
 is not the default. A newer `linux-firmware` is the likely cure and is a host change.
 
 ## Community-validated cards
@@ -533,7 +533,7 @@ The RX 6800 / 6800 XT / 6900 XT / 6950 XT run the same kernels: wave32 and 64 Ki
 `v_dot4_i32_iu8`, so `dp4a` uses the plain signed `v_dot4_i32_i8` (`__builtin_amdgcn_sdot4`). There is no WMMA; the QSA scorer
 takes the ordered FP32 fallback. CMake lists gfx1030 as unvalidated. The `rx6000` and `rdna2` packages are built and not tested on
 a real RX 6000 card; the numbers here come from community machines with engines built from source. Please report a run on an
-RX 6000 card with the end of `strata-<model>.log`.
+RX 6000 card with the end of `quasar-<model>.log`.
 
 hipBLASLt ships no gfx1030 kernels, so there is no hipBLASLt table and the plain hipBLAS path runs. rocBLAS on gfx1030 has tuned
 kernels for FP16-in / FP16-out GEMMs only; the prompt path's FP16-in / FP32-out and BF16 products run generic kernels about
@@ -541,17 +541,17 @@ kernels for FP16-in / FP16-out GEMMs only; the prompt path's FP16-in / FP32-out 
 
 | Switch | Effect |
 | --- | --- |
-| `STRATA_HIP_PROMPT_F16=1` | Runs the 16-bit prompt GEMMs FP16 in and out. On by default on a Radeon 780M (gfx1103) under Linux and on the RX 6000 cards (gfx1030 / gfx1031 / gfx1032, from 0.2.16); `=0` turns it off there; every other card needs `=1`. RX 6700 XT, IQ2_XS, 16 prompts of 2K, against the exact FP32 products: KL 0.00549 against 0.00621 for the old route, prompts 11-14 % faster; 8K prompts not measured. Windows not measured by us (community runs on RX 6800 / 6900 XT used `=1`). Radeon 780M, Q2_0, prompt x1.11 / x1.15 / x1.19 / x1.25 at 300 / 1,000 / 2,048 / 8,192 tokens (x1.11 / x1.15 / x1.63 / x1.45 beside `STRATA_PF_FUSED=1`); forced-token KL against the FP16 path 0.00593 against 0.00543 for MMQ (24 prompts, 64 tokens each, ratio 1.09, 95% CI 0.97 to 1.23). On a Radeon AI PRO R9700 (gfx1201) the dense GEMMs are slower with it (x0.70 to x0.72), so it stays opt-in there. `STRATA_F16_RANGE=1` prints, per prompt, the largest value that entered or left FP16 (FP16 ends at 65504); `STRATA_DBG_NAN=1` counts non-finite FP16 outputs. Checks: [2026-10-04-rdna2-fp16-prompt](bench-results/2026-10-04-rdna2-fp16-prompt/README.md). |
-| `STRATA_RDNA2_SGEMM=1` | Widens both GEMM inputs to FP32 (exact) and runs SGEMM, no 65504 limit. `=all` forces it on any AMD card. With `STRATA_HIP_PROMPT_F16=1` the FP16 route runs first and SGEMM takes the products it leaves. Slower than the FP16 route. |
-| `STRATA_ROCBLAS_TUNING=<file or dir>` | A rocBLAS solution table for the FP16 route; setup points the engine at the directory when a table for the architecture exists. The log says `rocBLAS tuning enabled (... rows ...)` or why not. See [rocBLAS table](#rocblas-table-gfx103x). |
-| `STRATA_SELECT_SIMT=1` | QSA block scores on the FP32 tiled scorer instead of the warp kernel; helps long prompts (128K: +7.4%). Not bitwise the warp kernel. [Data](bench-results/2026-10-07-rdna2-qsa-select-simt/README.md). |
-| `STRATA_HC_PERSIST=1` | The verifier's hyper-connection read as one persistent kernel (HIP, wave32). Measured on 2x RX 6900 XT: -2.8% to -4.2% ms per verify window. Not offered on gfx11 and gfx12. Opt-in for measurement on gfx103x. [Data](bench-results/2026-10-12-hc-persist-gfx1030/README.md). |
-| `STRATA_FILE_CACHE_OLD_RULE` | gfx906 keeps the old file-tier cache rule; `=1` forces it on any Linux build, `=0` the current one |
+| `QUASAR_HIP_PROMPT_F16=1` | Runs the 16-bit prompt GEMMs FP16 in and out. On by default on a Radeon 780M (gfx1103) under Linux and on the RX 6000 cards (gfx1030 / gfx1031 / gfx1032, from 0.2.16); `=0` turns it off there; every other card needs `=1`. RX 6700 XT, IQ2_XS, 16 prompts of 2K, against the exact FP32 products: KL 0.00549 against 0.00621 for the old route, prompts 11-14 % faster; 8K prompts not measured. Windows not measured by us (community runs on RX 6800 / 6900 XT used `=1`). Radeon 780M, Q2_0, prompt x1.11 / x1.15 / x1.19 / x1.25 at 300 / 1,000 / 2,048 / 8,192 tokens (x1.11 / x1.15 / x1.63 / x1.45 beside `QUASAR_PF_FUSED=1`); forced-token KL against the FP16 path 0.00593 against 0.00543 for MMQ (24 prompts, 64 tokens each, ratio 1.09, 95% CI 0.97 to 1.23). On a Radeon AI PRO R9700 (gfx1201) the dense GEMMs are slower with it (x0.70 to x0.72), so it stays opt-in there. `QUASAR_F16_RANGE=1` prints, per prompt, the largest value that entered or left FP16 (FP16 ends at 65504); `QUASAR_DBG_NAN=1` counts non-finite FP16 outputs. Checks: [2026-10-04-rdna2-fp16-prompt](bench-results/2026-10-04-rdna2-fp16-prompt/README.md). |
+| `QUASAR_RDNA2_SGEMM=1` | Widens both GEMM inputs to FP32 (exact) and runs SGEMM, no 65504 limit. `=all` forces it on any AMD card. With `QUASAR_HIP_PROMPT_F16=1` the FP16 route runs first and SGEMM takes the products it leaves. Slower than the FP16 route. |
+| `QUASAR_ROCBLAS_TUNING=<file or dir>` | A rocBLAS solution table for the FP16 route; setup points the engine at the directory when a table for the architecture exists. The log says `rocBLAS tuning enabled (... rows ...)` or why not. See [rocBLAS table](#rocblas-table-gfx103x). |
+| `QUASAR_SELECT_SIMT=1` | QSA block scores on the FP32 tiled scorer instead of the warp kernel; helps long prompts (128K: +7.4%). Not bitwise the warp kernel. [Data](bench-results/2026-10-07-rdna2-qsa-select-simt/README.md). |
+| `QUASAR_HC_PERSIST=1` | The verifier's hyper-connection read as one persistent kernel (HIP, wave32). Measured on 2x RX 6900 XT: -2.8% to -4.2% ms per verify window. Not offered on gfx11 and gfx12. Opt-in for measurement on gfx103x. [Data](bench-results/2026-10-12-hc-persist-gfx1030/README.md). |
+| `QUASAR_FILE_CACHE_OLD_RULE` | gfx906 keeps the old file-tier cache rule; `=1` forces it on any Linux build, `=0` the current one |
 
 **Decode: the miss split follows the CPU pool (PcieAuto) by default (#4007).** The start-up share only looks at the link
 (0.35-0.39 on a x8 PCIe 4 card, 0.55 on x16), which is too high when the CPU pool is fast. On a discrete gfx103x card the
 share is now refined in the first decode windows from the pool's time per missed expert, as on gfx12 and CUDA. Engine 0.1.59
-(release 0.2.13), unset against `STRATA_PCIE_FRAC_DEFAULT=auto`, ten interleaved pairs each, prompt speed unchanged in every run:
+(release 0.2.13), unset against `QUASAR_PCIE_FRAC_DEFAULT=auto`, ten interleaved pairs each, prompt speed unchanged in every run:
 
 | Machine | Share | 4K decode | 32K decode |
 | --- | --- | ---: | ---: |
@@ -561,8 +561,8 @@ share is now refined in the first decode windows from the pool's time per missed
 | RX 6700 XT (gfx1031), Linux, probe 2.8 GB/s (maintainers, engine 0.1.61, 3 pairs, [details](bench-results/2026-11-14-rdna2-pcie-auto/README.md#maintainers-check-on-an-rx-6700-xt-2026-11-16)) | 0.08, no change | 19.44 -> 19.41 (-0.2%, 1/3) | not run |
 
 Windows gains the most because each GPU submission costs more there, so moving missed experts to the CPU pool pays more.
-`STRATA_PCIE_FRAC_DEFAULT=old` keeps the start-up share, an explicit `--pcie-frac` always wins, and integrated gfx103x
-(gfx1035 / gfx1036) and `STRATA_DEFAULTS=026` keep the old behaviour. Like on gfx12, the CPU lane rounds a missing expert's
+`QUASAR_PCIE_FRAC_DEFAULT=old` keeps the start-up share, an explicit `--pcie-frac` always wins, and integrated gfx103x
+(gfx1035 / gfx1036) and `QUASAR_DEFAULTS=026` keep the old behaviour. Like on gfx12, the CPU lane rounds a missing expert's
 rows differently from the GPU lane, so output changes in the last bits. Data:
 [2026-11-14-rdna2-pcie-auto](bench-results/2026-11-14-rdna2-pcie-auto/README.md).
 
@@ -588,75 +588,75 @@ Other gfx103x and RDNA2-adjacent cards (community reports):
 | --- | --- |
 | gfx1031, RX 6700 XT 12 GB (#524, #1027) | Setup knows it (`gfx103X-all` wheels, unvalidated). IQ2_XS on ROCm 7.2.4: decode 30-32 tok/s, prompt about 300 tok/s, 6 of 6 needles. The default list of `build_windows.bat` includes it. |
 | RX 6800M 12 GB, Windows, self-built (#915, #1078) | Q2_0: decode 9-27 tok/s, prompt 50-114 tok/s; experts stream from disk with 31 GB RAM |
-| gfx1030, Radeon Pro V620 32 GB, Windows 11 | Windows names it "AMD Radeon Pro V620", which no name rule maps; setup and Control read its PCI id 0x73A1 as gfx1030. Ryzen 7 7840HS, 62 GB RAM, driver 32.0.12033.5037, the card on a 2.8 GB/s host-to-device link (the engine's PCIe probe). GSQ-RCO IQ2_XS, `--max-context 262144 --kv k8v4 --kv-resident 32768`, MTP with `--spec 4 --spec-min-p 0.5`, `--conversation-cache-mib 23000`, a speed-projection control vector (`--cvec-mode project`). Engine 0.1.41: decode 47-60 tok/s, prompts of 43K-118K tokens 308-324 tok/s. Engine 0.1.44.1: decode 39-55 tok/s; a 20K-token prompt 395 tok/s; with `STRATA_HIP_PROMPT_F16=1`, prompts of 44K and 46K tokens 650 and 534 tok/s. Read from the server log, not a benchmark run |
+| gfx1030, Radeon Pro V620 32 GB, Windows 11 | Windows names it "AMD Radeon Pro V620", which no name rule maps; setup and Control read its PCI id 0x73A1 as gfx1030. Ryzen 7 7840HS, 62 GB RAM, driver 32.0.12033.5037, the card on a 2.8 GB/s host-to-device link (the engine's PCIe probe). GSQ-RCO IQ2_XS, `--max-context 262144 --kv k8v4 --kv-resident 32768`, MTP with `--spec 4 --spec-min-p 0.5`, `--conversation-cache-mib 23000`, a speed-projection control vector (`--cvec-mode project`). Engine 0.1.41: decode 47-60 tok/s, prompts of 43K-118K tokens 308-324 tok/s. Engine 0.1.44.1: decode 39-55 tok/s; a 20K-token prompt 395 tok/s; with `QUASAR_HIP_PROMPT_F16=1`, prompts of 44K and 46K tokens 650 and 534 tok/s. Read from the server log, not a benchmark run |
 | gfx1032, RX 6600 / 6600 XT / 6650 XT (#1375) | Unvalidated. In the ready-made RX 6000 engine from 0.2.16 (built, not tested on a real RX 6600). One RX 6650 XT 8 GB (Fedora, ROCm 7.1.1) built the engine for gfx1032 and served a model end to end; no parity or KL run. Ran under Windows as the helper expert GPU of an RX 6800 ([SECOND_GPU.md](SECOND_GPU.md)): +8-18% decode over the 6800 alone. |
-| gfx1150, Radeon 890M (#1217) | Builds and runs as an unvalidated target. MINISFORUM N5 PRO, 96 GB, TheRock ROCm 7.14.1, IQ3_XXS: decode 15-19 tok/s, prompts 125-130 tok/s on plain hipBLAS and 1.5-1.7x faster with `gfx1150-hipblaslt-100401.txt`. Setup does not install for it: build with `-DCMAKE_HIP_ARCHITECTURES=gfx1150` and point `STRATA_HIPBLASLT_TUNING` at the table. [Report](bench-results/2026-10-07-community-gfx1150/README.md). |
+| gfx1150, Radeon 890M (#1217) | Builds and runs as an unvalidated target. MINISFORUM N5 PRO, 96 GB, TheRock ROCm 7.14.1, IQ3_XXS: decode 15-19 tok/s, prompts 125-130 tok/s on plain hipBLAS and 1.5-1.7x faster with `gfx1150-hipblaslt-100401.txt`. Setup does not install for it: build with `-DCMAKE_HIP_ARCHITECTURES=gfx1150` and point `QUASAR_HIPBLASLT_TUNING` at the table. [Report](bench-results/2026-10-07-community-gfx1150/README.md). |
 | gfx1152, Radeon 860M / 840M (#1625) | Builds with a warning; portable kernels; no report; setup does not install for it |
 
 On Windows, setup's ready-made engine runs an RX 6800 beside a 780M iGPU (HIP numbers the RX 6800 as 1).
 
-## RX 7900 XT and RX 6700 XT: the opt-in `STRATA_RDNA23` path
+## RX 7900 XT and RX 6700 XT: the opt-in `QUASAR_RDNA23` path
 
-`STRATA_RDNA23=1` turns on a set of speed changes measured on an RX 7900 XT (gfx1100) and an RX 6700 XT (gfx1031) with a Zen 5
+`QUASAR_RDNA23=1` turns on a set of speed changes measured on an RX 7900 XT (gfx1100) and an RX 6700 XT (gfx1031) with a Zen 5
 host (AVX-512). It is off by default; unset or `0`, the engine runs as without it. It applies only to those two cards: the card
 must name itself "RX 7900 XT" or "RX 6700 XT" (an XTX, a GRE, an RX 6750 XT or a laptop chip with the same PCI ID is refused; the
 PCI ID counts only when the driver reports no model name). Any other card, NVIDIA included, prints one refusal line and runs the
 default paths. The CPU parts (the AVX-512 expert rows and the q4lite CPU expert pool) run only on a CPU with AVX-512; an AVX2 CPU
 keeps the default CPU code.
 
-It changes the answers in the last bits. `STRATA_RDNA23_EXACT=1` (with `STRATA_RDNA23=1`) keeps the parts that are meant to give
-the same bits as the default kernels and leaves the lossy ones off: on a q4lite (`strata-q4-lite`) prompt the CPU takes no expert
-the GPU would run on its matrix cores, on `strata` the adaptive expert overlap (`STRATA_ADAPT_OVERLAP` / `_RESIDENT`) is not
+It changes the answers in the last bits. `QUASAR_RDNA23_EXACT=1` (with `QUASAR_RDNA23=1`) keeps the parts that are meant to give
+the same bits as the default kernels and leaves the lossy ones off: on a q4lite (`quasar-q4-lite`) prompt the CPU takes no expert
+the GPU would run on its matrix cores, on `quasar` the adaptive expert overlap (`QUASAR_ADAPT_OVERLAP` / `_RESIDENT`) is not
 turned on, and the drafter's reduced vocabulary is off. EXACT means the same greedy answers and the golden test's top-1 and KL
 inside its band, not bit for bit. What still differs from the switch-off path:
 
-- the `strata` CPU prompt share (the AVX-512 expert rows) uses the C library's `expf` where the GPU expert uses the GPU's `__expf`,
+- the `quasar` CPU prompt share (the AVX-512 expert rows) uses the C library's `expf` where the GPU expert uses the GPU's `__expf`,
   so a SiLU can differ in the last bit;
 - these RDNA23 defaults are believed to give the same bits but are not gated by EXACT and have no identity gate yet:
-  `STRATA_FUSE_HITS`, `STRATA_ONE_TOKEN_COMMIT`, `STRATA_QFUSE_HC`, `STRATA_I8_DEFER`, `STRATA_GU_NT512`, `STRATA_PF_SHARE_OWN`,
-  `STRATA_KQ_SPLIT` and the tile-8 int8 kernels for K-quants.
+  `QUASAR_FUSE_HITS`, `QUASAR_ONE_TOKEN_COMMIT`, `QUASAR_QFUSE_HC`, `QUASAR_I8_DEFER`, `QUASAR_GU_NT512`, `QUASAR_PF_SHARE_OWN`,
+  `QUASAR_KQ_SPLIT` and the tile-8 int8 kernels for K-quants.
 
-The other switches act only when `STRATA_RDNA23=1` took the card:
+The other switches act only when `QUASAR_RDNA23=1` took the card:
 
-| Switch | Engine | Default under `STRATA_RDNA23=1` | Effect |
+| Switch | Engine | Default under `QUASAR_RDNA23=1` | Effect |
 | --- | --- | --- | --- |
-| `STRATA_RDNA23_CPU_MOE=0` | strata-q4-lite | on | No hybrid CPU / GPU experts (the AVX-512 CPU pool takes the experts that live in RAM for short chunks) |
-| `STRATA_RDNA23_THREADS=N` | strata-q4-lite | physical cores, at most 16 | Threads of that CPU pool (1 to 64) |
-| `STRATA_RDNA23_HC=0` | strata-q4-lite | on | No fused 8-bit hyper-connection decode read |
-| `STRATA_RDNA23_MTP=0` | strata-q4-lite | on | No RDNA23 drafter settings (eager verify windows, the spec K and lookup below) |
-| `STRATA_RDNA23_SPEC_K=N` | strata-q4-lite | `--spec`, 3 when `--spec 2` and experts live in RAM | Draft length (1 to 8) |
-| `STRATA_RDNA23_LOOKUP=N` | strata-q4-lite | 3 | Lookup draft minimum match when `--lookup` was not given; `0` keeps the `--lookup` default |
-| `STRATA_RDNA23_PF_DIRECT=0` | strata-q4-lite | on (7900 XT) | No direct code-list prompt experts |
-| `STRATA_RDNA23_PF_STAGE=0` | strata-q4-lite | on | No VRAM stage buffer for prompt experts that live in RAM |
-| `STRATA_RDNA23_PF_STAGE_MB=N` | strata-q4-lite | 160 (at least 32) | Size of that stage buffer; it is added to the VRAM reserve unless `--vram-reserve` was given |
-| `STRATA_RDNA23_PF_HEADROOM_MB=N` | strata-q4-lite | 128 (at least 64) | VRAM the stage buffer leaves free when the card is short |
-| `STRATA_RDNA23_RDNA2_PF=0` | strata-q4-lite | on (6700 XT) | No RDNA2 prompt kernels for chunks of 16+ tokens (EXACT already leaves out the lossy ones: the dense matrix-core floor 16 and the 6700 XT expert rows) |
-| `STRATA_RDNA23_NO_PLE_MMAP=1` | strata-q4-lite | the n-gram table is mapped | Read the n-gram table as without the switch |
-| `STRATA_RDNA23_SELFTEST=1` | strata-q4-lite | off | Print the CPU pool's self-test (the AVX-512 pool against the scalar CPU expert, bit for bit; the GPU is not part of it) and exit; also `--rdna23-selftest` |
-| `STRATA_RDNA23_NO_PF_SHARE=1` | strata | the CPU prompt share is armed on the 6700 XT | No CPU share of the prompt experts |
-| `STRATA_RDNA23_FORCE_7900_SHARE=1` | strata | off | Arm that CPU share on the 7900 XT too |
-| `STRATA_RDNA23_NO_I8_CPU=1` | strata | on | No int8 CPU expert pairs in the CPU prompt share (under EXACT they run only for chunks of 1,536 tokens or more) |
-| `STRATA_RDNA23_KEEP_PCIE=1` | strata | `--pcie-frac 0` when not given | Keep the default `--pcie-frac` (missed experts may run on the GPU over PCIe); EXACT keeps it too |
-| `STRATA_RDNA23_SPEC=N` | strata | `--spec` | Draft length with `--mtp` (2 up to the verify width) |
-| `STRATA_RDNA23_MTP_SUB=1` | strata | on, off under EXACT | Take the drafter's reduced vocabulary under EXACT too |
-| `STRATA_RDNA23_NO_MTP_SUB=1` | strata | on | No reduced drafter vocabulary |
-| `STRATA_RDNA23_PLE_QD=N` | strata | 256 when `--ple-inflight` was not given | n-gram table reads in flight (1 to 1024) |
+| `QUASAR_RDNA23_CPU_MOE=0` | quasar-q4-lite | on | No hybrid CPU / GPU experts (the AVX-512 CPU pool takes the experts that live in RAM for short chunks) |
+| `QUASAR_RDNA23_THREADS=N` | quasar-q4-lite | physical cores, at most 16 | Threads of that CPU pool (1 to 64) |
+| `QUASAR_RDNA23_HC=0` | quasar-q4-lite | on | No fused 8-bit hyper-connection decode read |
+| `QUASAR_RDNA23_MTP=0` | quasar-q4-lite | on | No RDNA23 drafter settings (eager verify windows, the spec K and lookup below) |
+| `QUASAR_RDNA23_SPEC_K=N` | quasar-q4-lite | `--spec`, 3 when `--spec 2` and experts live in RAM | Draft length (1 to 8) |
+| `QUASAR_RDNA23_LOOKUP=N` | quasar-q4-lite | 3 | Lookup draft minimum match when `--lookup` was not given; `0` keeps the `--lookup` default |
+| `QUASAR_RDNA23_PF_DIRECT=0` | quasar-q4-lite | on (7900 XT) | No direct code-list prompt experts |
+| `QUASAR_RDNA23_PF_STAGE=0` | quasar-q4-lite | on | No VRAM stage buffer for prompt experts that live in RAM |
+| `QUASAR_RDNA23_PF_STAGE_MB=N` | quasar-q4-lite | 160 (at least 32) | Size of that stage buffer; it is added to the VRAM reserve unless `--vram-reserve` was given |
+| `QUASAR_RDNA23_PF_HEADROOM_MB=N` | quasar-q4-lite | 128 (at least 64) | VRAM the stage buffer leaves free when the card is short |
+| `QUASAR_RDNA23_RDNA2_PF=0` | quasar-q4-lite | on (6700 XT) | No RDNA2 prompt kernels for chunks of 16+ tokens (EXACT already leaves out the lossy ones: the dense matrix-core floor 16 and the 6700 XT expert rows) |
+| `QUASAR_RDNA23_NO_PLE_MMAP=1` | quasar-q4-lite | the n-gram table is mapped | Read the n-gram table as without the switch |
+| `QUASAR_RDNA23_SELFTEST=1` | quasar-q4-lite | off | Print the CPU pool's self-test (the AVX-512 pool against the scalar CPU expert, bit for bit; the GPU is not part of it) and exit; also `--rdna23-selftest` |
+| `QUASAR_RDNA23_NO_PF_SHARE=1` | quasar | the CPU prompt share is armed on the 6700 XT | No CPU share of the prompt experts |
+| `QUASAR_RDNA23_FORCE_7900_SHARE=1` | quasar | off | Arm that CPU share on the 7900 XT too |
+| `QUASAR_RDNA23_NO_I8_CPU=1` | quasar | on | No int8 CPU expert pairs in the CPU prompt share (under EXACT they run only for chunks of 1,536 tokens or more) |
+| `QUASAR_RDNA23_KEEP_PCIE=1` | quasar | `--pcie-frac 0` when not given | Keep the default `--pcie-frac` (missed experts may run on the GPU over PCIe); EXACT keeps it too |
+| `QUASAR_RDNA23_SPEC=N` | quasar | `--spec` | Draft length with `--mtp` (2 up to the verify width) |
+| `QUASAR_RDNA23_MTP_SUB=1` | quasar | on, off under EXACT | Take the drafter's reduced vocabulary under EXACT too |
+| `QUASAR_RDNA23_NO_MTP_SUB=1` | quasar | on | No reduced drafter vocabulary |
+| `QUASAR_RDNA23_PLE_QD=N` | quasar | 256 when `--ple-inflight` was not given | n-gram table reads in flight (1 to 1024) |
 
-Two existing settings change with it: `STRATA_Q4_OPT` (the qwen4-opt kernels of a HIP q4_lite build run only on these cards with
-`STRATA_RDNA23=1`; `STRATA_Q4_OPT=0` turns them off) and `STRATA_KQ512_MIN` (the token floor of the AVX-512 CPU expert rows is 1
+Two existing settings change with it: `QUASAR_Q4_OPT` (the qwen4-opt kernels of a HIP q4_lite build run only on these cards with
+`QUASAR_RDNA23=1`; `QUASAR_Q4_OPT=0` turns them off) and `QUASAR_KQ512_MIN` (the token floor of the AVX-512 CPU expert rows is 1
 instead of 8).
 
 ## gfx906 (Instinct MI50 / MI60, Radeon VII): wave64, built from source
 
 gfx906 is wave64 and has no WMMA and no packed byte arithmetic, so the wave32 backend refuses it. A separate opt-in build
-compiles the CUDA sources as HIP through a small compat layer (`include/strata/platform/hip_compat/`), with a CUDA warp mapped
+compiles the CUDA sources as HIP through a small compat layer (`include/quasar/platform/hip_compat/`), with a CUDA warp mapped
 to a logical half of the 64-lane wavefront. Setup does not build it: build by hand and run `terminal/serve/server.py` with a config as
 on any other card.
 
 The gfx906 build is community-tested: the maintainers have no gfx906 card, and the engine here is checked to compile for
-gfx906 and nothing more. The attention switches `STRATA_GFX906_ATTN_QUERY_SWIZZLE=1` and `STRATA_GFX906_ATTN_REDUCE12=1` are
+gfx906 and nothing more. The attention switches `QUASAR_GFX906_ATTN_QUERY_SWIZZLE=1` and `QUASAR_GFX906_ATTN_REDUCE12=1` are
 off by default and compiled only into this build. A wave32 card seen by this build is refused at start. The Qwen3.6 family
-is not part of this build; `strata --families` lists what the binary runs. Please report how it runs on your card.
+is not part of this build; `quasar --families` lists what the binary runs. Please report how it runs on your card.
 
 **ROCm.** AMD's current ROCm releases no longer ship gfx906 libraries. The build used HIP 7.14 from the community image
 [`mixa3607/rocm-gfx906:7.14-complete`](https://hub.docker.com/r/mixa3607/rocm-gfx906) (rocBLAS/hipBLAS with gfx906 kernels)
@@ -665,12 +665,12 @@ on the kernel's amdgpu driver. hipBLASLt is not used.
 ```sh
 # inside the image, with this checkout at /src
 apt-get update && apt-get install -y cmake ninja-build git python3 build-essential
-cmake -S engine -B build-906 -G Ninja -DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906 \
+cmake -S engine -B build-906 -G Ninja -DQUASAR_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906 \
   -DCMAKE_C_COMPILER=/opt/rocm/llvm/bin/clang -DCMAKE_CXX_COMPILER=/opt/rocm/llvm/bin/clang++
-ninja -C build-906 strata
+ninja -C build-906 quasar
 ```
 
-`STRATA_HIP_GFX906` turns on the CUDA targets and refuses `STRATA_ENABLE_HIP` (one HIP build at a time). Run the container with
+`QUASAR_HIP_GFX906` turns on the CUDA targets and refuses `QUASAR_ENABLE_HIP` (one HIP build at a time). Run the container with
 `--device=/dev/kfd --device=/dev/dri --group-add video --ipc=host --ulimit memlock=-1`; on some boards
 `HSA_OVERRIDE_GFX_VERSION=9.0.6` is needed for the runtime to accept the card.
 
@@ -678,12 +678,12 @@ ninja -C build-906 strata
 
 | | gfx906 | Switch |
 | --- | --- | --- |
-| Grouped native experts | Mode 7: signs as `dp4a(g ^ m, u) - dp4a(m, u)`, grids and activations in LDS. IQ formats only (K-quant / Q5_1 / Q8_0 experts take the CUDA layout). | `STRATA_EXP_MODE=2` |
-| MMVQ | One wavefront per row, 64-lane butterfly, no LDS | `STRATA_MMVQ_WAVE=0` |
+| Grouped native experts | Mode 7: signs as `dp4a(g ^ m, u) - dp4a(m, u)`, grids and activations in LDS. IQ formats only (K-quant / Q5_1 / Q8_0 experts take the CUDA layout). | `QUASAR_EXP_MODE=2` |
+| MMVQ | One wavefront per row, 64-lane butterfly, no LDS | `QUASAR_MMVQ_WAVE=0` |
 | Router top-10 | One wavefront, register argmax | none |
-| Verify-window routing | The window's tokens in one multi-column BF16 projection and one top-k | `STRATA_ROUTE_PER_TOKEN=1` |
-| Hyper-connection read | Norm loads in flight, 8 lanes per row for `up` | `STRATA_GR_FAST=0` |
-| `gr_down_multi`, opt-in | Split along K, about 3% per window; sums in another order | `STRATA_GR_SPLIT=1` |
+| Verify-window routing | The window's tokens in one multi-column BF16 projection and one top-k | `QUASAR_ROUTE_PER_TOKEN=1` |
+| Hyper-connection read | Norm loads in flight, 8 lanes per row for `up` | `QUASAR_GR_FAST=0` |
+| `gr_down_multi`, opt-in | Split along K, about 3% per window; sums in another order | `QUASAR_GR_SPLIT=1` |
 | IQ4 table lookup | llama.cpp's `v_perm_b32` sequence | none |
 | QSA prompt attention | The FP32 kernel | none |
 
@@ -717,10 +717,10 @@ CASES=$(awk 'NR>2 {printf " --case %s,%s,%s,%s,%s", $1, $5, $2, $3, $4}' termina
 ./build-hip/tune_hipblaslt $CASES --tuning-out table.txt
 ```
 
-The file's second line names the architecture and version (`STRATA_HIPBLASLT_TUNING_V1 gfx1201 100401`). Save it as
-`tools/hip/<arch>-hipblaslt-<version>.txt` for setup, or point `STRATA_HIPBLASLT_TUNING` at it. Compare the prompt speed with and
+The file's second line names the architecture and version (`QUASAR_HIPBLASLT_TUNING_V1 gfx1201 100401`). Save it as
+`tools/hip/<arch>-hipblaslt-<version>.txt` for setup, or point `QUASAR_HIPBLASLT_TUNING` at it. Compare the prompt speed with and
 without it before keeping it. For an engine package, `tools/packaging/stage_tuning.py` (Linux) and `terminal/tools/hip/package_windows.py`
-copy the tables that match the bundled hipBLASLt into the package's `tuning/` folder. `STRATA_HIPBLASLT_VERBOSE=1` reports
+copy the tables that match the bundled hipBLASLt into the package's `tuning/` folder. `QUASAR_HIPBLASLT_VERBOSE=1` reports
 fallbacks; look for `fallbacks=0`. The test `hip_prefill_hipblaslt_gemm` is a smoke test (it checks 2 rows), and it does not
 prove that every solution id is valid.
 
@@ -735,8 +735,8 @@ Tables in `terminal/tools/hip`:
 | `gfx1201-hipblaslt-100500.txt` | R9700, ROCm 10.2.0a20260914 (`gfx120X-all` nightly) | 32 rows. The engine can check only the version number, so recalibrate for a different 1.5.0 build. |
 | `gfx1200-hipblaslt-100202.txt` | RX 9060 XT | See [Community-validated cards](#community-validated-cards) |
 | `gfx1151-hipblaslt-100400.txt`, `-100401.txt`, `-100500.txt` | Radeon 8060S (Strix Halo) | 100400 is for the 7.14.0a wheels setup installs; 90 rows. Used by default on Strix Halo. |
-| `gfx1150-hipblaslt-100401.txt`, `-100500.txt` | Radeon 890M | Setup does not use it; point `STRATA_HIPBLASLT_TUNING` at it |
-| `gfx1103-hipblaslt-100401.txt` | Radeon 780M | 143 rows. Setup installs for gfx1103 only with `STRATA_EXPERIMENTAL_GFX1103=1`. [Report](bench-results/2026-10-12-community-gfx1103/README.md). |
+| `gfx1150-hipblaslt-100401.txt`, `-100500.txt` | Radeon 890M | Setup does not use it; point `QUASAR_HIPBLASLT_TUNING` at it |
+| `gfx1103-hipblaslt-100401.txt` | Radeon 780M | 143 rows. Setup installs for gfx1103 only with `QUASAR_EXPERIMENTAL_GFX1103=1`. [Report](bench-results/2026-10-12-community-gfx1103/README.md). |
 
 > **Measured on:** the card in each row, fresh prompts, decode unchanged unless stated; plain hipBLAS against the table.
 
@@ -772,11 +772,11 @@ LD_LIBRARY_PATH=/opt/rocm/lib ./build-hip/tune_rocblas --tuning-out table.txt   
 The tool times rocBLAS's default kernel and every solution the library lists for each shape at T = 256 ... 16384 (`--case
 T,N,K,ldy` adds a shape, `--tokens` changes the buckets), checks the fastest against the default's output, and writes one row
 per shape and bucket: the winning solution where it beats the default by `--min-gain` (1.05), `default` otherwise. The header
-names the architecture and version (`STRATA_ROCBLAS_TUNING_V1 gfx1030 5.6.0.8d1ae90e`). Save it as
-`tools/hip/<arch>-rocblas-<version>.txt` (trailing dots dropped) for setup, or point `STRATA_ROCBLAS_TUNING` at the file.
-`STRATA_ROCBLAS_VERBOSE=1` prints the solution picked per shape (or `default kernel; no row for T=... N=... K=... ldy=...`) and a `tuned_launches=... fallbacks=...` summary at exit; a read at the prompt lengths you use lists every (T, N, K, ldy) the engine calls, which is the way to check that a table covers them (a row matches N, K and ldy exactly; T goes to the nearest bucket). A
+names the architecture and version (`QUASAR_ROCBLAS_TUNING_V1 gfx1030 5.6.0.8d1ae90e`). Save it as
+`tools/hip/<arch>-rocblas-<version>.txt` (trailing dots dropped) for setup, or point `QUASAR_ROCBLAS_TUNING` at the file.
+`QUASAR_ROCBLAS_VERBOSE=1` prints the solution picked per shape (or `default kernel; no row for T=... N=... K=... ldy=...`) and a `tuned_launches=... fallbacks=...` summary at exit; a read at the prompt lengths you use lists every (T, N, K, ldy) the engine calls, which is the way to check that a table covers them (a row matches N, K and ldy exactly; T goes to the nearest bucket). A
 solution rocBLAS refuses at run time falls back to the default kernel for that call, and after three refusals for good.
-`hip_prefill_rocblas_gemm` (with `STRATA_ROCBLAS_TUNING` set) is the smoke test.
+`hip_prefill_rocblas_gemm` (with `QUASAR_ROCBLAS_TUNING` set) is the smoke test.
 
 **Build identity.** A packaged rocBLAS can report a bare version string: a ROCm-distribution or Nixpkgs rocBLAS 7.2.x
 reports `5.2.0.` on every rebuild, with no tweak hash, and the table's version gate matches exactly that string. Solution
@@ -790,32 +790,32 @@ Shipped: `gfx1030-rocblas-5.6.0.8d1ae90e.txt` (ROCm 10.0.0, the `/opt/rocm` setu
 Other gfx1030 cards run it too, but a table calibrated for them may pick differently; `tune_rocblas` makes one in about 5
 minutes. Data: [2026-10-05-rdna2-rocblas-table](bench-results/2026-10-05-rdna2-rocblas-table/README.md).
 
-### Community-made AMD changes (`STRATA_AMD_COMMUNITY_TUNING`, on by default)
+### Community-made AMD changes (`QUASAR_AMD_COMMUNITY_TUNING`, on by default)
 
 Four changes were made and measured by contributors on cards we do not have (no gfx1010 and no gfx1030 here). They are on by default
-under one switch, `STRATA_AMD_COMMUNITY_TUNING`, and each one applies only to the card or the exact library build it was made for. `STRATA_AMD_COMMUNITY_TUNING=0` turns the tables and the selector default off. On a gfx1010 or gfx103x card the engine prints one line saying what is active. If one of them hurts on your card, set the switch to 0 and
+under one switch, `QUASAR_AMD_COMMUNITY_TUNING`, and each one applies only to the card or the exact library build it was made for. `QUASAR_AMD_COMMUNITY_TUNING=0` turns the tables and the selector default off. On a gfx1010 or gfx103x card the engine prints one line saying what is active. If one of them hurts on your card, set the switch to 0 and
 tell us. The numbers below are the contributors', not ours.
 
 | Change | Applies to | Contributor's numbers (theirs, not reproduced here) |
 | --- | --- | --- |
 | Integer dot product through the SDWA byte-select sequence, as gfx1012 already had (#4855, Keoian) | gfx1010 only (RX 5700 / 5700 XT), device code | 2x RX 5700 XT, Qwen3.8-Flash-Next Q2_0, decode 22.38 -> 28.77 tok/s (12 of 12 pairs faster), identical greedy text in 6 of 6 fixed-placement runs |
-| `gfx1030-rocblas-5.4.0.ad84daa81c.txt` (#3343, elightcap) | gfx1030, the rocBLAS build `5.4.0.ad84daa81c` (TheRock `gfx103X-all` 7.13.0a20260515 wheels) | RX 6900 XT, UD-Q4_K_XL, `STRATA_HIP_PROMPT_F16=1`: 268-395-token follow-up on a cached conversation 1,851 -> 1,635 ms (median), fresh 745-1,569 tokens -3.3%, fresh 4,859-6,690 tokens -1.0% |
+| `gfx1030-rocblas-5.4.0.ad84daa81c.txt` (#3343, elightcap) | gfx1030, the rocBLAS build `5.4.0.ad84daa81c` (TheRock `gfx103X-all` 7.13.0a20260515 wheels) | RX 6900 XT, UD-Q4_K_XL, `QUASAR_HIP_PROMPT_F16=1`: 268-395-token follow-up on a cached conversation 1,851 -> 1,635 ms (median), fresh 745-1,569 tokens -3.3%, fresh 4,859-6,690 tokens -1.0% |
 | `gfx1030-rocblas-5.2.0.dabb6df2b98-dirty.txt` (#3924, schmittcn) | gfx1030, the rocBLAS build `5.2.0.dabb6df2b98-dirty` (Arch Linux ROCm 7.2.4) | RX 6900 XT, Coder IQ1_M, GPU timeline of prompts below 1,152 tokens 12-18% shorter, 1.3K-1.5K tokens 2-4%, 11K-12K tokens 4-9%; 11 of 12 answers identical (one differs by FP16 rounding of a different kernel) |
-| `STRATA_SELECT_SIMT=2` (the simt2 QSA block scorer) as the default (#3073, Vop3p) | gfx103x (RX 6000) only; any `STRATA_SELECT_SIMT` value you set wins, `=0` keeps the warp kernel | 2x RX 6900 XT, IQ3_S, prompt time -1.35% at 31K and -6.53% at 119K tokens (10 of 10 interleaved cold-start pairs each); another summation order than the warp kernel, so values change in the last bits (their KL against a double-precision reference 0.0220, against main 0.0256) |
+| `QUASAR_SELECT_SIMT=2` (the simt2 QSA block scorer) as the default (#3073, Vop3p) | gfx103x (RX 6000) only; any `QUASAR_SELECT_SIMT` value you set wins, `=0` keeps the warp kernel | 2x RX 6900 XT, IQ3_S, prompt time -1.35% at 31K and -6.53% at 119K tokens (10 of 10 interleaved cold-start pairs each); another summation order than the warp kernel, so values change in the last bits (their KL against a double-precision reference 0.0220, against main 0.0256) |
 
 What the exact-build rule leaves out: a table loads only when the architecture and the full rocBLAS version string of the running library match the table's header.
 So these two tables do nothing on a gfx1031 / gfx1032 / other card, on AMD's own Ubuntu ROCm 7.2.4 packages (they report `5.2.0.dabb6df2b9`), on a later TheRock nightly, on
 Windows, or on any other rocBLAS build; the engine then logs that the table was refused and rocBLAS's default kernels run. Different GEMM solutions round FP16 differently, so answers can differ in the last bits. The tables need
-`STRATA_HIP_PROMPT_F16=1` and `STRATA_ROCBLAS_TUNING` (setup sets the latter to `terminal/tools/hip` on gfx103x); an engine package that does not carry `terminal/tools/hip` has no table to load.
+`QUASAR_HIP_PROMPT_F16=1` and `QUASAR_ROCBLAS_TUNING` (setup sets the latter to `terminal/tools/hip` on gfx103x); an engine package that does not carry `terminal/tools/hip` has no table to load.
 
-The dot product change is device code, so the environment variable cannot undo it on a build that has it: build with `-DSTRATA_AMD_COMMUNITY_TUNING=OFF` to compile the portable loop for gfx1010
-again (`-DSTRATA_GFX1012_PORTABLE_DOT=ON` does the same, for gfx1010 and gfx1012). Other architectures compile the same code either way.
+The dot product change is device code, so the environment variable cannot undo it on a build that has it: build with `-DQUASAR_AMD_COMMUNITY_TUNING=OFF` to compile the portable loop for gfx1010
+again (`-DQUASAR_GFX1012_PORTABLE_DOT=ON` does the same, for gfx1010 and gfx1012). Other architectures compile the same code either way.
 
 ## Strix Halo: 8-bit hyper-connection weights (default on gfx1151)
 
 On Strix Halo (gfx1151) and gfx12 the hyper-connection down and up projections are read as Q8_0 by default (quantized at load
 from the pack, or the GGUF's own Q8_0), which halves the 13.3 MB each read moves. Decode is about 9% faster on Strix Halo
-(+7.9% to +10.7% across json, code, tool call, chat and agent prompts). `STRATA_HC_Q8=0` restores the bf16 read. It is not
+(+7.9% to +10.7% across json, code, tool call, chat and agent prompts). `QUASAR_HC_Q8=0` restores the bf16 read. It is not
 bit-identical to the bf16 read: a greedy answer can pick another token at a near tie and go its own way.
 
 > **Measured on:** RTX A4000, IQ3_XXS, quant-quality yardstick (teacher forced, 5 texts of 1,000 tokens, reference = bf16
@@ -848,14 +848,14 @@ write-ups (method notes, bug hunts, per-run logs) was dropped; the numbers and t
 | WMMA prompt attention (Coder IQ1_M) | 0.1.32 | R9700 prompts 4K 1,784 -> 2,427, 16K 1,797 -> 2,700 tok/s; a user on TheRock 7.10: +29-34% (#432). Kernel 7.2-7.5x the portable one |
 | WMMA prompt attention (IQ3_S, 431072 ctx, gfx1201 hipBLASLt 1.4.1 table) | 0.1.40 | 8,830-token prompt 1,571 -> 2,064 tok/s (+31.4%); 4,210 tokens 1,699 -> 1,990 (+17.1%); decode 89.8 -> 86.9 (unchanged) |
 | WMMA gfx12 default (Q2_0) | not recorded | 20K prompt x1.46 (`=1`) / x1.54 (`auto`); 4K x1.33 / x1.34; quality: KL 0.0003 (6,024 positions), HumanEval 157/164 (default 156) |
-| Fused int8 prompt experts (`STRATA_PF_FUSED=1`, Coder IQ1_M, ROCm 7.14) | 0.1.42 | 4K prompt 1,612 -> 1,353 ms (+19.1%), 16K +8.4%, 32K +8.5%. First-token KL vs MMQ: IQ3_S 0.00284 vs 0.00332, IQ3_XXS 0.00388 vs 0.00340 (pooled 24 prompts) |
+| Fused int8 prompt experts (`QUASAR_PF_FUSED=1`, Coder IQ1_M, ROCm 7.14) | 0.1.42 | 4K prompt 1,612 -> 1,353 ms (+19.1%), 16K +8.4%, 32K +8.5%. First-token KL vs MMQ: IQ3_S 0.00284 vs 0.00332, IQ3_XXS 0.00388 vs 0.00340 (pooled 24 prompts) |
 | Fused experts for Q2_0 gate/up | not recorded | One layer, 2,048 tokens: MMQ 24.5 ms, fused 4.4 ms. Prompt 4K +16.7%, 20K +19.0%; KL vs MMQ 0.0004 |
 | Both defaults together (Q2_0 32 GB) | not recorded | 4K 1,151 -> 2,286 tok/s, 20K 1,384 -> 2,751; IQ3_XXS 20K 1,576 -> 1,997 |
 | Queue priming at start (Linux) | 0.2.1 | About half of fresh Linux starts read prompts 10-23% slower (4K 1,980 vs 2,290 tok/s, p620); queue priming at start fixed it, answers identical |
 | Layer split R9700 + 9070 XT (4K / 16K prompt, decode) | 0.1.30 | R9700 alone 1,794 / 1,804 tok/s, 51-52 decode; split 1,384 / 1,906, 42-43; 9070 XT alone 1,016 / 1,519, 38-40 |
 | Layer split with experts streamed (R9700 cache 1,500, 16K prompt) | 0.1.31 | Split 1,803 tok/s against 1,287 |
 | `split_skip_if_fits` (R9700 first) | 0.1.31 | 4K prompts 1,776 tok/s (split: 1,244), decode about 60 tok/s (split: about 51) |
-| Pictures on the R9700 | not recorded | `strata-vision-hip`: 57 ms for a 260-token picture, 0.40 s for 972 tokens, against 3.13 s and 14.1 s on an EPYC CPU reader; cosine 0.99985. A 780M with a gfx1103 reader: 0.40 s against 2.42 s |
+| Pictures on the R9700 | not recorded | `quasar-vision-hip`: 57 ms for a 260-token picture, 0.40 s for 972 tokens, against 3.13 s and 14.1 s on an EPYC CPU reader; cosine 0.99985. A 780M with a gfx1103 reader: 0.40 s against 2.42 s |
 | Windows RX 9070 XT (#325), engine 0.1.34 | 0.1.34 | Coder IQ1_M at 32K: 29.2 tok/s decode, about 181 tok/s prefill, correct answers; ctest 42 of 46 |
 | Top-k selection, R9700 | 0.1.45 | 256-query selection 0.29 -> 0.21 ms at 98K, 1.16 -> 0.49 ms at 262K, 22.0 -> 0.93 ms at 524K |
 
@@ -872,27 +872,27 @@ write-ups (method notes, bug hunts, per-run logs) was dropped; the numbers and t
 46.9 / 48.3 -> 50.5 / 48.5 / 51.3 tok/s with it on). RX 6800 Windows (#816): on was 12-22% slower. 4x R9700: fork off was 13-45%
 faster.
 
-**Draft side stream, RX 6800 Windows (`STRATA_HIP_PROMPT_F16=1`, IQ3_XXS, two runs each).** A 7.9K-token prompt read 798-808
+**Draft side stream, RX 6800 Windows (`QUASAR_HIP_PROMPT_F16=1`, IQ3_XXS, two runs each).** A 7.9K-token prompt read 798-808
 tok/s with the stream and 584-596 without; 30.4K tokens 855-863 against 553-600. Decode unchanged.
 
 **Lend coverage, RX 7900 XTX (gfx1100), v0.1.40.2, 50 GB RAM, 74K prompt (#1389).** 6201 of 6201 slots covered: `wait copy` 0.2%,
-2,583 tok/s. 5093 of 6202: 36.8%, 1,810 tok/s. Same reporter's other levers: `STRATA_PF_FUSED=1 STRATA_PF_GEMM=1
-STRATA_PF_SWITCH_MIN_T=4096` 925 -> 1,092 tok/s; `--resident-experts` 1,092 -> 2,503 tok/s; `--prefill auto:32768` +23% at 74K.
+2,583 tok/s. 5093 of 6202: 36.8%, 1,810 tok/s. Same reporter's other levers: `QUASAR_PF_FUSED=1 QUASAR_PF_GEMM=1
+QUASAR_PF_SWITCH_MIN_T=4096` 925 -> 1,092 tok/s; `--resident-experts` 1,092 -> 2,503 tok/s; `--prefill auto:32768` +23% at 74K.
 
 **RDNA2, other measurements.**
 
 | Workload | Result |
 | --- | --- |
-| `STRATA_HIP_PROMPT_F16=1`, 2x RX 6900 XT, GSQ-RCO IQ3_S, engine 0.1.39 | 9.4K / 34.7K / 105.8K prompts 744 / 915 / 926 tok/s instead of 439 / 466 / 461; decode unchanged |
-| `STRATA_RDNA2_SGEMM=1`, RX 6800 over OCuLink, Ryzen 7 8845HS, Windows 11, Coder IQ1_M, 12K prompts, engine 0.1.39 | Prompt 312 -> 452 tok/s; GPU timeline 37.2 -> 25.5 s; decode 29-34 vs 29-35 tok/s; same session: native 310, SGEMM 439, FP16 494 tok/s |
+| `QUASAR_HIP_PROMPT_F16=1`, 2x RX 6900 XT, GSQ-RCO IQ3_S, engine 0.1.39 | 9.4K / 34.7K / 105.8K prompts 744 / 915 / 926 tok/s instead of 439 / 466 / 461; decode unchanged |
+| `QUASAR_RDNA2_SGEMM=1`, RX 6800 over OCuLink, Ryzen 7 8845HS, Windows 11, Coder IQ1_M, 12K prompts, engine 0.1.39 | Prompt 312 -> 452 tok/s; GPU timeline 37.2 -> 25.5 s; decode 29-34 vs 29-35 tok/s; same session: native 310, SGEMM 439, FP16 494 tok/s |
 | rocBLAS table, 2x RX 6900 XT, 799-token prompt | GPU time 3,329 -> 2,985 ms; 8,874 tokens 11,978 -> 11,459 ms; 1,108 tokens unchanged (bounded by expert PCIe transfer) |
-| `STRATA_SELECT_SIMT=1`, 2x RX 6900 XT, IQ3_S, 0.1.40.3 | 128K prompt 1,735 -> 1,861 tok/s (+7.4%); 32K +0.8%. `qsa_select_bench`, 256 queries: 2.69 -> 0.587 ms at 128K |
-| `STRATA_HC_PERSIST=1`, 2x RX 6900 XT, ROCm 10.0 | Read 1.35-2.10x; -4.2% / -2.8% ms per verify window at 4K / 32K |
+| `QUASAR_SELECT_SIMT=1`, 2x RX 6900 XT, IQ3_S, 0.1.40.3 | 128K prompt 1,735 -> 1,861 tok/s (+7.4%); 32K +0.8%. `qsa_select_bench`, 256 queries: 2.69 -> 0.587 ms at 128K |
+| `QUASAR_HC_PERSIST=1`, 2x RX 6900 XT, ROCm 10.0 | Read 1.35-2.10x; -4.2% / -2.8% ms per verify window at 4K / 32K |
 | Draft side stream, RX 6800 Windows | See above |
-| `STRATA_PF_PAD`/`STRATA_PF_GEMM` on RX 9070 (gfx1201), ROCm 7.2.4, Coder IQ1_M | 4K prompt 1,247 vs 1,243 tok/s, 8K 1,330 vs 1,321 (noise); an earlier crash with padded GEMMs on RDNA4 was fixed in 0.1.46 |
+| `QUASAR_PF_PAD`/`QUASAR_PF_GEMM` on RX 9070 (gfx1201), ROCm 7.2.4, Coder IQ1_M | 4K prompt 1,247 vs 1,243 tok/s, 8K 1,330 vs 1,321 (noise); an earlier crash with padded GEMMs on RDNA4 was fixed in 0.1.46 |
 
 **Package checks (0.2.1 to 0.2.3).** Initial package checks (build, link, `package_engine.py --verify`, GPU code listing,
-`strata --version` in a clean environment, feed selection by architecture) passed without an RX 7000 or Strix Halo card.
+`quasar --version` in a clean environment, feed selection by architecture) passed without an RX 7000 or Strix Halo card.
 Later evidence: [release 0.2.3](release-notes-0.2.3.md) records Windows Strix Halo inference with engine 0.1.48. An RX 7900 XTX
 on Windows 11 ran the 0.1.40 Windows engine ([report #1173](bench-results/2026-10-06-community-rx-7900-xtx/README.md));
 other RX 7900 owners ran Linux builds ([COMMUNITY.md](bench-results/COMMUNITY.md)).

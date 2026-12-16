@@ -18,9 +18,9 @@
 #include <cstring>
 #include <mutex>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 namespace {
 
 constexpr int kVerMaxN   = 16;
@@ -946,10 +946,10 @@ void launch_moe_codes(unsigned code_mask, const BwVerifyWs& ws, const uint8_t* s
 }
 
 }  // namespace
-#endif  // !defined(STRATA_USE_HIP)
+#endif  // !defined(QUASAR_USE_HIP)
 
 bool bw_verify_init(int device) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)device;
     return false;
 #else
@@ -996,7 +996,7 @@ bool bw_verify_init(int device) {
 }
 
 void bw_verify_release() {
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     std::lock_guard<std::mutex> lk(g_ws_mu);
     for (int d = 0; d < 64; ++d) {
         if (g_ws[d].arena) {
@@ -1008,7 +1008,7 @@ void bw_verify_release() {
 }
 
 bool bw_verify_dense_prequant(const float* x, int N, int K, int device, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)x; (void)N; (void)K; (void)device; (void)s;
     return false;
 #else
@@ -1031,7 +1031,7 @@ bool bw_verify_dense_use_x(const uint8_t* W, int code, int rows, int K,
                            const int8_t* qp, const float* ep,
                            int N, float* out, int out_stride,
                            int device, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)W; (void)code; (void)rows; (void)K; (void)qp; (void)ep;
     (void)N; (void)out; (void)out_stride; (void)device; (void)s;
     return false;
@@ -1101,7 +1101,7 @@ bool bw_verify_dense(const uint8_t* W, int code, int rows, int K,
                      const int8_t* qp, const float* ep,
                      const float* x, int N, float* out, int out_stride,
                      int device, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)   // NVIDIA-only path (bw::device_profile is off on HIP): no kernels, so the caller keeps the stock verify
+#if defined(QUASAR_USE_HIP)   // NVIDIA-only path (bw::device_profile is off on HIP): no kernels, so the caller keeps the stock verify
     (void)W; (void)code; (void)rows; (void)K; (void)qp; (void)ep; (void)x; (void)N; (void)out; (void)out_stride; (void)device; (void)s;
     return false;
 #else
@@ -1126,7 +1126,7 @@ bool bw_verify_moe(const uint8_t* sec4, const ExpertDesc* desc, int layer_base,
                    float* d_gu, float* d_act, float* d_ye,
                    int device, cudaStream_t s,
                    unsigned dn_code_mask) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)sec4; (void)desc; (void)layer_base; (void)slab_ptrs; (void)d_idx;
     (void)N; (void)top_k; (void)n_exp; (void)D; (void)I_moe; (void)gu_code_mask; (void)dn_code_mask;
     (void)d_xr; (void)d_gu; (void)d_act; (void)d_ye; (void)device; (void)s;
@@ -1209,4 +1209,4 @@ bool bw_verify_moe(const uint8_t* sec4, const ExpertDesc* desc, int layer_base,
 #endif
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

@@ -329,7 +329,7 @@ test('streaming Markdown segments keep immutable prefixes and render identical H
 
 test('source contracts: conditional sourcemaps, scoped superellipse, hidden-window animation pause, and single-blur dialogs', () => {
   const viteCfg = read('vite.config.ts');
-  assert.match(viteCfg, /sourcemap:\s*process\.env\.STRATA_SOURCEMAP\s*===\s*'1'/);
+  assert.match(viteCfg, /sourcemap:\s*process\.env\.QUASAR_SOURCEMAP\s*===\s*'1'/);
 
   const appCss = read('src/styles/app.css');
   assert.doesNotMatch(appCss, /\*,\s*\*::before,\s*\*::after\s*\{\s*corner-shape:/);

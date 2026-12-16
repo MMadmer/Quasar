@@ -15,7 +15,7 @@ One engine start (the caller runs it twice, with and without the switch, and com
 Every turn is greedy; the dump holds the tokens of t1..t8.  The engine log lines about parks, skips and restores are printed.
 A park only reads, so skipping one must not change a token; the unparked state is read again where it is needed.
 
-  python3 tools/park_skip_test.py --cfg <json with args/env/lib_path> --exe <strata> --tok <tokenizer dir> --dump out.json \
+  python3 tools/park_skip_test.py --cfg <json with args/env/lib_path> --exe <quasar> --tok <tokenizer dir> --dump out.json \
       --log engine.log [--extra "--batch-groups 2 --conversation-cache-rewind-keep 4096"]
 The cfg's args are the engine's own (model, pack, profile, split ...); --batch and --extra are added.
 """
@@ -65,7 +65,7 @@ def more(text):
 
 
 eng = BT.Engine(a.exe, {"args": list(cfg["args"]), "lib_dirs": list(cfg.get("lib_path") or []), "cwd": None}, a.batch,
-                {"STRATA_IQ_MT_MIN": "1"}, a.extra.split())
+                {"QUASAR_IQ_MT_MIN": "1"}, a.extra.split())
 out = eng.lines()
 
 

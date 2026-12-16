@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Check a finished strata-ling32 package folder (the output of build_linux.sh / build_windows.py), before anything is signed or uploaded.
+"""Check a finished quasar-ling32 package folder (the output of build_linux.sh / build_windows.py), before anything is signed or uploaded.
 
     python tools/packaging/ling32/verify_pkg.py <package folder> [--no-run] [--fixture MODEL.strata]
-    python tools/packaging/ling32/verify_pkg.py --archive <strata-ling32-....tar.gz>      # the archive as it would be uploaded: the program must be executable (0755) in the tar header
+    python tools/packaging/ling32/verify_pkg.py --archive <quasar-ling32-....tar.gz>      # the archive as it would be uploaded: the program must be executable (0755) in the tar header
 
 What it checks (exit 0 when all pass, 1 with the reasons):
   1. the manifest and every file's size and sha256 (package_engine.py --verify) and that no import is missing (binary_deps);
-  2. the manifest is the Ling engine: id and name `strata-ling32`, shape `ling32`, entrypoint `strata-ling32[.exe]`, a backend, at least one arch;
-  3. the program holds no ggml symbol or string (the engine is Strata's own code: no llama.cpp / ggml in a Ling package);
+  2. the manifest is the Ling engine: id and name `quasar-ling32`, shape `ling32`, entrypoint `quasar-ling32[.exe]`, a backend, at least one arch;
+  3. the program holds no ggml symbol or string (the engine is Quasar's own code: no llama.cpp / ggml in a Ling package);
   4. the licence notice is in the package (licenses/NOTICE-ling32.txt) and names the MIT sidecar; every bundled shared library has its own notice in licenses/ (tools/packaging/lib_notices.py: ROCm, LLVM, the
      ROCm system libraries, NVIDIA CUDA runtime, Visual C++ runtime ...), and a library with no rule is a failure;
-  5. unless --no-run: `strata-ling32 --version` (the libraries beside it on the loader path) prints `strata-ling32 <version>`; with --fixture MODEL: `--info MODEL --kv` prints the
+  5. unless --no-run: `quasar-ling32 --version` (the libraries beside it on the loader path) prints `quasar-ling32 <version>`; with --fixture MODEL: `--info MODEL --kv` prints the
      facts serve reads (`arch=ling32`, `mtp=1`) - run it on a machine of the package's platform and backend (a CUDA package needs the driver's libcuda to start).
 """
 
@@ -33,7 +33,7 @@ import binary_deps  # noqa: E402
 import lib_notices  # noqa: E402
 import elf_check  # noqa: E402
 import engine_version  # noqa: E402
-from strata_control import engine_component as ec, shape_engine  # noqa: E402
+from quasar_control import engine_component as ec, shape_engine  # noqa: E402
 
 GGML_MARKERS = (b"ggml_", b"GGML_ASSERT", b"ggml-cpu", b"llama_model_load")
 
@@ -75,7 +75,7 @@ def version_problems(folder: Path, component, version_line: str | None = None, r
         out.append(f"the manifest says version {v}, the source tree's engine version is {repo_version} (engine/CMakeLists.txt)")
     if version_line is not None:
         words = version_line.split()
-        if len(words) < 2 or words[0] != "strata-ling32" or words[1] != v:
+        if len(words) < 2 or words[0] != "quasar-ling32" or words[1] != v:
             out.append(f"the program says {version_line!r}, the manifest says version {v}")
     return out
 
@@ -141,8 +141,8 @@ def check(folder: Path, *, run: bool = True, fixture: Path | None = None, notes:
             out = subprocess.run([str(exe), "--version"], capture_output=True, text=True, timeout=60, env=env, cwd=folder)
             first = (out.stdout.strip().splitlines() or [""])[0]
             notes.append(f"--version: {first}")
-            if not first.startswith("strata-ling32"):
-                problems.append(f"--version said {first!r} (exit {out.returncode}), not 'strata-ling32 <version>'")
+            if not first.startswith("quasar-ling32"):
+                problems.append(f"--version said {first!r} (exit {out.returncode}), not 'quasar-ling32 <version>'")
             else:
                 problems += version_problems(folder, component, first, source_version())
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -168,11 +168,11 @@ def main(argv=None) -> int:
     ap.add_argument("--fixture", type=Path, default=None, help="a small .strata model: `--info MODEL --kv` must say arch=ling32 mtp=1")
     a = ap.parse_args(argv)
     if a.archive is not None:
-        exe = "strata-ling32.exe" if "windows" in a.archive.name else "strata-ling32"
+        exe = "quasar-ling32.exe" if "windows" in a.archive.name else "quasar-ling32"
         bad = [] if "windows" in a.archive.name else elf_check.archive_problems(a.archive, exe)
         sv = source_version()
-        if sv is not None and not a.archive.name.startswith(f"strata-ling32-{sv}-"):
-            bad.append(f"the archive is named {a.archive.name!r}, the engine version is {sv} (strata-ling32-{sv}-<platform>-<backend>.tar.gz)")
+        if sv is not None and not a.archive.name.startswith(f"quasar-ling32-{sv}-"):
+            bad.append(f"the archive is named {a.archive.name!r}, the engine version is {sv} (quasar-ling32-{sv}-<platform>-<backend>.tar.gz)")
         for p in bad:
             print(f"{a.archive.name}: REFUSED: {p}")
         if not bad:

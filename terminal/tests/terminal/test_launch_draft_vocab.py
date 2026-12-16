@@ -1,4 +1,4 @@
-"""#5786 (LawiK974): strata launch --draft-vocab and the Docker image's DRAFT_VOCAB carry setup's draft vocabulary choice. One list: setup.py's
+"""#5786 (LawiK974): quasar launch --draft-vocab and the Docker image's DRAFT_VOCAB carry setup's draft vocabulary choice. One list: setup.py's
 DRAFT_VOCABS (cjk, en, cyrillic, fr, latin); an unknown name is refused before anything starts; a Qwen helper family passes it to setup, the
 preset keeps it, and without it nothing is passed (setup's own pick from the computer's languages stays)."""
 
@@ -11,9 +11,9 @@ import io
 import unittest
 from pathlib import Path
 
-from strata_cli.launch import cmd
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
+from quasar_cli.launch import cmd
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 ROOT = Path(__file__).resolve().parents[2]

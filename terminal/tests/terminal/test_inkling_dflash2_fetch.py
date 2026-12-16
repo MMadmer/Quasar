@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from strata_control import inkling_family as F  # noqa: E402
+from quasar_control import inkling_family as F  # noqa: E402
 
 import setup  # noqa: E402
 

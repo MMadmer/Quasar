@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apply as applyContextPlugin } from '../server/agent/plugins/strata-context.mjs';
+import { apply as applyContextPlugin } from '../server/agent/plugins/quasar-context.mjs';
 import { localOutputBudget } from '../server/agent/profile.mjs';
 
 async function localRequestStream(contextWindow) {
-  const provider = 'strata-local';
+  const provider = 'quasar-local';
   const maxTokens = localOutputBudget(contextWindow);
   const adapter = {
     modelOf: () => ({ contextWindow, maxTokens }),

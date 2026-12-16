@@ -1,5 +1,5 @@
 """The generated SYCL host codebooks (engine/sycl/src/kernels/iq2xs_host_tables_gen.inc): current, equal to the data files and to
-strata_quant_tables, and usable as the two C symbols (compiled and run when a C++ compiler is on PATH).
+quasar_quant_tables, and usable as the two C symbols (compiled and run when a C++ compiler is on PATH).
 
     python -m unittest tools.test_iq2xs_host_tables -v
 """
@@ -15,8 +15,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import gen_iq2xs_host_tables as G  # noqa: E402
-import gen_strata_quant_tables as GQT  # noqa: E402
-import strata_quant_tables as T  # noqa: E402
+import gen_quasar_quant_tables as GQT  # noqa: E402
+import quasar_quant_tables as T  # noqa: E402
 
 
 class HostTables(unittest.TestCase):

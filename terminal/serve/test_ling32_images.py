@@ -170,7 +170,7 @@ class WithoutThePictureReader(unittest.TestCase):
         from serve import ling32_kind
         with tempfile.TemporaryDirectory() as td:
             mock = TERMINAL / "tools" / "ling32_mock_engine.py"
-            exe = Path(td) / ("strata-ling32.bat" if os.name == "nt" else "strata-ling32")
+            exe = Path(td) / ("quasar-ling32.bat" if os.name == "nt" else "quasar-ling32")
             exe.write_text(f'@echo off\r\n"{sys.executable}" "{mock}" %*\r\n' if os.name == "nt" else f'#!/bin/sh\nexec "{sys.executable}" "{mock}" "$@"\n', encoding="utf-8")
             exe.chmod(0o755)
             model = Path(td) / "Ling-3.2-Air-SQ-96.strata"

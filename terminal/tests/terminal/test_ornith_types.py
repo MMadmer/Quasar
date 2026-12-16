@@ -1,6 +1,6 @@
-"""Ornith-1.5-35B-A3B (GGUF architecture qwen35moe) on Strata: the same engine path as Qwen3.6-35B-A3B - identical architecture,
-tensor layout, tokenizer and MTP block - so the loader's checks (strata_control/q36_types.py) and the KV, MTP and picture figures
-are shared, and the family is its own files, names, sizes and RAM figures (strata_control/ornith_types.py).
+"""Ornith-1.5-35B-A3B (GGUF architecture qwen35moe) on Quasar: the same engine path as Qwen3.6-35B-A3B - identical architecture,
+tensor layout, tokenizer and MTP block - so the loader's checks (quasar_control/q36_types.py) and the KV, MTP and picture figures
+are shared, and the family is its own files, names, sizes and RAM figures (quasar_control/ornith_types.py).
 
 These tests keep the catalog row equal to ornith_types.py, check that every published set (the real tensor type tables, read from
 the GGUF headers at the pinned revision: tests/data/ornith_types/*.types.json) passes the engine loader's checks with no tensor
@@ -16,7 +16,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from strata_control import models, ornith_types, own_path_fit, q36_types
+from quasar_control import models, ornith_types, own_path_fit, q36_types
 from tests.terminal.test_q36_types import q36_gguf
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -100,7 +100,7 @@ class PublishedSets(unittest.TestCase):
 
 class Importer(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="strata-ornith-import-")
+        temp = tempfile.TemporaryDirectory(prefix="quasar-ornith-import-")
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
 
@@ -132,16 +132,16 @@ class Importer(unittest.TestCase):
         experts = {n: t for n, t in q5.items() if n.endswith("_exps.weight")}
         plan = models.plan_import(str(self.put("Ornith-1.5-35B-A3B-Q5_K_M.gguf", self.small_table(**experts))))
         self.assertEqual((plan["candidate_selection"]["family"], plan["candidate_selection"]["model"]), ("ornith", "Q5_K_M"))
-        self.assertTrue(any("not exactly a build Strata has tested" in m for m in plan["messages"]))
+        self.assertTrue(any("not exactly a build Quasar has tested" in m for m in plan["messages"]))
 
     def test_a_renamed_ornith_file_cannot_be_told_from_qwen36_and_is_said(self):
         # the two families are the same architecture: a file that does not name Ornith is taken as the shared family
         plan = models.plan_import(str(self.put("my-ornith.gguf", self.small_table())))
         self.assertEqual((plan["candidate_selection"]["family"], plan["candidate_selection"]["model"]), ("qwen36", "UD-Q4_K_XL"))
-        self.assertTrue(any("not exactly a build Strata has tested" in m for m in plan["messages"]))
+        self.assertTrue(any("not exactly a build Quasar has tested" in m for m in plan["messages"]))
 
     def test_the_cli_the_app_calls_gives_the_same_plan(self):
-        from strata_cli.cli import main
+        from quasar_cli.cli import main
         folder = self.put("Ornith-1.5-35B-Q4_K_M.gguf", self.small_table())
         out = io.StringIO()
         with redirect_stdout(out):
@@ -178,7 +178,7 @@ class FitFigures(unittest.TestCase):
 
 class LaunchDisplayName(unittest.TestCase):
     def test_the_display_name_is_the_family(self):
-        from strata_cli.launch.harness import Target, _display_name
+        from quasar_cli.launch.harness import Target, _display_name
         t = Target(url="http://127.0.0.1:8080", key="k", model="ornith-1.5-35b-a3b-q5_k_m")
         self.assertIn("Ornith-1.5-35B-A3B", _display_name(t))
         self.assertIn("Qwen3.6-35B-A3B", _display_name(Target(url=t.url, key=t.key, model="qwen3.6-35b-a3b-ud-q4_k_xl")))

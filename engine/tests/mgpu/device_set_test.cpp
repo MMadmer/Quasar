@@ -1,11 +1,11 @@
 // tests/mgpu/device_set_test.cpp - the topology data model: ranking rule, link figures, JSON in and out, synthetic builders.  CPU only, no GPU.
-#include "strata/mgpu/device_set.hpp"
+#include "quasar/mgpu/device_set.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <string>
 
-using namespace strata::mgpu;
+using namespace quasar::mgpu;
 
 namespace {
 int g_fail = 0;

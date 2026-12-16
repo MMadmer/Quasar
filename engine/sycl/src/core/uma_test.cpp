@@ -1,8 +1,8 @@
-// sycl/src/core/uma_test.cpp - #6448: the room an integrated GPU's cache is sized from (strata/core/uma.hpp): MemAvailable
-// plus the GPU driver's pooled pages (GPUReclaim) less the headroom, capped at the device's memory, and STRATA_UMA's
+// sycl/src/core/uma_test.cpp - #6448: the room an integrated GPU's cache is sized from (quasar/core/uma.hpp): MemAvailable
+// plus the GPU driver's pooled pages (GPUReclaim) less the headroom, capped at the device's memory, and QUASAR_UMA's
 // values.  Host only: no queue and no GPU.
 //   uma_test
-#include "strata/core/uma.hpp"
+#include "quasar/core/uma.hpp"
 
 #include <cstdio>
 
@@ -10,7 +10,7 @@ static int g_fail = 0;
 static void check(bool ok, const char* what) { std::printf("  %-100s %s\n", what, ok ? "ok" : "FAIL"); if (!ok) ++g_fail; }
 
 int main() {
-    using namespace strata::core;
+    using namespace quasar::core;
     constexpr uint64_t GiB = 1ull << 30;
 
     uint64_t avail = 0, pooled = 0;
@@ -34,10 +34,10 @@ int main() {
     check(uma_room(4 * GiB, 1 * GiB, 6 * GiB, 30 * GiB) == 0, "a headroom larger than the RAM leaves nothing, not a wrap-around");
     check(uma_room(6 * GiB, 0, 6 * GiB, 0) == 0, "exactly the headroom: nothing");
 
-    check(uma_override(nullptr) == -1, "STRATA_UMA unset: the device decides");
-    check(uma_override("") == -1, "STRATA_UMA empty: the device decides");
-    check(uma_override("1") == 1, "STRATA_UMA=1: integrated");
-    check(uma_override("0") == 0, "STRATA_UMA=0: a card");
+    check(uma_override(nullptr) == -1, "QUASAR_UMA unset: the device decides");
+    check(uma_override("") == -1, "QUASAR_UMA empty: the device decides");
+    check(uma_override("1") == 1, "QUASAR_UMA=1: integrated");
+    check(uma_override("0") == 0, "QUASAR_UMA=0: a card");
 
     std::printf("%s\n", g_fail ? "FAILED" : "all ok");
     return g_fail ? 1 : 0;

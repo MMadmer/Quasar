@@ -67,7 +67,7 @@ def sh_path(p) -> str:
 class Scripts(unittest.TestCase):
     @unittest.skipIf(SH is None, "needs sh")
     def test_shell_scripts_parse(self):
-        for name in ("entrypoint.sh", "strata-wrapper.sh", "healthcheck.sh", "build.sh", "publish.sh"):
+        for name in ("entrypoint.sh", "quasar-wrapper.sh", "healthcheck.sh", "build.sh", "publish.sh"):
             r = _run_posix([SH, "-n", sh_path(DOCKER / name)])
             self.assertEqual(r.returncode, 0, f"{name}: {r.stderr}")
 
@@ -83,9 +83,9 @@ class Scripts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pkg = Path(tmp) / "pkg"
             pkg.mkdir()
-            (pkg / "engine-component.json").write_text('{"entrypoint": "strata"}', encoding="utf-8")
-            (pkg / "strata").write_text("#!/bin/sh\n", encoding="utf-8")
-            (pkg / "strata").chmod(0o755)
+            (pkg / "engine-component.json").write_text('{"entrypoint": "quasar"}', encoding="utf-8")
+            (pkg / "quasar").write_text("#!/bin/sh\n", encoding="utf-8")
+            (pkg / "quasar").chmod(0o755)
             ctx = Path(tmp) / "ctx"
             r = _run_posix([SH, sh_path(DOCKER / "build.sh"), "--flavor", "cuda", "--engine", sh_path(pkg), "--ctx", sh_path(ctx), "--ctx-only"])
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -96,14 +96,14 @@ class Scripts(unittest.TestCase):
             # --shape-engine stages a Hy4 shape engine into shapes/<shape>/engine/<pkg>
             hy4pkg = Path(tmp) / "hy4pkg"
             hy4pkg.mkdir()
-            (hy4pkg / "engine-component.json").write_text('{"shape": "hy4", "entrypoint": "strata-hy4"}', encoding="utf-8")
-            (hy4pkg / "strata-hy4").write_text("#!/bin/sh\n", encoding="utf-8")
+            (hy4pkg / "engine-component.json").write_text('{"shape": "hy4", "entrypoint": "quasar-hy4"}', encoding="utf-8")
+            (hy4pkg / "quasar-hy4").write_text("#!/bin/sh\n", encoding="utf-8")
             ctx2 = Path(tmp) / "ctx2"
             r2 = _run_posix([SH, sh_path(DOCKER / "build.sh"), "--flavor", "cuda", "--engine", sh_path(pkg),
                              "--shape-engine", f"hy4:{sh_path(hy4pkg)}", "--ctx", sh_path(ctx2), "--ctx-only"])
             self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
             self.assertTrue((ctx2 / "shapes" / "hy4" / "engine" / "hy4pkg" / "engine-component.json").is_file())
-            self.assertTrue((ctx2 / "shapes" / "hy4" / "engine" / "hy4pkg" / "strata-hy4").is_file())
+            self.assertTrue((ctx2 / "shapes" / "hy4" / "engine" / "hy4pkg" / "quasar-hy4").is_file())
             # the bundle reads tools/ modules by path as well (INSTALLER_SCRIPTS), and the DeepSeek ones are nested: every name must be in the
             # context, or package_terminal.py stops the build at "installer tool missing: tools/<name>.py" (the image build after v0.2.4.1 was broken this way)
             pt = ast.parse((ROOT.parent / "tools" / "packaging" / "package_terminal.py").read_text(encoding="utf-8"))
@@ -124,7 +124,7 @@ class Scripts(unittest.TestCase):
                 self.assertTrue((ctx / "terminal-src" / "engine" / "metal" / "tools" / f"{name}.py").is_file(), f"build.sh did not copy metal/tools/{name}.py into the context")
 
     def test_scripts_use_unix_line_ends(self):
-        for name in ("entrypoint.sh", "strata-wrapper.sh", "healthcheck.sh", "build.sh", "publish.sh"):
+        for name in ("entrypoint.sh", "quasar-wrapper.sh", "healthcheck.sh", "build.sh", "publish.sh"):
             self.assertNotIn(b"\r", (DOCKER / name).read_bytes(), name)       # build.sh strips CR for a CRLF checkout, the files themselves stay LF
 
 
@@ -143,9 +143,9 @@ class Dockerfiles(unittest.TestCase):
             text = f.read_text(encoding="utf-8")
             self.assertIn("HEALTHCHECK", text, f.name)
             self.assertIn("STOPSIGNAL SIGTERM", text, f.name)
-            self.assertIn('ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/entrypoint.sh"]', text, f.name)
+            self.assertIn('ENTRYPOINT ["/usr/bin/tini", "--", "/opt/quasar/entrypoint.sh"]', text, f.name)
             self.assertIn("VOLUME [\"/data\"]", text, f.name)
-            self.assertIn("STRATA_COMPONENTS_DIR=/opt/strata/components", text, f.name)
+            self.assertIn("QUASAR_COMPONENTS_DIR=/opt/quasar/components", text, f.name)
 
     def test_component_image_checks_the_package_before_use(self):
         text = (DOCKER / "Dockerfile").read_text(encoding="utf-8")
@@ -159,7 +159,7 @@ class Dockerfiles(unittest.TestCase):
         self.assertIn("--shape inkling2", text)
         self.assertIn("/shapes/hy4/engine", text)
         self.assertIn("/shapes/inkling2/engine", text)
-        self.assertIn("COPY --from=engine-build /shapes/ /opt/strata/components/shapes/", text)
+        self.assertIn("COPY --from=engine-build /shapes/ /opt/quasar/components/shapes/", text)
         self.assertIn("ldd", text)
 
     def test_the_verify_stage_copies_every_module_package_engine_imports(self):
@@ -184,7 +184,7 @@ class Dockerfiles(unittest.TestCase):
         copied = set(re.findall(r"terminal-src/tools/packaging/([A-Za-z0-9_]+\.py)", text))
         self.assertEqual(sorted(need - copied), [], "the verify stage of the Dockerfile does not copy a module package_engine.py imports")
         self.assertIn("lib_notices.py", need)                          # the check has teeth: the module that was missing in 0.2.26
-        self.assertIn("terminal-src/tools/packaging/notices/ /opt/strata/terminal/packaging/notices/", text)
+        self.assertIn("terminal-src/tools/packaging/notices/ /opt/quasar/terminal/packaging/notices/", text)
         self.assertTrue((packaging / "notices").is_dir())
 
     def test_publish_passes_every_shape_engine_the_fetch_script_prints(self):
@@ -203,32 +203,32 @@ class Dockerfiles(unittest.TestCase):
 class Compose(unittest.TestCase):
     def load(self, name: str) -> dict:
         data = yaml.safe_load((DOCKER / "compose" / name).read_text(encoding="utf-8"))
-        self.assertIn("strata", data["services"], name)
+        self.assertIn("quasar", data["services"], name)
         return data
 
     def test_common_settings(self):
         for name in ("docker-compose.nvidia.yml", "docker-compose.amd.yml", "docker-compose.intel.yml"):
-            svc = self.load(name)["services"]["strata"]
-            self.assertIn("strata-data:/data", svc["volumes"], name)
+            svc = self.load(name)["services"]["quasar"]
+            self.assertIn("quasar-data:/data", svc["volumes"], name)
             self.assertEqual(svc["ulimits"]["memlock"], {"soft": -1, "hard": -1}, name)
             self.assertEqual(svc["shm_size"], "2gb", name)
             self.assertEqual(svc["stop_grace_period"], "2m", name)
-            self.assertTrue(svc["ports"][0].startswith("${STRATA_BIND:-127.0.0.1}:"), f"{name}: the port must default to this computer only")
+            self.assertTrue(svc["ports"][0].startswith("${QUASAR_BIND:-127.0.0.1}:"), f"{name}: the port must default to this computer only")
             for var in ("MODEL", "MODEL_PATH", "CONTEXT", "PARALLEL", "VISION", "TUNE", "API_KEY"):
                 self.assertIn(var, svc["environment"], f"{name}: {var}")
-            self.assertIn("strata-data", self.load(name)["volumes"], name)
+            self.assertIn("quasar-data", self.load(name)["volumes"], name)
 
     def test_gpu_access_per_vendor(self):
-        nv = self.load("docker-compose.nvidia.yml")["services"]["strata"]
+        nv = self.load("docker-compose.nvidia.yml")["services"]["quasar"]
         dev = nv["deploy"]["resources"]["reservations"]["devices"][0]
         self.assertEqual(dev["driver"], "nvidia")
         self.assertIn("gpu", dev["capabilities"])
-        amd = self.load("docker-compose.amd.yml")["services"]["strata"]
+        amd = self.load("docker-compose.amd.yml")["services"]["quasar"]
         self.assertIn("/dev/kfd:/dev/kfd", amd["devices"])
         self.assertIn("/dev/dri:/dev/dri", amd["devices"])
         self.assertIn("video", amd["group_add"])
         self.assertTrue(any("render" in str(g).lower() or "RENDER" in str(g) for g in amd["group_add"]))
-        intel = self.load("docker-compose.intel.yml")["services"]["strata"]
+        intel = self.load("docker-compose.intel.yml")["services"]["quasar"]
         self.assertIn("/dev/dri:/dev/dri", intel["devices"])
         self.assertNotIn("/dev/kfd:/dev/kfd", intel["devices"])
 
@@ -290,7 +290,7 @@ class LegacyModelsGuard(unittest.TestCase):
         entry = (DOCKER / "entrypoint.sh").read_text(encoding="utf-8")
         self.assertLess(entry.index('legacy_models_guard "$model_path"'), entry.index('--model "$MODEL"'))
 
-    def test_model_path_accepts_gguf_strata_and_safetensors(self):
+    def test_model_path_accepts_gguf_quasar_and_safetensors(self):
         import tempfile
         entry = (DOCKER / "entrypoint.sh").read_text(encoding="utf-8")
         start = entry.index('model_path="${MODEL_PATH:-${GGUF_DIR:-}}"')
@@ -310,7 +310,7 @@ class LegacyModelsGuard(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for name, fname in (("gguf_dir", "m.gguf"), ("strata_dir", "m.strata"), ("hf_dir", "model-00001-of-00001.safetensors")):
+            for name, fname in (("gguf_dir", "m.gguf"), ("quasar_dir", "m.strata"), ("hf_dir", "model-00001-of-00001.safetensors")):
                 d = root / name
                 d.mkdir()
                 (d / fname).write_bytes(b"DATA")
@@ -352,7 +352,7 @@ class Document(unittest.TestCase):
         for line in section.splitlines():
             if line.startswith("| `"):
                 names.update(re.findall(r"`([A-Z][A-Z_]+)`", line.split("|")[1]))
-        self.assertTrue({"MODEL", "CONTEXT", "API_KEY", "TUNE", "VISION", "MODEL_PATH", "STRATA_SET"} <= names, names)
+        self.assertTrue({"MODEL", "CONTEXT", "API_KEY", "TUNE", "VISION", "MODEL_PATH", "QUASAR_SET"} <= names, names)
         for name in sorted(names):
             self.assertIn(name, entry, f"docs/DOCKER.md lists {name} but docker/entrypoint.sh does not read it")
 
@@ -413,11 +413,11 @@ class Publishing(unittest.TestCase):
         docker/Dockerfile does; without it package_terminal.py stops (#3644). The documented source-build commands pass it."""
         for dockerfile in (ROOT.parent / "tools" / "docker" / "Dockerfile.src", DOCKER / "Dockerfile"):
             text = dockerfile.read_text(encoding="utf-8")
-            self.assertRegex(text, r"(?m)^ARG STRATA_COMMIT=", dockerfile.name)
-            self.assertIn("ENV STRATA_BUILD_COMMIT=${STRATA_COMMIT}", text, dockerfile.name)
+            self.assertRegex(text, r"(?m)^ARG QUASAR_COMMIT=", dockerfile.name)
+            self.assertIn("ENV QUASAR_BUILD_COMMIT=${QUASAR_COMMIT}", text, dockerfile.name)
         self.assertIn(".git", (ROOT.parent / "tools" / "docker" / "Dockerfile.src.dockerignore").read_text(encoding="utf-8").split())
         doc = (ROOT.parent / "docs" / "DOCKER.md").read_text(encoding="utf-8")
-        self.assertEqual(doc.count("docker build -t strata:src"), doc.count("--build-arg STRATA_COMMIT=$(git rev-parse HEAD)"))
+        self.assertEqual(doc.count("docker build -t quasar:src"), doc.count("--build-arg QUASAR_COMMIT=$(git rev-parse HEAD)"))
         self.assertIn("/data/install/", (ROOT.parent / "tools" / "docker" / "Dockerfile.src.dockerignore").read_text(encoding="utf-8"))
 
     def test_workflow_is_manual_and_pushes_only_on_request(self):

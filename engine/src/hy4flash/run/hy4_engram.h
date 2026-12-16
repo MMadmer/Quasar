@@ -38,8 +38,8 @@ struct EngramMeta {
 
 // manifest_json: the .strata Section-0 JSON (has "engram_meta") or the engram shard's own manifest (root = meta).
 bool load_engram_meta_json(const std::string& manifest_json, EngramMeta& m, std::string& err);
-// opens a .strata (SQ-xx or the shard), reads its manifest through strata::artifact::StrataFileReader and calls the above.
-bool load_engram_meta_file(const std::string& strata_path, EngramMeta& m, std::string& err);
+// opens a .strata (SQ-xx or the shard), reads its manifest through quasar::artifact::QuasarFileReader and calls the above.
+bool load_engram_meta_file(const std::string& quasar_path, EngramMeta& m, std::string& err);
 
 // Row ids of the 16 heads for tokens [t0,t1) of a sequence; tok points at position 0 of the sequence so tok[t0-1], tok[t0-2] are the history
 // (positions < 0 use the pad id). Bit-exact to tools/squant/hy_v4_flash.py EngramTableReader.hash_tokens (uint64 wraparound).

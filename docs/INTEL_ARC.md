@@ -1,39 +1,39 @@
 # Intel Arc on Linux and Windows
 
-Strata runs on Intel Arc cards on Linux (and natively on Windows for `strata-inkling`) through its SYCL (Intel oneAPI) backends. This page is for people with
+Quasar runs on Intel Arc cards on Linux (and natively on Windows for `quasar-inkling`) through its SYCL (Intel oneAPI) backends. This page is for people with
 an Arc A-series (Alchemist) or B-series (Battlemage) card. It covers the released Terminal route, what you need, how to
 build the engine from source, and which cards were tested. The port's workflow and measurements are in [INTEL.md](INTEL.md).
 
 maxfridbe wrote the port in [#423](https://github.com/Niko1221/Strata/pull/423). The code is in `sycl/` and `engine/src/inkling2/sycl/`. Intel Arc is an
 official platform since 0.1.40.2. The maintainers test on an Arc Pro B70 (32 GB), two Arc Pro B65 cards, and an Arc A750 (8 GB);
-results from other cards are community reports. The Mac build has no Intel engine; see [Windows (`strata-inkling`)](#windows) for native Windows builds.
+results from other cards are community reports. The Mac build has no Intel engine; see [Windows (`quasar-inkling`)](#windows) for native Windows builds.
 
 ## Quick start
 
-Install the [Terminal](INSTALL.md#the-terminal), then point `strata launch` at the folder that holds the model's `.gguf` files
+Install the [Terminal](INSTALL.md#the-terminal), then point `quasar launch` at the folder that holds the model's `.gguf` files
 (the Qwen3.8-Flash-Next files from ISTA-DASLab, for example IQ3_S or IQ2_XS):
 
 ```sh
-strata launch --model-path /path/to/the/gguf/folder --plan    # shows what would happen, changes nothing
-strata launch --model-path /path/to/the/gguf/folder
+quasar launch --model-path /path/to/the/gguf/folder --plan    # shows what would happen, changes nothing
+quasar launch --model-path /path/to/the/gguf/folder
 ```
 
 The first launch does everything itself: it downloads the Intel engine package `linux-x86_64-sycl` from the signed feed, builds the
 pack for your model from the GGUF files (a few minutes, once), writes the run settings and starts the server. Nothing is installed by hand.
 
 - **A PC with an NVIDIA or AMD card as well** uses that card by default, and `--plan` says the Intel cards exist. To use the Intel cards
-  add `--backend intel` once: the choice is remembered (in the settings file) for the next launch, `strata update` and the app's engine
-  check. `strata launch --backend auto` goes back to the PC's own choice. Nothing is refused either way.
-- **Models are not downloaded for Intel cards yet.** Give the folder with `--model-path`; Strata does not touch your files.
+  add `--backend intel` once: the choice is remembered (in the settings file) for the next launch, `quasar update` and the app's engine
+  check. `quasar launch --backend auto` goes back to the PC's own choice. Nothing is refused either way.
+- **Models are not downloaded for Intel cards yet.** Give the folder with `--model-path`; Quasar does not touch your files.
 - **The draft layer (MTP) is not built for Intel cards**, so answers are a little slower than on a card with the full setup. An
   existing `mtp/rt` folder in the data folder is used.
-- `strata doctor --live` checks the driver, the render group and the card, and `strata update --check` shows the engine package.
+- `quasar doctor --live` checks the driver, the render group and the card, and `quasar update --check` shows the engine package.
 
-On Linux, `strata update` (Terminal) and Settings > Update (app) download the Intel engine package for a PC
+On Linux, `quasar update` (Terminal) and Settings > Update (app) download the Intel engine package for a PC
 whose graphics card is made by Intel. One package serves Alchemist and Battlemage: the GPU code is compiled from SPIR-V at the
 first start, because the A-series cards have no FP64 units. The package carries oneAPI's runtime libraries. The Level Zero
 loader and the compute runtime stay the PC's own (see [What you need](#what-you-need)), and your user must be in the `render`
-group (`strata doctor` says so). It was tested on an Arc A750 and, in 0.2.10, on two Arc Pro B65 cards. The package is built by
+group (`quasar doctor` says so). It was tested on an Arc A750 and, in 0.2.10, on two Arc Pro B65 cards. The package is built by
 `tools/packaging/build_sycl_linux.sh`.
 
 The source and container workflow ([INTEL.md](INTEL.md#setup)) still exists for building the engine yourself; the Terminal does not need it.
@@ -50,31 +50,31 @@ engine package. Otherwise [build the image yourself](DOCKER.md#build-it-yourself
 - **The CPU and the model folder.** The CPU does not need AVX-512. A Ryzen 3000-5000 or an Intel Core 12th-14th generation runs the
   experts that do not fit on the card with AVX2 (measured on an A750 with a Ryzen 5 5600X, [INTEL.md](INTEL.md)). This applies to
   model folders that contain `native_experts.txt` (IQ3_XXS, IQ3_S, NVFP4, Unsloth). An older Q2_0 folder has no such file, and its
-  CPU kernel needs AVX-512. With that folder the engine stops with "this CPU cannot run the expert kernel", and `strata doctor`
-  warns about it before the start. Building the model folder again with `strata setup` (or `terminal/tools/iq_pack.py`) fixes it.
+  CPU kernel needs AVX-512. With that folder the engine stops with "this CPU cannot run the expert kernel", and `quasar doctor`
+  warns about it before the start. Building the model folder again with `quasar setup` (or `terminal/tools/iq_pack.py`) fixes it.
 - For a source build without Docker: **Intel oneAPI** with the DPC++ compiler (`icpx`, **2026.1 or newer**; 2025.3 does not build the engine) and **oneMKL**
   (about 5 GB), `cmake` 3.24+, `ninja`, `git`, Python 3.
 - For `./setup.sh --backend sycl`: **Docker** and the GPU driver, nothing else from the list above. `engine/sycl/setup_intel.py`
-  builds and runs the engine in the `strata-sycl-dev` image from `engine/sycl/tools/Dockerfile`, which starts from a community
-  llama.cpp SYCL image (`ghcr.io/snailium/...`), not an Intel or Strata image. On Ubuntu:
+  builds and runs the engine in the `quasar-sycl-dev` image from `engine/sycl/tools/Dockerfile`, which starts from a community
+  llama.cpp SYCL image (`ghcr.io/snailium/...`), not an Intel or Quasar image. On Ubuntu:
   `sudo apt install docker.io git`, then `sudo usermod -aG docker,render $USER` and log in again.
 - VRAM: the port keeps the experts on the card (`--stream-experts`). A 32 GB card holds the Coder IQ1_M or IQ2_XS. Smaller
   cards mirror part of the experts in RAM and are slower.
-  Under the wrapper's `STRATA_VERIFY_NO_HOST=1` there is no SSD expert tier on `xe`: every expert must
-  be in VRAM or in the pinned RAM mirror (`STRATA_MIRROR_MIB`), and the engine refuses to start when
+  Under the wrapper's `QUASAR_VERIFY_NO_HOST=1` there is no SSD expert tier on `xe`: every expert must
+  be in VRAM or in the pinned RAM mirror (`QUASAR_MIRROR_MIB`), and the engine refuses to start when
   the two do not cover the model. Size the RAM accordingly, or lower `--max-context`.
 
 ## Build with Docker (what `setup --backend sycl` uses)
 
-About 10 minutes the first time. From the checkout, called `Strata` here:
+About 10 minutes the first time. From the checkout, called `Quasar` here:
 
 ```sh
-cd Strata
-docker build --pull -t strata-sycl-dev engine/sycl/tools     # once: about 6 minutes, a 13 GB image
+cd Quasar
+docker build --pull -t quasar-sycl-dev engine/sycl/tools     # once: about 6 minutes, a 13 GB image
 H=$(basename "$PWD")
 # Arc B-series: bmg-g31 (Pro B70), bmg-g21 (B580, B570, Pro B60). Arc A-series (Alchemist): leave out AOT (JIT) and use build-sycl
 docker run --rm -u $(id -u):$(id -g) -v "$PWD/..:/work" -e AOT=bmg-g31 -e REPO=/work/$H \
-    -e BUILD_DIR=/work/$H/build-sycl-aot strata-sycl-dev "cd /work/$H && bash engine/sycl/tools/build.sh strata"
+    -e BUILD_DIR=/work/$H/build-sycl-aot quasar-sycl-dev "cd /work/$H && bash engine/sycl/tools/build.sh quasar"
 ```
 
 `--pull` matters: [INTEL.md](INTEL.md#how-to-build-it) says why. Then run `./setup.sh --backend sycl`. Do not run
@@ -99,19 +99,19 @@ Build the engine through the top-level CMake option or by configuring the `sycl/
 
 ```sh
 source /opt/intel/oneapi/setvars.sh
-cmake -S engine -B build-sycl -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx -DSTRATA_ENABLE_SYCL=ON
+cmake -S engine -B build-sycl -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx -DQUASAR_ENABLE_SYCL=ON
 #   or: cmake -S engine/sycl -B build-sycl -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx
-cmake --build build-sycl --target strata
+cmake --build build-sycl --target quasar
 ```
 
 | Option | Effect |
 | --- | --- |
-| `-DSTRATA_SYCL_AOT=bmg-g31` | Compile ahead of time for Arc Pro B70. Needs `ocloc` (Intel's `intel-ocloc` package). Without it the first start JIT-compiles every kernel (about 47 s). |
-| `-DSTRATA_SYCL_AOT=bmg-g21` | The same for B580, B570 and Pro B60 |
-| `-DSTRATA_SYCL_PARITY=OFF` | Skip the kernel tests (on by default). Run them with `ctest --test-dir build-sycl` on the card. |
+| `-DQUASAR_SYCL_AOT=bmg-g31` | Compile ahead of time for Arc Pro B70. Needs `ocloc` (Intel's `intel-ocloc` package). Without it the first start JIT-compiles every kernel (about 47 s). |
+| `-DQUASAR_SYCL_AOT=bmg-g21` | The same for B580, B570 and Pro B60 |
+| `-DQUASAR_SYCL_PARITY=OFF` | Skip the kernel tests (on by default). Run them with `ctest --test-dir build-sycl` on the card. |
 
-`setup_intel.py` looks for `build-sycl-aot/strata` or `build-sycl/strata` in the checkout. With the top-level option the
-engine is at `build-sycl/sycl/strata`, so use `-S sycl` or set `STRATA_SYCL_BIN`.
+`setup_intel.py` looks for `build-sycl-aot/quasar` or `build-sycl/quasar` in the checkout. With the top-level option the
+engine is at `build-sycl/sycl/quasar`, so use `-S sycl` or set `QUASAR_SYCL_BIN`.
 
 ## Setup and running
 
@@ -129,10 +129,10 @@ Things that matter on an Arc (details in [INTEL.md](INTEL.md)):
 - **Do not ask for more VRAM than the card has.** On the `xe` driver an allocation past VRAM can push buffers into RAM until
   the machine runs out of memory and stalls. Leave about 1.5 GB free.
 - `SYCL_CACHE_PERSISTENT=0`: the persistent JIT cache crashed on Xe2 during the first compile.
-- Two cards: `ONEAPI_DEVICE_SELECTOR=level_zero:*` (the image pins `level_zero:0`; `strata-sycl.sh` passes the variable
+- Two cards: `ONEAPI_DEVICE_SELECTOR=level_zero:*` (the image pins `level_zero:0`; `quasar-sycl.sh` passes the variable
   through) and `--layer-split`.
 - `--layer-split auto` on two equal cards takes the split that leaves the fullest card the most VRAM to spare, within 0.2% of
-  the best predicted time (`STRATA_SPLIT_HEADROOM_TOL`). `STRATA_SPLIT_HEADROOM=0` turns that off. A full card under `xe` moves
+  the best predicted time (`QUASAR_SPLIT_HEADROOM_TOL`). `QUASAR_SPLIT_HEADROOM=0` turns that off. A full card under `xe` moves
   buffers to system memory instead of failing. The startup line names both splits when the choice moves.
 - **Two Arc B-series cards decode faster by default.** With exactly two B-series cards (B50, B60, B65, B70, B570, B580) in a layer
   split, the first card starts the next window while the second still checks this one (`--pipeline-windows 2`), and setup writes
@@ -142,18 +142,18 @@ Things that matter on an Arc (details in [INTEL.md](INTEL.md)):
   One card, an A-series card, a mixed pair and three or more cards run as before. `--pipeline-windows 0` turns it off, and a
   `--spec` of your own, put in the config's `user_args`, is kept.
 - **Arc Pro B60:** PCI id `8086:e211` (`lspci -nn`), `sycl-ls` prints `Intel(R) Arc(TM) Pro B60 Graphics 20.1.0`, so
-  `-DSTRATA_SYCL_AOT=bmg-g21` is the right target. `setup_intel.py` knows both B60 ids, `e211` and `e221`. On a `--layer-split`
+  `-DQUASAR_SYCL_AOT=bmg-g21` is the right target. `setup_intel.py` knows both B60 ids, `e211` and `e221`. On a `--layer-split`
   the startup line "N experts are neither in VRAM nor mirrored" counts the other card's layers; read the following
-  `100% of the experts resident` lines. Set `STRATA_MIRROR_MIB=0` there, or the pinned mirror is allocated and not used.
+  `100% of the experts resident` lines. Set `QUASAR_MIRROR_MIB=0` there, or the pinned mirror is allocated and not used.
 - **`setvars.sh` and `set -u`:** `source /opt/intel/oneapi/setvars.sh` in a shell with `set -u` stops at
   `OCL_ICD_FILENAMES: unbound variable` (oneAPI 2026.1.1). Source it before `set -u`.
-- **Without Docker:** `engine/sycl/serve/strata-sycl.sh` needs Docker. Natively, `source setvars.sh`, export `SYCL_CACHE_PERSISTENT=0`,
-  `ZES_ENABLE_SYSMAN=1` and `STRATA_VERIFY_DEVICE_PLAN=1`, then run `build-sycl-aot/strata` or `engine/sycl/serve/server_intel.py`
+- **Without Docker:** `engine/sycl/serve/quasar-sycl.sh` needs Docker. Natively, `source setvars.sh`, export `SYCL_CACHE_PERSISTENT=0`,
+  `ZES_ENABLE_SYSMAN=1` and `QUASAR_VERIFY_DEVICE_PLAN=1`, then run `build-sycl-aot/quasar` or `engine/sycl/serve/server_intel.py`
   with an `exe` that does this. A normal user is not in the `render` group on Ubuntu, and then `sycl-ls` shows only the CPU.
-- `STRATA_VERIFY_NO_HOST=1` (set by `strata-sycl.sh` unless the config's `"env"` says otherwise) is needed on `xe` cards when part
+- `QUASAR_VERIFY_NO_HOST=1` (set by `quasar-sycl.sh` unless the config's `"env"` says otherwise) is needed on `xe` cards when part
   of the experts is not in VRAM, and is left off on the `i915` A-series ([INTEL.md](INTEL.md)). The config's `"env"` block and
-  any `STRATA_*`, `ONEAPI_*`, `UR_*`, `IGC_*`, `SYCL_*` or `ZES_*` variable of the server's environment reach the engine
-  through `strata-sycl.sh`.
+  any `QUASAR_*`, `ONEAPI_*`, `UR_*`, `IGC_*`, `SYCL_*` or `ZES_*` variable of the server's environment reach the engine
+  through `quasar-sycl.sh`.
 
 ## Tested cards
 
@@ -174,7 +174,7 @@ Things that matter on an Arc (details in [INTEL.md](INTEL.md)):
 Two cards on `xe` (2x Arc Pro B70, IQ3_S, 0.1.44): `--layer-split auto` picked a split at about 11 tok/s where
 `--layer-split 30` ran about 54. The auto choice now prefers the split with the most VRAM headroom (above).
 
-**Not tested by anyone:** `engine/sycl` (`strata` Qwen engine) natively on Windows, Arc on WSL2 with the current engine, integrated Intel GPUs other than
+**Not tested by anyone:** `engine/sycl` (`quasar` Qwen engine) natively on Windows, Arc on WSL2 with the current engine, integrated Intel GPUs other than
 the Arc B390 (see [Integrated Arc GPUs](#integrated-arc-gpus-lunar-lake-xe2-and-panther-lake-xe3)), and pictures on a Battlemage card with a GPU
 reader. Pictures work on the A750 (on by default, read on the CPU). See [INTEL.md](INTEL.md#pictures-on-an-arc).
 
@@ -185,15 +185,15 @@ RAM. On both Linux (#6448) and Windows (#4712) the engine plans such a GPU as on
 
 - **The cache is sized from the RAM.** On Linux the room is `MemAvailable`, plus the pages the GPU driver keeps pooled from an earlier
   load (`GPUReclaim` in `/proc/meminfo`; a kernel that reports 0 there, as 7.0 did in #2412, adds nothing), less a headroom left
-  for the rest of the system (`STRATA_UMA_HEADROOM_GIB`, 6 GiB unless set). On Windows (`GlobalMemoryStatusEx`), the engine sizes the UMA budget from physical RAM and available physical memory with an 8 GiB OS headroom floor (`STRATA_UMA_HEADROOM_GIB` overrides), keeps prefill on exact owned buffers (`STRATA_UMA_PREFILL_BORROW=1` overrides), and runs the MTP drafter on the single main stream. Level Zero's own static free figure is not used on such a GPU.
+  for the rest of the system (`QUASAR_UMA_HEADROOM_GIB`, 6 GiB unless set). On Windows (`GlobalMemoryStatusEx`), the engine sizes the UMA budget from physical RAM and available physical memory with an 8 GiB OS headroom floor (`QUASAR_UMA_HEADROOM_GIB` overrides), keeps prefill on exact owned buffers (`QUASAR_UMA_PREFILL_BORROW=1` overrides), and runs the MTP drafter on the single main stream. Level Zero's own static free figure is not used on such a GPU.
 - **No second copy in the same RAM.** With `--expert-cache auto` there is no pinned mirror: the experts the cache cannot hold
-  are read from the file by the host (or, with `STRATA_VERIFY_NO_HOST`, refused, below). The prompt loan's mirror is off
-  (`STRATA_LEND_MIRROR=N` turns it on, with `STRATA_MIRROR_MIB` for its room when the cache is automatic). With a cache size
+  are read from the file by the host (or, with `QUASAR_VERIFY_NO_HOST`, refused, below). The prompt loan's mirror is off
+  (`QUASAR_LEND_MIRROR=N` turns it on, with `QUASAR_MIRROR_MIB` for its room when the cache is automatic). With a cache size
   you give, the mirror gets the rest of the pool less `--vram-reserve-mib`. KV streaming is not turned on by itself.
-- **A model that does not fit is refused at once.** With `--stream-experts` and `STRATA_VERIFY_NO_HOST`, an automatic cache that
+- **A model that does not fit is refused at once.** With `--stream-experts` and `QUASAR_VERIFY_NO_HOST`, an automatic cache that
   cannot hold every expert ends the start as soon as it is sized, with how many experts and GiB are short, instead of after
   the fill.
-- `STRATA_UMA=0` plans the GPU as a card, as before; `STRATA_UMA=1` plans any GPU as one that shares the RAM.
+- `QUASAR_UMA=0` plans the GPU as a card, as before; `QUASAR_UMA=1` plans any GPU as one that shares the RAM.
 
 `./setup.sh --backend sycl` still stops at built-in graphics, so such a GPU runs from a run config written by hand.
 
@@ -205,7 +205,7 @@ RAM. On both Linux (#6448) and Windows (#4712) the engine plans such a GPU as on
 
 ## Windows
 
-`strata-inkling` (`engine/src/inkling2`) builds and runs natively on Windows 11 with Visual Studio 2022 Build Tools and the Intel oneAPI DPC++ compiler (`icx` 2026.1 or newer, plus `ocloc` for Battlemage AOT targets). No oneMKL installation is needed (`-DSTRATA_SYCL_NO_ONEMKL=ON`): all dense, MoE (`.strata` SQ-20 and GGUF `IQ3_S` / `GSQ-RCO` / `UD-Q4_K_XL`), FlashPrefill, Split-K FlashDecoding, and VNNI `joint_matrix` XMX kernels are native `SG16` / `SG32` SYCL.
+`quasar-inkling` (`engine/src/inkling2`) builds and runs natively on Windows 11 with Visual Studio 2022 Build Tools and the Intel oneAPI DPC++ compiler (`icx` 2026.1 or newer, plus `ocloc` for Battlemage AOT targets). No oneMKL installation is needed (`-DQUASAR_SYCL_NO_ONEMKL=ON`): all dense, MoE (`.strata` SQ-20 and GGUF `IQ3_S` / `GSQ-RCO` / `UD-Q4_K_XL`), FlashPrefill, Split-K FlashDecoding, and VNNI `joint_matrix` XMX kernels are native `SG16` / `SG32` SYCL.
 
 From a Developer Command Prompt with oneAPI `setvars.bat` initialized:
 
@@ -213,17 +213,17 @@ From a Developer Command Prompt with oneAPI `setvars.bat` initialized:
 cmake -S engine\src\inkling2 -B build-sycl-win -G Ninja ^
   -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx ^
-  -DSTRATA_ENABLE_SYCL=ON -DSTRATA_SYCL_NO_ONEMKL=ON ^
-  "-DSTRATA_SYCL_TARGETS=spir64,intel_gpu_bmg_g21,intel_gpu_bmg_g31"
-cmake --build build-sycl-win --target strata-inkling
+  -DQUASAR_ENABLE_SYCL=ON -DQUASAR_SYCL_NO_ONEMKL=ON ^
+  "-DQUASAR_SYCL_TARGETS=spir64,intel_gpu_bmg_g21,intel_gpu_bmg_g31"
+cmake --build build-sycl-win --target quasar-inkling
 ```
 
 Running on Windows:
 
 - Always set `ONEAPI_DEVICE_SELECTOR=level_zero:gpu` so SYCL selects the discrete Arc GPU over Level Zero.
 - In zero-oneMKL builds on a machine with an Arc Battlemage GPU (checked before the runtime starts), `UR_LOADER_USE_LEVEL_ZERO_V2=1` (immediate command lists) and SYCL `command_graph` decode replay are enabled automatically unless overridden.
-- For DFlash 2 speculative decoding, set `STRATA_INK_DRAFTER=dflash2` and pass `--draft dflash2` (or `--draft on`).
-- Default mode is 100% lossless/exact (`chunk=4096` for single-slot `<=128K`, register-direct `BK=64` XMX FlashAttention-2, `BN=128` contiguous-`h_act` XMX MoE including 2-term `BK=16` exact GGUF MoE, 2-term BF16 XMX dense/controller GEMMs, 16B-aligned `SG32` GGUF MoE decode/verify, 2,048-entry SWA ring, and 0-ULP speculative tree + linear verify parity); pass `--turbo` (`STRATA_INK_INTELARC=1` + `STRATA_INK_TAIL_SKIP=turbo`) to opt into `Q8_ROW` trunk/unembed compaction, load-time `MX8 -> SF4` and GGUF `Q8_0 -> SF4` Coda transcoding, Hybrid KV (`40` lossless FP16 SWA visits + `8` `FP8_E4M3` global visits), Quest Block-TopK (`128` prefill / `96` decode blocks), VNNI `joint_matrix` INT8/FP16 XMX prefill & decode, and router tail-skip.
+- For DFlash 2 speculative decoding, set `QUASAR_INK_DRAFTER=dflash2` and pass `--draft dflash2` (or `--draft on`).
+- Default mode is 100% lossless/exact (`chunk=4096` for single-slot `<=128K`, register-direct `BK=64` XMX FlashAttention-2, `BN=128` contiguous-`h_act` XMX MoE including 2-term `BK=16` exact GGUF MoE, 2-term BF16 XMX dense/controller GEMMs, 16B-aligned `SG32` GGUF MoE decode/verify, 2,048-entry SWA ring, and 0-ULP speculative tree + linear verify parity); pass `--turbo` (`QUASAR_INK_INTELARC=1` + `QUASAR_INK_TAIL_SKIP=turbo`) to opt into `Q8_ROW` trunk/unembed compaction, load-time `MX8 -> SF4` and GGUF `Q8_0 -> SF4` Coda transcoding, Hybrid KV (`40` lossless FP16 SWA visits + `8` `FP8_E4M3` global visits), Quest Block-TopK (`128` prefill / `96` decode blocks), VNNI `joint_matrix` INT8/FP16 XMX prefill & decode, and router tail-skip.
 - Every prefill and long-context attention launch is sub-chunked well below the ~2 s Windows GPU TDR limit so long contexts run without device resets or host spill.
 - **Measured on one Arc Pro B70 32 GB (Windows 11, `--max-context 131072`, `--draft dflash2`, all 3,072 experts in VRAM, zero spill across 4K–128K):**
   - **`Inkling-2-Mini SQ-20 v2` (`.strata`):**
@@ -236,7 +236,7 @@ Running on Windows:
     - **Lossless Default (`dflash2`):** `1,780.9–1,817.6 tok/s` prompt / `174.4–175.8 tok/s` gen at 4K; `1,546.4–1,588.9` / `151.0 tok/s` prose (`96.1` synthetic) at 32K; `1,383.9` / `149.1 tok/s` at 64K; `994.4–1,006.4` / `122.9 tok/s` prose (`86.2–86.4` synthetic) at 128K (`0-ULP` `--spec-check 64`, `--ring-check 128` `ok`, `25.68 GiB` peak VRAM, `0.07 GiB` shared).
     - **Opt-in `--turbo` (`dflash2`):** `2,536.7 tok/s` prompt / `198.9 tok/s` gen at 4K; `2,335.4` (`2,306.0` prose) / `188.1 tok/s` prose (`118.1` synthetic) at 32K; `2,315.9` / `202.2 tok/s` at 64K; `2,035.7` (`1,977.6` prose) / `186.2 tok/s` prose (`92.5` synthetic) at 128K (`20.86 GiB` peak VRAM, `10.3 GiB` free headroom, `0.08 GiB` shared).
 
-Note: `windows-x86_64-sycl` packages both `strata-engine.exe` (`tools/packaging/build_sycl_windows.py`) and `strata-inkling.exe` natively on Windows 11 without Docker or WSL2. WSL2 with an Arc was also used by an earlier Linux tester, though Linux `setup_intel.py` cannot read `/sys/class/drm` inside WSL2.
+Note: `windows-x86_64-sycl` packages both `quasar-engine.exe` (`tools/packaging/build_sycl_windows.py`) and `quasar-inkling.exe` natively on Windows 11 without Docker or WSL2. WSL2 with an Arc was also used by an earlier Linux tester, though Linux `setup_intel.py` cannot read `/sys/class/drm` inside WSL2.
 
 ## Reporting a problem
 
@@ -246,7 +246,7 @@ stderr. Results from real cards are what move more cards from tested to validate
 ## History / older measurements
 
 The first port (0.1.39) compiled with 0 errors on Ubuntu 24.04 (WSL2) with oneAPI DPC++ 2026.1.1 and oneMKL 2026.1: the
-`strata` engine plus 157 targets, as SPIR-V (JIT). Kernel parity tests on a CPU (`ONEAPI_DEVICE_SELECTOR=opencl:cpu`, Ryzen 5
+`quasar` engine plus 157 targets, as SPIR-V (JIT). Kernel parity tests on a CPU (`ONEAPI_DEVICE_SELECTOR=opencl:cpu`, Ryzen 5
 7600) passed 14 of 25, the same set as the 0.1.38 port; the failures were tight float tolerances, missing model fixtures and two
 CPU timeouts. That was a compile-and-compute check, not a test of an Arc. The CUDA engine's greedy output stayed byte-identical.
 

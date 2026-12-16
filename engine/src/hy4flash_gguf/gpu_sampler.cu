@@ -1,5 +1,5 @@
 #include "cub_msvc12.h"   // first: before any header that can include CUB (MSVC + CUDA 12.8/12.9, sm_120)
-#include "strata/hy4flash_gguf/gpu_sampler.hpp"
+#include "quasar/hy4flash_gguf/gpu_sampler.hpp"
 #include <cuda_runtime.h>
 #include <math_constants.h>
 #include <cub/cub.cuh>
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <climits>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 #include "gpu_pick.cuh"
 void checked(cudaError_t e) {if(e!=cudaSuccess)throw std::runtime_error(std::string("hy4-flash GPU sampler: ")+cudaGetErrorString(e));}

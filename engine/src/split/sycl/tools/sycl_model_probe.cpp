@@ -1,6 +1,6 @@
 #include "portable_env.hpp"
 #include "engine.hpp"
-#include "strata/kprof.hpp"
+#include "quasar/kprof.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
                         if (std::getenv("FNX_PROBE_HC_COMPARE"))
                             setenv("FNX_HC_STAGE_SPLIT", mode == std::string("initial") ? "0" : "1", 1);
                         const std::string phase = std::string("probe-") + mode;
-                        strata::kprof::phase(phase.c_str());
+                        quasar::kprof::phase(phase.c_str());
                         for (int step = 0; step < 16; ++step) {
                             trace_step = step;
                             const bool initial = reference.size() == size_t(step);
@@ -257,10 +257,10 @@ int main(int argc, char** argv) {
                             }
                             if (!profile_rows) engine.commit(1);
                             else if (!initial) engine.commit_rows({1});
-                            strata::kprof::window_end(phase.c_str());
+                            quasar::kprof::window_end(phase.c_str());
                             token = forced[step];
                         }
-                        strata::kprof::phase("probe-state");
+                        quasar::kprof::phase("probe-state");
                     };
                     engine.reset();
                     engine.prefill(ids, last);

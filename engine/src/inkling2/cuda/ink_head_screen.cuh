@@ -1,7 +1,7 @@
-// engine/src/inkling2/cuda/ink_head_screen.cuh - INT8-screened exact top-128 of the head, one row (PERF-STEP lane, STRATA_INK_HEAD_SCREEN=1)
+// engine/src/inkling2/cuda/ink_head_screen.cuh - INT8-screened exact top-128 of the head, one row (PERF-STEP lane, QUASAR_INK_HEAD_SCREEN=1)
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Plain decode needs, per step, the 128 best (id, softcapped logit) of the BF16 head's 200,058 logits and a finite flag. The full path reads the 883 MiB BF16 unembed
 // (0.55 ms) and then runs a three-kernel top-k (0.08 ms). This path reads the 460 MB INT8 screening index of the unembed (the exact Cauchy-Schwarz index that already
@@ -20,7 +20,7 @@
 #include "ink_kernels.cuh"
 #include "ink_topk.cuh"
 
-namespace strata::ink {
+namespace quasar::ink {
 
 constexpr int kHsBins = 65536;
 constexpr int kHsCap = 2048;
@@ -196,4 +196,4 @@ struct HeadScreen {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

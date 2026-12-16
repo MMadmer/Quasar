@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 namespace {
 
 __device__ __forceinline__ uint32_t hash3(int32_t a, int32_t b, int32_t c) {
@@ -930,7 +930,7 @@ bool BwGpuSuffixIndex::init(int max_ctx, cudaStream_t s) {
     ring_len = 0;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) { (void)cudaGetLastError(); dev = 0; }
-    r9700_multi_order = strata::q4lite::r9700_suffix_on(dev);
+    r9700_multi_order = quasar::q4lite::r9700_suffix_on(dev);
     bool ok =
         cudaMalloc(&d_ring, static_cast<size_t>(ring_cap) * sizeof(int32_t)) == cudaSuccess &&
         cudaMalloc(&d_table, static_cast<size_t>(kBuckets) * kWays * sizeof(int32_t)) == cudaSuccess &&
@@ -1259,4 +1259,4 @@ void bw_tree16_gather_taps_dev(const float* taps_in, const int32_t* d_win_slots,
     k_tree16_gather_taps<<<grid, 256, 0, s>>>(taps_in, d_win_slots, d_keep, max_keep, tap_width, taps_out);
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

@@ -1,11 +1,11 @@
 """tools/mtp_rt.py - plan v0.3 P6: the MTP draft layer's runtime files, from the packed MTP GGUF.
 
-    python tools/mtp_rt.py --gguf <Strata>/mtp-bf16/mtp-q2_0.gguf --out <Strata>/mtp-bf16/rt
-    python tools/mtp_rt.py --gguf <Strata>/mtp-bf16/mtp-q4_0.gguf --out <Strata>/mtp-bf16/rt-q4
+    python tools/mtp_rt.py --gguf <Quasar>/mtp-bf16/mtp-q2_0.gguf --out <Quasar>/mtp-bf16/rt
+    python tools/mtp_rt.py --gguf <Quasar>/mtp-bf16/mtp-q4_0.gguf --out <Quasar>/mtp-bf16/rt-q4
 
 Writes
   experts.bin   512 routed experts:
-                  * Q2_0 GGUF: the engine's S2 blob layout (`include/strata/kernels/cpu/expert.hpp`), gate/up rows
+                  * Q2_0 GGUF: the engine's S2 blob layout (`include/quasar/kernels/cpu/expert.hpp`), gate/up rows
                     interleaved (2r = gate r, 2r+1 = up r), then down rows; codes plane then fp16 scales plane.
                     Backward-compatible with existing `rt/` packs (no `experts.txt` written).
                   * Native GGUF (Q4_0, IQ4_NL, Q8_0, etc.): raw GGUF blocks in `NativeExpertLayout` order

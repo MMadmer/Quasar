@@ -38,15 +38,15 @@ test('AGENT_PROMPT asks for a final written answer after tool work and never tel
   assert.doesNotMatch(AGENT_PROMPT, /share only short bullet findings/);
 });
 
-test('ActivityGroups maps strata-visual-browser & workspace_search properly and skips todo_write noise', () => {
+test('ActivityGroups maps quasar-visual-browser & workspace_search properly and skips todo_write noise', () => {
   const frames = [];
   const groups = new ActivityGroups({ emit: f => frames.push(f) });
   groups.card({ id: 'c1', name: 'todo_write', state: 'done' });
   assert.equal(frames.length, 0, 'todo_write does not create "Used 1 tool" clutter');
 
-  groups.card({ id: 'c2', name: 'mcp__strata-visual-browser__open', state: 'done' });
-  groups.card({ id: 'c3', name: 'mcp__strata-visual-browser__inspect_design', state: 'done' });
-  groups.card({ id: 'c4', name: 'mcp__strata-memory__workspace_search', state: 'done' });
+  groups.card({ id: 'c2', name: 'mcp__quasar-visual-browser__open', state: 'done' });
+  groups.card({ id: 'c3', name: 'mcp__quasar-visual-browser__inspect_design', state: 'done' });
+  groups.card({ id: 'c4', name: 'mcp__quasar-memory__workspace_search', state: 'done' });
   groups.end();
 
   const last = frames.at(-1);
@@ -90,7 +90,7 @@ test('deriveStages extracts explicit todo_write stages and falls back cleanly on
   const auto = S.deriveStages([
     { id: 'a1', name: 'read', args: {}, preview: '', effect: '', scope: 'read', state: 'done', durationMs: 1200 },
     { id: 'a2', name: 'write', args: {}, preview: '', effect: '', scope: 'write', state: 'done', durationMs: 8400 },
-    { id: 'a3', name: 'mcp__strata-visual-browser__open', args: {}, preview: '', effect: '', scope: 'connected', state: 'running' },
+    { id: 'a3', name: 'mcp__quasar-visual-browser__open', args: {}, preview: '', effect: '', scope: 'connected', state: 'running' },
   ], true);
   assert.equal(auto.items.length, 3);
   assert.equal(auto.activeIndex, 2);

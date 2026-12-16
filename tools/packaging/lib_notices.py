@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Licence notices for the third-party libraries an engine package bundles (strata-engine, strata-inkling, strata-hy4, strata-ling32: every package package_engine.py makes).
+"""Licence notices for the third-party libraries an engine package bundles (quasar-engine, quasar-inkling, quasar-hy4, quasar-ling32: every package package_engine.py makes).
 
 `ensure()` is called by package_engine.py for every package: each bundled shared library (.so, .so.N, .dll, .dylib) must match a rule in RULES, and the notice file the rule names
 is copied from tools/packaging/notices/ into the package's licenses/ (when the build did not already put one there, as collect_libs.py does for distribution libraries and the
 Intel oneAPI runtime).  A library with no rule, or whose notice source does not exist, stops the packaging: nothing is shipped without its licence text.  Every package also gets
-licenses/strata-static-components.txt (third-party code compiled into the engine programs: the Zstandard decoder, stb_image).
+licenses/quasar-static-components.txt (third-party code compiled into the engine programs: the Zstandard decoder, stb_image).
 
     python tools/packaging/lib_notices.py check PACKAGE_OR_STAGE_FOLDER      # exit 1 when a bundled library has no notice in <folder>/licenses/ (an existing package, read only)
 """
@@ -16,11 +16,11 @@ import sys
 from pathlib import Path
 
 NOTICES = Path(__file__).resolve().parent / "notices"
-STATIC = "strata-static-components.txt"
+STATIC = "quasar-static-components.txt"
 
-#: (file name patterns, lower case) -> notice files; the first is the one copied.  An empty tuple: the library is Strata's own and needs no third-party notice.
+#: (file name patterns, lower case) -> notice files; the first is the one copied.  An empty tuple: the library is Quasar's own and needs no third-party notice.
 RULES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
-    (("libstrata_*", "strata_*.dll", "libstrata-*"), ()),
+    (("libquasar_*", "quasar_*.dll", "libquasar-*"), ()),
     # ROCm / HIP / LLVM
     (("libamdhip64*", "amdhip64*.dll", "libhiprtc*", "hiprtc*.dll"), ("rocm-hip.txt",)),
     (("libamd_comgr*", "amd_comgr*.dll", "libllvm*", "libclang-cpp*"), ("rocm-comgr-llvm.txt",)),
@@ -89,13 +89,13 @@ def _sha256(path: Path) -> str:
 
 
 def links_cuda(staging: Path, files: list[dict], entrypoint: str = "") -> bool:
-    """True when one of the engine's own programs (the entrypoint and the other `strata*` files) holds a CUDA marker string: it links the CUDA runtime, statically or not."""
+    """True when one of the engine's own programs (the entrypoint and the other `quasar*` files) holds a CUDA marker string: it links the CUDA runtime, statically or not."""
     for f in files:
         name = Path(f["path"]).name
         low = name.lower()
         if low.endswith(SKIP_SUFFIXES) or "/" in f["path"] and not f["path"].startswith("bin/"):
             continue
-        if name != entrypoint and not low.startswith(("strata", "libstrata")):
+        if name != entrypoint and not low.startswith(("quasar", "libquasar")):
             continue
         try:
             data = (staging / f["path"]).read_bytes()

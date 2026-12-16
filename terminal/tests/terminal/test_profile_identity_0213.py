@@ -24,7 +24,7 @@ def _cfg(home: Home, name: str, key: str) -> Path:
 
 
 def _profile(home: Home, pid: str, cfg: Path | None, port: int | None = None, host: str | None = None) -> None:
-    d = Path(home.env["STRATA_PROFILE_DIR"])
+    d = Path(home.env["QUASAR_PROFILE_DIR"])
     d.mkdir(parents=True, exist_ok=True)
     ov = {}
     if port is not None:
@@ -35,7 +35,7 @@ def _profile(home: Home, pid: str, cfg: Path | None, port: int | None = None, ho
 
 
 def _broken(home: Home, pid: str, how: str = "garbage") -> None:
-    d = Path(home.env["STRATA_PROFILE_DIR"])
+    d = Path(home.env["QUASAR_PROFILE_DIR"])
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{pid}.json").write_text("{not json" if how == "garbage" else json.dumps({"schema_version": 1, "id": pid}), encoding="utf-8")
 
@@ -44,16 +44,16 @@ class RunningLaunchesBrokenProfile(unittest.TestCase):
     """#4395: prof was read outside the try that binds it."""
 
     def _rows(self, first_broken: bool):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         with Home() as home:
-            good_cfg = _cfg(home, "good", "sk-strata-GOOD")
+            good_cfg = _cfg(home, "good", "sk-quasar-GOOD")
             if first_broken:
                 _broken(home, "launch-a-broken")
                 _profile(home, "launch-b-good", good_cfg, port=18123, host="0.0.0.0")
             else:
                 _profile(home, "launch-a-good", good_cfg, port=18123, host="0.0.0.0")
                 _broken(home, "launch-b-broken")
-            with mock.patch("strata_control.runtime.status", return_value={"state": "ready"}):
+            with mock.patch("quasar_control.runtime.status", return_value={"state": "ready"}):
                 return cmd.running_launches()
 
     def test_broken_first_does_not_throw_and_good_row_is_intact(self):
@@ -74,19 +74,19 @@ class RunningLaunchesBrokenProfile(unittest.TestCase):
         self.assertEqual(bad["host"], "127.0.0.1")
 
     def test_connect_info_never_returns_another_profiles_key(self):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         for first_broken in (True, False):
             with self.subTest(first_broken=first_broken), Home() as home:
-                good_cfg = _cfg(home, "good", "sk-strata-GOOD")
+                good_cfg = _cfg(home, "good", "sk-quasar-GOOD")
                 bad_id, good_id = ("launch-a-broken", "launch-b-good") if first_broken else ("launch-b-broken", "launch-a-good")
                 _broken(home, bad_id)
                 _profile(home, good_id, good_cfg, port=18123)
-                with mock.patch("strata_control.runtime.status", return_value={"state": "ready"}):
+                with mock.patch("quasar_control.runtime.status", return_value={"state": "ready"}):
                     bad = cmd.launch_info(bad_id[7:])
                     good = cmd.launch_info(good_id[7:])
                 self.assertIsNone(bad["key"])
                 self.assertNotEqual(bad["port"], 18123)
-                self.assertEqual(good["key"], "sk-strata-GOOD")
+                self.assertEqual(good["key"], "sk-quasar-GOOD")
                 self.assertEqual(good["port"], 18123)
 
 
@@ -94,38 +94,38 @@ class KeptKeyBrokenProfile(unittest.TestCase):
     """#4396: one unreadable profile must not make kept_key() mint a new key."""
 
     def test_valid_key_survives_a_damaged_profile_in_either_order(self):
-        from strata_cli.launch import access
+        from quasar_cli.launch import access
         for order in ("broken-first", "broken-last"):
             for how in ("garbage", "missing-fields"):
                 with self.subTest(order=order, how=how), Home() as home:
-                    cfg = _cfg(home, "ok", "sk-strata-KEEP")
+                    cfg = _cfg(home, "ok", "sk-quasar-KEEP")
                     if order == "broken-first":
                         _broken(home, "launch-a-bad", how)
                         _profile(home, "launch-b-ok", cfg)
                     else:
                         _profile(home, "launch-a-ok", cfg)
                         _broken(home, "launch-b-bad", how)
-                    self.assertEqual(access.kept_key(), "sk-strata-KEEP")
+                    self.assertEqual(access.kept_key(), "sk-quasar-KEEP")
 
     def test_the_named_launch_with_a_damaged_profile_falls_back_to_the_other_valid_key(self):
-        from strata_cli.launch import access
+        from quasar_cli.launch import access
         with Home() as home:
-            cfg = _cfg(home, "ok", "sk-strata-KEEP")
+            cfg = _cfg(home, "ok", "sk-quasar-KEEP")
             _broken(home, "launch-mine")
             _profile(home, "launch-other", cfg)
-            self.assertEqual(access.kept_key("mine"), "sk-strata-KEEP")
+            self.assertEqual(access.kept_key("mine"), "sk-quasar-KEEP")
 
     def test_a_config_row_without_a_source_is_skipped_not_fatal(self):
-        from strata_cli.launch import access
+        from quasar_cli.launch import access
         with Home() as home:
-            cfg = _cfg(home, "ok", "sk-strata-KEEP")
+            cfg = _cfg(home, "ok", "sk-quasar-KEEP")
             _profile(home, "launch-ok", cfg)
             rows = [{"id": "launch-err", "error": "cannot read profile (PermissionError)"}, {"id": "launch-ok", "source_config": str(cfg)}]
-            with mock.patch("strata_control.profiles.list_profiles", return_value=rows):
-                self.assertEqual(access.kept_key(), "sk-strata-KEEP")
+            with mock.patch("quasar_control.profiles.list_profiles", return_value=rows):
+                self.assertEqual(access.kept_key(), "sk-quasar-KEEP")
 
     def test_no_valid_profile_still_returns_none(self):
-        from strata_cli.launch import access
+        from quasar_cli.launch import access
         with Home() as home:
             _broken(home, "launch-only")
             self.assertIsNone(access.kept_key())

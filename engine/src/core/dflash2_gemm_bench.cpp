@@ -5,7 +5,7 @@
 //       q4lite : Qwen4 DFlash2 shapes; default is Flash-Next DFlash2 shapes
 //
 // Weight sets are cycled through 1 GiB of distinct matrices so the L2 cache cannot hold them (the drafter reads each matrix once per round).
-#include "strata/kernels/dflash2.hpp"
+#include "quasar/kernels/dflash2.hpp"
 
 #include <cuda_runtime.h>
 
@@ -106,13 +106,13 @@ int main(int argc, char** argv) {
         std::vector<int> vars = {1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26};
         if (q4) for (int v = 27; v <= 45; ++v) vars.push_back(v);
         for (int var : vars) {
-            strata::kernels::df2_gemm_variant(var);
+            quasar::kernels::df2_gemm_variant(var);
             const int ncols = 8;
             {   // bitwise against variant 1
-                strata::kernels::Df2Mat m[3];
+                quasar::kernels::Df2Mat m[3];
                 for (int i = 0; i < sh.mats; ++i) m[i] = {wbuf + woff[i], y + yoff[i], sh.n_out[i], q4};
                 cudaMemset(y, 0, ny * 4);
-                strata::kernels::df2_gemm(m, sh.mats, xq, xd, sh.n_in, ncols, nullptr);
+                quasar::kernels::df2_gemm(m, sh.mats, xq, xd, sh.n_in, ncols, nullptr);
                 cudaDeviceSynchronize();
                 std::vector<float> hy(ny);
                 cudaMemcpy(hy.data(), y, ny * 4, cudaMemcpyDeviceToHost);
@@ -122,10 +122,10 @@ int main(int argc, char** argv) {
             cudaDeviceSynchronize();
             cudaEventRecord(a);
             for (int it = 0; it < iters; ++it) {
-                strata::kernels::Df2Mat m[3];
+                quasar::kernels::Df2Mat m[3];
                 uint8_t* set_base = wbuf + (size_t) (it % sets) * set_stride;
                 for (int i = 0; i < sh.mats; ++i) m[i] = {set_base + woff[i], y + yoff[i], sh.n_out[i], q4};
-                strata::kernels::df2_gemm(m, sh.mats, xq, xd, sh.n_in, ncols, nullptr);
+                quasar::kernels::df2_gemm(m, sh.mats, xq, xd, sh.n_in, ncols, nullptr);
             }
             cudaEventRecord(b);
             cudaEventSynchronize(b);
@@ -134,7 +134,7 @@ int main(int argc, char** argv) {
             const double bytes = (double) per_set;
             std::printf("%7.1f us  %6.1f GB/s\n", 1000.0 * ms / iters, bytes * iters / (ms / 1000.0) / 1e9);
         }
-        strata::kernels::df2_gemm_variant(0);
+        quasar::kernels::df2_gemm_variant(0);
         cudaFree(wbuf);
         cudaFree(xq); cudaFree(xd); cudaFree(y);
     }

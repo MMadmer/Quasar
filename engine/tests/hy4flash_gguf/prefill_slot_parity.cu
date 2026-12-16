@@ -1,4 +1,4 @@
-// The batched routed-expert path (latent_moe_experts_mmq on Strata's own prompt GEMM), three ways:
+// The batched routed-expert path (latent_moe_experts_mmq on Quasar's own prompt GEMM), three ways:
 //  1. slot-addressed (scattered) expert planes give the bit-identical latent of the contiguous layout;
 //  2. the latent matches a float64 oracle of the whole pipeline (rule-D activation rounding of the routed input, gate and
 //     up products, clamped SwiGLU, rule-D rounding of the SwiGLU rows, down product, rank-ordered weighted sum) within
@@ -8,8 +8,8 @@
 // The rounding of the SwiGLU rows is a step function of a float32 pipeline the oracle only knows to ~1e-6; a value within
 // 3e-4 of a rounding boundary could round either way on the device and move the result by one quantum, so the test
 // draws data (fixed seed list) until no element of the oracle's SwiGLU rows is that close to a boundary.
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/prefill_moe.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/prefill_moe.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #else
 #include <cuda_runtime.h>
@@ -59,7 +59,7 @@ constexpr float kClamp = 10.0f;
 
 /// Build the weights and routing for `seed` and run the float64 oracle; counts the SwiGLU elements near a rounding boundary.
 void build(Problem& p, uint64_t seed) {
-    using namespace strata::hy4_flash;
+    using namespace quasar::hy4_flash;
     pgref::Rng r(seed);
     p.gate.assign(p.n_expert, {});
     p.up.assign(p.n_expert, {});
@@ -126,7 +126,7 @@ void build(Problem& p, uint64_t seed) {
 }
 
 void run_combo(int gt, int ut, int dt) {
-    using namespace strata::hy4_flash;
+    using namespace quasar::hy4_flash;
     std::printf("gate %s, up %s, down %s\n", tname(gt), tname(ut), tname(dt));
     Problem p{};
     p.expert_dim = 256;

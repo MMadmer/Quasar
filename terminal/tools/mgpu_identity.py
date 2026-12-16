@@ -1,7 +1,7 @@
 """tools/mgpu_identity.py - the identity gate (G1) of the shared multi-GPU layer: a family's golden prompts, greedy, on ONE GPU against the same engine
 on SEVERAL, and a comparison of the generated token ids by hash.  PLAN-MULTIGPU.md part (h) and section 4.2.
 
-    python tools/mgpu_identity.py --config strata-q2_0.json --family qfn --multi-args "--peer-device 1 --expert-profile P" [--multi-gpus 0,1]
+    python tools/mgpu_identity.py --config quasar-q2_0.json --family qfn --multi-args "--peer-device 1 --expert-profile P" [--multi-gpus 0,1]
     python tools/mgpu_identity.py --config RUN.json --family qfn --record golden-qfn.json          # run the single-GPU arm only, keep it
     python tools/mgpu_identity.py --config RUN.json --family qfn --against golden-qfn.json --multi-args "..."   # the multi arm against the kept one
 
@@ -11,7 +11,7 @@ ids it generates are hashed (sha256 over little-endian int32), and an arm "passe
 `MGPU-IDENTITY family=F npass=N/M` and the exit code is 0 only when every prompt is identical (1: some differ; 2: the harness could not run an arm).
 
 --long 4096,20000 adds the long-prompt gate (exact_pp): one fresh engine per prompt reads that many tokens and, with --dump-r, the residual rows the prompt
-path leaves (STRATA_PREFILL_DUMP_R) are compared byte for byte as well.  A change that is meant to be exact must be IDENTICAL on all of it with the new path ON.
+path leaves (QUASAR_PREFILL_DUMP_R) are compared byte for byte as well.  A change that is meant to be exact must be IDENTICAL on all of it with the new path ON.
 An engine that dies stops the run (exit 2): this harness never starts the next engine after a crash.
 """
 from __future__ import annotations
@@ -38,14 +38,14 @@ TERMINAL = HERE.parent
 FAMILIES: dict[str, dict] = {
     "qfn": {
         "args": ["--expert-cache", "1500", "--adapt-every", "100000", "--pcie-frac", "0", "--suffix-draft", "0"],
-        "env": {"STRATA_ROUTE_TAIL_SKIP": "0", "STRATA_PREFILL_CPU_SHARE": "0", "STRATA_PCIE_FRAC_DEFAULT": "old", "STRATA_PF_FUSED": "0"},
+        "env": {"QUASAR_ROUTE_TAIL_SKIP": "0", "QUASAR_PREFILL_CPU_SHARE": "0", "QUASAR_PCIE_FRAC_DEFAULT": "old", "QUASAR_PF_FUSED": "0"},
         "multi_env": {},
         "note": "rules-144.md identity gate: fixed flags, 10 prompts + exact_pp 4K/20K (--long 4096,20000 --dump-r)",
     },
-    "q36": {"args": [], "env": {}, "multi_env": {"STRATA_Q36_PEER_VERIFY": "1"},
-            "note": "Qwen3.6 / Ornith: the multi arm turns the engine's own bit check of owner rows on (STRATA_Q36_PEER_VERIFY); fixed flags to be named at P4 start"},
+    "q36": {"args": [], "env": {}, "multi_env": {"QUASAR_Q36_PEER_VERIFY": "1"},
+            "note": "Qwen3.6 / Ornith: the multi arm turns the engine's own bit check of owner rows on (QUASAR_Q36_PEER_VERIFY); fixed flags to be named at P4 start"},
     "inkling": {"args": [], "env": {}, "multi_env": {}, "note": "Inkling 2 Mini: SQ-20/15/10 goldens, drafter off first (PLAN-MULTIGPU.md P5); fixed flags to be named at P5 start"},
-    "hy4": {"args": [], "env": {}, "multi_env": {}, "note": "Hy4-Flash native: hy4_strata_verify.cpp goldens and --all-logits compare are the deeper gate; fixed flags to be named at P3 start"},
+    "hy4": {"args": [], "env": {}, "multi_env": {}, "note": "Hy4-Flash native: hy4_quasar_verify.cpp goldens and --all-logits compare are the deeper gate; fixed flags to be named at P3 start"},
     "ling32": {"args": [], "env": {}, "multi_env": {},
                "note": "Ling-3.2-Air: engine/tests/ling32/golden_compare.py (logits, --invariance) is the deeper gate; fixed flags to be named at P2 start"},
 }
@@ -219,7 +219,7 @@ class HarnessError(RuntimeError):
 
 
 class EngineRunner:
-    """Runs prompts through serve.server.StrataEngine, as every gate of the repo does (phaseA-tests exact_pp.py, mg_norepeat.py)."""
+    """Runs prompts through serve.server.QuasarEngine, as every gate of the repo does (phaseA-tests exact_pp.py, mg_norepeat.py)."""
 
     def __init__(self, config: dict, exe: str | None, template: str, workdir: Path, dump_r: bool, log=print):
         self.cfg = config
@@ -237,7 +237,7 @@ class EngineRunner:
     def tokenizer(self):
         if self._tok is None:
             sys.path[:0] = [str(HERE), str(TERMINAL)]
-            import strata_tokenizer as ST
+            import quasar_tokenizer as ST
             tp = Path(self.cfg["tokenizer"])
             vocab = json.loads((tp / "vocab.json").read_text(encoding="utf-8"))
             toks = [None] * len(vocab)
@@ -262,7 +262,7 @@ class EngineRunner:
 
     def run_arm(self, label: str, args: list[str], env_extra: dict[str, str], prompts: list[dict]) -> list[PromptResult]:
         sys.path[:0] = [str(TERMINAL)]
-        from serve.server import StrataEngine, child_env
+        from serve.server import QuasarEngine, child_env
         results: list[PromptResult] = []
         shared = [p for p in prompts if "long" not in p]
         fresh = [p for p in prompts if "long" in p]
@@ -271,11 +271,11 @@ class EngineRunner:
             env = child_env(self.cfg)
             env.update(env_extra)
             if dump is not None:
-                env["STRATA_PREFILL_DUMP_R"] = str(dump)
+                env["QUASAR_PREFILL_DUMP_R"] = str(dump)
             log = str(self.workdir / f"{label}-{tag}.log")
             self.log(f"[{label}] starting engine ({tag}) ...")
             try:
-                return StrataEngine(self.exe, args, cwd=self.cfg.get("cwd"), log=log, env=env)
+                return QuasarEngine(self.exe, args, cwd=self.cfg.get("cwd"), log=log, env=env)
             except Exception as exc:                        # noqa: BLE001 - any start failure ends the run, never a retry loop
                 raise HarnessError(f"[{label}] the engine did not start ({type(exc).__name__}: {exc}); see {log}") from exc
 
@@ -383,7 +383,7 @@ def main(argv=None, runner=None) -> int:
     multi_args = merge_args(common_args, a.multi_args.split())
     single_cards = None if a.single_gpus == "all" else a.single_gpus
     multi_cards = None if a.multi_gpus == "all" else a.multi_gpus
-    workdir = Path(a.workdir) if a.workdir else Path(tempfile.mkdtemp(prefix="strata-mgpu-identity-"))
+    workdir = Path(a.workdir) if a.workdir else Path(tempfile.mkdtemp(prefix="quasar-mgpu-identity-"))
     workdir.mkdir(parents=True, exist_ok=True)
     try:
         run = runner or EngineRunner(cfg, a.exe, a.template, workdir, a.dump_r)

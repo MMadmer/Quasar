@@ -1,7 +1,7 @@
 // src/q4lite/q4_specmoeoff.cu - Phase 2 PR 2.3: SpecMoEOff++ & MoRE Hybrid Offload Engine.
 #include "q4_specmoeoff.hpp"
 #include "q4_moe.hpp"
-#include "strata/kernels/ngram.hpp"
+#include "quasar/kernels/ngram.hpp"
 
 #include <cuda_fp16.h>
 
@@ -12,11 +12,11 @@
 #include <random>
 #include <vector>
 
-namespace strata::q4lite::specmoeoff {
+namespace quasar::q4lite::specmoeoff {
 
 namespace {
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 __device__ __forceinline__ float spec_ldcg(const float* p) { return *reinterpret_cast<const volatile float*>(p); }
 #else
 __device__ __forceinline__ float spec_ldcg(const float* p) { return __ldcg(p); }
@@ -152,7 +152,7 @@ __global__ void __launch_bounds__(32) k_specmoeoff_doorbell_wait(
     if (threadIdx.x != 0) return;
     const uint32_t target = *d_seq_ctr;
     while (db->ack_seq < target && db->stop_flag == 0u) {
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 700
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 700
         __nanosleep(200);
 #endif
         __threadfence_system();
@@ -507,7 +507,7 @@ bool SpecMoEOffEngine::init(const GpuModel& model, int max_tokens, int device, s
     size_t stage_cap = 0;
     if (cudaMemGetInfo(&freeb, &totb) == cudaSuccess && freeb > (144ull << 20)) {
         const size_t avail = freeb - (128ull << 20);
-        const size_t want = static_cast<size_t>(env_int_cfg("STRATA_Q4_SPECMOEOFF_STAGE_MB", 24)) << 20;
+        const size_t want = static_cast<size_t>(env_int_cfg("QUASAR_Q4_SPECMOEOFF_STAGE_MB", 24)) << 20;
         const size_t half_avail = avail / 2;
         stage_cap = (want < half_avail ? want : half_avail) & ~size_t(255);
         if (stage_cap < (8ull << 20)) stage_cap = 0;
@@ -844,7 +844,7 @@ bool SpecMoEOffEngine::run_moe_hybrid(const GpuModel& model, int il, int N, cons
 // ---- Subsystem 3: Speculative Batch NVMe PLE Prefetch + Compact 72-B IQ4_NL GPU Dequant ----
 bool SpecMoEOffEngine::ple_compact_ready() const { return p_ && p_->ple_ok; }
 
-bool SpecMoEOffEngine::ple_issue_spec_batch(strata::kernels::PleTable* ple, const PleHash& hash,
+bool SpecMoEOffEngine::ple_issue_spec_batch(quasar::kernels::PleTable* ple, const PleHash& hash,
                                             const int32_t* ids, int N, const int32_t* ctx, int32_t img_tok) {
     if (!p_ || !p_->ple_ok || !ple || !ids || !ctx || N < 1) return false;
     Impl& S = *p_;
@@ -871,7 +871,7 @@ bool SpecMoEOffEngine::ple_matches_batch(const int32_t* ids, int N, const int32_
            std::equal(S.ple_batch_ids.begin(), S.ple_batch_ids.end(), ids);
 }
 
-bool SpecMoEOffEngine::ple_collect_upload_dequant(strata::kernels::PleTable* ple, float* d_ple_emb,
+bool SpecMoEOffEngine::ple_collect_upload_dequant(quasar::kernels::PleTable* ple, float* d_ple_emb,
                                                   int N, int ple_dim, cudaStream_t st, std::string& err) {
     if (!p_ || !p_->ple_batch_inflight || !ple || !d_ple_emb) {
         err = "SpecMoEOffEngine::ple_collect_upload_dequant: no batch in flight";
@@ -906,7 +906,7 @@ bool SpecMoEOffEngine::ple_collect_upload_dequant(strata::kernels::PleTable* ple
     return true;
 }
 
-void SpecMoEOffEngine::ple_cancel_batch(strata::kernels::PleTable* ple) {
+void SpecMoEOffEngine::ple_cancel_batch(quasar::kernels::PleTable* ple) {
     if (!p_ || !p_->ple_batch_inflight) return;
     p_->ple_batch_inflight = false;
     if (ple) {
@@ -1133,8 +1133,8 @@ bool specmoeoff_selftest(int device, std::string& report) {
                 const uint16_t dh = static_cast<uint16_t>(blk[0] | (blk[1] << 8));
                 const float d = cpu::half_to_float(dh);
                 for (int j = 0; j < 16; ++j) {
-                    ref_f[static_cast<size_t>(r) * hd + b * 32 + j] = d * static_cast<float>(strata::kernels::iq4nl_code(blk[2 + j] & 15));
-                    ref_f[static_cast<size_t>(r) * hd + b * 32 + j + 16] = d * static_cast<float>(strata::kernels::iq4nl_code(blk[2 + j] >> 4));
+                    ref_f[static_cast<size_t>(r) * hd + b * 32 + j] = d * static_cast<float>(quasar::kernels::iq4nl_code(blk[2 + j] & 15));
+                    ref_f[static_cast<size_t>(r) * hd + b * 32 + j + 16] = d * static_cast<float>(quasar::kernels::iq4nl_code(blk[2 + j] >> 4));
                 }
             }
         }
@@ -1202,4 +1202,4 @@ bool specmoeoff_selftest(int device, std::string& report) {
     return true;
 }
 
-}  // namespace strata::q4lite::specmoeoff
+}  // namespace quasar::q4lite::specmoeoff

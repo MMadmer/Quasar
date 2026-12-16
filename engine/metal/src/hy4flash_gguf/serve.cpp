@@ -1,10 +1,10 @@
-// engine/metal/src/hy4flash_gguf/serve.cpp - the hy4-flash engine path of `strata` on Metal: the resident request loop.
+// engine/metal/src/hy4flash_gguf/serve.cpp - the hy4-flash engine path of `quasar` on Metal: the resident request loop.
 //
-// `strata`'s family switch hands a hy_v4_flash model to strata::hy4_flash::run (include/strata/hy4flash_gguf/engine.hpp).
+// `quasar`'s family switch hands a hy_v4_flash model to quasar::hy4_flash::run (include/quasar/hy4flash_gguf/engine.hpp).
 // On CUDA that lands in src/hy4flash_gguf/engine.cpp; here it lands on the native Metal engine beside this file.
 //
-// THE PROTOCOL IS NOT NEW. Its definition of record is include/strata/hy4flash_gguf/serve.hpp and its reader is
-// `StrataEngine` in terminal/serve/server.py, so the grammar below is theirs:
+// THE PROTOCOL IS NOT NEW. Its definition of record is include/quasar/hy4flash_gguf/serve.hpp and its reader is
+// `QuasarEngine` in terminal/serve/server.py, so the grammar below is theirs:
 //     out   READY <max_context>
 //     in    GEN <max_new> [key=value ...] <id,id,...>
 //     out   T <id>                           one a token, as it is produced
@@ -24,7 +24,7 @@
 //
 // A request that produces a non-finite value ends with `nonfinite` and the process stays up: Forward distinguishes
 // that from an engine failure, and the loop must not turn one into the other.
-#include "strata/hy4flash_gguf/engine.hpp"
+#include "quasar/hy4flash_gguf/engine.hpp"
 
 #include "dispatch.h"
 #include "experts.h"
@@ -35,7 +35,7 @@
 #include "model.h"
 #include "mtp.h"
 #include "mtl_rt.h"
-#include "strata/hy4flash_gguf/sampler.hpp"
+#include "quasar/hy4flash_gguf/sampler.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -44,7 +44,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 constexpr int32_t kContextMax = 33792;
@@ -133,131 +133,131 @@ int run(int argc, char** argv) {
     // Before anything, and before a device exists: an environment that would change the arithmetic is refused
     // rather than honoured silently. The offline driver does the same; a second entry point that skipped it
     // would be a way in for exactly the switches this engine is frozen against.
-    if (const std::string bad = strata::hy4_flash::rejected_env(); !bad.empty()) {
-        std::fprintf(stderr, "strata hy4_flash: %s\n", bad.c_str());
+    if (const std::string bad = quasar::hy4_flash::rejected_env(); !bad.empty()) {
+        std::fprintf(stderr, "quasar hy4_flash: %s\n", bad.c_str());
         return 2;
     }
     const char* path = flag_value(argc, argv, "--native", "--model");
     if (path == nullptr) {
-        std::fprintf(stderr, "strata hy4_flash: --native PATH names the model's first shard\n");
+        std::fprintf(stderr, "quasar hy4_flash: --native PATH names the model's first shard\n");
         return 2;
     }
     if (!has_flag(argc, argv, "--serve")) {
-        // A refusal, not a half-run: the offline paths (token dumps, parity, snapshots) are strata_hy4_flash_metal's and
+        // A refusal, not a half-run: the offline paths (token dumps, parity, snapshots) are quasar_hy4_flash_metal's and
         // naming them is more use than running a different thing here.
-        std::fprintf(stderr, "strata hy4_flash: this path serves requests; give --serve. For offline runs use "
-                             "strata_hy4_flash_metal (--tokens, --greedy, --block-test, --save-prefill)\n");
+        std::fprintf(stderr, "quasar hy4_flash: this path serves requests; give --serve. For offline runs use "
+                             "quasar_hy4_flash_metal (--tokens, --greedy, --block-test, --save-prefill)\n");
         return 2;
     }
     const char* pack = flag_value(argc, argv, "--pack");
     if (pack == nullptr) {
-        std::fprintf(stderr, "strata hy4_flash: --pack DIR names the prepared pack\n");
+        std::fprintf(stderr, "quasar hy4_flash: --pack DIR names the prepared pack\n");
         return 2;
     }
     int context = 4096;
     if (const char* v = flag_value(argc, argv, "--context")) context = std::atoi(v);
     if (context < 2 || context > kContextMax) {
-        std::fprintf(stderr, "strata hy4_flash: --context %d is outside 2..%d\n", context, kContextMax);
+        std::fprintf(stderr, "quasar hy4_flash: --context %d is outside 2..%d\n", context, kContextMax);
         return 2;
     }
     const bool want_mtp = has_flag(argc, argv, "--mtp");
     int draft_k = 2;
     if (const char* v = flag_value(argc, argv, "--draft-tokens")) draft_k = std::atoi(v);
-    if (draft_k < 0 || draft_k >= strata::hy4_flash::Forward::kMaxWindow) {
-        std::fprintf(stderr, "strata hy4_flash: --draft-tokens %d is outside 0..%d\n", draft_k,
-                     strata::hy4_flash::Forward::kMaxWindow - 1);
+    if (draft_k < 0 || draft_k >= quasar::hy4_flash::Forward::kMaxWindow) {
+        std::fprintf(stderr, "quasar hy4_flash: --draft-tokens %d is outside 0..%d\n", draft_k,
+                     quasar::hy4_flash::Forward::kMaxWindow - 1);
         return 2;
     }
     int chunk = kPrefillChunkDefault;
     if (const char* v = flag_value(argc, argv, "--prefill-chunk")) chunk = std::atoi(v);
     if (chunk < 1 || chunk > kContextMax) {
-        std::fprintf(stderr, "strata hy4_flash: --prefill-chunk %d is outside 1..%d\n", chunk, kContextMax);
+        std::fprintf(stderr, "quasar hy4_flash: --prefill-chunk %d is outside 1..%d\n", chunk, kContextMax);
         return 2;
     }
     SamplerConfig base;
     {
         std::string err;
         if (!sampler_config_from_args(argc, argv, base, err)) {
-            std::fprintf(stderr, "strata hy4_flash: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar hy4_flash: %s\n", err.c_str());
             return 2;
         }
     }
 
     mtl::Context cx;
     cx.lock_safe_math();
-    strata::hy4_flash::Model m;
-    if (const std::string err = strata::hy4_flash::open(m, path, context, want_mtp); !err.empty()) {
-        std::fprintf(stderr, "strata hy4_flash: %s: %s\n", path, err.c_str());
+    quasar::hy4_flash::Model m;
+    if (const std::string err = quasar::hy4_flash::open(m, path, context, want_mtp); !err.empty()) {
+        std::fprintf(stderr, "quasar hy4_flash: %s: %s\n", path, err.c_str());
         return 2;
     }
     // A chunk that ends inside an indexer kpool group leaves that group to be pooled by the next chunk.
     if (chunk % m.geo.idx_kpool != 0) {
-        std::fprintf(stderr, "strata hy4_flash: --prefill-chunk %d is not a multiple of the indexer's kpool (%d)\n",
+        std::fprintf(stderr, "quasar hy4_flash: --prefill-chunk %d is not a multiple of the indexer's kpool (%d)\n",
                      chunk, m.geo.idx_kpool);
         return 2;
     }
-    std::fprintf(stderr, "strata hy4_flash: %s\n%s\n", path, strata::hy4_flash::describe(m).c_str());
-    if (const std::string err = strata::hy4_flash::load_dense(m, cx); !err.empty()) {
-        std::fprintf(stderr, "strata hy4_flash: %s\n", err.c_str());
+    std::fprintf(stderr, "quasar hy4_flash: %s\n%s\n", path, quasar::hy4_flash::describe(m).c_str());
+    if (const std::string err = quasar::hy4_flash::load_dense(m, cx); !err.empty()) {
+        std::fprintf(stderr, "quasar hy4_flash: %s\n", err.c_str());
         return 2;
     }
-    if (const std::string err = strata::hy4_flash::open_experts(m); !err.empty()) {
-        std::fprintf(stderr, "strata hy4_flash: %s\n", err.c_str());
+    if (const std::string err = quasar::hy4_flash::open_experts(m); !err.empty()) {
+        std::fprintf(stderr, "quasar hy4_flash: %s\n", err.c_str());
         return 2;
     }
-    strata::hy4_flash::Forward fw;
-    strata::hy4_flash::Mtp mtp;
-    if (const std::string err = fw.open(m, cx, pack, strata::hy4_flash::Prefill::from_env(chunk)); !err.empty()) {
-        std::fprintf(stderr, "strata hy4_flash: the forward pass could not start: %s\n", err.c_str());
+    quasar::hy4_flash::Forward fw;
+    quasar::hy4_flash::Mtp mtp;
+    if (const std::string err = fw.open(m, cx, pack, quasar::hy4_flash::Prefill::from_env(chunk)); !err.empty()) {
+        std::fprintf(stderr, "quasar hy4_flash: the forward pass could not start: %s\n", err.c_str());
         return 2;
     }
     if (want_mtp)
         if (const std::string err = mtp.open(m, cx, fw.library()); !err.empty()) {
-            std::fprintf(stderr, "strata hy4_flash: the MTP block could not start: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar hy4_flash: the MTP block could not start: %s\n", err.c_str());
             return 2;
         }
-    const strata::hy4_flash::ArenaPlan plan = strata::hy4_flash::plan_arena(m, cx);
-    std::fprintf(stderr, "  %s\n", strata::hy4_flash::arena_line(plan).c_str());
+    const quasar::hy4_flash::ArenaPlan plan = quasar::hy4_flash::plan_arena(m, cx);
+    std::fprintf(stderr, "  %s\n", quasar::hy4_flash::arena_line(plan).c_str());
     const std::string profile = std::string(pack) + "/expert-profile.bin";
     const int min_slots = 2 * m.stream.n_experts() + 64;
-    if (const std::string err = strata::hy4_flash::make_arena(m, cx, plan, profile, min_slots); !err.empty()) {
-        std::fprintf(stderr, "strata hy4_flash: %s\n", err.c_str());
+    if (const std::string err = quasar::hy4_flash::make_arena(m, cx, plan, profile, min_slots); !err.empty()) {
+        std::fprintf(stderr, "quasar hy4_flash: %s\n", err.c_str());
         return 2;
     }
     for (int c = 0; c < m.stream.n_classes(); ++c)
         if (m.stream.class_slots(c) < 2 * m.stream.n_experts()) {
-            std::fprintf(stderr, "strata hy4_flash: prefill needs %d slots in every expert size class and class %d "
-                                 "has %d; raise STRATA_METAL_ARENA_GB\n",
+            std::fprintf(stderr, "quasar hy4_flash: prefill needs %d slots in every expert size class and class %d "
+                                 "has %d; raise QUASAR_METAL_ARENA_GB\n",
                          2 * m.stream.n_experts(), c, m.stream.class_slots(c));
             return 2;
         }
     if (const std::string err = fw.attach_prefill(); !err.empty()) {
-        std::fprintf(stderr, "strata hy4_flash: %s\n", err.c_str());
+        std::fprintf(stderr, "quasar hy4_flash: %s\n", err.c_str());
         return 2;
     }
 
-    // --vision-shard: the mmproj beside the trunk.  terminal/strata_control/hy4_flash.py passes it whenever
+    // --vision-shard: the mmproj beside the trunk.  terminal/quasar_control/hy4_flash.py passes it whenever
     // `--vision on`, and refuses to offer the flag at all unless this binary carries the marker the
     // capability probe looks for (hy4_flash.py:35) - which the encode line below provides.
-    strata::hy4_flash::VisionShard vshard;
-    strata::hy4_flash::VisionTower tower;
+    quasar::hy4_flash::VisionShard vshard;
+    quasar::hy4_flash::VisionTower tower;
     if (const char* vs = flag_value(argc, argv, "--vision-shard")) {
-        if (const std::string err = strata::hy4_flash::open_vision(vshard, cx, vs, path, m.geo.hidden_dim);
+        if (const std::string err = quasar::hy4_flash::open_vision(vshard, cx, vs, path, m.geo.hidden_dim);
             !err.empty()) {
-            std::fprintf(stderr, "strata hy4_flash: --vision-shard %s: %s\n", vs, err.c_str());
+            std::fprintf(stderr, "quasar hy4_flash: --vision-shard %s: %s\n", vs, err.c_str());
             return 2;
         }
         if (const std::string err = tower.open(cx, vshard, fw.library()); !err.empty()) {
-            std::fprintf(stderr, "strata hy4_flash: the vision tower could not start: %s\n", err.c_str());
+            std::fprintf(stderr, "quasar hy4_flash: the vision tower could not start: %s\n", err.c_str());
             return 2;
         }
-        std::fprintf(stderr, "  %s\n", strata::hy4_flash::describe_vision(vshard).c_str());
+        std::fprintf(stderr, "  %s\n", quasar::hy4_flash::describe_vision(vshard).c_str());
     }
 
     if (const char* vs = flag_value(argc, argv, "--vision-shard"); vs != nullptr) {
         const int sum = kMropeSection[0] + kMropeSection[1] + kMropeSection[2];
         if (sum * 2 != m.geo.rope_dim) {
-            std::fprintf(stderr, "strata hy4_flash: mrope_section %d+%d+%d sums to %d, but this trunk's rotary "
+            std::fprintf(stderr, "quasar hy4_flash: mrope_section %d+%d+%d sums to %d, but this trunk's rotary "
                                  "width is %d and the authority requires the sum to be half of it\n",
                          kMropeSection[0], kMropeSection[1], kMropeSection[2], sum, m.geo.rope_dim);
             return 2;
@@ -305,14 +305,14 @@ int run(int argc, char** argv) {
         // Every buffer here is scoped to the request: the spans point into `rows`, and both die before the
         // next line is read.  fw.set_image_prompt(nullptr, ...) at the end is what keeps a picture from
         // outliving its request - the same mistake ignore_eos made once already.
-        std::vector<strata::hy4_flash::BundlePicture> pics;
+        std::vector<quasar::hy4_flash::BundlePicture> pics;
         std::vector<float> rows;
-        std::vector<strata::hy4_flash::Forward::ImageSpanRows> spans;
+        std::vector<quasar::hy4_flash::Forward::ImageSpanRows> spans;
         std::vector<int32_t> axes;
         int32_t mrope_delta = 0;
         if (!rq.bundle.empty()) {
             if (!vshard.loaded()) { say_err("this engine was started without --vision-shard"); continue; }
-            if (const std::string e = strata::hy4_flash::read_bundle(pics, rq.bundle, seq.data(),
+            if (const std::string e = quasar::hy4_flash::read_bundle(pics, rq.bundle, seq.data(),
                                                                (int64_t) seq.size(), vshard.geo);
                 !e.empty()) {
                 say_err(e);
@@ -347,18 +347,18 @@ int run(int argc, char** argv) {
                 at += spans[i].count;
             }
             // The trunk's 3-axis positions for the prompt, from the picture geometry the HEADER carried.
-            std::vector<strata::hy4_flash::ImageSpan> isp;
+            std::vector<quasar::hy4_flash::ImageSpan> isp;
             std::vector<std::pair<int32_t, int32_t>> grids;
             for (const auto& p : pics)
                 grids.emplace_back(p.h / vshard.geo.patch, p.w / vshard.geo.patch);
-            if (const std::string e = strata::hy4_flash::build_image_spans(isp, seq.data(), (int64_t) seq.size(),
+            if (const std::string e = quasar::hy4_flash::build_image_spans(isp, seq.data(), (int64_t) seq.size(),
                                                                      vshard.geo.image_token, grids,
                                                                      vshard.geo.merge);
                 !e.empty()) {
                 say_err(e);
                 continue;
             }
-            if (const std::string e = strata::hy4_flash::build_mrope_positions(axes, (int64_t) seq.size(), isp,
+            if (const std::string e = quasar::hy4_flash::build_mrope_positions(axes, (int64_t) seq.size(), isp,
                                                                          vshard.geo.merge);
                 !e.empty()) {
                 say_err(e);
@@ -367,20 +367,20 @@ int run(int argc, char** argv) {
             mrope_delta = (int32_t) ((int64_t) axes[(size_t) seq.size() - 1] + 1 - (int64_t) seq.size());
             fw.set_image_prompt(&spans, axes.data(), (int64_t) seq.size(), mrope_delta,
                                 3 * kMropeSection[1], 3 * kMropeSection[2]);
-            // The marker terminal/strata_control/hy4_flash.py:35 probes for, and the same line vision.cu prints.
+            // The marker terminal/quasar_control/hy4_flash.py:35 probes for, and the same line vision.cu prints.
             std::fprintf(stderr, "HY4_FLASH_VISION encoded pictures=%d rows=%lld encode_s=%.3f\n",
                          (int) pics.size(), (long long) total, mtl::now_s() - t_enc);
         }
         struct ClearImages {
-            strata::hy4_flash::Forward& fw;
+            quasar::hy4_flash::Forward& fw;
             ~ClearImages() { fw.set_image_prompt(nullptr, nullptr, 0, 0, 0, 0); }
         } clear_images{fw};
 
         const double t_start = mtl::now_s();
-        strata::hy4_flash::Forward::PrefillSink sink;
+        quasar::hy4_flash::Forward::PrefillSink sink;
         if (want_mtp) sink.hidden = [&](int pos, int n, const float* h) { mtp.set_hidden(pos + 1, n, h); };
         if (const std::string e = fw.prompt(seq.data(), (int) seq.size(), sink); !e.empty()) {
-            if (strata::hy4_flash::Forward::is_nonfinite(e)) {
+            if (quasar::hy4_flash::Forward::is_nonfinite(e)) {
                 std::printf("DONE 0 %d %.1f %.1f nonfinite 0 0 0\n", (int) seq.size(),
                             (mtl::now_s() - t_start) * 1e3, 0.0);
                 std::fflush(stdout);
@@ -407,8 +407,8 @@ int run(int argc, char** argv) {
         if (greedy && want_mtp && draft_k > 0) {
             // The drafted path emits through the callback, so the stop check runs on the tokens it commits.
             bool stopped = false;
-            decode_err = strata::hy4_flash::speculative_greedy(
-                fw, mtp, seq, rq.max_new, draft_k, context, strata::hy4_flash::MtpProbe::none, [&](int32_t tok) {
+            decode_err = quasar::hy4_flash::speculative_greedy(
+                fw, mtp, seq, rq.max_new, draft_k, context, quasar::hy4_flash::MtpProbe::none, [&](int32_t tok) {
                     if (stopped) return;
                     if (is_stop(tok)) { stopped = true; finish = "stop"; return; }
                     ++produced;
@@ -440,7 +440,7 @@ int run(int argc, char** argv) {
             }
         }
         if (!decode_err.empty()) {
-            if (!strata::hy4_flash::Forward::is_nonfinite(decode_err)) {
+            if (!quasar::hy4_flash::Forward::is_nonfinite(decode_err)) {
                 say_err("decode: " + decode_err);
                 continue;
             }
@@ -455,4 +455,4 @@ int run(int argc, char** argv) {
     }
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

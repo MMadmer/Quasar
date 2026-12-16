@@ -18,10 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "strata/kernels/native_qsa_indexer.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/mrope.hpp"
-#include "strata/kernels/qsa_batch_check.hpp"
+#include "quasar/kernels/native_qsa_indexer.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/mrope.hpp"
+#include "quasar/kernels/qsa_batch_check.hpp"
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <atomic>
@@ -31,11 +31,11 @@
 #include <limits>
 #include <stdexcept>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 std::atomic<bool> enabled{false};
 constexpr int D = 128, R = 4, ROT = 64, THREADS = 256;
-static_assert(D == strata::core::kCompiledGeometry.idx_key_dim && R == strata::core::kCompiledGeometry.idx_block && ROT == strata::core::kCompiledGeometry.n_rot,
+static_assert(D == quasar::core::kCompiledGeometry.idx_key_dim && R == quasar::core::kCompiledGeometry.idx_block && ROT == quasar::core::kCompiledGeometry.n_rot,
               "native_qsa_indexer is compiled for core/geometry.hpp");
 __device__ float warp_sum(float x) {
 #pragma unroll
@@ -43,7 +43,7 @@ __device__ float warp_sum(float x) {
         x += __shfl_xor_sync(0xffffffffu, x, offset);
     return x;
 }
-// TAB (#280, STRATA_ROPE_TABLE=1): the angles from the session's float64 table.  The host launches <false> whenever
+// TAB (#280, QUASAR_ROPE_TABLE=1): the angles from the session's float64 table.  The host launches <false> whenever
 // no table applies - the default - so the default kernel is 0.1.31's code exactly (the table read is not in it;
 // with it merely skipped at run time, the compiled default path changed its results).
 template <bool TAB>
@@ -537,4 +537,4 @@ void native_qsa_tree_intra_block_scores(const float* idx_tail, const float* idx_
     if (error != cudaSuccess) throw std::runtime_error(cudaGetErrorString(error));
 }
 
-} // namespace strata::kernels
+} // namespace quasar::kernels

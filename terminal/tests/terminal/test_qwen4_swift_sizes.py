@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 SWIFT = ("UkisAI-GSQ-RCO-IQ2_S", "UkisAI-GSQ-RCO-Q2_K_XL", "UkisAI-GSQ-RCO-IQ3_XXS", "UkisAI-GSQ-RCO-IQ3_S")
 
@@ -61,7 +61,7 @@ def test_no_qwen4_build_id_starts_with_a_flash_next_family_tag() -> None:
     """W1-11: UkisAI's Swift files are named Swift-Qwen4-..., and `swift-` is the tag of the Qwen3.8-Flash-Next Swift 1.5 family (setup.FAMILIES, custom_models.FAMILY_TAGS, the app's short names).
     The Qwen4 builds are therefore named UkisAI-GSQ-RCO-<quant> (not Swift-GSQ-RCO-<quant>), so no build id, no model id (qwen4-35b-a3b-<build>) and no config name can ever read as a Flash-Next one."""
     import setup
-    from strata_control import custom_models
+    from quasar_control import custom_models
     tags = {t.lower() for t in custom_models.FAMILY_TAGS.values() if t} | {str(f.get("tag", "")).lower() for f in setup.FAMILIES.values() if f.get("tag")}
     tags.discard("qwen4-35b-a3b-")                                    # the family's own tag
     assert "swift-" in tags

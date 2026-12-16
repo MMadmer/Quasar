@@ -64,7 +64,7 @@ class Applicable(unittest.TestCase):
         with mock.patch.object(op.sys, "platform", "win32"):
             self.assertIsNone(op.applicable({}))
         with mock.patch.object(op.sys, "platform", "linux"):
-            self.assertIsNone(op.applicable({"STRATA_OOMD_PACER": "0"}))
+            self.assertIsNone(op.applicable({"QUASAR_OOMD_PACER": "0"}))
 
     def test_not_in_a_login_session(self):
         with mock.patch.object(op.sys, "platform", "linux"), mock.patch.object(op, "manager_cgroup", return_value=None):
@@ -271,7 +271,7 @@ class WhereItIsCalled(unittest.TestCase):
     def test_the_server_starts_the_pacer_right_after_the_engine(self):
         text = (ROOT / "serve" / "server.py").read_text(encoding="utf-8")
         self.assertIn("from serve import oomd_pacer", text)
-        spawn = text.index('self.proc = popen("the Strata engine"')
+        spawn = text.index('self.proc = popen("the Quasar engine"')
         call = text.index("oomd_pacer.start(proc, loading, args=args)")
         self.assertGreater(call, spawn)
         self.assertLess(call - spawn, 1800)

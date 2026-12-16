@@ -1,6 +1,6 @@
 // Regression test for Dflash2Drafter::copy_state_from() and reset() clearing deferred tap ranges.
 // Uses a minimal synthetic DF2P v1 pack; skips with exit code 77 when no CUDA/HIP device is present.
-#include "strata/core/dflash2.hpp"
+#include "quasar/core/dflash2.hpp"
 
 #include <cuda_runtime.h>
 
@@ -108,7 +108,7 @@ int main() {
     pid = static_cast<long>(::getpid());
 #endif
     const auto pack_path = std::filesystem::temp_directory_path() /
-                           ("strata_df2_clear_deferred_" + std::to_string(pid) + ".pack");
+                           ("quasar_df2_clear_deferred_" + std::to_string(pid) + ".pack");
     TempFileGuard guard{pack_path};
     if (!write_min_df2p(pack_path.string())) {
         std::fprintf(stderr, "failed to write synthetic pack\n");
@@ -116,8 +116,8 @@ int main() {
     }
 
     std::string err;
-    strata::core::Dflash2Drafter src;
-    strata::core::Dflash2Drafter dst;
+    quasar::core::Dflash2Drafter src;
+    quasar::core::Dflash2Drafter dst;
     if (!src.load(pack_path.string(), 0, err)) {
         std::fprintf(stderr, "src.load failed: %s\n", err.c_str());
         return 1;

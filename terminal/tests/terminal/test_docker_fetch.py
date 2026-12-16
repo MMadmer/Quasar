@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import components
+from quasar_control import components
 from tests.terminal import update_fixture as fx
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,7 +20,7 @@ SCRIPT = ROOT.parent / "tools" / "docker" / "fetch-engines.py"
 @unittest.skipUnless(components.host_platform() == "linux-x86_64", "the Docker images are for linux-x86_64 packages")
 class FetchEngines(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-dockfetch-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-dockfetch-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.key = fx.make_key()
@@ -36,9 +36,9 @@ class FetchEngines(unittest.TestCase):
 
     def run_script(self, *args, trust=True):
         env = dict(os.environ)
-        env.pop("STRATA_UPDATE_TRUSTED_KEYS", None)
+        env.pop("QUASAR_UPDATE_TRUSTED_KEYS", None)
         if trust:
-            env["STRATA_UPDATE_TRUSTED_KEYS"] = str(self.trust)
+            env["QUASAR_UPDATE_TRUSTED_KEYS"] = str(self.trust)
         return subprocess.run([sys.executable, str(SCRIPT), "--source", str(self.release), "--out", str(self.out), *args],
                               capture_output=True, text=True, env=env, cwd=str(ROOT))
 
@@ -65,7 +65,7 @@ class FetchEngines(unittest.TestCase):
         self.assertFalse(self.out.exists() and any(self.out.iterdir()))
 
     def test_an_archive_that_is_not_the_one_in_the_feed_is_refused(self):
-        archive = next(self.release.glob("strata-engine-*.tar.gz"))
+        archive = next(self.release.glob("quasar-engine-*.tar.gz"))
         data = bytearray(archive.read_bytes())
         data[len(data) // 2] ^= 0xFF
         archive.write_bytes(bytes(data))
@@ -75,7 +75,7 @@ class FetchEngines(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "")
 
     def test_a_tampered_feed_is_refused(self):
-        feed = self.release / "strata-feed.json"
+        feed = self.release / "quasar-feed.json"
         feed.write_bytes(feed.read_bytes().replace(b'"sequence": 1', b'"sequence": 2'))
         r = self.run_script("--flavors", "cuda13")
         self.assertNotEqual(r.returncode, 0)
@@ -117,9 +117,9 @@ class FetchEngines(unittest.TestCase):
         self.assertEqual(len(parts), 6, r.stdout)                      # flavor, build flavor, engine, hy4 (none), inkling2 (none), ling32
         self.assertEqual((parts[3], parts[4]), ("", ""))
         manifest = json.loads((Path(parts[5]) / "engine-component.json").read_text(encoding="utf-8"))
-        self.assertEqual((manifest.get("shape"), manifest.get("id")), ("ling32", "strata-ling32"))
+        self.assertEqual((manifest.get("shape"), manifest.get("id")), ("ling32", "quasar-ling32"))
 
-    def test_fetches_and_verifies_the_q4_lite_shape_engine_when_in_feed(self):          # 0.2.26: Qwen4-35B-A3B is the shape component strata-q4-lite
+    def test_fetches_and_verifies_the_q4_lite_shape_engine_when_in_feed(self):          # 0.2.26: Qwen4-35B-A3B is the shape component quasar-q4-lite
         shapes_dir = self.root / "shapes-rel-q4"
         shapes_dir.mkdir()
         q4_folder = fx.build_package(self.root / "pub-q4", "0.1.74", key=self.key, backend="cuda", variant="cuda13", shape="q4_lite")
@@ -135,7 +135,7 @@ class FetchEngines(unittest.TestCase):
         self.assertEqual(len(parts), 7, r.stdout)                      # flavor, build flavor, engine, hy4, inkling2, ling32 (none of the three), q4_lite
         self.assertEqual((parts[3], parts[4], parts[5]), ("", "", ""))
         manifest = json.loads((Path(parts[6]) / "engine-component.json").read_text(encoding="utf-8"))
-        self.assertEqual((manifest.get("shape"), manifest.get("id")), ("q4_lite", "strata-q4-lite"))
+        self.assertEqual((manifest.get("shape"), manifest.get("id")), ("q4_lite", "quasar-q4-lite"))
 
 
 if __name__ == "__main__":

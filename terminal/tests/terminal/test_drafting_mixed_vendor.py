@@ -11,7 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_control import drafting  # noqa: E402
+from quasar_control import drafting  # noqa: E402
 
 MIXED = ("cuda", ["sm_86", "gfx1100"])
 
@@ -100,7 +100,7 @@ class OtherCallers(unittest.TestCase):
         return seen, spy
 
     def test_doctor(self):
-        from strata_control import doctor
+        from quasar_control import doctor
         seen, spy = self.spy()
         got = {}
         with mock.patch.object(drafting, "detect_hardware", return_value=MIXED), mock.patch.object(drafting, "hardware_for", side_effect=spy), \
@@ -110,7 +110,7 @@ class OtherCallers(unittest.TestCase):
         self.assertEqual((got["backend"], got["archs"]), ("hip", ["gfx1100"]))
 
     def test_modelstate(self):
-        from strata_cli.launch import modelstate
+        from quasar_cli.launch import modelstate
         got = {}
         with mock.patch.object(drafting, "detect_hardware", return_value=MIXED), \
                 mock.patch.object(drafting, "choice_of", side_effect=lambda *a, **k: got.update(k) or "mtp"):
@@ -120,7 +120,7 @@ class OtherCallers(unittest.TestCase):
             self.assertEqual((got["backend"], got["archs"]), MIXED)
 
     def test_screens(self):
-        from strata_cli.launch import screens
+        from quasar_cli.launch import screens
         ctx = mock.Mock()
         ctx.settings.family = sorted(drafting.SUPPORTED_FAMILIES)[0]
         ctx.catalog.installed_backend.return_value = "hip"
@@ -131,7 +131,7 @@ class OtherCallers(unittest.TestCase):
         self.assertEqual(got, [("hip", ["gfx1100"])])
 
     def test_runner_auto_signals_and_drafting_inputs(self):
-        from strata_cli.launch import runner
+        from quasar_cli.launch import runner
         catalog = mock.Mock()
         catalog.installed_config.return_value = "cfg.json"
         catalog.model_name_of.return_value = "Qwen3.8-Flash-Next"
@@ -151,11 +151,11 @@ class OtherCallers(unittest.TestCase):
         self.assertEqual((got["backend"], got["archs"], got["klass"]), ("hip", ["gfx1100"], drafting.card_class(["gfx1100"])))
 
     def test_drafting_cmd_and_installed_engine(self):
-        from strata_cli import drafting_cmd
+        from quasar_cli import drafting_cmd
         with mock.patch.object(drafting, "detect_hardware", return_value=MIXED):
             self.assertEqual(drafting_cmd._hardware("hip"), ("hip", ["gfx1100"]))
             self.assertEqual(drafting_cmd._hardware(), MIXED)
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
 
         class C:
             def __init__(self, backend, version):

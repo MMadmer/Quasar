@@ -1,12 +1,12 @@
 # CUDA1-3 expert caches and the peer tier (experimental)
 
 This page is for people who tune the engine by hand and want a second, third or fourth card to hold extra experts. These are
-experimental engine settings. For ordinary multi-GPU use in the app or `strata launch`, see [MULTI_GPU.md](MULTI_GPU.md). The
-settings go into the run config (`strata-*.json`) as `"args"` entries; they are engine flags, not `strata launch` flags.
+experimental engine settings. For ordinary multi-GPU use in the app or `quasar launch`, see [MULTI_GPU.md](MULTI_GPU.md). The
+settings go into the run config (`quasar-*.json`) as `"args"` entries; they are engine flags, not `quasar launch` flags.
 
 > **On this page:** [How it works](#how-it-works) · [Helper caches](#helper-caches) · [Faster helper decode](#faster-helper-decode---remote-expert-opt) ·
 > [Peer tier](#peer-tier---peer-device) · [Resident RAM mode](#the-resident-ram-mode-with-the-helper-caches) ·
-> [Choosing the primary device](#choosing-the-primary-device-on-windows-strata_primary_device) · [History](#history--older-measurements)
+> [Choosing the primary device](#choosing-the-primary-device-on-windows-quasar_primary_device) · [History](#history--older-measurements)
 
 ## How it works
 
@@ -21,7 +21,7 @@ continues the layer. Each layer waits for all helpers.
   Compare identical requests at one, two and four GPUs. VRAM use alone does not show useful offload.
 - Longer contexts reserve more KV on CUDA0 and shrink its automatic expert cache.
 - Under WDDM (Windows, WSL2) only 8 GiB of the host expert arena is registered with CUDA when helpers are on
-  (`STRATA_ARENA_PIN_GIB` overrides it). On Linux the whole arena is registered.
+  (`QUASAR_ARENA_PIN_GIB` overrides it). On Linux the whole arena is registered.
 - The CUDA0 expert-cache GPU hit path gives outputs that diverge from cache-off runs. Treat performance as experimental until the
   generated tokens are validated.
 
@@ -82,7 +82,7 @@ NVLink or another peer-to-peer path. It is an alternative to the helper caches a
 | `--peer-prefill-rows N` | -1 | Share of each prompt chunk's rows the peer computes; -1 is half of chunk x top-k, 0 keeps prompt rows on the primary. |
 
 Whether the two cards can really exchange data is tested once at start with a copy each way. If the copy arrives wrong, the log
-says so and the prompt path uses the host route (activations and rows through mapped host memory). `STRATA_PEER_NO_P2P=1` asks
+says so and the prompt path uses the host route (activations and rows through mapped host memory). `QUASAR_PEER_NO_P2P=1` asks
 for that route by hand.
 
 Through the server, list both cards in the config's `"gpu"` (for example `[0, 1]`, numbered as `nvidia-smi` numbers them) and add
@@ -94,8 +94,8 @@ Through the server, list both cards in the config's `"gpu"` (for example `[0, 1]
 `--layer-split` and `--expert-cache-device1..3`:
 
 ```text
-strata generate: --peer-device cannot be combined with --layer-split (use one or the other)
-strata generate: --peer-device cannot be combined with --expert-cache-device1..3 (the peer tier already caches experts there)
+quasar generate: --peer-device cannot be combined with --layer-split (use one or the other)
+quasar generate: --peer-device cannot be combined with --expert-cache-device1..3 (the peer tier already caches experts there)
 ```
 
 With a peer, the prompt path keeps the MMQ path (the fused int8 prompt path is not combined with the peer's rows). The tier size
@@ -110,24 +110,24 @@ path it always did (same tokens, same speed).
 
 | Setting | Effect | Answers |
 |---|---|---|
-| `STRATA_PEER_DIRECT_SIGNAL=1` | When the host has nothing left to do for a layer (no CPU expert, no skipped expert, no helper), the peer card raises the layer's flag itself through a mapped host word, instead of the host raising it after the peer's rows land. | **Exact**: the same tokens as without it. On the rigs measured (2x RTX 5080 and 2x RTX 4090 on PCIe 4.0 x16) it gave no speed; the PR's author saw a gain on a PCIe 4.0 x2 second card under Windows. |
-| `STRATA_PEER_AUTONOMOUS=1` | A whole verify window runs with no host in it: the second card polls the doorbell word the main card rings and plans its own experts from a device copy of its residency table. | **Exact only when every expert is on one of the two cards.** When some are on neither card the engine switches the mode off (one log line) and the host computes them. It also stays off unless the main card is sm_120 (it did not start on 2x RTX 4090, sm_89). |
-| `STRATA_PEER_AUTONOMOUS_LOSSY=1` | Keeps the autonomous window on when experts are on neither card. Those experts are **left out** of the window (their rows are stale or zero), so the answers change, and a repeat of the same prompt can differ. It is faster for that reason. | **Changes answers.** Not measured for quality; a research switch. |
-| `STRATA_PEER_AUTONOMOUS_FORCE=1` | Runs the autonomous window on a main card that is not sm_120 (and on HIP). For testers: on 2x RTX 4090 the start did not return. | |
+| `QUASAR_PEER_DIRECT_SIGNAL=1` | When the host has nothing left to do for a layer (no CPU expert, no skipped expert, no helper), the peer card raises the layer's flag itself through a mapped host word, instead of the host raising it after the peer's rows land. | **Exact**: the same tokens as without it. On the rigs measured (2x RTX 5080 and 2x RTX 4090 on PCIe 4.0 x16) it gave no speed; the PR's author saw a gain on a PCIe 4.0 x2 second card under Windows. |
+| `QUASAR_PEER_AUTONOMOUS=1` | A whole verify window runs with no host in it: the second card polls the doorbell word the main card rings and plans its own experts from a device copy of its residency table. | **Exact only when every expert is on one of the two cards.** When some are on neither card the engine switches the mode off (one log line) and the host computes them. It also stays off unless the main card is sm_120 (it did not start on 2x RTX 4090, sm_89). |
+| `QUASAR_PEER_AUTONOMOUS_LOSSY=1` | Keeps the autonomous window on when experts are on neither card. Those experts are **left out** of the window (their rows are stale or zero), so the answers change, and a repeat of the same prompt can differ. It is faster for that reason. | **Changes answers.** Not measured for quality; a research switch. |
+| `QUASAR_PEER_AUTONOMOUS_FORCE=1` | Runs the autonomous window on a main card that is not sm_120 (and on HIP). For testers: on 2x RTX 4090 the start did not return. | |
 
-With `STRATA_ADAPT_OVERLAP=1` the autonomous window would not wait for the adaptive copies to land (the host loop that waits is not in it), so
-the engine refuses `STRATA_PEER_AUTONOMOUS` then, with one log line, and runs the normal peer path; `STRATA_PEER_AUTONOMOUS_FORCE=1` does not override this one. `--spec` and the usual peer flags are unchanged. Release of a stuck window: the stall watchdog frees the doorbell word
+With `QUASAR_ADAPT_OVERLAP=1` the autonomous window would not wait for the adaptive copies to land (the host loop that waits is not in it), so
+the engine refuses `QUASAR_PEER_AUTONOMOUS` then, with one log line, and runs the normal peer path; `QUASAR_PEER_AUTONOMOUS_FORCE=1` does not override this one. `--spec` and the usual peer flags are unchanged. Release of a stuck window: the stall watchdog frees the doorbell word
 as it frees the other waits; a killed engine leaves no memory behind (checked with SIGKILL and SIGTERM).
 ## The resident RAM mode with the helper caches
 
 `--resident-experts` (the low-RAM mode) works with the helper caches. The experts a helper holds are left out of the RAM copy,
 and the helpers' refills read through the source: the RAM copy when it holds the bytes, the model files otherwise.
 
-## Choosing the primary device on Windows (`STRATA_PRIMARY_DEVICE`)
+## Choosing the primary device on Windows (`QUASAR_PRIMARY_DEVICE`)
 
 The engine runs the model on the device the runtime numbers 0. Windows' HIP runtime enumerates cards in a fixed order that
 `HIP_VISIBLE_DEVICES` only filters, so when the faster card comes second, the model can only land on the slower one.
-`STRATA_PRIMARY_DEVICE=N` picks another visible ordinal as primary. Unset or 0 keeps the default.
+`QUASAR_PRIMARY_DEVICE=N` picks another visible ordinal as primary. Unset or 0 keeps the default.
 
 - The helper caches (`--expert-cache-device1..3`) take the visible devices other than the primary, in order.
 - The peer tier uses the same ordinal.

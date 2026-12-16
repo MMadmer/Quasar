@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { findFreePort } from '../server/ports.mjs';
 
 test('the LAN share routes Responses POSTs through the host API and its key check', { timeout: 30000 }, async t => {
-  const home = await mkdtemp(join(tmpdir(), 'strata-share-responses-'));
+  const home = await mkdtemp(join(tmpdir(), 'quasar-share-responses-'));
   const port = await findFreePort(0);
   const host = fork('server/index.mjs', [], {
     cwd: new URL('..', import.meta.url),
@@ -17,9 +17,9 @@ test('the LAN share routes Responses POSTs through the host API and its key chec
     windowsHide: true,
     env: {
       ...process.env,
-      STRATA_HOME: home, STRATA_WORKSPACE: join(home, 'workspace'), STRATA_MODELS_DIR: join(home, 'models'),
-      STRATA_PORT: String(port), STRATA_BIND: '127.0.0.1', STRATA_SHARE_PORT: '0', STRATA_TUNNEL_PORT: '0',
-      STRATA_CONTROL_DIR: join(home, 'no-control'), STRATA_REAL_ENGINE: '0', STRATA_NO_ACQUIRE: '1',
+      QUASAR_HOME: home, QUASAR_WORKSPACE: join(home, 'workspace'), QUASAR_MODELS_DIR: join(home, 'models'),
+      QUASAR_PORT: String(port), QUASAR_BIND: '127.0.0.1', QUASAR_SHARE_PORT: '0', QUASAR_TUNNEL_PORT: '0',
+      QUASAR_CONTROL_DIR: join(home, 'no-control'), QUASAR_REAL_ENGINE: '0', QUASAR_NO_ACQUIRE: '1',
     },
   });
   const exited = once(host, 'exit');
@@ -32,7 +32,7 @@ test('the LAN share routes Responses POSTs through the host API and its key chec
     once(host, 'message', { signal: AbortSignal.timeout(15000) }),
     exited.then(([code]) => { throw new Error(`Host exited during startup (${code})`); }),
   ]);
-  assert.equal(ready.type, 'strata-ready');
+  assert.equal(ready.type, 'quasar-ready');
 
   const hostUrl = `http://127.0.0.1:${port}`;
   const key = 'test-only-key';
@@ -52,7 +52,7 @@ test('the LAN share routes Responses POSTs through the host API and its key chec
   const headers = { ...json, authorization: `Bearer ${key}` };
   const response = await fetch(url, { ...post, headers });
   assert.equal(response.status, 503, 'the request reaches the Responses handler without a loaded model');
-  assert.match((await response.json()).error, /Load a native Strata model/);
+  assert.match((await response.json()).error, /Load a native Quasar model/);
   assert.equal((await fetch(url, { ...post, headers: json })).status, 401);
   assert.equal((await fetch(url, { ...post, headers: { ...json, authorization: 'Bearer wrong-key' } })).status, 401);
   assert.equal((await fetch(url, { headers })).status, 404);

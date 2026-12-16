@@ -2,7 +2,7 @@
 """Assemble the upload folder of a release (or of a private release candidate): sign the packages, build both feeds, write the sums.
 
     python -I assemble_release.py --plan release-plan.json --key-dir <folder with feed-key.json> --out <new folder> \\
-        --pkg <unsigned engine package folder> [--pkg ...] --ctl <strata-control-*.zip|.tar.gz> [--ctl ...] [--packed <signed engine archive>] \\
+        --pkg <unsigned engine package folder> [--pkg ...] --ctl <quasar-control-*.zip|.tar.gz> [--ctl ...] [--packed <signed engine archive>] \\
         [--app-dir <installers + their .sig>] [--tauri-pub <updater public key file>] [--src <release worktree>] [--real]
 
 Nothing signs by default and no key location is built in: the key folder is a required argument, and the script prints which key id it signs with.
@@ -10,7 +10,7 @@ Nothing signs by default and no key location is built in: the key folder is a re
   * --real: the key folder must hold the plan's release_key_id (a plan without one refuses --real). The script says what it signs, then signs every package
     and both feeds with it; no expiry. Use it only for the final folder and only on the machine that holds the release key.
 What it does:
-  1. every --pkg is an UNSIGNED package folder (strata-engine, strata-inkling, strata-ling32, as built from the release commit). It is checked against its own manifest
+  1. every --pkg is an UNSIGNED package folder (quasar-engine, quasar-inkling, quasar-ling32, as built from the release commit). It is checked against its own manifest
      (verify_pkg_manifest.py, incl. the glibc floor of the plan), copied into <out>.work (files hard-linked, the manifest a real copy, so the builder's folder never
      changes), signed (feed_tool.sign_package) and archived (feed_tool.pack_engine) into <out>/UPLOAD with flat names. Its version must be the plan's engine_version.
   2. every --ctl is a Control archive made by feed_tool.py pack-control with its <name>.entry.json beside it; its version must be the plan's control_version.
@@ -95,7 +95,7 @@ def main(argv=None) -> int:
     sys.path.insert(0, str(a.src / "tools" / "packaging"))
     sys.path.insert(0, str(a.src / "terminal"))
     import feed_tool as ft  # noqa: E402
-    from strata_control import feed as feedmod  # noqa: E402
+    from quasar_control import feed as feedmod  # noqa: E402
 
     def git(*x):
         return subprocess.run(["git", "-C", str(a.src), *x], capture_output=True, text=True).stdout.strip()
@@ -116,7 +116,7 @@ def main(argv=None) -> int:
     trusted = {key["key_id"]: base64.b64decode(key["public"])}
     print("%s: %d package folder(s), %d Control archive(s), %d signed archive(s) will be signed / packed into %s with key id %s%s; feeds %s, %s" % (
         "REAL RELEASE SIGNING" if a.real else "TEST SIGNING", len(a.pkg), len(a.ctl), len(a.packed), up, key["key_id"], " (the RELEASE key)" if a.real else " (a test key)",
-        plan["feed_sequence_min"]["strata-feed.json"], plan["feed_sequence_min"]["strata-feed-linux-aarch64.json"]), flush=True)
+        plan["feed_sequence_min"]["quasar-feed.json"], plan["feed_sequence_min"]["quasar-feed-linux-aarch64.json"]), flush=True)
     head, commit = git("rev-parse", "HEAD"), plan["commit"]
     if head != commit:
         sys.exit("--src HEAD %s is not the plan's release commit %s" % (head[:12], commit[:12]))
@@ -124,8 +124,8 @@ def main(argv=None) -> int:
         sys.exit("%s has uncommitted changes in tracked files" % a.src)
     print("GATE-SRC-COMMIT %s (worktree HEAD, tracked files clean)" % commit, flush=True)
 
-    live = json.loads((Path(plan["previous"]["feeds_dir"]) / "strata-feed.json").read_text(encoding="utf-8"))
-    live_arm = json.loads((Path(plan["previous"]["feeds_dir"]) / "strata-feed-linux-aarch64.json").read_text(encoding="utf-8"))
+    live = json.loads((Path(plan["previous"]["feeds_dir"]) / "quasar-feed.json").read_text(encoding="utf-8"))
+    live_arm = json.loads((Path(plan["previous"]["feeds_dir"]) / "quasar-feed-linux-aarch64.json").read_text(encoding="utf-8"))
     out.mkdir(parents=True)
     up.mkdir()
     stage = work / "stage"
@@ -215,22 +215,22 @@ def main(argv=None) -> int:
             print("DMG %s %s B sha256 %s" % (dmg.name, format(dmg.stat().st_size, ","), rp.sha256_file(dmg)), flush=True)
 
     # 6. feeds
-    seq, arm_seq = plan["feed_sequence_min"]["strata-feed.json"], plan["feed_sequence_min"]["strata-feed-linux-aarch64.json"]
+    seq, arm_seq = plan["feed_sequence_min"]["quasar-feed.json"], plan["feed_sequence_min"]["quasar-feed-linux-aarch64.json"]
     rel, rel_arm = work / "RELEASE", work / "RELEASE-arm"
     ft.build_feed(rel, key=key, sequence=seq, engine_dir=d["engine"], shapes_dir=d["shapes"], control_dir=d["control"], app_json=app_json if have_app else None,
                   drafters_dir=d["drafters"], dsv41_member=live.get("dsv41"), expires_days=expires)
     ft.build_feed(rel_arm, key=key, sequence=arm_seq, engine_dir=d["engine-arm"], shapes_dir=d["shapes-arm"], control_dir=d["control-arm"],
                   drafters_dir=d["drafters"], dsv41_member=live_arm.get("dsv41"), expires_days=expires)
     for dd, want in ((rel, seq), (rel_arm, arm_seq)):
-        loaded = feedmod.verify_and_parse((dd / "strata-feed.json").read_bytes(), (dd / "strata-feed.json.sig").read_bytes(), source=str(dd / "strata-feed.json"), trusted=trusted)
+        loaded = feedmod.verify_and_parse((dd / "quasar-feed.json").read_bytes(), (dd / "quasar-feed.json.sig").read_bytes(), source=str(dd / "quasar-feed.json"), trusted=trusted)
         print("FEED ok: seq %s key %s engines=%d shapes=%d control=%d app=%s" % (loaded.sequence, loaded.key_id, len(loaded.engine), len(loaded.shape_engines), len(loaded.control),
                                                                               loaded.app.version if loaded.app else None), flush=True)
         if loaded.sequence != want:
             sys.exit("feed sequence mismatch")
-    link_or_copy(rel / "strata-feed.json", up / "strata-feed.json")
-    link_or_copy(rel / "strata-feed.json.sig", up / "strata-feed.json.sig")
-    link_or_copy(rel_arm / "strata-feed.json", up / "strata-feed-linux-aarch64.json")
-    link_or_copy(rel_arm / "strata-feed.json.sig", up / "strata-feed-linux-aarch64.json.sig")
+    link_or_copy(rel / "quasar-feed.json", up / "quasar-feed.json")
+    link_or_copy(rel / "quasar-feed.json.sig", up / "quasar-feed.json.sig")
+    link_or_copy(rel_arm / "quasar-feed.json", up / "quasar-feed-linux-aarch64.json")
+    link_or_copy(rel_arm / "quasar-feed.json.sig", up / "quasar-feed-linux-aarch64.json.sig")
     if have_app:
         link_or_copy(rel / "app" / "latest.json", up / "latest.json")
     main_lines = [ln for ln in (rel / "install-manifest.txt").read_text(encoding="utf-8").splitlines() if ln.strip()] if (rel / "install-manifest.txt").is_file() else []

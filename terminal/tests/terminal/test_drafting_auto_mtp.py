@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import drafting
+from quasar_control import drafting
 
 ROOT = Path(__file__).resolve().parents[2]
 IQ3S = "qwen3.8-flash-next-iq3_s"
@@ -37,7 +37,7 @@ class Base(unittest.TestCase):
         (self.data / "dflash2" / drafting.VOCAB_NAME).write_bytes(b"v" * 100)
         (self.data / "mtp" / "rt" / "experts.bin").write_bytes(b"e" * 100)
         (self.data / "mtp" / "rt" / drafting.VOCAB_NAME).write_bytes(b"v" * 100)
-        self.exe = self.root / "strata"
+        self.exe = self.root / "quasar"
         self.exe.write_bytes(b"--mtp-draft-vocab FILE (or --mtp DIR ... --draft-fallback ... selector codebooks: Q4_0 rows")
         self.args = ["--native", "m.gguf", "--pack", str(self.data / "packs" / "tag"), "--mtp", str(self.data / "mtp" / "rt"), "--spec", "4", "--max-context", "65536"]
         patcher = mock.patch.object(drafting, "ENGINE_SERVES_DFLASH2", True)

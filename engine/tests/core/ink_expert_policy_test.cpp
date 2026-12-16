@@ -1,10 +1,10 @@
-// strata/core/ink_expert_policy.hpp: the hot-expert tier rules of strata-inkling (Qwen-style adaptive tier over a pool of slots). No GPU.
-#include "strata/core/ink_expert_policy.hpp"
+// quasar/core/ink_expert_policy.hpp: the hot-expert tier rules of quasar-inkling (Qwen-style adaptive tier over a pool of slots). No GPU.
+#include "quasar/core/ink_expert_policy.hpp"
 
 #include <cstdio>
 #include <set>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

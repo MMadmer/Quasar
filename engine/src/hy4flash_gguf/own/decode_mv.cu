@@ -1,4 +1,4 @@
-// Strata's own decode matvec family for Q4_K / Q6_K / Q8_0 weights against rule E decode activation images.
+// Quasar's own decode matvec family for Q4_K / Q6_K / Q8_0 weights against rule E decode activation images.
 // Clean-room (FORMAT-SPEC.md, act_format.hpp and public maths only). One templated kernel serves every variant: the
 // variants differ only in how an "item" (one weight matrix applied to up to NC activation columns) is addressed.
 //
@@ -16,7 +16,7 @@
 // launches therefore give each output the same bits.
 //
 // Decode activation images (own_decode.hpp) must be 16-byte aligned.
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -28,7 +28,7 @@
 
 #include "own/act_quant.cuh"
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 namespace {
 
 #ifndef DEC_ABLATE
@@ -623,4 +623,4 @@ bool mmvq_window_striped(int type, const void* w, std::size_t ws, const void* x,
                        std::max(1, stripes), false);
 }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

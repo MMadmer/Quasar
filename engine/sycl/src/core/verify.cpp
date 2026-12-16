@@ -1,64 +1,64 @@
 #include "b60_layout_state.hpp"
 #include "b60_mtp_q8_cache.hpp"
-// src/core/verify.cpp - see include/strata/core/verify.hpp.
+// src/core/verify.cpp - see include/quasar/core/verify.hpp.
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/sycl_doorbell.hpp"
-#include "strata/core/window_wait.hpp"
-#include "strata/sycl_queue.hpp"
-#include "strata/kprof.hpp"
-#include "strata/core/batch_rows.hpp"
-#include "strata/core/verify.hpp"
-#include "strata/core/tap_plan.hpp"
-#include "strata/kernels/dflash2.hpp"
-#include "strata/core/remote_expert_opt.hpp"
-#include "strata/core/dma_batch.hpp"
-#include "strata/workload_trace.hpp"
+#include "quasar/sycl_doorbell.hpp"
+#include "quasar/core/window_wait.hpp"
+#include "quasar/sycl_queue.hpp"
+#include "quasar/kprof.hpp"
+#include "quasar/core/batch_rows.hpp"
+#include "quasar/core/verify.hpp"
+#include "quasar/core/tap_plan.hpp"
+#include "quasar/kernels/dflash2.hpp"
+#include "quasar/core/remote_expert_opt.hpp"
+#include "quasar/core/dma_batch.hpp"
+#include "quasar/workload_trace.hpp"
 #if defined(_WIN32)
 #include <intrin.h>
 #endif
 
-#include "strata/core/native_head.hpp"
-#include "strata/core/on_device.hpp"
-#if defined(STRATA_HAVE_Q4S)
-#include "strata/core/q4s_header.hpp"
-#include "strata/kernels/q4s_expert_sycl.hpp"
+#include "quasar/core/native_head.hpp"
+#include "quasar/core/on_device.hpp"
+#if defined(QUASAR_HAVE_Q4S)
+#include "quasar/core/q4s_header.hpp"
+#include "quasar/kernels/q4s_expert_sycl.hpp"
 #endif
-#include "strata/core/peer_experts.hpp"
-#include "strata/core/ep_mem.hpp"
-#include "strata/kernels/ep_kernels.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/expert_staging.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/hadamard.hpp"
-#include "strata/kernels/bf16_gemv.hpp"
-#include "strata/kernels/native_router.hpp"
-#include "strata/kernels/native_moe.hpp"
-#include "strata/kernels/cpu/expert.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/cvec.hpp"
-#include "strata/kernels/gr.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_qsa.hpp"
-#include "strata/kernels/native_qsa_indexer.hpp"
-#include "strata/kernels/native_rope.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/ple.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
-#include "strata/qsa_decode_attn_multi.hpp"
-#include "strata/kernels/qsa_select.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/rope.hpp"
-#include "strata/kernels/s2_expert_grouped.hpp"
-#include "strata/kernels/sampler.hpp"
-#include "strata/core/progress.hpp"
-#include "strata/kernels/shared_expert.hpp"
-#include "strata/kernels/verify_kernels.hpp"
+#include "quasar/core/peer_experts.hpp"
+#include "quasar/core/ep_mem.hpp"
+#include "quasar/kernels/ep_kernels.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/expert_staging.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/hadamard.hpp"
+#include "quasar/kernels/bf16_gemv.hpp"
+#include "quasar/kernels/native_router.hpp"
+#include "quasar/kernels/native_moe.hpp"
+#include "quasar/kernels/cpu/expert.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/kernels/fused_gr.hpp"
+#include "quasar/kernels/cvec.hpp"
+#include "quasar/kernels/gr.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/native_qsa.hpp"
+#include "quasar/kernels/native_qsa_indexer.hpp"
+#include "quasar/kernels/native_rope.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/ple.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
+#include "quasar/qsa_decode_attn_multi.hpp"
+#include "quasar/kernels/qsa_select.hpp"
+#include "quasar/kernels/quantize_act.hpp"
+#include "quasar/kernels/rope.hpp"
+#include "quasar/kernels/s2_expert_grouped.hpp"
+#include "quasar/kernels/sampler.hpp"
+#include "quasar/core/progress.hpp"
+#include "quasar/kernels/shared_expert.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -80,21 +80,21 @@
 #include <sched.h>
 #endif
 
-namespace strata::core {
+namespace quasar::core {
 namespace {
 bool sycl_mirror_adapt() {
     static const bool enabled = [] {
-        const char* v = std::getenv("STRATA_SYCL_MIRROR_ADAPT");
+        const char* v = std::getenv("QUASAR_SYCL_MIRROR_ADAPT");
         return v && v[0] == '1';
     }();
     return enabled;
 }
 bool sycl_no_graph_on() {
-    const char* v = std::getenv("STRATA_SYCL_NO_GRAPH");
+    const char* v = std::getenv("QUASAR_SYCL_NO_GRAPH");
     return v != nullptr && v[0] != '\0' && v[0] != '0';
 }
 bool verify_eager_on() {
-    return std::getenv("STRATA_VERIFY_EAGER") != nullptr || sycl_no_graph_on();
+    return std::getenv("QUASAR_VERIFY_EAGER") != nullptr || sycl_no_graph_on();
 }
 class ExpertRouteCount;
 void count_expert_routes(sycl::queue* q, const int32_t* ids, int entries,
@@ -115,7 +115,7 @@ void count_expert_routes(sycl::queue* q, const int32_t* ids, int entries,
         });
 }
 
-#ifdef STRATA_SYCL_WORKLOAD_TRACE
+#ifdef QUASAR_SYCL_WORKLOAD_TRACE
 // Diagnostic graph copies preserve the actual per-layer plan before its shared
 // scratch is reused. CPU reads them only after the existing end-window wait.
 struct RoutingAudit {
@@ -143,13 +143,13 @@ std::map<const Verifier*, std::unique_ptr<RoutingAudit>> routing_audits;
 constexpr float EPS = 1e-6f;
 using Clock = std::chrono::steady_clock;
 double ms_since(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
-const bool g_dbg = std::getenv("STRATA_VERIFY_DEBUG") != nullptr;
-inline bool g_lfuse() { static const bool on = [] { const char* v = std::getenv("STRATA_LFUSE"); return v != nullptr && v[0] == '1'; }(); return on; }
-inline bool g_lfuse_gate() { static const bool on = [] { const char* v = std::getenv("STRATA_LFUSE_GATE"); return v == nullptr || v[0] != '0'; }(); return on; }
-inline bool g_lfuse_pair() { static const bool on = [] { const char* v = std::getenv("STRATA_LFUSE_PAIR"); return v == nullptr || v[0] != '0'; }(); return on; }
-inline bool g_qdedup() { static const bool on = [] { const char* v = std::getenv("STRATA_VERIFY_QDEDUP"); return v != nullptr && std::atoi(v) != 0; }(); return on; }
-// S26 STRATA_QFUSE=1: activation q8_1 images written by their producers (the GDN output norm) - the same bytes
-inline bool g_qfuse() { static const bool on = [] { const char* v = std::getenv("STRATA_QFUSE"); return v != nullptr && std::atoi(v) != 0; }(); return on; }
+const bool g_dbg = std::getenv("QUASAR_VERIFY_DEBUG") != nullptr;
+inline bool g_lfuse() { static const bool on = [] { const char* v = std::getenv("QUASAR_LFUSE"); return v != nullptr && v[0] == '1'; }(); return on; }
+inline bool g_lfuse_gate() { static const bool on = [] { const char* v = std::getenv("QUASAR_LFUSE_GATE"); return v == nullptr || v[0] != '0'; }(); return on; }
+inline bool g_lfuse_pair() { static const bool on = [] { const char* v = std::getenv("QUASAR_LFUSE_PAIR"); return v == nullptr || v[0] != '0'; }(); return on; }
+inline bool g_qdedup() { static const bool on = [] { const char* v = std::getenv("QUASAR_VERIFY_QDEDUP"); return v != nullptr && std::atoi(v) != 0; }(); return on; }
+// S26 QUASAR_QFUSE=1: activation q8_1 images written by their producers (the GDN output norm) - the same bytes
+inline bool g_qfuse() { static const bool on = [] { const char* v = std::getenv("QUASAR_QFUSE"); return v != nullptr && std::atoi(v) != 0; }(); return on; }
 #define VDBG(...) do { if (g_dbg) { std::fprintf(stderr, "verify dbg: " __VA_ARGS__); std::fflush(stderr); } } while (0)
 
 struct Bump {
@@ -163,33 +163,33 @@ struct Bump {
 };
 
 // #649 (HIP, opt-in A/Bs for the gfx1030 verify timeouts; CUDA never reads them)
-//   STRATA_VERIFY_COHERENT=1  the handshake words and rows in explicitly coherent (fine-grained) host memory
-//   STRATA_DOORBELL_STORE=1   the GPU stores each step's ring instead of read-modify-writing it over PCIe
+//   QUASAR_VERIFY_COHERENT=1  the handshake words and rows in explicitly coherent (fine-grained) host memory
+//   QUASAR_DOORBELL_STORE=1   the GPU stores each step's ring instead of read-modify-writing it over PCIe
 bool env_on(const char* name) {
     const char* e = std::getenv(name);
     return e != nullptr && e[0] != 0 && e[0] != '0';
 }
 
-// STRATA_BATCH_QSA_ATTN=1 (opt-in): a batch window's QSA selection and attention per slot instead of per row - the
+// QUASAR_BATCH_QSA_ATTN=1 (opt-in): a batch window's QSA selection and attention per slot instead of per row - the
 // scores once per slot (its rows share its pooled keys), the top-k once for the window, the attention once for the
 // window over every slot's pools (qsa_decode_attn_multi).  Each kernel's work for a row reads only that row's q, step,
 // scores, selection and scratch, so the rows get the per-row calls' bits.
 const bool g_batch_qsa_attn = [] {
-    const bool on = env_on("STRATA_BATCH_QSA_ATTN");
-    if (on) std::fprintf(stderr, "strata verify: STRATA_BATCH_QSA_ATTN=1 (batch windows: QSA selection and attention "
+    const bool on = env_on("QUASAR_BATCH_QSA_ATTN");
+    if (on) std::fprintf(stderr, "quasar verify: QUASAR_BATCH_QSA_ATTN=1 (batch windows: QSA selection and attention "
                                  "per slot; the same bits)\n");
     return on;
 }();
 
-// STRATA_LAYER_HASH_FILE=<path> (debug, off by default): after every CPU-expert service the host writes one text line
+// QUASAR_LAYER_HASH_FILE=<path> (debug, off by default): after every CPU-expert service the host writes one text line
 // "window layer rows xhash idshash whash yhash" (FNV-1a over the host-visible payload the GPU published for the CPU
 // experts - the activation rows, the routed ids, the weights - and over the CPU experts' output rows).  Two runs of the
 // same teacher-forced window are compared line by line: the first line that differs names the first layer whose input
 // differs (CLEAN-6.0).  The activation rows are published only when a routed expert is not resident, or with
-// STRATA_DOORBELL_CHECK=1 for every layer.
+// QUASAR_DOORBELL_CHECK=1 for every layer.
 std::FILE* layer_hash_file() {
     static std::FILE* f = [] {
-        const char* p = std::getenv("STRATA_LAYER_HASH_FILE");
+        const char* p = std::getenv("QUASAR_LAYER_HASH_FILE");
         return p != nullptr && p[0] != 0 ? std::fopen(p, "w") : nullptr;
     }();
     return f;
@@ -201,38 +201,38 @@ uint64_t layer_hash_fnv(const void* p, size_t bytes) {
     return h;
 }
 
-// STRATA_STATE_HASH_FILE=<path> (debug, off by default): before every window the host waits for the queue and writes
+// QUASAR_STATE_HASH_FILE=<path> (debug, off by default): before every window the host waits for the queue and writes
 // "window gdn <ordinal> <fnv>" for every GDN layer's recurrent+conv state and "window qsa <ordinal> <fnv>" for the
 // int8 K/V codes and scales of the pages the window's position already filled (page table taken as the identity),
 // so two runs can be compared at the first window to see whether the prompt path left the same state (CLEAN-6.0).
 std::FILE* state_hash_file() {
     static std::FILE* f = [] {
-        const char* p = std::getenv("STRATA_STATE_HASH_FILE");
+        const char* p = std::getenv("QUASAR_STATE_HASH_FILE");
         return p != nullptr && p[0] != 0 ? std::fopen(p, "w") : nullptr;
     }();
     return f;
 }
-#if defined(STRATA_USE_HIP)
-const bool g_coherent = env_on("STRATA_VERIFY_COHERENT");
-const bool g_doorbell_store = env_on("STRATA_DOORBELL_STORE");
+#if defined(QUASAR_USE_HIP)
+const bool g_coherent = env_on("QUASAR_VERIFY_COHERENT");
+const bool g_doorbell_store = env_on("QUASAR_DOORBELL_STORE");
 #endif
-const bool g_trace = env_on("STRATA_VERIFY_TRACE");
-// STRATA_VERIFY_STEPPED=1 (opt-in, Arc A-series): see Verifier::step_hook_.  STRATA_VERIFY_PIPE=0 serves without the
+const bool g_trace = env_on("QUASAR_VERIFY_TRACE");
+// QUASAR_VERIFY_STEPPED=1 (opt-in, Arc A-series): see Verifier::step_hook_.  QUASAR_VERIFY_PIPE=0 serves without the
 // helper thread (serial segments) for A/B runs.
-const bool g_stepped = env_on("STRATA_VERIFY_STEPPED");
+const bool g_stepped = env_on("QUASAR_VERIFY_STEPPED");
 
-// STRATA_PIPE_HELPER_SIBLING=1 (opt-in, stepped mode): the host thread is pinned to one logical CPU and a std::thread
+// QUASAR_PIPE_HELPER_SIBLING=1 (opt-in, stepped mode): the host thread is pinned to one logical CPU and a std::thread
 // inherits that mask, so the pipelined serve's pool helper and the main thread's flag-A wait share one CPU and the
 // early segment is mostly submitted only after the pool finished.  With this set the helper runs on the host CPU's SMT
 // sibling instead.  -1: keep the inherited mask (unset, not pinned to one CPU, or no sibling).
 int pipe_helper_cpu() {
 #if defined(__linux__)
     static const int cpu = [] {
-        if (!env_on("STRATA_PIPE_HELPER_SIBLING")) return -1;
+        if (!env_on("QUASAR_PIPE_HELPER_SIBLING")) return -1;
         cpu_set_t s;
         CPU_ZERO(&s);
         if (pthread_getaffinity_np(pthread_self(), sizeof s, &s) != 0 || CPU_COUNT(&s) != 1) {
-            std::fprintf(stderr, "strata verify: STRATA_PIPE_HELPER_SIBLING: host thread is not pinned to one CPU; unchanged\n");
+            std::fprintf(stderr, "quasar verify: QUASAR_PIPE_HELPER_SIBLING: host thread is not pinned to one CPU; unchanged\n");
             return -1;
         }
         int host = -1;
@@ -258,7 +258,7 @@ int pipe_helper_cpu() {
             }
             std::fclose(f);
         }
-        std::fprintf(stderr, "strata verify: pipelined pool helper on CPU %d (host thread CPU %d)%s\n", sib, host,
+        std::fprintf(stderr, "quasar verify: pipelined pool helper on CPU %d (host thread CPU %d)%s\n", sib, host,
                      sib < 0 ? ": no SMT sibling, unchanged" : "");
         return sib;
     }();
@@ -267,21 +267,21 @@ int pipe_helper_cpu() {
     return -1;
 #endif
 }
-const bool g_no_multi_gr = env_on("STRATA_NO_MULTI_GR");   // #783 PR-g: per-token GR reads/writes and generic-T kernels again
-const bool g_no_batch_kv = env_on("STRATA_NO_BATCH_KV_STEP");   // #783 PR-d: per-token K/V and indexer appends again
+const bool g_no_multi_gr = env_on("QUASAR_NO_MULTI_GR");   // #783 PR-g: per-token GR reads/writes and generic-T kernels again
+const bool g_no_batch_kv = env_on("QUASAR_NO_BATCH_KV_STEP");   // #783 PR-d: per-token K/V and indexer appends again
 
 // The shared expert runs on its own stream, forked off and joined back per layer (`sh_fork` in record_window).  The
 // overlap pays off on CUDA, where it was added (cfd3b72).  On HIP a cross-stream event dependency costs more than the
 // shared expert takes to run, so there the fork starts off: same binary, same 48,067-token prompt, three runs each on a
 // Radeon AI PRO R9700 (gfx1201, ROCm 6.4.3), the fork off decodes at 62.9 t/s against 43.4 t/s with it on.  The
 // profiler turns the fork off to time the stages, so a profiled run never showed that.  #816 reports the same fall on a
-// gfx1030 (RX 6800, Windows, 42.5 -> 56.4 t/s).  STRATA_SH_STREAM overrides either default: `=1` forks, `=0` does not.
+// gfx1030 (RX 6800, Windows, 42.5 -> 56.4 t/s).  QUASAR_SH_STREAM overrides either default: `=1` forks, `=0` does not.
 // Strix Halo (gfx1151, unified memory) is the exception: the fork pays there (+1.8% UD-IQ4_XS, +6.7% UD-Q4_K_XL decode
-// at 8K, ids identical), so the gfx1151 arch table sets STRATA_SH_STREAM=1.  Read on first use, after that table ran.
+// at 8K, ids identical), so the gfx1151 arch table sets QUASAR_SH_STREAM=1.  Read on first use, after that table ran.
 bool sh_stream_on() {
     static const bool on = [] {
-        if (const char* v = std::getenv("STRATA_SH_STREAM")) return v[0] != '0';
-#if defined(STRATA_USE_HIP)
+        if (const char* v = std::getenv("QUASAR_SH_STREAM")) return v[0] != '0';
+#if defined(QUASAR_USE_HIP)
         return false;
 #else
         return true;
@@ -292,15 +292,15 @@ bool sh_stream_on() {
 
 // A one-token window always keeps its token, so its graph advances the sequence state itself (the GDN conv history
 // and recurrence state) and Verifier::commit launches no commit graph after it (eddoursul's fork, F7).  CUDA only:
-// HIP keeps the commit graph after every window (STRATA_ONE_TOKEN_COMMIT=0 does too).
+// HIP keeps the commit graph after every window (QUASAR_ONE_TOKEN_COMMIT=0 does too).
 // The head's hyper-connection read for the window's tokens in one launch set (CUDA; HIP keeps gr_read per token;
-// STRATA_HEAD_MIX_MULTI=0 does too): bitwise the same sums.
+// QUASAR_HEAD_MIX_MULTI=0 does too): bitwise the same sums.
 bool head_mix_multi_enabled() {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     return false;
 #else
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HEAD_MIX_MULTI");
+        const char* v = std::getenv("QUASAR_HEAD_MIX_MULTI");
         return v == nullptr || std::atoi(v) != 0;
     }();
     return on;
@@ -308,11 +308,11 @@ bool head_mix_multi_enabled() {
 }
 
 bool one_token_self_commit() {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     return false;
 #else
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_ONE_TOKEN_COMMIT");
+        const char* v = std::getenv("QUASAR_ONE_TOKEN_COMMIT");
         return v == nullptr || std::atoi(v) != 0;
     }();
     return on;
@@ -320,28 +320,28 @@ bool one_token_self_commit() {
 }
 
 // True when the GPU runs under the i915 kernel driver (Arc Alchemist: A310-A770), read from sysfs.
-bool intel_i915_gpu() { return strata::intel_gpu_driver() == "i915"; }
+bool intel_i915_gpu() { return quasar::intel_gpu_driver() == "i915"; }
 
 // How long the host waits for a layer's doorbell before it gives the window up (#267).  20 s by default; the first
 // window of a run on a card that JIT-compiles its kernels (no AOT: an Arc A750 needs FP64 emulation) can take longer
-// to start, so STRATA_RING_TIMEOUT_S raises it.
-std::chrono::seconds strata_ring_timeout() {
+// to start, so QUASAR_RING_TIMEOUT_S raises it.
+std::chrono::seconds quasar_ring_timeout() {
     static const long s = [] {
-        const char* v = std::getenv("STRATA_RING_TIMEOUT_S");
+        const char* v = std::getenv("QUASAR_RING_TIMEOUT_S");
         const long n = v ? std::atol(v) : 20;
         return n >= 1 ? n : 20L;
     }();
     return std::chrono::seconds(s);
 }
 
-// STRATA_VERIFY_STEPPED: no kernel of the window reads a host store while it runs, and no host reads a kernel's store
+// QUASAR_VERIFY_STEPPED: no kernel of the window reads a host store while it runs, and no host reads a kernel's store
 // while it runs - every flag is raised before the segment that waits on it is submitted, and the host reads a
 // segment's rings and payload after the segment drained. So the window's mapped buffers need no uncached host memory
 // (sycl_queue.hpp) and its doorbell publishes need no uncached payload stores (sycl_doorbell.hpp). Both cost the
 // window time on an A770 (xe, Coder IQ1_M, 8K prompt): the GPU waited ~70 ms a window for the CPU with them, ~42
-// without; decode 22.8-25.0 -> 26.9-28.9 tok/s. STRATA_VERIFY_HOST_UNCACHED=1 keeps both.
+// without; decode 22.8-25.0 -> 26.9-28.9 tok/s. QUASAR_VERIFY_HOST_UNCACHED=1 keeps both.
 bool window_host_uncached() {
-    static const bool v = !g_stepped || env_on("STRATA_VERIFY_HOST_UNCACHED");
+    static const bool v = !g_stepped || env_on("QUASAR_VERIFY_HOST_UNCACHED");
     return v;
 }
 
@@ -353,7 +353,7 @@ bool mapped(size_t bytes, void **h, void **d) try {
     */
     // polled by the window's kernels: uncached host memory (sycl_queue.hpp); a buffer only read or written between
     // kernels (the stepped window's payload) is ordinary host USM
-    if (DPCT_CHECK_ERROR(*h = window_host_uncached() ? strata::host_malloc_polled(bytes, dpct::get_in_order_queue())
+    if (DPCT_CHECK_ERROR(*h = window_host_uncached() ? quasar::host_malloc_polled(bytes, dpct::get_in_order_queue())
                                      : sycl::malloc_host(bytes, dpct::get_in_order_queue())) !=
         0 || *h == nullptr) return false;
     std::memset(*h, 0, bytes);
@@ -365,7 +365,7 @@ catch (sycl::exception const &exc) {
   std::exit(1);
 }
 
-strata::kernels::QsaShapes shapes_of(const ModelGeometry& g) { return qsa_shapes(g); }
+quasar::kernels::QsaShapes shapes_of(const ModelGeometry& g) { return qsa_shapes(g); }
 
 const WeightRef* need(const LayerView& v, const char* suffix, std::string& err) {
     const WeightRef* r = v.get(suffix);
@@ -398,13 +398,13 @@ void release_live_verifiers(std::FILE* f) {
             const Clock::time_point t0 = Clock::now();
             const bool done = v->release_gpu_waits(5000);
             if (f != nullptr)
-                std::fprintf(f, "strata: released the verify window's GPU waits (#267): the GPU %s\n",
+                std::fprintf(f, "quasar: released the verify window's GPU waits (#267): the GPU %s\n",
                              done ? ("finished in " + std::to_string((long long) ms_since(t0)) + " ms").c_str()
                                   : "did not finish within 5 s");
         }
     if (f != nullptr) std::fflush(f);
 }
-// #649: the host side of STRATA_VERIFY_TRACE - a ring of the last kTraceN handshake events of every verifier
+// #649: the host side of QUASAR_VERIFY_TRACE - a ring of the last kTraceN handshake events of every verifier
 struct TraceEv {
     int64_t t_ns;
     const void* who;
@@ -422,20 +422,20 @@ std::string released_note(bool drained) {
     return drained ? "; its GPU waits were released and the GPU finished (#267)"
                    : "; its GPU waits were released but the GPU did not finish within 5 s (#267)";
 }
-// #267 test hook: STRATA_TEST_VERIFY_STALL=N withholds the last layer's flag in the N-th window (1-based), so the
+// #267 test hook: QUASAR_TEST_VERIFY_STALL=N withholds the last layer's flag in the N-th window (1-based), so the
 // GPU spins on a flag nobody raises - the bounded window wait and the release are then what ends it.  Unset: never.
 const int64_t g_test_stall = [] {
-    const char* e = std::getenv("STRATA_TEST_VERIFY_STALL");
+    const char* e = std::getenv("QUASAR_TEST_VERIFY_STALL");
     return e != nullptr ? (int64_t) std::atoll(e) : (int64_t) 0;
 }();
-// #5160 test hook, compiled only into a test build (cmake -DSTRATA_SYCL_TEST_HOOKS=ON; released engines have no such switch):
-// STRATA_TEST_POOL_DELAY=W:K:MS sleeps MS ms after the CPU step K of window W (0-based), so the GPU's wait on that step
-// runs out with a small STRATA_SPIN_MAX.  Without the build option this is an empty function.
+// #5160 test hook, compiled only into a test build (cmake -DQUASAR_SYCL_TEST_HOOKS=ON; released engines have no such switch):
+// QUASAR_TEST_POOL_DELAY=W:K:MS sleeps MS ms after the CPU step K of window W (0-based), so the GPU's wait on that step
+// runs out with a small QUASAR_SPIN_MAX.  Without the build option this is an empty function.
 void test_pool_delay(int64_t window, int64_t step) {
-#ifdef STRATA_SYCL_TEST_HOOKS
+#ifdef QUASAR_SYCL_TEST_HOOKS
     static long long tw = -1, tk = -1, tms = 0;
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_TEST_POOL_DELAY");
+        const char* e = std::getenv("QUASAR_TEST_POOL_DELAY");
         return e != nullptr && std::sscanf(e, "%lld:%lld:%lld", &tw, &tk, &tms) == 3 && tms > 0;
     }();
     if (on && window == tw && step == tk) std::this_thread::sleep_for(std::chrono::milliseconds(tms));
@@ -517,7 +517,7 @@ bool Verifier::wait_failed(int64_t pos0, int T, int G, bool drain, std::string& 
                   "device %d layers [%lld,%lld)): the CPU took %.0f ms, longer than the GPU's wait of %u reads; the window was "
                   "discarded%s%s%s",
                   wait_site_name(x.site), (long long) layer, grp, (long long) windows, (long long) pos0, T, device_,
-                  (long long) lb_, (long long) le_, wpool_ms_, (unsigned) strata::spin_max(*cs_),
+                  (long long) lb_, (long long) le_, wpool_ms_, (unsigned) quasar::spin_max(*cs_),
                   x.count > 1 ? (" (" + std::to_string(x.count) + " waits ran out)").c_str() : "",
                   x.epoch != wepoch_ ? " (the record carries another window's epoch)" : "",
                   drained ? "" : "; the GPU did not finish within 5 s, so this verifier takes no further windows");
@@ -541,7 +541,7 @@ void Verifier::trace_dump(std::FILE* f) const {
                                           "PCIe grp", "waitCPU", "combine", "", "head", "", "", "", "", "", ""};
     const uint64_t end = g_trace_next.load();
     const uint64_t n = end < 160 ? end : 160;
-    std::fprintf(f, "strata verify trace (#649): the last %llu handshake events (host clock, us before the last; "
+    std::fprintf(f, "quasar verify trace (#649): the last %llu handshake events (host clock, us before the last; "
                     "words: seq = GPU rang, flag = CPU served, A = plan, B = copies)\n", (unsigned long long) n);
     const int64_t t_last = n ? g_trace_ring[(end - 1) % kTraceN].t_ns : 0;
     for (uint64_t i = end - n; i < end; ++i) {
@@ -559,7 +559,7 @@ void Verifier::trace_dump(std::FILE* f) const {
         if (t != 0 && t < t0) t0 = t;
     }
     if (t0 == ~0ull) {
-        std::fprintf(f, "strata verify trace: no GPU breadcrumb in this window (the GPU never started it)\n");
+        std::fprintf(f, "quasar verify trace: no GPU breadcrumb in this window (the GPU never started it)\n");
         return;
     }
     int64_t last_l = -1;
@@ -567,7 +567,7 @@ void Verifier::trace_dump(std::FILE* f) const {
         for (int i = 0; i < kProfPer; ++i)
             for (int grp = 0; grp < 2; ++grp)
                 if (trace_h_[(size_t) ((l * kProfPer + i) * 2 + grp)] != 0) last_l = l;
-    std::fprintf(f, "strata verify trace: GPU breadcrumbs (us after the window's first), the GPU got as far as layer "
+    std::fprintf(f, "quasar verify trace: GPU breadcrumbs (us after the window's first), the GPU got as far as layer "
                     "%lld:\n", (long long) last_l);
     for (int64_t l = std::max<int64_t>(0, last_l - 2); l <= std::min<int64_t>(g_->n_layers, last_l + 1); ++l)
         for (int grp = 0; grp < 2; ++grp) {
@@ -593,7 +593,7 @@ void Verifier::diag(std::FILE* f) const {
     std::fprintf(f, "  verify window%s: %d tokens at position %lld, host at layer step %u; the GPU rang %u; flags: "
                     "served %u, plan (A) %u, copies (B) %u\n", current ? "" : " (last window, not the current stage)",
                  last_t_, (long long) last_pos0_, cur_layer_ + 1, rd(h_seq_), rd(h_flag_), rd(h_flagA_), rd(h_flagB_));
-    trace_dump(f);   // #649: STRATA_VERIFY_TRACE=1 only
+    trace_dump(f);   // #649: QUASAR_VERIFY_TRACE=1 only
 }
 
 Verifier::~Verifier() try {
@@ -617,7 +617,7 @@ Verifier::~Verifier() try {
         for (auto* e : v)
             if (e) delete e;
     if (commit_exec_) delete (commit_exec_);
-#ifdef STRATA_SYCL_WORKLOAD_TRACE
+#ifdef QUASAR_SYCL_WORKLOAD_TRACE
     routing_audits.erase(this);
 #endif
     if (expert_usage_counts_d_) sycl::free(expert_usage_counts_d_, *cs_);
@@ -645,7 +645,7 @@ Verifier::~Verifier() try {
     void* hosts[] = {h_tok_, h_step_, h_pos_, h_commit_, h_ple_, h_out_, h_x_, h_ids_, h_w_, h_seq_, h_flag_, h_ymiss_,
                      h_flagA_, h_plan_, h_flagB_, h_plan_err_, h_wrec_};
     for (void* h : hosts)
-        if (h) strata::host_free_polled(h, dpct::get_in_order_queue());
+        if (h) quasar::host_free_polled(h, dpct::get_in_order_queue());
 } catch (...) {
 }
 
@@ -663,7 +663,7 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
     device_ = dpct::get_current_device_id(); // a layer split's stage on another
                                              // GPU: its streams, graphs and
                                              // buffers live there
-    strata::kernels::fused_gr_check();   // once per card: which bitwise-equal hyper-connection read runs there
+    quasar::kernels::fused_gr_check();   // once per card: which bitwise-equal hyper-connection read runs there
     wt_ = &wt;
     g_ = &g;
     ss_ = &ss;
@@ -672,8 +672,8 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
     max_t_ = max_t;
     sampling_.greedy = true;      // a fresh verifier samples greedily until set_sampling says otherwise
     sampling_.temperature = 0.0f;
-    if (max_t < 2 || max_t > strata::kernels::kVerifyMaxT || max_t > strata::kernels::cpu::MAXT) {
-        err = "verify: the window must hold 2.." + std::to_string(strata::kernels::kVerifyMaxT) + " tokens";
+    if (max_t < 2 || max_t > quasar::kernels::kVerifyMaxT || max_t > quasar::kernels::cpu::MAXT) {
+        err = "verify: the window must hold 2.." + std::to_string(quasar::kernels::kVerifyMaxT) + " tokens";
         return false;
     }
     if (hits.d_res == nullptr || hits.cache_base == nullptr || hits.blob <= 0) {
@@ -688,7 +688,7 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
         err = "verify: " + why + " (the verify window reproduces the default native decode path)";
         return false;
     }
-    if (!strata::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr) || ss.k != (int) strata::core::kCompiledGeometry.n_expert_used || g.ssm_state_size != 128 ||
+    if (!quasar::kernels::fused_gr_supported(g.n_embd, g.hc, g.hc_lr) || ss.k != (int) quasar::core::kCompiledGeometry.n_expert_used || g.ssm_state_size != 128 ||
         g.ssm_d_conv != 4) {
         err = "verify: geometry differs from the artifact's";
         return false;
@@ -703,23 +703,23 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
     if (wo == nullptr) { err = "verify: output.weight is missing"; return false; }
     n_vocab_ = wo->ne1;
 
-    const strata::kernels::QsaShapes s = shapes_of(g);
-    cap_ = strata::kernels::qsa_selection_width(strata::kernels::kTopkMaxCells, s);
+    const quasar::kernels::QsaShapes s = shapes_of(g);
+    cap_ = quasar::kernels::qsa_selection_width(quasar::kernels::kTopkMaxCells, s);
     max_blocks_ = ss.qsa_states[ss.qsa_primary()].max_cells / s.idx_block + 2;
-    attn_scratch_floats_ = (int64_t) strata::kernels::qsa_decode_attn_scratch_floats(cap_, s);
+    attn_scratch_floats_ = (int64_t) quasar::kernels::qsa_decode_attn_scratch_floats(cap_, s);
 
     const uint64_t T = (uint64_t) max_t, N = (uint64_t) g.n_embd, HC = (uint64_t) g.hc, K = (uint64_t) ss.k;
     const uint64_t C = (uint64_t) g.ssm_conv_channels, ZV = (uint64_t) g.ssm_value_dim, HV = (uint64_t) g.ssm_v_heads;
     const uint64_t NH = (uint64_t) g.n_head, HD = (uint64_t) g.head_dim, NKV = (uint64_t) g.n_head_kv;
     const uint64_t IQ = (uint64_t) g.idx_q_heads, ID = (uint64_t) g.idx_key_dim;
     const uint64_t nG = (uint64_t) g.n_gdn_layers(), nQ = (uint64_t) g.n_qsa_layers();
-    const uint64_t HS = (uint64_t) strata::kernels::NG_HIST * strata::kernels::NG_HC_DIM;
+    const uint64_t HS = (uint64_t) quasar::kernels::NG_HIST * quasar::kernels::NG_HC_DIM;
     const uint64_t TS = (uint64_t) (s.idx_block - 1) * ID;
     const int max_in = (int) std::max<uint64_t>(std::max<uint64_t>(N, ZV), NH * HD);
 
     // ---- mapped staging
     bool ok = mapped(T * 4, (void**) &h_tok_, (void**) &m_tok_) &&
-              mapped(T * strata::kernels::kStepCount * 4, (void**) &h_step_, (void**) &m_step_) &&
+              mapped(T * quasar::kernels::kStepCount * 4, (void**) &h_step_, (void**) &m_step_) &&
               mapped(T * (NH + NKV + IQ) * 4, (void**) &h_pos_, (void**) &m_pos_) &&
               mapped((2 + T) * 4 + 16, (void**) &h_commit_, (void**) &m_commit_) &&
               mapped(T * N * 4, (void**) &h_ple_, (void**) &m_ple_) &&
@@ -737,8 +737,8 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
     if (!ok) { err = "verify: mapped staging allocation failed"; return false; }
     // DFlash2 taps (set_taps): off, and nothing is allocated or recorded, otherwise
     if (!tap_req_.empty() && lb_ == 0 && le_ == g.n_layers) {
-        const auto style = tap_block_ ? strata::core::tap_plan::Style::BlockInput : strata::core::tap_plan::Style::Output;
-        tap_layers_ = strata::core::tap_plan::stage_layers(tap_req_, style, (int) lb_, (int) le_, (int) g.n_layers);
+        const auto style = tap_block_ ? quasar::core::tap_plan::Style::BlockInput : quasar::core::tap_plan::Style::Output;
+        tap_layers_ = quasar::core::tap_plan::stage_layers(tap_req_, style, (int) lb_, (int) le_, (int) g.n_layers);
         tap_slot_.assign((size_t) g.n_layers, -1);
         for (size_t i = 0; i < tap_layers_.size(); ++i) tap_slot_[(size_t) tap_layers_[i]] = (int) i;
         const size_t nt = tap_layers_.size();
@@ -774,35 +774,35 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
     // APR: the rotated copy of the expert input (nat_xr_, T x N floats) only where a layer's gate/up is
     // Hadamard-folded; its one reader is that layer's f.had_gu branch in the expert-input step below
     bool had_gu_any = false;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
     bool q4s_any = false;
     {
-        const auto& lay = strata::kernels::cpu::expert_layout();
+        const auto& lay = quasar::kernels::cpu::expert_layout();
         q4s_any = lay.sk;
         for (size_t l = 0; lay.native && l < lay.fmt.size(); ++l) {
             had_gu_any = had_gu_any || lay.fmt[l].had_gu;
-            q4s_any = q4s_any || (lay.fmt[l].gu_type == strata::core::kNativeTypeQ4s);
+            q4s_any = q4s_any || (lay.fmt[l].gu_type == quasar::core::kNativeTypeQ4s);
         }
     }
-    if (q4s_any && !strata::kernels::q4s_init(dpct::get_in_order_queue())) {
+    if (q4s_any && !quasar::kernels::q4s_init(dpct::get_in_order_queue())) {
         err = "verify: q4s_init failed";
         return false;
 #else
     {
-        const auto& lay = strata::kernels::cpu::expert_layout();
+        const auto& lay = quasar::kernels::cpu::expert_layout();
         for (size_t l = 0; lay.native && l < lay.fmt.size(); ++l) had_gu_any = had_gu_any || lay.fmt[l].had_gu;
 #endif
     }
     // ---- the device arena: the same sequence counted, then carved
     auto carve = [&](Bump& b) {
-        tok_ = b.take<int32_t>(T); step_ = b.take<int32_t>(T * strata::kernels::kStepCount);
+        tok_ = b.take<int32_t>(T); step_ = b.take<int32_t>(T * quasar::kernels::kStepCount);
         pos_ = b.take<int32_t>(T * (NH + NKV + IQ)); commit_ = b.take<int32_t>(2 + T);
         ple_ = b.take<float>(T * N); emb_ = b.take<float>(T * N); R_ = b.take<float>(T * HC * N);
         mixed_ = b.take<float>(T * N); bo_ = b.take<float>(T * N);
         inj_ = b.take<float>(T * HC); inj2_ = b.take<float>(T * HC);
         lo_ = b.take<float>(T * (uint64_t) g.hc_lr); rs_ = b.take<float>(T * HC); xn_ = b.take<float>(T * HC * N);
-        xq_ = b.take<uint8_t>(strata::kernels::native_q8_1_bytes(max_in, (int) T));
-        sh_xq_ = b.take<uint8_t>(strata::kernels::native_q8_1_bytes(max_in, (int) T));
+        xq_ = b.take<uint8_t>(quasar::kernels::native_q8_1_bytes(max_in, (int) T));
+        sh_xq_ = b.take<uint8_t>(quasar::kernels::native_q8_1_bytes(max_in, (int) T));
         qkv_L_ = b.take<float>(nG * T * C); h_L_ = b.take<float>(nG * T * C);
         gate_L_ = b.take<float>(nG * T * HV); beta_L_ = b.take<float>(nG * T * HV);
         z_ = b.take<float>(T * ZV); y_ = b.take<float>(T * ZV); y_dummy_ = b.take<float>(T * ZV);
@@ -817,52 +817,52 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
         shared_ = b.take<float>(T * N); parts_ = b.take<float>(T * K * N); hit_out_ = b.take<float>(T * K * N);
         hit_slot_ = b.take<int32_t>(T * K); hit_dst_ = b.take<int32_t>(T * K); hit_count_ = b.take<int32_t>(4);
         plan_ = b.take<int32_t>(2 * ((uint64_t) plan_i32_ + 16));
-        staging_ = b.take<uint8_t>((uint64_t) kStagingBlobs * strata::kernels::cpu::expert_layout().max_blob);
+        staging_ = b.take<uint8_t>((uint64_t) kStagingBlobs * quasar::kernels::cpu::expert_layout().max_blob);
         hit_xq_ = b.take<uint8_t>(T * (N / 32) * 34); hit_xs_ = b.take<float>(T * (N / 32));
         nat_xq_ = b.take<uint8_t>(T * (N / 32) * 36);
         nat_xr_ = had_gu_any ? b.take<float>(T * N) : nullptr;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         q4s_xr_ = q4s_any ? b.take<float>(T * N) : nullptr;
         q4s_gu_ = q4s_any ? b.take<float>(T * K * (uint64_t) (2 * g.n_ff)) : nullptr;
         q4s_act_ = q4s_any ? b.take<float>(T * K * (uint64_t) g.n_ff) : nullptr;
 #endif
         hit_scratch_ = b.take<uint8_t>(std::max<uint64_t>(
-            strata::kernels::moe_hit_grouped_scratch_bytes((int64_t) (T * K), g.n_embd, g.n_ff),
-            strata::kernels::native_expert_scratch_bytes((int64_t) (T * K), g.n_ff)));
+            quasar::kernels::moe_hit_grouped_scratch_bytes((int64_t) (T * K), g.n_embd, g.n_ff),
+            quasar::kernels::native_expert_scratch_bytes((int64_t) (T * K), g.n_ff)));
         head_mixed_ = b.take<float>(T * N); head_inj_ = b.take<float>(HC);
         sh_bf16_ = b.take<uint16_t>(T * N); sh_gate_ = b.take<float>(T * (uint64_t) g.n_ff);
         sh_up_ = b.take<float>(T * (uint64_t) g.n_ff); sh_g_ = b.take<float>(T + 4);
         head_logits_ = b.take<float>(T * (uint64_t) n_vocab_);
-        arg_scratch_ = b.take<uint8_t>(strata::kernels::argmax_rows_scratch_bytes((int) T));
+        arg_scratch_ = b.take<uint8_t>(quasar::kernels::argmax_rows_scratch_bytes((int) T));
         one_ = b.take<int32_t>(4);
         hist_snap_ = b.take<float>(T * HS);
-        ple_key_ = b.take<float>(T * (uint64_t) strata::kernels::NG_HC_DIM); ple_val_ = b.take<float>(T * N);
+        ple_key_ = b.take<float>(T * (uint64_t) quasar::kernels::NG_HC_DIM); ple_val_ = b.take<float>(T * N);
     };
     Bump count;
     carve(count);
-    if (DPCT_CHECK_ERROR(arena_ = (void *)strata::malloc_device_guarded(
+    if (DPCT_CHECK_ERROR(arena_ = (void *)quasar::malloc_device_guarded(
                              count.used, dpct::get_in_order_queue())) != 0) {
         err = "verify: the device arena (" + std::to_string(count.used >> 20) + " MiB) does not fit";
         return false;
     }
-    strata::big_fill_zero(dpct::get_in_order_queue(), arena_, count.used);
+    quasar::big_fill_zero(dpct::get_in_order_queue(), arena_, count.used);
     if (g_trace && trace_h_ == nullptr) {   // #649: the breadcrumbs, mapped so they read while the GPU hangs
         trace_n_ = (size_t) (g.n_layers + 1) * kProfPer * 2;
         if (!mapped(trace_n_ * 8, (void**) &trace_h_, (void**) &trace_m_)) {
             trace_h_ = trace_m_ = nullptr;
             trace_n_ = 0;
         }
-#if defined(STRATA_USE_HIP)
-        std::fprintf(stderr, "strata verify trace (#649): on; coherent words %s, doorbell %s, HIP_HOST_COHERENT=%s "
+#if defined(QUASAR_USE_HIP)
+        std::fprintf(stderr, "quasar verify trace (#649): on; coherent words %s, doorbell %s, HIP_HOST_COHERENT=%s "
                              "HSA_ENABLE_SDMA=%s GPU_MAX_HW_QUEUES=%s\n", g_coherent ? "explicit" : "default",
                      g_doorbell_store ? "stored" : "incremented", std::getenv("HIP_HOST_COHERENT") ? std::getenv("HIP_HOST_COHERENT") : "-",
                      std::getenv("HSA_ENABLE_SDMA") ? std::getenv("HSA_ENABLE_SDMA") : "-",
                      std::getenv("GPU_MAX_HW_QUEUES") ? std::getenv("GPU_MAX_HW_QUEUES") : "-");
 #else
-        std::fprintf(stderr, "strata verify trace (#649): on\n");
+        std::fprintf(stderr, "quasar verify trace (#649): on\n");
 #endif
     }
-    prof_on_ = std::getenv("STRATA_VERIFY_PROFILE") != nullptr;
+    prof_on_ = std::getenv("QUASAR_VERIFY_PROFILE") != nullptr;
     if (prof_on_) {
         const size_t np = (size_t) g.n_layers * kProfPer + 4;
         /*
@@ -890,8 +890,8 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
         }
     }
     {   // APR (prism.hadamard, hadamard.txt): the sign vectors on this device, before any graph capture
-        had_sx_ = strata::kernels::hadamard_device_signs(strata::kernels::cpu::hadamard_signs((int) g.n_embd), (int) g.n_embd);
-        had_sh_ = strata::kernels::hadamard_device_signs(strata::kernels::cpu::hadamard_signs((int) g.n_ff), (int) g.n_ff);
+        had_sx_ = quasar::kernels::hadamard_device_signs(quasar::kernels::cpu::hadamard_signs((int) g.n_embd), (int) g.n_embd);
+        had_sh_ = quasar::kernels::hadamard_device_signs(quasar::kernels::cpu::hadamard_signs((int) g.n_ff), (int) g.n_ff);
     }
     sink_.staging = (unsigned long long) staging_;
     sink_.staging_cap = kStagingBlobs;
@@ -925,14 +925,14 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
         err = "verify: stream create failed";
         return false;
     }
-    if (std::getenv("STRATA_VERIFY_DEBUG") != nullptr) {
+    if (std::getenv("QUASAR_VERIFY_DEBUG") != nullptr) {
         // SYCL: a queue belongs to one context, so ev_fork_/ev_join_ (recorded on cs_) can only be waited on by
         // sh_cs_ when the two streams are the same card.  Print both, and whether the streams are the shared ones.
         auto dn = [](dpct::queue_ptr q) -> std::string {
             if (q == nullptr) return "<null>";
             try { return q->get_device().get_info<sycl::info::device::name>(); } catch (...) { return "<no device>"; }
         };
-        std::fprintf(stderr, "strata verify: init device %d, cs '%s', sh_cs '%s', ext_stream %s, copy '%s'\n",
+        std::fprintf(stderr, "quasar verify: init device %d, cs '%s', sh_cs '%s', ext_stream %s, copy '%s'\n",
                      device_, dn(cs_).c_str(), dn(sh_cs_).c_str(),
                      ext_stream_ == nullptr ? "none" : dn(ext_stream_).c_str(), dn(copy_).c_str());
         std::fflush(stderr);
@@ -951,7 +951,7 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
     h_res_ = hits.h_res;
     if (h_plan_err_ != nullptr) *(volatile uint32_t*) h_plan_err_ = 0;
     if (hits.h_res != nullptr && hits.d_res != nullptr && hits.cache_base != nullptr) {
-        const char* v_ar = std::getenv("STRATA_VERIFY_ALL_RESIDENT");
+        const char* v_ar = std::getenv("QUASAR_VERIFY_ALL_RESIDENT");
         if (v_ar == nullptr || std::atoi(v_ar) != 0) {
             bool all_ok = true;
             for (int64_t l = lb_; l < le_ && all_ok; ++l) {
@@ -966,10 +966,10 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
             all_resident_ = all_ok;
         }
     }
-    // E-6: a layer whose routed experts are all resident is planned on the device (STRATA_VERIFY_DEVICE_PLAN=1: on;
+    // E-6: a layer whose routed experts are all resident is planned on the device (QUASAR_VERIFY_DEVICE_PLAN=1: on;
     // exact, but neutral on RIBPC 1-2 GPUs: off by default)
     {
-        const char* v = std::getenv("STRATA_VERIFY_DEVICE_PLAN");
+        const char* v = std::getenv("QUASAR_VERIFY_DEVICE_PLAN");
         // (not with set_always_publish: the device table may lag the host's while windows are in flight)
         device_plan_ = !all_resident_ && !always_publish_ && (v != nullptr && std::atoi(v) != 0);
     }
@@ -980,9 +980,9 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
     // extractions). None of these is the xe "every expert resident, the wait only spins in a failure" case the short bound is
     // sized for, so the bound goes up whenever the host can be asked (h_res_ present) or must be (not all resident). The flag is
     // process-wide (a stage of a --layer-split run raises it for every device) and spin_max() no longer freezes its answer.
-    if (!all_resident_ || h_res_ != nullptr) strata::spin_host_waits_expected(true);
-    if (!all_resident_ && !device_plan_) strata::spin_cpu_or_pipe_waits_expected(true);
-    // (halo's STRATA_VERIFY_RESIDENT=1 is this window's all_resident_ graph above, which 0.1.39 has on by default)
+    if (!all_resident_ || h_res_ != nullptr) quasar::spin_host_waits_expected(true);
+    if (!all_resident_ && !device_plan_) quasar::spin_cpu_or_pipe_waits_expected(true);
+    // (halo's QUASAR_VERIFY_RESIDENT=1 is this window's all_resident_ graph above, which 0.1.39 has on by default)
     if (g_qfuse()) {   // S26: the HC read's q8_1 group counters, zeroed once (each launch leaves them zero)
         if (DPCT_CHECK_ERROR(qcnt_ = sycl::malloc_device<unsigned int>(
                                  (size_t)(g.n_embd / 32),
@@ -1027,27 +1027,27 @@ bool Verifier::init(const WeightTable &wt, const ModelGeometry &g,
     }
     if (ep_on() && !ep_init(err)) return false;
     if (sycl_mirror_adapt()) {
-        if (!device_plan_ || !env_on("STRATA_VERIFY_NO_HOST"))
+        if (!device_plan_ || !env_on("QUASAR_VERIFY_NO_HOST"))
             throw std::runtime_error("mirror adaptive expert usage requires NoHost device planning");
         expert_usage_counts_h_.assign((size_t)g.n_layers * (size_t)g.n_expert, 0);
         expert_usage_counts_d_ = sycl::malloc_device<uint32_t>(expert_usage_counts_h_.size(), *cs_);
         if (!expert_usage_counts_d_) throw std::bad_alloc();
         cs_->memset(expert_usage_counts_d_, 0, expert_usage_counts_h_.size() * sizeof(uint32_t)).wait_and_throw();
     }
-#ifdef STRATA_SYCL_WORKLOAD_TRACE
-    if (const char* audit = std::getenv("STRATA_SYCL_ROUTING_AUDIT_FILE"); audit && *audit) {
+#ifdef QUASAR_SYCL_WORKLOAD_TRACE
+    if (const char* audit = std::getenv("QUASAR_SYCL_ROUTING_AUDIT_FILE"); audit && *audit) {
         if (!device_plan_) throw std::runtime_error("routing audit requires device planning");
         routing_audits[this] = std::make_unique<RoutingAudit>(plan_i32_, g.n_layers, cs_, audit);
     }
 #endif
-    if (std::getenv("STRATA_VERIFY_DEBUG") != nullptr) {   // SYCL port: the per-layer residual ladder (token 0)
+    if (std::getenv("QUASAR_VERIFY_DEBUG") != nullptr) {   // SYCL port: the per-layer residual ladder (token 0)
         dbgR_ = (float*) sycl::malloc_device((size_t) g.n_layers * g.n_embd * 4, dpct::get_in_order_queue());
         dbgM_ = (float*) sycl::malloc_device((size_t) g.n_layers * g.n_embd * 4, dpct::get_in_order_queue());
     }
-    std::fprintf(stderr, "strata verify: window up to %d tokens, %.1f MiB of device buffers%s\n", max_t,
+    std::fprintf(stderr, "quasar verify: window up to %d tokens, %.1f MiB of device buffers%s\n", max_t,
                  (double) count.used / 1048576.0,
                  all_resident_ ? " (100% VRAM resident: zero-doorbell graph)" : "");
-    strata::kernels::b60_build_dense_q8_caches();
+    quasar::kernels::b60_build_dense_q8_caches();
     return true;
 }
 catch (sycl::exception const &exc) {
@@ -1069,15 +1069,15 @@ const float* Verifier::final_R(int t) const { return R_ + (size_t) t * (size_t) 
 // while the GPU combines A and runs A's layer l+1.  B's mixer only needs A's mixer of the same layer (K/V, GDN
 // state), never A's experts, so nothing waits that did not wait before.  Every token's arithmetic is unchanged.
 bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
-    strata::kernels::B60MainActorScope b60_actor_scope;
-    using namespace strata::kernels;
+    quasar::kernels::B60MainActorScope b60_actor_scope;
+    using namespace quasar::kernels;
     const ModelGeometry& g = *g_;
-    // 0.1.43 (STRATA_VERIFY_LEAN=0 turns it off): with the device plan under STRATA_VERIFY_NO_HOST no host ever answers a doorbell, so
+    // 0.1.43 (QUASAR_VERIFY_LEAN=0 turns it off): with the device plan under QUASAR_VERIFY_NO_HOST no host ever answers a doorbell, so
     // a layer's doorbell publish, the three flag waits, the plan copy, the PCIe-share group and its staging kernels are nodes of
     // the graph that only wait for each other or do nothing: ~9 nodes (~1.4 ms) per layer-window less.  The VRAM / mirror groups, the
     // combine and the answers are the same kernels on the same data.
-    static const bool lean_env = [] { const char* v = std::getenv("STRATA_VERIFY_LEAN"); return !(v && v[0] == '0'); }();
-    static const bool no_host_env = [] { const char* v = std::getenv("STRATA_VERIFY_NO_HOST"); return v && *v && std::strcmp(v, "0") != 0; }();
+    static const bool lean_env = [] { const char* v = std::getenv("QUASAR_VERIFY_LEAN"); return !(v && v[0] == '0'); }();
+    static const bool no_host_env = [] { const char* v = std::getenv("QUASAR_VERIFY_NO_HOST"); return v && *v && std::strcmp(v, "0") != 0; }();
     // Not for a batch window (batch_rec_): unless the stage is all-resident, run_slot_rows / batch_poll wait for each
     // layer's doorbell, so a lean batch graph finishes with the ring silent ("verify batch: layer 0 never rang (graph
     // finished)", then the engine dies). Batch windows keep the doorbell nodes; the solo window stays lean.
@@ -1098,8 +1098,8 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
     const int G = (split_ && T >= 2 && !batch_rec_) ? 2 : 1;   // a batch window is one group
     const bool self_commit = T == 1 && !batch_rec_ && !g_qfuse() && one_token_self_commit() &&
                               !self_commit_off_;   // see Verifier::commit
-    static const bool dec_batch = [] { const char* v = std::getenv("STRATA_DEC_BATCH"); return v == nullptr || std::atoi(v) != 0; }();
-    // SYCL port, STRATA_VERIFY_EAGER=1: the window runs on the queue instead of as a graph, and each stage stamp is
+    static const bool dec_batch = [] { const char* v = std::getenv("QUASAR_DEC_BATCH"); return v == nullptr || std::atoi(v) != 0; }();
+    // SYCL port, QUASAR_VERIFY_EAGER=1: the window runs on the queue instead of as a graph, and each stage stamp is
     // a host-side wait + clock (there is no %globaltimer here), so the existing stage profiler reports ms per stage.
     static const bool eager = verify_eager_on();
     auto stamp = [&](int64_t l, int i, int grp) {
@@ -1109,7 +1109,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
         else gpu_stamp(prof_, (int) (l * kProfPer + i), cs);
     };
     const int tb_[2] = {0, (T + 1) / 2}, te_[2] = {G == 2 ? (T + 1) / 2 : T, T};
-    // S26 STRATA_LFUSE=1: where the shared expert's gate / scale fusions apply (the paths they replace are the ones taken)
+    // S26 QUASAR_LFUSE=1: where the shared expert's gate / scale fusions apply (the paths they replace are the ones taken)
     auto lfuse_on = [&](int n) {
         return g_lfuse() && ar_on() && native_moe_combine_enabled() && dec_batch && n > 1 && n <= 8 &&
                shared_expert_native_bf16_enabled();
@@ -1174,10 +1174,10 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
     // ---------------------------------------------------------------- pre(l, group): up to the ring
     auto pre = [&](int64_t l, int grp) -> bool {
         const int tb = tb_[grp], te = te_[grp], n = te - tb;
-#ifdef STRATA_SYCL_WORKLOAD_TRACE
-        strata::workload_trace::ContextGuard layer_context(strata::workload_trace::context.position, n, l);
+#ifdef QUASAR_SYCL_WORKLOAD_TRACE
+        quasar::workload_trace::ContextGuard layer_context(quasar::workload_trace::context.position, n, l);
 #endif
-        strata::workload_trace::Scope layer_trace("decode.layer.pre", cs, n, N);
+        quasar::workload_trace::Scope layer_trace("decode.layer.pre", cs, n, N);
         stamp(l, 0, grp);
         const LayerView v(wt, l);
         const char* pfx[2] = {"hc_attn_", "hc_ffn_"};
@@ -1199,16 +1199,16 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             }
             float* normalized = (float*) ((uint8_t*) ss.ple.scratch + ple_block_scratch_bytes());
             static const bool ple_batch_env = [] {
-                const char* e = std::getenv("STRATA_PLE_BATCH");
+                const char* e = std::getenv("QUASAR_PLE_BATCH");
                 return !e || e[0] != '0';
             }();
             const bool ple_batch_kv = ple_batch_env && dec_batch && n > 1 && ss.ple.w.key_bf16 != nullptr &&
                                       ss.ple.w.value_bf16 != nullptr && ple_native_bf16_enabled() &&
                                       ple_native_postops_enabled();
-            // S25 (STRATA_PLE_BATCH=1): the key and value projections depend only on each row's n-gram embedding, so
+            // S25 (QUASAR_PLE_BATCH=1): the key and value projections depend only on each row's n-gram embedding, so
             // the group's rows run through the multi-row forms of the same kernels (the weights read once); every
             // row's arithmetic is the single-row call's. The history-dependent rest stays row by row.
-            static const bool ple_batch = [] { const char* e = std::getenv("STRATA_PLE_BATCH"); return e && e[0] == '1'; }();
+            static const bool ple_batch = [] { const char* e = std::getenv("QUASAR_PLE_BATCH"); return e && e[0] == '1'; }();
             PleWeights pw = ss.ple.w;
             const bool nkey = pw.key_native_data != nullptr && pw.key_bf16 == nullptr;
             const bool batched = !ple_batch_kv && ple_batch && n > 1 && (pw.key_bf16 != nullptr || nkey) && ple_native_bf16_enabled();
@@ -1238,7 +1238,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                     return false;
                 }
             }
-            // #783 PR-g (stuchapin909): the window's residual writes in one launch (STRATA_NO_MULTI_GR=1: per token)
+            // #783 PR-g (stuchapin909): the window's residual writes in one launch (QUASAR_NO_MULTI_GR=1: per token)
             const bool multi_write = dec_batch && !g_no_multi_gr && n > 1;
             if (multi_write) gr_write_multi(Rt(tb), bo_ + tb * N, inj2_ + tb * HC, gs, Rt(tb), n, cs);
             for (int t = tb; t < te; ++t) {
@@ -1265,7 +1265,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             pending = false;
         }
         auto gr_read_group = [&](int half, bool apply, float* inj_prev, float* inj_out) {
-            strata::workload_trace::Scope gr_trace("decode.gr_read", cs, n, HC * N, g.hc_lr, HC, N, half);
+            quasar::workload_trace::Scope gr_trace("decode.gr_read", cs, n, HC * N, g.hc_lr, HC, N, half);
             FusedGrArgs fa[kFusedGrMaxT];
             for (int t = tb; t < te; ++t) {
                 FusedGrArgs& a = fa[t - tb];
@@ -1277,19 +1277,19 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                 a.q8_inject = (const uint8_t*) wi[half]->hc_q8;
                 a.eps = EPS; a.lo = lo_ + t * g.hc_lr; a.rs = rs_ + t * HC;
                 a.inject_out = inj_out + t * HC; a.mixed = mixed_ + t * N;
-                if (qcnt_ != nullptr || (b60_gr_q8_requested() && n==1)) {   // S26 STRATA_QFUSE: the consumer's q8_1 image written by the read itself
+                if (qcnt_ != nullptr || (b60_gr_q8_requested() && n==1)) {   // S26 QUASAR_QFUSE: the consumer's q8_1 image written by the read itself
                     a.q8_cnt = qcnt_;
                     if (half == 0) a.q8_mixed = xq_ + (size_t) (t - tb) * (N / 32) * 36;
-                    else if (strata::kernels::cpu::expert_layout().native) a.q8_mixed = nat_xq_ + (size_t) t * (N / 32) * 36;
+                    else if (quasar::kernels::cpu::expert_layout().native) a.q8_mixed = nat_xq_ + (size_t) t * (N / 32) * 36;
                 }
             }
             return fused_gr_read_multi(fa, n, xn_ + (size_t) tb * HC * N, cs, (prof_on_ && grp == 0) ? prof_ : nullptr,
                                 (int) (l * kProfPer + (half == 0 ? 27 : 30)));
         };
-        const bool q8_attn = gr_read_group(0, pending, inj2_, inj_);   // true: xq_ holds mixed's q8_1 (STRATA_QFUSE)
+        const bool q8_attn = gr_read_group(0, pending, inj2_, inj_);   // true: xq_ holds mixed's q8_1 (QUASAR_QFUSE)
         if (tap_on_ && tap_block_ && !batch_rec_ && l >= 0 && l < (int64_t) tap_slot_.size() && tap_slot_[(size_t) l] >= 0) {
             const int64_t nt = (int64_t) tap_layers_.size();
-            strata::kernels::df2_tap_rows(mixed_ + (size_t) tb * N, tap_dev_ + ((size_t) tb * nt + (size_t) tap_slot_[(size_t) l]) * N,
+            quasar::kernels::df2_tap_rows(mixed_ + (size_t) tb * N, tap_dev_ + ((size_t) tb * nt + (size_t) tap_slot_[(size_t) l]) * N,
                                           nt * N, N, 1, n, cs);
         }
         stamp(l, 1, grp);
@@ -1338,8 +1338,8 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                 native_mmvq(wg->native_type, wg->native_data, xq_, z_ + (size_t) tb * ZV, (int) N, (int) ZV, n, cs);
                 stamp(l, 5, grp);
                 // the recurrence from the untouched state over tokens [0, te); outputs only for this group's
-                static const bool gdn_groups_on = [] {   // STRATA_BATCH_GDN_GROUPS=1, all slots in one launch
-                    const char* e = std::getenv("STRATA_BATCH_GDN_GROUPS");
+                static const bool gdn_groups_on = [] {   // QUASAR_BATCH_GDN_GROUPS=1, all slots in one launch
+                    const char* e = std::getenv("QUASAR_BATCH_GDN_GROUPS");
                     return e != nullptr && std::atoi(e) != 0;
                 }();
                 if (batch_rec_ && gdn_groups_on && te - tb <= 8) {
@@ -1371,7 +1371,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                 gdn_step_norm_multi(state, hb, (int) C, gate, beta, z_, (const float*) wnm->data, EPS, y_, (int) HK,
                                     (int) HV, te, self_commit ? one_ : nullptr, cs, tb, g_qfuse() ? (void*) xq_ : nullptr);
                 stamp(l, 6, grp);
-                if (!g_qfuse()) native_quantize_q8_1(y_ + (size_t) tb * ZV, xq_, (int) ZV, n, cs);   // STRATA_QFUSE: done above
+                if (!g_qfuse()) native_quantize_q8_1(y_ + (size_t) tb * ZV, xq_, (int) ZV, n, cs);   // QUASAR_QFUSE: done above
                 native_mmvq(wout->native_type, wout->native_data, xq_, bo_ + tb * N, (int) ZV, (int) N, n, cs);
             } else {
                 // ======================= QSA =======================
@@ -1387,7 +1387,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                     !native_of(wv, v.name("attn_v.weight"), err) || !native_of(wo, v.name("attn_output.weight"), err))
                     return false;
                 // #783 PR-f (stuchapin909): the per-head RMSNorm and the rope in one launch, bit-identical to the pair
-                // (rope_parity check 6); STRATA_NO_NORM_ROPE=1 keeps the two; off on HIP until its parity check passes
+                // (rope_parity check 6); QUASAR_NO_NORM_ROPE=1 keeps the two; off on HIP until its parity check passes
                 const bool fuse_nr = native_qsa_enabled() && native_rope_enabled() && native_norm_rope_usable((int) HD, (int) s.n_rot);
                 auto norm_rope = [&](float* data, const WeightRef* norm, int rows, int cols, const int32_t* pos) {
                     if (fuse_nr && native_norm_rope_usable(cols, (int) s.n_rot)) {
@@ -1402,7 +1402,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                 };
                 float* idx_raw = idx_raw_L_ + (size_t) qi * MT * ID;
                 // the per-token GEMVs / norms / RoPEs / copies of this layer as one launch over the
-                // window's rows each - row-wise identical arithmetic (STRATA_DEC_BATCH=0: token by token)
+                // window's rows each - row-wise identical arithmetic (QUASAR_DEC_BATCH=0: token by token)
                 const bool qb = dec_batch && n > 1 && native_qsa_enabled() && native_rope_enabled() && !st.kv_q4;
                 if (!q8_attn) native_quantize_q8_1(xm, xq_, (int) N, n, cs);
                 if (qb) bf16_gemv_fp32_mmvf_multi(mixed_ + tb * N, N, (const uint16_t*) wik->data, idx_raw + tb * ID, ID, N, ID, n, cs);
@@ -1545,11 +1545,11 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                 }
                 }
                 stamp(l, 10, grp);
-                // STRATA_BATCH_ATTN_ROWS=1: the window's rows in ONE launch per step (scores with each row's own indexer
+                // QUASAR_BATCH_ATTN_ROWS=1: the window's rows in ONE launch per step (scores with each row's own indexer
                 // keys, the top-k over all rows, attention with each row's own pools): the same per-row arithmetic.
                 // Not with KV streaming (qsa_kv_resolve has work per slot then).
                 static const bool attn_rows = [] {
-                    const char* e = std::getenv("STRATA_BATCH_ATTN_ROWS");
+                    const char* e = std::getenv("QUASAR_BATCH_ATTN_ROWS");
                     return e != nullptr && std::atoi(e) != 0;
                 }();
                 bool rows_ok = batch_rec_ && attn_rows && te - tb <= kAttnRowsMax;
@@ -1642,11 +1642,11 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             return false;
         }
         stamp(l, 16, grp);
-        const bool q8_ffn = gr_read_group(1, true, inj_, inj2_);   // true: nat_xq_ holds the MoE input's q8_1 (STRATA_QFUSE)
+        const bool q8_ffn = gr_read_group(1, true, inj_, inj2_);   // true: nat_xq_ holds the MoE input's q8_1 (QUASAR_QFUSE)
         // with CPU experts in the window the shared expert forks off once the doorbell is published (it no longer
-        // competes with it for the GPU's first microseconds); STRATA_SH_FORK_LATE=0 forks at the top as before
+        // competes with it for the GPU's first microseconds); QUASAR_SH_FORK_LATE=0 forks at the top as before
         static const bool sh_fork_late_env = [] {
-            const char* e = std::getenv("STRATA_SH_FORK_LATE");
+            const char* e = std::getenv("QUASAR_SH_FORK_LATE");
             return !e || e[0] != '0';
         }();
         const bool sh_fork = sh_stream_on() && !prof_on_ && !g_stepped &&
@@ -1659,9 +1659,9 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             (sh_cs_)->ext_oneapi_submit_barrier({*ev_fork_});
         }
         // the window's rows routed in 2 launches (one router GEMV reading the weight once, one
-        // top-10) instead of 2 per token; every row's arithmetic is the single-token call's (STRATA_DEC_BATCH=0: old)
+        // top-10) instead of 2 per token; every row's arithmetic is the single-token call's (QUASAR_DEC_BATCH=0: old)
         const WeightRef* w_router = v.get("ffn_gate_inp.weight");
-        // S26 STRATA_LFUSE=1: the shared expert's gate row rides in the router GEMV launch, its sigmoid + row scale
+        // S26 QUASAR_LFUSE=1: the shared expert's gate row rides in the router GEMV launch, its sigmoid + row scale
         // move into the combine, gate + up share one launch (all bitwise; resident combine path, 2-8 rows only)
         const WeightRef* w_sgi = lfuse_on(n) && g_lfuse_gate() ? v.get("ffn_gate_inp_shexp.weight") : nullptr;
         bool sg_ready = false;
@@ -1677,11 +1677,11 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                                           NE, n, cs);
                 native_router_topk(logits_ + tb * NE, ids_ + tb * K, w_ + tb * K, (int) NE, (int) K, n, cs);
             } catch (const std::exception& e) { err = "verify router: " + std::string(e.what()); return false; }
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
         } else if (dec_batch) {
             // gfx906: the Coder's 256-expert router (the native router is 512 x 10 only) for the whole window in one
             // multi-column BF16 projection and one top-k, bitwise the per-token calls (route_window_parity); ~3 ms
-            // of a ~55 ms verify window on 2x MI50.  STRATA_ROUTE_PER_TOKEN=1: the per-token calls.
+            // of a ~55 ms verify window on 2x MI50.  QUASAR_ROUTE_PER_TOKEN=1: the per-token calls.
             if (!moe_route_window(wt, g, l, K, ss.moe, mixed_ + tb * N, logits_ + tb * NE, ids_ + tb * K, w_ + tb * K, n,
                                   cs, err))
                 return false;
@@ -1695,7 +1695,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
         if (expert_usage_counts_d_)
             count_expert_routes(cs, ids_ + tb * K, (int)(n * K), (int)l,
                                 (int)g.n_expert, expert_usage_counts_d_);
-        static const bool ep_self = [] { const char* v = std::getenv("STRATA_EP_SELF"); return v && v[0] == '1'; }();
+        static const bool ep_self = [] { const char* v = std::getenv("QUASAR_EP_SELF"); return v && v[0] == '1'; }();
         if (ar_on() && ep_on() && !ep_self && !ep_verify_) {   // expert parallelism: this card's entries only, the peer's are its own plan
             resident_plan_ep(ids_ + tb * K, n * (int) K, (int) K, hits_.d_res + l * g.n_expert,
                              ep_cfg_.res1_on0 + l * g.n_expert, 1, (int) g.n_expert, hits_.cache_base, slot_off_d_,
@@ -1711,7 +1711,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                               hits_.cache_base, slot_off_d_, (long long) hits_.blob,
                               plan_ + (size_t) grp * (size_t) (plan_i32_ + 16), (long long) max_t_ * K, skip_ + grp,
                               (uint32_t) ((l - lb_) * G + grp + 1), cs);
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
             if (g_doorbell_store)   // #649 A/B: the step's ring stored, not incremented over PCIe
                 doorbell_publish_value(xm, ids_ + tb * K, w_ + tb * K, (int64_t) n * N, (int64_t) n * K, m_x_ + tb * N,
                                        m_ids_ + tb * K, m_w_ + tb * K, m_seq_, (uint32_t) ((l - lb_) * G + grp + 1), cs);
@@ -1734,7 +1734,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             if (step_hook_ && !step_hook_(l, grp)) { if (err.empty()) err = "verify: stepped serve failed"; return false; }
         }
         stamp(l, 17, grp);
-        bool qdedup = false;   // STRATA_VERIFY_QDEDUP took effect: the experts' q8_1 image of xm is already made
+        bool qdedup = false;   // QUASAR_VERIFY_QDEDUP took effect: the experts' q8_1 image of xm is already made
         {
             const WeightRef *wgi = need(v, "ffn_gate_inp_shexp.weight", err), *wsg = need(v, "ffn_gate_shexp.weight", err),
                             *wsu = need(v, "ffn_up_shexp.weight", err), *wsd = need(v, "ffn_down_shexp.weight", err);
@@ -1747,16 +1747,16 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             nsw.up_type = wsu->native_type; nsw.up_data = wsu->native_data;
             nsw.down_type = wsd->native_type; nsw.down_data = wsd->native_data;
             nsw.q8_1 = sh_fork ? sh_xq_ : xq_;
-            // STRATA_VERIFY_QDEDUP=1 (not with the forked shared-expert stream, which quantizes into its own buffer): the
+            // QUASAR_VERIFY_QDEDUP=1 (not with the forked shared-expert stream, which quantizes into its own buffer): the
             // experts' q8_1 image of xm is made first and the shared expert's gate/up read it (quantize_q8_1_rows and
             // native_quantize_q8_1 write the same bytes)
-#if defined(STRATA_HAVE_Q4S)
-            const bool is_q4s = strata::kernels::cpu::expert_layout().native &&
-                                (size_t) l < strata::kernels::cpu::expert_layout().fmt.size() &&
-                                strata::kernels::cpu::expert_layout().fmt[(size_t) l].gu_type == strata::core::kNativeTypeQ4s;
-            qdedup = g_qdedup() && !sh_fork && strata::kernels::cpu::expert_layout().native && !is_q4s;
+#if defined(QUASAR_HAVE_Q4S)
+            const bool is_q4s = quasar::kernels::cpu::expert_layout().native &&
+                                (size_t) l < quasar::kernels::cpu::expert_layout().fmt.size() &&
+                                quasar::kernels::cpu::expert_layout().fmt[(size_t) l].gu_type == quasar::core::kNativeTypeQ4s;
+            qdedup = g_qdedup() && !sh_fork && quasar::kernels::cpu::expert_layout().native && !is_q4s;
 #else
-            qdedup = g_qdedup() && !sh_fork && strata::kernels::cpu::expert_layout().native;
+            qdedup = g_qdedup() && !sh_fork && quasar::kernels::cpu::expert_layout().native;
 #endif
             if (qdedup && !q8_ffn) quantize_q8_1_rows(xm, n, N, nat_xq_ + (size_t) tb * (N / 32) * 36, cs);
             if (!shared_expert_native_bf16_enabled()) {
@@ -1775,15 +1775,15 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             }
             if (sh_fork) dpct::sync_barrier(ev_join_, sh_cs_);
         }
-        if (strata::kernels::cpu::expert_layout().native) {
+        if (quasar::kernels::cpu::expert_layout().native) {
             // APR: Hadamard-folded gate/up take H (s * x); xm itself stays as it is (the shared expert above and the
             // doorbell copy for the CPU pool, which rotates its own in native_quant_act). The q8_1 image of xm that
-            // STRATA_QFUSE / STRATA_VERIFY_QDEDUP may already have written is of the unrotated input, so a folded layer
+            // QUASAR_QFUSE / QUASAR_VERIFY_QDEDUP may already have written is of the unrotated input, so a folded layer
             // always rewrites it from the rotated rows (same stream, after the shared expert has read it).
-            const auto& f = strata::kernels::cpu::expert_layout().fmt[(size_t) l];
-#if defined(STRATA_HAVE_Q4S)
-            if (f.gu_type == strata::core::kNativeTypeQ4s) {
-                strata::kernels::q4s_fwht128(xm, q4s_xr_ + (size_t) tb * N, n, (int) N, cs);
+            const auto& f = quasar::kernels::cpu::expert_layout().fmt[(size_t) l];
+#if defined(QUASAR_HAVE_Q4S)
+            if (f.gu_type == quasar::core::kNativeTypeQ4s) {
+                quasar::kernels::q4s_fwht128(xm, q4s_xr_ + (size_t) tb * N, n, (int) N, cs);
             } else if (f.had_gu) {   // nat_xr_ exists: init carved it because this layer is folded (had_gu_any)
 #else
             if (f.had_gu) {   // nat_xr_ exists: init carved it because this layer is folded (had_gu_any)
@@ -1798,7 +1798,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
         if (ar_on() && ep_on()) {
             // expert parallelism: the ids and q8_1 rows go to the peer's inbox; the peer's graph waits for them, plans
             // and computes its own entries and sends their rows with this ring's return flag (ep_send_rows), which
-            // post() waits for.  STRATA_EP_SELF=1 (a check, needs STRATA_EP_MIRROR=1): this card computes every entry.
+            // post() waits for.  QUASAR_EP_SELF=1 (a check, needs QUASAR_EP_MIRROR=1): this card computes every entry.
             const uint32_t ring = (uint32_t) ((l - lb_) * G + grp + 1);
             const size_t xq_bytes = (size_t) n * (N / 32) * 36;
             uint8_t* slot0 = ep_inbox_on0_ + (size_t) grp * ep_slot_bytes_;
@@ -1813,7 +1813,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                              ep_cfg_.res1 + l * g.n_expert, 2, (int) g.n_expert, ep_cfg_.cache_base1, ep_cfg_.slot_off1,
                              (long long) ep_cfg_.blob1, pl1, (long long) capx, ep_q_, ep_plan_err1_);
             const int64_t ptr_off = ((4 + (capx + 1) + 2 * capx) + 1) & ~1ll;
-            const auto& f = strata::kernels::cpu::expert_layout().fmt[(size_t) l];
+            const auto& f = quasar::kernels::cpu::expert_layout().fmt[(size_t) l];
             NativeExpertLayout L = native_expert_layout(f.gu_type, f.d_type, f.n_embd, f.n_ff);
             if (f.had_d) { L.had_block = f.had_block; L.d_signs = ep_had_sh1_; }
             native_expert_grouped(L, (const unsigned long long*) (pl1 + ptr_off), pl1 + 4, pl1, pl1 + 4 + capx + 1,
@@ -1829,17 +1829,17 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
 
     // ---------------------------------------------------------------- post(l, group): experts, combine
     static const bool fuse_head_gr_env = [] {
-        const char* e = std::getenv("STRATA_FUSE_HEAD_GR");
+        const char* e = std::getenv("QUASAR_FUSE_HEAD_GR");
         return e && e[0] == '1';
     }();
     const bool fuse_head_gr = fuse_head_gr_env && (le_ == g.n_layers) && (head_ != nullptr && head_->loaded()) &&
                               !cvec().covers(g.n_layers - 1);
     auto post = [&](int64_t l, int grp) -> bool {
         const int tb = tb_[grp], te = te_[grp], n = te - tb;
-#ifdef STRATA_SYCL_WORKLOAD_TRACE
-        strata::workload_trace::ContextGuard layer_context(strata::workload_trace::context.position, n, l);
+#ifdef QUASAR_SYCL_WORKLOAD_TRACE
+        quasar::workload_trace::ContextGuard layer_context(quasar::workload_trace::context.position, n, l);
 #endif
-        strata::workload_trace::Scope layer_trace("decode.layer.post", cs, n, N);
+        quasar::workload_trace::Scope layer_trace("decode.layer.post", cs, n, N);
         const uint32_t ring = (uint32_t) ((l - lb_) * G + grp + 1);
         const int64_t cap = (int64_t) n * K, capx = (int64_t) max_t_ * K;
         int32_t* pl = plan_ + (size_t) grp * (size_t) (plan_i32_ + 16);
@@ -1853,16 +1853,16 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
         const int32_t* p_start2 = pl + ptr_off + 4 * capx;
         float* hit_out = hit_out_ + (size_t) tb * K * N;
         float* parts_out = parts_ + (size_t) tb * K * N;
-        const auto& lay = strata::kernels::cpu::expert_layout();
+        const auto& lay = quasar::kernels::cpu::expert_layout();
         // plan v0.3 P6: the VRAM groups now; the PCIe groups once the copy engine has landed them in staging.
         // `gy`: the native launch's groups side by side (0: cap, one block row per possible group).
         auto grouped = [&](const unsigned long long* gp, const int32_t* gs, const int32_t* gn, int64_t gy, float* dst_buf) {
             if (lay.native) {
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
                 // the layer's GGUF formats (i-quant gate/up, Q2_0 / IQ4_NL down) or Q4S (.strata S_K)
                 const auto& f = lay.fmt[(size_t) l];
-                if (f.gu_type == strata::core::kNativeTypeQ4s) {
-                    strata::kernels::q4s_expert_grouped(
+                if (f.gu_type == quasar::core::kNativeTypeQ4s) {
+                    quasar::kernels::q4s_expert_grouped(
                         gp, gs, gn, p_dst, p_tok,
                         gy > 0 ? gy : cap, cap,
                         q4s_xr_ + (size_t) tb * N,
@@ -1881,13 +1881,13 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
                     if(!lean||gy!=0)throw std::logic_error("B60 single staging needs the complete device plan");
                     b60_stage_single_experts(const_cast<unsigned long long*>(gp),gn,int(cap),f.gu_type,size_t(f.up_off),size_t(f.down_off),size_t(f.bytes),cs);
                 }
-                if (!b60_layout_requested() && gy == 0 && device_plan_ && env_on("STRATA_VERIFY_NO_HOST") &&
-                    env_on("STRATA_SYCL_EXPERT_STAGE")) {
+                if (!b60_layout_requested() && gy == 0 && device_plan_ && env_on("QUASAR_VERIFY_NO_HOST") &&
+                    env_on("QUASAR_SYCL_EXPERT_STAGE")) {
                     // NoHost device planning leaves no CPU/DMA owner of this existing workspace.
                     const int64_t per = G == 2 ? kStagingBlobs / 2 : kStagingBlobs;
                     uint8_t* stage = staging_ + (size_t)(grp * per) * lay.max_blob;
-                    const char* batch_env = std::getenv("STRATA_SYCL_EXPERT_STAGE_GROUPS");
-                    const char* copy_env = std::getenv("STRATA_SYCL_EXPERT_STAGE_COPY");
+                    const char* batch_env = std::getenv("QUASAR_SYCL_EXPERT_STAGE_GROUPS");
+                    const char* copy_env = std::getenv("QUASAR_SYCL_EXPERT_STAGE_COPY");
                     native_expert_grouped_staged(L,gp,gs,gn,p_dst,p_tok,cap,cap,
                         nat_xq_ + (size_t)tb * (N / 32) * 36,hit_scratch_,dst_buf,cs,
                         stage,(size_t)per * lay.max_blob,batch_env ? std::atoi(batch_env) : 8,
@@ -1904,7 +1904,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
         if (ar_on()) {
             stamp(l, 19, grp);
             grouped(p_ptr, p_start, p_counts, 0, parts_out);
-            static const bool ep_self = [] { const char* v = std::getenv("STRATA_EP_SELF"); return v && v[0] == '1'; }();
+            static const bool ep_self = [] { const char* v = std::getenv("QUASAR_EP_SELF"); return v && v[0] == '1'; }();
             if (ep_on() && ep_verify_) {   // the check: this card computed every row; compare the peer's with them
                 ep_wait(ep_ret0_ + (size_t) ring * 16, ep_ctr0_, ep_spin_, ep_err0_, ring, cs);
                 ep_compare(parts_out, ep_rows0_ + (size_t) tb * K * N, ids_ + tb * K, hits_.d_res + l * g.n_expert,
@@ -1963,7 +1963,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             ev_join_ != nullptr) {
             cs->ext_oneapi_submit_barrier({*ev_join_});
         }
-        if (sg_gated_[grp]) {   // STRATA_LFUSE: the shared expert's gate was not applied: the combine applies it (all rows are hits)
+        if (sg_gated_[grp]) {   // QUASAR_LFUSE: the shared expert's gate was not applied: the combine applies it (all rows are hits)
             try {
                 native_moe_combine_multi_hits_gated(parts_out, w_ + tb * K, shared_ + tb * N, sh_g_ + tb, bo_ + tb * N, N, K, n, cs);
             } catch (const std::exception& e) { err = "verify combine: " + std::string(e.what()); return false; }
@@ -1985,10 +1985,10 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
             // the layer's completed output: R with this FFN half's write applied (the next layer's read would fold it), the mean of the hc streams,
             // all rows of the group in one launch
             const int64_t nt = (int64_t) tap_layers_.size();
-            strata::kernels::df2_tap_gr(Rt(tb), HC * N, bo_ + tb * N, N, inj2_ + tb * HC, HC, tap_dev_ + ((size_t) tb * nt + (size_t) tap_slot_[(size_t) l]) * N,
+            quasar::kernels::df2_tap_gr(Rt(tb), HC * N, bo_ + tb * N, N, inj2_ + tb * HC, HC, tap_dev_ + ((size_t) tb * nt + (size_t) tap_slot_[(size_t) l]) * N,
                                         nt * N, n, N, (int) HC, cs);
         }
-#ifdef STRATA_SYCL_WORKLOAD_TRACE
+#ifdef QUASAR_SYCL_WORKLOAD_TRACE
         if (auto audit = routing_audits.find(this); audit != routing_audits.end())
             cs->memcpy(audit->second->slot(l, grp), pl, (size_t)plan_i32_ * sizeof(int32_t));
 #endif
@@ -2029,7 +2029,7 @@ bool Verifier::record_window(int T, dpct::queue_ptr cs, std::string &err) {
         const WeightRef *hn = wt.find("output_hc_norm.weight"), *hd = wt.find("output_hc_down.weight"),
                         *hu = wt.find("output_hc_up.weight");
         if (!hn || !hd || !hu) { err = "verify: an output_hc_* weight is missing"; return false; }
-        // S25 (STRATA_HC_Q8=1): the final mixer from the GGUF's Q8_0 projections too, through the same multi read
+        // S25 (QUASAR_HC_Q8=1): the final mixer from the GGUF's Q8_0 projections too, through the same multi read
         // (no pending write, no inject)
         bool b60_head_q8=false;
         const bool mix_q8 = hd->hc_q8 != nullptr && hu->hc_q8 != nullptr && head_ != nullptr && head_->loaded();
@@ -2126,18 +2126,18 @@ static dpct::err0 queue_wait_diag(sycl::queue *cs, int dev, const char *what, st
         return dpct::success;
     } catch (std::exception const &e) {
         const std::string msg = e.what();
-        const bool lost = strata::is_device_lost(msg);
-        if (lost) strata::mark_device_lost();
+        const bool lost = quasar::is_device_lost(msg);
+        if (lost) quasar::mark_device_lost();
         std::string qdev = "<unknown>";
         try { qdev = cs->get_device().get_info<sycl::info::device::name>(); } catch (...) {}
-        std::fprintf(stderr, "strata verify: %s: the queue wait failed on verifier device %d (queue device: %s): %s\n",
+        std::fprintf(stderr, "quasar verify: %s: the queue wait failed on verifier device %d (queue device: %s): %s\n",
                      what, dev, qdev.c_str(), msg.c_str());
         if (lost)
-            std::fprintf(stderr, "strata verify: GPU device lost during %s. %s\n", what, strata::device_lost_hint());
+            std::fprintf(stderr, "quasar verify: GPU device lost during %s. %s\n", what, quasar::device_lost_hint());
         std::fflush(stderr);
         if (detail != nullptr) {
             *detail = std::string(what) + ": " + msg;
-            if (lost) *detail += std::string(" -- ") + strata::device_lost_hint();
+            if (lost) *detail += std::string(" -- ") + quasar::device_lost_hint();
         }
         return dpct::default_error;
     }
@@ -2146,17 +2146,17 @@ static dpct::err0 queue_wait_diag(sycl::queue *cs, int dev, const char *what, st
 static void record_verify_sycl_exception(const char *what, int dev, const sycl::exception &exc,
                                          std::atomic<bool> &released, std::string &err) {
     const std::string msg = exc.what();
-    const bool lost = strata::is_device_lost(msg);
+    const bool lost = quasar::is_device_lost(msg);
     if (lost) {
-        strata::mark_device_lost();
+        quasar::mark_device_lost();
         released.store(true);
     }
-    std::fprintf(stderr, "strata verify: %s failed on verifier device %d: %s\n", what, dev, msg.c_str());
+    std::fprintf(stderr, "quasar verify: %s failed on verifier device %d: %s\n", what, dev, msg.c_str());
     if (lost)
-        std::fprintf(stderr, "strata verify: GPU device lost during %s. %s\n", what, strata::device_lost_hint());
+        std::fprintf(stderr, "quasar verify: GPU device lost during %s. %s\n", what, quasar::device_lost_hint());
     std::fflush(stderr);
     err = std::string("verify: ") + what + ": " + msg;
-    if (lost) err += std::string(" -- ") + strata::device_lost_hint();
+    if (lost) err += std::string(" -- ") + quasar::device_lost_hint();
 }
 
 std::string Verifier::profile_report() {
@@ -2199,7 +2199,7 @@ void Verifier::refresh_ar() {
     const bool off = lo < 0;
     if (off != ar_off_) {
         ar_off_ = off;
-        std::fprintf(stderr, "strata verify: layers [%lld, %lld) %s\n", (long long) lb_, (long long) (le_ < 0 ? g_->n_layers : le_),
+        std::fprintf(stderr, "quasar verify: layers [%lld, %lld) %s\n", (long long) lb_, (long long) (le_ < 0 ? g_->n_layers : le_),
                      off ? "have experts out of VRAM (a prompt loan, a shrink or a swap): the doorbell graph runs the windows"
                          : "are 100% VRAM resident again: the zero-doorbell graph");
     }
@@ -2209,8 +2209,8 @@ bool Verifier::capture_segments(int T, std::string& err) try {
     if (!seg_[T].empty()) return true;
     // every segment's payload is read after the segment drained: its publishes store plainly (elementwise.dp.cpp)
     struct PlainPayload {
-        PlainPayload() { strata::kernels::doorbell_plain_payload(!window_host_uncached()); }
-        ~PlainPayload() { strata::kernels::doorbell_plain_payload(false); }
+        PlainPayload() { quasar::kernels::doorbell_plain_payload(!window_host_uncached()); }
+        ~PlainPayload() { quasar::kernels::doorbell_plain_payload(false); }
     } plain_payload;
     namespace sx = sycl::ext::oneapi::experimental;
     auto close_segment = [&]() -> bool {
@@ -2230,7 +2230,7 @@ bool Verifier::capture_segments(int T, std::string& err) try {
     };
     dpct::experimental::begin_recording(cs_);
     step_hook_ = [&](int64_t l, int grp) { return boundary(l, grp, 1); };
-    static const bool split_on = [] { const char* e = std::getenv("STRATA_VERIFY_SPLIT"); return !(e && e[0] == '0'); }();
+    static const bool split_on = [] { const char* e = std::getenv("QUASAR_VERIFY_SPLIT"); return !(e && e[0] == '0'); }();
     if (split_on) step_hook2_ = [&](int64_t l, int grp) { return boundary(l, grp, 0); };
     std::string rerr;
     const bool ok = record_window(T, cs_, rerr);
@@ -2243,8 +2243,8 @@ bool Verifier::capture_segments(int T, std::string& err) try {
         if (err.empty()) err = "verify: segment capture: " + rerr;
         return false;
     }
-    if (std::getenv("STRATA_VERIFY_NODES") != nullptr)
-        std::fprintf(stderr, "strata verify: the %d-token window as %zu graph segments\n", T, seg_[T].size());
+    if (std::getenv("QUASAR_VERIFY_NODES") != nullptr)
+        std::fprintf(stderr, "quasar verify: the %d-token window as %zu graph segments\n", T, seg_[T].size());
     return true;
 }
 catch (sycl::exception const& exc) {
@@ -2257,7 +2257,7 @@ bool Verifier::ep_init(std::string& err) {
     const ModelGeometry& g = *g_;
     const int64_t N = g.n_embd, K = ss_->k, MT = max_t_;
     const int d0 = device_, d1 = ep_cfg_.device;
-    if (!strata::kernels::cpu::expert_layout().native) { err = "verify: expert parallel needs a native pack"; return false; }
+    if (!quasar::kernels::cpu::expert_layout().native) { err = "verify: expert parallel needs a native pack"; return false; }
     if (!all_resident_) {
         err = "verify: expert parallel: some experts are on neither card (every expert must be in one card's VRAM)";
         return false;
@@ -2266,7 +2266,7 @@ bool Verifier::ep_init(std::string& err) {
         err = "verify: expert parallel needs a second card and no pipelined windows";
         return false;
     }
-    if (const char* v = std::getenv("STRATA_EP_SPIN_MAX")) ep_spin_ = (uint32_t) std::strtoul(v, nullptr, 10);
+    if (const char* v = std::getenv("QUASAR_EP_SPIN_MAX")) ep_spin_ = (uint32_t) std::strtoul(v, nullptr, 10);
     auto align = [](size_t b) { return (b + 255) / 256 * 256; };
     ep_xq_off_ = align((size_t) MT * K * 4);
     ep_slot_bytes_ = ep_xq_off_ + align((size_t) MT * (N / 32) * 36);
@@ -2281,11 +2281,11 @@ bool Verifier::ep_init(std::string& err) {
     ep_ret0_ = (uint32_t*) ret->local;       ep_ret_on1_ = (uint32_t*) ret->remote;
     ep_rows0_ = (float*) parts->local;       ep_parts_on1_ = (float*) parts->remote;
     // the peer writes its rows straight into parts_; the two checks keep this card's own rows apart from them
-    static const bool self = [] { const char* v = std::getenv("STRATA_EP_SELF"); return v && v[0] == '1'; }();
+    static const bool self = [] { const char* v = std::getenv("QUASAR_EP_SELF"); return v && v[0] == '1'; }();
     if (!ep_verify_ && !self) parts_ = ep_rows0_;
     ep_ctr0_ = sycl::malloc_device<uint32_t>(16, *cs_);
     cs_->memset(ep_ctr0_, 0, 64).wait();
-    ep_err0_ = (uint32_t*) strata::host_malloc_polled(64, *cs_);
+    ep_err0_ = (uint32_t*) quasar::host_malloc_polled(64, *cs_);
     std::memset(ep_err0_, 0, 64);
     {
         const OnDevice on(d1);
@@ -2296,11 +2296,11 @@ bool Verifier::ep_init(std::string& err) {
         ep_rows1_ = sycl::malloc_device<float>((size_t) MT * K * N, *ep_q_);
         ep_done1_ = sycl::malloc_device<uint32_t>(16, *ep_q_);
         if (ep_done1_ != nullptr) ep_q_->memset(ep_done1_, 0, 64).wait();
-        ep_scratch1_ = sycl::malloc_device<uint8_t>(strata::kernels::native_expert_scratch_bytes(MT * K, g.n_ff), *ep_q_);
-        ep_had_sh1_ = strata::kernels::hadamard_device_signs(strata::kernels::cpu::hadamard_signs((int) g.n_ff), (int) g.n_ff);
+        ep_scratch1_ = sycl::malloc_device<uint8_t>(quasar::kernels::native_expert_scratch_bytes(MT * K, g.n_ff), *ep_q_);
+        ep_had_sh1_ = quasar::kernels::hadamard_device_signs(quasar::kernels::cpu::hadamard_signs((int) g.n_ff), (int) g.n_ff);
         ep_q_->memset(ep_ctr1_, 0, 64).wait();
-        ep_err1_ = (uint32_t*) strata::host_malloc_polled(64, *ep_q_);
-        ep_plan_err1_ = (uint32_t*) strata::host_malloc_polled(64, *ep_q_);
+        ep_err1_ = (uint32_t*) quasar::host_malloc_polled(64, *ep_q_);
+        ep_plan_err1_ = (uint32_t*) quasar::host_malloc_polled(64, *ep_q_);
         std::memset(ep_err1_, 0, 64);
         std::memset(ep_plan_err1_, 0, 64);
     }
@@ -2308,7 +2308,7 @@ bool Verifier::ep_init(std::string& err) {
         err = "verify: expert parallel: device buffers failed";
         return false;
     }
-    std::fprintf(stderr, "strata verify: expert parallel with card %d: the peer computes the experts this card does not hold "
+    std::fprintf(stderr, "quasar verify: expert parallel with card %d: the peer computes the experts this card does not hold "
                          "(inbox %.1f KiB per group, spin bound %u)\n", d1, ep_slot_bytes_ / 1024.0, ep_spin_);
     return true;
 }
@@ -2326,10 +2326,10 @@ void Verifier::ep_free() {
             for (void* p : {(void*) ep_ctr1_, (void*) ep_plan1_, (void*) ep_in1_, (void*) ep_rows1_, (void*) ep_done1_,
                             (void*) ep_scratch1_})
                 if (p) sycl::free(p, *ep_q_);
-            for (uint32_t* p : {ep_err1_, ep_plan_err1_}) if (p) strata::host_free_polled(p, *ep_q_);
+            for (uint32_t* p : {ep_err1_, ep_plan_err1_}) if (p) quasar::host_free_polled(p, *ep_q_);
         }
         if (ep_ctr0_ != nullptr) sycl::free(ep_ctr0_, *cs_);
-        if (ep_err0_ != nullptr) strata::host_free_polled(ep_err0_, *cs_);
+        if (ep_err0_ != nullptr) quasar::host_free_polled(ep_err0_, *cs_);
     } catch (...) {}   // at process exit the context can already be gone (see ~Verifier)
     ep_q_ = nullptr; ep_ctr0_ = ep_ctr1_ = nullptr; ep_plan1_ = nullptr; ep_in1_ = nullptr; ep_rows1_ = nullptr; ep_done1_ = nullptr; ep_scratch1_ = nullptr;
     ep_err0_ = ep_err1_ = ep_plan_err1_ = nullptr;
@@ -2339,13 +2339,13 @@ bool Verifier::ep_check(std::string& err) {
     // the peer's last node (a flag store) may still be in flight when this card's window is done: it is the only
     // thing left on the peer's queue, so this wait is short
     ep_q_->wait();
-    if (ep_verify_) {   // STRATA_EP_VERIFY: the peer's rows that differed from this card's own, per window and in all
+    if (ep_verify_) {   // QUASAR_EP_VERIFY: the peer's rows that differed from this card's own, per window and in all
         static uint64_t total = 0, windows = 0, bad_windows = 0;
         const uint32_t m = *(volatile uint32_t*) (ep_err0_ + 8);
         *(volatile uint32_t*) (ep_err0_ + 8) = 0;
         total += m; ++windows; bad_windows += m != 0;
         if (m != 0 || (windows & 63) == 0)
-            std::fprintf(stderr, "strata verify: EP check: %u rows differ in this window; %llu rows in %llu of %llu windows\n",
+            std::fprintf(stderr, "quasar verify: EP check: %u rows differ in this window; %llu rows in %llu of %llu windows\n",
                          m, (unsigned long long) total, (unsigned long long) bad_windows, (unsigned long long) windows);
     }
     const uint32_t e0 = *(volatile uint32_t*) ep_err0_, e1 = *(volatile uint32_t*) ep_err1_,
@@ -2416,7 +2416,7 @@ bool Verifier::capture(int T, std::string &err) try {
               dpct::get_error_string_dummy(ce);
         return false;
     }
-    if (std::getenv("STRATA_VERIFY_NODES") != nullptr) {   // what the window graph holds
+    if (std::getenv("QUASAR_VERIFY_NODES") != nullptr) {   // what the window graph holds
         size_t nn = 0;
         dpct::experimental::get_nodes(graph, nullptr, &nn);
         std::vector<dpct::experimental::node_ptr> nodes(nn);
@@ -2437,7 +2437,7 @@ bool Verifier::capture(int T, std::string &err) try {
         std::vector<std::pair<int, std::string>> v;
         for (auto& [k2, c] : kinds) v.push_back({c, k2});
         std::sort(v.rbegin(), v.rend());
-        std::fprintf(stderr, "strata verify: the %d-token window graph has %zu nodes:", T, nn);
+        std::fprintf(stderr, "quasar verify: the %d-token window graph has %zu nodes:", T, nn);
         for (size_t i = 0; i < v.size() && i < 40; ++i) std::fprintf(stderr, " %d x %.60s;", v[i].first, v[i].second.c_str());
         std::fprintf(stderr, "\n");
     }
@@ -2469,7 +2469,7 @@ bool Verifier::capture(int T, std::string &err) try {
     const dpct::err0 us = DPCT_CHECK_ERROR(cs_->wait());
     std::fprintf(
         stderr,
-        "strata verify: captured the %d-token window (upload %s, sync %s)\n", T,
+        "quasar verify: captured the %d-token window (upload %s, sync %s)\n", T,
         /*
         DPCT1009: SYCL reports errors using exceptions and does not use error
         codes. Please replace the "get_error_string_dummy(...)" with a real
@@ -2485,7 +2485,7 @@ catch (sycl::exception const &exc) {
 }
 
 bool Verifier::record_commit(dpct::queue_ptr cs, std::string &err) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const ModelGeometry& g = *g_;
     SessionState& ss = *ss_;
     const QsaShapes s = shapes_of(g);
@@ -2508,7 +2508,7 @@ bool Verifier::record_commit(dpct::queue_ptr cs, std::string &err) {
                 float* conv = state + (uint64_t) g.ssm_state_size * g.ssm_v_heads * g.ssm_state_size;
                 const float* qkv = qkv_L_ + (size_t) gdn_index * MT * C;
                 gdn_conv_commit(conv, qkv, (int) C, commit_, cs);
-                static const bool state_only = [] { const char* e=std::getenv("STRATA_SYCL_GDN_STATE_COMMIT"); return e && e[0]=='1'; }();
+                static const bool state_only = [] { const char* e=std::getenv("QUASAR_SYCL_GDN_STATE_COMMIT"); return e && e[0]=='1'; }();
                 if(state_only)
                     gdn_commit_state_multi(state,h_L_+(size_t)gdn_index*MT*C,(int)C,
                         gate_L_+(size_t)gdn_index*MT*HV,beta_L_+(size_t)gdn_index*MT*HV,
@@ -2585,7 +2585,7 @@ catch (sycl::exception const &exc) {
 }
 
 void Verifier::stage_inputs(int T, const int32_t* tokens, int64_t pos0) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const ModelGeometry& g = *g_;
     const QsaShapes s = shapes_of(g);
     int32_t* const pk = h_pos_ + (size_t) max_t_ * g.n_head;
@@ -2618,13 +2618,13 @@ void Verifier::collect_profile() {
         // same stream.  The device's default queue is neither ordered after the window nor necessarily this
         // stage's device (a layer split), so reading there could return the previous window's stamps or another
         // card's memory - which is why the table was only ever printed in the eager mode before.
-        const strata::core::OnDevice on_device(device_);
+        const quasar::core::OnDevice on_device(device_);
         cs_->memcpy(prof_h_.data(), prof_, prof_h_.size() * 8).wait();
     }
     accumulate_profile(prof_h_.data());
     if (prof_S_ > 0) {   // a batch window: its table (run() prints only its own windows)
         static const long long every = [] {
-            const char* e = std::getenv("STRATA_VERIFY_PROFILE_EVERY");
+            const char* e = std::getenv("QUASAR_VERIFY_PROFILE_EVERY");
             return e ? std::atoll(e) : 0LL;
         }();
         if (every > 0 && prof_windows_ >= every) {
@@ -2671,8 +2671,8 @@ void Verifier::accumulate_profile(const unsigned long long* stamps) {
 
 bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
                    void *user, int32_t *out, std::string &err) try {
-    using namespace strata::kernels;
-    strata::kprof::phase("decode");
+    using namespace quasar::kernels;
+    quasar::kprof::phase("decode");
     prof_S_ = 0;
     const OnDevice on_device(device_);
     last_batch_ = false;
@@ -2699,14 +2699,14 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         }
     }
     if (trace_h_ != nullptr) std::memset(trace_h_, 0, trace_n_ * 8);   // #649: this window's breadcrumbs only
-    if (std::FILE* sf = state_hash_file()) {   // debug only (STRATA_STATE_HASH_FILE)
+    if (std::FILE* sf = state_hash_file()) {   // debug only (QUASAR_STATE_HASH_FILE)
         cs_->wait();
         const uint64_t gf = (uint64_t) g.ssm_state_size * g.ssm_v_heads * g.ssm_state_size +
                             (uint64_t) g.ssm_conv_channels * (g.ssm_d_conv - 1);
         std::vector<char> hb(std::max<uint64_t>(gf * 4, 1u << 20));
         for (int64_t i = 0; i < ss.gdn_alloc; ++i) {
             cs_->memcpy(hb.data(), ss.gdn_state + (size_t) i * gf, gf * 4).wait();
-            if (const char* dp = std::getenv("STRATA_STATE_DUMP"); dp != nullptr && windows == 0 && i < 4) {   // raw state of the first GDN layers
+            if (const char* dp = std::getenv("QUASAR_STATE_DUMP"); dp != nullptr && windows == 0 && i < 4) {   // raw state of the first GDN layers
                 const std::string fn = std::string(dp) + "_gdn" + std::to_string(ss.gdn_ord0 + i) + ".bin";
                 if (std::FILE* df = std::fopen(fn.c_str(), "wb")) { std::fwrite(hb.data(), 1, gf * 4, df); std::fclose(df); }
             }
@@ -2742,10 +2742,10 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         // started when it was launched behind that work still in flight on another queue (no GPU breadcrumb, 20 s
         // timeout, the engine dies). Letting the other queues drain before every window removes it (9 of 9 three-request runs pass; before, almost all
         // failed; the gap rule alone (=2) did not help, so it is the windows after each other, not only the first). The cost is
-        // the overlap of a window with the previous commit's tail.  STRATA_WINDOW_SYNC=1 always drains, =0 never, =2 the gap rule; the default is 1 on an i915 card, an Alchemist card and an integrated GPU, 0 elsewhere.
+        // the overlap of a window with the previous commit's tail.  QUASAR_WINDOW_SYNC=1 always drains, =0 never, =2 the gap rule; the default is 1 on an i915 card, an Alchemist card and an integrated GPU, 0 elsewhere.
         // #2194: the same never-starting first window on an Arc A770 under xe (main thread in this function's stepped
         // serve, queue::wait, no xe reset) - an Alchemist card, whatever its driver. Reproduced on the A750 with
-        // STRATA_WINDOW_SYNC=0 (stepped, --resident-experts, IQ3_XXS): 1 of 6 runs hung there (same stack), against 0 of 11
+        // QUASAR_WINDOW_SYNC=0 (stepped, --resident-experts, IQ3_XXS): 1 of 6 runs hung there (same stack), against 0 of 11
         // with the drain. So the default drain is per GPU generation now: every Alchemist card (i915 or xe), as before
         // every i915 card; Battlemage and the others are unchanged (0).
         // An integrated GPU (the Arc 140T on xe, 2026-10-12) has the same hang: with 0 the first window after the prompt
@@ -2755,13 +2755,13 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
             try { return dpct::get_current_device().get_info<sycl::info::device::host_unified_memory>(); }
             catch (...) { return false; }
         }();
-        static const char* wv = std::getenv("STRATA_WINDOW_SYNC");
+        static const char* wv = std::getenv("QUASAR_WINDOW_SYNC");
         static const int wmode = wv ? std::atoi(wv)
-                                    : ((intel_i915_gpu() || strata::intel_gpu_gen(cs_->get_device()) == strata::IntelGpuGen::Alchemist || igpu) ? 1 : 0);
+                                    : ((intel_i915_gpu() || quasar::intel_gpu_gen(cs_->get_device()) == quasar::IntelGpuGen::Alchemist || igpu) ? 1 : 0);
         const bool first_or_gap = t_prev_end.time_since_epoch().count() == 0 || (t_launch - t_prev_end) > std::chrono::milliseconds(20);
         if (wmode == 1 || (wmode == 2 && first_or_gap)) dpct::get_current_device().queues_wait_and_throw();
     }
-    // STRATA_VERIFY_STEPPED (Arc A-series): the doorbell window runs as segments with the CPU experts served at the
+    // QUASAR_VERIFY_STEPPED (Arc A-series): the doorbell window runs as segments with the CPU experts served at the
     // queue boundaries between them (no mid-kernel host signalling); the all-resident graph gets its one flag (the PLE
     // rows are in place) before launch.
     const bool stepped_run = g_stepped && !ar_on() && !verify_eager_on() && !seg_[T].empty();
@@ -2779,7 +2779,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
     }
     dpct::err0 le = 0;
     if (stepped_run) {
-        if (remote_opt_) { err = "verify: STRATA_VERIFY_STEPPED does not serve --remote-expert-opt"; return false; }
+        if (remote_opt_) { err = "verify: QUASAR_VERIFY_STEPPED does not serve --remote-expert-opt"; return false; }
         const int Gs = groups_[T] > 0 ? groups_[T] : 1;
         double st_wait = 0, st_pool = 0;
         std::vector<char> submitted(seg_[T].size(), 0);
@@ -2812,7 +2812,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
             };
             // segment nxt ends at a split point: it is the plan copy + VRAM groups, whose only host wait is flag A
             const bool split = nxt < seg_kind_[T].size() && seg_kind_[T][nxt] == 0;
-            static const bool pipe = [] { const char* e = std::getenv("STRATA_VERIFY_PIPE"); return !(e && e[0] == '0'); }();
+            static const bool pipe = [] { const char* e = std::getenv("QUASAR_VERIFY_PIPE"); return !(e && e[0] == '0'); }();
             if (pipe && split) {
                 std::atomic<bool> done{false};
                 std::string herr;
@@ -2905,9 +2905,9 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
     // SYCL port: with every routed expert resident the GPU takes its own plan (`device_plan_`) and skips every
     // host flag, so the host has nothing to do per layer - and on this platform a kernel's writes to host-mapped
     // memory are not reliably visible while the graph runs (measured: the ring is seen late or not at all),
-    // so waiting on them per layer fails. STRATA_VERIFY_NO_HOST=1 waits for the whole window instead. Only for
+    // so waiting on them per layer fails. QUASAR_VERIFY_NO_HOST=1 waits for the whole window instead. Only for
     // an all-resident cache: a missed expert would leave the GPU waiting for a plan that never comes.
-    static const bool no_host = [] { const char* v = std::getenv("STRATA_VERIFY_NO_HOST"); return v && *v && std::strcmp(v, "0") != 0; }();
+    static const bool no_host = [] { const char* v = std::getenv("QUASAR_VERIFY_NO_HOST"); return v && *v && std::strcmp(v, "0") != 0; }();
     const int64_t steps = (le_ - lb_) * G;
     const bool test_stall = g_test_stall > 0 && windows + 1 == g_test_stall;   // #267 test hook (off: false)
     if (stepped_run || stepped_ar) {
@@ -2960,7 +2960,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
                     return false;
                 }
             }
-            if (now - a > strata_ring_timeout()) {
+            if (now - a > quasar_ring_timeout()) {
                 // #267: the caller ends the engine; no spin kernel may outlive it
                 trace_ev("TIMEOUT", k, l, (int64_t) !cs_->ext_oneapi_empty());   // SYCL port: 1 = still running
                 if (g_trace) {
@@ -2981,7 +2981,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         set_plan_slot(grp);
         const int tb = gtb[grp], n = gte[grp] - gtb[grp];
         // the ring can arrive before its payload (elementwise.hpp): the pool must read a whole one
-        if (!strata::kernels::doorbell_wait_payload(h_seq_, h_x_ + (size_t) tb * g.n_embd, (int64_t) n * g.n_embd,
+        if (!quasar::kernels::doorbell_wait_payload(h_seq_, h_x_ + (size_t) tb * g.n_embd, (int64_t) n * g.n_embd,
                                                     h_ids_ + (size_t) tb * ss.k, h_w_ + (size_t) tb * ss.k,
                                                     (int64_t) n * ss.k, want)) {
             err = "verify: layer " + std::to_string(l) + " rang but its payload never arrived whole";
@@ -2996,7 +2996,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         test_pool_delay(windows, k);
         wpool_ms_ = std::max(wpool_ms_, ms_since(b));
         if (wait_failed(pos0, T, G, true, err)) return false;   // #5160: the GPU went on without this step: give the window up
-        if (std::FILE* lf = layer_hash_file()) {   // debug only (STRATA_LAYER_HASH_FILE)
+        if (std::FILE* lf = layer_hash_file()) {   // debug only (QUASAR_LAYER_HASH_FILE)
             std::fprintf(lf, "%lld %lld %d %016llx %016llx %016llx %016llx\n", (long long) windows, (long long) l, n,
                          (unsigned long long) layer_hash_fnv(h_x_ + (size_t) tb * g.n_embd, (size_t) n * g.n_embd * 4),
                          (unsigned long long) layer_hash_fnv(h_ids_ + (size_t) tb * ss.k, (size_t) n * ss.k * 4),
@@ -3045,7 +3045,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
     const dpct::err0 se = queue_wait_diag(cs_, device_, "window sync", &wait_err);
     trace_ev("SYNCED", -1, -1, (int64_t) se);
     const Clock::time_point t_done = Clock::now();
-    if (std::getenv("STRATA_VERIFY_DEBUG") != nullptr) {
+    if (std::getenv("QUASAR_VERIFY_DEBUG") != nullptr) {
         std::fprintf(stderr, "verify dbg: T=%d window: since previous window %.1f ms, staging %.1f ms, gpu %.1f ms\n", T,
                      t_prev_end.time_since_epoch().count() ? std::chrono::duration<double, std::milli>(t0 - t_prev_end).count() : 0.0,
                      std::chrono::duration<double, std::milli>(t_launch - t0).count(),
@@ -3064,7 +3064,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
     DPCT1000: Error handling if-stmt was detected but could not be rewritten.
     */
     if (se != 0) {
-        if (strata::device_is_lost()) released_.store(true);
+        if (quasar::device_is_lost()) released_.store(true);
         err = std::string("verify: ") + (!wait_err.empty() ? wait_err : std::string(dpct::get_error_string_dummy(se)));
         return false;
     }
@@ -3079,18 +3079,18 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         if (total != (uint64_t)(le_ - lb_) * (uint64_t)T * (uint64_t)ss.k)
             throw std::runtime_error("mirror adaptive route histogram coverage mismatch");
         // Match the CPU usage counter's scalar increment order.
-        static const bool presence = [] { const char* e=std::getenv("STRATA_SYCL_ADAPT_WINDOW_PRESENCE"); return e && e[0]=='1'; }();
+        static const bool presence = [] { const char* e=std::getenv("QUASAR_SYCL_ADAPT_WINDOW_PRESENCE"); return e && e[0]=='1'; }();
         for (size_t i = 0; i < expert_usage_counts_h_.size(); ++i) {
             const uint32_t count=presence ? (expert_usage_counts_h_[i]>0 ? 1u : 0u) : expert_usage_counts_h_[i];
             for (uint32_t n=0;n<count;++n) (*expert_usage_counter_)[i] += 1.f;
         }
     }
-#ifdef STRATA_SYCL_WORKLOAD_TRACE
+#ifdef QUASAR_SYCL_WORKLOAD_TRACE
     if (auto found = routing_audits.find(this); found != routing_audits.end()) {
         auto& audit = *found->second;
         const int64_t capx = (int64_t)max_t_ * ss.k;
         const int64_t ptr_off = ((4 + capx + 1 + 2 * capx) + 1) & ~1ll;
-        const auto& layout = strata::kernels::cpu::expert_layout();
+        const auto& layout = quasar::kernels::cpu::expert_layout();
         if (!layout.native) throw std::runtime_error("routing audit requires native expert layout");
         for (int64_t layer = lb_; layer < le_; ++layer) for (int group = 0; group < G; ++group) {
             const int32_t* data = audit.slot(layer, group);
@@ -3104,7 +3104,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
             const auto& format = layout.fmt[(size_t)layer];
             std::vector<bool> seen((size_t)expected, false);
             std::fprintf(audit.output, "{\"kind\":\"expert_plan\",\"raw_ns\":%lld,\"position\":%lld,\"T\":%d,\"layer\":%lld,\"group\":%d,\"rows\":%d,\"GU_type\":%d,\"down_type\":%d,\"n_embd\":%lld,\"n_ff\":%lld,\"gu_row_bytes\":%llu,\"down_row_bytes\":%llu,\"groups\":%d,\"entries\":%d,\"pcie_plan_groups\":%d,\"plans\":[",
-                (long long)strata::workload_trace::trace_ns(), (long long)pos0, T, (long long)layer, group, n,
+                (long long)quasar::workload_trace::trace_ns(), (long long)pos0, T, (long long)layer, group, n,
                 format.gu_type, format.d_type, (long long)format.n_embd, (long long)format.n_ff,
                 (unsigned long long)format.gu_row, (unsigned long long)format.d_row, data[0], data[1], data[2]);
             for (int index = 0; index < data[0]; ++index) {
@@ -3130,7 +3130,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         std::fflush(audit.output);
     }
 #endif
-    if (no_host && std::getenv("STRATA_VERIFY_DEBUG") != nullptr) {   // SYCL port: what the window left behind
+    if (no_host && std::getenv("QUASAR_VERIFY_DEBUG") != nullptr) {   // SYCL port: what the window left behind
         const int Gd = groups_[T] > 0 ? groups_[T] : 1;
         std::vector<uint32_t> sk((size_t) Gd, 0);
         std::vector<int32_t> id0((size_t) ss.k, 0);
@@ -3201,12 +3201,12 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         const dpct::err0 ce = queue_wait_diag(copy_, device_, "window copy sync", &copy_err);
         copy_used_ = false; // no host function of this window may raise flag B in the next one
         if (ce != 0) {
-            if (strata::device_is_lost()) released_.store(true);
+            if (quasar::device_is_lost()) released_.store(true);
             err = std::string("verify: ") + (!copy_err.empty() ? copy_err : std::string(dpct::get_error_string_dummy(ce)));
             return false;
         }
     }
-    strata::kprof::window_end("decode");   // STRATA_KPROF=1 (with STRATA_VERIFY_EAGER=1): this window's per-kernel times
+    quasar::kprof::window_end("decode");   // QUASAR_KPROF=1 (with QUASAR_VERIFY_EAGER=1): this window's per-kernel times
     if (prof_on_ && G == 1) {   // the window's GPU stage stamps
         collect_profile();
         if (verify_eager_on())   // SYCL port: the stage table per window, host-clocked
@@ -3214,9 +3214,9 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         else {
             // SYCL port: the same table from the GPU's own clock, averaged over N windows, so a decode can be
             // attributed without the eager mode's drain per stamp (which measures host gaps, not kernel time).
-            // STRATA_VERIFY_PROFILE=1 STRATA_VERIFY_PROFILE_EVERY=32.
+            // QUASAR_VERIFY_PROFILE=1 QUASAR_VERIFY_PROFILE_EVERY=32.
             static const long long every = [] {
-                const char* e = std::getenv("STRATA_VERIFY_PROFILE_EVERY");
+                const char* e = std::getenv("QUASAR_VERIFY_PROFILE_EVERY");
                 return e ? std::atoll(e) : 0LL;
             }();
             if (every > 0 && prof_windows_ >= every) {
@@ -3241,16 +3241,16 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
         sample_tokens(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, m_out_, cs_);
         std::string samp_err;
         if (queue_wait_diag(cs_, device_, "head sampling sync", &samp_err) != 0) { // m_out_ is the mapped h_out_: synced, it is readable
-            if (strata::device_is_lost()) released_.store(true);
+            if (quasar::device_is_lost()) released_.store(true);
             err = !samp_err.empty() ? ("verify: " + samp_err) : std::string("verify: the head sampling failed");
             return false;
         }
     }
     for (int t = 0; t < T; ++t) out[t] = ((volatile int32_t*) h_out_)[t];
-    // STRATA_LOGITS_DUMP=<path> (debug tap, off by default; src/core/verify.cpp's, for the gate-2 judge of the Qwen4 shapes): the window's
+    // QUASAR_LOGITS_DUMP=<path> (debug tap, off by default; src/core/verify.cpp's, for the gate-2 judge of the Qwen4 shapes): the window's
     // logits as the sampler saw them, written AFTER the window (synchronised above).  One record is
     // {int32 magic, int32 T, int32 n_vocab, int32 record, int64 position}, then T * n_vocab FP32 rows; row 0 is the window's first position.
-    if (const char* logits_path = std::getenv("STRATA_LOGITS_DUMP")) {
+    if (const char* logits_path = std::getenv("QUASAR_LOGITS_DUMP")) {
         static std::FILE* lf = std::fopen(logits_path, "wb");
         static int32_t lrec = 0;
         if (lf != nullptr) {
@@ -3264,7 +3264,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
             std::fflush(lf);
         }
     }
-    if (static const bool dbg = std::getenv("STRATA_DBG_NAN") != nullptr; dbg) {   // debug: the first non-finite head
+    if (static const bool dbg = std::getenv("QUASAR_DBG_NAN") != nullptr; dbg) {   // debug: the first non-finite head
         static bool reported = false;
         if (!reported) {
             std::vector<float> h((size_t) T * (size_t) n_vocab_);
@@ -3276,7 +3276,7 @@ bool Verifier::run(int T, const int32_t *tokens, int64_t pos0, PoolMultiFn pool,
                 for (int64_t v = 0; v < n_vocab_; ++v) bad += !std::isfinite(h[(size_t) t * n_vocab_ + v]);
                 if (bad) {
                     reported = true;
-                    std::fprintf(stderr, "strata dbg: verify window at position %lld, row %d: %lld of %lld logits non-finite "
+                    std::fprintf(stderr, "quasar dbg: verify window at position %lld, row %d: %lld of %lld logits non-finite "
                                          "(token out %d)\n", (long long) pos0, t, (long long) bad, (long long) n_vocab_, out[t]);
                 }
             }
@@ -3307,7 +3307,7 @@ void Verifier::set_plan_slot(int grp) {
     sink_.start2 = base + ptr_off + 4 * cap;
     const int G = last_batch_ ? 1 : (groups_[last_t_] > 0 ? groups_[last_t_] : 1);
     const int64_t per = G == 2 ? kStagingBlobs / 2 : kStagingBlobs;
-    sink_.staging = (unsigned long long) (staging_ + (size_t) (grp * per) * strata::kernels::cpu::expert_layout().max_blob);
+    sink_.staging = (unsigned long long) (staging_ + (size_t) (grp * per) * quasar::kernels::cpu::expert_layout().max_blob);
     sink_.staging_cap = per;
 }
 
@@ -3337,11 +3337,11 @@ void Verifier::fetch_dma(void *ctx, const uint8_t *const *src, int n,
     if (n <= 0) { raise_flag(v->h_flagB_, want); return; }
     v->copy_used_ = true;
     uint8_t* stage = (uint8_t*) v->sink_.staging;                  // this group's half in a split window
-    // STRATA_DMA_BATCH (midhatn's #807, F12): the group's independent uploads as one cudaMemcpyBatchAsync.  Mode 0 is
+    // QUASAR_DMA_BATCH (midhatn's #807, F12): the group's independent uploads as one cudaMemcpyBatchAsync.  Mode 0 is
     // the loop the engine always ran, errors unchecked (it never stops the engine).  A batch mode whose uploads
     // cannot be submitted stops the engine: flag B must not release the consumers to expert weights that were never
     // copied.
-    const int batch_mode = strata::core::dma_batch_mode();
+    const int batch_mode = quasar::core::dma_batch_mode();
     if (batch_mode == 0) {
         /*
         DPCT1124: cudaMemcpyAsync is migrated to asynchronous memcpy API.
@@ -3352,7 +3352,7 @@ void Verifier::fetch_dma(void *ctx, const uint8_t *const *src, int n,
         for (int i = 0; i < n; ++i)
             v->copy_->memcpy(stage + (size_t)i * bytes, src[i], bytes);
     } else {
-        const auto copied = strata::core::copy_expert_blobs(stage, src, n, bytes, v->copy_, batch_mode);
+        const auto copied = quasar::core::copy_expert_blobs(stage, src, n, bytes, v->copy_, batch_mode);
         /*
         DPCT1000: Error handling if-stmt was detected but could not be
         rewritten.
@@ -3363,7 +3363,7 @@ void Verifier::fetch_dma(void *ctx, const uint8_t *const *src, int n,
             error codes. Please replace the "get_error_string_dummy(...)" with a
             real error-handling function.
             */
-            std::fprintf(stderr, "strata DMA: expert upload failed: %s\n",
+            std::fprintf(stderr, "quasar DMA: expert upload failed: %s\n",
                          dpct::get_error_string_dummy(copied));
             /*
             DPCT1001: The statement could not be removed.
@@ -3426,10 +3426,10 @@ bool Verifier::window_logprobs(const int32_t* targets, int T, int64_t pos0, int3
         std::fprintf(out, "%lld\t%d\t%.9f\t%lld\t%.9f\t%d\t%.9f\t%.9f", (long long) (pos0 + t), (int) tgt,
                      (double) row[tgt] - lse, (long long) top, maxv - lse, (int) (top == (int64_t) tgt), extra,
                      without);
-        // STRATA_LOGPOS_TOPK=K: the K most likely tokens and their log-probabilities too (`id:logprob`), for a
+        // QUASAR_LOGPOS_TOPK=K: the K most likely tokens and their log-probabilities too (`id:logprob`), for a
         // top-k comparison with another engine on the same tokens (docs/UNSLOTH_Q4.md)
         static const int topk = [] {
-            const char* v = std::getenv("STRATA_LOGPOS_TOPK");
+            const char* v = std::getenv("QUASAR_LOGPOS_TOPK");
             return v != nullptr ? std::max(0, std::min(256, std::atoi(v))) : 0;
         }();
         if (topk > 0) {
@@ -3450,7 +3450,7 @@ bool Verifier::window_logprobs(const int32_t* targets, int T, int64_t pos0, int3
 }
 
 namespace { bool g_commit_async = false; }
-void Verifier::set_commit_async(bool on) { g_commit_async = on && std::getenv("STRATA_COMMIT_SYNC") == nullptr; }
+void Verifier::set_commit_async(bool on) { g_commit_async = on && std::getenv("QUASAR_COMMIT_SYNC") == nullptr; }
 
 bool Verifier::commit(int n_keep, std::string &err) try {
     const OnDevice on_device(device_);
@@ -3586,7 +3586,7 @@ bool Verifier::init_slots(const std::vector<SessionState *> &slots,
             return false;
         }
     }
-    const strata::kernels::QsaShapes s = shapes_of(*g_);
+    const quasar::kernels::QsaShapes s = shapes_of(*g_);
     const int64_t S = (int64_t) slots.size(), CB = 2 + max_t_;
     const int64_t TS = (s.idx_block - 1) * g_->idx_key_dim, nQ = g_->n_qsa_layers();
     void* d = nullptr;
@@ -3608,7 +3608,7 @@ bool Verifier::init_slots(const std::vector<SessionState *> &slots,
     slots_ = slots;
     slot_sp_.assign(slots.size(), sampling_);   // greedy until set_slot_sampling
     slot_tail_.assign(slots.size(), {});
-    std::fprintf(stderr, "strata verify: batch windows of up to %lld sequences (layers [%lld, %lld))\n", (long long) S,
+    std::fprintf(stderr, "quasar verify: batch windows of up to %lld sequences (layers [%lld, %lld))\n", (long long) S,
                  (long long) lb_, (long long) le_);
     return true;
 }
@@ -3698,7 +3698,7 @@ bool Verifier::capture_batch(const int *rows, int S, int hbase,
     cs_->wait();
     std::string list;
     for (int t = 0; t < S; ++t) list += (t ? "," : "") + std::to_string(rows[t]);
-    std::fprintf(stderr, "strata verify: captured the batch window over slots %s\n", list.c_str());
+    std::fprintf(stderr, "quasar verify: captured the batch window over slots %s\n", list.c_str());
     return true;
 }
 catch (sycl::exception const &exc) {
@@ -3712,7 +3712,7 @@ bool Verifier::capture_commit_batch(const int *rows, int S, int hbase,
     dpct::experimental::command_graph_exec_ptr &cex =
         commit_bm_[bkey(rows, S, hbase)];
     if (cex != nullptr) return true;
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const ModelGeometry& g = *g_;
     const QsaShapes s = shapes_of(g);
     const int64_t C = g.ssm_conv_channels, HV = g.ssm_v_heads, ZV = g.ssm_value_dim, ID = g.idx_key_dim, MT = max_t_;
@@ -3737,8 +3737,8 @@ bool Verifier::capture_commit_batch(const int *rows, int S, int hbase,
             if (!is_qsa_layer(g, l)) {
                 const WeightRef* wnm = need(v, "ssm_norm.weight", err);
                 if (!wnm) { ok = false; break; }
-                static const bool gdn_groups_on = [] {   // STRATA_BATCH_GDN_GROUPS=1: the one-row groups in one launch
-                    const char* e = std::getenv("STRATA_BATCH_GDN_GROUPS");
+                static const bool gdn_groups_on = [] {   // QUASAR_BATCH_GDN_GROUPS=1: the one-row groups in one launch
+                    const char* e = std::getenv("QUASAR_BATCH_GDN_GROUPS");
                     return e != nullptr && std::atoi(e) != 0;
                 }();
                 bool one_row = S <= 8;
@@ -3839,10 +3839,10 @@ catch (sycl::exception const &exc) {
 bool Verifier::stage_batch(const int *rows, int S, int hbase,
                            const int32_t *tokens, const int64_t *pos,
                            std::string &err) try {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     // the row layout: a slot may own a contiguous group of rows (--batch-mtp), also across the stages of a layer split,
     // whose hand-off buffers hold kVerifyMaxT rows (a stage that hands rows on or takes them)  (port of 48f2c47d)
-    if (const char* why = strata::core::batch_rows_error(rows, S, pos, (int) slots_.size(), max_t_, hbase,
+    if (const char* why = quasar::core::batch_rows_error(rows, S, pos, (int) slots_.size(), max_t_, hbase,
                                                          next_ != nullptr || lb_ > 0, kVerifyMaxT)) {
         err = why;
         return false;
@@ -3958,7 +3958,7 @@ bool Verifier::run_slots(int S, const int32_t* tokens, const int64_t* pos, PoolM
 bool Verifier::run_slot_rows(const int *rows, int S, const int32_t *tokens,
                              const int64_t *pos, PoolMultiFn pool, void *user,
                              int32_t *out, std::string &err) try {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const OnDevice on_device(device_);
     const ModelGeometry& g = *g_;
     prof_S_ = S;
@@ -4057,7 +4057,7 @@ bool Verifier::run_slot_rows(const int *rows, int S, const int32_t *tokens,
                     return false;
                 }
             }
-            if (now - a > strata_ring_timeout()) {
+            if (now - a > quasar_ring_timeout()) {
                 err = "verify batch: timed out at layer " + std::to_string(l) + released_note(release_gpu_waits(5000));
                 return false;
             }
@@ -4209,7 +4209,7 @@ bool Verifier::sample_rows(int S, std::string &err) try {
     std::vector<int64_t> n_tails(slots_.size(), 0);
     for (size_t b = 0; b < slots_.size() && b < slot_tail_.size(); ++b) { tails[b] = slot_tail_[b].data(); n_tails[b] = (int64_t) slot_tail_[b].size(); }
     for (int t = 0; t < S; ++t) {
-        strata::kernels::SamplerParams sp = slot_sp_[(size_t) last_rows_[t]];
+        quasar::kernels::SamplerParams sp = slot_sp_[(size_t) last_rows_[t]];
         const bool pen = sp.penalty_last_n > 0 && (sp.penalty_repeat != 1.0f || sp.penalty_freq != 0.0f || sp.penalty_present != 0.0f);
         if ((sp.greedy || sp.temperature <= 0.0f) && !pen) continue;   // a plain greedy slot keeps the window's argmax token untouched
         sp.counter = (uint64_t) last_pos_b_[t];   // Philox(seed, position): the solo window's draw for this position
@@ -4220,7 +4220,7 @@ bool Verifier::sample_rows(int S, std::string &err) try {
             hlen = std::min(sp.penalty_last_n, kSlotHistMax);
             const size_t need = (size_t) S * (size_t) hlen;
             hrows.assign(need, -1);
-            strata::kernels::slot_penalty_rows(last_rows_, last_tokens_, S, tails.data(), n_tails.data(), hlen, hrows.data());
+            quasar::kernels::slot_penalty_rows(last_rows_, last_tokens_, S, tails.data(), n_tails.data(), hlen, hrows.data());
             const OnDevice on_hist(device_);
             if (slot_hist_cap_ < need) {
                 if (slot_hist_d_ != nullptr) sycl::free(slot_hist_d_, *cs_);
@@ -4233,7 +4233,7 @@ bool Verifier::sample_rows(int S, std::string &err) try {
         } else {
             sp.penalty_last_n = 0;
         }
-        strata::kernels::sample_tokens(head_logits_ + (size_t) t * (size_t) n_vocab_, 1, (int) n_vocab_, hist, hlen, sp,
+        quasar::kernels::sample_tokens(head_logits_ + (size_t) t * (size_t) n_vocab_, 1, (int) n_vocab_, hist, hlen, sp,
                                        m_out_ + t, cs_);
         any = true;
     }
@@ -4330,7 +4330,7 @@ int Verifier::batch_poll(PoolMultiFn pool, void *user, std::string &err) try {
                     b_running_ = false;
                     return -1;
                 }
-                if (now - b_last_ > strata_ring_timeout()) {
+                if (now - b_last_ > quasar_ring_timeout()) {
                     err = "verify batch: timed out at layer " + std::to_string(lb_ + b_k_) + released_note(release_gpu_waits(5000));
                     b_running_ = false;
                     return -1;
@@ -4488,7 +4488,7 @@ bool Verifier::capture_all(std::string &err) try {
                                functionality is redundant in SYCL.
                                */
     }
-    pl_ple_rows_.assign((size_t) strata::kernels::kVerifyMaxT * strata::kernels::PLE_N_HEADS, 0u);
+    pl_ple_rows_.assign((size_t) quasar::kernels::kVerifyMaxT * quasar::kernels::PLE_N_HEADS, 0u);
     return true;
 }
 catch (sycl::exception const &exc) {
@@ -4500,7 +4500,7 @@ catch (sycl::exception const &exc) {
 // The host staging of a pipelined window: run()'s (stage_inputs), and its PLE rows from `ple_prev` with their pages
 // prefetched (they are gathered into the mapped rows when layer 0 is served, as run() does).
 void Verifier::pl_stage(int T, const int32_t* tokens, int64_t pos0, const int32_t ple_prev[2]) {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     stage_inputs(T, tokens, pos0);
     staged_ = false;   // a later run() stages its own window
     SessionState& ss = *ss_;
@@ -4666,7 +4666,7 @@ int Verifier::service(PoolMultiFn pool, void *user, std::string &err) try {
         set_plan_slot(grp);
         const int tb = gtb[grp], n = gte[grp] - gtb[grp];
         // the ring can arrive before its payload (elementwise.hpp): the pool must read a whole one
-        if (!strata::kernels::doorbell_wait_payload(h_seq_, h_x_ + (size_t) tb * g.n_embd, (int64_t) n * g.n_embd,
+        if (!quasar::kernels::doorbell_wait_payload(h_seq_, h_x_ + (size_t) tb * g.n_embd, (int64_t) n * g.n_embd,
                                                     h_ids_ + (size_t) tb * ss.k, h_w_ + (size_t) tb * ss.k,
                                                     (int64_t) n * ss.k, want)) {
             err = "verify: layer " + std::to_string(l) + " rang but its payload never arrived whole";
@@ -4761,7 +4761,7 @@ catch (sycl::exception const &exc) {
 }
 
 bool Verifier::pl_finish(int32_t *out, std::string &err) try {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     const OnDevice on_device(device_);
     const ModelGeometry& g = *g_;
     fl_active_ = false;
@@ -4781,7 +4781,7 @@ bool Verifier::pl_finish(int32_t *out, std::string &err) try {
         sample_tokens(head_logits_, T, (int) n_vocab_, hist_d_, hist_len_, sp, m_out_, cs_);
         std::string samp_err;
         if (queue_wait_diag(cs_, device_, "pipelined head sampling sync", &samp_err) != 0) {
-            if (strata::device_is_lost()) released_.store(true);
+            if (quasar::device_is_lost()) released_.store(true);
             err = !samp_err.empty() ? ("verify: " + samp_err) : std::string("verify: the head sampling failed");
             return false;
         }
@@ -4800,10 +4800,10 @@ bool Verifier::pl_commit_async(int n_keep, std::string &err) try {
     const OnDevice on_device(device_);
     if (n_keep < 1 || n_keep > last_t_) { err = "verify: commit count out of range"; return false; }
     // Debug: with a state dump requested, print what this commit is launched with, so a wrong count names
-    // itself next to the verdict log (STRATA_PIPELINE_LOG).
-    static const bool cdbg = std::getenv("STRATA_PIPELINE_DUMP") != nullptr;
+    // itself next to the verdict log (QUASAR_PIPELINE_LOG).
+    static const bool cdbg = std::getenv("QUASAR_PIPELINE_DUMP") != nullptr;
     if (cdbg)
-        std::fprintf(stderr, "strata commit: n_keep=%d T=%d pos0=%lld self_skip=%d\n", n_keep, (int) last_t_,
+        std::fprintf(stderr, "quasar commit: n_keep=%d T=%d pos0=%lld self_skip=%d\n", n_keep, (int) last_t_,
                      (long long) last_pos0_, (last_t_ == 1 && one_token_self_commit()) ? 1 : 0);
     if (commit_exec_ == nullptr || ev_commit_ == nullptr) { err = "verify: pipelined commit not prepared"; return false; }
     const Clock::time_point t0 = Clock::now();
@@ -4831,7 +4831,7 @@ bool Verifier::pl_commit_async(int n_keep, std::string &err) try {
     // A one-token window advanced the GDN state itself (record_window), so the serial path's commit() skips the
     // commit graph for it.  The pipelined path ran the graph anyway and advanced the state twice per
     // single-token window; the first decode window is always one token, so the two paths' GDN states were
-    // equal after the prompt and different after that window (STRATA_PIPELINE_DUMP), and the tokens diverged
+    // equal after the prompt and different after that window (QUASAR_PIPELINE_DUMP), and the tokens diverged
     // at the fourth.  With this skip the pipelined windows are token-identical to the serial path.
     if (last_t_ == 1 && one_token_self_commit() && !self_commit_off_) {
         h_commit_[0] = n_keep;
@@ -4908,4 +4908,4 @@ void Verifier::set_expert_usage_counter(std::vector<float>* usage) {
     expert_usage_counter_ = usage;
 }
 
-}  // namespace strata::core
+}  // namespace quasar::core

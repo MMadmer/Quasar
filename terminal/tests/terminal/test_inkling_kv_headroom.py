@@ -9,7 +9,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import inkling_fit as F
+from quasar_control import inkling_fit as F
 
 
 class KvHeadroomOnCuda(unittest.TestCase):

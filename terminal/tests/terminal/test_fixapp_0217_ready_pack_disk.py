@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import setup  # noqa: E402
-import strata_mcp as M  # noqa: E402
+import quasar_mcp as M  # noqa: E402
 
 RTX5090 = {"index": 0, "name": "NVIDIA GeForce RTX 5090", "vram_gb": 32.0, "arch": "120", "vendor": "nvidia", "usable": True}
 
@@ -22,11 +22,11 @@ class ReadyPackOnDisk(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.data = Path(tmp.name) / "Strata-data"
+        self.data = Path(tmp.name) / "Quasar-data"
         (self.data / "models").mkdir(parents=True)
 
     def plan(self, free_gb=122.0):
-        s = M.Strata(ROOT)
+        s = M.Quasar(ROOT)
         s.hardware = lambda fresh=False: {"ram_gb": 128.0, "gpus": [dict(RTX5090)], "cpu": {"avx2": True}, "engine_vendor": "nvidia"}
         s.disk_free = lambda p: free_gb
         s.data_dir = lambda: self.data

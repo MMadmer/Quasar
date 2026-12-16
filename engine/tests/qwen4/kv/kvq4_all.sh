@@ -1,5 +1,5 @@
 #!/bin/bash
-# strata-q4-lite, one tier, all formats, two at a time (one per GPU; xargs -P 2, no shell background).
+# quasar-q4-lite, one tier, all formats, two at a time (one per GPU; xargs -P 2, no shell background).
 # usage: kvq4_all.sh <exe> <tier> <outroot> <fmt> [<fmt> ...]
 set -u
 export KV_EXE=$1 KV_TIER=$2 KV_OUTR=$3

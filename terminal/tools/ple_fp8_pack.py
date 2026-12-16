@@ -85,7 +85,7 @@ def main():
         rows += t["shape"][0]
     print("%d shards, %d rows x %d, scale %.9g, %.2f GB" % (len(parts), rows, dim, scale, rows * dim / 1e9), flush=True)
 
-    kvs = [kv_string("general.architecture", "strata-ple"),
+    kvs = [kv_string("general.architecture", "quasar-ple"),
            kv_string("general.name", "PLE n-gram table, FP8 E4M3 as shipped"),
            kv_string("strata.ple.format", "f8_e4m3"),
            kv_f32("strata.ple.scale", scale),

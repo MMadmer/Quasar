@@ -1,22 +1,22 @@
 // tests/cuda/dense_i8_tc_test.cpp - Parity & throughput test for clean-room MIT INT8 TC dense GEMM (sm_80+).
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // Validates dense_i8_tc_mmvq (T = 1, 4, 8, 16) against native_mmvq AND dense_i8_tc_prefill (T = 64, 512, 2048)
 // against dequant_f16 + FP16 cuBLAS across Q8_0 (8), Q4_K (12), Q5_K (13), Q6_K (14), IQ4_XS (23).
-#include "strata/kernels/dense_i8_tc.hpp"
-#include "strata/kernels/window_limits.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/kernels/dequant_bf16.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/prefill/gemm.hpp"
+#include "quasar/kernels/dense_i8_tc.hpp"
+#include "quasar/kernels/window_limits.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/kernels/pdl.hpp"
+#include "quasar/kernels/dequant_bf16.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/prefill/gemm.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
-#include "strata/core/nv8211.hpp"
+#include "quasar/core/nv8211.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -39,12 +39,12 @@ void ck(cudaError_t e, const char* w) {
 // Register one weight at a time as in-place. No kernel may launch for this group.
 // The bytes stay intact so the subsequent parity test can reuse the same buffers.
 template<class Launch>
-void check_inplace_rejected(int k, const strata::kernels::DenseI8TcQ8Out* outs, int count, Launch launch) {
+void check_inplace_rejected(int k, const quasar::kernels::DenseI8TcQ8Out* outs, int count, Launch launch) {
     for (int i = 0; i < count; ++i) {
         const auto& out = outs[i];
-        strata::kernels::native_q8_0_packed_register(out.weights, out.weights, k, out.n_out);
+        quasar::kernels::native_q8_0_packed_register(out.weights, out.weights, k, out.n_out);
         const bool ran = launch();
-        strata::kernels::native_q8_0_packed_unregister(out.weights);
+        quasar::kernels::native_q8_0_packed_unregister(out.weights);
         if (ran) {
             std::fprintf(stderr, "FAIL fused Q8 accepted in-place output %d of %d\n", i, count);
             std::exit(1);
@@ -53,7 +53,7 @@ void check_inplace_rejected(int k, const strata::kernels::DenseI8TcQ8Out* outs, 
 }
 
 void fill_weights(int ggml_type, int n_in, int n_out, std::vector<uint8_t>& buf, std::mt19937& rng) {
-    buf.resize(strata::kernels::iq_row_bytes(ggml_type, n_in) * (size_t) n_out);
+    buf.resize(quasar::kernels::iq_row_bytes(ggml_type, n_in) * (size_t) n_out);
     if (ggml_type == 8) {
         const int nb = n_in / 32;
         for (int r = 0; r < n_out; ++r) {
@@ -163,9 +163,9 @@ void fill_weights(int ggml_type, int n_in, int n_out, std::vector<uint8_t>& buf,
 
 void run_ref_mmvq(int ggml_type, const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, cudaStream_t s) {
     if (ggml_type == 10 || ggml_type == 20) {
-        strata::kernels::iq_mmvq(ggml_type, w, xq, y, n_in, n_out, ncols, s);
+        quasar::kernels::iq_mmvq(ggml_type, w, xq, y, n_in, n_out, ncols, s);
     } else {
-        strata::kernels::native_mmvq(ggml_type, w, xq, y, n_in, n_out, ncols, s);
+        quasar::kernels::native_mmvq(ggml_type, w, xq, y, n_in, n_out, ncols, s);
     }
 }
 
@@ -181,7 +181,7 @@ void test_decode_type(int ggml_type, const char* name, int n_in, int n_out, bool
     float *d_x = nullptr, *d_ref = nullptr, *d_got = nullptr;
     ck(cudaMalloc(&d_w, h_w.size()), "malloc w");
     ck(cudaMalloc(&d_x, h_x.size() * sizeof(float)), "malloc x");
-    ck(cudaMalloc(&d_xq, 2u * strata::kernels::native_q8_1_bytes(n_in, 8)), "malloc xq");
+    ck(cudaMalloc(&d_xq, 2u * quasar::kernels::native_q8_1_bytes(n_in, 8)), "malloc xq");
     ck(cudaMalloc(&d_ref, (size_t) 16 * (size_t) n_out * sizeof(float)), "malloc ref");
     ck(cudaMalloc(&d_got, (size_t) 16 * (size_t) n_out * sizeof(float)), "malloc got");
     ck(cudaMemcpy(d_w, h_w.data(), h_w.size(), cudaMemcpyHostToDevice), "H2D w");
@@ -190,19 +190,19 @@ void test_decode_type(int ggml_type, const char* name, int n_in, int n_out, bool
     for (int T : {1, 4, 8, 16}) {
         for (int t0 = 0; t0 < T; t0 += 8) {
             const int nt = std::min(8, T - t0);
-            strata::kernels::native_quantize_q8_1(
+            quasar::kernels::native_quantize_q8_1(
                 d_x + (size_t) t0 * n_in,
-                reinterpret_cast<uint8_t*>(d_xq) + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                reinterpret_cast<uint8_t*>(d_xq) + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                 n_in, nt, s);
         }
         for (int t0 = 0; t0 < T; t0 += 4) {
             const int nt = std::min(4, T - t0);
             run_ref_mmvq(
                 ggml_type, d_w,
-                reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                 d_ref + (size_t) t0 * n_out, n_in, n_out, nt, s);
         }
-        if (!strata::kernels::dense_i8_tc_mmvq(ggml_type, d_w, d_xq, d_got, n_in, n_out, T, s)) {
+        if (!quasar::kernels::dense_i8_tc_mmvq(ggml_type, d_w, d_xq, d_got, n_in, n_out, T, s)) {
             std::fprintf(stderr, "dense_i8_tc_mmvq returned false for %s T=%d\n", name, T);
             std::exit(1);
         }
@@ -232,20 +232,20 @@ void test_decode_type(int ggml_type, const char* name, int n_in, int n_out, bool
             for (int i = 0; i < 5; ++i)
                 for (int t0 = 0; t0 < T; t0 += 4)
                     run_ref_mmvq(ggml_type, d_w,
-                        reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                        reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                         d_ref + (size_t) t0 * n_out, n_in, n_out, std::min(4, T - t0), s);
             ck(cudaEventRecord(e0, s), "r0");
             for (int i = 0; i < NITER; ++i)
                 for (int t0 = 0; t0 < T; t0 += 4)
                     run_ref_mmvq(ggml_type, d_w,
-                        reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                        reinterpret_cast<const uint8_t*>(d_xq) + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                         d_ref + (size_t) t0 * n_out, n_in, n_out, std::min(4, T - t0), s);
             ck(cudaEventRecord(e1, s), "r1"); ck(cudaEventSynchronize(e1), "s1");
             float ms_ref = 0.0f; ck(cudaEventElapsedTime(&ms_ref, e0, e1), "el"); ms_ref /= NITER;
 
-            for (int i = 0; i < 5; ++i) strata::kernels::dense_i8_tc_mmvq(ggml_type, d_w, d_xq, d_got, n_in, n_out, T, s);
+            for (int i = 0; i < 5; ++i) quasar::kernels::dense_i8_tc_mmvq(ggml_type, d_w, d_xq, d_got, n_in, n_out, T, s);
             ck(cudaEventRecord(e0, s), "r0");
-            for (int i = 0; i < NITER; ++i) strata::kernels::dense_i8_tc_mmvq(ggml_type, d_w, d_xq, d_got, n_in, n_out, T, s);
+            for (int i = 0; i < NITER; ++i) quasar::kernels::dense_i8_tc_mmvq(ggml_type, d_w, d_xq, d_got, n_in, n_out, T, s);
             ck(cudaEventRecord(e1, s), "r1"); ck(cudaEventSynchronize(e1), "s1");
             float ms_tc = 0.0f; ck(cudaEventElapsedTime(&ms_tc, e0, e1), "el"); ms_tc /= NITER;
 
@@ -272,7 +272,7 @@ void test_prefill_type(int ggml_type, const char* name, int K, int N, int T, boo
     void *d_w = nullptr, *d_scratch = nullptr;
     uint16_t* d_x = nullptr;
     float *d_ref = nullptr, *d_got = nullptr;
-    const size_t sc_bytes = std::max<size_t>((size_t) N * K * 2u, strata::kernels::dense_i8_tc_prefill_scratch_bytes(T, K));
+    const size_t sc_bytes = std::max<size_t>((size_t) N * K * 2u, quasar::kernels::dense_i8_tc_prefill_scratch_bytes(T, K));
     ck(cudaMalloc(&d_w, h_w.size()), "mw");
     ck(cudaMalloc(&d_x, h_x.size() * 2u), "mx");
     ck(cudaMalloc(&d_scratch, sc_bytes), "ms");
@@ -281,7 +281,7 @@ void test_prefill_type(int ggml_type, const char* name, int K, int N, int T, boo
     ck(cudaMemcpy(d_w, h_w.data(), h_w.size(), cudaMemcpyHostToDevice), "H2D w");
     ck(cudaMemcpy(d_x, h_x.data(), h_x.size() * 2u, cudaMemcpyHostToDevice), "H2D x");
 
-    strata::prefill::Gemm gemm;
+    quasar::prefill::Gemm gemm;
     std::string err;
     if (!gemm.init(s, (int64_t) N * K, err)) {
         std::fprintf(stderr, "Gemm::init failed: %s\n", err.c_str());
@@ -289,14 +289,14 @@ void test_prefill_type(int ggml_type, const char* name, int K, int N, int T, boo
     }
     auto run_ref_prefill = [&]() {
         if (ggml_type == 10 || ggml_type == 11) {
-            strata::kernels::iq_dequant_f16(ggml_type, d_w, (int64_t) N * K, gemm.scratch(), s);
+            quasar::kernels::iq_dequant_f16(ggml_type, d_w, (int64_t) N * K, gemm.scratch(), s);
             gemm.f16(d_x, gemm.scratch(), d_ref, T, N, K, N, 0.0f);
         } else {
             gemm.native(d_x, ggml_type, d_w, d_ref, T, N, K, N, 0.0f);
         }
     };
     run_ref_prefill();
-    if (!strata::kernels::dense_i8_tc_prefill(d_x, ggml_type, d_w, d_got, T, N, K, N, 0.0f, d_scratch, sc_bytes, s)) {
+    if (!quasar::kernels::dense_i8_tc_prefill(d_x, ggml_type, d_w, d_got, T, N, K, N, 0.0f, d_scratch, sc_bytes, s)) {
         std::fprintf(stderr, "dense_i8_tc_prefill returned false for %s\n", name);
         std::exit(1);
     }
@@ -329,10 +329,10 @@ void test_prefill_type(int ggml_type, const char* name, int K, int N, int T, boo
         float ms_ref = 0.0f; ck(cudaEventElapsedTime(&ms_ref, e0, e1), "el"); ms_ref /= NITER;
 
         for (int i = 0; i < 3; ++i)
-            strata::kernels::dense_i8_tc_prefill(d_x, ggml_type, d_w, d_got, T, N, K, N, 0.0f, d_scratch, sc_bytes, s);
+            quasar::kernels::dense_i8_tc_prefill(d_x, ggml_type, d_w, d_got, T, N, K, N, 0.0f, d_scratch, sc_bytes, s);
         ck(cudaEventRecord(e0, s), "r0");
         for (int i = 0; i < NITER; ++i)
-            strata::kernels::dense_i8_tc_prefill(d_x, ggml_type, d_w, d_got, T, N, K, N, 0.0f, d_scratch, sc_bytes, s);
+            quasar::kernels::dense_i8_tc_prefill(d_x, ggml_type, d_w, d_got, T, N, K, N, 0.0f, d_scratch, sc_bytes, s);
         ck(cudaEventRecord(e1, s), "r1"); ck(cudaEventSynchronize(e1), "s1");
         float ms_tc = 0.0f; ck(cudaEventElapsedTime(&ms_tc, e0, e1), "el"); ms_tc /= NITER;
 
@@ -351,7 +351,7 @@ void test_prefill_type(int ggml_type, const char* name, int K, int N, int T, boo
 
 int main(int argc, char** argv) {
     int n_dev = 0;
-    if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev <= 0 || !strata::kernels::dense_i8_tc_supported()) {
+    if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev <= 0 || !quasar::kernels::dense_i8_tc_supported()) {
         std::printf("dense_i8_tc_test: sm_80+ CUDA GPU required (skipped)\n");
         return 77;
     }
@@ -361,7 +361,7 @@ int main(int argc, char** argv) {
     ck(cudaStreamCreate(&s), "stream");
 
     if (argc > 1 && std::strcmp(argv[1], "--inplace-q8") == 0) {
-        using namespace strata::kernels;
+        using namespace quasar::kernels;
         constexpr int K = 2048, N = 4096, T = 8;
         if (!native_q8_0_inplace_enabled() || !native_q8_0_inplace_eligible(K, N) || !dense_i8_tc_decode_enabled())
             return 77;
@@ -419,7 +419,7 @@ int main(int argc, char** argv) {
             std::vector<float> h_x((size_t) 64 * (size_t) n_in);
             std::normal_distribution<float> nd(0.0f, 1.0f);
             for (float& v : h_x) v = nd(rng);
-            const size_t xbytes = 64u * strata::kernels::native_q8_1_bytes(n_in, 1);
+            const size_t xbytes = 64u * quasar::kernels::native_q8_1_bytes(n_in, 1);
             uint8_t *d_w = nullptr, *d_xq = nullptr, *d_xq_unaligned = nullptr;
             float *d_x = nullptr, *d_ref = nullptr, *d_got = nullptr;
             ck(cudaMalloc(&d_w, h_w.size()), "malloc w");
@@ -431,15 +431,15 @@ int main(int argc, char** argv) {
             ck(cudaMemcpy(d_w, h_w.data(), h_w.size(), cudaMemcpyHostToDevice), "H2D w");
             ck(cudaMemcpy(d_x, h_x.data(), h_x.size() * sizeof(float), cudaMemcpyHostToDevice), "H2D x");
             for (int t0 = 0; t0 < 64; t0 += 8) {
-                strata::kernels::native_quantize_q8_1(
+                quasar::kernels::native_quantize_q8_1(
                     d_x + (size_t) t0 * n_in,
-                    d_xq + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1),
+                    d_xq + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1),
                     n_in, 8, s);
             }
             ck(cudaMemcpyAsync(d_xq_unaligned + 4, d_xq, xbytes, cudaMemcpyDeviceToDevice, s), "copy unaligned");
             for (int T : {1, 3, 4, 8, 9, 16, 24, 32, 48, 64}) {
-                if (!strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, n_in, n_out, T, s) ||
-                    !strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq_unaligned + 4, d_ref, n_in, n_out, T, s)) {
+                if (!quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, n_in, n_out, T, s) ||
+                    !quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq_unaligned + 4, d_ref, n_in, n_out, T, s)) {
                     std::fprintf(stderr, "FAIL q8 cpasync launch %dx%d T=%d\n", n_out, n_in, T);
                     std::exit(1);
                 }
@@ -456,15 +456,15 @@ int main(int argc, char** argv) {
                     cudaEvent_t e0, e1;
                     ck(cudaEventCreate(&e0), "e0"); ck(cudaEventCreate(&e1), "e1");
                     constexpr int NITER = 60;
-                    for (int i = 0; i < 10; ++i) strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq_unaligned + 4, d_ref, n_in, n_out, T, s);
+                    for (int i = 0; i < 10; ++i) quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq_unaligned + 4, d_ref, n_in, n_out, T, s);
                     ck(cudaEventRecord(e0, s), "r0");
-                    for (int i = 0; i < NITER; ++i) strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq_unaligned + 4, d_ref, n_in, n_out, T, s);
+                    for (int i = 0; i < NITER; ++i) quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq_unaligned + 4, d_ref, n_in, n_out, T, s);
                     ck(cudaEventRecord(e1, s), "r1"); ck(cudaEventSynchronize(e1), "s1");
                     float ms_old = 0.0f; ck(cudaEventElapsedTime(&ms_old, e0, e1), "el"); ms_old /= NITER;
 
-                    for (int i = 0; i < 10; ++i) strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, n_in, n_out, T, s);
+                    for (int i = 0; i < 10; ++i) quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, n_in, n_out, T, s);
                     ck(cudaEventRecord(e0, s), "r0");
-                    for (int i = 0; i < NITER; ++i) strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, n_in, n_out, T, s);
+                    for (int i = 0; i < NITER; ++i) quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, n_in, n_out, T, s);
                     ck(cudaEventRecord(e1, s), "r1"); ck(cudaEventSynchronize(e1), "s1");
                     float ms_new = 0.0f; ck(cudaEventElapsedTime(&ms_new, e0, e1), "el"); ms_new /= NITER;
 
@@ -489,19 +489,19 @@ int main(int argc, char** argv) {
         test_q8_cpasync(512, 2048);
         test_q8_cpasync(2048, 33);
 
-#if STRATA_VERIFY_MAX_T > 8
+#if QUASAR_VERIFY_MAX_T > 8
         // Verify 0-ULP bitwise exactness + CUDA-Graph/PDL determinism of dense_i8_tc_q8_multi_mmvq (2-out & 3-out, sm_80+)
         {
             int m_dev = 0, m_mj = 0, m_mn = 0;
             const bool m_sm80 = cudaGetDevice(&m_dev) == cudaSuccess &&
                                 cudaDeviceGetAttribute(&m_mj, cudaDevAttrComputeCapabilityMajor, m_dev) == cudaSuccess &&
                                 cudaDeviceGetAttribute(&m_mn, cudaDevAttrComputeCapabilityMinor, m_dev) == cudaSuccess &&
-                                strata::cc_of(m_mj, m_mn) >= 80;
-            const char* e_cp = std::getenv("STRATA_DENSE_I8_TC_CPASYNC");
-            const char* e_sm = std::getenv("STRATA_Q8_SMEM");
-            const char* e_l2 = std::getenv("STRATA_DENSE_I8_TC_L2ACT");
-            const char* e_mt = std::getenv("STRATA_DENSE_I8_TC_MIN_T");
-            const bool env_off = !strata::kernels::dense_i8_tc_decode_enabled() ||
+                                quasar::cc_of(m_mj, m_mn) >= 80;
+            const char* e_cp = std::getenv("QUASAR_DENSE_I8_TC_CPASYNC");
+            const char* e_sm = std::getenv("QUASAR_Q8_SMEM");
+            const char* e_l2 = std::getenv("QUASAR_DENSE_I8_TC_L2ACT");
+            const char* e_mt = std::getenv("QUASAR_DENSE_I8_TC_MIN_T");
+            const bool env_off = !quasar::kernels::dense_i8_tc_decode_enabled() ||
                                  (e_cp != nullptr && e_cp[0] != '\0' && std::atoi(e_cp) <= 0) ||
                                  (e_sm != nullptr && e_sm[0] == '0') ||
                                  (e_l2 != nullptr && ((e_l2[0] == '1' && !e_l2[1]) || std::strcmp(e_l2, "auto") == 0)) ||
@@ -515,14 +515,14 @@ int main(int argc, char** argv) {
                 float *py0 = nullptr, *py1 = nullptr;
                 ck(cudaMalloc(&pw0, 256u * (256u / 32u) * 34u), "mpw0");
                 ck(cudaMalloc(&pw1, 256u * (256u / 32u) * 34u), "mpw1");
-                ck(cudaMalloc(&pxq, 32u * strata::kernels::native_q8_1_bytes(256, 1)), "mpxq");
+                ck(cudaMalloc(&pxq, 32u * quasar::kernels::native_q8_1_bytes(256, 1)), "mpxq");
                 ck(cudaMalloc(&py0, 32u * 256u * 4u), "mpy0");
                 ck(cudaMalloc(&py1, 32u * 256u * 4u), "mpy1");
                 ck(cudaMemsetAsync(pw0, 0, 256u * (256u / 32u) * 34u, s), "mzpw0");
                 ck(cudaMemsetAsync(pw1, 0, 256u * (256u / 32u) * 34u, s), "mzpw1");
-                ck(cudaMemsetAsync(pxq, 0, 32u * strata::kernels::native_q8_1_bytes(256, 1), s), "mzpxq");
-                run_multi = strata::kernels::dense_i8_tc_q8_multi_mmvq(8, pxq, 256, 32, pw0, py0, 256, pw1, py1, 256, nullptr, nullptr, 0, s);
-                const char* fuse = std::getenv("STRATA_DENSE_I8_TC_FUSE");
+                ck(cudaMemsetAsync(pxq, 0, 32u * quasar::kernels::native_q8_1_bytes(256, 1), s), "mzpxq");
+                run_multi = quasar::kernels::dense_i8_tc_q8_multi_mmvq(8, pxq, 256, 32, pw0, py0, 256, pw1, py1, 256, nullptr, nullptr, 0, s);
+                const char* fuse = std::getenv("QUASAR_DENSE_I8_TC_FUSE");
                 if (fuse && fuse[0] == '0' && run_multi) {
                     std::fprintf(stderr, "FAIL FUSE=0 accepted wide Q8 fusion\n"); std::exit(1);
                 }
@@ -542,7 +542,7 @@ int main(int argc, char** argv) {
                 std::vector<float> hx((size_t) 64 * (size_t) n_in);
                 std::normal_distribution<float> nd(0.0f, 1.0f);
                 for (float& v : hx) v = nd(rng);
-                const size_t xbytes = 64u * strata::kernels::native_q8_1_bytes(n_in, 1);
+                const size_t xbytes = 64u * quasar::kernels::native_q8_1_bytes(n_in, 1);
                 uint8_t *dw0 = nullptr, *dw1 = nullptr, *dw2 = nullptr, *dxq = nullptr;
                 float *dx = nullptr, *dr0 = nullptr, *dr1 = nullptr, *dr2 = nullptr;
                 float *dg0 = nullptr, *dg1 = nullptr, *dg2 = nullptr, *dgr0 = nullptr, *dgr1 = nullptr, *dgr2 = nullptr;
@@ -559,44 +559,44 @@ int main(int argc, char** argv) {
                 if (n2 > 0) ck(cudaMemcpy(dw2, hw2.data(), hw2.size(), cudaMemcpyHostToDevice), "cpw2");
                 ck(cudaMemcpy(dx, hx.data(), hx.size() * 4, cudaMemcpyHostToDevice), "cpx");
                 for (int t0 = 0; t0 < 64; t0 += 8)
-                    strata::kernels::native_quantize_q8_1(
-                        dx + (size_t) t0 * n_in, dxq + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1), n_in, 8, s);
+                    quasar::kernels::native_quantize_q8_1(
+                        dx + (size_t) t0 * n_in, dxq + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1), n_in, 8, s);
 
                 if (n0 >= 2048 && n1 >= 2048 && (!n2 || n2 >= 2048)) {
-                    const strata::kernels::DenseI8TcQ8Out outs[] = {{dw0, dg0, n0}, {dw1, dg1, n1}, {dw2, dg2, n2}};
+                    const quasar::kernels::DenseI8TcQ8Out outs[] = {{dw0, dg0, n0}, {dw1, dg1, n1}, {dw2, dg2, n2}};
                     check_inplace_rejected(n_in, outs, n2 ? 3 : 2, [&] {
-                        return strata::kernels::dense_i8_tc_q8_multi_mmvq(
+                        return quasar::kernels::dense_i8_tc_q8_multi_mmvq(
                             8, dxq, n_in, 32, dw0, dg0, n0, dw1, dg1, n1, dw2, dg2, n2, s);
                     });
                 }
 
                 // Verify invalid args cleanly return false
-                if (strata::kernels::dense_i8_tc_q8_multi_mmvq(12, dxq, n_in, 64, dw0, dg0, n0, dw1, dg1, n1, nullptr, nullptr, 0, s) ||
-                    strata::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, 16, dw0, dg0, n0, dw1, dg1, n1, nullptr, nullptr, 0, s) ||
-                    strata::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, 65, dw0, dg0, n0, dw1, dg1, n1, nullptr, nullptr, 0, s) ||
-                    strata::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, 64, dw0 + 4, dg0, n0, dw1, dg1, n1, nullptr, nullptr, 0, s)) {
+                if (quasar::kernels::dense_i8_tc_q8_multi_mmvq(12, dxq, n_in, 64, dw0, dg0, n0, dw1, dg1, n1, nullptr, nullptr, 0, s) ||
+                    quasar::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, 16, dw0, dg0, n0, dw1, dg1, n1, nullptr, nullptr, 0, s) ||
+                    quasar::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, 65, dw0, dg0, n0, dw1, dg1, n1, nullptr, nullptr, 0, s) ||
+                    quasar::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, 64, dw0 + 4, dg0, n0, dw1, dg1, n1, nullptr, nullptr, 0, s)) {
                     std::fprintf(stderr, "FAIL q8_multi guard accepted invalid args (%s)\n", tag); std::exit(1);
                 }
 
                 for (int T : ts) {
-                    if (!strata::kernels::dense_i8_tc_mmvq(8, dw0, dxq, dr0, n_in, n0, T, s) ||
-                        !strata::kernels::dense_i8_tc_mmvq(8, dw1, dxq, dr1, n_in, n1, T, s) ||
-                        (n2 > 0 && !strata::kernels::dense_i8_tc_mmvq(8, dw2, dxq, dr2, n_in, n2, T, s))) {
+                    if (!quasar::kernels::dense_i8_tc_mmvq(8, dw0, dxq, dr0, n_in, n0, T, s) ||
+                        !quasar::kernels::dense_i8_tc_mmvq(8, dw1, dxq, dr1, n_in, n1, T, s) ||
+                        (n2 > 0 && !quasar::kernels::dense_i8_tc_mmvq(8, dw2, dxq, dr2, n_in, n2, T, s))) {
                         std::fprintf(stderr, "FAIL q8_multi ref %s T=%d\n", tag, T); std::exit(1);
                     }
-                    if (!strata::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, T, dw0, dg0, n0, dw1, dg1, n1, dw2, dg2, n2, s)) {
+                    if (!quasar::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, T, dw0, dg0, n0, dw1, dg1, n1, dw2, dg2, n2, s)) {
                         std::fprintf(stderr, "FAIL q8_multi launch %s T=%d\n", tag, T); std::exit(1);
                     }
                     ck(cudaStreamSynchronize(s), "msync");
 
                     // CUDA Graph + PDL determinism check
-                    const bool prev_pdl = strata::kernels::pdl_scope();
-                    strata::kernels::pdl_scope() = true;
+                    const bool prev_pdl = quasar::kernels::pdl_scope();
+                    quasar::kernels::pdl_scope() = true;
                     cudaGraph_t gr = nullptr; cudaGraphExec_t ex = nullptr;
                     ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "mbeg");
-                    strata::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, T, dw0, dgr0, n0, dw1, dgr1, n1, dw2, dgr2, n2, s);
+                    quasar::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, T, dw0, dgr0, n0, dw1, dgr1, n1, dw2, dgr2, n2, s);
                     ck(cudaStreamEndCapture(s, &gr), "mend");
-                    strata::kernels::pdl_scope() = prev_pdl;
+                    quasar::kernels::pdl_scope() = prev_pdl;
                     ck(cudaGraphInstantiate(&ex, gr, nullptr, nullptr, 0), "minst");
                     for (int r = 0; r < 3; ++r) ck(cudaGraphLaunch(ex, s), "mlaunch");
                     ck(cudaStreamSynchronize(s), "mgsync");
@@ -638,7 +638,7 @@ int main(int argc, char** argv) {
                 std::vector<float> hx((size_t) 64 * (size_t) n_in);
                 std::normal_distribution<float> nd(0.0f, 1.0f);
                 for (float& v : hx) v = nd(rng);
-                const size_t xbytes = 64u * strata::kernels::native_q8_1_bytes(n_in, 1);
+                const size_t xbytes = 64u * quasar::kernels::native_q8_1_bytes(n_in, 1);
                 uint8_t *dw0 = nullptr, *dw1 = nullptr, *dw2 = nullptr, *dxq = nullptr;
                 float *dx = nullptr, *dr0 = nullptr, *dr1 = nullptr, *dr2 = nullptr;
                 float *dg0 = nullptr, *dg1 = nullptr, *dg2 = nullptr, *dgr0 = nullptr, *dgr1 = nullptr, *dgr2 = nullptr;
@@ -652,29 +652,29 @@ int main(int argc, char** argv) {
                 ck(cudaMemcpy(dw2, hw2.data(), hw2.size(), cudaMemcpyHostToDevice), "qcpw2");
                 ck(cudaMemcpy(dx, hx.data(), hx.size() * 4, cudaMemcpyHostToDevice), "qcpx");
                 for (int t0 = 0; t0 < 64; t0 += 8)
-                    strata::kernels::native_quantize_q8_1(
-                        dx + (size_t) t0 * n_in, dxq + (size_t) t0 * strata::kernels::native_q8_1_bytes(n_in, 1), n_in, 8, s);
-                const bool nv_on = strata::nv8211_current();
+                    quasar::kernels::native_quantize_q8_1(
+                        dx + (size_t) t0 * n_in, dxq + (size_t) t0 * quasar::kernels::native_q8_1_bytes(n_in, 1), n_in, 8, s);
+                const bool nv_on = quasar::nv8211_current();
                 for (int T : {48, 64}) {
-                    const bool ran = strata::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, T, dw0, dg0, n0, dw1, dg1, n1, dw2, dg2, n2, s);
+                    const bool ran = quasar::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, T, dw0, dg0, n0, dw1, dg1, n1, dw2, dg2, n2, s);
                     if (!nv_on) {
                         if (ran) { std::fprintf(stderr, "FAIL qsa_t64 ran without nv8211 at T=%d\n", T); std::exit(1); }
                         continue;
                     }
                     if (!ran ||
-                        !strata::kernels::dense_i8_tc_mmvq(8, dw0, dxq, dr0, n_in, n0, T, s) ||
-                        !strata::kernels::dense_i8_tc_mmvq(8, dw1, dxq, dr1, n_in, n1, T, s) ||
-                        !strata::kernels::dense_i8_tc_mmvq(8, dw2, dxq, dr2, n_in, n2, T, s)) {
+                        !quasar::kernels::dense_i8_tc_mmvq(8, dw0, dxq, dr0, n_in, n0, T, s) ||
+                        !quasar::kernels::dense_i8_tc_mmvq(8, dw1, dxq, dr1, n_in, n1, T, s) ||
+                        !quasar::kernels::dense_i8_tc_mmvq(8, dw2, dxq, dr2, n_in, n2, T, s)) {
                         std::fprintf(stderr, "FAIL qsa_t64 launch/ref T=%d\n", T); std::exit(1);
                     }
                     ck(cudaStreamSynchronize(s), "qmsync");
-                    const bool prev_pdl = strata::kernels::pdl_scope();
-                    strata::kernels::pdl_scope() = true;
+                    const bool prev_pdl = quasar::kernels::pdl_scope();
+                    quasar::kernels::pdl_scope() = true;
                     cudaGraph_t gr = nullptr; cudaGraphExec_t ex = nullptr;
                     ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "qmbeg");
-                    strata::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, T, dw0, dgr0, n0, dw1, dgr1, n1, dw2, dgr2, n2, s);
+                    quasar::kernels::dense_i8_tc_q8_multi_mmvq(8, dxq, n_in, T, dw0, dgr0, n0, dw1, dgr1, n1, dw2, dgr2, n2, s);
                     ck(cudaStreamEndCapture(s, &gr), "qmend");
-                    strata::kernels::pdl_scope() = prev_pdl;
+                    quasar::kernels::pdl_scope() = prev_pdl;
                     ck(cudaGraphInstantiate(&ex, gr, nullptr, nullptr, 0), "qminst");
                     for (int r = 0; r < 3; ++r) ck(cudaGraphLaunch(ex, s), "qmlaunch");
                     ck(cudaStreamSynchronize(s), "qmgsync");
@@ -728,7 +728,7 @@ int main(int argc, char** argv) {
             uint8_t *dw_gu = nullptr, *dw_up = nullptr, *dw_dn = nullptr, *dw_qkv = nullptr;
             uint8_t *dxq = nullptr, *dxq_u = nullptr;
             float *dx = nullptr, *dg = nullptr, *du = nullptr, *dy_ref = nullptr, *dy_got = nullptr, *dqkv = nullptr;
-            const size_t xqb = (size_t) T * strata::kernels::native_q8_1_bytes(2048, 1);
+            const size_t xqb = (size_t) T * quasar::kernels::native_q8_1_bytes(2048, 1);
             ck(cudaMalloc(&dw_gu, hw_gu.size()), "m"); ck(cudaMalloc(&dw_up, hw_up.size()), "m");
             ck(cudaMalloc(&dw_dn, hw_dn.size()), "m"); ck(cudaMalloc(&dw_qkv, hw_qkv.size()), "m");
             ck(cudaMalloc(&dxq, xqb), "m"); ck(cudaMalloc(&dxq_u, xqb + 4), "m");
@@ -746,23 +746,23 @@ int main(int argc, char** argv) {
 
             auto run_chain = [&](uint8_t* qbuf, float* out_y, bool use_graph) {
                 auto q8_chunked = [&](const float* src, uint8_t* dst, int n_in) {
-                    const size_t row_b = strata::kernels::native_q8_1_bytes(n_in, 1);
+                    const size_t row_b = quasar::kernels::native_q8_1_bytes(n_in, 1);
                     for (int t0 = 0; t0 < T; t0 += 8)
-                        strata::kernels::native_quantize_q8_1(src + (size_t) t0 * n_in, dst + (size_t) t0 * row_b, n_in, std::min(8, T - t0), s);
+                        quasar::kernels::native_quantize_q8_1(src + (size_t) t0 * n_in, dst + (size_t) t0 * row_b, n_in, std::min(8, T - t0), s);
                 };
                 auto swiglu_q8_chunked = [&](const float* g, const float* u, uint8_t* dst, int n_in) {
-                    const size_t row_b = strata::kernels::native_q8_1_bytes(n_in, 1);
+                    const size_t row_b = quasar::kernels::native_q8_1_bytes(n_in, 1);
                     for (int t0 = 0; t0 < T; t0 += 8)
-                        strata::kernels::native_swiglu_quantize_q8_1(g + (size_t) t0 * n_in, u + (size_t) t0 * n_in, dst + (size_t) t0 * row_b, n_in, std::min(8, T - t0), s);
+                        quasar::kernels::native_swiglu_quantize_q8_1(g + (size_t) t0 * n_in, u + (size_t) t0 * n_in, dst + (size_t) t0 * row_b, n_in, std::min(8, T - t0), s);
                 };
                 auto rec = [&]() {
                     q8_chunked(dx, qbuf, 2048);
                     for (int rep = 0; rep < 8; ++rep) {
-                        strata::kernels::dense_i8_tc_mmvq(8, dw_qkv, qbuf, dqkv, 2048, 6144, T, s);
-                        strata::kernels::dense_i8_tc_mmvq(8, dw_gu, qbuf, dg, 2048, 512, T, s);
-                        strata::kernels::dense_i8_tc_mmvq(8, dw_up, qbuf, du, 2048, 512, T, s);
+                        quasar::kernels::dense_i8_tc_mmvq(8, dw_qkv, qbuf, dqkv, 2048, 6144, T, s);
+                        quasar::kernels::dense_i8_tc_mmvq(8, dw_gu, qbuf, dg, 2048, 512, T, s);
+                        quasar::kernels::dense_i8_tc_mmvq(8, dw_up, qbuf, du, 2048, 512, T, s);
                         swiglu_q8_chunked(dg, du, qbuf, 512);
-                        strata::kernels::dense_i8_tc_mmvq(8, dw_dn, qbuf, out_y, 512, 2048, T, s);
+                        quasar::kernels::dense_i8_tc_mmvq(8, dw_dn, qbuf, out_y, 512, 2048, T, s);
                         if (rep + 1 < 8) q8_chunked(out_y, qbuf, 2048);
                     }
                 };
@@ -770,13 +770,13 @@ int main(int argc, char** argv) {
                     rec();
                     ck(cudaStreamSynchronize(s), "sync ref chain");
                 } else {
-                    const bool prev_pdl = strata::kernels::pdl_scope();
-                    strata::kernels::pdl_scope() = true;
+                    const bool prev_pdl = quasar::kernels::pdl_scope();
+                    quasar::kernels::pdl_scope() = true;
                     cudaGraph_t gr = nullptr; cudaGraphExec_t ex = nullptr;
                     ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "beg");
                     rec();
                     ck(cudaStreamEndCapture(s, &gr), "end");
-                    strata::kernels::pdl_scope() = prev_pdl;
+                    quasar::kernels::pdl_scope() = prev_pdl;
                     ck(cudaGraphInstantiate(&ex, gr, nullptr, nullptr, 0), "inst");
                     for (int r = 0; r < 5; ++r) ck(cudaGraphLaunch(ex, s), "launch");
                     ck(cudaStreamSynchronize(s), "sync graph chain");
@@ -799,7 +799,7 @@ int main(int argc, char** argv) {
         std::printf("  Q8_CPASYNC 8-layer PDL+Graph chain T={8,16,32,48,64} 0-ULP parity OK\n");
     }
     // Shared-input Q8 parity and fallback checks, including registry-eligible shapes at K=1536.
-    if (!bench_l2act && strata::kernels::dense_i8_tc_supported()) {
+    if (!bench_l2act && quasar::kernels::dense_i8_tc_supported()) {
         std::mt19937 rng(86841u);
         std::normal_distribution<float> nd(0.0f, 0.25f);
         const int ks[] = {512, 2048, 2560, 1536};
@@ -810,13 +810,13 @@ int main(int argc, char** argv) {
         for (int n_in : ks) {
             std::vector<float> hx((size_t) 8 * (size_t) n_in);
             for (float& v : hx) v = nd(rng);
-            const size_t xqb = strata::kernels::native_q8_1_bytes(n_in, 8);
+            const size_t xqb = quasar::kernels::native_q8_1_bytes(n_in, 8);
             float* dx = nullptr;
             uint8_t* dxq = nullptr;
             ck(cudaMalloc(&dx, hx.size() * sizeof(float)), "multi malloc x");
             ck(cudaMalloc(&dxq, xqb + 16), "multi malloc xq");
             ck(cudaMemcpy(dx, hx.data(), hx.size() * sizeof(float), cudaMemcpyHostToDevice), "multi h2d x");
-            strata::kernels::native_quantize_q8_1(dx, dxq, n_in, 8, s);
+            quasar::kernels::native_quantize_q8_1(dx, dxq, n_in, 8, s);
             ck(cudaStreamSynchronize(s), "multi quant sync");
 
             for (int n_outs : {2, 3}) {
@@ -833,30 +833,30 @@ int main(int argc, char** argv) {
                     ck(cudaMalloc(&dy_ref[o], (size_t) 8 * (size_t) nouts[o] * sizeof(float)), "multi malloc ref");
                     ck(cudaMalloc(&dy_got[o], (size_t) 8 * (size_t) nouts[o] * sizeof(float)), "multi malloc got");
                 }
-                strata::kernels::DenseI8TcQ8Out outs[3] = {};
+                quasar::kernels::DenseI8TcQ8Out outs[3] = {};
                 for (int o = 0; o < n_outs; ++o) outs[o] = {dw[o], dy_got[o], nouts[o]};
 
                 if (n_in == 1536) {
                     check_inplace_rejected(n_in, outs, n_outs, [&] {
-                        return strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 8, outs, n_outs, s);
+                        return quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 8, outs, n_outs, s);
                     });
                 }
-                const char* fuse = std::getenv("STRATA_DENSE_I8_TC_FUSE");
-                const char* k512 = std::getenv("STRATA_DENSE_I8_TC_K512");
+                const char* fuse = std::getenv("QUASAR_DENSE_I8_TC_FUSE");
+                const char* k512 = std::getenv("QUASAR_DENSE_I8_TC_K512");
                 for (int T : ts) {
                     if ((fuse && fuse[0] == '0') || (k512 && k512[0] == '0')) {
-                        if (strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, T, outs, n_outs, s)) {
+                        if (quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, T, outs, n_outs, s)) {
                             std::fprintf(stderr, "FAIL FUSE=0 or K512=0 accepted small Q8 fusion\n"); std::exit(1);
                         }
                         continue;
                     }
                     for (int o = 0; o < n_outs; ++o) {
-                        if (!strata::kernels::dense_i8_tc_mmvq(8, dw[o], dxq, dy_ref[o], n_in, nouts[o], T, s)) {
+                        if (!quasar::kernels::dense_i8_tc_mmvq(8, dw[o], dxq, dy_ref[o], n_in, nouts[o], T, s)) {
                             std::fprintf(stderr, "FAIL multi ref launch K=%d T=%d o=%d\n", n_in, T, o);
                             std::exit(1);
                         }
                     }
-                    if (!strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, T, outs, n_outs, s)) {
+                    if (!quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, T, outs, n_outs, s)) {
                         std::fprintf(stderr, "FAIL dense_i8_tc_q8_multi_mmvq launch K=%d T=%d n_outs=%d\n", n_in, T, n_outs);
                         std::exit(1);
                     }
@@ -877,16 +877,16 @@ int main(int argc, char** argv) {
 
                 // Fallback guard checks (run once on K=2048, n_outs=2)
                 if (n_in == 2048 && n_outs == 2) {
-                    strata::kernels::DenseI8TcQ8Out bad_nout[2] = {{dw[0], dy_got[0], 24}, {dw[1], dy_got[1], nouts[1]}};
-                    strata::kernels::DenseI8TcQ8Out bad_align[2] = {{dw[0] + 4, dy_got[0], nouts[0]}, {dw[1], dy_got[1], nouts[1]}};
-                    strata::kernels::DenseI8TcQ8Out four_outs[4] = {outs[0], outs[1], outs[0], outs[1]};
-                    if (strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 1, outs, 1, s) ||
-                        strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 1, four_outs, 4, s) ||
-                        strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 9, outs, 2, s) ||
-                        strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, 256, 1, outs, 2, s) ||
-                        strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 1, bad_nout, 2, s) ||
-                        strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq + 4, n_in, 1, outs, 2, s) ||
-                        strata::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 1, bad_align, 2, s)) {
+                    quasar::kernels::DenseI8TcQ8Out bad_nout[2] = {{dw[0], dy_got[0], 24}, {dw[1], dy_got[1], nouts[1]}};
+                    quasar::kernels::DenseI8TcQ8Out bad_align[2] = {{dw[0] + 4, dy_got[0], nouts[0]}, {dw[1], dy_got[1], nouts[1]}};
+                    quasar::kernels::DenseI8TcQ8Out four_outs[4] = {outs[0], outs[1], outs[0], outs[1]};
+                    if (quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 1, outs, 1, s) ||
+                        quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 1, four_outs, 4, s) ||
+                        quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 9, outs, 2, s) ||
+                        quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, 256, 1, outs, 2, s) ||
+                        quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 1, bad_nout, 2, s) ||
+                        quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq + 4, n_in, 1, outs, 2, s) ||
+                        quasar::kernels::dense_i8_tc_q8_multi_mmvq(dxq, n_in, 1, bad_align, 2, s)) {
                         std::fprintf(stderr, "FAIL dense_i8_tc_q8_multi_mmvq fallback guard accepted invalid input\n");
                         std::exit(1);
                     }
@@ -904,7 +904,7 @@ int main(int argc, char** argv) {
         const bool q6_sm80 = cudaGetDevice(&q6_dev) == cudaSuccess &&
                              cudaDeviceGetAttribute(&q6_mj, cudaDevAttrComputeCapabilityMajor, q6_dev) == cudaSuccess &&
                              cudaDeviceGetAttribute(&q6_mn, cudaDevAttrComputeCapabilityMinor, q6_dev) == cudaSuccess &&
-                             strata::cc_of(q6_mj, q6_mn) >= 80;
+                             quasar::cc_of(q6_mj, q6_mn) >= 80;
         if (q6_sm80) {
         std::mt19937 rng(14140u);
         std::normal_distribution<float> nd(0.0f, 0.5f);
@@ -930,7 +930,7 @@ int main(int argc, char** argv) {
             for (float& v : hx) v = nd(rng);
             uint8_t *dw_ref = nullptr, *dw_raw = nullptr, *dxq_raw = nullptr;
             float *dx = nullptr, *dy_ref = nullptr, *dy_got = nullptr;
-            const size_t xqb = (size_t) ec.T * strata::kernels::native_q8_1_bytes(ec.n_in, 1);
+            const size_t xqb = (size_t) ec.T * quasar::kernels::native_q8_1_bytes(ec.n_in, 1);
             ck(cudaMalloc(&dw_ref, hw.size()), "m wr");
             ck(cudaMalloc(&dw_raw, hw.size() + 16), "m w");
             ck(cudaMalloc(&dxq_raw, xqb + 16), "m xq");
@@ -943,18 +943,18 @@ int main(int argc, char** argv) {
             ck(cudaMemcpy(dx, hx.data(), hx.size() * 4, cudaMemcpyHostToDevice), "cp x");
             for (int t0 = 0; t0 < ec.T; t0 += 8) {
                 const int nt = std::min(8, ec.T - t0);
-                strata::kernels::native_quantize_q8_1(
+                quasar::kernels::native_quantize_q8_1(
                     dx + (size_t) t0 * ec.n_in,
-                    dxq_raw + ec.xq_off + (size_t) t0 * strata::kernels::native_q8_1_bytes(ec.n_in, 1),
+                    dxq_raw + ec.xq_off + (size_t) t0 * quasar::kernels::native_q8_1_bytes(ec.n_in, 1),
                     ec.n_in, nt, s);
             }
             for (int t0 = 0; t0 < ec.T; t0 += 4) {
                 const int nt = std::min(4, ec.T - t0);
                 run_ref_mmvq(14, dw_ref,
-                             dxq_raw + ec.xq_off + (size_t) t0 * strata::kernels::native_q8_1_bytes(ec.n_in, 1),
+                             dxq_raw + ec.xq_off + (size_t) t0 * quasar::kernels::native_q8_1_bytes(ec.n_in, 1),
                              dy_ref + (size_t) t0 * ec.n_out, ec.n_in, ec.n_out, nt, s);
             }
-            if (!strata::kernels::dense_i8_tc_mmvq(14, dw_raw + ec.w_off, dxq_raw + ec.xq_off,
+            if (!quasar::kernels::dense_i8_tc_mmvq(14, dw_raw + ec.w_off, dxq_raw + ec.xq_off,
                                                    dy_got, ec.n_in, ec.n_out, ec.T, s)) {
                 std::fprintf(stderr, "FAIL Q6_K edge %dx%d T=%d w_off=%d xq_off=%d returned false\n",
                              ec.n_out, ec.n_in, ec.T, ec.w_off, ec.xq_off);
@@ -990,7 +990,7 @@ int main(int argc, char** argv) {
             for (float& v : hy0) v = nd(rng);
             uint8_t* dw = nullptr; uint16_t* dx = nullptr; float *dy_a = nullptr, *dy_b = nullptr;
             void* dsc = nullptr;
-            const size_t scb = strata::kernels::dense_i8_tc_prefill_scratch_bytes(T, K);
+            const size_t scb = quasar::kernels::dense_i8_tc_prefill_scratch_bytes(T, K);
             ck(cudaMalloc(&dw, hw.size()), "m"); ck(cudaMalloc(&dx, hx.size() * 2), "m");
             ck(cudaMalloc(&dy_a, hy0.size() * 4), "m"); ck(cudaMalloc(&dy_b, hy0.size() * 4), "m");
             ck(cudaMalloc(&dsc, scb), "m");
@@ -999,8 +999,8 @@ int main(int argc, char** argv) {
             ck(cudaMemcpy(dy_a, hy0.data(), hy0.size() * 4, cudaMemcpyHostToDevice), "cp");
             ck(cudaMemcpy(dy_b, hy0.data(), hy0.size() * 4, cudaMemcpyHostToDevice), "cp");
             // Reference: beta=0 then host combine 0.75 * hy0 + y_zero
-            if (!strata::kernels::dense_i8_tc_prefill(dx, 14, dw, dy_a, T, N, K, ldy, 0.0f, dsc, scb, s) ||
-                !strata::kernels::dense_i8_tc_prefill(dx, 14, dw, dy_b, T, N, K, ldy, 0.75f, dsc, scb, s)) {
+            if (!quasar::kernels::dense_i8_tc_prefill(dx, 14, dw, dy_a, T, N, K, ldy, 0.0f, dsc, scb, s) ||
+                !quasar::kernels::dense_i8_tc_prefill(dx, 14, dw, dy_b, T, N, K, ldy, 0.75f, dsc, scb, s)) {
                 std::fprintf(stderr, "FAIL Q6_K prefill beta/ldy returned false\n");
                 std::exit(1);
             }
@@ -1038,7 +1038,7 @@ int main(int argc, char** argv) {
             for (float& v : hx) v = nd(rng);
             uint8_t *dw = nullptr, *dxq = nullptr;
             float *dx = nullptr, *dy0 = nullptr, *dy1 = nullptr;
-            const size_t xqb = 64u * strata::kernels::native_q8_1_bytes(sc.n_in, 1);
+            const size_t xqb = 64u * quasar::kernels::native_q8_1_bytes(sc.n_in, 1);
             ck(cudaMalloc(&dw, hw.size()), "m");
             ck(cudaMalloc(&dxq, xqb), "m");
             ck(cudaMalloc(&dx, hx.size() * 4), "m");
@@ -1047,21 +1047,21 @@ int main(int argc, char** argv) {
             ck(cudaMemcpy(dw, hw.data(), hw.size(), cudaMemcpyHostToDevice), "cp");
             ck(cudaMemcpy(dx, hx.data(), hx.size() * 4, cudaMemcpyHostToDevice), "cp");
             for (int t0 = 0; t0 < 64; t0 += 8) {
-                strata::kernels::native_quantize_q8_1(
+                quasar::kernels::native_quantize_q8_1(
                     dx + (size_t) t0 * sc.n_in,
-                    dxq + (size_t) t0 * strata::kernels::native_q8_1_bytes(sc.n_in, 1),
+                    dxq + (size_t) t0 * quasar::kernels::native_q8_1_bytes(sc.n_in, 1),
                     sc.n_in, 8, s);
             }
             for (int T : {8, 16, 32, 64}) {
                 // Eager run vs 5x CUDA Graph replay -> 0-ULP bitwise determinism!
-                if (!strata::kernels::dense_i8_tc_mmvq(14, dw, dxq, dy0, sc.n_in, sc.n_out, T, s)) {
+                if (!quasar::kernels::dense_i8_tc_mmvq(14, dw, dxq, dy0, sc.n_in, sc.n_out, T, s)) {
                     std::fprintf(stderr, "FAIL Q6_K %s T=%d returned false\n", sc.tag, T);
                     std::exit(1);
                 }
                 ck(cudaStreamSynchronize(s), "sync eager");
                 cudaGraph_t gr = nullptr; cudaGraphExec_t ex = nullptr;
                 ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "beg");
-                strata::kernels::dense_i8_tc_mmvq(14, dw, dxq, dy1, sc.n_in, sc.n_out, T, s);
+                quasar::kernels::dense_i8_tc_mmvq(14, dw, dxq, dy1, sc.n_in, sc.n_out, T, s);
                 ck(cudaStreamEndCapture(s, &gr), "end");
                 ck(cudaGraphInstantiate(&ex, gr, nullptr, nullptr, 0), "inst");
                 for (int r = 0; r < 5; ++r) ck(cudaGraphLaunch(ex, s), "launch");
@@ -1080,7 +1080,7 @@ int main(int argc, char** argv) {
                 for (int t0 = 0; t0 < nchk; t0 += 4) {
                     const int nt = std::min(4, nchk - t0);
                     run_ref_mmvq(14, dw,
-                                 dxq + (size_t) t0 * strata::kernels::native_q8_1_bytes(sc.n_in, 1),
+                                 dxq + (size_t) t0 * quasar::kernels::native_q8_1_bytes(sc.n_in, 1),
                                  dy1 + (size_t) t0 * sc.n_out, sc.n_in, sc.n_out, nt, s);
                 }
                 ck(cudaStreamSynchronize(s), "sync ref");
@@ -1100,10 +1100,10 @@ int main(int argc, char** argv) {
                 if (bench) {
                     cudaEvent_t e0, e1;
                     ck(cudaEventCreate(&e0), "e0"); ck(cudaEventCreate(&e1), "e1");
-                    for (int i = 0; i < 5; ++i) strata::kernels::dense_i8_tc_mmvq(14, dw, dxq, dy0, sc.n_in, sc.n_out, T, s);
+                    for (int i = 0; i < 5; ++i) quasar::kernels::dense_i8_tc_mmvq(14, dw, dxq, dy0, sc.n_in, sc.n_out, T, s);
                     ck(cudaEventRecord(e0, s), "r0");
                     constexpr int NITER = 30;
-                    for (int i = 0; i < NITER; ++i) strata::kernels::dense_i8_tc_mmvq(14, dw, dxq, dy0, sc.n_in, sc.n_out, T, s);
+                    for (int i = 0; i < NITER; ++i) quasar::kernels::dense_i8_tc_mmvq(14, dw, dxq, dy0, sc.n_in, sc.n_out, T, s);
                     ck(cudaEventRecord(e1, s), "r1"); ck(cudaEventSynchronize(e1), "s1");
                     float ms = 0.0f; ck(cudaEventElapsedTime(&ms, e0, e1), "el"); ms /= NITER;
                     const double gb_s = (double) hw.size() / (ms * 1e6);
@@ -1117,23 +1117,23 @@ int main(int argc, char** argv) {
         std::printf("  Q6K_CPASYNC edges (+2B weight, +4B xq), beta/ldy prefill, 5x graph det & shapes OK\n");
         }
     }
-#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 32)
-    // Verify opt-in STRATA_DENSE_I8_TC_L2ACT=1/auto on Qwen4 Q8_0 shapes at T=33,48,64.
+#if !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 32)
+    // Verify opt-in QUASAR_DENSE_I8_TC_L2ACT=1/auto on Qwen4 Q8_0 shapes at T=33,48,64.
     {
         int dev = 0, mj = 0, mn = 0;
         const bool dev_ok = cudaGetDevice(&dev) == cudaSuccess &&
                             cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                             cudaDeviceGetAttribute(&mn, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
-        if (dev_ok && strata::cc_of(mj, mn) >= 80) {
+        if (dev_ok && quasar::cc_of(mj, mn) >= 80) {
             auto set_l2act = [](const char* val) {
 #ifdef _WIN32
-                _putenv_s("STRATA_DENSE_I8_TC_L2ACT", val ? val : "");
+                _putenv_s("QUASAR_DENSE_I8_TC_L2ACT", val ? val : "");
 #else
-                if (val && *val) setenv("STRATA_DENSE_I8_TC_L2ACT", val, 1);
-                else unsetenv("STRATA_DENSE_I8_TC_L2ACT");
+                if (val && *val) setenv("QUASAR_DENSE_I8_TC_L2ACT", val, 1);
+                else unsetenv("QUASAR_DENSE_I8_TC_L2ACT");
 #endif
             };
-            const char* prev_env = std::getenv("STRATA_DENSE_I8_TC_L2ACT");
+            const char* prev_env = std::getenv("QUASAR_DENSE_I8_TC_L2ACT");
             const std::string saved_env = prev_env ? prev_env : "";
             struct EnvRestore {
                 decltype(set_l2act)& fn; const std::string& val;
@@ -1150,7 +1150,7 @@ int main(int argc, char** argv) {
                 std::vector<float> h_x((size_t) 64 * (size_t) sc.n_in);
                 std::normal_distribution<float> nd(0.0f, 1.0f);
                 for (float& v : h_x) v = nd(rng);
-                const size_t xbytes = 64u * strata::kernels::native_q8_1_bytes(sc.n_in, 1);
+                const size_t xbytes = 64u * quasar::kernels::native_q8_1_bytes(sc.n_in, 1);
                 uint8_t *d_w = nullptr, *d_xq = nullptr;
                 float *d_x = nullptr, *d_ref = nullptr, *d_got = nullptr, *d_gr = nullptr;
                 ck(cudaMalloc(&d_w, h_w.size()), "l2act w");
@@ -1162,22 +1162,22 @@ int main(int argc, char** argv) {
                 ck(cudaMemcpy(d_w, h_w.data(), h_w.size(), cudaMemcpyHostToDevice), "l2act H2D w");
                 ck(cudaMemcpy(d_x, h_x.data(), h_x.size() * sizeof(float), cudaMemcpyHostToDevice), "l2act H2D x");
                 for (int t0 = 0; t0 < 64; t0 += 8)
-                    strata::kernels::native_quantize_q8_1(
+                    quasar::kernels::native_quantize_q8_1(
                         d_x + (size_t) t0 * sc.n_in,
-                        d_xq + (size_t) t0 * strata::kernels::native_q8_1_bytes(sc.n_in, 1), sc.n_in, 8, s);
+                        d_xq + (size_t) t0 * quasar::kernels::native_q8_1_bytes(sc.n_in, 1), sc.n_in, 8, s);
                 for (int T : {33, 48, 64}) {
                     set_l2act("0");
-                    if (!strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_ref, sc.n_in, sc.n_out, T, s)) {
+                    if (!quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_ref, sc.n_in, sc.n_out, T, s)) {
                         std::fprintf(stderr, "FAIL l2act=0 launch %s T=%d\n", sc.tag, T); std::exit(1);
                     }
                     set_l2act("1");
-                    if (!strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, sc.n_in, sc.n_out, T, s)) {
+                    if (!quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, sc.n_in, sc.n_out, T, s)) {
                         std::fprintf(stderr, "FAIL l2act=1 launch %s T=%d\n", sc.tag, T); std::exit(1);
                     }
                     ck(cudaStreamSynchronize(s), "l2act sync");
                     cudaGraph_t gr = nullptr; cudaGraphExec_t ex = nullptr;
                     ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "l2act beg");
-                    strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_gr, sc.n_in, sc.n_out, T, s);
+                    quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_gr, sc.n_in, sc.n_out, T, s);
                     ck(cudaStreamEndCapture(s, &gr), "l2act end");
                     ck(cudaGraphInstantiate(&ex, gr, nullptr, nullptr, 0), "l2act inst");
                     for (int r = 0; r < 5; ++r) ck(cudaGraphLaunch(ex, s), "l2act launch");
@@ -1202,7 +1202,7 @@ int main(int argc, char** argv) {
                         cudaGraph_t gr0 = nullptr; cudaGraphExec_t ex0 = nullptr;
                         set_l2act("0");
                         ck(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), "l2act0 beg");
-                        strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_ref, sc.n_in, sc.n_out, T, s);
+                        quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_ref, sc.n_in, sc.n_out, T, s);
                         ck(cudaStreamEndCapture(s, &gr0), "l2act0 end");
                         ck(cudaGraphInstantiate(&ex0, gr0, nullptr, nullptr, 0), "l2act0 inst");
                         cudaEvent_t e0, e1; ck(cudaEventCreate(&e0), "e0"); ck(cudaEventCreate(&e1), "e1");
@@ -1225,13 +1225,13 @@ int main(int argc, char** argv) {
                     cudaGraphExecDestroy(ex); cudaGraphDestroy(gr);
                 }
                 set_l2act("auto");
-                if (!strata::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, sc.n_in, sc.n_out, 64, s)) {
+                if (!quasar::kernels::dense_i8_tc_mmvq(8, d_w, d_xq, d_got, sc.n_in, sc.n_out, 64, s)) {
                     std::fprintf(stderr, "FAIL l2act=auto launch %s\n", sc.tag); std::exit(1);
                 }
                 ck(cudaStreamSynchronize(s), "l2act auto sync");
                 cudaFree(d_w); cudaFree(d_x); cudaFree(d_xq); cudaFree(d_ref); cudaFree(d_got); cudaFree(d_gr);
             }
-            std::printf("  Q8_L2ACT (STRATA_DENSE_I8_TC_L2ACT=1/auto) T=33,48,64 parity & graph det OK\n");
+            std::printf("  Q8_L2ACT (QUASAR_DENSE_I8_TC_L2ACT=1/auto) T=33,48,64 parity & graph det OK\n");
         }
     }
 #endif

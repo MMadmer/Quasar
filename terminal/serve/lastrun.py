@@ -20,11 +20,11 @@ from pathlib import Path
 MARKER_PREFIX = "last-run-"
 JOURNAL_WAIT_S = 5
 
-OOMD_WORDS = ("[strata] Last time, this computer's memory guard (systemd-oomd) ended Strata: it stops a program when memory has "
-              "been under strain for 20 seconds, and loading a large model can do that. Strata now frees memory before the load and pauses it for a few seconds when memory gets tight. "
+OOMD_WORDS = ("[quasar] Last time, this computer's memory guard (systemd-oomd) ended Quasar: it stops a program when memory has "
+              "been under strain for 20 seconds, and loading a large model can do that. Quasar now frees memory before the load and pauses it for a few seconds when memory gets tight. "
               "If it happens again: close other programs (a web browser uses a lot of memory) and start again, "
-              "or start Strata from a text console or over ssh, which the memory guard does not watch.")
-UNCLEAN_WORDS = ("[strata] Last time, Strata did not end normally (the window was closed hard, the power went off, or the computer ran out of memory). "
+              "or start Quasar from a text console or over ssh, which the memory guard does not watch.")
+UNCLEAN_WORDS = ("[quasar] Last time, Quasar did not end normally (the window was closed hard, the power went off, or the computer ran out of memory). "
                  "Your files are fine and this start goes on as usual. If it stops again while loading, close other programs and start again.")
 
 
@@ -33,15 +33,15 @@ def wants(argv=None) -> bool:
     args = list(sys.argv[1:] if argv is None else argv)
     for i, a in enumerate(args):
         if a == "--engine" and i + 1 < len(args):
-            return args[i + 1] == "strata"
-        if a == "--engine=strata":
+            return args[i + 1] == "quasar"
+        if a == "--engine=quasar":
             return True
     return False
 
 
 def marker_path(profile: str | None = None, state_base: Path | None = None) -> Path:
     if state_base is None:
-        from strata_control import paths
+        from quasar_control import paths
         state_base = paths.state_base()
     safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in (profile or "serve"))[:80]
     return Path(state_base) / f"{MARKER_PREFIX}{safe}.json"
@@ -49,7 +49,7 @@ def marker_path(profile: str | None = None, state_base: Path | None = None) -> P
 
 def _token(pid: int) -> str | None:
     try:
-        from strata_control import procs
+        from quasar_control import procs
         return procs.start_token(pid)
     except Exception:                                    # noqa: BLE001
         return None
@@ -88,7 +88,7 @@ def begin(profile: str | None = None, *, state_base: Path | None = None, say=Non
     """At a server's start: say what happened to the last run when its marker was left behind, then leave a marker of this run.  Returns the marker's
     path (for end()), or None when nothing is kept (not Linux, or a marker of a server that is still running).  Never raises."""
     try:
-        if not sys.platform.startswith("linux") or os.environ.get("STRATA_LASTRUN") == "0":
+        if not sys.platform.startswith("linux") or os.environ.get("QUASAR_LASTRUN") == "0":
             return None
         path = marker_path(profile, state_base)
         old = None

@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import mtp_fetch  # noqa: E402
 import setup  # noqa: E402
-from strata_control import qwen4_family  # noqa: E402
+from quasar_control import qwen4_family  # noqa: E402
 
 HF4 = f"https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/{mtp_fetch.QWEN4_REVISION}/"
 MS4 = "https://www.modelscope.cn/models/Qwen/Qwen4-35B-A3B/resolve/master/"
@@ -145,9 +145,9 @@ class Verdict(unittest.TestCase):
         self.assertEqual(mtp_fetch.verdict(p, "huggingface.co", 0.0)[0], "stall")        # says so, keeps trying
 
     def test_the_limit_can_be_set_by_the_environment(self):
-        with mock.patch.dict(os.environ, {"STRATA_MTP_MAX_MIN": "90"}):
+        with mock.patch.dict(os.environ, {"QUASAR_MTP_MAX_MIN": "90"}):
             self.assertEqual(mtp_fetch.max_minutes(), 90.0)
-        with mock.patch.dict(os.environ, {"STRATA_MTP_MAX_MIN": "x"}):
+        with mock.patch.dict(os.environ, {"QUASAR_MTP_MAX_MIN": "x"}):
             self.assertEqual(mtp_fetch.max_minutes(), mtp_fetch.MAX_MINUTES)
 
 
@@ -160,7 +160,7 @@ class WatchdogEnds(unittest.TestCase):
             p.add(40_000)
         out, codes = io.StringIO(), []
         w = mtp_fetch.Watchdog(p, "huggingface.co", out=out, exit_fn=codes.append)
-        with mock.patch.dict(os.environ, {"STRATA_MTP_MAX_MIN": "30"}):
+        with mock.patch.dict(os.environ, {"QUASAR_MTP_MAX_MIN": "30"}):
             w.check()
         self.assertEqual(codes, [mtp_fetch.SLOW])
         text = out.getvalue()
@@ -175,7 +175,7 @@ class WatchdogEnds(unittest.TestCase):
         c.t += 40
         out = io.StringIO()
         w = mtp_fetch.Watchdog(p, "huggingface.co", out=out, exit_fn=lambda code: self.fail("must not exit"))
-        with mock.patch.dict(os.environ, {"STRATA_MTP_MAX_MIN": "30"}):
+        with mock.patch.dict(os.environ, {"QUASAR_MTP_MAX_MIN": "30"}):
             w.check()
             w.check()
             self.assertEqual(out.getvalue().count("stalled"), 1)
@@ -258,19 +258,19 @@ class SlowRange(unittest.TestCase):
 
 class Sources(unittest.TestCase):
     def test_the_draft_layer_follows_the_source(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_SOURCE", "HF_ENDPOINT", "MODELSCOPE_ENDPOINT")}
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_SOURCE", "HF_ENDPOINT", "MODELSCOPE_ENDPOINT")}
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(setup.qwen4_mtp_repo(), HF4)
-        with mock.patch.dict(os.environ, {**env, "STRATA_SOURCE": "modelscope"}, clear=True):
+        with mock.patch.dict(os.environ, {**env, "QUASAR_SOURCE": "modelscope"}, clear=True):
             self.assertEqual(setup.qwen4_mtp_repo(), MS4)
-        with mock.patch.dict(os.environ, {**env, "STRATA_SOURCE": "modelscope", "MODELSCOPE_ENDPOINT": "https://ms.example"}, clear=True):
+        with mock.patch.dict(os.environ, {**env, "QUASAR_SOURCE": "modelscope", "MODELSCOPE_ENDPOINT": "https://ms.example"}, clear=True):
             self.assertEqual(setup.qwen4_mtp_repo(), "https://ms.example/models/Qwen/Qwen4-35B-A3B/resolve/master/")
         with mock.patch.dict(os.environ, {**env, "HF_ENDPOINT": "https://hf-mirror.example/"}, clear=True):
             self.assertEqual(setup.qwen4_mtp_repo(), f"https://hf-mirror.example/Qwen/Qwen4-35B-A3B/resolve/{qwen4_family.HF_REVISION}/")
 
     def test_the_gguf_files_follow_the_source_too(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_SOURCE", "HF_ENDPOINT", "MODELSCOPE_ENDPOINT")}
-        with mock.patch.dict(os.environ, {**env, "STRATA_SOURCE": "modelscope"}, clear=True), \
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_SOURCE", "HF_ENDPOINT", "MODELSCOPE_ENDPOINT")}
+        with mock.patch.dict(os.environ, {**env, "QUASAR_SOURCE": "modelscope"}, clear=True), \
                 mock.patch.object(qwen4_family, "sources", lambda: []):
             urls = setup.qwen4_gguf_urls("shard1", "UD-Q4_K_XL")
         self.assertEqual(len(urls), 2)

@@ -1,5 +1,5 @@
 // src/mgpu/json_lite.hpp - the little JSON the mgpu layer needs: a writer for numbers and strings, and a strict parser into a tree.
-// Private to strata_mgpu (no dependency, no exceptions).  Numbers are doubles; the topology holds no integer above 2^53.
+// Private to quasar_mgpu (no dependency, no exceptions).  Numbers are doubles; the topology holds no integer above 2^53.
 #pragma once
 
 #include <cctype>
@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace strata::mgpu::json {
+namespace quasar::mgpu::json {
 
 inline std::string quote(const std::string& s) {
     std::string o = "\"";
@@ -170,4 +170,4 @@ private:
     }
 };
 
-}  // namespace strata::mgpu::json
+}  // namespace quasar::mgpu::json

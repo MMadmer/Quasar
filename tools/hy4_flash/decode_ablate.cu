@@ -9,7 +9,7 @@
 #include <functional>
 #include <vector>
 
-namespace own = strata::hy4_flash::own;
+namespace own = quasar::hy4_flash::own;
 
 static void ck(cudaError_t e) { if (e != cudaSuccess) { std::fprintf(stderr, "CUDA: %s\n", cudaGetErrorString(e)); std::exit(1); } }
 

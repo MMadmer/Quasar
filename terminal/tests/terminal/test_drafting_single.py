@@ -1,6 +1,6 @@
 """One drafter per run, from every way in (owner, 2026-11-02): DFlash2 alone or the MTP alone, never both.
 
-strata_control/drafting.py decides; the app (app/host, through Control and serve/server.py) and the Terminal (strata launch, its Drafting step, a saved preset)
+quasar_control/drafting.py decides; the app (app/host, through Control and serve/server.py) and the Terminal (quasar launch, its Drafting step, a saved preset)
 both end at serve/server.py engine_args(). These tests lock in the engine arguments of every choice on the main backends, the old saved values, and the Terminal
 path from the launch settings to the argument list. (tests/terminal/test_drafting.py has the table, the flags and the downloads one by one.)
 """
@@ -12,9 +12,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import derive_config
-from strata_control import drafting
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import derive_config
+from quasar_control import drafting
 
 NAMES = {"qwen": "qwen3.8-flash-next-iq3_s", "gyro": "qwen3.8-flash-next-gyro-gyro-s", "unsloth": "qwen3.8-flash-next-unsloth-ud-q4_k_xl",
          "coder": "qwen3.8-flash-next-coder-iq1_m", "nvfp4": "qwen3.8-flash-next-nvfp4-nvfp4", "swift": "qwen3.8-flash-next-swift-q4_k_m"}
@@ -48,7 +48,7 @@ class Base(unittest.TestCase):
         (self.data / "dflash2" / drafting.VOCAB_NAME).write_bytes(b"v" * 100)
         (self.data / "mtp" / "rt" / "experts.bin").write_bytes(b"e" * 100)
         (self.data / "mtp" / "rt" / drafting.VOCAB_NAME).write_bytes(b"v" * 100)
-        self.exe = Path(self.tmp.name) / "strata-engine"
+        self.exe = Path(self.tmp.name) / "quasar-engine"
         self.exe.write_bytes(b"--mtp-draft-vocab FILE (or --mtp DIR ... --draft-fallback")   # an engine of the usual form (rc1 and later)
         self.args = ["--native", "m.gguf", "--pack", str(self.data / "packs" / "tag"), "--mtp", str(self.data / "mtp" / "rt"), "--spec", "4", "--batch-mtp",
                      "--mtp-q4", "all", "--spec-min-p", "0.5", "--max-context", "131072"]
@@ -208,7 +208,7 @@ class OldSavedValues(Base):
 
 
 class TheServerAndTheTerminalEndAtTheSameArguments(Base):
-    """serve/server.py engine_args() is where the app's Load (through Control's saved profile), `strata launch` and the Terminal's steps all arrive."""
+    """serve/server.py engine_args() is where the app's Load (through Control's saved profile), `quasar launch` and the Terminal's steps all arrive."""
 
     def server_args(self, cfg, backend="cuda", archs=("sm_120",)):
         from serve.server import engine_args
@@ -272,20 +272,20 @@ class TheServerAndTheTerminalEndAtTheSameArguments(Base):
         (Path(self.tmp.name) / "data").mkdir(exist_ok=True)
         (Path(self.tmp.name) / "data" / "draft_vocab_en.bin").write_bytes(b"x")
         for mode in (None, "auto", "mtp"):
-            cfg = {"exe": "component:strata-engine", "args": ["--pack", str(self.data / "packs" / "tag"), "--native", "/m/a-00001-of-00004.gguf", "--mtp", str(self.data / "mtp" / "rt"),
+            cfg = {"exe": "component:quasar-engine", "args": ["--pack", str(self.data / "packs" / "tag"), "--native", "/m/a-00001-of-00004.gguf", "--mtp", str(self.data / "mtp" / "rt"),
                                                               "--max-context", "131072", "--layer-split", "auto"],
                    "cwd": self.tmp.name, "tokenizer": "tok", "port": 8080, "gpu": [0, 1], "env": {}, "model_name": NAMES["qwen"]}
             if mode:
                 cfg["drafting"] = mode
-            d = TS.S.apply_to_config(cfg, exe_for_cards=lambda n, cc=None: "/e/strata-split-2", system="linux", probe=lambda idx: TS.cards(), ram=lambda: (125.0, 80.0),
+            d = TS.S.apply_to_config(cfg, exe_for_cards=lambda n, cc=None: "/e/quasar-split-2", system="linux", probe=lambda idx: TS.cards(), ram=lambda: (125.0, 80.0),
                                      scan=lambda path: TS.udq4())
             self.assertTrue(d.use_split, (mode, d.reasons))
             args = self.server_args(cfg)
             self.assertEqual(loaded(args), {"mtp"}, mode)
             self.assertNotIn("--draft", args, mode)          # (the split engine's own --draft-vocab is its draft head file, not the DFlash2 drafter)
-        cfg = {"exe": "component:strata-engine", "args": ["--pack", str(self.data / "packs" / "tag"), "--native", "/m/a-00001-of-00004.gguf", "--mtp", str(self.data / "mtp" / "rt"), "--layer-split", "auto"],
+        cfg = {"exe": "component:quasar-engine", "args": ["--pack", str(self.data / "packs" / "tag"), "--native", "/m/a-00001-of-00004.gguf", "--mtp", str(self.data / "mtp" / "rt"), "--layer-split", "auto"],
                "cwd": self.tmp.name, "tokenizer": "tok", "port": 8080, "gpu": [0, 1], "env": {}, "drafting": "dflash2", "model_name": NAMES["qwen"]}
-        d = TS.S.apply_to_config(cfg, exe_for_cards=lambda n, cc=None: "/e/strata-split-2", system="linux", probe=lambda idx: TS.cards(), ram=lambda: (125.0, 80.0),
+        d = TS.S.apply_to_config(cfg, exe_for_cards=lambda n, cc=None: "/e/quasar-split-2", system="linux", probe=lambda idx: TS.cards(), ram=lambda: (125.0, 80.0),
                                  scan=lambda path: TS.udq4())
         self.assertFalse(d.use_split, "an explicit DFlash2 keeps the layer split, now with DFlash2")
         self.assertEqual(loaded(self.server_args(cfg)), {"dflash2"})
@@ -296,7 +296,7 @@ class TheServerAndTheTerminalEndAtTheSameArguments(Base):
         self.assertEqual((loaded(args), [a for a in args if a.startswith("--draft")]), (set(), []))
 
     def test_the_terminal_choices_reach_the_engine_alone(self):
-        base = {"exe": "component:strata-engine", "model_name": NAMES["qwen"], "port": 8080, "args": list(self.args)}
+        base = {"exe": "component:quasar-engine", "model_name": NAMES["qwen"], "port": 8080, "args": list(self.args)}
         for choice, want in ((None, {"dflash2"}), ("auto", {"dflash2"}), ("dflash2", {"dflash2"}), ("mtp", {"mtp"}), ("off", set())):
             with mock.patch.object(drafting, "detect_hardware", return_value=("cuda", ["sm_120"])):
                 cfg = derive_config(base, S.LaunchSettings(drafting=choice), bool_flags=frozenset())
@@ -306,16 +306,16 @@ class TheServerAndTheTerminalEndAtTheSameArguments(Base):
     def test_auto_in_the_terminal_overrides_a_choice_the_app_saved_in_the_model_file(self):
         """The app writes its Drafting choice into the model's own settings file; the Terminal derives its run config from that file. Choosing Auto in the Terminal's
         Drafting step has to mean Auto, not the app's older choice (the step stores what modelstate.drafting_to_save says)."""
-        from strata_cli.launch import modelstate
+        from quasar_cli.launch import modelstate
         for saved, key, want in (("mtp", "auto", {"dflash2"}), ("off", "auto", {"dflash2"}), ("dflash2", "mtp", {"mtp"}), ("mtp", "dflash2", {"dflash2"}),
                                  ("mtp", "off", set()), (None, "auto", {"dflash2"}), ("auto", "auto", {"dflash2"}), (None, "mtp", {"mtp"})):
-            base = {"exe": "component:strata-engine", "model_name": NAMES["qwen"], "port": 8080, "args": list(self.args), **({} if saved is None else {"drafting": saved})}
+            base = {"exe": "component:quasar-engine", "model_name": NAMES["qwen"], "port": 8080, "args": list(self.args), **({} if saved is None else {"drafting": saved})}
             with mock.patch.object(drafting, "detect_hardware", return_value=("cuda", ["sm_120"])):
                 cfg = derive_config(base, S.LaunchSettings(drafting=modelstate.drafting_to_save(key, saved)), bool_flags=frozenset())
             self.assertEqual(loaded(self.server_args(cfg)), want, (saved, key))
 
     def test_the_step_writes_nothing_for_auto_unless_the_file_holds_another_choice(self):
-        from strata_cli.launch import modelstate
+        from quasar_cli.launch import modelstate
         for saved in (None, "auto", "AUTO", "both", "fastest", ""):
             self.assertIsNone(modelstate.drafting_to_save("auto", saved) if drafting.normalize(saved) == "auto" else None, saved)
         for saved in ("mtp", "dflash2", "off", "MTP"):

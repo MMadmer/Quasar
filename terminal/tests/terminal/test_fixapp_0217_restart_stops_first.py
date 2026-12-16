@@ -1,13 +1,13 @@
-"""#5625: `strata launch ... --restart` with a changed flag re-ran the model's preparation test while the old engine still held the graphics memory: the test
+"""#5625: `quasar launch ... --restart` with a changed flag re-ran the model's preparation test while the old engine still held the graphics memory: the test
 failed with "CUDA0 has 0.04 GB free of 50.86 GB" (a false not-enough-VRAM) and the restart was dropped. The server the restart replaces is stopped after the
 engine is here and before the model is prepared (Runner.stop_before_setup). Without a restart nothing is stopped there."""
 
 import unittest
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import LaunchError, Runner
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.catalog import Catalog
+from quasar_cli.launch.runner import LaunchError, Runner
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 
@@ -42,8 +42,8 @@ class RestartStopsTheOldServerFirst(unittest.TestCase):
         with mock.patch.object(Runner, "serving_launches", lambda self: rows), \
                 mock.patch.object(Runner, "ensure_engine", lambda self: order.append("engine")), \
                 mock.patch.object(Runner, "ensure_model", model_step), \
-                mock.patch("strata_control.runtime.stop", side_effect=lambda n, timeout=0: order.append("stop " + n)), \
-                mock.patch("strata_cli.launch.access.stop_tunnel"):
+                mock.patch("quasar_control.runtime.stop", side_effect=lambda n, timeout=0: order.append("stop " + n)), \
+                mock.patch("quasar_cli.launch.access.stop_tunnel"):
             with self.assertRaises(Reached):
                 r.run()
         return order
@@ -70,8 +70,8 @@ class RestartStopsTheOldServerFirst(unittest.TestCase):
         with mock.patch.object(Runner, "serving_launches", lambda self: rows), \
                 mock.patch.object(Runner, "ensure_engine", lambda self: order.append("engine")), \
                 mock.patch.object(Runner, "ensure_model", side_effect=AssertionError("must not prepare")), \
-                mock.patch("strata_control.runtime.stop", side_effect=AssertionError("must not stop")), \
-                mock.patch("strata_cli.launch.access.stop_tunnel"):
+                mock.patch("quasar_control.runtime.stop", side_effect=AssertionError("must not stop")), \
+                mock.patch("quasar_cli.launch.access.stop_tunnel"):
             with self.assertRaises(LaunchError) as caught:
                 r.run()
         self.assertEqual(order, ["engine"])
@@ -88,7 +88,7 @@ class RestartStopsTheOldServerFirst(unittest.TestCase):
         rows = [{"profile": r.profile, "name": r.name, "port": 8080, "choices": {**r.choices(), "context": 65536}}]
         with mock.patch.object(Runner, "serving_launches", lambda self: rows), \
                 mock.patch.object(Runner, "ensure_engine", side_effect=AssertionError("must not run")), \
-                mock.patch("strata_control.runtime.stop", side_effect=AssertionError("must not stop")):
+                mock.patch("quasar_control.runtime.stop", side_effect=AssertionError("must not stop")):
             with self.assertRaises(LaunchError):
                 r.run()
 

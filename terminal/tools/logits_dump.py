@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""logits_dump.py FILE [--rows] - read a STRATA_LOGITS_DUMP file record by record (#6030).
+"""logits_dump.py FILE [--rows] - read a QUASAR_LOGITS_DUMP file record by record (#6030).
 
 The engine (src/core/verify.cpp, sycl/src/core/verify.cpp) writes one record per verify window:
     int32 magic 0x53474F4C ("LOGS"), int32 T, int32 n_vocab, int32 record, int64 position   (24 bytes)
@@ -33,7 +33,7 @@ def records(path):
             magic, t, n_vocab, rec, pos = HEADER.unpack(head)
             if magic != MAGIC:
                 raise ValueError(f"{path}: byte {at} holds {magic:#010x}, not the record magic {MAGIC:#010x} (\"LOGS\"): "
-                                 "not a STRATA_LOGITS_DUMP file, or a record was cut")
+                                 "not a QUASAR_LOGITS_DUMP file, or a record was cut")
             if t <= 0 or n_vocab <= 0 or t > 4096 or n_vocab > (1 << 24):
                 raise ValueError(f"{path}: record {rec} at byte {at}: implausible T={t} n_vocab={n_vocab}")
             rows = []

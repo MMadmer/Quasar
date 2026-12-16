@@ -1,10 +1,10 @@
-// The elastic K/V once the expert cache is known (strata/core/kv_grow_rules.hpp): pools made elastic always grow, from
+// The elastic K/V once the expert cache is known (quasar/core/kv_grow_rules.hpp): pools made elastic always grow, from
 // the cache's slots only when the cache can give them, else from new VRAM; a grow covers the request, never past the context.
-#include "strata/core/kv_grow_rules.hpp"
+#include "quasar/core/kv_grow_rules.hpp"
 
 #include <cstdio>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

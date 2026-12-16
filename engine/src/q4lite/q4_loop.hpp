@@ -1,4 +1,4 @@
-// src/q4lite/q4_loop.hpp - the owner's Loop adapter (Qwen4-35B-A3B-Loop.safetensors, format strata_dual_coda_loop_v1) for strata-q4-lite.
+// src/q4lite/q4_loop.hpp - the owner's Loop adapter (Qwen4-35B-A3B-Loop.safetensors, format quasar_dual_coda_loop_v1) for quasar-q4-lite.
 //
 // Math (the owner's trainer 03_train_dual_coda_loop.py, forward_looped):
 //   pass 0 runs the stock layers 0..core_end-1; the anchor is the residual entering the core (layer 12), m_prev the residual after the core's last layer.
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 class LoopAdapter {
 public:
@@ -56,4 +56,4 @@ private:
     float* up(const std::vector<float>& v, std::string& err);
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

@@ -28,7 +28,7 @@ test('savedRoles is null when the file has none, names the wrong cards, or has n
 test('the installed model carries the roles of its run config', async () => {
   const f = nativeFixture();
   try {
-    const path = join(f.repo, 'strata-iq2_xs.json');
+    const path = join(f.repo, 'quasar-iq2_xs.json');
     const config = JSON.parse(await readFile(path, 'utf8'));
     await writeFile(path, JSON.stringify({ ...config, gpu: 1, gpu_roles: { 0: 'off', 1: 'main' } }));
     await f.control.refresh(true);

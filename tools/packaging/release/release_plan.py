@@ -26,14 +26,14 @@ TAG = re.compile(r"^v\d+\.\d+(?:\.\d+){0,2}$")
 REQUIRED = {
     "app_version": "app and Terminal version, e.g. 0.2.26",
     "control_version": "version of the Control archives",
-    "engine_version": "version of the strata-engine / strata-inkling / strata-ling32 packages built for this release",
+    "engine_version": "version of the quasar-engine / quasar-inkling / quasar-ling32 packages built for this release",
     "commit": "the full 40-hex release commit",
     "tree_hash": "the expected whole-tree hash of that commit (64 hex, gate_src.py)",
     "repo": "GitHub repository, owner/name",
     "previous": "{tag, feeds_dir}: the live release this one follows; feeds_dir holds copies of its two live feeds",
     "feed_sequence_min": "{feed file name: lowest sequence this release may carry} (live sequence + 1)",
 }
-FEEDS = ("strata-feed.json", "strata-feed-linux-aarch64.json")
+FEEDS = ("quasar-feed.json", "quasar-feed-linux-aarch64.json")
 WITHOUT = {"installers", "appimage", "dmg", "aarch64", "macapp"}
 
 
@@ -85,8 +85,8 @@ def load_plan(path, manifest=None) -> dict:
     plan.setdefault("docker_flavors", [])
     # The Mac part: the Metal engine folders the owner signs next to the app (the Qwen Metal engine travels inside the app), the build id prefix they carry when they were
     # built from an earlier commit whose engine/ tree is identical (engine_base, 12 hex; empty = the release commit), and extra build ids a lane names by release.
-    plan.setdefault("mac_engines", [{"label": "Inkling", "id": "strata-inkling", "shape": "inkling2", "key": "ink"},
-                                    {"label": "Ling", "id": "strata-ling32", "shape": "ling32", "key": "ling"}])
+    plan.setdefault("mac_engines", [{"label": "Inkling", "id": "quasar-inkling", "shape": "inkling2", "key": "ink"},
+                                    {"label": "Ling", "id": "quasar-ling32", "shape": "ling32", "key": "ling"}])
     for e in plan["mac_engines"]:
         _need(isinstance(e, dict) and all(e.get(k) for k in ("label", "id", "shape", "key")), "every mac_engines entry needs label, id, shape and key: %r" % (e,))
     plan.setdefault("engine_base", "")
@@ -95,8 +95,8 @@ def load_plan(path, manifest=None) -> dict:
     # Control-only commit that cannot matter on a Mac, e.g. 0.1.75.1: ca1be5afc256 for the Mac, the release commit for Windows and Linux). 40 hex; empty = the release commit.
     plan.setdefault("mac_control_commit", "")
     _need(not plan["mac_control_commit"] or HEX40.match(str(plan["mac_control_commit"])), "plan mac_control_commit must be 40 lowercase hex (or empty)")
-    # manifest_engine_version: docs/data/release.json engine_version names the main engine family (strata-engine ... 0.1.74 on the 0.1.75.1 round); the plan's engine_version is the version
-    # of the packages the run UPLOADS (the strata-q4-lite shape engines 0.1.75.1). Empty = the same as engine_version. Only the manifest agreement uses it.
+    # manifest_engine_version: docs/data/release.json engine_version names the main engine family (quasar-engine ... 0.1.74 on the 0.1.75.1 round); the plan's engine_version is the version
+    # of the packages the run UPLOADS (the quasar-q4-lite shape engines 0.1.75.1). Empty = the same as engine_version. Only the manifest agreement uses it.
     plan.setdefault("manifest_engine_version", "")
     _need(not plan["manifest_engine_version"] or re.match(r"^\d+(\.\d+)*$", str(plan["manifest_engine_version"])), "plan manifest_engine_version must be a version (or empty)")
     # retained_assets: flat file names an ATTACH to an existing release leaves on it (an attach never deletes): the complete folder may hold them next to the upload; no feed points at them.
@@ -141,10 +141,10 @@ def installer_names(plan: dict) -> dict:
     """Plain (non-package) file names of the release that follow from the app version."""
     v = plan["app_version"]
     return {
-        "windows": "Strata-%s-windows-x64-setup.exe" % v,
-        "appimage": "Strata-%s-linux-x86_64.AppImage" % v,
-        "dmg": "Strata-%s-macos-arm64.dmg" % v,
-        "mac_app": "Strata.app.tar.gz",
+        "windows": "Quasar-%s-windows-x64-setup.exe" % v,
+        "appimage": "Quasar-%s-linux-x86_64.AppImage" % v,
+        "dmg": "Quasar-%s-macos-arm64.dmg" % v,
+        "mac_app": "Quasar.app.tar.gz",
     }
 
 
@@ -152,9 +152,9 @@ def plain_files(plan: dict) -> list:
     """The non-package files an upload folder must hold: installers and their .sig, install scripts, latest.json, the sums and both feeds with their signatures."""
     n = installer_names(plan)
     w = set(plan["without"])
-    out = ["install.sh", "install.ps1", "install-manifest.txt", "SHA256SUMS.txt", "strata-feed.json", "strata-feed.json.sig"]
+    out = ["install.sh", "install.ps1", "install-manifest.txt", "SHA256SUMS.txt", "quasar-feed.json", "quasar-feed.json.sig"]
     if "aarch64" not in w:
-        out += ["strata-feed-linux-aarch64.json", "strata-feed-linux-aarch64.json.sig"]
+        out += ["quasar-feed-linux-aarch64.json", "quasar-feed-linux-aarch64.json.sig"]
     if "installers" not in w:
         out += [n["windows"], n["windows"] + ".sig", "latest.json"]
         if "macapp" not in w:

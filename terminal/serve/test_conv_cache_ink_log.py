@@ -1,4 +1,4 @@
-"""0.2.25: the Monitor's Conversation cache card reads strata-inkling's own park / put-back / disk lines (ink_serve.h), and says it is on when the engine keeps conversations
+"""0.2.25: the Monitor's Conversation cache card reads quasar-inkling's own park / put-back / disk lines (ink_serve.h), and says it is on when the engine keeps conversations
 (--slot-cache-mib: INFO slot_cache_mib; the disk layer: its "conversation cache on" line)."""
 import tempfile
 import unittest
@@ -58,7 +58,7 @@ class InklingCard(unittest.TestCase):
         self.assertTrue(disk["enabled"])
         self.assertTrue(disk["disk_on"])
 
-    def test_the_strata_engines_own_budget_still_wins(self):
+    def test_the_quasar_engines_own_budget_still_wins(self):
         view = conversation_cache_view({"conversation_cache_mib": 8192, "slot_cache_mib": 64}, [], {}, poll())
         self.assertEqual(view["budget_mib"], 8192)
 

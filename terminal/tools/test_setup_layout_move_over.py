@@ -26,23 +26,23 @@ class MoveOver(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        c = self.clone = self.tmp / "Strata"
+        c = self.clone = self.tmp / "Quasar"
         (c / "engine" / "src").mkdir(parents=True)
-        (c / "engine" / "CMakeLists.txt").write_text("project(strata VERSION 0.1.61)\n", encoding="utf-8")
+        (c / "engine" / "CMakeLists.txt").write_text("project(quasar VERSION 0.1.61)\n", encoding="utf-8")
         (c / "engine" / "build-sycl").mkdir()                       # a build folder: stays
-        (c / "engine" / "strata.exe").write_bytes(b"MZ")            # the engine the old setup downloaded
+        (c / "engine" / "quasar.exe").write_bytes(b"MZ")            # the engine the old setup downloaded
         (c / "engine" / "BUILD.json").write_text("{}", encoding="utf-8")
         (c / "engine" / "lib").mkdir()
         (c / "engine" / "lib" / "cudart.dll").write_bytes(b"dll")
         (c / "models").mkdir()
         (c / "models" / "note.txt").write_text("x", encoding="utf-8")
         (c / ".strata-mcp").mkdir()
-        self.exe = c / "engine" / "strata.exe"
-        (c / "strata-q2_0.json").write_text(json.dumps({
+        self.exe = c / "engine" / "quasar.exe"
+        (c / "quasar-q2_0.json").write_text(json.dumps({
             "model_name": "Qwen Q2_0", "exe": str(self.exe), "args": ["--model", str(c / "models" / "q2.gguf"), "--mtp", str(c / "mtp" / "rt")],
             "env": {"PATH": str(c / "engine" / "lib")}, "elsewhere": str(c / "engine-sycl-other")}), encoding="utf-8")
-        (c / "run-q2_0.bat").write_text(f'"{c / ".venv" / "Scripts" / "python.exe"}" "{c / "strata.py"}" launch\r\n', encoding="utf-8")
-        (c / "strata-setup.log").write_text("log", encoding="utf-8")
+        (c / "run-q2_0.bat").write_text(f'"{c / ".venv" / "Scripts" / "python.exe"}" "{c / "quasar.py"}" launch\r\n', encoding="utf-8")
+        (c / "quasar-setup.log").write_text("log", encoding="utf-8")
         (c / "terminal").mkdir()
         (c / "terminal" / "setup.py").write_text("# new\n", encoding="utf-8")
         self.root = c / "terminal"
@@ -56,30 +56,30 @@ class MoveOver(unittest.TestCase):
     def test_the_old_state_moves_into_terminal_with_its_paths(self):
         moved, out = self.run_it()
         t, c = self.root, self.clone
-        for rel in ("strata-q2_0.json", "run-q2_0.bat", "strata-setup.log", "models/note.txt", ".strata-mcp",
-                    "engine/strata.exe", "engine/BUILD.json", "engine/lib/cudart.dll"):
+        for rel in ("quasar-q2_0.json", "run-q2_0.bat", "quasar-setup.log", "models/note.txt", ".strata-mcp",
+                    "engine/quasar.exe", "engine/BUILD.json", "engine/lib/cudart.dll"):
             self.assertTrue((t / rel).exists(), rel)
-        for rel in ("strata-q2_0.json", "run-q2_0.bat", "models", "engine/strata.exe", "engine/lib"):
+        for rel in ("quasar-q2_0.json", "run-q2_0.bat", "models", "engine/quasar.exe", "engine/lib"):
             self.assertFalse((c / rel).exists(), rel)
         for rel in ("engine/CMakeLists.txt", "engine/src", "engine/build-sycl"):     # the engine's sources and a build folder stay
             self.assertTrue((c / rel).exists(), rel)
-        cfg = json.loads((t / "strata-q2_0.json").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["exe"], str(t / "engine" / "strata.exe"))
+        cfg = json.loads((t / "quasar-q2_0.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["exe"], str(t / "engine" / "quasar.exe"))
         self.assertEqual(cfg["args"][1], str(t / "models" / "q2.gguf"))
         self.assertEqual(cfg["env"]["PATH"], str(t / "engine" / "lib"))
         self.assertEqual(cfg["elsewhere"], str(c / "engine-sycl-other"), "only whole path parts are changed")
         bat = (t / "run-q2_0.bat").read_text(encoding="utf-8")
         self.assertIn(str(t / ".venv" / "Scripts" / "python.exe"), bat)
-        self.assertIn(str(t / "strata.py"), bat)
+        self.assertIn(str(t / "quasar.py"), bat)
         self.assertIn(str(c), out)
         self.assertEqual(len(moved), 8)
 
     def test_it_happens_once(self):
         self.run_it()
-        (self.clone / "strata-late.json").write_text("{}", encoding="utf-8")
+        (self.clone / "quasar-late.json").write_text("{}", encoding="utf-8")
         moved, out = self.run_it()
         self.assertEqual((moved, out), ([], ""))
-        self.assertTrue((self.clone / "strata-late.json").exists())
+        self.assertTrue((self.clone / "quasar-late.json").exists())
 
     def test_nothing_is_replaced(self):
         (self.root / "models").mkdir()
@@ -108,17 +108,17 @@ class MoveOver(unittest.TestCase):
             self.assertTrue((self.clone / name).is_dir(), name)
             self.assertFalse((self.root / name).exists(), name)
             self.assertIn(f"{self.clone / name} could not be moved", out)
-        self.assertTrue((self.root / "strata-q2_0.json").exists(), "the rest still moves")
-        cfg = json.loads((self.root / "strata-q2_0.json").read_text(encoding="utf-8"))
+        self.assertTrue((self.root / "quasar-q2_0.json").exists(), "the rest still moves")
+        cfg = json.loads((self.root / "quasar-q2_0.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["args"][1], str(self.clone / "models" / "q2.gguf"), "the config keeps naming the models where they are")
-        self.assertEqual(cfg["exe"], str(self.root / "engine" / "strata.exe"))
+        self.assertEqual(cfg["exe"], str(self.root / "engine" / "quasar.exe"))
 
     def test_no_move_in_the_old_layout_or_an_installed_terminal(self):
         self.assertEqual(self.run_it(self.clone), ([], ""))
-        installed = self.tmp / "share" / "strata" / "terminal"
+        installed = self.tmp / "share" / "quasar" / "terminal"
         installed.mkdir(parents=True)
         self.assertEqual(self.run_it(installed), ([], ""))
-        self.assertTrue((self.clone / "strata-q2_0.json").exists())
+        self.assertTrue((self.clone / "quasar-q2_0.json").exists())
 
 
 class MainMovesFirst(unittest.TestCase):

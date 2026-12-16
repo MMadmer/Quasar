@@ -9,7 +9,7 @@
 
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 // Reuses resident packed S8_K (qp int8 [rows][K], ep fp32 [rows][K/64]) with 2-stage cp.async
 // and INT8 m16n8k32 + 0x4B400000 fast exact I2F. Exact per-64-group scales.
@@ -34,4 +34,4 @@ void bw_prefill_warmup(int dev);
 
 void bw_prefill_release();
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

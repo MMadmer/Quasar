@@ -1,6 +1,6 @@
 #!/bin/bash
 # exitcodes.sh: exit codes of the CLI error cases of ling32-metal, read right after each command (no pipe).  Run on m1002.  None of these loads a model or touches the GPU.
-S=~/strata-mac/ling32
+S=~/quasar-mac/ling32
 B=$S/bin/ling32-metal
 M=$S/models/Ling-3.2-Air-SQ-96.strata
 $B --version > /tmp/l32_o.txt 2> /tmp/l32_e.txt; echo "--version: rc=$? stdout=$(head -1 /tmp/l32_o.txt)"

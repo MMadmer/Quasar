@@ -1,7 +1,7 @@
-// src/q4lite/q4_r9700_draft.hpp - STRATA_R9700_Q4 drafter switches & online adaptive budget controller
+// src/q4lite/q4_r9700_draft.hpp - QUASAR_R9700_Q4 drafter switches & online adaptive budget controller
 // for Radeon AI PRO R9700 (gfx1201, 64 CUs / 32 WGPs, >= 30 GiB discrete VRAM).
 //
-// OFF by default: with STRATA_R9700_Q4 unset or 0, every caller runs the stock v0.2.30 path unchanged.
+// OFF by default: with QUASAR_R9700_Q4 unset or 0, every caller runs the stock v0.2.30 path unchanged.
 // All drafter optimizations (L3-resident Q4/Q8 MTP trunk, BPE+special Q4 shortlist draft head,
 // 1-graph fused MTP rounds, 16-node Hybrid Tree + confidence forks + 6-gram GPU SuffixIndex,
 // HIP gfx1201 WMMA DFlash2 + 2-block chaining, and adaptive N budget control) are 100% mathematically
@@ -17,22 +17,22 @@
 #include <mutex>
 
 #include <cuda_runtime.h>
-#if defined(STRATA_USE_HIP)
-#include "strata/kernels/gfx_arch.hpp"
+#if defined(QUASAR_USE_HIP)
+#include "quasar/kernels/gfx_arch.hpp"
 #endif
-#include "strata/core/halo_env.hpp"
+#include "quasar/core/halo_env.hpp"
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 namespace r9700_draft_detail {
 
-inline bool truthy(const char* e) { return strata::core::halo_env_truthy(e); }
+inline bool truthy(const char* e) { return quasar::core::halo_env_truthy(e); }
 
-// -1 off, 1 exact (STRATA_R9700_Q4_EXACT=1), 2 fast
+// -1 off, 1 exact (QUASAR_R9700_Q4_EXACT=1), 2 fast
 inline int env_mode() {
     static const int m = [] {
-        if (!truthy(std::getenv("STRATA_R9700_Q4"))) return -1;
-        return truthy(std::getenv("STRATA_R9700_Q4_EXACT")) ? 1 : 2;
+        if (!truthy(std::getenv("QUASAR_R9700_Q4"))) return -1;
+        return truthy(std::getenv("QUASAR_R9700_Q4_EXACT")) ? 1 : 2;
     }();
     return m;
 }
@@ -43,7 +43,7 @@ inline bool card_ok(int dev) {
     if (dev < 0 || dev >= 64) return false;
     std::lock_guard<std::mutex> lk(mu);
     if (st[dev] == 0) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
         cudaDeviceProp p{};
         int integ = 0;
         const bool got = cudaGetDeviceProperties(&p, dev) == cudaSuccess &&
@@ -55,11 +55,11 @@ inline bool card_ok(int dev) {
         const bool ok = is_gfx1201 && cu_ok && vram_ok && (integ == 0);
         st[dev] = ok ? 1 : 2;
         if (ok) {
-            std::fprintf(stderr, "q4lite: STRATA_R9700_Q4 drafter on (%s form) for device %d (%s, %s, %d MPs, %.1f GiB)\n",
+            std::fprintf(stderr, "q4lite: QUASAR_R9700_Q4 drafter on (%s form) for device %d (%s, %s, %d MPs, %.1f GiB)\n",
                          env_mode() == 1 ? "exact" : "fast", dev, p.name, p.gcnArchName,
                          p.multiProcessorCount, static_cast<double>(p.totalGlobalMem) / (1024.0 * 1024.0 * 1024.0));
         } else {
-            std::fprintf(stderr, "q4lite: STRATA_R9700_Q4 drafter refused for device %d (%s, %s, %d MPs, %.1f GiB, integrated=%d): "
+            std::fprintf(stderr, "q4lite: QUASAR_R9700_Q4 drafter refused for device %d (%s, %s, %d MPs, %.1f GiB, integrated=%d): "
                                  "requires Radeon AI PRO R9700 (gfx1201, 64 CUs/32 WGPs, >=30 GiB discrete)\n",
                          dev, got ? p.name : "?", got ? p.gcnArchName : "?",
                          got ? p.multiProcessorCount : 0,
@@ -67,7 +67,7 @@ inline bool card_ok(int dev) {
         }
 #else
         st[dev] = 2;
-        std::fprintf(stderr, "q4lite: STRATA_R9700_Q4 drafter refused for device %d (non-HIP build)\n", dev);
+        std::fprintf(stderr, "q4lite: QUASAR_R9700_Q4 drafter refused for device %d (non-HIP build)\n", dev);
 #endif
     }
     return st[dev] == 1;
@@ -111,17 +111,17 @@ inline float r9700_draft_env_sub_float(const char* name, float def_val) {
     return static_cast<float>(std::atof(v));
 }
 
-// Per-feature R9700 lossless drafter sub-switches (all gated behind STRATA_R9700_Q4=1 + R9700 card guard)
-inline int  r9700_mtp_bits(int dev)       { return r9700_draft_on(dev) ? r9700_draft_env_sub_int("STRATA_R9700_Q4_MTP_BITS", 8) : 32; }
-inline bool r9700_mtp_head_q4(int dev)    { return r9700_draft_on(dev) && r9700_draft_env_sub("STRATA_R9700_Q4_MTP_HEAD_Q4", true); }
-inline int  r9700_mtp_vocab(int dev)      { return r9700_draft_on(dev) ? r9700_draft_env_sub_int("STRATA_R9700_Q4_MTP_VOCAB", 65536) : 0; }
-inline bool r9700_mtp_graph_on(int dev)   { return r9700_draft_on(dev) && r9700_draft_env_sub("STRATA_R9700_Q4_MTP_GRAPH", true); }
-inline bool r9700_mtp_tree_on(int dev)    { return r9700_draft_on(dev) && r9700_draft_env_sub("STRATA_R9700_Q4_MTP_TREE", true); }
-inline bool r9700_df2_on(int dev)         { return r9700_draft_on(dev) && r9700_draft_env_sub("STRATA_R9700_Q4_DF2", true); }
-inline bool r9700_df2_chain_on(int dev)   { return r9700_df2_on(dev)   && r9700_draft_env_sub("STRATA_R9700_Q4_DF2_CHAIN", true); }
-inline int  r9700_df2_vocab(int dev)      { return r9700_df2_on(dev)   ? r9700_draft_env_sub_int("STRATA_R9700_Q4_DF2_VOCAB", 65536) : 0; }
-inline bool r9700_suffix_on(int dev)      { return r9700_draft_on(dev) && r9700_draft_env_sub("STRATA_R9700_Q4_SUFFIX", true); }
-inline bool r9700_adapt_n_on(int dev)     { return r9700_draft_on(dev) && r9700_draft_env_sub("STRATA_R9700_Q4_ADAPT_N", true); }
+// Per-feature R9700 lossless drafter sub-switches (all gated behind QUASAR_R9700_Q4=1 + R9700 card guard)
+inline int  r9700_mtp_bits(int dev)       { return r9700_draft_on(dev) ? r9700_draft_env_sub_int("QUASAR_R9700_Q4_MTP_BITS", 8) : 32; }
+inline bool r9700_mtp_head_q4(int dev)    { return r9700_draft_on(dev) && r9700_draft_env_sub("QUASAR_R9700_Q4_MTP_HEAD_Q4", true); }
+inline int  r9700_mtp_vocab(int dev)      { return r9700_draft_on(dev) ? r9700_draft_env_sub_int("QUASAR_R9700_Q4_MTP_VOCAB", 65536) : 0; }
+inline bool r9700_mtp_graph_on(int dev)   { return r9700_draft_on(dev) && r9700_draft_env_sub("QUASAR_R9700_Q4_MTP_GRAPH", true); }
+inline bool r9700_mtp_tree_on(int dev)    { return r9700_draft_on(dev) && r9700_draft_env_sub("QUASAR_R9700_Q4_MTP_TREE", true); }
+inline bool r9700_df2_on(int dev)         { return r9700_draft_on(dev) && r9700_draft_env_sub("QUASAR_R9700_Q4_DF2", true); }
+inline bool r9700_df2_chain_on(int dev)   { return r9700_df2_on(dev)   && r9700_draft_env_sub("QUASAR_R9700_Q4_DF2_CHAIN", true); }
+inline int  r9700_df2_vocab(int dev)      { return r9700_df2_on(dev)   ? r9700_draft_env_sub_int("QUASAR_R9700_Q4_DF2_VOCAB", 65536) : 0; }
+inline bool r9700_suffix_on(int dev)      { return r9700_draft_on(dev) && r9700_draft_env_sub("QUASAR_R9700_Q4_SUFFIX", true); }
+inline bool r9700_adapt_n_on(int dev)     { return r9700_draft_on(dev) && r9700_draft_env_sub("QUASAR_R9700_Q4_ADAPT_N", true); }
 
 /// Online Adaptive Tree Budget Controller (100% lossless; chooses N in {6, 8, 12, 16} per round).
 /// Tracks empirical EMA of committed tokens / round_wall_ms for each candidate arm, plus instantaneous
@@ -202,4 +202,4 @@ private:
     std::array<int, kNumArms>    arm_pulls_{};
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

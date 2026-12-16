@@ -4,7 +4,7 @@
 // in the data section, and the tensors' payloads, each filled with a pattern the test can recognise.
 #pragma once
 
-#include "strata/artifact/gguf_reader.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -116,10 +116,10 @@ inline Written write(const std::filesystem::path& path, const std::vector<Kv>& k
     std::vector<uint64_t> bytes;
     uint64_t at = 0;
     for (const auto& t : ts) {
-        strata::TensorInfo info;
+        quasar::TensorInfo info;
         info.shape = t.shape;
         info.type = t.type;
-        const uint64_t n = t.bytes_override ? t.bytes_override : strata::tensor_payload_bytes(info);
+        const uint64_t n = t.bytes_override ? t.bytes_override : quasar::tensor_payload_bytes(info);
         if (n == 0)
             throw std::runtime_error("fixture: " + t.name + " has no whole-block byte count (set "
                                      "bytes_override to write it anyway)");

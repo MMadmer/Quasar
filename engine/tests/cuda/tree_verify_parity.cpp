@@ -1,11 +1,11 @@
 // tests/cuda/tree_verify_parity.cpp - GPU parity & microbench for Spec S2 UBTree + Bole/TreeWY kernels.
-#include "strata/kernels/tree_verify_kernels.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/native_ple_postops.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/gdn_pairing.hpp"
-#include "strata/spec/ubtree.hpp"
+#include "quasar/kernels/tree_verify_kernels.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/native_ple_postops.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/kernels/gdn_pairing.hpp"
+#include "quasar/spec/ubtree.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -21,7 +21,7 @@
 
 namespace {
 
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 void ck(cudaError_t e, const char* what) {
     if (e != cudaSuccess) {
@@ -65,7 +65,7 @@ void gdn_tree_fp64_oracle(const std::vector<float>& state_in, const std::vector<
     s_nodes_out.assign((size_t) T, std::vector<double>((size_t) S * h_v * S, 0.0));
 
     for (int head = 0; head < h_v; ++head) {
-        const int qh = STRATA_GDN_QH(head, h_k, h_v);
+        const int qh = QUASAR_GDN_QH(head, h_k, h_v);
         std::vector<std::vector<double>> S_node((size_t) T, std::vector<double>(S * S, 0.0));
         std::vector<double> S_init(S * S, 0.0);
         for (int r = 0; r < S; ++r)
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
         for (uint16_t& x : succ_cb) x = f32_to_bf16(nd(rng) * 0.25f);
         const int32_t anchor = 5;
 
-        const auto ref = strata::spec::select_ubtree_host(ROWS, anchor, cand.data(), [&](int d, int32_t prev, float out[16]) {
+        const auto ref = quasar::spec::select_ubtree_host(ROWS, anchor, cand.data(), [&](int d, int32_t prev, float out[16]) {
             for (int j = 0; j < 16; ++j) {
                 const int t = cand[d * 16 + j];
                 float acc = 0.0f;
@@ -349,7 +349,7 @@ int main(int argc, char** argv) {
             ck(cudaMemcpy(d_hist, h_hist.data(), h_hist.size() * 4, cudaMemcpyHostToDevice), "cp");
             ck(cudaMemcpy(d_par, TOPOS[ti], 32, cudaMemcpyHostToDevice), "cp");
             int32_t h_dfs[8] = {};
-            strata::spec::pack_tree_dfs_ops(TOPOS[ti], 8, h_dfs);
+            quasar::spec::pack_tree_dfs_ops(TOPOS[ti], 8, h_dfs);
             ck(cudaMemcpy(d_par + 8, h_dfs, 32, cudaMemcpyHostToDevice), "cp");
             ck(cudaMemcpy(d_anc, anc, 32, cudaMemcpyHostToDevice), "cp");
 
@@ -506,8 +506,8 @@ int main(int argc, char** argv) {
     // Test 5: native_ple_postops_tree_snap parity (linear + ubtree, read-only history)
     // ------------------------------------------------------------------------
     {
-        constexpr int PN = strata::core::kCompiledGeometry.n_embd;
-        constexpr int PH = strata::core::kCompiledGeometry.hc;
+        constexpr int PN = quasar::core::kCompiledGeometry.n_embd;
+        constexpr int PH = quasar::core::kCompiledGeometry.hc;
         constexpr int PD = PN * PH;
         constexpr int PHIST = NG_HIST;
         constexpr int PT = 8;
@@ -684,7 +684,7 @@ int main(int argc, char** argv) {
             uint32_t anc[8] = {};
             for (int u = 1; u < Tq; ++u) anc[u] = anc[TOPOS[3][u]] | (1u << TOPOS[3][u]);
             int32_t h_dfs6[8] = {};
-            strata::spec::pack_tree_dfs_ops(TOPOS[3], Tq, h_dfs6);
+            quasar::spec::pack_tree_dfs_ops(TOPOS[3], Tq, h_dfs6);
             ck(cudaMemcpy(d_par, TOPOS[3], 32, cudaMemcpyHostToDevice), "cp");
             ck(cudaMemcpy(d_par + 8, h_dfs6, 32, cudaMemcpyHostToDevice), "cp");
             ck(cudaMemcpy(d_anc, anc, 32, cudaMemcpyHostToDevice), "cp");
@@ -893,7 +893,7 @@ int main(int argc, char** argv) {
         ck(cudaEventCreate(&eb), "ev"); ck(cudaEventCreate(&ee), "ev");
         for (int bti : {0, 3}) {
             int32_t h_dfs_b[8] = {};
-            strata::spec::pack_tree_dfs_ops(TOPOS[bti], 8, h_dfs_b);
+            quasar::spec::pack_tree_dfs_ops(TOPOS[bti], 8, h_dfs_b);
             ck(cudaMemcpy(d_par, TOPOS[bti], 32, cudaMemcpyHostToDevice), "cp");
             ck(cudaMemcpy(d_par + 8, h_dfs_b, 32, cudaMemcpyHostToDevice), "cp");
             ck(cudaMemcpy(d_anc, anc, 32, cudaMemcpyHostToDevice), "cp");

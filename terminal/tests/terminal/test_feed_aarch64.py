@@ -1,4 +1,4 @@
-"""The Linux ARM64 (DGX Spark) Terminal reads strata-feed-linux-aarch64.json; every other machine reads strata-feed.json, as before.
+"""The Linux ARM64 (DGX Spark) Terminal reads quasar-feed-linux-aarch64.json; every other machine reads quasar-feed.json, as before.
 
 Why: a Control older than 0.1.53 refuses a feed that names a platform it does not know, so the linux-aarch64 entries cannot be in the common
 feed. Same format, same signing key; only the file name differs.
@@ -19,17 +19,17 @@ sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
 sys.path.insert(0, str(ROOT))
 
 import feed_tool  # noqa: E402
-from strata_cli import update_cmd  # noqa: E402
-from strata_control import feed as feedmod  # noqa: E402
-from strata_control import updater  # noqa: E402
+from quasar_cli import update_cmd  # noqa: E402
+from quasar_control import feed as feedmod  # noqa: E402
+from quasar_control import updater  # noqa: E402
 
-COMMON = "strata-feed.json"
-ARM = "strata-feed-linux-aarch64.json"
+COMMON = "quasar-feed.json"
+ARM = "quasar-feed-linux-aarch64.json"
 RELEASE = "https://github.com/Niko1221/Strata/releases/latest/download"
 
 
 def host(platform):
-    return mock.patch("strata_control.feed.host_platform", return_value=platform)
+    return mock.patch("quasar_control.feed.host_platform", return_value=platform)
 
 
 class FeedFileName(unittest.TestCase):
@@ -45,7 +45,7 @@ class FeedFileName(unittest.TestCase):
             self.assertEqual(feedmod.feed_name(), COMMON)
 
     def test_an_unknown_os_reads_the_common_feed(self):
-        with mock.patch("strata_control.feed.host_platform", side_effect=RuntimeError("no")):
+        with mock.patch("quasar_control.feed.host_platform", side_effect=RuntimeError("no")):
             self.assertEqual(feedmod.feed_name(), COMMON)
 
     def test_the_common_name_and_default_are_unchanged(self):
@@ -95,7 +95,7 @@ class DefaultSource(unittest.TestCase):
 
 
 class ArmCopyFollowsLaterPasses(unittest.TestCase):
-    """make_local_feed.py copies strata-feed.json to strata-feed-linux-aarch64.json after its own build-feed pass; a later pass (the shape engines) must
+    """make_local_feed.py copies quasar-feed.json to quasar-feed-linux-aarch64.json after its own build-feed pass; a later pass (the shape engines) must
     refresh that copy, or the ARM64 Terminal reads a feed without the engines (GRID's Spark cell: "the update feed has no engine for Inkling-2-Mini")."""
 
     def test_a_later_pass_rewrites_the_arm_copy(self):
@@ -136,7 +136,7 @@ class ReadsTheRightFile(unittest.TestCase):
         tmp = folder / "_tmp"
         feed_tool.build_feed(tmp, key=self.key, sequence=sequence)
         for suffix in ("", ".sig"):
-            shutil.copy2(tmp / ("strata-feed.json" + suffix), folder / (name + suffix))
+            shutil.copy2(tmp / ("quasar-feed.json" + suffix), folder / (name + suffix))
         shutil.rmtree(tmp)
 
     def test_a_folder_with_both_files(self):
@@ -174,7 +174,7 @@ class ReadsTheRightFile(unittest.TestCase):
             asked.append(location)
             raise feedmod.transfer.TransferError("stop here")
 
-        with mock.patch("strata_control.feed.transfer.read_small", side_effect=read_small):
+        with mock.patch("quasar_control.feed.transfer.read_small", side_effect=read_small):
             for plat, want in (("linux-aarch64", ARM), ("linux-x86_64", COMMON), ("windows-x86_64", COMMON), ("macos-arm64", COMMON)):
                 asked.clear()
                 with host(plat), self.assertRaises(feedmod.FeedError):

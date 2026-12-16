@@ -10,7 +10,7 @@
 #include "own/device.hpp"
 #include "own/host_alloc.hpp"
 
-namespace own = strata::hy4_flash::own;
+namespace own = quasar::hy4_flash::own;
 
 static int g_fail = 0;
 static void check(bool ok, const std::string& what) {

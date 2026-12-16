@@ -1,10 +1,10 @@
 // T2b: merged attention against independent queries, including device-length graph replay.
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include "own/device.hpp"
-#include "strata/kernels/pdl.hpp"
+#include "quasar/kernels/pdl.hpp"
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <algorithm>
@@ -33,7 +33,7 @@ void equal(float a, float b) {
     ++values;
 }
 std::vector<uint8_t> weights(int type, int ni, int no, int heads, unsigned seed) {
-    std::vector<uint8_t> w(strata::hy4_flash::own::mmvq_weight_bytes(type, ni, no) * heads);
+    std::vector<uint8_t> w(quasar::hy4_flash::own::mmvq_weight_bytes(type, ni, no) * heads);
     std::mt19937 rng(seed);
     for (auto& b : w) b = uint8_t(rng());
     const int block_bytes = type == 8 ? 34 : 144;
@@ -45,16 +45,16 @@ std::vector<uint8_t> weights(int type, int ni, int no, int heads, unsigned seed)
     return w;
 }
 void run(const char* name, int nope, int kr, int rot, int vh, int heads, int kt, int vt,
-         const void* wk, const void* wv, cudaStream_t stream, int format = strata::hy4_flash::kKvF16) {
-    using namespace strata::hy4_flash;
+         const void* wk, const void* wv, cudaStream_t stream, int format = quasar::hy4_flash::kKvF16) {
+    using namespace quasar::hy4_flash;
     if (!mla_per_query_supported(kr, rot, heads, true, kt, vt))
         throw std::runtime_error("unsupported test geometry");
     constexpr int stride = 4352, nsel = 64;
     const int qh = nope + rot;
-    Device dk(strata::hy4_flash::own::mmvq_weight_bytes(kt, nope, kr) * heads);
-    Device dv(strata::hy4_flash::own::mmvq_weight_bytes(vt, kr, vh) * heads);
-    dk.put(wk, strata::hy4_flash::own::mmvq_weight_bytes(kt, nope, kr) * heads);
-    dv.put(wv, strata::hy4_flash::own::mmvq_weight_bytes(vt, kr, vh) * heads);
+    Device dk(quasar::hy4_flash::own::mmvq_weight_bytes(kt, nope, kr) * heads);
+    Device dv(quasar::hy4_flash::own::mmvq_weight_bytes(vt, kr, vh) * heads);
+    dk.put(wk, quasar::hy4_flash::own::mmvq_weight_bytes(kt, nope, kr) * heads);
+    dv.put(wv, quasar::hy4_flash::own::mmvq_weight_bytes(vt, kr, vh) * heads);
     std::mt19937 rng(93021);
     std::uniform_real_distribution<float> dist(-.5f, .5f);
     std::vector<__half> keys(std::size_t(stride) * kr), pe(std::size_t(stride) * rot);
@@ -154,34 +154,34 @@ void run(const char* name, int nope, int kr, int rot, int vh, int heads, int kt,
 }
 int main() {
     int devices = 0; if (cudaGetDeviceCount(&devices) != cudaSuccess || !devices) return 77;
-    // STRATA_HY4_FLASH_DEVICE=N runs the whole test on device N (the engine option, applied the way run() applies it).
-    if (const char* dv = std::getenv("STRATA_HY4_FLASH_DEVICE")) {
+    // QUASAR_HY4_FLASH_DEVICE=N runs the whole test on device N (the engine option, applied the way run() applies it).
+    if (const char* dv = std::getenv("QUASAR_HY4_FLASH_DEVICE")) {
         const int d = std::atoi(dv);
-        if (d < 0 || d >= devices) { std::printf("STRATA_HY4_FLASH_DEVICE=%s is not a device\n", dv); return 2; }
-        strata::hy4_flash::own::set_selected_device(d);
+        if (d < 0 || d >= devices) { std::printf("QUASAR_HY4_FLASH_DEVICE=%s is not a device\n", dv); return 2; }
+        quasar::hy4_flash::own::set_selected_device(d);
         if (cudaSetDevice(d) != cudaSuccess) return 2;
         std::printf("attention_window_parity on device %d\n", d);
     }
     try {
-        strata::kernels::pdl_scope() = strata::kernels::pdl_supported();
+        quasar::kernels::pdl_scope() = quasar::kernels::pdl_supported();
         cudaStream_t stream; ck(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
         auto wk = weights(12, 512, 512, 64, 12), wv = weights(12, 512, 128, 64, 91);
         auto qk = weights(8, 512, 512, 64, 17), qv = weights(8, 512, 128, 64, 97);
         run("Q4_K", 512, 512, 64, 128, 64, 12, 12, wk.data(), wv.data(), stream);
         run("Q8_0", 512, 512, 64, 128, 64, 8, 8, qk.data(), qv.data(), stream);
         run("Q8_0 drafter with Q8_0 KV", 512, 512, 64, 128, 64, 8, 8, qk.data(), qv.data(), stream,
-            strata::hy4_flash::kKvQ8);
+            quasar::hy4_flash::kKvQ8);
         run("Q8_0/Q4_K", 512, 512, 64, 128, 64, 8, 12, qk.data(), wv.data(), stream);
         run("Q4_K/Q8_0", 512, 512, 64, 128, 64, 12, 8, wk.data(), qv.data(), stream);
-        if (const char* path = std::getenv("STRATA_HY4_FLASH_GGUF")) {
-            strata::GgufFile gg(path);
+        if (const char* path = std::getenv("QUASAR_HY4_FLASH_GGUF")) {
+            quasar::GgufFile gg(path);
             const auto* k = gg.find("blk.0.attn_k_b.weight");
             const auto* v = gg.find("blk.0.attn_v_b.weight");
             if (!k || !v || k->shape.size() < 3 || v->shape.size() < 3)
                 throw std::runtime_error("missing real attention weights");
             run("real weights", int(k->shape[0]), int(k->shape[1]), 64, int(v->shape[1]), int(k->shape[2]),
                 int(k->type), int(v->type), gg.tensor_data(*k), gg.tensor_data(*v), stream);
-        } else std::puts("SKIP real weights: set STRATA_HY4_FLASH_GGUF");
+        } else std::puts("SKIP real weights: set QUASAR_HY4_FLASH_GGUF");
         ck(cudaStreamDestroy(stream)); std::printf("PASS %zu finite values identical\n", values); return 0;
     } catch (const std::exception& e) { std::fprintf(stderr, "FAIL: %s\n", e.what()); return 1; }
 }

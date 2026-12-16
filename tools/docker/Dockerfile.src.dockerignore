@@ -21,18 +21,18 @@ __pycache__/
 /packs/
 /mtp/
 /models/
-/Strata-data/
+/Quasar-data/
 # the folders tools/docker/entrypoint.sh creates in a mounted terminal/data/ (a link to llama.cpp, the models, the keys): never part of a build (#3644)
 /data/install/
 /data/state/
 /data/home/
-/data/Strata-data/
+/data/Quasar-data/
 engine/third_party/llama.cpp/
 terminal/third_party/llama.cpp/
 engine/third_party/*.zip
 *.done
 *.log
-strata-*.json
-strata-*.txt
+quasar-*.json
+quasar-*.txt
 run-*.sh
 run-*.bat

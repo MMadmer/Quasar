@@ -1,5 +1,5 @@
 """GitHub #5266 (Windows, RTX 5080, Qwen3.8-Flash-Next IQ3_S): the engine update's test start died with "the vision encoder did not start ... exit code 0xC0000005" and every engine update on that PC was
-rejected.  The run config had "ui_vision_enabled": false but its args still carried --vision and a "vision" section pointed at an older engine's strata-vision.exe.  The rules:
+rejected.  The run config had "ui_vision_enabled": false but its args still carried --vision and a "vision" section pointed at an older engine's quasar-vision.exe.  The rules:
   - the Read pictures box off (ui_vision_enabled false) means no --vision and no reader, whatever the args and the section say (vision_policy);
   - the reader comes from the engine in use, also for an absolute engine path (with_component_engine / with_current_reader);
   - a reader that does not start (GPU, then CPU) never stops the engine: text only, one plain line (text_only_after_reader_failure, wired in main);
@@ -23,11 +23,11 @@ from serve.server_parts import engines, http_api  # noqa: E402
 
 
 def reporter_config() -> dict:
-    """A run config like the reporter's install\\strata-iq3_s.json."""
-    return {"exe": "component:strata-engine", "arch": "qwen3.8-flash-next", "backend": "cuda", "model_name": "qwen3.8-flash-next-iq3_s", "ui_vision_enabled": False,
-            "args": ["--pack", "C:/Strata/packs/iq3_s", "--native", "C:/Strata/models/IQ3_S/m-00001-of-00003.gguf", "--vision", "--vram-reserve-mib", "700", "--max-context", "32768"],
-            "vision": {"exe": "C:/Strata/components/engine/0.1.55-cuda13/strata-vision.exe", "mmproj": "C:/Strata/models/IQ3_S/mmproj-BF16.gguf",
-                       "model": "C:/Strata/models/IQ3_S/m-00001-of-00003.gguf", "gpu": True, "max_tokens": 1024}}
+    """A run config like the reporter's install\\quasar-iq3_s.json."""
+    return {"exe": "component:quasar-engine", "arch": "qwen3.8-flash-next", "backend": "cuda", "model_name": "qwen3.8-flash-next-iq3_s", "ui_vision_enabled": False,
+            "args": ["--pack", "C:/Quasar/packs/iq3_s", "--native", "C:/Quasar/models/IQ3_S/m-00001-of-00003.gguf", "--vision", "--vram-reserve-mib", "700", "--max-context", "32768"],
+            "vision": {"exe": "C:/Quasar/components/engine/0.1.55-cuda13/quasar-vision.exe", "mmproj": "C:/Quasar/models/IQ3_S/mmproj-BF16.gguf",
+                       "model": "C:/Quasar/models/IQ3_S/m-00001-of-00003.gguf", "gpu": True, "max_tokens": 1024}}
 
 
 class ReadPicturesBox(unittest.TestCase):
@@ -37,7 +37,7 @@ class ReadPicturesBox(unittest.TestCase):
         out = http_api.vision_policy(cfg, say=lines.append)
         self.assertNotIn("vision", out)
         self.assertNotIn("--vision", out["args"])
-        self.assertEqual(out["args"], ["--pack", "C:/Strata/packs/iq3_s", "--native", "C:/Strata/models/IQ3_S/m-00001-of-00003.gguf", "--vram-reserve-mib", "700", "--max-context", "32768"])
+        self.assertEqual(out["args"], ["--pack", "C:/Quasar/packs/iq3_s", "--native", "C:/Quasar/models/IQ3_S/m-00001-of-00003.gguf", "--vram-reserve-mib", "700", "--max-context", "32768"])
         self.assertIn("vision", cfg)                                              # the config as read is not changed (the section stays in the file for when the box is ticked again)
         self.assertIn("--vision", cfg["args"])
         self.assertEqual(len(lines), 1)
@@ -72,23 +72,23 @@ class ReaderFromTheEngineInUse(unittest.TestCase):
             old, new = engine / "0.1.55-cuda13", engine / "0.1.73-cuda13"
             for folder in (old, new):
                 folder.mkdir(parents=True)
-                (folder / "strata-vision.exe").write_bytes(b"r")
-                (folder / "strata.exe").write_bytes(b"e")
-            cfg = {"exe": str(new / "strata.exe"), "vision": {"exe": str(old / "strata-vision.exe"), "mmproj": "m", "model": "x", "gpu": True}}
+                (folder / "quasar-vision.exe").write_bytes(b"r")
+                (folder / "quasar.exe").write_bytes(b"e")
+            cfg = {"exe": str(new / "quasar.exe"), "vision": {"exe": str(old / "quasar-vision.exe"), "mmproj": "m", "model": "x", "gpu": True}}
             out = http_api.with_component_engine(cfg)
-            self.assertEqual(Path(out["vision"]["exe"]), new / "strata-vision.exe")
-            self.assertEqual(cfg["vision"]["exe"], str(old / "strata-vision.exe"))           # the dict that came in is not changed
-            same = {"exe": str(new / "strata.exe"), "vision": {"exe": str(new / "strata-vision.exe")}}
+            self.assertEqual(Path(out["vision"]["exe"]), new / "quasar-vision.exe")
+            self.assertEqual(cfg["vision"]["exe"], str(old / "quasar-vision.exe"))           # the dict that came in is not changed
+            same = {"exe": str(new / "quasar.exe"), "vision": {"exe": str(new / "quasar-vision.exe")}}
             self.assertIs(http_api.with_component_engine(same), same)                         # the engine's own reader: nothing to say
 
     def test_a_reader_that_is_gone_is_replaced_too(self):
         with tempfile.TemporaryDirectory() as d:
             new = Path(d) / "engine" / "0.1.73-cuda13"
             new.mkdir(parents=True)
-            (new / "strata-vision.exe").write_bytes(b"r")
-            (new / "strata.exe").write_bytes(b"e")
-            cfg = {"exe": str(new / "strata.exe"), "vision": {"exe": str(Path(d) / "engine" / "0.1.55-cuda13" / "strata-vision.exe"), "mmproj": "m", "model": "x"}}
-            self.assertEqual(Path(http_api.with_component_engine(cfg)["vision"]["exe"]), new / "strata-vision.exe")
+            (new / "quasar-vision.exe").write_bytes(b"r")
+            (new / "quasar.exe").write_bytes(b"e")
+            cfg = {"exe": str(new / "quasar.exe"), "vision": {"exe": str(Path(d) / "engine" / "0.1.55-cuda13" / "quasar-vision.exe"), "mmproj": "m", "model": "x"}}
+            self.assertEqual(Path(http_api.with_component_engine(cfg)["vision"]["exe"]), new / "quasar-vision.exe")
 
 
 class ReaderThatDoesNotStart(unittest.TestCase):
@@ -106,7 +106,7 @@ class ReaderThatDoesNotStart(unittest.TestCase):
 
     def test_a_reader_that_cannot_be_spawned_raises_what_main_catches(self):
         with tempfile.TemporaryDirectory() as d:
-            gone = str(Path(d) / "no-such" / "strata-vision.exe")
+            gone = str(Path(d) / "no-such" / "quasar-vision.exe")
             vcfg = {"exe": gone, "mmproj": str(Path(d) / "m.gguf"), "model": str(Path(d) / "x.gguf"), "gpu": False}
             with self.assertRaises((RuntimeError, OSError)):
                 server.Vision(vcfg, log=None, env={}, lazy=False)

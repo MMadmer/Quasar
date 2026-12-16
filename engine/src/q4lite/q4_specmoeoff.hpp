@@ -1,21 +1,21 @@
 // src/q4lite/q4_specmoeoff.hpp - Phase 2 PR 2.3: SpecMoEOff++ & MoRE Hybrid Offload Engine for 8-24 GB Consumer GPUs.
 //
-// Four switch-gated subsystems (all OFF by default when STRATA_Q4_ARCH is unset/0 and individual switches are unset):
-//   1. STRATA_Q4_SPECMOEOFF     : Hybrid CPU MoE pool (AVX-512/AVX2/NEON/scalar) + mapped-host doorbell + multi-hit
+// Four switch-gated subsystems (all OFF by default when QUASAR_Q4_ARCH is unset/0 and individual switches are unset):
+//   1. QUASAR_Q4_SPECMOEOFF     : Hybrid CPU MoE pool (AVX-512/AVX2/NEON/scalar) + mapped-host doorbell + multi-hit
 //                                 (>= 2 tokens) win_mode expert deduplication onto double-buffered dma_stream VRAM slabs.
-//   2. STRATA_Q4_MORE_PREFETCH  : MoRE (arXiv:2609.18176v2, CKA=0.91) 1-layer-ahead speculative router prefetch (layers 0..23).
-//   3. STRATA_Q4_PLE_SPEC_BATCH : Speculative batch NVMe PLE prefetch (16*(k+1) rows) + compact 72-B IQ4_NL GPU dequant on ple_copy_stream.
-//   4. STRATA_Q4_ASYNC_ELASTIC  : Non-blocking async ElasticExperts::tick() promotions on promo_stream (implemented in q4_elastic.cu).
-//      STRATA_Q4_DYN_DRAFT_K    : SpecMoEOff rolling-EMA dynamic draft-length controller k*(s) in {2, 3, 4, 6, 8}.
+//   2. QUASAR_Q4_MORE_PREFETCH  : MoRE (arXiv:2609.18176v2, CKA=0.91) 1-layer-ahead speculative router prefetch (layers 0..23).
+//   3. QUASAR_Q4_PLE_SPEC_BATCH : Speculative batch NVMe PLE prefetch (16*(k+1) rows) + compact 72-B IQ4_NL GPU dequant on ple_copy_stream.
+//   4. QUASAR_Q4_ASYNC_ELASTIC  : Non-blocking async ElasticExperts::tick() promotions on promo_stream (implemented in q4_elastic.cu).
+//      QUASAR_Q4_DYN_DRAFT_K    : SpecMoEOff rolling-EMA dynamic draft-length controller k*(s) in {2, 3, 4, 6, 8}.
 //
 // Exact / Fast contract (AGENT-RULES-GPU.md §§1-2):
-//   - STRATA_Q4_ARCH unset/0 & sub-switches unset -> 0.2.29 behavior 100% unchanged.
-//   - STRATA_Q4_ARCH_EXACT=1 or STRATA_EXACT=1    -> exact FP32 CPU/GPU reduction order (0-ULP vs switch-off).
+//   - QUASAR_Q4_ARCH unset/0 & sub-switches unset -> 0.2.29 behavior 100% unchanged.
+//   - QUASAR_Q4_ARCH_EXACT=1 or QUASAR_EXACT=1    -> exact FP32 CPU/GPU reduction order (0-ULP vs switch-off).
 #pragma once
 
 #include "q4_model.hpp"
 #include "q4_moe_cpu.hpp"
-#include "strata/q4lite/q4_ple.hpp"
+#include "quasar/q4lite/q4_ple.hpp"
 
 #include <cuda_runtime.h>
 
@@ -25,9 +25,9 @@
 #include <string>
 #include <vector>
 
-namespace strata::kernels { class PleTable; }
+namespace quasar::kernels { class PleTable; }
 
-namespace strata::q4lite::specmoeoff {
+namespace quasar::q4lite::specmoeoff {
 
 // ---- Switch & tuning helpers (read once at startup) ----
 inline bool env_tri_bool(const char* name, bool dflt) {
@@ -42,45 +42,45 @@ inline int env_int_cfg(const char* name, int dflt) {
 }
 
 inline bool arch_master_on() {
-    static const bool on = env_tri_bool("STRATA_Q4_ARCH", false);
+    static const bool on = env_tri_bool("QUASAR_Q4_ARCH", false);
     return on;
 }
 
 inline bool exact_mode() {
-    static const bool ex = env_tri_bool("STRATA_Q4_ARCH_EXACT", false) ||
-                           env_tri_bool("STRATA_EXACT", false) ||
-                           env_tri_bool("STRATA_Q4_SPECMOEOFF_EXACT", false);
+    static const bool ex = env_tri_bool("QUASAR_Q4_ARCH_EXACT", false) ||
+                           env_tri_bool("QUASAR_EXACT", false) ||
+                           env_tri_bool("QUASAR_Q4_SPECMOEOFF_EXACT", false);
     return ex;
 }
 
 inline bool specmoeoff_on() {
-    static const bool on = env_tri_bool("STRATA_Q4_SPECMOEOFF", arch_master_on());
+    static const bool on = env_tri_bool("QUASAR_Q4_SPECMOEOFF", arch_master_on());
     return on;
 }
 
 inline bool more_prefetch_on() {
-    static const bool on = env_tri_bool("STRATA_Q4_MORE_PREFETCH", arch_master_on());
+    static const bool on = env_tri_bool("QUASAR_Q4_MORE_PREFETCH", arch_master_on());
     return on;
 }
 
 inline bool ple_spec_batch_on() {
-    static const bool on = env_tri_bool("STRATA_Q4_PLE_SPEC_BATCH", arch_master_on());
+    static const bool on = env_tri_bool("QUASAR_Q4_PLE_SPEC_BATCH", arch_master_on());
     return on;
 }
 
 inline bool async_elastic_on() {
-    static const bool on = env_tri_bool("STRATA_Q4_ASYNC_ELASTIC", arch_master_on());
+    static const bool on = env_tri_bool("QUASAR_Q4_ASYNC_ELASTIC", arch_master_on());
     return on;
 }
 
 inline bool dyn_draft_k_on() {
-    static const bool on = env_tri_bool("STRATA_Q4_DYN_DRAFT_K", arch_master_on());
+    static const bool on = env_tri_bool("QUASAR_Q4_DYN_DRAFT_K", arch_master_on());
     return on;
 }
 
 inline int multi_hit_threshold() {
     static const int v = [] {
-        const int x = env_int_cfg("STRATA_Q4_SPECMOEOFF_MULTI_HIT", 2);
+        const int x = env_int_cfg("QUASAR_Q4_SPECMOEOFF_MULTI_HIT", 2);
         return x < 1 ? 2 : x;
     }();
     return v;
@@ -88,7 +88,7 @@ inline int multi_hit_threshold() {
 
 inline int more_max_layer() {
     static const int v = [] {
-        const int x = env_int_cfg("STRATA_Q4_MORE_MAX_LAYER", 24);
+        const int x = env_int_cfg("QUASAR_Q4_MORE_MAX_LAYER", 24);
         return x < 0 ? 0 : (x > 40 ? 40 : x);
     }();
     return v;
@@ -96,28 +96,28 @@ inline int more_max_layer() {
 
 inline int more_max_experts() {
     static const int v = [] {
-        const int x = env_int_cfg("STRATA_Q4_MORE_MAX_EXP", 8);
+        const int x = env_int_cfg("QUASAR_Q4_MORE_MAX_EXP", 8);
         return x < 1 ? 1 : (x > 32 ? 32 : x);
     }();
     return v;
 }
 
 inline bool doorbell_enabled() {
-#if defined(STRATA_USE_HIP)
-    static const bool on = env_tri_bool("STRATA_Q4_SPECMOEOFF_DOORBELL", false);
+#if defined(QUASAR_USE_HIP)
+    static const bool on = env_tri_bool("QUASAR_Q4_SPECMOEOFF_DOORBELL", false);
 #else
-    static const bool on = env_tri_bool("STRATA_Q4_SPECMOEOFF_DOORBELL", true);
+    static const bool on = env_tri_bool("QUASAR_Q4_SPECMOEOFF_DOORBELL", true);
 #endif
     return on && specmoeoff_on();
 }
 
 inline bool stats_enabled() {
-    static const bool on = env_tri_bool("STRATA_Q4_SPECMOEOFF_STATS", false);
+    static const bool on = env_tri_bool("QUASAR_Q4_SPECMOEOFF_STATS", false);
     return on;
 }
 
 // ---- GPU Compact IQ4_NL PLE Dequant (72 B/row for head_dim=128 in q4_lite, 90 B/row for head_dim=160) ----
-// 0-ULP bit-identical to strata::kernels::iq4nl_dequant_row.
+// 0-ULP bit-identical to quasar::kernels::iq4nl_dequant_row.
 void ple_iq4nl_dequant_gpu(const uint8_t* d_raw, int64_t total_rows, int head_dim, int row_bytes, float* d_out, cudaStream_t s);
 
 // ---- SpecMoEOff Dynamic Draft-Length Controller k*(s) in {2, 3, 4, 6, 8} ----
@@ -218,12 +218,12 @@ public:
 
     // Subsystem 3 (Speculative Batch NVMe PLE Prefetch + Compact 72-B IQ4_NL GPU Dequant on ple_copy_stream):
     bool ple_compact_ready() const;
-    bool ple_issue_spec_batch(strata::kernels::PleTable* ple, const PleHash& hash,
+    bool ple_issue_spec_batch(quasar::kernels::PleTable* ple, const PleHash& hash,
                               const int32_t* ids, int N, const int32_t* ctx, int32_t img_tok = -1);
     bool ple_matches_batch(const int32_t* ids, int N, const int32_t* ctx) const;
-    bool ple_collect_upload_dequant(strata::kernels::PleTable* ple, float* d_ple_emb,
+    bool ple_collect_upload_dequant(quasar::kernels::PleTable* ple, float* d_ple_emb,
                                     int N, int ple_dim, cudaStream_t st, std::string& err);
-    void ple_cancel_batch(strata::kernels::PleTable* ple);
+    void ple_cancel_batch(quasar::kernels::PleTable* ple);
 
     const SpecMoEOffStats& stats() const;
     std::string report() const;
@@ -233,8 +233,8 @@ private:
     Impl* p_ = nullptr;
 };
 
-// Built-in self-test invoked by `strata-q4-lite --specmoeoff-selftest` (tests CPU SIMD parity across all 8 codecs,
+// Built-in self-test invoked by `quasar-q4-lite --specmoeoff-selftest` (tests CPU SIMD parity across all 8 codecs,
 // GPU IQ4_NL 72-B PLE dequant bit-exactness, PLE hash EOS/image rules, and DynDraftKController solver).
 bool specmoeoff_selftest(int device, std::string& report);
 
-}  // namespace strata::q4lite::specmoeoff
+}  // namespace quasar::q4lite::specmoeoff

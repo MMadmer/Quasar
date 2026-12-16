@@ -15,7 +15,7 @@ constexpr int kI8Ld = 80;   // bytes per row of the int8 weight / activation til
 #define Q4I8_NST 1   // staging buffers of the weight superblock: 1 = single (the S8_K dense tile 50 -> 33 KB, so 3 resident blocks an SM on a 100 KB card instead of 2; the experts 3-4 instead of 2-3), 2 = double buffered (the next superblock's cp.async overlaps the tile).  Bit-identical results; Ultra, 5090: +14 % prompt speed with 1
 #endif
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 __device__ __forceinline__ void mma16832_s8(int (&c)[4], const uint32_t (&a)[4], uint32_t b0, uint32_t b1) {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
     asm volatile("mma.sync.aligned.m16n8k32.row.col.s32.s8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};\n"
@@ -53,7 +53,7 @@ __device__ unsigned long long g_i8prof[32];
 
 constexpr int tc8_ns(int mode) { return mode == 1 ? 1 : 2; }   // mode (g_pf_i8_*): 1 = one int8 slice, 2 = two slices (the default of the flag)
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 // The staged superblock of 64 rows, like TcStage / tc_stage_issue / tc_stage_row of the fp16 kernels but with an ODD row stride in words: the decode reads one byte a lane from 16 rows, and S1.5's 16-word rows
 // (58 B + 6) put all of them on two shared-memory banks (an 8-way conflict on every decode load).
 template <int C, bool CP16 = false>
@@ -113,7 +113,7 @@ constexpr size_t tc8_smem_bytes(int ns, int tn) {
     const size_t cb = static_cast<size_t>(tn) * kTcCl * 4;
     return main > cb ? main : cb;
 }
-#endif   // !STRATA_USE_HIP: Tc8Stage
+#endif   // !QUASAR_USE_HIP: Tc8Stage
 template <int NS>
 __global__ void __launch_bounds__(256) k_split_act_i8(const float* __restrict__ x, size_t n_groups, int8_t* __restrict__ q1, int8_t* __restrict__ q2, float* __restrict__ sc_out) {
     const size_t gi = static_cast<size_t>(blockIdx.x) * (blockDim.x >> 5) + (threadIdx.x >> 5);
@@ -137,7 +137,7 @@ __global__ void __launch_bounds__(256) k_split_act_i8(const float* __restrict__ 
 }
 
 // grid (row blocks of 64, tiles), block 128 = 4 warps x 16 weight rows; same contract as tc_body (pairs null: dense tokens tok0 ..; K range = superblocks [sb0, sb1); out[row * out_stride + r])
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 template <int C, bool DN, int NS, int TN, int NST = Q4I8_NST, bool CP16 = false, int L = 0>
 __device__ __forceinline__ void tc8_body(uint8_t* smem, const uint8_t* wbase, int rows, int K, int sb0, int sb1, const int* pairs, int tok0, int nt, int top_k, const int8_t* __restrict__ x1,
                                          const int8_t* __restrict__ x2, const float* __restrict__ xs, float* __restrict__ out, int out_stride, const uint32_t* __restrict__ e8p) {
@@ -343,7 +343,7 @@ __device__ __forceinline__ void tc8_body(uint8_t* smem, const uint8_t* wbase, in
     P_MARK(7);
     P_END();
 }
-#else   // STRATA_USE_HIP: tc8_body for gfx11 / gfx12
+#else   // QUASAR_USE_HIP: tc8_body for gfx11 / gfx12
 #if defined(__GFX12__)
 typedef int iu8frag_t __attribute__((ext_vector_type(2)));   // gfx12: 8 int8 a lane (row l % 16, k = 8 (l / 16) .. +7)
 #else
@@ -528,7 +528,7 @@ __global__ void __launch_bounds__(128) k_tc8(const uint8_t* __restrict__ sec4, c
     const uint8_t* slab = slab_ptrs ? slab_ptrs[layer_base + e] : sec4 + d.off;
     if (!slab) return;
     const int first = exp_start[e] + j * TN, nt = min(TN, exp_cnt[e] - j * TN);
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     tc8_body<C, DN, NS, TN, NST, CP16, L>(smem, slab + (DN ? d.dn_off : 2 * I), rows, K, 0, K >> 8, perm + first, 0, nt, top_k, x1, x2, xs, out, rows, e8p);
 #else
     tc8_body<C, DN, NS, TN, L>(smem, slab + (DN ? d.dn_off : 2 * I), rows, K, 0, K >> 8, perm + first, 0, nt, top_k, x1, x2, xs, out, rows, e8p);
@@ -536,7 +536,7 @@ __global__ void __launch_bounds__(128) k_tc8(const uint8_t* __restrict__ sec4, c
 #endif
 }
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 // Packed S8_K dense Tensor Core body (qp int8 [rows][K], ep fp32 [rows][K / 64]): no 262-byte superblock staging needed (10 KiB smem vs 33 KiB).
 template <int NS, int TN>
 __global__ void __launch_bounds__(128) k_tc8_dense_p(const int8_t* __restrict__ qp, const float* __restrict__ ep, int rows, int K, int N, const int8_t* __restrict__ x1, const int8_t* __restrict__ x2,
@@ -667,7 +667,7 @@ __global__ void __launch_bounds__(128) k_tc8_dense(const uint8_t* __restrict__ W
     extern __shared__ __align__(128) uint8_t smem[];
     const int nsb = K >> 8, per = nsb / gridDim.z;
     const int tok0 = blockIdx.y * TN;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     tc8_body<C, true, NS, TN, NST, false, L>(smem, W, rows, K, blockIdx.z * per, (blockIdx.z + 1) * per, nullptr, tok0, min(TN, N - tok0), 1, x1, x2, xs, out + blockIdx.z * zstride, out_stride, e8p);
 #else
     tc8_body<C, true, NS, TN, L>(smem, W, rows, K, blockIdx.z * per, (blockIdx.z + 1) * per, nullptr, tok0, min(TN, N - tok0), 1, x1, x2, xs, out + blockIdx.z * zstride, out_stride, e8p);

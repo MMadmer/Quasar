@@ -75,7 +75,7 @@ test('View log opens for any helper that has steps, and lists them', () => {
 });
 
 test('messages and archive choices survive reopening and are scoped to their chat and helper', t => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-helper-records-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-helper-records-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const writer = createHelperRecords(root);
   const message = writer.message('c1', 'h1', { messageId: 'm1', delivery: 'steer' }, 'Keep the exact text.\nSecond line.');

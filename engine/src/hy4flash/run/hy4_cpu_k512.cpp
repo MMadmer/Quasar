@@ -2,7 +2,7 @@
 // Kept in a separate translation unit from hy4_cpu_experts.cpp so MSVC compiles THIS TU with /arch:AVX512
 // while hy4_cpu_experts.cpp compiles with /arch:AVX2 (zero EVEX 0x62 instructions in AVX2/AVX-VNNI/dispatch).
 // All constant tables are constexpr (pure .rdata, zero dynamic initializers executed before CPUID dispatch).
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors.
 #include "hy4_cpu_k512.h"
 
 #if (defined(__x86_64__) || defined(_M_X64)) && !defined(HY4_NO_FAST)
@@ -27,7 +27,7 @@ namespace hy4 {
 namespace k512 {
 namespace {
 
-using strata::quant::sk::BlockQ8_1_G64;
+using quasar::quant::sk::BlockQ8_1_G64;
 
 struct FastConsts {
     alignas(64) uint8_t idx4[4][64]{};     // vpermi2b index: plane j of the 128-byte nibble array (S4/S5/S6)

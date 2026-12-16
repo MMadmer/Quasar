@@ -3,10 +3,10 @@
 #include <cstdlib>
 #include <vector>
 
-#include "strata/program/split_rules.hpp"
-#include "strata/program/stage_reserve.hpp"
+#include "quasar/program/split_rules.hpp"
+#include "quasar/program/stage_reserve.hpp"
 
-using namespace strata::program::split_rules;
+using namespace quasar::program::split_rules;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)
@@ -91,7 +91,7 @@ int main() {
         const std::vector<double> big = link_miss_scale({26.0, 6.0, 0.2, -1.0});
         CHECK(big[0] == 1.0 && big[1] > 4.3 && big[1] < 4.4 && big[2] == 64.0 && big[3] == 1.0);
         CHECK(link_miss_scale({-1.0, -1.0})[1] == 1.0);
-        // BW-MG: PCIe 4.0 x2 (3.6 GB/s) beside x8 (14.1 GB/s) is a gap of 3.92: unscaled by default, scaled from STRATA_SPLIT_LINK_MIN=3
+        // BW-MG: PCIe 4.0 x2 (3.6 GB/s) beside x8 (14.1 GB/s) is a gap of 3.92: unscaled by default, scaled from QUASAR_SPLIT_LINK_MIN=3
         const std::vector<double> x2x8 = link_miss_scale({3.6, 14.1});
         CHECK(x2x8[0] == 1.0 && x2x8[1] == 1.0);
         const std::vector<double> x2x8s = link_miss_scale({14.1, 3.6}, 3.0);
@@ -171,12 +171,12 @@ int main() {
         // CUDA1's room before its session carve, planned as the cache step will size it: 7578 MiB free, 5800 + 256 + 96
         // reserved, 1000 for the drafter and the head, DFlash2's drafter over that (112) and what it binds after the cache
         // (160 MiB in serve)
-        strata::program::stage_reserve::Inputs in;
+        quasar::program::stage_reserve::Inputs in;
         in.base_reserve_mib = 5800 + 256;
         in.later = true;
         in.drafter = true;
-        in.df2_bind_mib = strata::program::stage_reserve::df2_search_mib(true);
-        const int64_t room = strata::program::stage_reserve::room_bytes(7578 * MiB, in);
+        in.df2_bind_mib = quasar::program::stage_reserve::df2_search_mib(true);
+        const int64_t room = quasar::program::stage_reserve::room_bytes(7578 * MiB, in);
         // each placement's session and weights on CUDA1: the search logged 143 MiB left at K=45 and 294 at K=47 of 426, and
         // (with the after-cache term alone booked) 57 at K=46 of 266
         const int64_t carve45 = (426 - 143) * MiB, carve46 = (266 - 57) * MiB, carve47 = (426 - 294) * MiB;
@@ -195,7 +195,7 @@ int main() {
             return by_speed.front();
         };
         CHECK(pick({45, 46, 47}) == 47);   // gap 3.66
-        CHECK(pick({46, 45, 47}) == 47);   // the pick with the after-cache term alone booked (gap 4.15, STRATA_SPLIT_LINK_MIN=4.5)
+        CHECK(pick({46, 45, 47}) == 47);   // the pick with the after-cache term alone booked (gap 4.15, QUASAR_SPLIT_LINK_MIN=4.5)
         CHECK(pick({47, 46, 45}) == 47);   // gap 4.34
         std::printf("split_rules_test: DFlash2 on CUDA1, gate off: K=45 holds %lld slots, K=46 %lld, K=47 %lld; pick K=%lld at "
                     "gap 3.66, K=%lld at 4.34\n", (long long) held(45)[1], (long long) held(46)[1], (long long) held(47)[1],
@@ -245,7 +245,7 @@ int main() {
         CHECK(fewer_cards(27.0, {17.5}, 0.0) == 0);
         CHECK(fewer_cards(27.0, {17.5}, -5.0) == 0);
 
-        // STRATA_SPLIT_FEWER_PCT sets the threshold in percent.  0 disables the rule.  An invalid value gives the default.
+        // QUASAR_SPLIT_FEWER_PCT sets the threshold in percent.  0 disables the rule.  An invalid value gives the default.
         CHECK(fewer_cards_pct_resolve(nullptr) == kFewerCardsPct);
         CHECK(fewer_cards_pct_resolve("") == kFewerCardsPct);
         CHECK(fewer_cards_pct_resolve("35") == 35.0);
@@ -259,8 +259,8 @@ int main() {
             CHECK(one.find("predicts 17.5 ms") != std::string::npos);
             CHECK(one.find("35% less than K=10 (27.0 ms)") != std::string::npos);
             CHECK(one.find("`--gpu 1` and no `--layer-split`") != std::string::npos);
-            CHECK(one.find("strata launch --gpu-roles") != std::string::npos);
-            CHECK(one.find("STRATA_SPLIT_FEWER_PCT=0") != std::string::npos);
+            CHECK(one.find("quasar launch --gpu-roles") != std::string::npos);
+            CHECK(one.find("QUASAR_SPLIT_FEWER_PCT=0") != std::string::npos);
             const std::string two = fewer_cards_advice("CUDA0 (A)", "CUDA1 (B), CUDA2 (C)", {1, 2}, 20.0, 30.0, "5,9");
             CHECK(two.find("CUDA_VISIBLE_DEVICES=1,2") != std::string::npos);
             CHECK(two.find("keep `--layer-split auto`") != std::string::npos);

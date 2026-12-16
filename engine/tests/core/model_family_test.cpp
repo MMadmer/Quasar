@@ -11,7 +11,7 @@
 // verdict and the layout check over every shard.
 #include "gguf_fixture.hpp"
 
-#include "strata/core/family_layout.hpp"
+#include "quasar/core/family_layout.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -32,7 +32,7 @@ struct TempDir {
     fs::path path;
     TempDir() {
         path = fs::temp_directory_path() /
-               ("strata-model-family-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+               ("quasar-model-family-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path);
     }
     ~TempDir() {
@@ -90,29 +90,29 @@ std::vector<Kv> metadata(const char* arch, const Dims& d, uint64_t vocab) {
 }
 
 /// The tensors the layout table of `g` names, as F32 fixtures.
-std::vector<Tensor> tensors_of(const strata::core::ModelGeometry& g) {
+std::vector<Tensor> tensors_of(const quasar::core::ModelGeometry& g) {
     std::vector<Tensor> ts;
     uint8_t seed = 1;
     auto add = [&](const std::string& name, const std::vector<int64_t>& shape) {
         std::vector<uint64_t> s(shape.begin(), shape.end());
         ts.push_back({name, s, F32, seed++});
     };
-    for (const auto& w : strata::core::global_tensors(g)) add(w.name, w.shape);
+    for (const auto& w : quasar::core::global_tensors(g)) add(w.name, w.shape);
     for (int64_t l = 0; l < g.n_layers + g.n_mtp_layers; ++l)
-        for (const auto& w : strata::core::layer_tensors(g, l)) add("blk." + std::to_string(l) + "." + w.name, w.shape);
+        for (const auto& w : quasar::core::layer_tensors(g, l)) add("blk." + std::to_string(l) + "." + w.name, w.shape);
     return ts;
 }
 
-bool geometry_of(const fs::path& p, strata::core::ModelGeometry& g, int64_t& k, std::string& err) {
-    const strata::GgufFile f(p.string());
-    return strata::core::geometry_from_gguf(f, g, k, err);
+bool geometry_of(const fs::path& p, quasar::core::ModelGeometry& g, int64_t& k, std::string& err) {
+    const quasar::GgufFile f(p.string());
+    return quasar::core::geometry_from_gguf(f, g, k, err);
 }
 
 std::string layout_error(const fs::path& dir, const char* arch, const Dims& d, uint64_t vocab,
                          void (*mutate)(std::vector<Tensor>&)) {
     const fs::path meta = dir / "meta.gguf";
     fixture::write(meta, metadata(arch, d, vocab), {});
-    strata::core::ModelGeometry g;
+    quasar::core::ModelGeometry g;
     int64_t k = 0;
     std::string err;
     if (std::string(arch) == "qwen35moe") {
@@ -143,41 +143,41 @@ std::string layout_error(const fs::path& dir, const char* arch, const Dims& d, u
     if (mutate) mutate(ts);
     const fs::path model = dir / (std::string(arch) + "-tiny.gguf");
     fixture::write(model, metadata(arch, d, vocab), ts);
-    const strata::GgufModel m({model.string()});
+    const quasar::GgufModel m({model.string()});
     size_t n = 0;
-    if (!strata::core::check_gguf_layout(m, g, err, &n)) return err;
+    if (!quasar::core::check_gguf_layout(m, g, err, &n)) return err;
     return {};
 }
 
 int real_model(const std::string& any) {
     try {
-        const strata::GgufModel m = strata::GgufModel::open(any);
-        const std::string arch = strata::check_architecture(m.meta());
+        const quasar::GgufModel m = quasar::GgufModel::open(any);
+        const std::string arch = quasar::check_architecture(m.meta());
         std::printf("  %zu shard(s); architecture guard: %s; engine guard: %s\n", m.size(),
                     arch.empty() ? "ok" : arch.c_str(),
-                    strata::check_engine_architecture(m.meta()).empty() ? "runs"
-                                                                         : strata::check_engine_architecture(m.meta()).c_str());
+                    quasar::check_engine_architecture(m.meta()).empty() ? "runs"
+                                                                         : quasar::check_engine_architecture(m.meta()).c_str());
         if (!arch.empty()) return 1;
-        strata::core::ModelGeometry g;
+        quasar::core::ModelGeometry g;
         int64_t k = 0;
         std::string err;
-        if (!strata::core::geometry_from_gguf(m.meta(), g, k, err)) {
+        if (!quasar::core::geometry_from_gguf(m.meta(), g, k, err)) {
             std::printf("  geometry: %s\n", err.c_str());
             return 1;
         }
         std::printf("  family %s: layers %lld (+%lld MTP), hidden %lld, attention %lld/%lld x %lld every %lld, GDN K %lld"
                     " V %lld x %lld conv %lld (%lld), MoE %lld experts top-%lld FF %lld shared %lld, hc %lld, indexer"
                     " %lld, vocab %lld\n",
-                    strata::model_family_title(g.family), (long long) g.n_layers, (long long) g.n_mtp_layers,
+                    quasar::model_family_title(g.family), (long long) g.n_layers, (long long) g.n_mtp_layers,
                     (long long) g.n_embd, (long long) g.n_head, (long long) g.n_head_kv, (long long) g.head_dim,
                     (long long) g.qsa_interval, (long long) g.ssm_k_heads, (long long) g.ssm_v_heads,
                     (long long) g.ssm_state_size, (long long) g.ssm_conv_channels, (long long) g.ssm_d_conv,
                     (long long) g.n_expert, (long long) k, (long long) g.n_ff, (long long) g.n_ff_shexp,
                     (long long) g.hc, (long long) g.idx_q_heads, (long long) g.n_vocab);
-        const std::string mm = strata::core::compiled_geometry_mismatch(g);
+        const std::string mm = quasar::core::compiled_geometry_mismatch(g);
         std::printf("  compiled kernels: %s\n", mm.empty() ? "match" : mm.c_str());
         size_t n = 0;
-        const bool ok = strata::core::check_gguf_layout(m, g, err, &n);
+        const bool ok = quasar::core::check_gguf_layout(m, g, err, &n);
         std::printf("  layout: %s (%zu tensors checked)\n", ok ? "ok" : err.c_str(), n);
         return ok ? 0 : 1;
     } catch (const std::exception& e) {
@@ -193,21 +193,21 @@ int main(int argc, char** argv) {
     TempDir d;
     {
         // the .strata families by architecture string (a .strata file names its family in the manifest, not in GGUF metadata)
-        using strata::ModelFamily;
-        check(strata::model_family_from_arch("bailing_moe_v3_vl") == ModelFamily::Ling32Air &&
-                  strata::model_family_from_arch("bailing_moe_v3") == ModelFamily::Ling32Air &&
-                  strata::model_family_from_arch("bailing_moe_v3_vision") == ModelFamily::Ling32Air &&
-                  strata::model_family_from_arch("ling_3_2_air") == ModelFamily::Ling32Air,
+        using quasar::ModelFamily;
+        check(quasar::model_family_from_arch("bailing_moe_v3_vl") == ModelFamily::Ling32Air &&
+                  quasar::model_family_from_arch("bailing_moe_v3") == ModelFamily::Ling32Air &&
+                  quasar::model_family_from_arch("bailing_moe_v3_vision") == ModelFamily::Ling32Air &&
+                  quasar::model_family_from_arch("ling_3_2_air") == ModelFamily::Ling32Air,
               "Ling-3.2-Air's architecture names map to Ling32Air");
-        check(std::string(strata::model_family_title(ModelFamily::Ling32Air)) == "Ling-3.2-Air" &&
-                  strata::model_family_from_arch(strata::model_family_arch(ModelFamily::Ling32Air)) == ModelFamily::Ling32Air &&
-                  !strata::model_family_runs(ModelFamily::Ling32Air),
-              "Ling32Air: title, arch round trip, not a family of Flash-Next's engine path (it has its own runner, strata-ling32)");
-        check(strata::model_family_from_arch("hy_v4_flash") == ModelFamily::Hy4Flash &&
-                  strata::model_family_from_arch("inkling2") == ModelFamily::Inkling2Loop &&
-                  strata::model_family_from_arch("qwen4exp") == ModelFamily::Qwen4Exp &&
-                  strata::model_family_from_arch("qwen35moe") == ModelFamily::Qwen35Moe &&
-                  strata::model_family_from_arch("llama") == ModelFamily::Unknown,
+        check(std::string(quasar::model_family_title(ModelFamily::Ling32Air)) == "Ling-3.2-Air" &&
+                  quasar::model_family_from_arch(quasar::model_family_arch(ModelFamily::Ling32Air)) == ModelFamily::Ling32Air &&
+                  !quasar::model_family_runs(ModelFamily::Ling32Air),
+              "Ling32Air: title, arch round trip, not a family of Flash-Next's engine path (it has its own runner, quasar-ling32)");
+        check(quasar::model_family_from_arch("hy_v4_flash") == ModelFamily::Hy4Flash &&
+                  quasar::model_family_from_arch("inkling2") == ModelFamily::Inkling2Loop &&
+                  quasar::model_family_from_arch("qwen4exp") == ModelFamily::Qwen4Exp &&
+                  quasar::model_family_from_arch("qwen35moe") == ModelFamily::Qwen35Moe &&
+                  quasar::model_family_from_arch("llama") == ModelFamily::Unknown,
               "the existing families map as before");
     }
     {
@@ -216,34 +216,34 @@ int main(int argc, char** argv) {
         fixture::write(q36, metadata("qwen35moe", kQwen36, 8), {});
         fixture::write(fn, metadata("qwen4exp", kFlashNext, 8), {});
         fixture::write(other, {fixture::str("general.architecture", "llama")}, {});
-        const strata::GgufFile a(q36.string()), b(fn.string()), c(other.string());
-        check(strata::model_family(a) == strata::ModelFamily::Qwen35Moe &&
-                  strata::model_family(b) == strata::ModelFamily::Qwen4Exp &&
-                  strata::model_family(c) == strata::ModelFamily::Unknown,
+        const quasar::GgufFile a(q36.string()), b(fn.string()), c(other.string());
+        check(quasar::model_family(a) == quasar::ModelFamily::Qwen35Moe &&
+                  quasar::model_family(b) == quasar::ModelFamily::Qwen4Exp &&
+                  quasar::model_family(c) == quasar::ModelFamily::Unknown,
               "model_family: qwen35moe, qwen4exp, unknown");
-        check(strata::check_architecture(a).empty(), "the architecture guard accepts qwen35moe");
-        check(strata::check_architecture(b).empty(), "the architecture guard accepts qwen4exp");
-        check(strata::check_architecture(c).find("'llama'") != std::string::npos, "and refuses llama, naming it");
-        const std::string e = strata::check_engine_architecture(a);
+        check(quasar::check_architecture(a).empty(), "the architecture guard accepts qwen35moe");
+        check(quasar::check_architecture(b).empty(), "the architecture guard accepts qwen4exp");
+        check(quasar::check_architecture(c).find("'llama'") != std::string::npos, "and refuses llama, naming it");
+        const std::string e = quasar::check_engine_architecture(a);
         check(e.find("Qwen3.6-35B-A3B") != std::string::npos && e.find("does not run it yet") != std::string::npos,
               "the engine guard refuses Qwen3.6: recognised, not supported yet");
-        check(strata::check_engine_architecture(b).empty(), "the engine guard runs qwen4exp");
+        check(quasar::check_engine_architecture(b).empty(), "the engine guard runs qwen4exp");
         std::vector<Kv> kv = metadata("qwen35moe", kQwen36, 8);
         for (auto it = kv.begin(); it != kv.end(); ++it)
             if (it->key == "qwen35moe.ssm.time_step_rank") { kv.erase(it); break; }
         const fs::path miss = d.path / "miss.gguf";
         fixture::write(miss, kv, {});
-        check(strata::check_architecture(strata::GgufFile(miss.string())).find("ssm.time_step_rank") != std::string::npos,
+        check(quasar::check_architecture(quasar::GgufFile(miss.string())).find("ssm.time_step_rank") != std::string::npos,
               "a qwen35moe file without ssm.time_step_rank is refused, naming the key");
     }
     {
         // Test architecture recognition separately from engine availability.
-        check(strata::model_family_from_arch("hy_v4_flash") == strata::ModelFamily::Hy4Flash,
+        check(quasar::model_family_from_arch("hy_v4_flash") == quasar::ModelFamily::Hy4Flash,
               "model_family_from_arch: hy_v4_flash -> Hy4Flash");
-        const std::string e = strata::model_family_not_supported(strata::ModelFamily::Hy4Flash);
-        check(e.find("hy_v4_flash") != std::string::npos && e.find("STRATA_BUILD_HY4_FLASH") != std::string::npos,
+        const std::string e = quasar::model_family_not_supported(quasar::ModelFamily::Hy4Flash);
+        check(e.find("hy_v4_flash") != std::string::npos && e.find("QUASAR_BUILD_HY4_FLASH") != std::string::npos,
               "its refusal names the architecture and the build flag");
-        check(!strata::model_family_runs(strata::ModelFamily::Hy4Flash),
+        check(!quasar::model_family_runs(quasar::ModelFamily::Hy4Flash),
               "Flash-Next's engine path does not claim to run it");
     }
     {
@@ -251,15 +251,15 @@ int main(int argc, char** argv) {
         const fs::path q36 = d.path / "q36g.gguf", fn = d.path / "fng.gguf";
         fixture::write(q36, metadata("qwen35moe", kQwen36, 248320), {});
         fixture::write(fn, metadata("qwen4exp", kFlashNext, 248320), {});
-        strata::core::ModelGeometry g;
+        quasar::core::ModelGeometry g;
         int64_t k = 0;
         std::string err;
         const bool ok = geometry_of(q36, g, k, err);
         check(ok, "Qwen3.6 geometry reads" + (ok ? std::string() : ": " + err));
-        check(g.family == strata::ModelFamily::Qwen35Moe && g.n_layers == 40 && g.n_mtp_layers == 1 && g.n_embd == 2048,
+        check(g.family == quasar::ModelFamily::Qwen35Moe && g.n_layers == 40 && g.n_mtp_layers == 1 && g.n_embd == 2048,
               "Qwen3.6: 40 trunk layers + 1 MTP block, hidden 2048");
-        check(g.n_qsa_layers() == 10 && g.n_gdn_layers() == 30 && strata::core::layer_kind(g, 3) ==
-                  strata::core::LayerKind::Attention && strata::core::layer_kind(g, 40) == strata::core::LayerKind::Mtp,
+        check(g.n_qsa_layers() == 10 && g.n_gdn_layers() == 30 && quasar::core::layer_kind(g, 3) ==
+                  quasar::core::LayerKind::Attention && quasar::core::layer_kind(g, 40) == quasar::core::LayerKind::Mtp,
               "Qwen3.6: 10 attention / 30 GDN layers, layer 40 is the MTP block");
         check(g.ssm_k_heads == 16 && g.ssm_v_heads == 32 && g.ssm_conv_channels == 8192 && g.ssm_value_dim == 4096,
               "Qwen3.6 GDN: 16 K groups, 32 V heads, conv 8192, inner 4096");
@@ -267,18 +267,18 @@ int main(int argc, char** argv) {
               "Qwen3.6 attention: 16 Q / 2 KV x 256, no indexer, no hyper-connections");
         check(g.n_expert == 256 && k == 8 && g.n_ff == 512 && g.n_ff_shexp == 512 && g.n_vocab == 248320,
               "Qwen3.6 MoE: 256 experts top-8, FF 512, shared 512; vocab 248320");
-        check(!strata::core::compiled_geometry_mismatch(g).empty(), "Qwen3.6 does not match the compiled kernels");
-        strata::core::ModelGeometry f;
+        check(!quasar::core::compiled_geometry_mismatch(g).empty(), "Qwen3.6 does not match the compiled kernels");
+        quasar::core::ModelGeometry f;
         const bool okf = geometry_of(fn, f, k, err);
-        const strata::core::ModelGeometry c;
-        check(okf && strata::core::compiled_geometry_mismatch(f).empty() && k == 10 && f.n_expert == c.n_expert &&
+        const quasar::core::ModelGeometry c;
+        check(okf && quasar::core::compiled_geometry_mismatch(f).empty() && k == 10 && f.n_expert == c.n_expert &&
                   f.ssm_conv_channels == c.ssm_conv_channels && f.n_vocab == c.n_vocab && f.hc_dim() == c.hc_dim(),
               "Flash-Next's metadata gives exactly the compiled geometry");
         Dims coder = kFlashNext;
         coder.experts = 256;
         const fs::path cp = d.path / "coder.gguf";
         fixture::write(cp, metadata("qwen4exp", coder, 8), {});
-        check(geometry_of(cp, f, k, err) && f.n_expert == 256 && strata::core::compiled_geometry_mismatch(f).empty(),
+        check(geometry_of(cp, f, k, err) && f.n_expert == 256 && quasar::core::compiled_geometry_mismatch(f).empty(),
               "the Coder's 256 experts are a run-time size, not a kernel mismatch");
         Dims wrong = kQwen36;
         wrong.inner = 4000;

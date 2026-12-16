@@ -4,9 +4,9 @@
 #include "q4_halo.hpp"
 #include "q4_specmoeoff.hpp"
 
-#include "strata/core/vmm.hpp"
-#include "strata/platform/direct_file.hpp"
-#include "strata/q4lite/q4_file.hpp"
+#include "quasar/core/vmm.hpp"
+#include "quasar/platform/direct_file.hpp"
+#include "quasar/q4lite/q4_file.hpp"
 
 #include <cuda_runtime.h>
 
@@ -20,7 +20,7 @@
 #include <map>
 #include <numeric>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 __global__ void count_route_kernel(const int* ridx, int n_pairs, int base, int n_exp, float* cnt) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -84,8 +84,8 @@ struct ElasticExperts::Impl {
     GpuModel* m = nullptr;
     core::VmmRange range;
     uint8_t* arena = nullptr;                  // pinned copy of the pool bytes [arena_lo, arena_hi): behind the card prefix (and the bytes of experts that left the card)
-    uint8_t* arena_dev = nullptr;              // STRATA_HALO_Q4: zero-copy coherent GTT device pointer for `arena` (nullptr -> use `arena`)
-    bool halo_uma = false;                     // STRATA_HALO_Q4: coherent GTT overflow slabs + swaps_per_round = 0
+    uint8_t* arena_dev = nullptr;              // QUASAR_HALO_Q4: zero-copy coherent GTT device pointer for `arena` (nullptr -> use `arena`)
+    bool halo_uma = false;                     // QUASAR_HALO_Q4: coherent GTT overflow slabs + swaps_per_round = 0
     uint64_t arena_lo = 0, arena_hi = 0;
     uint8_t* ap(uint64_t o) const { return arena + (o - arena_lo); }
     // Blackwell B7 fix: incremental host-pinned complement slabs (avoids 23.3 GiB all-at-once cudaMallocHost on take())
@@ -138,7 +138,7 @@ struct ElasticExperts::Impl {
     uint64_t kv_reserve = 0;
     std::string usage_path;
     bool track_on = false;
-    // ---- SpecMoEOff++ (STRATA_Q4_ASYNC_ELASTIC): non-blocking async tick() state machine on promo_stream
+    // ---- SpecMoEOff++ (QUASAR_Q4_ASYNC_ELASTIC): non-blocking async tick() state machine on promo_stream
     static constexpr int kMaxAsyncSwaps = 8;
     enum class AsyncState { Idle, UsageInFlight, DemoteCopy, PromoteCopy, FinalizeA };
     struct AsyncSwapPair { uint32_t A = 0, B = 0; size_t sz = 0; uint64_t offA = 0, offB = 0; };
@@ -456,7 +456,7 @@ bool ElasticExperts::init(const Q4File& f, GpuModel& model, const ElasticOptions
         if (opt.test_pin_limit_bytes && R - I.arena_lo > opt.test_pin_limit_bytes) {
             e = cudaErrorMemoryAllocation;
         } else if (I.halo_uma) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
             unsigned int flags = hipHostMallocPortable | hipHostMallocMapped;
 #ifdef hipHostMallocCoherent
             flags |= hipHostMallocCoherent;
@@ -616,7 +616,7 @@ bool ElasticExperts::take(int64_t n, std::vector<unsigned long long>& out) {
         I.arena_dev = nullptr;
         cudaError_t ae = cudaSuccess;
         if (I.halo_uma) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
             unsigned int flags = hipHostMallocPortable | hipHostMallocMapped;
 #ifdef hipHostMallocCoherent
             flags |= hipHostMallocCoherent;
@@ -725,7 +725,7 @@ bool ElasticExperts::tick(int n_tokens, cudaStream_t s, std::string& err) {
     I.prev_n = n_tokens;
     ++I.calls_since;
 
-    // ---- SpecMoEOff++ (STRATA_Q4_ASYNC_ELASTIC=1): non-blocking 4-stage async promotion state machine on promo_stream ----
+    // ---- SpecMoEOff++ (QUASAR_Q4_ASYNC_ELASTIC=1): non-blocking 4-stage async promotion state machine on promo_stream ----
     // Zero cudaStreamSynchronize on compute stream `s`; 100% race-free two-step demote/promote!
     if (specmoeoff::async_elastic_on() && !I.async_failed) {
         const size_t n = static_cast<size_t>(I.n_exp_total);
@@ -1054,4 +1054,4 @@ std::string ElasticExperts::report() const {
     return b;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

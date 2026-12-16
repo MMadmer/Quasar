@@ -1,4 +1,4 @@
-#include "strata/tp/nccl_session.hpp"
+#include "quasar/tp/nccl_session.hpp"
 #include <array>
 #include <cstdio>
 #include <stdexcept>
@@ -32,7 +32,7 @@ void equal(const std::vector<float>& actual, const std::vector<float>& expected)
     if (actual != expected) throw std::runtime_error("NCCL collective changed tensor elements");
 }
 
-void collectives(strata::tp::NcclSession& session, cudaStream_t stream) {
+void collectives(quasar::tp::NcclSession& session, cudaStream_t stream) {
     for (const size_t count : {size_t(1), size_t(2560), size_t(40960), size_t(1024 * 1024)}) {
         Device input(count), gathered(count * session.size());
         std::vector<float> host(count), expected(count), result(count * session.size());
@@ -56,7 +56,7 @@ void collectives(strata::tp::NcclSession& session, cudaStream_t stream) {
     }
 }
 
-void expert_exchange(strata::tp::NcclSession& session, cudaStream_t stream) {
+void expert_exchange(quasar::tp::NcclSession& session, cudaStream_t stream) {
     if (session.size() != 2) return;
     for (const size_t rows : {size_t(1), size_t(8), size_t(512)}) {
         const size_t count = rows * 1536;
@@ -80,7 +80,7 @@ void expert_exchange(strata::tp::NcclSession& session, cudaStream_t stream) {
     }
 }
 
-void exchange(strata::tp::NcclSession& session, cudaStream_t stream, bool captured) {
+void exchange(quasar::tp::NcclSession& session, cudaStream_t stream, bool captured) {
     constexpr size_t count = 2560, offset = 2, stride = count + 5;
     Device input(stride * session.size()), output(stride * session.size());
     std::vector<float> host(stride * session.size()), result(host.size()), expected(host.size(), -9.f);
@@ -110,7 +110,7 @@ void exchange(strata::tp::NcclSession& session, cudaStream_t stream, bool captur
     }
 }
 
-void graph_replay(strata::tp::NcclSession& session, cudaStream_t stream) {
+void graph_replay(quasar::tp::NcclSession& session, cudaStream_t stream) {
     constexpr size_t count = 2560;
     constexpr int sums = 4;
     Device input(count), gathered(count * session.size());
@@ -141,11 +141,11 @@ void graph_replay(strata::tp::NcclSession& session, cudaStream_t stream) {
 } // namespace
 
 int main(int argc, char** argv) try {
-    strata::tp::MpiRuntime runtime(argc, argv, std::chrono::seconds(30));
+    quasar::tp::MpiRuntime runtime(argc, argv, std::chrono::seconds(30));
     try {
         runtime.agree("nccl-runtime-test-v2;four-sizes;three-graph-replays;strided-peer-exchange");
         {
-            strata::tp::NcclSession session(runtime, std::chrono::seconds(30));
+            quasar::tp::NcclSession session(runtime, std::chrono::seconds(30));
             Stream stream;
             collectives(session, stream.value);
             expert_exchange(session, stream.value);

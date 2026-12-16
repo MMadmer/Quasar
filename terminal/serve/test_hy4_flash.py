@@ -17,7 +17,7 @@ except ImportError:  # the minimal serving runtime check runs unittest with the 
 from serve import frontend, hytk
 from serve.hy4_flash_pictures import Hy4FlashPictures
 from serve.server import ByteTokenizer, MockEngine, Service, arch_from_tokenizer, engine_args
-from tools.strata_tokenizer import Tokenizer
+from tools.quasar_tokenizer import Tokenizer
 
 FIXTURE = Path(__file__).parent / "fixtures" / "hy4_flash" / "chat_template.jinja"
 TK = ":6124c78e"

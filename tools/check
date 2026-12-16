@@ -4,13 +4,13 @@
 Runs, each in its own step with its own timeout, in a scratch folder (build trees, temp files, logs):
 
   cmake-cpu       CMake preset `cpu-check` (engine/CMakePresets.json): configure, build, CTest. No GPU, no model, no network.
-  cmake-metal     the Metal engine (engine/metal, target strata), compile and link only; macOS, needs metal-cpp (METAL_CPP_DIR or
+  cmake-metal     the Metal engine (engine/metal, target quasar), compile and link only; macOS, needs metal-cpp (METAL_CPP_DIR or
                   engine/third_party/metal-cpp from engine/metal/setup_mac.py); "not run" elsewhere
-  cuda-compile    CMake preset `cuda-compile` (the Flash-Next `strata`, release flags), compile and link only; "not run" without nvcc
-                  (STRATA_CHECK_CUDA_ARCHS=86-real narrows the architectures)
+  cuda-compile    CMake preset `cuda-compile` (the Flash-Next `quasar`, release flags), compile and link only; "not run" without nvcc
+                  (QUASAR_CHECK_CUDA_ARCHS=86-real narrows the architectures)
   hip-compile     CMake preset `hip-compile` (the same for AMD), compile and link only; "not run" without ROCm / the HIP SDK
-                  (STRATA_CHECK_HIP_ARCHS=gfx1030 narrows the architectures)
-                  These three build the engine without the Qwen4 shape (no STRATA_HAVE_Q4S): a shape-only symbol in shared code fails here.
+                  (QUASAR_CHECK_HIP_ARCHS=gfx1030 narrows the architectures)
+                  These three build the engine without the Qwen4 shape (no QUASAR_HAVE_Q4S): a shape-only symbol in shared code fails here.
   py-tests        pytest tests/   (without terminal/tests/snapshot, which has its own step)
   py-serve        pytest terminal/serve/
   py-tools        pytest terminal/tools/test_*.py
@@ -25,7 +25,7 @@ Runs, each in its own step with its own timeout, in a scratch folder (build tree
 Prints one table: passed / failed / skipped / not run, per step, with the reason for every skip and every "not run".
 A step that cannot run because a tool is missing (Node, cmake, a compiler, pytest, torch) is "not run" and says which tool;
 it is never reported as a pass.  The exit code is 1 when anything failed or timed out, and 0 otherwise; --strict makes a
-"not run" step exit 2 too.  Nothing here needs a GPU, a model or the real Strata install (the compile steps need a toolkit, not a GPU).
+"not run" step exit 2 too.  Nothing here needs a GPU, a model or the real Quasar install (the compile steps need a toolkit, not a GPU).
 
     python tools/check                      everything above
     python tools/check --only cmake-cpu,py-tools
@@ -78,7 +78,7 @@ class Scratch:
     def __init__(self, base, keep):
         self.keep = keep
         self.created = base is None
-        self.dir = os.path.abspath(base) if base else tempfile.mkdtemp(prefix="strata-check-")
+        self.dir = os.path.abspath(base) if base else tempfile.mkdtemp(prefix="quasar-check-")
         os.makedirs(os.path.join(self.dir, "tmp"), exist_ok=True)
 
     def path(self, *p):
@@ -88,7 +88,7 @@ class Scratch:
         env = dict(os.environ)
         tmp = self.path("tmp")
         env.update({"TMP": tmp, "TEMP": tmp, "TMPDIR": tmp, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
-                    "PYTHONUNBUFFERED": "1"})      # CI is left as the caller has it: some code asks whether a person can answer (terminal/strata_cli/launch/cmd.py)
+                    "PYTHONUNBUFFERED": "1"})      # CI is left as the caller has it: some code asks whether a person can answer (terminal/quasar_cli/launch/cmd.py)
         env.update(extra or {})
         return env
 
@@ -285,7 +285,7 @@ def step_cmake(ctx):
         return finish(r, 1, False, log)
     # the one-line summary the CMakeLists prints at configure time (which kinds of test were registered)
     for line in open(log, "rb").read().decode("utf-8", "replace").splitlines():
-        if "strata tests:" in line:
+        if "quasar tests:" in line:
             r.reason = line.split("-- ", 1)[-1].strip()
             break
     return finish(r, rc, False, log)
@@ -316,7 +316,7 @@ def need_cmake_ninja(r):
 
 
 def step_cmake_metal(ctx):
-    """The Metal engine (engine/metal, target strata): compile and link only, as .github/workflows/metal-build.yml.  macOS only."""
+    """The Metal engine (engine/metal, target quasar): compile and link only, as .github/workflows/metal-build.yml.  macOS only."""
     r = Result("cmake-metal")
     if sys.platform != "darwin":
         r.reason = "macOS only (the Metal engine)"
@@ -330,7 +330,7 @@ def step_cmake_metal(ctx):
     build = ctx.scratch.path("build-metal")
     return build_only(r, ctx, (("configure", ["cmake", "-S", os.path.join(ENGINE, "metal"), "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
                                                "-DMETAL_CPP_DIR=" + mcpp], ROOT),
-                               ("build", ["cmake", "--build", build, "--target", "strata", "--parallel", str(ctx.jobs)], ROOT)),
+                               ("build", ["cmake", "--build", build, "--target", "quasar", "--parallel", str(ctx.jobs)], ROOT)),
                       ctx.scratch.env(), ctx.scratch.path("cmake-metal.log"))
 
 
@@ -349,8 +349,8 @@ def cuda_toolkit():
 
 
 def step_cuda_compile(ctx):
-    """CMake preset cuda-compile (the Flash-Next engine `strata` with the release flags, no tests), as .github/workflows/backends.yml.
-    STRATA_CHECK_CUDA_ARCHS narrows the architectures (e.g. 86-real); the preset's list otherwise."""
+    """CMake preset cuda-compile (the Flash-Next engine `quasar` with the release flags, no tests), as .github/workflows/backends.yml.
+    QUASAR_CHECK_CUDA_ARCHS narrows the architectures (e.g. 86-real); the preset's list otherwise."""
     r = Result("cuda-compile")
     if not need_cmake_ninja(r):
         return r
@@ -366,10 +366,10 @@ def step_cuda_compile(ctx):
             return r
     build = ctx.scratch.path("build-cuda-compile")
     cfg = ["cmake", "--preset", "cuda-compile", "-B", build, "-DCMAKE_CUDA_COMPILER=" + nvcc.replace("\\", "/")]
-    if os.environ.get("STRATA_CHECK_CUDA_ARCHS"):
-        cfg.append("-DCMAKE_CUDA_ARCHITECTURES=" + os.environ["STRATA_CHECK_CUDA_ARCHS"])
+    if os.environ.get("QUASAR_CHECK_CUDA_ARCHS"):
+        cfg.append("-DCMAKE_CUDA_ARCHITECTURES=" + os.environ["QUASAR_CHECK_CUDA_ARCHS"])
     return build_only(r, ctx, (("configure", cfg, ENGINE),
-                               ("build", ["cmake", "--build", build, "--target", "strata", "--parallel", str(ctx.jobs)], ENGINE)),
+                               ("build", ["cmake", "--build", build, "--target", "quasar", "--parallel", str(ctx.jobs)], ENGINE)),
                       env, ctx.scratch.path("cuda-compile.log"))
 
 
@@ -385,8 +385,8 @@ def rocm_root():
 
 
 def step_hip_compile(ctx):
-    """CMake preset hip-compile (the Flash-Next engine `strata` for AMD, release flags, no tests), as .github/workflows/backends.yml.
-    STRATA_CHECK_HIP_ARCHS narrows the architectures (e.g. gfx1030); the preset's list otherwise."""
+    """CMake preset hip-compile (the Flash-Next engine `quasar` for AMD, release flags, no tests), as .github/workflows/backends.yml.
+    QUASAR_CHECK_HIP_ARCHS narrows the architectures (e.g. gfx1030); the preset's list otherwise."""
     r = Result("hip-compile")
     if not need_cmake_ninja(r):
         return r
@@ -404,10 +404,10 @@ def step_hip_compile(ctx):
     root_s, cxx_s = root.replace("\\", "/"), cxx.replace("\\", "/")
     cfg = ["cmake", "--preset", "hip-compile", "-B", build, "-DCMAKE_HIP_COMPILER=" + cxx_s, "-DCMAKE_HIP_COMPILER_ROCM_ROOT=" + root_s,
            "-DCMAKE_PREFIX_PATH=" + root_s]
-    if os.environ.get("STRATA_CHECK_HIP_ARCHS"):
-        cfg.append("-DCMAKE_HIP_ARCHITECTURES=" + os.environ["STRATA_CHECK_HIP_ARCHS"])
+    if os.environ.get("QUASAR_CHECK_HIP_ARCHS"):
+        cfg.append("-DCMAKE_HIP_ARCHITECTURES=" + os.environ["QUASAR_CHECK_HIP_ARCHS"])
     return build_only(r, ctx, (("configure", cfg, ENGINE),
-                               ("build", ["cmake", "--build", build, "--target", "strata", "--parallel", str(ctx.jobs)], ENGINE)),
+                               ("build", ["cmake", "--build", build, "--target", "quasar", "--parallel", str(ctx.jobs)], ENGINE)),
                       env, ctx.scratch.path("hip-compile.log"))
 
 
@@ -509,7 +509,7 @@ def step_npm(name, script, args=()):
             # the junit file gives the counts and the skip reasons; spec goes to the log
             cmd += ["--", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=junit",
                     "--test-reporter-destination=" + junit]
-        rc, secs = run_cmd(cmd, HOST, ctx.scratch.env({"STRATA_TEST_TIMEOUT_MS": "180000"}), ctx.timeout(name), log)
+        rc, secs = run_cmd(cmd, HOST, ctx.scratch.env({"QUASAR_TEST_TIMEOUT_MS": "180000"}), ctx.timeout(name), log)
         r.seconds = secs
         if name == "host-test" and os.path.exists(junit):
             parse_junit(junit, r)
@@ -531,7 +531,7 @@ def step_docs(ctx):
     r.log = log
     for label, script, args in (("links", "check_links.py", ()), ("release manifest", "release_manifest.py", ("--check",)),
                                 ("capability table", "capability_table.py", ("--check",)), ("bench results index", "bench_results_index.py", ("--check",)), ("settings register", "settings_register.py", ("--check",)),
-                                ("vendored ggml and gguf-py (engine/third_party/strata-ggml, strata-gguf-py)", "check_vendored.py", ()),
+                                ("vendored ggml and gguf-py (engine/third_party/quasar-ggml, quasar-gguf-py)", "check_vendored.py", ()),
                                 ("no new ggml / llama.cpp provenance without an allowlist entry (tools/no_ggml_allowlist.txt)", "check_no_ggml.py", ("--sources",))):
         path = os.path.join(ROOT, "tools", script)
         if not os.path.exists(path):
@@ -614,7 +614,7 @@ def table(results):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Strata fast checks (see the top of this file)")
+    ap = argparse.ArgumentParser(description="Quasar fast checks (see the top of this file)")
     ap.add_argument("--only", help="comma list of steps")
     ap.add_argument("--skip", help="comma list of steps to leave out")
     ap.add_argument("--list", action="store_true", help="list the steps and their timeouts")

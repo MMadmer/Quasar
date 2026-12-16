@@ -20,7 +20,7 @@ export function SettingsStorage() {
     const versions = library ? pickerGroups(library).flatMap(group => group.versions) : [];
     // ONE list and ONE total: the optimized models (sizes from their real files, shared files counted once) and the other local models together.
     const nativeModels = (native?.installed?.models ?? []).filter(m => !m.retired && (m.ready || (m.diskGb ?? 0) > 0));      // a model whose files are all gone (an old config) is not a 0.0 GB download
-    // DeepSeek models of an earlier Strata (strata_control/retired.py): this Strata does not run them, but their files are still here, often
+    // DeepSeek models of an earlier Quasar (quasar_control/retired.py): this Quasar does not run them, but their files are still here, often
     // over 100 GB. They are listed with Control's own line (name, size and folder when known) so they can be seen and deleted (#6048).
     const retiredModels = (native?.installed?.models ?? []).filter(m => m.retired);
     const sharedGb = (native?.installed?.usage?.shared_bytes ?? 0) / 1e9;
@@ -96,7 +96,7 @@ export function SettingsStorage() {
             }}>
         <label htmlFor="model-directory-path" className="small">{tr("Directory path")}</label>
         <input id="model-directory-path" className="st-input" value={directory} onChange={e => { setDirectory(e.target.value); setDirectoryError(''); }} autoFocus disabled={directoryPending} placeholder={tr("Full path to an existing folder")} spellCheck={false}/>
-        <p className="small muted">{tr("Existing files stay where they are. Strata checks this folder for supported GGUF files.")}</p>
+        <p className="small muted">{tr("Existing files stay where they are. Quasar checks this folder for supported GGUF files.")}</p>
         {tr(changing && loadedCount > 0 ? <p className="small">{tr(loadedCount === 1 ? 'The loaded model will be unloaded.' : `All ${loadedCount} loaded models will be unloaded.`)}{tr(" Load a model again after switching.")}</p> : null)}
         <div className="row"><Btn variant="primary" type="submit" disabled={directoryPending || directoryBlocked || !directory.trim()}>{tr(directoryPending ? 'Checking files…' : changing && loadedCount > 0 ? 'Unload and change directory' : changing ? 'Use this directory' : 'Check folder')}</Btn></div>
       </form> : <Btn size="sm" icon="refresh" disabled={directoryPending || directoryBlocked || !currentDirectory} onClick={() => void saveDirectory(currentDirectory)}>{tr(directoryPending ? 'Checking files…' : 'Check folder')}</Btn>)}
@@ -114,9 +114,9 @@ export function SettingsStorage() {
       </ul> : <p className="small muted">{tr("No downloaded models")}</p>)}
     </Field>
     <NativeDeleteDialog id={nativeDeleting} onClose={() => setNativeDeleting(null)}/>
-    <Dialog open={!!selected} compact title={tr(version?.local ? 'Remove from Strata?' : `Delete ${version?.quant ?? 'model version'}?`)} onClose={close} actions={<><Btn disabled={pending} onClick={close}>{tr("Keep version")}</Btn><Btn variant="danger" disabled={pending || unavailable} onClick={() => void remove()}>{tr(pending ? 'Working…' : version?.local ? 'Remove model' : 'Delete version')}</Btn></>}>
+    <Dialog open={!!selected} compact title={tr(version?.local ? 'Remove from Quasar?' : `Delete ${version?.quant ?? 'model version'}?`)} onClose={close} actions={<><Btn disabled={pending} onClick={close}>{tr("Keep version")}</Btn><Btn variant="danger" disabled={pending || unavailable} onClick={() => void remove()}>{tr(pending ? 'Working…' : version?.local ? 'Remove model' : 'Delete version')}</Btn></>}>
       <p>{tr(version ? `${version.local ? version.name : version.family} · ${version.quant} · ${sizeGb(version.diskGb)}` : 'This version is no longer downloaded.')}</p>
-      {tr(version ? <p className="small muted storage-delete-note">{tr(version.local ? `${running ? 'The model will be unloaded and removed from Strata.' : 'The model will be removed from Strata.'} Your original GGUF files stay in their folder.` : `${running ? 'The running model will be unloaded and its files deleted.' : 'Its files will be deleted from this computer.'} You can download it again in Models.`)}</p> : null)}
+      {tr(version ? <p className="small muted storage-delete-note">{tr(version.local ? `${running ? 'The model will be unloaded and removed from Quasar.' : 'The model will be removed from Quasar.'} Your original GGUF files stay in their folder.` : `${running ? 'The running model will be unloaded and its files deleted.' : 'Its files will be deleted from this computer.'} You can download it again in Models.`)}</p> : null)}
       {tr(running && !lifecycle.allowed ? <p className="small storage-delete-note">{tr(lifecycle.reason)}</p> : null)}
       {tr(error ? <ErrorNotice message={error}/> : null)}
     </Dialog>

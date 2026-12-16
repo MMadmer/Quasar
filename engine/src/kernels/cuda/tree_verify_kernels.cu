@@ -2,14 +2,14 @@
 //
 // Standalone compilation unit (zero edits to verify_kernels.cu / dflash2.cu / qsa_decode_attn.cu).
 // Every kernel compiles cleanly on sm_75..sm_120 and HIP with 0 stack spills and 0 odd-UR LDGSTS.
-#include "strata/kernels/tree_verify_kernels.hpp"
-#include "strata/kernels/gdn_pairing.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/core/geometry.hpp"
-#define STRATA_Q81_FASTMATH_DIV 1
-#include "strata/kernels/q8_1_finite.hpp"
+#include "quasar/kernels/tree_verify_kernels.hpp"
+#include "quasar/kernels/gdn_pairing.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/kernels/pdl.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/core/geometry.hpp"
+#define QUASAR_Q81_FASTMATH_DIV 1
+#include "quasar/kernels/q8_1_finite.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -20,11 +20,11 @@
 #include <cstdlib>
 #include <stdexcept>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int S = 128;
-static_assert(S == strata::core::kCompiledGeometry.ssm_state_size,
+static_assert(S == quasar::core::kCompiledGeometry.ssm_state_size,
               "tree_verify_kernels is compiled for core/geometry.hpp");
 constexpr int kDf2TopK = 16;
 constexpr int kKvQ8Group = 64;
@@ -405,7 +405,7 @@ __global__ void __launch_bounds__(32) gdn_tree_dfs_split8_kernel(
     const int lc = lane & 7;              // 0..7
     const int rg = lane >> 3;             // 0..3
     const int col = c0 + lc;
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;
     const int value_dim = S * h_v;
     const size_t row_stride = (size_t) h_v * S;
@@ -417,11 +417,11 @@ __global__ void __launch_bounds__(32) gdn_tree_dfs_split8_kernel(
     for (int r = 0; r < kTreeDfsRPG; ++r) s[r] = base_ro[r * row_stride];
 
     pdl_wait();
-    const float* STRATA_PDL_RESTRICT hbuf = hbuf_;
-    const float* STRATA_PDL_RESTRICT gate = gate_;
-    const float* STRATA_PDL_RESTRICT beta = beta_;
-    float* STRATA_PDL_RESTRICT y_raw = y_raw_;
-    const int32_t* STRATA_PDL_RESTRICT d_dfs_ops = d_dfs_ops_;
+    const float* QUASAR_PDL_RESTRICT hbuf = hbuf_;
+    const float* QUASAR_PDL_RESTRICT gate = gate_;
+    const float* QUASAR_PDL_RESTRICT beta = beta_;
+    float* QUASAR_PDL_RESTRICT y_raw = y_raw_;
+    const int32_t* QUASAR_PDL_RESTRICT d_dfs_ops = d_dfs_ops_;
 
     const int my_op = (lane < T) ? d_dfs_ops[lane] : 0;
     const bool wide_ops = ((__shfl_sync(0xffffffffu, my_op, 0) >> 17) & 1) != 0;
@@ -510,9 +510,9 @@ __global__ void __launch_bounds__(S) gdn_tree_out_norm_kernel(
     const int col = (int) threadIdx.x;
     const float gval = gamma_[col];
     pdl_wait();
-    float* STRATA_PDL_RESTRICT y = y_;
-    const float* STRATA_PDL_RESTRICT z = z_;
-    TreeGdnQ81* STRATA_PDL_RESTRICT xq = xq_;
+    float* QUASAR_PDL_RESTRICT y = y_;
+    const float* QUASAR_PDL_RESTRICT z = z_;
+    TreeGdnQ81* QUASAR_PDL_RESTRICT xq = xq_;
 
     const int value_dim = S * h_v;
     const size_t idx = (size_t) t * value_dim + head * S + col;
@@ -655,7 +655,7 @@ __global__ void __launch_bounds__(kCommitCols * kCommitRG) gdn_tree_state_commit
     const int tid = rg * kCommitCols + col_local;
     const int col = col_blk * kCommitCols + col_local;
 
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;
 
     float* state = state_base + (size_t) layer * state_layer_stride;
@@ -1044,7 +1044,7 @@ void gdn_tree_wy_norm(const float* state, const float* hbuf, int C, const float*
         !carve_done[dev].load(std::memory_order_acquire)) {
         int maj = 0;
         if (cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-            strata::cc_major_of(maj) >= 8) {
+            quasar::cc_major_of(maj) >= 8) {
             (void) cudaFuncSetAttribute(gdn_tree_dfs_split8_kernel<2>,
                                         cudaFuncAttributePreferredSharedMemoryCarveout, 65);
             (void) cudaGetLastError();
@@ -1377,4 +1377,4 @@ void mtp_top4_prob(const float* logits, int n_vocab, const int32_t* dvocab,
     check("mtp_top4_prob");
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

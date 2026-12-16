@@ -1,9 +1,9 @@
-// src/ling32/ling32_serve.hpp - `strata-ling32 --serve`: Strata's engine line protocol over Ling32Engine (the same protocol as hy4_serve.hip.h).
+// src/ling32/ling32_serve.hpp - `quasar-ling32 --serve`: Quasar's engine line protocol over Ling32Engine (the same protocol as hy4_serve.hip.h).
 //
-// terminal/serve/server.py (StrataEngine) starts the engine as `strata-ling32 --serve <args>` with text pipes and talks to it in lines; the tokenizer, the chat template,
+// terminal/serve/server.py (QuasarEngine) starts the engine as `quasar-ling32 --serve <args>` with text pipes and talks to it in lines; the tokenizer, the chat template,
 // tool-call parsing and the HTTP APIs stay in Python (ids in, ids out).
 //
-//   stdout, at start:      INFO engine=strata-ling32-serve-0 arch=ling32 backend=cuda model=... layers=42 vocab=157184 chunk=N session_reuse=1 tier=A|B|C vram_ranks=N ram_ranks=N
+//   stdout, at start:      INFO engine=quasar-ling32-serve-0 arch=ling32 backend=cuda model=... layers=42 vocab=157184 chunk=N session_reuse=1 tier=A|B|C vram_ranks=N ram_ranks=N
 //                          ssd_ranks=N dyn_slots=N lookahead_k=N prefetch=0|1 turbo_ssd=0|1 spec=off|mtp images=0     then exactly one     READY <max_context> stop
 //   stdin, per request:    GEN <max_new> [temperature=F top_p=F top_k=N seed=N] [image=<path> ...] id,id,...
 //                          pictures (needs --vision FILE.strata, INFO images=1): one image=<path> key per <|image_pad|> placeholder of the ids, in prompt order (the chat template writes
@@ -18,7 +18,7 @@
 //   errors:                ERR <text>   (a bad request line: the engine stays up; a failed forward: ERR forward: ... and exit 1)
 //
 // Only protocol lines go to stdout; everything else goes to stderr.  Unknown GEN keys are refused (`ERR unsupported key X`), like hy4: penalty_* are not supported, `thinking` is accepted
-// and ignored (the template is Python-side), the tuning keys of the Strata engine (pcie_frac, spec_min_p, prefill_pipe) are ignored.
+// and ignored (the template is Python-side), the tuning keys of the Quasar engine (pcie_frac, spec_min_p, prefill_pipe) are ignored.
 //
 // Prefix reuse (always on): the latent cache and the KDA state stay between requests.  A prompt that extends the resident tokens continues from there; a prompt that shares the previous
 // request's tokens up to the start of that request's last prefill chunk (regenerate, an edited last turn) rewinds to the checkpoint taken there; anything else resets.  RESUME n says
@@ -48,7 +48,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 // counters of the expert store (Mode B / C) as the serve loop needs them; all zero without a store
 struct ServeCounters {
@@ -267,7 +267,7 @@ inline int pick(const float* lg, int V, const GenReq& q, std::mt19937_64& rng) {
 inline int ling32_serve(Ling32Engine& E, const ServeCfg& cfg) {
     using namespace serve_detail;
     const int V = cfg.vocab, max_ctx = cfg.max_ctx;
-    proto("INFO engine=strata-ling32-serve-0 arch=ling32 backend=cuda model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=%s vram_ranks=%d ram_ranks=%d ssd_ranks=%d dyn_slots=%d lookahead_k=%d "
+    proto("INFO engine=quasar-ling32-serve-0 arch=ling32 backend=cuda model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=%s vram_ranks=%d ram_ranks=%d ssd_ranks=%d dyn_slots=%d lookahead_k=%d "
           "prefetch=%d turbo_ssd=%d spec=%s h2d_gbps=%.1f images=%d%s",
           cfg.model_base.c_str(), cfg.layers, V, cfg.chunk, cfg.tier.c_str(), cfg.vram_ranks, cfg.ram_ranks, cfg.ssd_ranks, cfg.dyn_slots, cfg.lookahead_k, cfg.prefetch ? 1 : 0, cfg.turbo_ssd ? 1 : 0,
           cfg.spec_run ? "mtp" : "off", cfg.h2d_gbps, cfg.vision ? 1 : 0, cfg.vision ? (" vision=" + cfg.vision->backend()).c_str() : "");
@@ -491,4 +491,4 @@ inline int ling32_serve(Ling32Engine& E, const ServeCfg& cfg) {
     return 0;
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

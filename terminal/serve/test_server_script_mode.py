@@ -1,5 +1,5 @@
-"""serve/server.py runs as a SCRIPT as well as a module (setup.py starts it as `python serve/server.py --engine strata --config ...`, the run-<model>
-scripts do the same; Control, `strata launch` and the tuning start use `-m serve.server`).
+"""serve/server.py runs as a SCRIPT as well as a module (setup.py starts it as `python serve/server.py --engine quasar --config ...`, the run-<model>
+scripts do the same; Control, `quasar launch` and the tuning start use `-m serve.server`).
 
     python -m pytest serve/test_server_script_mode.py
 

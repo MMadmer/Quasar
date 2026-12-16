@@ -4,7 +4,7 @@
 #include <cuda_runtime.h>
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 // *keep = 1 + the number of leading j < N - 1 with am[j] == ids[j + 1]   (greedy acceptance of the drafts ids[1..N-1]; the token ids[0] is always kept)
 void spec_accept(const int* am, const int* ids, int N, int* keep, cudaStream_t s);
@@ -33,12 +33,12 @@ void pack_report(const int* keep, const int* am, const int* dr, const float* con
 // *out = the largest softmax probability of the logits row lg[n] (the draft head's confidence in its argmax)
 void top1_prob(const float* lg, int n, float* out, cudaStream_t s);
 
-// ---- STRATA_HALO_Q4 Stage 2: single-launch Wave32 screen-head Top-1 + Top-2 + min_p confidence gate (0 CPU syncs, capturable)
+// ---- QUASAR_HALO_Q4 Stage 2: single-launch Wave32 screen-head Top-1 + Top-2 + min_p confidence gate (0 CPU syncs, capturable)
 // screen_ids: optional [n_screen] vocab id map (nullptr = identity 0..n_screen-1); masks Qwen4 raw NUL token 188 when screen_ids != nullptr.
 // out_top2_id / out_top1_prob / out_continue may be nullptr if unused.
 void screen_top2_minp_gate(const float* logits, const int* screen_ids, int n_screen, float min_p_thresh, int* out_top1_id, int* out_top2_id, float* out_top1_prob, int* out_continue, cudaStream_t s);
 
-// ---- STRATA_HALO_Q4 Stage 2: 16-node Eagle-2 dynamic tree metadata & 0.0-ULP PLE/accept tree kernels
+// ---- QUASAR_HALO_Q4 Stage 2: 16-node Eagle-2 dynamic tree metadata & 0.0-ULP PLE/accept tree kernels
 struct TreeMetaHost {
     int32_t token_id[16] = {};
     int32_t parent[16] = {};
@@ -60,4 +60,4 @@ void ple_hist_tree_commit(const float* gvn, float* hist, float* scratch, const i
 // On-device Eagle-2 tree acceptance walk from root slot 0: writes winning slot path d_path_slots[0..*d_keep-1], *d_keep (1..N), and *d_bonus_tok
 void spec_accept_tree(const int* am, const int* ids, const int* d_primary, const int* d_secondary, int N, int* d_path_slots, int* d_keep, int* d_bonus_tok, cudaStream_t s);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

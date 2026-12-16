@@ -8,12 +8,12 @@ pinned to an old tag) it reads the code spans and code blocks, takes every path-
   * it does not, but it did before the move and the file or folder it was has a new place (git's rename detection between the two revisions): a HIT,
     with the new path named;
   * it never existed (a placeholder, a run-time folder like packs/, a command word): ignored.
-Also reported: commands that start a moved program from the repository root as before (`python strata.py`, `python -m serve.server`,
+Also reported: commands that start a moved program from the repository root as before (`python quasar.py`, `python -m serve.server`,
 `.venv/bin/python tools/x.py`): the program is under terminal/ now, and the virtual environment setup.sh makes is terminal/.venv.
 Prints one line per hit: page:line: token -> new path   [context]. Exit 1 while a hit is left.
 --fix-list FILE writes "page<TAB>line<TAB>old<TAB>new<TAB>context" for the hits whose context is a command (a block or a span that starts like a command);
 --fix-all FILE writes it for every hit.
---explained FILE: lines "page | text | reason" for hits that are correct as written. A bare file name in a sentence (setup.py, strata.py) is not a hit: it matters
+--explained FILE: lines "page | text | reason" for hits that are correct as written. A bare file name in a sentence (setup.py, quasar.py) is not a hit: it matters
 only as the program of a command.
 """
 import posixpath
@@ -97,7 +97,7 @@ pages = [f for f in sorted(tree) if f.endswith(".md") and (f.startswith("docs/")
 
 TOKEN = re.compile(r"(?<![\w./\\$%{}-])(?:\./)?((?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.*<>-]+|[A-Za-z0-9_-]+\.(?:py|sh|bat|ps1|txt|toml|cmake|mjs|json))(?![\w/])")
 CMD_START = re.compile(r"^\s*(?:[$>]\s*)?(?:sudo\s+)?(?:python3?|py\s+-3|\.venv[\\/](?:bin|Scripts)[\\/]python(?:\.exe)?|bash|sh|\./|cmake|docker|ninja|pip|node|npm|git|cd|"
-                       r"START-HERE|\.\\|strata|tools[\\/]|ctest|build[\\/]|source|export|set|\$env)", re.I)
+                       r"START-HERE|\.\\|quasar|tools[\\/]|ctest|build[\\/]|source|export|set|\$env)", re.I)
 # placeholders and words that look like paths
 IGNORE = re.compile(r"^(?:https?:|www\.|//|e\.g\.|i\.e\.|and/or|w/|read/|input/|on/off|yes/no|true/false|tok/s|GB/s|MB/s|km/h|\d)")
 
@@ -132,14 +132,14 @@ for page in pages:
                 if tok in old_tree or tok in old_dirs:
                     nw = new_path(tok)
                     if nw and nw != tok and (nw in tree or nw in dirs):
-                        if tok in ("setup.py", "strata.py") and not re.search(r"(?:python3?(?:\.exe)?|py -3|[/\\]python(?:\.exe)?)\s+(?:-\S+\s+)*" + re.escape(tok), body):
+                        if tok in ("setup.py", "quasar.py") and not re.search(r"(?:python3?(?:\.exe)?|py -3|[/\\]python(?:\.exe)?)\s+(?:-\S+\s+)*" + re.escape(tok), body):
                             continue                  # the name of one file in a sentence does not mislead; it matters as a command's program
                         if any(p == page and t in body for p, t, _why in EXPLAINED):
                             continue
                         hits.append((page, n, tok, nw, "command" if (is_cmd or block) else "prose"))
             # the commands that start moved programs from the root
             if is_cmd:
-                for pat, why in ((r"(?:python3?\s+|\.venv[/\\]bin[/\\]python\s+)(strata\.py)\b", "terminal/strata.py"),
+                for pat, why in ((r"(?:python3?\s+|\.venv[/\\]bin[/\\]python\s+)(quasar\.py)\b", "terminal/quasar.py"),
                                  (r"-m\s+(serve\.server)\b", "run from terminal/"),
                                  (r"(?<![\w./\\-])\.venv[/\\](?:bin|Scripts)[/\\][A-Za-z0-9_.-]+", "terminal/.venv"),
                                  (r"-m venv \.venv\b", "terminal/.venv")):

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../app/host/public/brand/strata-lockup-dark.svg">
-    <img src="../../app/host/public/brand/strata-lockup-light.svg" alt="Strata" width="340">
+    <source media="(prefers-color-scheme: dark)" srcset="../../app/host/public/brand/quasar-lockup-dark.svg">
+    <img src="../../app/host/public/brand/quasar-lockup-light.svg" alt="Quasar" width="340">
   </picture>
 </p>
 
@@ -11,19 +11,19 @@
 <p align="center">
   <a href="#modelos">Modelos</a> · <a href="#instalación"><b>Instalación</b></a> ·
   <a href="#hardware">Hardware</a> · <a href="#herramientas">Herramientas</a> ·
-  <a href="#ayuda">Ayuda</a> · <a href="#apoya-strata">Apoyar</a>
+  <a href="#ayuda">Ayuda</a> · <a href="#apoya-quasar">Apoyar</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="Descargar Strata"></a>
+  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="Descargar Quasar"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/github/license/Niko1221/Strata" alt="Licencia MIT"></a>
-  <a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor-EA4AAA?logo=githubsponsors&logoColor=fff" alt="Patrocina Strata en GitHub Sponsors"></a>
-  <a href="https://buymeacoffee.com/strataengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Apoya Strata en Buy Me a Coffee"></a>
+  <a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor-EA4AAA?logo=githubsponsors&logoColor=fff" alt="Patrocina Quasar en GitHub Sponsors"></a>
+  <a href="https://buymeacoffee.com/quasarengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Apoya Quasar en Buy Me a Coffee"></a>
 </p>
 
 <p align="center"><sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <b>Español</b> · <a href="README.pt-BR.md">Português</a> · <a href="README.pl.md">Polski</a></sub></p>
 
-**Gratis, de código abierto y tuyo para ejecutar.** Usa Strata en tu escritorio o con tus herramientas de programación favoritas. No necesitas cuenta.
+**Gratis, de código abierto y tuyo para ejecutar.** Usa Quasar en tu escritorio o con tus herramientas de programación favoritas. No necesitas cuenta.
 
 ## Modelos
 
@@ -34,15 +34,15 @@ Recomendamos **primero ISTA-DASLab**, después **Unsloth** y otros proveedores, 
 
 | Paquete | Tamaño | Pensado para |
 | --- | --- | --- |
-| **Strata Compact** | 11.49 GB | Tarjeta gráfica de 12 GiB |
-| **Strata Balanced** | 22.64 GB | Tarjeta gráfica de 24 GiB |
-| **Strata Ultra** | 28.08 GB | Tarjeta gráfica de 32 GiB |
+| **Quasar Compact** | 11.49 GB | Tarjeta gráfica de 12 GiB |
+| **Quasar Balanced** | 22.64 GB | Tarjeta gráfica de 24 GiB |
+| **Quasar Ultra** | 28.08 GB | Tarjeta gráfica de 32 GiB |
 
 **Unsloth:** UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS.
 
 Todos los paquetes arrancan con una tarjeta gráfica de 6 GiB o un Mac con 16 GiB, y funcionan más rápido con más memoria.
 
-[Paquetes de Strata en Hugging Face](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata)
+[Paquetes de Quasar en Hugging Face](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata)
 
 </details>
 
@@ -91,13 +91,13 @@ El número del nombre indica la memoria RAM para la que está pensado el paquete
 
 | Proveedor | Opciones |
 | --- | --- |
-| **Strata** | SQ-20 (19.37 GB), SQ-15 (14.35 GB), SQ-10 (10.47 GB) |
+| **Quasar** | SQ-20 (19.37 GB), SQ-15 (14.35 GB), SQ-10 (10.47 GB) |
 | **GSQ-RCO** | IQ3\_S (11.43 GB) |
 | **Unsloth** | UD-Q4\_K\_XL (17.63 GB) |
 
 SQ-20 está pensado para una tarjeta gráfica de 24 GiB, SQ-15 para 16 GiB y SQ-10 para 12 GiB. Con una tarjeta de 4 GiB basta para empezar.
 
-[Paquetes de Strata en Hugging Face](https://huggingface.co/strata-engine/Inkling-2-Mini-Strata) · [Archivos GGUF de Unsloth](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF) · [GSQ-RCO IQ3_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF)
+[Paquetes de Quasar en Hugging Face](https://huggingface.co/strata-engine/Inkling-2-Mini-Strata) · [Archivos GGUF de Unsloth](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF) · [GSQ-RCO IQ3_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF)
 
 </details>
 
@@ -107,18 +107,18 @@ SQ-20 está pensado para una tarjeta gráfica de 24 GiB, SQ-15 para 16 GiB y SQ-
 
 ## Instalación
 
-<a id="option-a-the-strata-app"></a>
+<a id="option-a-the-quasar-app"></a>
 
 ### Aplicación de escritorio
 
-**[Descargar Strata para Windows, Linux o Mac →](https://github.com/Niko1221/Strata/releases/latest)**
+**[Descargar Quasar para Windows, Linux o Mac →](https://github.com/Niko1221/Strata/releases/latest)**
 
 Instala la aplicación, elige un modelo y empieza a chatear. Hay un instalador por sistema. En el primer arranque, la aplicación descarga el motor para tu tarjeta gráfica. [Ayuda con el instalador](../INSTALL.md#the-app).
 
-<sub>Archivos: `Strata-0.2.32-windows-x64-setup.exe` · `Strata-0.2.32-linux-x86_64.AppImage` · `Strata-0.2.32-macos-arm64.dmg`</sub>
+<sub>Archivos: `Quasar-0.2.32-windows-x64-setup.exe` · `Quasar-0.2.32-linux-x86_64.AppImage` · `Quasar-0.2.32-macos-arm64.dmg`</sub>
 
 <p align="center">
-  <img src="../media/app-chat.png" width="900" alt="Aplicación de escritorio de Strata con un chat y una vista previa del código en vivo, una junto a otra">
+  <img src="../media/app-chat.png" width="900" alt="Aplicación de escritorio de Quasar con un chat y una vista previa del código en vivo, una junto a otra">
   <br><sub>Chat, archivos y vista previa en vivo en una sola ventana.</sub>
 </p>
 
@@ -126,7 +126,7 @@ Instala la aplicación, elige un modelo y empieza a chatear. Hay un instalador p
 
 ### Aplicación de Terminal
 
-¿Prefieres la terminal? Instala Strata y ejecuta **`strata launch`**.
+¿Prefieres la terminal? Instala Quasar y ejecuta **`quasar launch`**.
 
 <details open>
 <summary><b>Comandos de instalación</b></summary>
@@ -146,7 +146,7 @@ irm -TimeoutSec 120 https://github.com/Niko1221/Strata/releases/latest/download/
 En Windows, abre una terminal nueva después. Luego:
 
 ```sh
-strata launch
+quasar launch
 ```
 
 Sigue las indicaciones para descargar e iniciar un modelo. [Guía del Terminal](../TERMINAL_LAUNCH.md).
@@ -154,7 +154,7 @@ Sigue las indicaciones para descargar e iniciar un modelo. [Guía del Terminal](
 </details>
 
 <p align="center">
-  <img src="../media/terminal-monitor.png" width="900" alt="Aplicación de Terminal de Strata con la actividad del modelo, la velocidad, la memoria y las peticiones recientes">
+  <img src="../media/terminal-monitor.png" width="900" alt="Aplicación de Terminal de Quasar con la actividad del modelo, la velocidad, la memoria y las peticiones recientes">
   <br><sub>Observa tu modelo y tu hardware mientras se ejecuta.</sub>
 </p>
 
@@ -182,7 +182,7 @@ Sigue las indicaciones para descargar e iniciar un modelo. [Guía del Terminal](
 
 **Claude Code · Codex CLI · OpenCode · oh-my-pi · pi.dev · Hermes Agent · OpenClaw**, y más, mediante las API compatibles con OpenAI y Anthropic.
 
-Ejecuta **`strata connect`** para ver las instrucciones de tu herramienta. [Guía de conexión](../TERMINAL_LAUNCH.md#connect-your-apps-strata-connect).
+Ejecuta **`quasar connect`** para ver las instrucciones de tu herramienta. [Guía de conexión](../TERMINAL_LAUNCH.md#connect-your-apps-quasar-connect).
 
 <a id="guides"></a>
 <a id="how-fast-is-it"></a>
@@ -194,7 +194,7 @@ Ejecuta **`strata connect`** para ver las instrucciones de tu herramienta. [Guí
 [Todas las guías](..) · [Solución de problemas](../TROUBLESHOOTING.md) · [Informar de un error](https://github.com/Niko1221/Strata/issues/new/choose) ·
 [Benchmarks](../COMMUNITY_BENCHMARKS.md) · [Cómo funciona](../HOW_IT_WORKS.md) · [Contribuir](../../.github/CONTRIBUTING.md)
 
-## Patrocinadores de Strata
+## Patrocinadores de Quasar
 
 <!-- Sponsor logos: one centred row with room for five, each 130 px wide. Add the next sponsor after Olares, with &nbsp;&nbsp;&nbsp;&nbsp; between two logos. -->
 <p align="center">
@@ -203,16 +203,16 @@ Ejecuta **`strata connect`** para ver las instrucciones de tu herramienta. [Guí
   <a href="https://www.olares.com/one"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/olares-logo-white.svg"><img src="../media/sponsors/olares-logo-color.svg" alt="Olares" title="Olares" width="130" align="middle"></picture></a>
 </p>
 
-## Apoya Strata
+## Apoya Quasar
 
 **Ayuda a mantener la IA local abierta a todos.** Un patrocinio en GitHub o un café ayuda a financiar el desarrollo y las pruebas en más hardware.
 
-<a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor_on_GitHub-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors: patrocina Strata" height="48"></a>
-<a href="https://buymeacoffee.com/strataengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: apoya Strata" height="48"></a>
+<a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor_on_GitHub-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors: patrocina Quasar" height="48"></a>
+<a href="https://buymeacoffee.com/quasarengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee: apoya Quasar" height="48"></a>
 
 ### Apoyos fieles
 
-Gracias a todas las personas que apoyan Strata.
+Gracias a todas las personas que apoyan Quasar.
 
 <!-- supporters:start (generated from the public GitHub sponsors: one row per level, the biggest supporters first and largest; private sponsors are not listed) -->
 <a href="https://github.com/codeconduit-official"><img src="https://images.weserv.nl/?url=github.com/codeconduit-official.png&w=240&h=240&fit=cover&mask=circle&output=png" width="120" height="120" alt="codeconduit-official" title="codeconduit-official"></a>
@@ -240,7 +240,7 @@ Gracias a todas las personas que apoyan Strata.
 <a href="https://github.com/ProPatte"><img src="https://images.weserv.nl/?url=github.com/ProPatte.png&w=112&h=112&fit=cover&mask=circle&output=png" width="56" height="56" alt="ProPatte" title="ProPatte"></a>
 <!-- supporters:end -->
 
-Todas las personas que apoyan Strata y cómo apoyar el proyecto: [SUPPORTERS.md](../../SUPPORTERS.md)
+Todas las personas que apoyan Quasar y cómo apoyar el proyecto: [SUPPORTERS.md](../../SUPPORTERS.md)
 
 [Licencia MIT](../../LICENSE) · [Créditos y licencias de los modelos](../HOW_IT_WORKS.md#credits) · [Privacidad](../SAFETY.md)
 

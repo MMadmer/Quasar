@@ -15,15 +15,15 @@
 #include <string>
 #include <vector>
 
-#include "strata/quant/dot.hpp"
-#include "strata/quant/fp16.hpp"
+#include "quasar/quant/dot.hpp"
+#include "quasar/quant/fp16.hpp"
 
 enum PT { PQ8_0, PQ4_K, PQ5_K, PQ6_K, PIQ4_XS, PIQ3_XXS, PQ5_1 };
 
 struct ProbeType {
     std::string name;
     PT pt;
-    strata::quant::Type type;
+    quasar::quant::Type type;
     int elems, wbytes, abytes;
 };
 
@@ -31,13 +31,13 @@ inline void put_half(uint8_t* p, uint16_t h) { p[0] = h & 255; p[1] = h >> 8; }
 inline uint16_t get_half(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 inline uint16_t rand_half(std::mt19937_64& rng, int lo = -6, int hi = 2) {
     const float m = 0.5f + (float)(rng() % 1000) / 1000.0f;
-    return strata::quant::fp32_to_fp16(std::ldexp(m, lo + (int)(rng() % (unsigned)(hi - lo + 1))) * ((rng() & 1) ? 1.f : -1.f));
+    return quasar::quant::fp32_to_fp16(std::ldexp(m, lo + (int)(rng() % (unsigned)(hi - lo + 1))) * ((rng() & 1) ? 1.f : -1.f));
 }
 
 inline const std::vector<std::vector<int>>& iq3xxs_grid() {
     static std::vector<std::vector<int>> g;
     if (g.empty()) {
-        const char* dir = std::getenv("STRATA_FORMAT_TABLES");
+        const char* dir = std::getenv("QUASAR_FORMAT_TABLES");
         const std::string path = std::string(dir ? dir : "terminal/tools/format_tables") + "/iq3xxs_grid.txt";
         std::ifstream f(path);
         std::string ln;
@@ -52,7 +52,7 @@ inline const std::vector<std::vector<int>>& iq3xxs_grid() {
         // a missing or short table used to come back empty and the probes then indexed it out of range (a segfault after seconds of work on a tree that holds only engine/, where
         // terminal/tools/format_tables is not): say what is missing and stop
         if (g.size() != 256) {
-            std::fprintf(stderr, "probe_blocks: %s has %zu rows, 256 expected; set STRATA_FORMAT_TABLES to terminal/tools/format_tables of the full source tree\n", path.c_str(), g.size());
+            std::fprintf(stderr, "probe_blocks: %s has %zu rows, 256 expected; set QUASAR_FORMAT_TABLES to terminal/tools/format_tables of the full source tree\n", path.c_str(), g.size());
             std::exit(2);
         }
     }
@@ -72,7 +72,7 @@ struct ProbeRow {
     bool is_k() const { return t.pt != PQ8_0 && t.pt != PQ5_1; }
     bool zero_bsums = false;   // keep the bsums field at 0 (the kernel reads it separately from qs): isolates the products from the bias / min terms
     float act_d(int b) {
-        if (!is_k()) return strata::quant::fp16_to_fp32(get_half(ab(b)));
+        if (!is_k()) return quasar::quant::fp16_to_fp32(get_half(ab(b)));
         float f;
         std::memcpy(&f, ab(b), 4);
         return f;
@@ -88,7 +88,7 @@ struct ProbeRow {
             }
         }
     }
-    float wd(int b) { return strata::quant::fp16_to_fp32(get_half(t.pt == PQ6_K ? wb(b) + 208 : wb(b))); }
+    float wd(int b) { return quasar::quant::fp16_to_fp32(get_half(t.pt == PQ6_K ? wb(b) + 208 : wb(b))); }
     float D(int b) {
         float d = wd(b) * act_d(b);
         if (t.pt == PIQ3_XXS) d = d * 0.25f;   // the 0.25 is a power of two: exact wherever it is applied
@@ -229,13 +229,13 @@ struct ProbeRow {
 
 inline ProbeType* find_probe_type(const std::string& n) {
     static ProbeType types[] = {
-        {"q8_0", PQ8_0, strata::quant::Type::Q8_0, 32, 34, 34},
-        {"q4_K", PQ4_K, strata::quant::Type::Q4_K, 256, 144, 292},
-        {"q5_K", PQ5_K, strata::quant::Type::Q5_K, 256, 176, 292},
-        {"q6_K", PQ6_K, strata::quant::Type::Q6_K, 256, 210, 292},
-        {"iq4_xs", PIQ4_XS, strata::quant::Type::IQ4_XS, 256, 136, 292},
-        {"iq3_xxs", PIQ3_XXS, strata::quant::Type::IQ3_XXS, 256, 98, 292},
-        {"q5_1", PQ5_1, strata::quant::Type::Q5_1, 32, 24, 36},
+        {"q8_0", PQ8_0, quasar::quant::Type::Q8_0, 32, 34, 34},
+        {"q4_K", PQ4_K, quasar::quant::Type::Q4_K, 256, 144, 292},
+        {"q5_K", PQ5_K, quasar::quant::Type::Q5_K, 256, 176, 292},
+        {"q6_K", PQ6_K, quasar::quant::Type::Q6_K, 256, 210, 292},
+        {"iq4_xs", PIQ4_XS, quasar::quant::Type::IQ4_XS, 256, 136, 292},
+        {"iq3_xxs", PIQ3_XXS, quasar::quant::Type::IQ3_XXS, 256, 98, 292},
+        {"q5_1", PQ5_1, quasar::quant::Type::Q5_1, 32, 24, 36},
     };
     for (auto& t : types)
         if (t.name == n) return &t;

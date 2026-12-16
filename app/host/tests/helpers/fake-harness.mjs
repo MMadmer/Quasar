@@ -81,7 +81,7 @@ function rpc(method, args) {
     case 'commands/execute': {
       const m = /^\/permission\s+(\S+)/.exec(args.line ?? '');
       if (m && session(args.agentId)) session(args.agentId).permission = m[1];
-      return { result: { kind: 'success', text: /strata-gate/.test(args.line ?? '') ? 'strata-gate active' : '' } };
+      return { result: { kind: 'success', text: /quasar-gate/.test(args.line ?? '') ? 'quasar-gate active' : '' } };
     }
     case 'session/prompt': {
       const s = session(r.sessionId);

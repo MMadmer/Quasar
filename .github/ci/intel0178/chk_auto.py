@@ -1,5 +1,5 @@
 """What Control 0.1.78's Auto picks on this card (the B70), from the REAL argv the branch's server builds (serve.server.engine_args) for UD-Q4_K_XL, a GSQ-RCO build and Compact, with the real
-hardware detection of the branch's strata_control.  Needs the prepared UD / GSQ folders (prep.json) and the Compact files."""
+hardware detection of the branch's quasar_control.  Needs the prepared UD / GSQ folders (prep.json) and the Compact files."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ def kind_of(argv: list[str]) -> str:
 
 def main() -> int:
     repo, cache, res, pkg = env_paths()
-    from strata_control import drafting, qwen4_family as F, qwen4_fit
+    from quasar_control import drafting, qwen4_family as F, qwen4_fit
     from serve import server
     backend, archs = drafting.hardware_for("sycl")
     hw = {"backend": backend, "archs": archs}
@@ -32,11 +32,11 @@ def main() -> int:
             continue
         prep = json.loads(p.read_text())
         args = F.gguf_engine_args(prep["trunk"], prep["shard2"], pack=prep["pack"], profile=prep["profile"], ctx=8192, spec_k=3, backend="sycl")
-        cases.append((build, {"exe": str(pkg / "strata"), "arch": F.ARCH, "model_name": F.model_key(build), "backend": "sycl", "args": args, F.MTP_CONFIG_KEY: prep["mtp_rt"], F.MTP_MODE_KEY: "auto",
+        cases.append((build, {"exe": str(pkg / "quasar"), "arch": F.ARCH, "model_name": F.model_key(build), "backend": "sycl", "args": args, F.MTP_CONFIG_KEY: prep["mtp_rt"], F.MTP_MODE_KEY: "auto",
                               "env": prep.get("run_env") or {}}))
     d = base / "compact"
     args = F.engine_args(d / "Qwen4-35B-A3B-Compact.strata", ple=d / "Qwen4-35B-A3B-PLE-Q4.gguf", ctx=8192, backend="sycl")
-    cases.append(("Compact", {"exe": str(pkg / "strata-q4-lite"), "arch": F.ARCH, "model_name": F.model_key("Compact"), "backend": "sycl", "args": args, F.MTP_CONFIG_KEY: str(d / "Qwen4-35B-A3B-MTP.strata"), F.MTP_MODE_KEY: "auto"}))
+    cases.append(("Compact", {"exe": str(pkg / "quasar-q4-lite"), "arch": F.ARCH, "model_name": F.model_key("Compact"), "backend": "sycl", "args": args, F.MTP_CONFIG_KEY: str(d / "Qwen4-35B-A3B-MTP.strata"), F.MTP_MODE_KEY: "auto"}))
     for build, cfg in cases:
         try:
             vram_mib = server.drafting_vram_mib(cfg, backend, archs)

@@ -1,5 +1,5 @@
 """#5917: "One address only" - the server listens on one address of this computer (a second network card, a VPN), chosen in the Access step
-or with `strata launch --listen ADDRESS`. Its URL is that address (127.0.0.1 would not answer), a key is on as for the local network, and an
+or with `quasar launch --listen ADDRESS`. Its URL is that address (127.0.0.1 would not answer), a key is on as for the local network, and an
 address that is no longer on this computer stops the launch with a plain line instead of falling back to every address."""
 
 from __future__ import annotations
@@ -10,8 +10,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from strata_cli.launch import access as acc
-from strata_cli.launch import settings as S
+from quasar_cli.launch import access as acc
+from quasar_cli.launch import settings as S
 from tests.terminal.test_launch_tui import Base, press, text_of
 
 HERE = ["192.168.1.100", "192.168.2.100", "10.8.0.2"]
@@ -45,7 +45,7 @@ class Addresses(unittest.TestCase):
                              "10.8.0.2. Choose one in the Access step.")
 
     def test_the_launch_stops_before_anything_is_done(self):
-        from strata_cli.launch.runner import LaunchError, Runner
+        from quasar_cli.launch.runner import LaunchError, Runner
         from tests.terminal.launch_support import HW_12, Home, catalog
         with Home(), mock.patch.object(acc, "local_addresses", return_value=HERE):
             r = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768, access="address", listen="192.168.9.9"),
@@ -62,7 +62,7 @@ class MonitorReachesTheAddress(unittest.TestCase):
     (never through a proxy), and another computer's address still needs HTTPS."""
 
     def test_this_computers_address_over_http(self):
-        from strata_cli import client
+        from quasar_cli import client
         with mock.patch.object(acc, "local_addresses", return_value=HERE + ["2001:db8::5"]):
             self.assertEqual(client.server_url("http://192.168.2.100:8080"), "http://192.168.2.100:8080")
             self.assertEqual(client.server_url("http://[2001:db8::5]:8080"), "http://[2001:db8::5]:8080")
@@ -84,20 +84,20 @@ class LocalReaders(unittest.TestCase):
 
 class ListenFlag(unittest.TestCase):
     def parse(self, *argv):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         ap = argparse.ArgumentParser()
         cmd.add_parsers(ap.add_subparsers(dest="command"))
         return ap.parse_args(["launch", *argv])
 
     def test_listen_is_the_one_address_way(self):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         from tests.terminal.launch_support import HW_12, Home, catalog
         with Home():
             s, _ = cmd.settings_from_args(self.parse("--model", "Q2_0", "--listen", "10.8.0.2"), catalog=catalog(HW_12))
         self.assertEqual((s.access, s.listen), ("address", "10.8.0.2"))
 
     def test_access_address_alone_takes_this_computers_first_address(self):
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         from tests.terminal.launch_support import HW_12, Home, catalog
         with Home(), mock.patch.object(acc, "local_addresses", return_value=HERE):
             s, _ = cmd.settings_from_args(self.parse("--model", "Q2_0", "--access", "address"), catalog=catalog(HW_12))

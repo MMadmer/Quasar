@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import drafting, drafting_fetch
+from quasar_control import drafting, drafting_fetch
 
 ROOT = Path(__file__).resolve().parents[2]
 VOCAB_REAL, RANK_REAL = 248320, 256
@@ -49,7 +49,7 @@ class SmallPacks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.synth = _load("t_pack_sel", "tools/test_dflash2_pack.py")
-        cls.packer = _load("strata_dflash2_pack_sel", "tools/dflash2_pack.py")
+        cls.packer = _load("quasar_dflash2_pack_sel", "tools/dflash2_pack.py")
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -178,7 +178,7 @@ class SmallPacks(unittest.TestCase):
                 self.assertFalse(drafting.needs_conversion(**want), "already made")
 
     def test_setup_and_load_convert_a_start_does_not(self):
-        """ensure() (strata drafting fetch, setup) converts a pack that is already here, with no network; the serving side only reads."""
+        """ensure() (quasar drafting fetch, setup) converts a pack that is already here, with no network; the serving side only reads."""
         with mock.patch.object(drafting_fetch, "convert_selector") as convert, mock.patch.object(drafting, "pack_ready", return_value=True),                 mock.patch.object(drafting, "engine_has_selector_q4", return_value=True):
             drafting_fetch.ensure(self.data)
         convert.assert_called_once()
@@ -187,7 +187,7 @@ class SmallPacks(unittest.TestCase):
         convert.assert_not_called()          # an engine that cannot read the Q4_0 selector (the SYCL one) or none installed yet: the 340 MB file would never be used
         source = (ROOT / "serve" / "server.py").read_text(encoding="utf-8")
         self.assertNotIn("convert_selector", source)
-        self.assertNotIn("convert_selector", (ROOT / "strata_cli" / "launch" / "plan.py").read_text(encoding="utf-8") if (ROOT / "strata_cli" / "launch" / "plan.py").exists() else "")
+        self.assertNotIn("convert_selector", (ROOT / "quasar_cli" / "launch" / "plan.py").read_text(encoding="utf-8") if (ROOT / "quasar_cli" / "launch" / "plan.py").exists() else "")
 
 
 class TheTrueGraphicsMemory(unittest.TestCase):
@@ -219,7 +219,7 @@ class TheTrueGraphicsMemory(unittest.TestCase):
         self.assertEqual(drafting.vram_gb(self.data, None), 0.89, "an engine that is not known: the larger figure")
         self.assertEqual(drafting.vram_gb(None, self.new), 0.72, "no data folder yet: the pack will be the Q4_0 one")
 
-    def test_a_q8_pack_of_an_earlier_strata_is_never_converted_so_the_figure_stays(self):
+    def test_a_q8_pack_of_an_earlier_quasar_is_never_converted_so_the_figure_stays(self):
         self.pack(drafting.LEGACY_PACK_NAME)
         self.assertEqual(drafting.vram_gb(self.data, self.new), 0.89)
         self.pack(drafting.PACK_NAME)                                        # the Q4_0 pack beside it wins (pack_path): the converted figure

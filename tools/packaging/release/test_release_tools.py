@@ -61,11 +61,11 @@ def run_py(script, *args, cwd=None):
 def base_plan(**over):
     plan = {
         "app_version": "9.9.9", "control_version": "9.9.8", "engine_version": "9.9.8",
-        "commit": head_commit(), "tree_hash": "0" * 64, "repo": "example/strata",
+        "commit": head_commit(), "tree_hash": "0" * 64, "repo": "example/quasar",
         "previous": {"tag": "v9.9.7", "feeds_dir": "live"},
-        "feed_sequence_min": {"strata-feed.json": 5, "strata-feed-linux-aarch64.json": 3},
-        "carried": [{"prefix": "strata-engine-", "tag": "v9.9.7", "version": "9.9.7"}],
-        "required_packages": ["strata-engine-{engine_version}-windows-x86_64-cuda.tar.gz"],
+        "feed_sequence_min": {"quasar-feed.json": 5, "quasar-feed-linux-aarch64.json": 3},
+        "carried": [{"prefix": "quasar-engine-", "tag": "v9.9.7", "version": "9.9.7"}],
+        "required_packages": ["quasar-engine-{engine_version}-windows-x86_64-cuda.tar.gz"],
         "planned_families": [], "release_key_id": "ffffffffffffffff", "without": ["installers"],
     }
     plan.update(over)
@@ -78,7 +78,7 @@ def write_plan(d, plan, name="plan.json"):
     return p
 
 
-def live_entry(url="strata-engine-9.9.7-linux-x86_64-cuda-cuda13.tar.gz", sha="a" * 64):
+def live_entry(url="quasar-engine-9.9.7-linux-x86_64-cuda-cuda13.tar.gz", sha="a" * 64):
     return {"version": "9.9.7", "platform": "linux-x86_64", "backend": "cuda", "variant": "cuda13", "archs": ["sm_86"], "min_driver": {"nvidia": "580.65"},
             "min_runtime": None, "build_id": "b", "format": "tar.gz", "url": url, "size": 1000, "sha256": sha, "manifest_sha256": "b" * 64, "installed_bytes": 2000, "notes": ""}
 
@@ -88,20 +88,20 @@ def write_live(d, entry=None):
     live.mkdir(exist_ok=True)
     doc = {"engine": {"packages": [entry or live_entry()]}, "shape_engines": {"packages": []}, "drafters": {"packages": []}, "dsv41": {"packages": []}}
     arm = {"engine": {"packages": []}, "shape_engines": {"packages": []}, "drafters": {"packages": []}, "dsv41": {"packages": []}}
-    (live / "strata-feed.json").write_text(json.dumps(doc), encoding="utf-8")
-    (live / "strata-feed-linux-aarch64.json").write_text(json.dumps(arm), encoding="utf-8")
+    (live / "quasar-feed.json").write_text(json.dumps(doc), encoding="utf-8")
+    (live / "quasar-feed-linux-aarch64.json").write_text(json.dumps(arm), encoding="utf-8")
     return live
 
 
 def make_package(root: Path, version="9.9.8") -> Path:
     folder = root / ("%s-windows-x86_64-cuda" % version)
     folder.mkdir(parents=True)
-    data = {"strata.exe": b"MZ-not-a-real-engine", "libiomp5md.dll": b"runtime" * 20}
+    data = {"quasar.exe": b"MZ-not-a-real-engine", "libiomp5md.dll": b"runtime" * 20}
     files = []
     for name, b in data.items():
         (folder / name).write_bytes(b)
         files.append({"path": name, "sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b)})
-    manifest = {"schema_version": 1, "id": "strata-engine", "version": version, "platform": "windows-x86_64", "backend": "cuda", "cuda_archs": ["sm_86"], "entrypoint": "strata.exe", "files": files}
+    manifest = {"schema_version": 1, "id": "quasar-engine", "version": version, "platform": "windows-x86_64", "backend": "cuda", "cuda_archs": ["sm_86"], "entrypoint": "quasar.exe", "files": files}
     (folder / "engine-component.json").write_text(json.dumps(manifest), encoding="utf-8")
     return folder
 
@@ -110,12 +110,12 @@ def make_control(root: Path, version="9.9.8") -> Path:
     import feed_tool as ft
     src = root / "ctl-src"
     src.mkdir()
-    (src / "strata.py").write_text("print('control')\n", encoding="utf-8")
+    (src / "quasar.py").write_text("print('control')\n", encoding="utf-8")
     (src / "VERSION").write_text(version + "\n", encoding="utf-8")
     out = root / "ctl-out"
     out.mkdir()
     ft.pack_control(src, out, version=version, platform="linux-x86_64", fmt="tar.gz", url_prefix="")
-    return out / ("strata-control-%s-linux-x86_64.tar.gz" % version)
+    return out / ("quasar-control-%s-linux-x86_64.tar.gz" % version)
 
 
 class Fixture:
@@ -164,13 +164,13 @@ class AssembleAndCheck(unittest.TestCase):
         self.assertIn("CHECK RELEASE OK", r.stdout)
 
     def test_the_carried_entry_is_absolute_and_the_rebuilt_one_is_flat(self):
-        feed = json.loads((self.fx.up / "strata-feed.json").read_text(encoding="utf-8"))
+        feed = json.loads((self.fx.up / "quasar-feed.json").read_text(encoding="utf-8"))
         urls = sorted(p["url"] for p in feed["engine"]["packages"])
         self.assertEqual(urls, ["https://github.com/example/strata/releases/download/v9.9.7/strata-engine-9.9.7-linux-x86_64-cuda-cuda13.tar.gz",
-                                "strata-engine-9.9.8-windows-x86_64-cuda.tar.gz"])
+                                "quasar-engine-9.9.8-windows-x86_64-cuda.tar.gz"])
 
     def test_a_wrong_sha256_fails(self):
-        p = self.fx.up / "strata-engine-9.9.8-windows-x86_64-cuda.tar.gz"
+        p = self.fx.up / "quasar-engine-9.9.8-windows-x86_64-cuda.tar.gz"
         data = bytearray(p.read_bytes())
         data[-1] ^= 0xFF
         p.write_bytes(bytes(data))
@@ -179,7 +179,7 @@ class AssembleAndCheck(unittest.TestCase):
         self.assertIn("SHA256SUMS.txt", bad)
 
     def test_a_missing_file_fails(self):
-        (self.fx.up / ("strata-control-9.9.8-linux-x86_64.tar.gz")).unlink()
+        (self.fx.up / ("quasar-control-9.9.8-linux-x86_64.tar.gz")).unlink()
         bad = "\n".join(self.fx.check())
         self.assertIn("Control", bad)
         self.assertIn("SHA256SUMS.txt", bad)
@@ -190,20 +190,20 @@ class AssembleAndCheck(unittest.TestCase):
 
     def test_a_carried_entry_no_rule_covers_fails(self):
         plan = copy.deepcopy(self.fx.plan_data)
-        plan["carried"] = [{"prefix": "strata-hy4-", "tag": "v9.9.1", "version": "9.8.0"}]
+        plan["carried"] = [{"prefix": "quasar-hy4-", "tag": "v9.9.1", "version": "9.8.0"}]
         self.assertIn("not covered by a rule of the plan's carried table", "\n".join(self.fx.check(plan)))
 
     def test_a_lower_sequence_fails(self):
         plan = copy.deepcopy(self.fx.plan_data)
-        plan["feed_sequence_min"] = {"strata-feed.json": 6, "strata-feed-linux-aarch64.json": 3}
-        self.assertIn("strata-feed.json: sequence 5 < 6", "\n".join(self.fx.check(plan)))
+        plan["feed_sequence_min"] = {"quasar-feed.json": 6, "quasar-feed-linux-aarch64.json": 3}
+        self.assertIn("quasar-feed.json: sequence 5 < 6", "\n".join(self.fx.check(plan)))
 
     def test_a_missing_planned_optional_package_fails(self):
         plan = copy.deepcopy(self.fx.plan_data)
-        plan["required_packages"] = plan["required_packages"] + ["strata-ling32-{engine_version}-windows-x86_64-cuda.tar.gz"]
+        plan["required_packages"] = plan["required_packages"] + ["quasar-ling32-{engine_version}-windows-x86_64-cuda.tar.gz"]
         bad = "\n".join(self.fx.check(plan))
-        self.assertIn("strata-ling32-9.9.8-windows-x86_64-cuda.tar.gz: a package the plan requires is missing", bad)
-        self.assertNotIn("strata-engine-9.9.8-windows-x86_64-cuda.tar.gz: a package", bad)
+        self.assertIn("quasar-ling32-9.9.8-windows-x86_64-cuda.tar.gz: a package the plan requires is missing", bad)
+        self.assertNotIn("quasar-engine-9.9.8-windows-x86_64-cuda.tar.gz: a package", bad)
 
     def test_a_planned_family_that_ships_released_false_fails(self):
         plan = copy.deepcopy(self.fx.plan_data)
@@ -220,12 +220,12 @@ class AssembleAndCheck(unittest.TestCase):
         self.assertTrue(any("does not verify with the trusted keys" in b for b in bad), bad)
 
     def test_a_forbidden_file_name_fails(self):
-        (self.fx.up / "strata-llama-thing.bin").write_bytes(b"x")
+        (self.fx.up / "quasar-llama-thing.bin").write_bytes(b"x")
         self.assertIn("forbidden part", "\n".join(self.fx.check(dict(self.fx.plan_data, forbidden_name_parts=["llama"]))))
 
     def test_a_retained_old_asset_may_sit_in_the_folder_only_when_the_plan_names_it(self):
         """An attach never deletes: the complete folder of 0.1.75.1 also holds the 0.1.75.0 Controls; no feed points at them."""
-        name = "strata-control-9.9.7-linux-x86_64.tar.gz"
+        name = "quasar-control-9.9.7-linux-x86_64.tar.gz"
         (self.fx.up / name).write_bytes(b"an older Control")
         sums = self.fx.up / "SHA256SUMS.txt"
         sums.write_text(sums.read_text(encoding="utf-8") + "%s *%s\n" % (hashlib.sha256(b"an older Control").hexdigest(), name), encoding="utf-8")
@@ -244,16 +244,16 @@ class AssembleAndCheck(unittest.TestCase):
 
     def test_a_held_install_line_must_be_the_live_one_with_its_retained_archive(self):
         """0.1.76 attach without a Mac update: the feeds carry no Mac Control, the Mac line of the live install-manifest.txt stays for install.sh."""
-        name, data = "strata-control-9.9.7-macos-arm64.tar.gz", b"the Mac Control of the live release"
+        name, data = "quasar-control-9.9.7-macos-arm64.tar.gz", b"the Mac Control of the live release"
         line = "macos-arm64 9.9.7 %s %s %d" % (name, hashlib.sha256(data).hexdigest(), len(data))
-        (self.fx.dir / "live" / "install-manifest.txt").write_text("linux-x86_64 9.9.7 strata-control-9.9.7-linux-x86_64.tar.gz %s 5\n%s\n" % ("d" * 64, line), encoding="utf-8")
+        (self.fx.dir / "live" / "install-manifest.txt").write_text("linux-x86_64 9.9.7 quasar-control-9.9.7-linux-x86_64.tar.gz %s 5\n%s\n" % ("d" * 64, line), encoding="utf-8")
         self.write_up(name, data)
         new = (self.fx.up / "install-manifest.txt").read_text(encoding="utf-8")
         self.write_up("install-manifest.txt", (new + line + "\n").encode())
         held = dict(self.fx.plan_data, retained_assets=[name], held_install_lines=[line])
         self.assertEqual(self.fx.check(held), [])
         self.assertIn("install-manifest.txt has 2 lines besides the held ones", "\n".join(self.fx.check(dict(self.fx.plan_data, retained_assets=[name]))))
-        other = line.replace("9.9.7 strata", "9.9.6 strata")                       # not the live line
+        other = line.replace("9.9.7 quasar", "9.9.6 quasar")                       # not the live line
         self.write_up("install-manifest.txt", (new + other + "\n").encode())
         self.assertIn("is not a line of the live install-manifest.txt", "\n".join(self.fx.check(dict(held, held_install_lines=[other]))))
         self.write_up("install-manifest.txt", (new + line + "\n").encode())
@@ -266,9 +266,9 @@ class AssembleAndCheck(unittest.TestCase):
     def test_a_flat_row_at_another_version_is_held_only_by_a_rule_with_the_release_tag(self):
         """0.1.76 attach: the Mac q4-lite 0.1.75.1 row stays word for word (flat url, its file already on the release) while the plan's engine_version moves on."""
         import feed_tool as ft
-        from strata_control import signing
-        name = "strata-engine-9.9.7-macos-arm64-metal.tar.gz"
-        manifest = json.dumps({"id": "strata-engine", "version": "9.9.7"}).encode()
+        from quasar_control import signing
+        name = "quasar-engine-9.9.7-macos-arm64-metal.tar.gz"
+        manifest = json.dumps({"id": "quasar-engine", "version": "9.9.7"}).encode()
         tgz = self.fx.dir / name
         with tarfile.open(tgz, "w:gz") as t:
             info = tarfile.TarInfo("engine-component.json")
@@ -277,18 +277,18 @@ class AssembleAndCheck(unittest.TestCase):
         data = tgz.read_bytes()
         row = dict(live_entry(url=name, sha=hashlib.sha256(data).hexdigest()), platform="macos-arm64", backend="metal", variant="", archs=["apple-gpu"],
                    min_driver={}, size=len(data), manifest_sha256=hashlib.sha256(manifest).hexdigest())
-        live = self.fx.dir / "live" / "strata-feed.json"
+        live = self.fx.dir / "live" / "quasar-feed.json"
         doc = json.loads(live.read_text(encoding="utf-8"))
         doc["engine"]["packages"].append(row)
         live.write_text(json.dumps(doc), encoding="utf-8")
-        feed = json.loads((self.fx.up / "strata-feed.json").read_text(encoding="utf-8"))
+        feed = json.loads((self.fx.up / "quasar-feed.json").read_text(encoding="utf-8"))
         feed["engine"]["packages"].append(row)
         payload = (json.dumps(feed, indent=1, sort_keys=True) + "\n").encode("utf-8")
         key = ft._load_key(self.fx.key_dir / "feed-key.json")
-        (self.fx.up / "strata-feed.json.sig").write_text(json.dumps(signing.sign_bytes(key, payload)) + "\n", encoding="utf-8")
-        self.write_up("strata-feed.json", payload)
+        (self.fx.up / "quasar-feed.json.sig").write_text(json.dumps(signing.sign_bytes(key, payload)) + "\n", encoding="utf-8")
+        self.write_up("quasar-feed.json", payload)
         self.write_up(name, data)
-        rule = {"prefix": "strata-engine-9.9.7-macos-arm64", "tag": "v9.9.9", "version": "9.9.7"}
+        rule = {"prefix": "quasar-engine-9.9.7-macos-arm64", "tag": "v9.9.9", "version": "9.9.7"}
         plan = dict(self.fx.plan_data, carried=self.fx.plan_data["carried"] + [rule])
         self.assertEqual(self.fx.check(plan), [])
         version = "%s has version 9.9.7, the plan says 9.9.8" % name
@@ -303,7 +303,7 @@ class AssembleAndCheck(unittest.TestCase):
         root = self.fx.out
         finalize_assets.finalize(root)
         order = (root / "UPLOAD-ORDER.txt").read_text(encoding="utf-8").split()
-        self.assertEqual(order[-1], "strata-feed.json")
+        self.assertEqual(order[-1], "quasar-feed.json")
         self.assertEqual(set(order), {p.name for p in self.fx.up.iterdir()})
         assets = (root / "ASSETS.txt").read_text(encoding="utf-8")
         self.assertIn("SHA256SUMS.txt", assets.splitlines()[-1])
@@ -338,7 +338,7 @@ class SigningRules(unittest.TestCase):
             if p.name == Path(__file__).name:
                 continue
             text = p.read_text(encoding="utf-8")
-            for bad in ("Strata-RELEASE-KEY", "\\keys\\", "/keys/", "ghp_", "BEGIN PRIVATE"):
+            for bad in ("Quasar-RELEASE-KEY", "\\keys\\", "/keys/", "ghp_", "BEGIN PRIVATE"):
                 self.assertNotIn(bad, text, "%s names %s" % (p.name, bad))
 
 
@@ -369,7 +369,7 @@ class Plan(unittest.TestCase):
                 with self.assertRaises(rp.PlanError, msg=field):
                     rp.load_plan(write_plan(d, plan))
             for key, val in (("commit", "abc"), ("tree_hash", "g" * 64), ("app_version", "x.y"), ("tag", "v1.0.0"), ("without", ["nothing"]), ("planned_families", ["Bad Id"]),
-                             ("feed_sequence_min", {"strata-feed.json": 1}), ("carried", [{"prefix": "x"}]), ("release_key_id", "xyz")):
+                             ("feed_sequence_min", {"quasar-feed.json": 1}), ("carried", [{"prefix": "x"}]), ("release_key_id", "xyz")):
                 with self.assertRaises(rp.PlanError, msg=key):
                     rp.load_plan(write_plan(d, base_plan(**{key: val})))
             r = run_py("release_plan.py", str(write_plan(d, base_plan(commit="abc"))))
@@ -390,7 +390,7 @@ class Plan(unittest.TestCase):
                     rp.load_plan(write_plan(d, base_plan(mac_control_commit=bad)))
 
     def test_the_manifest_engine_version_may_differ_from_the_uploaded_packages_version(self):
-        """0.1.75.1: the uploaded strata-q4-lite shape packages are 0.1.75.1, docs/data/release.json engine_version names the main engine family (0.1.74)."""
+        """0.1.75.1: the uploaded quasar-q4-lite shape packages are 0.1.75.1, docs/data/release.json engine_version names the main engine family (0.1.74)."""
         with tempfile.TemporaryDirectory() as d:
             m = {"product_version": "9.9.9", "control_version": "9.9.8", "engine_version": "9.9.0", "tag": "v9.9.9", "planned_families": []}
             mp = Path(d) / "release.json"
@@ -415,7 +415,7 @@ class Plan(unittest.TestCase):
     def test_names_follow_from_the_versions(self):
         plan = rp.load_plan(HERE / "release-plan.example.json")
         names = rp.installer_names(plan)
-        self.assertEqual(names["windows"], "Strata-%s-windows-x64-setup.exe" % plan["app_version"])
+        self.assertEqual(names["windows"], "Quasar-%s-windows-x64-setup.exe" % plan["app_version"])
         self.assertIn(names["appimage"] + ".sig", rp.plain_files(plan))
         self.assertNotIn(names["dmg"] + ".sig", rp.plain_files(plan))
         self.assertIn(names["mac_app"], rp.plain_files(plan))
@@ -426,12 +426,12 @@ class Plan(unittest.TestCase):
         self.assertIn(names["windows"] + ".sig", rp.plain_files(nomac))
         lean = dict(plan, without=["installers", "aarch64"])
         self.assertNotIn("latest.json", rp.plain_files(lean))
-        self.assertNotIn("strata-feed-linux-aarch64.json", rp.plain_files(lean))
+        self.assertNotIn("quasar-feed-linux-aarch64.json", rp.plain_files(lean))
 
     def test_the_longest_carried_prefix_wins(self):
         plan = rp.load_plan(HERE / "release-plan.example.json")
-        self.assertEqual(cr.carried_rule(plan, "strata-hy4-0.1.67-macos-arm64-metal.tar.gz")["tag"], "v0.2.21")
-        self.assertEqual(cr.carried_rule(plan, "strata-engine-0.1.73-linux-x86_64-sycl.tar.gz")["tag"], "v0.2.24")
+        self.assertEqual(cr.carried_rule(plan, "quasar-hy4-0.1.67-macos-arm64-metal.tar.gz")["tag"], "v0.2.21")
+        self.assertEqual(cr.carried_rule(plan, "quasar-engine-0.1.73-linux-x86_64-sycl.tar.gz")["tag"], "v0.2.24")
         self.assertIsNone(cr.carried_rule(plan, "other-1.tar.gz"))
 
     def test_every_script_answers_help(self):
@@ -469,13 +469,13 @@ class GateSrc(unittest.TestCase):
 class Bodies(unittest.TestCase):
     def test_fill_body_replaces_the_placeholder_once(self):
         assets = "         100  %s  b.bin\n          50  %s  A.sig\n" % ("a" * 64, "b" * 64)
-        body = "# Strata 9\n\n[table of files and sizes: later]\n\nend\n"
+        body = "# Quasar 9\n\n[table of files and sizes: later]\n\nend\n"
         out = fill_body.fill(assets, body)
         self.assertIn("Total: 2 files, 150 bytes.", out)
         self.assertLess(out.index("A.sig"), out.index("b.bin"))
         self.assertNotIn("[table of files", out)
         with self.assertRaises(SystemExit):
-            fill_body.fill(assets, "# Strata 9\n")
+            fill_body.fill(assets, "# Quasar 9\n")
 
 
 class ArchiveReleaseSwitch(unittest.TestCase):
@@ -500,11 +500,11 @@ class ArchiveReleaseSwitch(unittest.TestCase):
     def test_released_true_passes_false_or_missing_fails_in_tar_and_zip(self):
         on, off = json.dumps({"released": True}).encode(), json.dumps({"released": False}).encode()
         with tempfile.TemporaryDirectory() as d:
-            good = self.make(d, "strata-control-1.0.0-linux-x86_64.tar.gz", {"data/qwen4-sources.json": on, "data/ling32-sources.json": on, "strata.py": b"x"})
-            app = self.make(d, "Strata.app.tar.gz", {"Strata.app/Contents/Resources/control/data/qwen4-sources.json": on})
-            hidden = self.make(d, "strata-control-1.0.0-windows-x86_64.zip", {"data/qwen4-sources.json": off})
-            absent = self.make(d, "strata-terminal-1.0.0-darwin-arm64.tar.gz", {"t/data/other-sources.json": on})
-            garbage = self.make(d, "strata-control-1.0.0-macos-arm64.tar.gz", {"data/qwen4-sources.json": b"not json"})
+            good = self.make(d, "quasar-control-1.0.0-linux-x86_64.tar.gz", {"data/qwen4-sources.json": on, "data/ling32-sources.json": on, "quasar.py": b"x"})
+            app = self.make(d, "Quasar.app.tar.gz", {"Quasar.app/Contents/Resources/control/data/qwen4-sources.json": on})
+            hidden = self.make(d, "quasar-control-1.0.0-windows-x86_64.zip", {"data/qwen4-sources.json": off})
+            absent = self.make(d, "quasar-terminal-1.0.0-darwin-arm64.tar.gz", {"t/data/other-sources.json": on})
+            garbage = self.make(d, "quasar-control-1.0.0-macos-arm64.tar.gz", {"data/qwen4-sources.json": b"not json"})
             self.assertEqual(cr.archive_release_problems(good, ["qwen4", "ling32"]), [])
             self.assertEqual(cr.archive_release_problems(app, ["qwen4"]), [])
             self.assertEqual(cr.archive_release_problems(good, []), [])                          # no shipped families: nothing to check
@@ -528,23 +528,23 @@ class MacChecks(unittest.TestCase):
     def test_an_engine_pack_is_checked_against_its_folder(self):
         plan = rp.load_plan(write_plan(tempfile.mkdtemp(prefix="rt-"), base_plan()))
         macho = bytes.fromhex("cffaedfe") + b"Developer ID Application: x" + b"\0" * 20
-        manifest = {"id": "strata-inkling", "shape": "inkling2", "version": "9.9.8", "platform": "macos-arm64", "backend": "metal", "build_id": plan["commit"][:12] + "+metal",
-                    "entrypoint": "strata-inkling", "signature": {"key_id": "k"}}
+        manifest = {"id": "quasar-inkling", "shape": "inkling2", "version": "9.9.8", "platform": "macos-arm64", "backend": "metal", "build_id": plan["commit"][:12] + "+metal",
+                    "entrypoint": "quasar-inkling", "signature": {"key_id": "k"}}
         d = Path(tempfile.mkdtemp(prefix="rt-"))
         self.addCleanup(shutil.rmtree, d, True)
         folder = d / "f"
         folder.mkdir()
-        (folder / "strata-inkling").write_bytes(macho)
+        (folder / "quasar-inkling").write_bytes(macho)
         (folder / "engine-component.json").write_text(json.dumps(manifest), encoding="utf-8")
         pack = d / "p.tar.gz"
-        self.tar(pack, [("strata-inkling", macho, 0o755), ("engine-component.json", json.dumps(manifest).encode(), 0o644)])
+        self.tar(pack, [("quasar-inkling", macho, 0o755), ("engine-component.json", json.dumps(manifest).encode(), 0o644)])
         quiet = lambda *_: None
-        self.assertEqual(mc.check_engine_pack(plan, pack, folder, expect_shape="inkling2", expect_id="strata-inkling", log=quiet), [])
+        self.assertEqual(mc.check_engine_pack(plan, pack, folder, expect_shape="inkling2", expect_id="quasar-inkling", log=quiet), [])
         wrong = dict(manifest, build_id="deadbeef0000+metal")
-        self.tar(pack, [("strata-inkling", macho, 0o755), ("engine-component.json", json.dumps(wrong).encode(), 0o644)])
-        self.assertTrue(any("build_id" in b for b in mc.check_engine_pack(plan, pack, folder, expect_shape="inkling2", expect_id="strata-inkling", log=quiet)))
-        self.tar(pack, [("strata-inkling", bytes.fromhex("cffaedfe") + b"\0" * 40, 0o755), ("engine-component.json", json.dumps(manifest).encode(), 0o644)])
-        bad = mc.check_engine_pack(plan, pack, folder, expect_shape="inkling2", expect_id="strata-inkling", log=quiet)
+        self.tar(pack, [("quasar-inkling", macho, 0o755), ("engine-component.json", json.dumps(wrong).encode(), 0o644)])
+        self.assertTrue(any("build_id" in b for b in mc.check_engine_pack(plan, pack, folder, expect_shape="inkling2", expect_id="quasar-inkling", log=quiet)))
+        self.tar(pack, [("quasar-inkling", bytes.fromhex("cffaedfe") + b"\0" * 40, 0o755), ("engine-component.json", json.dumps(manifest).encode(), 0o644)])
+        bad = mc.check_engine_pack(plan, pack, folder, expect_shape="inkling2", expect_id="quasar-inkling", log=quiet)
         self.assertTrue(any("without Developer ID" in b for b in bad) and any("content differs" in b for b in bad), bad)
 
 
@@ -567,8 +567,8 @@ class MacControlCommit(unittest.TestCase):
         macho = bytes.fromhex("cffaedfe") + b"Developer ID Application: x" + b"\0" * 20
 
         def kit(commit):
-            members = [("VERSION", plan["control_version"].encode()), ("COMMIT", commit.encode()), ("bin/strata", macho)]
-            self.tar(d / "term.tar.gz", members, top="strata-terminal/")
+            members = [("VERSION", plan["control_version"].encode()), ("COMMIT", commit.encode()), ("bin/quasar", macho)]
+            self.tar(d / "term.tar.gz", members, top="quasar-terminal/")
             self.tar(d / "ctl.tar.gz", members)
             return mc.check_control(plan, d / "ctl.tar.gz", d / "term.tar.gz", log=lambda *_: None)
 
@@ -628,12 +628,12 @@ class PublishStages(unittest.TestCase):
         self.root = self.d / "final"
         up = self.root / "UPLOAD"
         up.mkdir(parents=True)
-        for n, b in (("big.tar.gz", b"x" * 300), ("small.tar.gz.sig", b"s"), ("install.sh", b"#!/bin/sh\n"), ("latest.json", b"{}"), ("strata-feed.json.sig", b"sig"), ("strata-feed.json", b"{}")):
+        for n, b in (("big.tar.gz", b"x" * 300), ("small.tar.gz.sig", b"s"), ("install.sh", b"#!/bin/sh\n"), ("latest.json", b"{}"), ("quasar-feed.json.sig", b"sig"), ("quasar-feed.json", b"{}")):
             (up / n).write_bytes(b)
         (up / "SHA256SUMS.txt").write_text("".join("%s  %s\n" % (rp.sha256_file(p), p.name) for p in sorted(up.iterdir())), encoding="utf-8")
         finalize_assets.finalize(self.root)
         self.notes = self.d / "body.md"
-        self.notes.write_text("# Strata 9.9.9\n\nWhat is new.\n\n[table of files and sizes: later]\n", encoding="utf-8")
+        self.notes.write_text("# Quasar 9.9.9\n\nWhat is new.\n\n[table of files and sizes: later]\n", encoding="utf-8")
         self.gh_state = self.d / "gh"
         os.environ["FAKE_GH_STATE"] = str(self.gh_state)
         self.addCleanup(os.environ.pop, "FAKE_GH_STATE", None)
@@ -684,7 +684,7 @@ class PublishStages(unittest.TestCase):
             p.run("upload")                                                               # no uploads into a public release
 
     def test_the_verify_stage_defaults_its_key_file_to_the_shipped_update_keys(self):
-        """W1-10: feed_tool verify-feed requires --pub; without one the live verify died on a usage error.  The default is the release worktree's terminal/strata_control/update_keys.json."""
+        """W1-10: feed_tool verify-feed requires --pub; without one the live verify died on a usage error.  The default is the release worktree's terminal/quasar_control/update_keys.json."""
         class Stop(Exception):
             pass
         seen = []
@@ -692,7 +692,7 @@ class PublishStages(unittest.TestCase):
         def record(cmd, label, ok=(0,)):
             seen.append(list(cmd))
             raise Stop()
-        for given, want in ((None, self.work / "terminal" / "strata_control" / "update_keys.json"), (self.d / "test.pub.json", self.d / "test.pub.json")):
+        for given, want in ((None, self.work / "terminal" / "quasar_control" / "update_keys.json"), (self.d / "test.pub.json", self.d / "test.pub.json")):
             seen.clear()
             p = self.pub()
             p.pub = given
@@ -704,7 +704,7 @@ class PublishStages(unittest.TestCase):
             self.assertEqual(cmd[3], "verify-feed")
 
     def test_the_shipped_key_file_is_what_feed_tool_reads(self):
-        keys = Path(__file__).resolve().parents[3] / "terminal" / "strata_control" / "update_keys.json"
+        keys = Path(__file__).resolve().parents[3] / "terminal" / "quasar_control" / "update_keys.json"
         self.assertTrue(keys.is_file(), keys)
         self.assertTrue(json.loads(keys.read_text(encoding="utf-8-sig")))
 
@@ -722,7 +722,7 @@ class PublishStages(unittest.TestCase):
 
     def test_a_forbidden_word_in_the_body_stops_the_draft(self):
         self.plan["body_forbidden_words"] = ["secretword"]
-        self.notes.write_text("# Strata 9.9.9\n\nthe SecretWord is here\n", encoding="utf-8")
+        self.notes.write_text("# Quasar 9.9.9\n\nthe SecretWord is here\n", encoding="utf-8")
         with self.assertRaises(SystemExit) as e:
             self.pub(notes=self.notes).run("draft")
         self.assertIn("secretword", str(e.exception))

@@ -9,9 +9,9 @@
 #include <cstring>
 #include <vector>
 
-#include "strata/kernels/rope_yarn_math.hpp"
+#include "quasar/kernels/rope_yarn_math.hpp"
 
-using namespace strata::kernels;
+using namespace quasar::kernels;
 
 int main() {
     sycl::queue q{sycl::gpu_selector_v};

@@ -17,7 +17,7 @@
 #include <random>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 namespace {
 constexpr int V = 12, K = 5;
@@ -139,7 +139,7 @@ int main() {
         cudaMemcpy(d_qt, qtok.data(), qtok.size() * 4, cudaMemcpyHostToDevice);
         cudaMemcpy(d_qp, qprob.data(), qprob.size() * 4, cudaMemcpyHostToDevice);
         cudaMemcpy(d_qn, qn.data(), 8, cudaMemcpyHostToDevice);
-        strata::ling32::gpu::spec_accept(d_cfg, d_st, d_tv, d_ti, Kt, N, d_ids, d_qt, d_qp, d_qn, nullptr);
+        quasar::ling32::gpu::spec_accept(d_cfg, d_st, d_tv, d_ti, Kt, N, d_ids, d_qt, d_qp, d_qn, nullptr);
         int out[16];
         cudaMemcpy(out, d_st, sizeof out, cudaMemcpyDeviceToHost);
         const int a = out[0];
@@ -225,7 +225,7 @@ int main() {
             cudaMemcpy(d_tv, tv.data(), N * 4, cudaMemcpyHostToDevice);
             cudaMemcpy(d_ti, ti.data(), N * 4, cudaMemcpyHostToDevice);
             cudaMemcpy(d_ids, ids.data(), 64, cudaMemcpyHostToDevice);
-            strata::ling32::gpu::spec_accept(d_cfg, d_st, d_tv, d_ti, 1, N, d_ids, d_qt, d_qp, d_qn, nullptr);
+            quasar::ling32::gpu::spec_accept(d_cfg, d_st, d_tv, d_ti, 1, N, d_ids, d_qt, d_qp, d_qn, nullptr);
             int out[16];
             cudaMemcpy(out, d_st, sizeof out, cudaMemcpyDeviceToHost);
             int a = 0;

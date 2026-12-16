@@ -69,7 +69,7 @@ class CrashLoop(unittest.TestCase):
             self.assertIn("The engine stopped 3 times in 10 minutes", text)
             self.assertIn("verify: something else broke", text)
             self.assertIn(log, text)
-            self.assertNotIn("STRATA_HC_Q8_TC", text, "the workaround is for its own fault only")
+            self.assertNotIn("QUASAR_HC_Q8_TC", text, "the workaround is for its own fault only")
             self.assertEqual(set(refused), {text}, "the same plain message every time")
 
     def test_a_start_that_itself_fails_is_limited_the_same_way(self):
@@ -84,17 +84,17 @@ class CrashLoop(unittest.TestCase):
             with self.subTest(words=words):
                 refused = self.ask(service(DyingEngine(words)), 5)
                 self.assertTrue(refused)
-                self.assertIn("STRATA_HC_Q8_TC=0", refused[0])
-                self.assertIn("STRATA_HC_Q8_BF16TC=0", refused[0])
+                self.assertIn("QUASAR_HC_Q8_TC=0", refused[0])
+                self.assertIn("QUASAR_HC_Q8_BF16TC=0", refused[0])
                 self.assertIn("0.2.21", refused[0])
                 self.assertIn(words, refused[0])
 
     def test_the_fault_line_above_the_last_one_in_the_log_is_found(self):
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "engine.log"
-            log.write_text("strata serve: verify: layer 0 never rang (operation not supported on global/shared address space)\nstrata: exiting\n", encoding="utf-8")
-            refused = self.ask(service(DyingEngine("strata: exiting", log_path=str(log))), 5)
-            self.assertIn("STRATA_HC_Q8_TC=0", refused[0])
+            log.write_text("quasar serve: verify: layer 0 never rang (operation not supported on global/shared address space)\nquasar: exiting\n", encoding="utf-8")
+            refused = self.ask(service(DyingEngine("quasar: exiting", log_path=str(log))), 5)
+            self.assertIn("QUASAR_HC_Q8_TC=0", refused[0])
 
     def test_after_the_window_it_tries_again(self):
         eng = DyingEngine("boom")

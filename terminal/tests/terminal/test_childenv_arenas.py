@@ -11,7 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from strata_control import childenv  # noqa: E402
+from quasar_control import childenv  # noqa: E402
 
 LINUX = sys.platform.startswith("linux")
 
@@ -76,7 +76,7 @@ class OwnArenas(unittest.TestCase):
 
 class WhereItIsSet(unittest.TestCase):
     def test_the_hosts_server_environment_and_the_engines_environment_use_it(self):
-        runtime = (ROOT / "strata_control" / "runtime.py").read_text(encoding="utf-8")
+        runtime = (ROOT / "quasar_control" / "runtime.py").read_text(encoding="utf-8")
         server = (ROOT / "serve" / "server.py").read_text(encoding="utf-8")
         self.assertIn("child_env = arena_env(quiet_crash_env(os.environ.copy()))", runtime)      # host -> server
         self.assertIn("env=arena_env(os.environ.copy())", runtime)                                # launcher -> host

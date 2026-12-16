@@ -1,4 +1,4 @@
-"""Qwen4-35B-A3B pictures on the standalone strata-q4-lite (0.2.28): the Control keeps `--vision FILE` only for an engine that says vision=1 to `--features`; an older engine (no such flag: exit 2)
+"""Qwen4-35B-A3B pictures on the standalone quasar-q4-lite (0.2.28): the Control keeps `--vision FILE` only for an engine that says vision=1 to `--features`; an older engine (no such flag: exit 2)
 and an engine that cannot be asked start without it, with one line, and never refuse a load; the server sends one `image=<path>` key per picture.
 
     python -m pytest serve/test_qwen4_vision_features.py
@@ -18,9 +18,9 @@ if str(TERMINAL) not in sys.path:
 
 from serve import qwen4_kind as K  # noqa: E402
 from serve import server  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
-CFG = {"exe": "component:strata-q4-lite/strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "drafting": "off", "backend": "cuda",
+CFG = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "drafting": "off", "backend": "cuda",
        "args": ["--native", "C:/m/Qwen4-35B-A3B-Compact.strata", "--ple-gguf", "C:/m/Qwen4-35B-A3B-PLE-Q4.gguf", "--vision", "C:/m/Qwen4-35B-A3B-Vision.strata", "--ctx", "32768"]}
 
 
@@ -34,13 +34,13 @@ class Features(unittest.TestCase):
         self.addCleanup(K._FEATURES.clear)
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
-        self.exe = str(Path(self.dir.name) / "strata-q4-lite")
+        self.exe = str(Path(self.dir.name) / "quasar-q4-lite")
         Path(self.exe).write_bytes(b"x")
 
     def test_the_line_is_parsed(self):
         self.assertEqual(K.parse_features("model x\nfeatures vision=1 mtp=1 version=0.2.28\n"), {"vision": "1", "mtp": "1", "version": "0.2.28"})
         self.assertEqual(K.parse_features(""), {})
-        self.assertEqual(K.parse_features("usage: strata-q4-lite --model"), {})
+        self.assertEqual(K.parse_features("usage: quasar-q4-lite --model"), {})
 
     def test_a_new_engine_reads_pictures(self):
         with mock.patch("subprocess.run", return_value=done(0, "features vision=1 mtp=1 loop=1 parallel=1 serve=1 version=0.2.28\n")) as run:
@@ -74,12 +74,12 @@ class StartArguments(unittest.TestCase):
     def setUp(self):
         K._FEATURES.clear()
         self.addCleanup(K._FEATURES.clear)
-        patcher = mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"vision": True})       # a picture-ready engine (the Control's version gate, ENGINE_FEATURE_MIN["vision"], says yes): the start's own probe is under test here
+        patcher = mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"vision": True})       # a picture-ready engine (the Control's version gate, ENGINE_FEATURE_MIN["vision"], says yes): the start's own probe is under test here
         patcher.start()
         self.addCleanup(patcher.stop)
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
-        self.exe = str(Path(self.dir.name) / "strata-q4-lite")
+        self.exe = str(Path(self.dir.name) / "quasar-q4-lite")
         Path(self.exe).write_bytes(b"x")
 
     def args(self, rc, out="", cfg=None):
@@ -119,59 +119,59 @@ class StartArguments(unittest.TestCase):
         self.assertNotIn(K.NO_IMAGES_NOTE, said)
 
     def test_the_table_can_still_hold_the_flag_back(self):
-        with mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"vision": False}):
+        with mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"vision": False}):
             got, _ = self.args(0, "features vision=1\n")
         self.assertNotIn("--vision", got)
 
 
 class ComponentReference(unittest.TestCase):
-    """#8834: a run config names its engine as "component:strata-q4-lite/strata-q4-lite". _resolve_exe_path called engine_component.resolve_reference, which does not exist; the
+    """#8834: a run config names its engine as "component:quasar-q4-lite/quasar-q4-lite". _resolve_exe_path called engine_component.resolve_reference, which does not exist; the
     AttributeError was swallowed, the reference came back None, `--features` was never asked and the start went without `--vision`."""
 
     def setUp(self):
         K._FEATURES.clear()
         self.addCleanup(K._FEATURES.clear)
-        patcher = mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"vision": True})
+        patcher = mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"vision": True})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
-        self.exe = str(Path(self.dir.name) / "strata-q4-lite")
+        self.exe = str(Path(self.dir.name) / "quasar-q4-lite")
         Path(self.exe).write_bytes(b"x")
 
     def test_the_function_that_resolves_a_reference_exists(self):
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         self.assertTrue(hasattr(ec, "expand"))
         self.assertFalse(hasattr(ec, "resolve_reference"))          # the name the code used to call
         with mock.patch.object(ec, "expand", return_value=self.exe) as expand:
-            self.assertEqual(K._resolve_exe_path("component:strata-q4-lite/strata-q4-lite", CFG), self.exe)
+            self.assertEqual(K._resolve_exe_path("component:quasar-q4-lite/quasar-q4-lite", CFG), self.exe)
             self.assertEqual(K._resolve_exe_path(None, CFG), self.exe)                       # no exe given: the config's own
         self.assertEqual(expand.call_args.kwargs, {"full": False})
 
     def test_a_reference_that_resolves_to_nothing_is_none(self):
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         with mock.patch.object(ec, "expand", side_effect=ec.EngineMissing("no engine", Path(self.dir.name))):
-            self.assertIsNone(K._resolve_exe_path("component:strata-q4-lite/strata-q4-lite", CFG))
+            self.assertIsNone(K._resolve_exe_path("component:quasar-q4-lite/quasar-q4-lite", CFG))
 
     def test_a_referenced_engine_that_reads_pictures_gets_the_flag(self):
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         with mock.patch.object(ec, "expand", return_value=self.exe), \
                 mock.patch("subprocess.run", return_value=done(0, "features vision=1 mtp=1 dflash2=1\n")), mock.patch("builtins.print"):
-            self.assertTrue(K.engine_reads_pictures("component:strata-q4-lite/strata-q4-lite", CFG))
-            got = server.engine_args(CFG, "component:strata-q4-lite/strata-q4-lite", announce=False)       # (the server passes the resolved file; the unresolved name used to lose the flag)
+            self.assertTrue(K.engine_reads_pictures("component:quasar-q4-lite/quasar-q4-lite", CFG))
+            got = server.engine_args(CFG, "component:quasar-q4-lite/quasar-q4-lite", announce=False)       # (the server passes the resolved file; the unresolved name used to lose the flag)
             self.assertEqual(got[got.index("--vision") + 1], "C:/m/Qwen4-35B-A3B-Vision.strata")
             K._FEATURES.clear()
-            got = server.engine_args({**CFG, "exe": "component:strata-q4-lite/strata-q4-lite"}, None, announce=False)       # (no exe given: the config's reference)
+            got = server.engine_args({**CFG, "exe": "component:quasar-q4-lite/quasar-q4-lite"}, None, announce=False)       # (no exe given: the config's reference)
             self.assertIn("--vision", got)
 
 
 class RequestKeys(unittest.TestCase):
     def test_one_image_key_per_picture_in_order(self):
-        keys = server.StrataEngine.sampling_keys({"temperature": 0.7, "strata_hy4_images": ["/tmp/a b.png", "/tmp/c%d.jpg"]}, q4s=True)
+        keys = server.QuasarEngine.sampling_keys({"temperature": 0.7, "quasar_hy4_images": ["/tmp/a b.png", "/tmp/c%d.jpg"]}, q4s=True)
         self.assertEqual(keys, " temperature=0.7 image=/tmp/a%20b.png image=/tmp/c%25d.jpg")
 
     def test_no_pictures_no_key(self):
-        self.assertNotIn("image=", server.StrataEngine.sampling_keys({"temperature": 0.7}, q4s=True))
+        self.assertNotIn("image=", server.QuasarEngine.sampling_keys({"temperature": 0.7}, q4s=True))
 
 
 class HasVision(unittest.TestCase):

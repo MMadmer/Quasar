@@ -51,8 +51,8 @@
 //     produced - computed in ONE parallel pass over the experts instead of k serial ones.  It is O(n^2)
 //     comparisons and that is the right trade here: n = 512, every comparison is independent, and the old
 //     version was O(k*n) with a serial `exp` inside.
-#include "strata/kernels/router_top10.hpp"
-#include "strata/core/nv8211.hpp"
+#include "quasar/kernels/router_top10.hpp"
+#include "quasar/core/nv8211.hpp"
 
 #include <cuda_runtime.h>
 
@@ -60,7 +60,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int RT_MAX_THREADS = 512;
@@ -188,7 +188,7 @@ __global__ void router_top10_kernel(const float* __restrict__ logits, int n_toke
 }
 
 
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
 // AMD (wave64): the same routing in ONE wavefront per token.  The block-wide kernel above spends its time in
 // barriers - 10 selection passes with two __syncthreads each over 8 logical warps - not in arithmetic (43 us per
 // token on gfx906).  Here every lane holds up to RW_PER probabilities in registers and each pass is a 64-lane
@@ -262,7 +262,7 @@ __global__ void __launch_bounds__(64) router_top10_wave_kernel(const float* __re
             weights[(size_t) t * k + i] = (float) ((double) weights[(size_t) t * k + i] / sc);
     }
 }
-#endif  // STRATA_HIP_GFX906
+#endif  // QUASAR_HIP_GFX906
 
 #if defined(__HIPCC__) || defined(__CUDACC__)
 // ---- S6, AMD: the same router, BIT-IDENTICAL, without its serial parts. Measured on RDNA4 (gfx1201) the kernel
@@ -278,7 +278,7 @@ __global__ void __launch_bounds__(64) router_top10_wave_kernel(const float* __re
 //     lowest index on ties is unique, so the butterfly finds the same expert as the block reduction did;
 //   * the renormalisation sums the ten weights in rank order from registers and divides them in parallel.
 // Same expressions, same operands: the ids and weights are bitwise those of router_top10_kernel (hip_router_fast
-// checks it on 65,536 rows with ties, near-ties, NaN rows and the forced serial path). STRATA_HIP_ROUTER_OLD=1: the
+// checks it on 65,536 rows with ties, near-ties, NaN rows and the forced serial path). QUASAR_HIP_ROUTER_OLD=1: the
 // kernel above.
 template <bool FORCE_SERIAL>
 __global__ void router_top10_fast_kernel(const float* __restrict__ logits, int n_tokens, int n_expert, int k,
@@ -428,10 +428,10 @@ void router_top10(const float* logits, int n_tokens, int n_expert, int k, int* i
 #if !defined(__HIPCC__)
     // Qwen's generic route uses double exponentials, an ordered FP64 sum and
     // rank-ordered normalization.  The fast kernel preserves those bits.
-    static const bool old_cuda_router = std::getenv("STRATA_CUDA_ROUTER_OLD") != nullptr;
-    // REVIEW-NV: the batched 256x8 route (#7812, merged with #8211) is opt-in with the #8211 parts (strata/core/nv8211.hpp); otherwise the
+    static const bool old_cuda_router = std::getenv("QUASAR_CUDA_ROUTER_OLD") != nullptr;
+    // REVIEW-NV: the batched 256x8 route (#7812, merged with #8211) is opt-in with the #8211 parts (quasar/core/nv8211.hpp); otherwise the
     // 0.1.75.1 kernel below
-    if (!old_cuda_router && n_tokens > 0 && n_expert == 256 && k == 8 && strata::nv8211_current()) {
+    if (!old_cuda_router && n_tokens > 0 && n_expert == 256 && k == 8 && quasar::nv8211_current()) {
         launch_generic(logits, n_tokens, n_expert, k, ids, weights, stream, 1);
         const cudaError_t e = cudaGetLastError();
         if (e != cudaSuccess) {
@@ -444,12 +444,12 @@ void router_top10(const float* logits, int n_tokens, int n_expert, int k, int* i
 #endif
 #if defined(__HIPCC__)
     {
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
         // gfx906 (wave64): the one-wavefront kernel below stays the default; the S6 kernel is wave32-shaped and only
-        // runs here on request (STRATA_HIP_ROUTER_FAST=1) until it is measured on this card
-        static const bool old = std::getenv("STRATA_HIP_ROUTER_FAST") == nullptr;
+        // runs here on request (QUASAR_HIP_ROUTER_FAST=1) until it is measured on this card
+        static const bool old = std::getenv("QUASAR_HIP_ROUTER_FAST") == nullptr;
 #else
-        static const bool old = std::getenv("STRATA_HIP_ROUTER_OLD") != nullptr;
+        static const bool old = std::getenv("QUASAR_HIP_ROUTER_OLD") != nullptr;
 #endif
         if (!old && n_tokens > 0 && n_expert > 64 && n_expert <= 512 && k > 0 && k <= 32) {
             launch_generic(logits, n_tokens, n_expert, k, ids, weights, stream, 1);
@@ -479,8 +479,8 @@ void router_top10(const float* logits, int n_tokens, int n_expert, int k, int* i
                      RT_MAX_THREADS * 64);
         std::exit(1);
     }
-#if defined(STRATA_HIP_GFX906)
-    if (n_expert <= 64 * RW_PER && !std::getenv("STRATA_ROUTER_BLOCK")) {
+#if defined(QUASAR_HIP_GFX906)
+    if (n_expert <= 64 * RW_PER && !std::getenv("QUASAR_ROUTER_BLOCK")) {
         router_top10_wave_kernel<<<(unsigned) n_tokens, 64, 0, (cudaStream_t) stream>>>(logits, n_tokens, n_expert, k,
                                                                                        ids, weights);
         const cudaError_t e = cudaGetLastError();
@@ -515,4 +515,4 @@ void router_top10(const float* logits, int n_tokens, int n_expert, int k, int* i
     }
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

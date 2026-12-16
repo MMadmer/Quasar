@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// Called once per stage, in computation order, with that stage's rows after the GPU has produced them.
 /// The names are the reference's: emb0, L0..L<layers-1>, pre_norm, mm0, mm2.
@@ -73,4 +73,4 @@ private:
     int64_t sc_floats_ = 0;
 };
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

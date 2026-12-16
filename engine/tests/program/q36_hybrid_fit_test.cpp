@@ -1,12 +1,12 @@
-// hybrid_plan (include/strata/qwen35/hybrid_fit.hpp): the Qwen3.6 hybrid placement's slots and VRAM need, with the fallback without the staging pair (#5533, #5285).
+// hybrid_plan (include/quasar/qwen35/hybrid_fit.hpp): the Qwen3.6 hybrid placement's slots and VRAM need, with the fallback without the staging pair (#5533, #5285).
 // The figures are the shape of UD-Q6_K_XL on a 10 GB card (RTX 3080): 40 layers + the MTP block, 256 experts, 2.58 MB an expert, 0.97 GiB free.  No GPU.
 #include <cstdio>
 
-#include "strata/qwen35/hybrid_fit.hpp"
+#include "quasar/qwen35/hybrid_fit.hpp"
 
-using strata::qwen35::HybridIn;
-using strata::qwen35::HybridPlan;
-using strata::qwen35::hybrid_plan;
+using quasar::qwen35::HybridIn;
+using quasar::qwen35::HybridPlan;
+using quasar::qwen35::hybrid_plan;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)

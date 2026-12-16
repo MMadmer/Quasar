@@ -7,13 +7,13 @@
 # twice - and generate.cpp calls it, for the canonical drafter and for the batch slots' drafters, next to the buffers
 # it already frees by hand before returning.
 #
-#   STRATA_BIN=build-sycl/strata MODEL_ARGS="--pack ... --native ... --ple-gguf ... --mtp ... \
+#   QUASAR_BIN=build-sycl/quasar MODEL_ARGS="--pack ... --native ... --ple-gguf ... --mtp ... \
 #       --max-context 8192 --kv int8 --expert-cache auto --prefill auto --seed 1 ..." \
 #       sycl/tools/test_mtp_teardown.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-BIN=${STRATA_BIN:-}
-[ -n "$BIN" ] && [ -x "$BIN" ] && [ -n "${MODEL_ARGS:-}" ] || { echo "usage: STRATA_BIN=<strata> MODEL_ARGS=\"...\" $0"; exit 2; }
+BIN=${QUASAR_BIN:-}
+[ -n "$BIN" ] && [ -x "$BIN" ] && [ -n "${MODEL_ARGS:-}" ] || { echo "usage: QUASAR_BIN=<quasar> MODEL_ARGS=\"...\" $0"; exit 2; }
 
 ARMS=("--spec 4 --max-new 512" "--spec 4 --max-new 512" "--spec 4 --max-new 192" "--spec 3 --max-new 512")
 FAILED=""

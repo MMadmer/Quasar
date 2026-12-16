@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from strata_cli.launch import screens
-from strata_control import inkling_fit
+from quasar_cli.launch import screens
+from quasar_control import inkling_fit
 
 
 class DraftingHelp(unittest.TestCase):

@@ -22,8 +22,8 @@ function normalizeTodoState(raw: unknown): 'done' | 'active' | 'pending' {
   return 'pending';
 }
 
-const MCP_MEM_PREFIX = ['mcp', 'strata-memory', ''].join('__');
-const MCP_VB_PREFIX = ['mcp', 'strata-visual-browser', ''].join('__');
+const MCP_MEM_PREFIX = ['mcp', 'quasar-memory', ''].join('__');
+const MCP_VB_PREFIX = ['mcp', 'quasar-visual-browser', ''].join('__');
 const MCP_BR_PREFIX = ['mcp', 'browser', ''].join('__');
 
 function autoStageBucket(name: string): { key: string; title: string } | null {

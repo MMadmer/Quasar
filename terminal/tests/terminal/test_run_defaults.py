@@ -1,4 +1,4 @@
-"""#5858: run-defaults.json beside launch-presets/ holds user-wide server settings for every `strata launch` (the reporter's example:
+"""#5858: run-defaults.json beside launch-presets/ holds user-wide server settings for every `quasar launch` (the reporter's example:
 "undeclared_tool_calls": "call"). Lowest precedence: the model's installed config, the Settings view's saved values and this launch's own
 --set come first; no file is today's behaviour; a bad key is skipped and said, the rest apply. Throw-away config folders only."""
 
@@ -11,20 +11,20 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import runner
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import derive_config, read_user_defaults
+from quasar_cli.launch import runner
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import derive_config, read_user_defaults
 
 
-BASE = {"exe": "component:strata-engine", "model_name": "qwen3.8-flash-next-iq3_s", "args": ["--max-context", "32768"]}
+BASE = {"exe": "component:quasar-engine", "model_name": "qwen3.8-flash-next-iq3_s", "args": ["--max-context", "32768"]}
 
 
 class RunDefaults(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="strata-run-defaults-")
+        temp = tempfile.TemporaryDirectory(prefix="quasar-run-defaults-")
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
-        env = mock.patch.dict(os.environ, {"STRATA_PROFILE_DIR": str(self.dir / "profiles")})
+        env = mock.patch.dict(os.environ, {"QUASAR_PROFILE_DIR": str(self.dir / "profiles")})
         env.start()
         self.addCleanup(env.stop)
         self.path = self.dir / "run-defaults.json"

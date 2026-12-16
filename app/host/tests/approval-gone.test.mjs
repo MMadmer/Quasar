@@ -92,7 +92,7 @@ const chatWithApproval = (id) => ({
 const card = (store, id) => store.getState().sessions.find((s) => s.id === id).messages[1].tools[0];
 
 test('an approval the host no longer waits for (409) ends the card; it does not ask again', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-approval-gone-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-approval-gone-'));
   const chatStore = createChatStore({ dir });
   let rig;
   try {
@@ -112,7 +112,7 @@ test('an approval the host no longer waits for (409) ends the card; it does not 
 });
 
 test('a failure that may pass (the host did not answer) puts the question back to try again', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-approval-retry-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-approval-retry-'));
   const chatStore = createChatStore({ dir });
   let rig;
   try {

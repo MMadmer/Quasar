@@ -1,6 +1,6 @@
 // Compare the Q8_0 latent cache against a host reference.
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace h = strata::hy4_flash;
+namespace h = quasar::hy4_flash;
 
 namespace {
 
@@ -255,7 +255,7 @@ int main() {
     CU(cudaGetDevice(&dev));
     CU(cudaGetDeviceProperties(&prop, dev));
     major = prop.major;
-    const char* mma = std::getenv("STRATA_HY4_FLASH_ATTN_MMA");
+    const char* mma = std::getenv("QUASAR_HY4_FLASH_ATTN_MMA");
     std::printf("kv_q8_test on %s (sm_%d%d), %s kernels\n", prop.name, prop.major, prop.minor,
                 (mma != nullptr && std::atoi(mma) == 0) || major < 8 ? "scalar" : "tensor-core");
     const float scale = 0.07f;

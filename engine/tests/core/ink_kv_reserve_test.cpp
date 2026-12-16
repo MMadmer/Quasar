@@ -1,12 +1,12 @@
-// strata-inkling CUDA: the K/V auto-offload's reserve for the runner's workspaces (strata/core/ink_kv_reserve.hpp).
+// quasar-inkling CUDA: the K/V auto-offload's reserve for the runner's workspaces (quasar/core/ink_kv_reserve.hpp).
 // The window of the global K/V that stays on the card is 3/4 of what fits after the reserve, so a larger reserve costs window positions directly:
 // the model below is the engine's own arithmetic (ink_runner.cuh), fed with the RTX 3060 12 GB numbers measured on 2026-11-24.
-#include "strata/core/ink_kv_reserve.hpp"
+#include "quasar/core/ink_kv_reserve.hpp"
 
 #include <algorithm>
 #include <cstdio>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

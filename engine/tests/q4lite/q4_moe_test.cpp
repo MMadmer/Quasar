@@ -16,9 +16,9 @@
 #include "q4_moe_cpu.hpp"
 #include "q4_test_util.hpp"
 
-using namespace strata::q4lite;
-namespace cpu = strata::q4lite::cpu;
-namespace gpu = strata::q4lite::gpu;
+using namespace quasar::q4lite;
+namespace cpu = quasar::q4lite::cpu;
+namespace gpu = quasar::q4lite::gpu;
 
 static int g_fail = 0;
 
@@ -144,7 +144,7 @@ struct PairStat { size_t cmp = 0, bad = 0; };
 
 static const int kD = 2048, kI = 512, kTop = 8;
 
-static void test_layer(const strata::artifact::StrataFileReader& rd, int layer, const uint8_t* e8p_file, std::map<int, PairStat>& stats, std::set<int>& n_done) {
+static void test_layer(const quasar::artifact::QuasarFileReader& rd, int layer, const uint8_t* e8p_file, std::map<int, PairStat>& stats, std::set<int>& n_done) {
     const auto& dir = rd.expert_directory();
     const uint64_t sec4 = rd.header().sections[4].file_offset;
     std::map<int, std::vector<int>> by_type;   // gu_code * 16 + dn_code -> expert ids
@@ -335,7 +335,7 @@ static void test_layer(const strata::artifact::StrataFileReader& rd, int layer, 
 }
 
 static void test_file(const std::string& path) {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(path, err)) { std::printf("FAIL cannot open %s: %s\n", path.c_str(), err.c_str()); ++g_fail; return; }
     const auto& dir = rd.expert_directory();

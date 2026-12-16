@@ -1,11 +1,11 @@
-// src/kernels/cuda/ep_kernels.dp.cpp (SYCL port only) - see include/strata/kernels/ep_kernels.hpp.
+// src/kernels/cuda/ep_kernels.dp.cpp (SYCL port only) - see include/quasar/kernels/ep_kernels.hpp.
 #include <sycl/sycl.hpp>
 #include <algorithm>
-#include "strata/sycl_queue.hpp"
-#include "strata/sycl_doorbell.hpp"
-#include "strata/kernels/ep_kernels.hpp"
+#include "quasar/sycl_queue.hpp"
+#include "quasar/sycl_doorbell.hpp"
+#include "quasar/kernels/ep_kernels.hpp"
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 // the doorbell's uncached L1+L3 read (sycl_doorbell.hpp), for whole buffers
 inline uint32_t load_uncached(const uint32_t* p) {
@@ -161,4 +161,4 @@ void ep_compare(const float* parts, const float* peer_rows, const int32_t* ids, 
     });
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

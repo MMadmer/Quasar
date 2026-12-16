@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
 sys.path.insert(0, str(ROOT))
 import package_terminal as pt  # noqa: E402
 import setup  # noqa: E402
-from strata_control import acquisition  # noqa: E402
+from quasar_control import acquisition  # noqa: E402
 
 
 def touch(path: Path, text: str = "x") -> Path:
@@ -25,7 +25,7 @@ def touch(path: Path, text: str = "x") -> Path:
 
 class DropPip(unittest.TestCase):
     def tree(self, windows: bool) -> tuple[Path, Path, Path]:
-        root = Path(self.tmp.name) / "strata-terminal"
+        root = Path(self.tmp.name) / "quasar-terminal"
         lib = root / "python" / ("Lib" if windows else "lib/python3.12")
         site = lib / "site-packages"
         bindir = root / "python" / ("Scripts" if windows else "bin")

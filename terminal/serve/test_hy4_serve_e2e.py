@@ -1,4 +1,4 @@
-"""`strata serve` on a Hy4-Flash run config, end to end, against tools/hy4_mock_engine.py (which speaks the engine line protocol the real strata-hy4 --serve must):
+"""`quasar serve` on a Hy4-Flash run config, end to end, against tools/hy4_mock_engine.py (which speaks the engine line protocol the real quasar-hy4 --serve must):
 the real serve/server.py process, the real tokenizer code and the model's real chat template, over HTTP (OpenAI and Anthropic routes).  What the real runner adds is the
 token ids; everything on this side of the pipe is the product.
 
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 import hy4_tokenizer  # noqa: E402
-import strata_tokenizer as ST  # noqa: E402
+import quasar_tokenizer as ST  # noqa: E402
 from test_hy4_tokenizer import fake_hf_tokenizer  # noqa: E402
 
 SERVER = ROOT / "serve" / "server.py"
@@ -49,7 +49,7 @@ def tokenizer_json() -> dict:
 def clean_env(extra: dict | None = None) -> dict:
     env = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHONPATH", "PYTHONHOME")}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["STRATA_NO_PRESET"] = "1"
+    env["QUASAR_NO_PRESET"] = "1"
     env.update(extra or {})
     return env
 
@@ -78,10 +78,10 @@ class Hy4Serve(unittest.TestCase):
         py = d / "mock_engine_launcher.py"
         py.write_text(f"import runpy, sys\nsys.argv[0] = {str(MOCK)!r}\nrunpy.run_path({str(MOCK)!r}, run_name='__main__')\n")
         if os.name == "nt":
-            exe = d / "strata-hy4.cmd"
+            exe = d / "quasar-hy4.cmd"
             exe.write_text(f'@"{sys.executable}" "{MOCK}" %*\r\n')
         else:
-            exe = d / "strata-hy4"
+            exe = d / "quasar-hy4"
             exe.write_text(f"#!{sys.executable}\nimport runpy, sys\nrunpy.run_path({str(MOCK)!r}, run_name='__main__')\n")
             exe.chmod(0o700)
         model = d / "Hy4-Flash-SQ-64.strata"
@@ -91,7 +91,7 @@ class Hy4Serve(unittest.TestCase):
             cls.port = s.getsockname()[1]
         cfg = {"exe": str(exe), "arch": "hy4flash", "model_name": "hy4-flash-sq-64", "tokenizer": str(tokdir), "cwd": str(d), "log": str(d / "engine.log"), "port": cls.port,
                "args": ["--native", str(model), "--engram", str(d / "e.strata"), "--vision", str(d / "v.strata"), "--max-context", "8192", "--script", str(cls.script), "--record", str(cls.record)]}
-        cls.cfg_path = d / "strata-hy4-flash-sq-64.json"
+        cls.cfg_path = d / "quasar-hy4-flash-sq-64.json"
         cls.cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
         cls.proc = None
 
@@ -123,7 +123,7 @@ class Hy4Serve(unittest.TestCase):
         self.stop()
         self.script.write_text(json.dumps(answers), encoding="utf-8")
         self.record.write_text("", encoding="utf-8")
-        type(self).proc = subprocess.Popen([sys.executable, str(SERVER), "--engine", "strata", "--config", str(self.cfg_path), "--host", "127.0.0.1", "--port", str(self.port)],
+        type(self).proc = subprocess.Popen([sys.executable, str(SERVER), "--engine", "quasar", "--config", str(self.cfg_path), "--host", "127.0.0.1", "--port", str(self.port)],
                                            cwd=str(self.dir), env=clean_env({"HY4_MOCK_CAPS": caps, "HY4_MOCK_PAD_ID": str(self.pad_id)}), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         t0 = time.time()
         while time.time() - t0 < 90:
@@ -309,7 +309,7 @@ class Hy4Serve(unittest.TestCase):
         self.assertEqual(status, 200, data)
         sent = self.gens()[-1].split()
         images = [p[len("image="):] for p in sent[2:-1] if p.startswith("image=")]
-        self.assertEqual(len(images), 1, f"tool image must reach strata-hy4 as image=<path>, got {sent[:-1]}")
+        self.assertEqual(len(images), 1, f"tool image must reach quasar-hy4 as image=<path>, got {sent[:-1]}")
         prompt = self.tk.decode([int(x) for x in sent[-1].split(",")])
         self.assertNotIn("image omitted", prompt)
 
@@ -329,14 +329,14 @@ class Hy4Serve(unittest.TestCase):
             "max_tokens": 60,
             "reasoning_effort": "max",
             "experimental_speed_projection": True,
-            "strata_checkpoint": False,
+            "quasar_checkpoint": False,
         })
         self.assertEqual(status, 200, data)
         self.assertEqual(json.loads(data)["choices"][0]["message"]["content"].strip(), "42")
         sent = self.gens()[-1].split()
         key_names = {p.split("=", 1)[0] for p in sent[2:-1]}
         for bad in ("cvec", "ckpt", "pin", "hold", "img_keys", "aux_cpus", "pipe", "pen_from"):
-            self.assertNotIn(bad, key_names, f"strata-hy4 rejects {bad}=, got {sent[:-1]}")
+            self.assertNotIn(bad, key_names, f"quasar-hy4 rejects {bad}=, got {sent[:-1]}")
         prompt = self.tk.decode([int(x) for x in sent[-1].split(",")])
         self.assertIn("reasoning_effort:max", prompt)
 

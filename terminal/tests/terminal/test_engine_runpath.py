@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import components
+from quasar_control import components
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT.parent / "tools" / "packaging"
@@ -47,7 +47,7 @@ class Packaging(unittest.TestCase):
     def package(self, td, target, programs):
         src = Path(td) / "src"
         src.mkdir()
-        exe = "strata.exe" if target.startswith("windows") else "strata"
+        exe = "quasar.exe" if target.startswith("windows") else "quasar"
         (src / exe).write_bytes(programs.get(exe, b"engine-" * 40))
         for name, data in programs.items():
             (src / name).write_bytes(data)
@@ -58,7 +58,7 @@ class Packaging(unittest.TestCase):
     def test_a_linux_package_whose_program_looks_in_the_build_machines_toolkit_is_refused(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             with self.assertRaises(SystemExit) as caught:
-                self.package(td, "linux-x86_64", {"strata": elf_with(["/usr/local/cuda-13.0/lib64"])})
+                self.package(td, "linux-x86_64", {"quasar": elf_with(["/usr/local/cuda-13.0/lib64"])})
             self.assertIn("/usr/local/cuda-13.0/lib64", str(caught.exception))
             self.assertIn("CMAKE_INSTALL_RPATH", str(caught.exception))
             self.assertFalse((Path(td) / "out" / "9.9.9-linux-x86_64-cuda-cuda13").exists())
@@ -66,15 +66,15 @@ class Packaging(unittest.TestCase):
     def test_a_bundled_library_with_a_build_machine_path_is_refused_too(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             with self.assertRaises(SystemExit) as caught:
-                self.package(td, "linux-x86_64", {"strata": elf_with(["$ORIGIN"]), "libcudart.so.13": elf_with(["/opt/conda/lib"])})
+                self.package(td, "linux-x86_64", {"quasar": elf_with(["$ORIGIN"]), "libcudart.so.13": elf_with(["/opt/conda/lib"])})
             self.assertIn("libcudart.so.13", str(caught.exception))
 
     def test_origin_only_and_no_runpath_pass_and_other_platforms_are_not_looked_at(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-            folder = self.package(td, "linux-x86_64", {"strata": elf_with(["$ORIGIN"]), "libcudart.so.13": elf_with([])})
+            folder = self.package(td, "linux-x86_64", {"quasar": elf_with(["$ORIGIN"]), "libcudart.so.13": elf_with([])})
             self.assertTrue((folder / "engine-component.json").is_file())
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-            folder = self.package(td, "windows-x86_64", {"strata.exe": elf_with(["/usr/lib"])})          # a Windows package has no RUNPATH rule
+            folder = self.package(td, "windows-x86_64", {"quasar.exe": elf_with(["/usr/lib"])})          # a Windows package has no RUNPATH rule
             self.assertTrue((folder / "engine-component.json").is_file())
 
     def test_unmapped_dynstr_is_refused_while_mapped_dynstr_passes(self):
@@ -101,7 +101,7 @@ class Packaging(unittest.TestCase):
         self.assertFalse(elf_check.dynstr_mapped(elf_with_phdr(0x1000, 0x100, 0x5000, 16)))
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             with self.assertRaises(SystemExit) as caught:
-                self.package(td, "linux-x86_64", {"strata": elf_with_phdr(0x1000, 0x100, 0x5000, 16)})
+                self.package(td, "linux-x86_64", {"quasar": elf_with_phdr(0x1000, 0x100, 0x5000, 16)})
             self.assertIn(".dynstr", str(caught.exception))
 
 

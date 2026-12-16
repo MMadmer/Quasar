@@ -14,7 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from strata_control import private_files as pf  # noqa: E402
+from quasar_control import private_files as pf  # noqa: E402
 
 
 def resolved(sddl: str) -> str:
@@ -122,7 +122,7 @@ class ElevatedRunLockoutTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         # repair_access only touches the user's own folders (user_roots): the scratch folder is the "profile" here, wherever TEMP points
-        env = mock.patch.dict(os.environ, {"STRATA_HOME": str(self.root)})
+        env = mock.patch.dict(os.environ, {"QUASAR_HOME": str(self.root)})
         env.start()
         self.addCleanup(env.stop)
 
@@ -159,8 +159,8 @@ class ElevatedRunLockoutTests(unittest.TestCase):
             self.lock_out(item)
         with self.assertRaises(PermissionError):
             (folder / "a.json").read_bytes()
-        os.environ["STRATA_HOME"] = str(self.root)
-        self.addCleanup(os.environ.pop, "STRATA_HOME", None)
+        os.environ["QUASAR_HOME"] = str(self.root)
+        self.addCleanup(os.environ.pop, "QUASAR_HOME", None)
         report = pf.repair_known_roots()
         self.assertGreaterEqual(report["repaired"], 1)
         self.assertEqual(report["failed"], 0)
@@ -192,7 +192,7 @@ import ctypes
 from ctypes import wintypes
 import subprocess
 import sys
-from strata_control import private_files as pf
+from quasar_control import private_files as pf
 from serve import winjob
 assert pf.adopt_user_defaults()
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -221,12 +221,12 @@ finally:
         self.assertFalse(pf.repair_access(os.environ.get("SystemRoot", "C:\Windows") + "\System32\drivers"))
 
     def test_a_profile_that_was_locked_loads(self):
-        from strata_control import profiles
-        os.environ["STRATA_PROFILE_DIR"] = str(self.root / "profiles")
-        self.addCleanup(os.environ.pop, "STRATA_PROFILE_DIR", None)
+        from quasar_control import profiles
+        os.environ["QUASAR_PROFILE_DIR"] = str(self.root / "profiles")
+        self.addCleanup(os.environ.pop, "QUASAR_PROFILE_DIR", None)
         directory = self.root / "profiles"
         directory.mkdir()
-        run_config = self.root / "strata-x.json"
+        run_config = self.root / "quasar-x.json"
         run_config.write_text("{}")
         (directory / "app-1.json").write_text(json.dumps({"schema": 1, "name": "app-1", "source_config": str(run_config)}))
         self.lock_out(directory / "app-1.json")

@@ -16,7 +16,7 @@ from __future__ import annotations
 import unittest
 
 import setup
-from strata_control import gpu_fit as G
+from quasar_control import gpu_fit as G
 
 PRIMARY_QUANTS = ("UD-Q4_K_XL", "Q8_0", "UD-IQ4_XS", "UD-IQ3_XXS")
 ALL_UNSLOTH_QUANTS = (

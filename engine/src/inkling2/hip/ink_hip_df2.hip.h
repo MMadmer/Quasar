@@ -1,7 +1,7 @@
 // engine/src/inkling2/hip/ink_hip_df2.hip.h - DFlash 2 block-diffusion drafter for Inkling 2 Mini on the HIP backend (RDNA2 / RDNA3, wave32)
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // A port of the CUDA drafter (cuda/ink_dflash2.cuh, ink_dflash2_kernels.cuh) to HIP. The drafter follows tjm8874's DFlash 2 implementation for the checkpoint
 // incoai/Inkling-2-Mini-DFlash2 (Apache-2.0); the selector and the top-16 extraction are adapted from it (MIT, notices/BASALT-MIT.txt).
@@ -33,11 +33,11 @@
 #include "../ink_dflash2_mix.h"   // host decoder of the shipped pre-quantized (variant mix) file: SF4 -> bf16 (shared with the Metal and SYCL ports)
 #include "../../image/vae/safetensors_lite.hpp"
 
-namespace strata::ink {
-using half_t = strata::inkling2::hip::half_t;
+namespace quasar::ink {
+using half_t = quasar::inkling2::hip::half_t;
 namespace hdf2 {
-using namespace strata::inkling2::hip;
-using namespace strata::quant::sk;
+using namespace quasar::inkling2::hip;
+using namespace quasar::quant::sk;
 
 constexpr int kLayers = 5;
 constexpr int kHidden = 2304;
@@ -2059,7 +2059,7 @@ struct InkHipDFlash2 {
     int32_t *hb_meta = nullptr, *hb_ids = nullptr;
     float* hb_conf = nullptr;
     long n_drafts_run = 0, n_ingest_rows = 0;
-    bool prof = std::getenv("STRATA_INK_DFLASH2_PROF") != nullptr;
+    bool prof = std::getenv("QUASAR_INK_DFLASH2_PROF") != nullptr;
     double prof_draft_ms = 0;
 
     std::vector<void*> owned;
@@ -2088,8 +2088,8 @@ struct InkHipDFlash2 {
     // ---- weights ----------------------------------------------------------------------------------------------------------
     bool load(const std::string& path, std::string& err) {
         using namespace hdf2;
-        strata::image::StFile st;
-        const std::string he = strata::image::st_read_header(path, st);
+        quasar::image::StFile st;
+        const std::string he = quasar::image::st_read_header(path, st);
         if (!he.empty()) { err = "dflash2 file: " + he; return false; }
         V = h.vocab;
         cap = h.softcap;
@@ -2103,7 +2103,7 @@ struct InkHipDFlash2 {
                 err = "dflash2 file: tensor " + name + " has another type or size";
                 return false;
             }
-            const std::string e = strata::image::st_read_tensor(path, st, it->second, host);
+            const std::string e = quasar::image::st_read_tensor(path, st, it->second, host);
             if (!e.empty()) { err = "dflash2 file: " + e; return false; }
             return true;
         };
@@ -2132,17 +2132,17 @@ struct InkHipDFlash2 {
         };
         {
             var = df2_variant(h.small_vram);
-            // HIP default: Q8 block weights on every card (333 MiB, no loss against bf16 that the acceptance shows); bf16 / q4 by STRATA_INK_DFLASH2_WQ
-            if (!std::getenv("STRATA_INK_DFLASH2_WQ") && !std::getenv("STRATA_INK_DFLASH2_W4") && df2_file_variant(df2_resolve_path(df2_model_path())).empty())
+            // HIP default: Q8 block weights on every card (333 MiB, no loss against bf16 that the acceptance shows); bf16 / q4 by QUASAR_INK_DFLASH2_WQ
+            if (!std::getenv("QUASAR_INK_DFLASH2_WQ") && !std::getenv("QUASAR_INK_DFLASH2_W4") && df2_file_variant(df2_resolve_path(df2_model_path())).empty())
             { var.attn = 1; var.ffn = h.small_vram ? 2 : 1; }   // cards below 24 GB: 8-bit attention, 4-bit feed-forward (-105 MiB); larger cards: Q8
             // SF4 block weights exist only in the shipped pre-quantized file (the loader below follows its tensors); from the bf16 checkpoint there is no SF4 conversion on HIP
             if ((var.attn == 3 || var.ffn == 3) && df2_file_variant(df2_resolve_path(df2_model_path())).empty()) {
-                err = "HIP DFlash 2 has no SF4 conversion of the bf16 checkpoint: use STRATA_INK_DFLASH2_WQ=q8 | q4 | bf16, or the pre-quantized sidecar";
+                err = "HIP DFlash 2 has no SF4 conversion of the bf16 checkpoint: use QUASAR_INK_DFLASH2_WQ=q8 | q4 | bf16, or the pre-quantized sidecar";
                 return false;
             }
         }
-        // STRATA_INK_DFLASH2_SF4=bf16: widen the file's SF4 matrices on the host to bf16 (shared decoder ink_dflash2_mix.h) instead of running them as SF4 (about 360 MiB more on the card)
-        const bool sf4_widen = std::getenv("STRATA_INK_DFLASH2_SF4") && std::string(std::getenv("STRATA_INK_DFLASH2_SF4")) == "bf16";
+        // QUASAR_INK_DFLASH2_SF4=bf16: widen the file's SF4 matrices on the host to bf16 (shared decoder ink_dflash2_mix.h) instead of running them as SF4 (about 360 MiB more on the card)
+        const bool sf4_widen = std::getenv("QUASAR_INK_DFLASH2_SF4") && std::string(std::getenv("QUASAR_INK_DFLASH2_SF4")) == "bf16";
         uint16_t* tmp = nullptr;   // the largest matrix, bf16, before it is quantized
         const size_t tmp_elems = std::max<size_t>((size_t)kFF * kHidden, h.r9700_fast ? (size_t)kHidden * kTargets * kHidden : 0u);
         if (hipMalloc((void**)&tmp, tmp_elems * 2) != hipSuccess) { err = "out of GPU memory for the DFlash 2 loader"; return false; }
@@ -2256,7 +2256,7 @@ struct InkHipDFlash2 {
         if (!ok) return false;
         // selector codebooks: bf16 [201024][256]; the first V rows are used. Mapped host memory on cards below 24 GB (7 steps x 17 rows of 512 B per draft).
         host_codebooks = h.small_vram;
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_CODEBOOK")) host_codebooks = (std::string(e) == "host");
+        if (const char* e = std::getenv("QUASAR_INK_DFLASH2_CODEBOOK")) host_codebooks = (std::string(e) == "host");
         for (int which = 0; which < 2; ++which) {
             const std::string name = which == 0 ? "candidate_selector.predecessor_codebook" : "candidate_selector.successor_codebook";
             const size_t n = (size_t)V * kRank;
@@ -2669,7 +2669,7 @@ struct InkHipDFlash2 {
     }
 
     hipGraphExec_t g_draft = nullptr;
-    bool graph_enabled = !(std::getenv("STRATA_INK_DFLASH2_GRAPH") && std::getenv("STRATA_INK_DFLASH2_GRAPH")[0] == '0');
+    bool graph_enabled = !(std::getenv("QUASAR_INK_DFLASH2_GRAPH") && std::getenv("QUASAR_INK_DFLASH2_GRAPH")[0] == '0');
     bool graph_failed = false;
 
     // the whole block forward + head + selector on stream st (everything it needs per draft is in d_meta)
@@ -2902,11 +2902,11 @@ struct InkHipDFlash2 {
         return true;
     }
 
-    // STRATA_INK_DFLASH2_PROF=2: GPU time of the stages of a draft (direct launches, no graph); printed with the draft timing
-    bool prof_stages = [] { const char* e = std::getenv("STRATA_INK_DFLASH2_PROF"); return e && e[0] == '2'; }();
+    // QUASAR_INK_DFLASH2_PROF=2: GPU time of the stages of a draft (direct launches, no graph); printed with the draft timing
+    bool prof_stages = [] { const char* e = std::getenv("QUASAR_INK_DFLASH2_PROF"); return e && e[0] == '2'; }();
     hipEvent_t pev[8] = {};
     double pst[8] = {};
-    int head_blocks_n = [] { const char* e = std::getenv("STRATA_INK_DFLASH2_HEAD_BLOCKS"); return e && std::atoi(e) > 0 ? std::atoi(e) : 768; }();
+    int head_blocks_n = [] { const char* e = std::getenv("QUASAR_INK_DFLASH2_HEAD_BLOCKS"); return e && std::atoi(e) > 0 ? std::atoi(e) : 768; }();
     void mark(int i, hipStream_t st) {
         if (!prof_stages) return;
         if (!pev[i]) (void)hipEventCreate(&pev[i]);
@@ -2946,4 +2946,4 @@ struct InkHipDFlash2 {
 #undef HDF2_CK
 };
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

@@ -28,7 +28,7 @@ class SpeculationRow(unittest.TestCase):
                  "mtp": {"spec": 4, "lookup": 0, "drafting": "mtp"},
                  "old": {"spec": 4, "lookup": 3},
                  "none": {"spec": 0, "drafting": "mtp"},
-                 "q4_mtp": {"spec": "mtp", "drafting": "mtp"},                 # #8052: strata-q4-lite's INFO spec=mtp is a word and it sends no mtp_max
+                 "q4_mtp": {"spec": "mtp", "drafting": "mtp"},                 # #8052: quasar-q4-lite's INFO spec=mtp is a word and it sends no mtp_max
                  "q4_mtp_lookup": {"spec": "mtp", "lookup": 1, "drafting": "mtp"},
                  "q4_off": {"spec": "off"},
                  "q4_max": {"spec": "mtp", "mtp_max": 3, "drafting": "mtp"}}

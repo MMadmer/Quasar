@@ -1,10 +1,10 @@
 // tests/mgpu/pcie_link_test.cpp - the sysfs text parsers and the shared-bridge rule behind the P2P safety check (#2666).  CPU only, no GPU.
-#include "strata/mgpu/pcie_link.hpp"
+#include "quasar/mgpu/pcie_link.hpp"
 
 #include <cstdio>
 #include <string>
 
-using namespace strata::mgpu;
+using namespace quasar::mgpu;
 
 namespace {
 int g_fail = 0;

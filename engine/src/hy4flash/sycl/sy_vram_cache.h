@@ -23,7 +23,7 @@
 #include <vector>
 
 #include "hy4_io.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 #include "sy_common.h"
 
 namespace hy4s {
@@ -688,11 +688,11 @@ public:
     }
 
     // Initialize multi-slab VRAM expert cache.
-    bool init(const std::string& strata_path, size_t vram_budget_bytes, std::string& err, size_t slab_mb = 1400) {
+    bool init(const std::string& quasar_path, size_t vram_budget_bytes, std::string& err, size_t slab_mb = 1400) {
         release();
-        strata_path_ = strata_path;
-        strata::artifact::StrataFileReader rd;
-        if (!rd.open(strata_path, err)) return false;
+        quasar_path_ = quasar_path;
+        quasar::artifact::QuasarFileReader rd;
+        if (!rd.open(quasar_path, err)) return false;
         const auto& h = rd.header();
         const auto& dir = rd.expert_directory();
         if (dir.empty() || (dir.size() % 512) != 0) {
@@ -767,8 +767,8 @@ public:
         cq_ = new sycl::queue(Q().get_context(), Q().get_device(), sycl::property_list{sycl::property::queue::in_order()});
 
         hy4::AlignedFile af;
-        if (!af.open(strata_path, false)) {
-            err = "vram cache: cannot open " + strata_path;
+        if (!af.open(quasar_path, false)) {
+            err = "vram cache: cannot open " + quasar_path;
             return false;
         }
         const double t0 = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -1017,7 +1017,7 @@ public:
     }
 
 private:
-    std::string strata_path_;
+    std::string quasar_path_;
     int nlayers_ = 0;
     size_t slot_bytes_ = 0;
     size_t dev_bytes_ = 0;

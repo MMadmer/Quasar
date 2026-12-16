@@ -8,16 +8,16 @@ const root = resolve(import.meta.dirname, '..');
 const read = (p) => readFileSync(resolve(root, p), 'utf8');
 
 test('formatWindowTitle shows app and engine versions cleanly', () => {
-  assert.equal(formatWindowTitle(null, null), 'Strata');
-  assert.equal(formatWindowTitle('0.2.23', null), 'Strata v0.2.23');
-  assert.equal(formatWindowTitle('0.2.23', 'Not installed'), 'Strata v0.2.23');
-  assert.equal(formatWindowTitle('0.2.23', '0.1.70'), 'Strata v0.2.23 · Engine 0.1.70');
+  assert.equal(formatWindowTitle(null, null), 'Quasar');
+  assert.equal(formatWindowTitle('0.2.23', null), 'Quasar v0.2.23');
+  assert.equal(formatWindowTitle('0.2.23', 'Not installed'), 'Quasar v0.2.23');
+  assert.equal(formatWindowTitle('0.2.23', '0.1.70'), 'Quasar v0.2.23 · Engine 0.1.70');
 });
 
-test('the static HTML shell starts with Strata and only App.tsx syncs document.title', () => {
-  assert.match(read('index.html'), /<title>Strata<\/title>/);
-  assert.match(read('server/index.mjs'), /<title>Strata<\/title>/);
-  assert.match(read('../desktop/src-tauri/src/main.rs'), /WebviewWindowBuilder::new\(app, "main"[^\n]*\.title\("Strata"\)/);
+test('the static HTML shell starts with Quasar and only App.tsx syncs document.title', () => {
+  assert.match(read('index.html'), /<title>Quasar<\/title>/);
+  assert.match(read('server/index.mjs'), /<title>Quasar<\/title>/);
+  assert.match(read('../desktop/src-tauri/src/main.rs'), /WebviewWindowBuilder::new\(app, "main"[^\n]*\.title\("Quasar"\)/);
   const hits = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {

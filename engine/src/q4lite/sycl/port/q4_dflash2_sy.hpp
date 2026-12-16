@@ -1,4 +1,4 @@
-// src/q4lite/sycl/port/q4_dflash2_sy.hpp - Native Intel SYCL Qwen4-DFlash2 (16/2/128/2048) drafter for strata-q4-lite.
+// src/q4lite/sycl/port/q4_dflash2_sy.hpp - Native Intel SYCL Qwen4-DFlash2 (16/2/128/2048) drafter for quasar-q4-lite.
 //
 // Loads DF2P v1 packs (incl. qwen4-35b-a3b-dflash2.q4_0-selq4.pack, Q4_0 matrices + Q4_0 selector codebooks:
 // "selector codebooks: Q4_0 rows"), reuses the target .strata model's resident embed_tokens and packed S8_K lm_head
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct Df2Stats {
     int verify_cycles = 0;
@@ -165,4 +165,4 @@ private:
     float*    d_out_prob_ = nullptr;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

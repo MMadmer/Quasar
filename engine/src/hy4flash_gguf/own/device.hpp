@@ -1,7 +1,7 @@
 // Device selection, device guard and per-device memory budget for the Hy4-Flash GGUF engine (header only).
 //
 // The engine runs on ONE device today: the one that is current when `hy4_flash::run` starts. These helpers are the seam
-// for choosing another device (`--hy4-device N` / STRATA_HY4_FLASH_DEVICE) and for later using a second one. With no
+// for choosing another device (`--hy4-device N` / QUASAR_HY4_FLASH_DEVICE) and for later using a second one. With no
 // option set nothing here calls cudaSetDevice, so single-GPU behaviour is exactly what it was.
 #pragma once
 
@@ -10,7 +10,7 @@
 #include <atomic>
 #include <cstddef>
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 
 constexpr int kMaxDevices = 32;
 
@@ -146,4 +146,4 @@ inline cudaError_t device_sync() {
     return cudaDeviceSynchronize();
 }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

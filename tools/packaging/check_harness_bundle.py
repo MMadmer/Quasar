@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release gate: does an installer ship the pinned DeepSeek Harness, with every Strata patch? (0.2.25)
+"""Release gate: does an installer ship the pinned DeepSeek Harness, with every Quasar patch? (0.2.25)
 
 0.2.23 and 0.2.24 shipped three different Harness bundles: the Windows installer carried a 2026-10-16 staging with commit null and one of the three
 patches, Linux a 2026-11-17 staging, macOS a fresh one. The Windows users' fixes #5964 (fs search) and #6014 (MCP session) never reached the Windows
@@ -9,12 +9,12 @@ installer. This reads the Harness BUNDLE.json out of what is actually shipped an
   * the patch ids are exactly the pinned ones (a missing patch fails; so does an unknown one, since a different patch set is a different Harness)
   * each patch's package, file and afterSha256 equal the pin's, and the bytes of that file inside the installer hash to afterSha256
     (BUNDLE.json is a record; the file is the fact)
-  * the platform in BUNDLE.json is the platform of the installer (win32 for *.exe, linux for *.AppImage, darwin for *.dmg / Strata.app)
+  * the platform in BUNDLE.json is the platform of the installer (win32 for *.exe, linux for *.AppImage, darwin for *.dmg / Quasar.app)
 
     python -I check_harness_bundle.py [--pin app/desktop/harness-pin.json] [--platform win32|linux|darwin] [--no-files] <installer or folder> [...]
 
 A target is one of: a staged Harness folder (the folder that holds BUNDLE.json, or an app / install folder that holds harness/BUNDLE.json), a BUNDLE.json,
-a .tar.gz / .tgz / .tar / .zip (the Strata.app archive of the macOS build, a zipped install), a .AppImage (needs `unsquashfs` from squashfs-tools; Linux),
+a .tar.gz / .tgz / .tar / .zip (the Quasar.app archive of the macOS build, a zipped install), a .AppImage (needs `unsquashfs` from squashfs-tools; Linux),
 a Windows setup .exe or a .dmg (need 7-Zip: `7z` or `7za` on PATH). A target that cannot be read FAILS: the gate never passes on something it did not see.
 Exit 0 when every target passes, 1 otherwise. Standard library only.
 """
@@ -33,7 +33,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEFAULT_PIN = HERE.parent.parent / "app" / "desktop" / "harness-pin.json"
 # Where the Harness folder sits inside each kind of target (tried in order).
-PREFIXES = ("", "harness/", "resources/harness/", "Contents/Resources/harness/", "Strata.app/Contents/Resources/harness/", "usr/lib/Strata/harness/")
+PREFIXES = ("", "harness/", "resources/harness/", "Contents/Resources/harness/", "Quasar.app/Contents/Resources/harness/", "usr/lib/Quasar/harness/")
 
 
 class Unreadable(Exception):
@@ -195,7 +195,7 @@ def expected_platform(target):
         return "win32"
     if low.endswith(".appimage"):
         return "linux"
-    if low.endswith(".dmg") or "strata.app" in low or "macos" in low or "darwin" in low:
+    if low.endswith(".dmg") or "quasar.app" in low or "macos" in low or "darwin" in low:
         return "darwin"
     return None
 
@@ -236,7 +236,7 @@ def check_target(target, pin, platform=None, files=True):
         return [f"cannot read: {e}"], "unreadable"
     except (ValueError, tarfile.TarError, zipfile.BadZipFile) as e:
         return [f"cannot read: {e}"], "unreadable"
-    hint = "darwin" if "Contents/Resources" in (src.root or "") else "linux" if "usr/lib/Strata" in (src.root or "") else None   # where the folder sits tells the OS
+    hint = "darwin" if "Contents/Resources" in (src.root or "") else "linux" if "usr/lib/Quasar" in (src.root or "") else None   # where the folder sits tells the OS
     bad = check_bundle(bundle, pin, platform or expected_platform(target) or hint)
     if files:
         for want in pin["patches"]:

@@ -1,9 +1,9 @@
 // src/program/bdone_drafts_test.cpp - the draft counters of a --batch slot in its BDONE line (#5890; header-only, CPU).
-#include "strata/program/bdone_drafts.hpp"
+#include "quasar/program/bdone_drafts.hpp"
 
 #include <cstdio>
 
-using strata::program::bdone_drafts_text;
+using quasar::program::bdone_drafts_text;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)

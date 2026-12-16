@@ -1,5 +1,5 @@
-"""#6984: `strata serve` decides "this is the Inkling-2-Mini engine" from the exe's file name only
-(`inkling_kind.is_inkling_exe`: basename starts with "strata-inkling").  A wrapper script around the
+"""#6984: `quasar serve` decides "this is the Inkling-2-Mini engine" from the exe's file name only
+(`inkling_kind.is_inkling_exe`: basename starts with "quasar-inkling").  A wrapper script around the
 engine (a .bat/.sh launcher, a renamed copy, a portable bundle) therefore comes up without Inkling's
 end token in the server's stop set: every reply runs to max_tokens and reports finish_reason
 "length", so agent clients (pi, DSH, ...) never see a completed turn and their tool calls fail.
@@ -36,7 +36,7 @@ from serve.server_parts.engines import ByteTokenizer        # noqa: E402
 TEMPLATE = ROOT / "tests" / "data" / "inkling" / "chat_template.jinja"
 END_TEXT = "<|content_model_end_sampling|>"
 MAX_NEW = 64
-WRAPPER = "/opt/strata/launch-my-inkling.sh"                # a launcher's name says nothing about the engine inside
+WRAPPER = "/opt/quasar/launch-my-inkling.sh"                # a launcher's name says nothing about the engine inside
 MODEL = "/models/Inkling-2-Mini-SQ-10.strata"
 
 
@@ -69,7 +69,7 @@ class WrapperExe(unittest.TestCase):
     def setUp(self):
         self.tok = InkTokenizer()
         self.cfg = {"arch": "inkling2_loop", "exe": WRAPPER, "args": ["--native", MODEL],
-                    "backend": "cuda", "cwd": "/opt/strata", "drafting": False}
+                    "backend": "cuda", "cwd": "/opt/quasar", "drafting": False}
         self.engine = server.start_engine_or_fallback(self.cfg, self.cfg["exe"], None, {}, True, None)
         # the process side is stubbed (the test is about detection and the stop set, not about a real engine)
         self.engine.tok, self.engine.passes = self.tok, []
@@ -103,11 +103,11 @@ class WrapperExe(unittest.TestCase):
         self.assertTrue(self.engine.inkling_engine)
         exe, args, cwd, log, env, _lazy, cpus = self.engine.spawn
         # the start retries (server.py:948, 961, 974) re-enter __init__ with ten positional values, no hint
-        server.StrataEngine.__init__(self.engine, exe, args, cwd, log, env, True, cpus)
+        server.QuasarEngine.__init__(self.engine, exe, args, cwd, log, env, True, cpus)
         self.assertTrue(self.engine.inkling_engine)
 
     def test_another_model_stays_not_inkling(self):
-        engine = server.StrataEngine(WRAPPER, ["--native", "/models/Qwen3.8-27B.strata"], lazy=True)
+        engine = server.QuasarEngine(WRAPPER, ["--native", "/models/Qwen3.8-27B.strata"], lazy=True)
         self.assertFalse(engine.inkling_engine)
 
     # ---- what a client sees ----------------------------------------------------------------

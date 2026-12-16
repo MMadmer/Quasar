@@ -116,13 +116,13 @@ class AppleSensorsTest(unittest.TestCase):
         with mock.patch.object(telemetry.sys, "platform", "darwin"), \
                 mock.patch.object(telemetry, "AppleSensors", return_value="on") as made:
             with mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop("STRATA_MACOS_SENSORS", None)
+                os.environ.pop("QUASAR_MACOS_SENSORS", None)
                 self.assertIsNone(telemetry.apple_sensors())            # unset: a Mac's Monitor is what it was
             for value in ("0", "", "true"):
-                with mock.patch.dict(os.environ, {"STRATA_MACOS_SENSORS": value}):
+                with mock.patch.dict(os.environ, {"QUASAR_MACOS_SENSORS": value}):
                     self.assertIsNone(telemetry.apple_sensors(), value)  # only "1" turns the private calls on
             self.assertFalse(made.called)
-            with mock.patch.dict(os.environ, {"STRATA_MACOS_SENSORS": "1"}):
+            with mock.patch.dict(os.environ, {"QUASAR_MACOS_SENSORS": "1"}):
                 self.assertEqual(telemetry.apple_sensors(), "on")
                 self.assertTrue(made.called)
 

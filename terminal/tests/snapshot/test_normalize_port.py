@@ -1,4 +1,4 @@
-"""The snapshot harness does not depend on which port the app's host found free (a real Strata server on 18500 made every app entry fail against the golden)."""
+"""The snapshot harness does not depend on which port the app's host found free (a real Quasar server on 18500 made every app entry fail against the golden)."""
 import unittest
 from pathlib import Path
 from types import SimpleNamespace

@@ -29,13 +29,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from strata_control import components as C  # noqa: E402
+from quasar_control import components as C  # noqa: E402
 
 
 def manifest(**over) -> dict:
     base = {
         "schema_version": 1,
-        "id": "strata-engine",
+        "id": "quasar-engine",
         "version": "0.1.44.1",
         "kind": "engine",
         "backend": "metal",
@@ -72,7 +72,7 @@ def tar_bytes(entries: list[tuple[str, bytes]], *, links: list[tuple[str, str]] 
 
 class StoreCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="strata-components-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="quasar-components-"))
         self.store = C.ComponentStore(self.tmp / "store")
 
     def tearDown(self):
@@ -90,7 +90,7 @@ class StoreCase(unittest.TestCase):
 class TestManifestParsing(StoreCase):
     def test_a_valid_manifest_parses(self):
         c = C.parse_manifest(manifest())
-        self.assertEqual(c.id, "strata-engine")
+        self.assertEqual(c.id, "quasar-engine")
         self.assertEqual(c.backend, "metal")
         self.assertEqual(len(c.artifacts), 1)
 
@@ -196,8 +196,8 @@ class TestSafeExtraction(StoreCase):
         self.assertEqual(present, [], f"a refusal must leave nothing behind, found {present}")
 
     def test_a_normal_archive_extracts(self):
-        out = self.extract(tar_bytes([("bin/strata", b"#!/bin/sh\n"), ("README", b"hi")]))
-        self.assertEqual((out / "bin/strata").read_bytes(), b"#!/bin/sh\n")
+        out = self.extract(tar_bytes([("bin/quasar", b"#!/bin/sh\n"), ("README", b"hi")]))
+        self.assertEqual((out / "bin/quasar").read_bytes(), b"#!/bin/sh\n")
         self.assertEqual((out / "README").read_bytes(), b"hi")
 
     def test_a_parent_segment_is_refused(self):
@@ -259,14 +259,14 @@ class TestSafeExtraction(StoreCase):
 
 class TestInstall(StoreCase):
     def test_a_verified_component_installs_into_the_cache(self):
-        component, payloads = self.payload(tar_bytes([("bin/strata", b"engine")]))
+        component, payloads = self.payload(tar_bytes([("bin/quasar", b"engine")]))
         path = self.store.install(component, payloads=payloads, target="macos-arm64")
         self.assertTrue((path / ".complete").exists())
-        self.assertEqual((path / "bin/strata").read_bytes(), b"engine")
+        self.assertEqual((path / "bin/quasar").read_bytes(), b"engine")
         self.assertEqual(path.name, component.cache_key)
 
     def test_a_digest_mismatch_installs_nothing(self):
-        data = tar_bytes([("bin/strata", b"engine")])
+        data = tar_bytes([("bin/quasar", b"engine")])
         component, _ = self.payload(data)
         wrong = b"different bytes entirely"
         with self.assertRaises(C.ComponentError) as ctx:
@@ -349,9 +349,9 @@ class TestActivation(StoreCase):
         self.store.install(second, payloads=p2, target="macos-arm64")
         self.store.activate(second, target="macos-arm64")
 
-        result = self.store.rollback("strata-engine")
+        result = self.store.rollback("quasar-engine")
         self.assertEqual(result["restored"], "1.0")
-        active = self.store.active_path("strata-engine")
+        active = self.store.active_path("quasar-engine")
         self.assertEqual((active / "marker").read_bytes(), b"one")
 
     def test_rollback_without_a_previous_version_is_refused(self):
@@ -360,9 +360,9 @@ class TestActivation(StoreCase):
         self.store.install(component, payloads=payloads, target="macos-arm64")
         self.store.activate(component, target="macos-arm64")
         with self.assertRaises(C.ComponentError) as ctx:
-            self.store.rollback("strata-engine")
+            self.store.rollback("quasar-engine")
         self.assertEqual(ctx.exception.code, 2)
-        self.assertTrue(self.store.active_path("strata-engine").exists(),
+        self.assertTrue(self.store.active_path("quasar-engine").exists(),
                         "the active version must survive a refused rollback")
 
     def test_activating_something_not_installed_is_refused(self):
@@ -394,7 +394,7 @@ class TestStoreState(StoreCase):
         two, p2 = self.build("2.0")
         self.store.install(two, payloads=p2, target="macos-arm64")
         self.store.activate(one, target="macos-arm64")
-        listed = self.store.installed("strata-engine")
+        listed = self.store.installed("quasar-engine")
         self.assertEqual([c.version for c in listed], ["1.0", "2.0"])
         self.assertEqual([c.version for c in listed if c.active], ["1.0"])
 
@@ -455,7 +455,7 @@ class TestInterruptedTransfer(StoreCase):
             def __exit__(self_inner, *a):
                 return False
 
-        from strata_control import netpolicy           # the download's own seam (strata_control/netpolicy.py)
+        from quasar_control import netpolicy           # the download's own seam (quasar_control/netpolicy.py)
         original = netpolicy.urlopen
         netpolicy.urlopen = lambda *a, **k: FakeResponse(body)
         try:
@@ -471,7 +471,7 @@ class TestInterruptedTransfer(StoreCase):
                         "the partial bytes must be kept for a resume")
 
     def test_an_unreachable_url_is_reported_as_an_interruption_not_a_crash(self):
-        from strata_control import netpolicy           # the download's own seam (strata_control/netpolicy.py)
+        from quasar_control import netpolicy           # the download's own seam (quasar_control/netpolicy.py)
         original = netpolicy.urlopen
 
         def boom(*a, **k):

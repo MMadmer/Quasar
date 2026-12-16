@@ -20,7 +20,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import setup  # noqa: E402
-from strata_control import drafting  # noqa: E402
+from quasar_control import drafting  # noqa: E402
 
 Q2 = "qwen3.8-flash-next-q2_0"
 CARDS = (("cuda", ["sm_120"], 16384), ("cuda", ["sm_86"], 12288), ("hip", ["gfx1100"], 24576), ("sycl", ["arc_a"], 16384), ("hip", ["gfx1151"], None))

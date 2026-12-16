@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import unittest
 
-from strata_control import drafting, qwen4_fit
+from quasar_control import drafting, qwen4_fit
 
 
 def cfg(name, mode="auto", **extra):
@@ -53,11 +53,11 @@ class FitNumber(unittest.TestCase):
         self.assertIn("--mtp on", note)
 
     def test_the_install_names_leave_the_sidecar_out_of_the_download_where_auto_is_off(self):
-        small = qwen4_fit.strata_install_names("Ultra", backend="cuda", vram_gib=24.0, ram_gib=64.0, card_name="RTX 4090")
-        big = qwen4_fit.strata_install_names("Ultra", backend="cuda", vram_gib=32.0, ram_gib=64.0, card_name="RTX 5090")
+        small = qwen4_fit.quasar_install_names("Ultra", backend="cuda", vram_gib=24.0, ram_gib=64.0, card_name="RTX 4090")
+        big = qwen4_fit.quasar_install_names("Ultra", backend="cuda", vram_gib=32.0, ram_gib=64.0, card_name="RTX 5090")
         self.assertFalse(any("MTP" in n for n in small), small)
         self.assertTrue(any("MTP" in n for n in big), big)
-        named = qwen4_fit.strata_install_names("Ultra", backend="cuda", vram_gib=24.0, ram_gib=64.0, mtp_mode="on", card_name="RTX 4090")
+        named = qwen4_fit.quasar_install_names("Ultra", backend="cuda", vram_gib=24.0, ram_gib=64.0, mtp_mode="on", card_name="RTX 4090")
         self.assertTrue(any("MTP" in n for n in named), named)
 
 
@@ -75,7 +75,7 @@ class StartDecision(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
         from serve import qwen4_kind
-        from strata_control import qwen4_family
+        from quasar_control import qwen4_family
         with tempfile.TemporaryDirectory() as d:
             side = Path(d) / "Qwen4-35B-A3B-MTP.strata"
             side.write_bytes(b"x")
@@ -84,7 +84,7 @@ class StartDecision(unittest.TestCase):
                 c["args"] = [a for a in c["args"] if a not in ("--mtp", "/m/Qwen4-35B-A3B-MTP.strata", "--spec", "2")]
                 drafting.apply(c, backend="cuda", vram_mib=24564.0)
                 with mock.patch.object(qwen4_family, "vram_reserve_args", lambda *a, **k: []):
-                    argv = qwen4_kind.strata_engine_args(c, announce=False)
+                    argv = qwen4_kind.quasar_engine_args(c, announce=False)
                 self.assertEqual("--mtp" in argv, want, mode)
 
     def test_drafting_mtp_by_name_still_starts_the_drafter(self):

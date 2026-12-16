@@ -1,4 +1,4 @@
-"""End-to-end tests of serve/server.py driving tools/ling32_mock_engine.py (the strata-ling32 --serve protocol), with Ling-3.2-Air's REAL chat template and a small byte-level
+"""End-to-end tests of serve/server.py driving tools/ling32_mock_engine.py (the quasar-ling32 --serve protocol), with Ling-3.2-Air's REAL chat template and a small byte-level
 tokenizer converted through tools/ling32_tokenizer.py:
 
 - chat completions, non-streaming and SSE; Anthropic /v1/messages and the Responses API
@@ -29,7 +29,7 @@ if str(TERMINAL / "tools") not in sys.path:
     sys.path.insert(0, str(TERMINAL / "tools"))
 
 import ling32_tokenizer
-import strata_tokenizer
+import quasar_tokenizer
 
 TEMPLATE = TERMINAL / "tests" / "data" / "ling32" / "chat_template.jinja"
 ROLE_END = "<|role_end|>"
@@ -48,7 +48,7 @@ def _free_port() -> int:
 
 def small_tokenizer(tok_dir: Path):
     """The real file's shape (one Split, NFC, special and plain added tags) on a 256-byte vocabulary and a few merges."""
-    b2u = strata_tokenizer.bytes_to_unicode()
+    b2u = quasar_tokenizer.bytes_to_unicode()
     vocab = {b2u[b]: b for b in range(256)}
     merges = []
     for a, b in (("h", "e"), ("he", "l"), ("hel", "l"), ("hell", "o")):
@@ -57,7 +57,7 @@ def small_tokenizer(tok_dir: Path):
     n = len(vocab)
     added = [{"id": n + i, "content": t, "special": t in SPECIAL} for i, t in enumerate(SPECIAL + TAGS)]
     hf = {"version": "1.0", "added_tokens": added, "normalizer": {"type": "NFC"},
-          "pre_tokenizer": {"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": strata_tokenizer.LING32_PATTERN}, "behavior": "Isolated", "invert": False},
+          "pre_tokenizer": {"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": quasar_tokenizer.LING32_PATTERN}, "behavior": "Isolated", "invert": False},
                                                                     {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True, "use_regex": False}]},
           "model": {"type": "BPE", "vocab": vocab, "merges": merges}}
     ids = {a["content"]: a["id"] for a in added}
@@ -67,7 +67,7 @@ def small_tokenizer(tok_dir: Path):
         tokens[i] = t
     types = json.loads((tok_dir / "token_type.json").read_text())
     merges_txt = (tok_dir / "merges.txt").read_text(encoding="utf-8").split("\n")
-    return strata_tokenizer.Tokenizer(tokens, merges_txt, types, cfg["pre"], cfg["special_ids"], normalizer=cfg["normalizer"]), ids
+    return quasar_tokenizer.Tokenizer(tokens, merges_txt, types, cfg["pre"], cfg["special_ids"], normalizer=cfg["normalizer"]), ids
 
 
 def post_json(url, body, headers=None, timeout=30.0):
@@ -119,10 +119,10 @@ class Harness:
         script_path.write_text(json.dumps([self.tok.encode(s, parse_special=True) for s in scripts]), encoding="utf-8")
         mock = TERMINAL / "tools" / "ling32_mock_engine.py"
         if os.name == "nt":
-            self.exe = tmp / "strata-ling32.bat"
+            self.exe = tmp / "quasar-ling32.bat"
             self.exe.write_text(f'@echo off\r\n"{sys.executable}" "{mock}" %*\r\n', encoding="utf-8")
         else:
-            self.exe = tmp / "strata-ling32"
+            self.exe = tmp / "quasar-ling32"
             self.exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{mock}" "$@"\n', encoding="utf-8")
             self.exe.chmod(0o755)
         self.port = _free_port()
@@ -143,11 +143,11 @@ class Harness:
     def __enter__(self):
         env = os.environ.copy()
         env["PYTHONPATH"] = str(TERMINAL)
-        env["STRATA_DATA_DIR"] = str(self.tmp / "data")
+        env["QUASAR_DATA_DIR"] = str(self.tmp / "data")
         env["LING32_MOCK_END_IDS"] = f"{self.ids[ROLE_END]},{self.ids['<|endoftext|>']}"
         env["LING32_MOCK_PAD_ID"] = str(self.ids["<|image_pad|>"])
         env.update(self.env)
-        self.proc = subprocess.Popen([sys.executable, str(TERMINAL / "serve" / "server.py"), "--engine", "strata", "--config", str(self.cfg_path), "--host", "127.0.0.1",
+        self.proc = subprocess.Popen([sys.executable, str(TERMINAL / "serve" / "server.py"), "--engine", "quasar", "--config", str(self.cfg_path), "--host", "127.0.0.1",
                                       "--port", str(self.port), "--no-api-key"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         deadline = time.time() + 30.0
         while time.time() < deadline:

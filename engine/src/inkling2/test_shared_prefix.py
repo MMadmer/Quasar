@@ -448,7 +448,7 @@ class PictureReuse(unittest.TestCase):
         t1, _ = on.request(P1, pin=None, images=[self.pic["a"]])
         followup = P1 + t1 + [41, 42]
         tokens_on, _ = on.request(followup, pin=None, images=[self.pic["a"]])
-        off = self.engine(STRATA_INK_PIC_REUSE="0")
+        off = self.engine(QUASAR_INK_PIC_REUSE="0")
         t1_off, r1 = off.request(P1, pin=None, images=[self.pic["a"]])
         tokens_off, reuse = off.request(followup, pin=None, images=[self.pic["a"]])
         self.assertEqual((t1_off, r1, reuse), (t1, 0, 0))
@@ -456,7 +456,7 @@ class PictureReuse(unittest.TestCase):
         self.assertEqual(self.encodes(off), 2)                # no picture cache either
 
     def test_the_picture_cache_cap_keeps_nothing_at_zero_but_the_prefix_is_still_reused(self):
-        e = self.engine(STRATA_INK_PIC_CACHE_MB="0")
+        e = self.engine(QUASAR_INK_PIC_CACHE_MB="0")
         t1, _ = e.request(P1, pin=None, images=[self.pic["a"]])
         _, reuse = e.request(P1 + t1 + [41, 42], pin=None, images=[self.pic["a"]])
         self.assertGreaterEqual(reuse, len(TEXT) + PIC_ROWS + len(Q1))

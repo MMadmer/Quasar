@@ -11,15 +11,15 @@ refills, to avoid repeated pageable-source registrations.
 ## Reproduce the configuration
 
 Build instructions are in [AMD_HIP.md](AMD_HIP.md). The numbers
-below were measured on a build with llama.cpp's MMQ kernels (Strata 0.2.15 and earlier; that build option was
-removed in 0.2.16). To repeat them, build the v0.2.15 tag with `-DSTRATA_PREFILL_MMQ=ON -DSTRATA_MMQ=ON` and use these
+below were measured on a build with llama.cpp's MMQ kernels (Quasar 0.2.15 and earlier; that build option was
+removed in 0.2.16). To repeat them, build the v0.2.15 tag with `-DQUASAR_PREFILL_MMQ=ON -DQUASAR_MMQ=ON` and use these
 runtime variables:
 
 ```sh
-export STRATA_PREFILL_MMQ=1
-export STRATA_HIPBLASLT_TUNING="$PWD/tools/hip/gfx1100-hipblaslt-100100.txt"
-export STRATA_PREFILL_RING=96
-export STRATA_IO_THREADS=32
+export QUASAR_PREFILL_MMQ=1
+export QUASAR_HIPBLASLT_TUNING="$PWD/tools/hip/gfx1100-hipblaslt-100100.txt"
+export QUASAR_PREFILL_RING=96
+export QUASAR_IO_THREADS=32
 ```
 
 The supplied table is calibrated for gfx1100 and hipBLASLt version 100100.

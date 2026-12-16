@@ -16,7 +16,7 @@
 #if FNX_ONEMKL
 #include <dpct/blas_utils.hpp>
 #else
-#include "strata/prefill/xmx_dense_gemm.hpp"
+#include "quasar/prefill/xmx_dense_gemm.hpp"
 #endif
 
 namespace fnx {
@@ -77,7 +77,7 @@ inline void gemm_f16_f32(BlasPtr h, const sycl::half* W, int rows, int cols, con
                      dpct::library_data_t::real_half, cols, &zero, out, dpct::library_data_t::real_float, ldo, dpct::compute_type::f32);
 #else
     sycl::queue& q = h->get_queue();
-    if (strata::prefill::xmxd::gemm_tn(q, strata::prefill::xmxd::Elem::f16, reinterpret_cast<const uint16_t*>(W), cols, reinterpret_cast<const uint16_t*>(X),
+    if (quasar::prefill::xmxd::gemm_tn(q, quasar::prefill::xmxd::Elem::f16, reinterpret_cast<const uint16_t*>(W), cols, reinterpret_cast<const uint16_t*>(X),
                                        cols, out, ldo, rows, C, cols, 1.0f, 0.0f))
         return;
     gemm_own::tiled_tn(q, W, rows, cols, X, C, out, ldo);

@@ -1,5 +1,5 @@
-"""#4325: `strata bench compare BASELINE CANDIDATE` stopped with "unsupported benchmark report" (exit 5) on two folders the default `strata bench run`
-(standard-v1) wrote; `strata bench report` read the same folders. Two standard results are compared by the medians of their speed tables; a standard result
+"""#4325: `quasar bench compare BASELINE CANDIDATE` stopped with "unsupported benchmark report" (exit 5) on two folders the default `quasar bench run`
+(standard-v1) wrote; `quasar bench report` read the same folders. Two standard results are compared by the medians of their speed tables; a standard result
 beside a serving-suite one is said plainly. The folders come from the same mock server the standard benchmark's own tests use."""
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_cli import bench_standard as bs  # noqa: E402
-from strata_cli.cli import main  # noqa: E402
+from quasar_cli import bench_standard as bs  # noqa: E402
+from quasar_cli.cli import main  # noqa: E402
 from tests.terminal.test_bench_standard import StandardBase  # noqa: E402
 
 
@@ -34,7 +34,7 @@ class CompareStandardResults(StandardBase):
         a, b = self.two_runs()
         code, out, err = self.compare(a, b)
         self.assertEqual(code, 0, err)
-        self.assertIn("Strata standard benchmark comparison", out)
+        self.assertIn("Quasar standard benchmark comparison", out)
         self.assertIn("Decode tok/s", out)
         self.assertIn("prompt-16k", out)
 

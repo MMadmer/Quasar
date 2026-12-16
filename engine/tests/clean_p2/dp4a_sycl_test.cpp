@@ -1,8 +1,8 @@
-// SYCL check of the clean dp4a header (engine/sycl/include/strata/kernels/dp4a_clean.hpp installed as strata/kernels/dp4a.hpp):
-// STRATA_DP4A on the GPU against the byte-wise definition, over every (lane, a byte, b byte) and a random sweep, including a == b.
-// build: icpx -fsycl -O2 -I<engine/sycl/include dir holding strata/kernels/dp4a.hpp> dp4a_sycl_test.cpp
+// SYCL check of the clean dp4a header (engine/sycl/include/quasar/kernels/dp4a_clean.hpp installed as quasar/kernels/dp4a.hpp):
+// QUASAR_DP4A on the GPU against the byte-wise definition, over every (lane, a byte, b byte) and a random sweep, including a == b.
+// build: icpx -fsycl -O2 -I<engine/sycl/include dir holding quasar/kernels/dp4a.hpp> dp4a_sycl_test.cpp
 //        add -DDPCT_COMPATIBILITY_TEMP=600 to exercise the software form.
-#include "strata/kernels/dp4a.hpp"
+#include "quasar/kernels/dp4a.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -31,8 +31,8 @@ int main() {
         q.memcpy(dB, B.data(), N * 4).wait();
         q.memcpy(dC, C.data(), N * 4).wait();
         q.parallel_for(sycl::range<1>(N), [=](sycl::id<1> i) {
-            strata_spin_pause();
-            dR[i] = STRATA_DP4A(dA[i], dB[i], dC[i]);
+            quasar_spin_pause();
+            dR[i] = QUASAR_DP4A(dA[i], dB[i], dC[i]);
         }).wait();
         q.memcpy(R.data(), dR, N * 4).wait();
         for (size_t i = 0; i < N; ++i) {

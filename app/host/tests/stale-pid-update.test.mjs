@@ -1,4 +1,4 @@
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -15,7 +15,7 @@ import { createNativeControl } from '../server/native-control.mjs';
  * goes, a process is ended only when it is still our Harness); only a Harness of ours that is really still alive refuses the update.
  * The second half: an update whose pause failed half way left the agent paused with nothing to resume it.
  */
-const ROOT = mkdtempSync(join(tmpdir(), 'strata-stalepid-'));
+const ROOT = mkdtempSync(join(tmpdir(), 'quasar-stalepid-'));
 process.on('exit', () => { try { rmSync(ROOT, { recursive: true, force: true }); } catch { /* best effort */ } });
 const win = process.platform === 'win32';
 const kept = [];
@@ -93,14 +93,14 @@ test('a pause that failed half way is undone: the agent is resumed after a faile
   const root = mkdtempSync(join(ROOT, 'n-'));
   const install = join(root, 'install'), data = join(root, 'data');
   mkdirSync(install, { recursive: true });
-  process.env.STRATA_INSTALL_DIR = install;
+  process.env.QUASAR_INSTALL_DIR = install;
   const events = [];
   const control = {
     control: { dir: join(root, 'control') }, version: '0.1.74.1',
     async installedModels() { return { install_dir: install, models: [] }; },
     async engine() { return { usable: true, backend: 'cuda', components_dir: join(root, 'c'), previous: null, engine: { version: '0.1.73', platform: 'windows-x86_64', backend: 'cuda', exe: 'e', root: 'r' } }; },
     async saveProfile() { return {}; }, async start() { return { ok: true, state: 'ready' }; }, async stop() { return { ok: true }; },
-    async update() { return { ok: true, results: [{ component: 'strata-control', status: 'updated' }] }; },
+    async update() { return { ok: true, results: [{ component: 'quasar-control', status: 'updated' }] }; },
   };
   const appUpdater = { check: async () => ({ available: true, version: '0.2.29' }), download: async () => ({ state: 'staged' }), apply: async () => { events.push('app-apply'); return { state: 'done' }; } };
   const native = createNativeControl({
@@ -111,7 +111,7 @@ test('a pause that failed half way is undone: the agent is resumed after a faile
   });
   try {
     await native.refresh(true);
-    const id = native.operation('update-strata', { seamless: true }).id;
+    const id = native.operation('update-quasar', { seamless: true }).id;
     let job;
     for (let i = 0; i < 600; i++) { job = native.state().jobs.find(j => j.id === id); if (job.state !== 'running') break; await new Promise(r => setTimeout(r, 10)); }
     assert.notEqual(job.state, 'running');

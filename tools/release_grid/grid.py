@@ -6,7 +6,7 @@
     grid.py run     --cand v0.2.20 [--prev v0.2.19] --boxes p620,p1006 [--timeout 6h]      push the scripts, write the plan, submit one jobq job per box
     grid.py stage   --cand v0.2.20 --boxes p620                                             copy a published release's files to a box without DNS (p620, l620)
     grid.py stage-feed --upload DIR --label v0.2.26-rc1 --boxes p620 [--trust-pub KEY.pub.json]   a TEST-signed release folder to a box, with test-trust.json in the feed folder
-    grid.py prep    --boxes vast0226-3060                                                   fresh rented box: grid folders and the jobq lock folder (root: /root/strata-locks, else $HOME/strata-locks)
+    grid.py prep    --boxes vast0226-3060                                                   fresh rented box: grid folders and the jobq lock folder (root: /root/quasar-locks, else $HOME/quasar-locks)
     grid.py lock    [--write] [--force] [--no-upstream]                                     models.lock.json from the product tables + upstream size / sha256 check
     grid.py fetch   --boxes vast0221-3060 [--models qwen-pack-q2]                           jobq job per box: download + SHA-256 check of the cells' `fetch` models
     grid.py collect --work DIR [--boxes ...] --cand v0.2.20                                 copy the result files back from the boxes
@@ -39,7 +39,7 @@ import fetch_models as fm  # noqa: E402
 import grid_lib as gl  # noqa: E402
 
 SCRIPTS = ["grid_lib.py", "cell_runner.py", "fetch_models.py", "vram_hog.cu", "usage/usage_suite.py", "models.lock.json", "cells.json"]
-JOBQ = os.environ.get("GRID_JOBQ") or r"C:\Users\AI-Server\Desktop\Strata\phaseA-tests\jobq\jobq.py"
+JOBQ = os.environ.get("GRID_JOBQ") or r"C:\Users\AI-Server\Desktop\Quasar\phaseA-tests\jobq\jobq.py"
 GH_DOWNLOAD = "https://github.com/Niko1221/Strata/releases/download/%s"
 
 
@@ -151,14 +151,14 @@ def script_hash() -> str:
     return h.hexdigest()[:8]
 
 
-#: jobq's gpu lock of a root-owned rented box is /root/strata-locks/gpu.lock (flock). The folder does not exist on a fresh box, and jobq then cannot
+#: jobq's gpu lock of a root-owned rented box is /root/quasar-locks/gpu.lock (flock). The folder does not exist on a fresh box, and jobq then cannot
 #: take the lock; a box that is not root needs a folder of its own (its jobq entry in boxes.json names the same path). cells.json `lock_dir` overrides.
-ROOT_LOCK_DIR = "/root/strata-locks"
-USER_LOCK_DIR = "$HOME/strata-locks"
+ROOT_LOCK_DIR = "/root/quasar-locks"
+USER_LOCK_DIR = "$HOME/quasar-locks"
 
 
 def lock_dir_expr(box: dict) -> str:
-    """A shell expression for the box's jobq lock folder: the box's own `lock_dir`, else /root/strata-locks for root and $HOME/strata-locks for any other user."""
+    """A shell expression for the box's jobq lock folder: the box's own `lock_dir`, else /root/quasar-locks for root and $HOME/quasar-locks for any other user."""
     if box.get("lock_dir"):
         return box["lock_dir"]
     return '$([ "$(id -u)" = 0 ] && echo %s || echo "%s")' % (ROOT_LOCK_DIR, USER_LOCK_DIR)
@@ -306,8 +306,8 @@ def stage_assets(tag: str, variants, cache: Path) -> list:
     """Download (read-only, gh) the files of a release that a Linux x86_64 box with these engine variants needs; returns the paths."""
     dest = cache / tag
     dest.mkdir(parents=True, exist_ok=True)
-    feed_files = ["install.sh", "install-manifest.txt", "strata-feed.json", "strata-feed.json.sig", "strata-control-*-linux-x86_64.tar.gz"]
-    pats = feed_files + ["strata-*-linux-x86_64-*%s.tar.gz" % v for v in variants]
+    feed_files = ["install.sh", "install-manifest.txt", "quasar-feed.json", "quasar-feed.json.sig", "quasar-control-*-linux-x86_64.tar.gz"]
+    pats = feed_files + ["quasar-*-linux-x86_64-*%s.tar.gz" % v for v in variants]
     for pat in pats:
         sh(["gh", "release", "download", tag, "-R", "Niko1221/Strata", "-p", pat, "-D", str(dest), "--clobber"], timeout=3600)
     return sorted(dest.iterdir())
@@ -331,16 +331,16 @@ def cmd_stage(a, data):
 def local_feed_files(upload: Path, variants) -> list:
     """The files of a (test-signed) release folder that a Linux x86_64 grid box with these engine variants needs: the installer, the manifest, the signed feed,
     the Control archive, and for every variant the engine, Inkling and Ling packages (install.sh finds them through the feed). Raises SystemExit for a missing one."""
-    names = ["install.sh", "install-manifest.txt", "strata-feed.json", "strata-feed.json.sig"]
-    names += sorted(p.name for p in upload.glob("strata-control-*-linux-x86_64.tar.gz"))
+    names = ["install.sh", "install-manifest.txt", "quasar-feed.json", "quasar-feed.json.sig"]
+    names += sorted(p.name for p in upload.glob("quasar-control-*-linux-x86_64.tar.gz"))
     for v in variants:
-        names += sorted(p.name for p in upload.glob("strata-*-linux-x86_64-*%s.tar.gz" % v) if not p.name.startswith("strata-control-"))
+        names += sorted(p.name for p in upload.glob("quasar-*-linux-x86_64-*%s.tar.gz" % v) if not p.name.startswith("quasar-control-"))
     names = list(dict.fromkeys(names))
     missing = [n for n in names if not (upload / n).is_file()]
     if missing:
         raise SystemExit("the feed folder %s lacks %s" % (upload, ", ".join(missing)))
-    if not any(n.startswith("strata-control-") for n in names):
-        raise SystemExit("the feed folder %s has no strata-control-*-linux-x86_64.tar.gz" % upload)
+    if not any(n.startswith("quasar-control-") for n in names):
+        raise SystemExit("the feed folder %s has no quasar-control-*-linux-x86_64.tar.gz" % upload)
     return names
 
 
@@ -364,12 +364,12 @@ def cmd_stage_feed(a, data):
         sh(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=30", box["ssh"], prep_cmd(box, [dest])])
         sh(["scp", "-o", "BatchMode=yes", "-q"] + [str(up / f) for f in files] + ["%s:%s/" % (box["ssh"], remote_rel(dest))], timeout=7200)
         sh(["scp", "-o", "BatchMode=yes", "-q", str(pub), "%s:%s/test-trust.json" % (box["ssh"], remote_rel(dest))])
-        sh(["ssh", "-o", "BatchMode=yes", box["ssh"], "ls -l %s/test-trust.json %s/install.sh %s/strata-feed.json" % (dest, dest, dest)])
+        sh(["ssh", "-o", "BatchMode=yes", box["ssh"], "ls -l %s/test-trust.json %s/install.sh %s/quasar-feed.json" % (dest, dest, dest)])
         print("%s: staged. Run with: --cand %s=%s" % (bid, a.label, dest))
 
 
 def cmd_prep(a, data):
-    """Make a fresh (rented) box ready: grid folders and the jobq lock folder (/root/strata-locks for root, $HOME/strata-locks otherwise; cells.json `lock_dir` overrides).
+    """Make a fresh (rented) box ready: grid folders and the jobq lock folder (/root/quasar-locks for root, $HOME/quasar-locks otherwise; cells.json `lock_dir` overrides).
     jobq's boxes.json entry of the box has to name the printed folder's gpu.lock."""
     for bid in _csv(a.boxes) or []:
         box = data["boxes"][bid]
@@ -383,7 +383,7 @@ def feed_problems(box: dict, feed: str, trust, runner=None) -> list:
     if is_url(feed) or not trust:
         return []
     runner = runner or sh
-    need = [feed.rstrip("/") + "/install.sh", feed.rstrip("/") + "/strata-feed.json", trust]
+    need = [feed.rstrip("/") + "/install.sh", feed.rstrip("/") + "/quasar-feed.json", trust]
     cmd = "; ".join('[ -f %s ] || echo "MISSING %s"' % (shlex.quote(p), p) for p in need) + "; true"
     r = runner(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=30", box["ssh"], cmd], check=False)
     return [ln[8:] for ln in r.stdout.splitlines() if ln.startswith("MISSING ")]
@@ -500,7 +500,7 @@ def main(argv=None) -> int:
     ap.add_argument("--label", help="stage-feed: the release label, e.g. v0.2.26-rc1 (the feed folder on the box is <grid_dir>/feeds/<label>)")
     ap.add_argument("--trust-pub", help="stage-feed: the PUBLIC test key file (feed-key.pub.json); default <upload>/test-trust.json")
     ap.add_argument("--dry", action="store_true", help="stage-feed: list the files, copy nothing")
-    ap.add_argument("--no-feed-check", action="store_true", help="run: do not check that a test feed folder on the box has install.sh, strata-feed.json and its trust file")
+    ap.add_argument("--no-feed-check", action="store_true", help="run: do not check that a test feed folder on the box has install.sh, quasar-feed.json and its trust file")
     ap.add_argument("--allow-stale-lock", action="store_true", help="run / fetch: start although models.lock.json disagrees with the product tables")
     ap.add_argument("--write", action="store_true", help="lock: write models.lock.json (without it the command only reports)")
     ap.add_argument("--force", action="store_true", help="lock: write although an upstream size or hash differs")

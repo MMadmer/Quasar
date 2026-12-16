@@ -1,4 +1,4 @@
-#include "strata/hy4flash_gguf/host_memory.hpp"
+#include "quasar/hy4flash_gguf/host_memory.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -13,7 +13,7 @@
 #include <unistd.h>
 #endif
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 bool cgroup_available_bytes(uint64_t limit, const CgroupMemoryStat& stat, uint64_t& bytes) {
     bytes = 0;
     if (!stat.valid) return false;

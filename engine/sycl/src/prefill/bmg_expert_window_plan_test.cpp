@@ -2,14 +2,14 @@
 #include "../bmg_prefill_options.hpp"
 #include <cstdio>
 
-using namespace strata::prefill::bmg_window;
+using namespace quasar::prefill::bmg_window;
 int main(int argc, char** argv) {
     if (argc == 3) {
-        using strata::bmg::Mode;
+        using quasar::bmg::Mode;
         const bool experts = std::strcmp(argv[1], "experts") == 0;
         const auto window = std::strcmp(argv[2], "auto") == 0 ? Mode::Auto
                           : std::strcmp(argv[2], "on") == 0   ? Mode::Enabled : Mode::Disabled;
-        if (strata::bmg::experts_enabled() != experts || strata::bmg::window_mode() != window) {
+        if (quasar::bmg::experts_enabled() != experts || quasar::bmg::window_mode() != window) {
             std::fprintf(stderr, "unexpected expert or window setting\n");
             return 1;
         }

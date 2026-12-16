@@ -1,5 +1,5 @@
 // src/mgpu/pcie_link.cpp - PCIe link state and bridge sharing from sysfs / NVML.  No GPU runtime header.
-#include "strata/mgpu/pcie_link.hpp"
+#include "quasar/mgpu/pcie_link.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -25,7 +25,7 @@
 #endif
 #endif
 
-namespace strata::mgpu {
+namespace quasar::mgpu {
 
 int pcie_gen_from_speed_text(const std::string& text) {
     char* end = nullptr;
@@ -171,4 +171,4 @@ int common_bridges(const std::string& bdf_a, const std::string& bdf_b) {
 #endif
 }
 
-}  // namespace strata::mgpu
+}  // namespace quasar::mgpu

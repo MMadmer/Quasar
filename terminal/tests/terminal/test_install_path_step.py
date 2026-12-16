@@ -15,7 +15,7 @@ from pathlib import Path
 
 PS1 = Path(__file__).resolve().parents[3] / "tools" / "packaging" / "install.ps1"
 POWERSHELL = shutil.which("powershell") if sys.platform == "win32" else None
-BIN = r"C:\Users\Someone\AppData\Local\Strata\terminal\current\bin"
+BIN = r"C:\Users\Someone\AppData\Local\Quasar\terminal\current\bin"
 
 
 def step_text() -> str:
@@ -36,16 +36,16 @@ class Text(unittest.TestCase):
         self.assertIn("GetValueKind", step)
         self.assertIn("SetValue('Path', $new, $kind)", step)
 
-    def test_the_step_is_skipped_with_strata_no_path(self):
+    def test_the_step_is_skipped_with_quasar_no_path(self):
         text = PS1.read_text(encoding="utf-8")
-        self.assertRegex(text, r"if \(\$env:STRATA_NO_PATH -ne '1'\) \{\s*try \{ \[void\]\(Add-ToUserPath")
+        self.assertRegex(text, r"if \(\$env:QUASAR_NO_PATH -ne '1'\) \{\s*try \{ \[void\]\(Add-ToUserPath")
 
 
 @unittest.skipUnless(POWERSHELL, "needs Windows PowerShell")
 class Registry(unittest.TestCase):
     def run_case(self, kind, value, cases="$r = Add-ToUserPath $bin $sub"):
         """Set the key's Path (kind None = no value), run the step, return (changed, raw value, kind or None, second-run changed)."""
-        sub = r"Software\StrataInstallTest-" + uuid.uuid4().hex[:10]
+        sub = r"Software\QuasarInstallTest-" + uuid.uuid4().hex[:10]
         quoted = "'" + (value or "").replace("'", "''") + "'"
         seed = "" if kind is None else f"$k.SetValue('Path', {quoted}, [Microsoft.Win32.RegistryValueKind]::{kind})"
         script = f"""

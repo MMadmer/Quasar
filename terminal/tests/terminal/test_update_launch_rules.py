@@ -1,7 +1,7 @@
 """A launch, a setup and a model download never update an engine by themselves (owner, 11-01; the same shape as #4823: "downloading a model changed my
 engine without asking").  An engine update is the person's choice, and never beside a loaded model.
 
-* Qwen: `strata launch` with an engine older than the model needs warns and goes on; it updates only on a yes (--yes, or the answer on the screens),
+* Qwen: `quasar launch` with an engine older than the model needs warns and goes on; it updates only on a yes (--yes, or the answer on the screens),
   and never with a model loaded.  No engine installed at all is still fetched (nothing runs on it yet).
 * The app's model download for Qwen never fetches an engine (control_engine_step), as before.
 """
@@ -15,9 +15,9 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from strata_cli.launch import settings as S  # noqa: E402
-from strata_cli.launch.runner import Runner  # noqa: E402
-from strata_control import engine_component as ec, engine_update, updater  # noqa: E402
+from quasar_cli.launch import settings as S  # noqa: E402
+from quasar_cli.launch.runner import Runner  # noqa: E402
+from quasar_control import engine_component as ec, engine_update, updater  # noqa: E402
 from tests.terminal.test_launch_engine_first import FakeProc, qwen_catalog, update_events  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,13 +44,13 @@ class QwenStaleEngine(unittest.TestCase):
         for kwargs in ({"assume_yes": True}, {"confirm": lambda *a: True}, {}):
             spawns, r, seen = self.ensure([OLD], serving=RUNNING, **kwargs)
             self.assertEqual(spawns, [], kwargs)
-            self.assertTrue(any("running, so Strata did not update the engine" in n for n in r.notices), r.notices)
-            self.assertTrue(any("strata launch --stop" in n for n in r.notices))
+            self.assertTrue(any("running, so Quasar did not update the engine" in n for n in r.notices), r.notices)
+            self.assertTrue(any("quasar launch --stop" in n for n in r.notices))
 
     def test_no_yes_no_update(self):
         spawns, r, _ = self.ensure([OLD])
         self.assertEqual(spawns, [])
-        self.assertIn("Strata did not update it. Run `strata update` (or start with --yes)", r.notices[0])
+        self.assertIn("Quasar did not update it. Run `quasar update` (or start with --yes)", r.notices[0])
 
     def test_no_to_the_question_no_update(self):
         asked = []
@@ -80,7 +80,7 @@ class QwenStaleEngine(unittest.TestCase):
     def test_plan_says_it_will_ask(self):
         r = Runner(S.LaunchSettings(family="qwen", model="Q2_0", context=32768), catalog=qwen_catalog(), emit=lambda e: None)
         with mock.patch.object(ec, "status", return_value=OLD), mock.patch.object(Runner, "needed_engine", return_value=(0, 1, 50)), \
-                mock.patch("strata_cli.launch.runner.install_isolation_words", return_value=[]):
+                mock.patch("quasar_cli.launch.runner.install_isolation_words", return_value=[]):
             words = r.preflight_words()
         self.assertTrue(any("will ask before updating it" in w for w in words), words)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""q4_exact.py - exactness check of the Strata Qwen4-35B-A3B engine against reference logits (the Qwen4 counterpart of the Ling golden gate,
+"""q4_exact.py - exactness check of the Quasar Qwen4-35B-A3B engine against reference logits (the Qwen4 counterpart of the Ling golden gate,
 engine/tests/ling32/golden_compare.py, but format-flexible because the reference data of the Qwen4 quant is not fixed yet).
 
     python -I q4_exact.py inspect  PATH [PATH ...]                    what a reference / engine file holds: keys, shapes, dtypes, ids found

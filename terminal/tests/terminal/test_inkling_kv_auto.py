@@ -1,4 +1,4 @@
-"""0.2.24: `--kv auto` of Inkling-2-Mini by backend (engine/include/strata/core/ink_kv_rule.hpp, the engine's one rule, owner decisions 2026-12-01):
+"""0.2.24: `--kv auto` of Inkling-2-Mini by backend (engine/include/quasar/core/ink_kv_rule.hpp, the engine's one rule, owner decisions 2026-12-01):
 
   CUDA (and an unnamed backend)  FP8 on every card and slot count;
   HIP (AMD)                      the 0.2.23 rule, unchanged: FP16, FP8 from 16 slots (FP8 costs the R9700 7% decode at 4K and 17% at 32K);
@@ -16,8 +16,8 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_cli.launch import settings as LS
-from strata_control import inkling_fit as F
+from quasar_cli.launch import settings as LS
+from quasar_control import inkling_fit as F
 
 REPO = TERMINAL.parent
 CARDS = (4.0, 6.0, 8.0, 10.0, 12.0, 15.9, 16.0, 24.0, 32.0, 48.0)
@@ -96,7 +96,7 @@ class LauncherAndEngineAgree(unittest.TestCase):
         self.assertEqual(LS.safe_inkling_kv("", "hip"), (None, False))
 
     def test_the_engine_rule_and_the_start_up_line_exist_in_the_sources(self):
-        hpp = (REPO / "engine/include/strata/core/ink_kv_rule.hpp").read_text(encoding="utf-8")
+        hpp = (REPO / "engine/include/quasar/core/ink_kv_rule.hpp").read_text(encoding="utf-8")
         self.assertIn("ink_kv_auto_rule", hpp)
         self.assertIn("ink_kv_choice_line", hpp)
         self.assertIn('"[kv] "', hpp)
@@ -110,7 +110,7 @@ class LauncherAndEngineAgree(unittest.TestCase):
         self.assertNotIn("cfg.bopts.kv_dtype_auto && cfg.bopts.parallel >= 16", main)
         # the 0.2.23 AMD switches are still read
         hip = (REPO / "engine/src/inkling2/hip/ink_hip_backend.hip.cpp").read_text(encoding="utf-8")
-        self.assertIn("STRATA_HIP_KV_FP8_SMALL", hip)
+        self.assertIn("QUASAR_HIP_KV_FP8_SMALL", hip)
 
 
 if __name__ == "__main__":

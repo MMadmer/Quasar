@@ -9,7 +9,7 @@ import { CONTEXT_TOKENS } from '../server/catalog.mjs';
 import { modelReservation } from '../server/runtime-models.mjs';
 
 test('a 1K or 2K GGUF survives inspection and reservation without increasing its context', t => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-small-context-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-small-context-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const hardware = { memory: { totalGb: 32 }, gpus: [] };
   for (const context of [1024, 2048]) {

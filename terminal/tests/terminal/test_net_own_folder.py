@@ -1,7 +1,7 @@
-"""Lane NET item 5: --model-path and the data folder Strata guesses from it (the folder above a `models` folder). Strata keeps its own files (the
+"""Lane NET item 5: --model-path and the data folder Quasar guesses from it (the folder above a `models` folder). Quasar keeps its own files (the
 prepared data, the picture reader) there only when it can write there and it is not a Hugging Face cache; otherwise in the data folder every
-command agrees on, with one line saying so, instead of stopping with "Strata cannot write to ...". The finish marks of the person's own files go
-to Strata's own marks/ folder, never beside the files."""
+command agrees on, with one line saying so, instead of stopping with "Quasar cannot write to ...". The finish marks of the person's own files go
+to Quasar's own marks/ folder, never beside the files."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from pathlib import Path
 from unittest import mock
 
 import setup
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import Runner
-from strata_control import discovery
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.catalog import Catalog
+from quasar_cli.launch.runner import Runner
+from quasar_control import discovery
 from tests.terminal.launch_support import HW_12, Home, catalog
 from tests.terminal.test_own_files import IQ3XXS, gguf_bytes
 
@@ -27,7 +27,7 @@ class Base(unittest.TestCase):
         p = mock.patch.object(Catalog, "hardware", lambda self, fresh=False: dict(HW_12, disk_free_gb=500.0))
         p.start()
         self.addCleanup(p.stop)
-        t = tempfile.TemporaryDirectory(prefix="strata-netown-")
+        t = tempfile.TemporaryDirectory(prefix="quasar-netown-")
         self.addCleanup(t.cleanup)
         self.base = Path(t.name)
 
@@ -66,7 +66,7 @@ class ReadOnlyFolder(Base):
         self.addCleanup(os.chmod, top, 0o755)
         r = Runner(S.LaunchSettings(family="qwen", model="IQ3_XXS", vision="off", mtp="off", drafting="off", context=32768, model_path=str(own)),
                    catalog=catalog(HW_12))
-        self.assertIsNone(r.existing_data_dir(), "not the folder Strata cannot write to: setup's own data folder")
+        self.assertIsNone(r.existing_data_dir(), "not the folder Quasar cannot write to: setup's own data folder")
         self.assertEqual(r.beside_refused(), top)
         self.assertNotIn("--data-dir", r.setup_args())
         self.assertIn("--gguf-dir", r.setup_args())
@@ -81,9 +81,9 @@ class ReadOnlyFolder(Base):
 
 
 class FinishMarks(Base):
-    def test_own_files_are_marked_in_stratas_folder(self):
+    def test_own_files_are_marked_in_quasars_folder(self):
         own = self.own(self.base / "mine" / "IQ3_XXS")
-        root = self.base / "strata"
+        root = self.base / "quasar"
         root.mkdir()
         shard = own / IQ3XXS[0]
         with mock.patch.object(setup, "ROOT", root), mock.patch.object(setup, "_OWN_DIRS", []):
@@ -95,7 +95,7 @@ class FinishMarks(Base):
             other = self.base / "data" / "x.gguf"
             other.parent.mkdir()
             other.write_bytes(b"x")
-            setup.mark(other)                                # a download of Strata's own: beside it, as before
+            setup.mark(other)                                # a download of Quasar's own: beside it, as before
             self.assertTrue(other.with_name("x.gguf.done").exists())
 
 

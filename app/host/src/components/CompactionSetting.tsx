@@ -19,7 +19,7 @@ interface CompactionView {
 /** The choices offered as whole percents; the default of 80 is named so the person can find their way back. */
 const AT = [60, 70, 75, 80, 85, 90, 95] as const;
 /** How much of the room the conversation has is kept free before summarising: less room means it starts later. */
-const RESERVE = [{ value: '0.25', label: 'Much more' }, { value: '0.125', label: 'Strata’s usual' }, { value: '0.06', label: 'Less' }, { value: '0.02', label: 'Almost none' }] as const;
+const RESERVE = [{ value: '0.25', label: 'Much more' }, { value: '0.125', label: 'Quasar’s usual' }, { value: '0.06', label: 'Less' }, { value: '0.02', label: 'Almost none' }] as const;
 const grouped = (n: number) => n.toLocaleString('en-US');
 
 export function CompactionSetting() {
@@ -56,7 +56,7 @@ export function CompactionSetting() {
           options={[{ value: 'auto', label: `${tr("Automatic")} (${Math.round(view.defaults.headroomFraction * 100)}%)` }, ...reserveOptions]}
           onChange={value => void save({ headroomFraction: value === 'auto' ? null : Number(value) })}/>
       </span>
-      <span className="xs muted">{tr("Strata keeps some of the window free so a summary and an answer still fit. Less room starts summarizing later.")}</span>
+      <span className="xs muted">{tr("Quasar keeps some of the window free so a summary and an answer still fit. Less room starts summarizing later.")}</span>
     </details>
     <span className="xs muted">
       {view.model

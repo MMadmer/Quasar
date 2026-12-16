@@ -13,7 +13,7 @@
 
 #include "hy4_manifest.h"
 #include "mtl_rt.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 using namespace hy4;
 
@@ -355,7 +355,7 @@ int main(int argc, char** argv) {
         }
         // Test quantized kv_b_proj decode/verify (mla_prep_q_dec, mla_vup_dec) AND per-head prefill GEMM (mla_prep_q_mm, mla_vup_mm) on REAL layer-0 kv_b_proj!
         if (argc >= 3) {
-            strata::artifact::StrataFileReader rd_kv;
+            quasar::artifact::QuasarFileReader rd_kv;
             std::string err_kv;
             if (rd_kv.open(argv[2], err_kv)) {
                 Manifest man_kv;
@@ -449,7 +449,7 @@ int main(int argc, char** argv) {
     }
     // ---------------------------------------------------------------- MoE with real layer-1 experts
     if (argc >= 3) {
-        strata::artifact::StrataFileReader rd;
+        quasar::artifact::QuasarFileReader rd;
         std::string err;
         if (!rd.open(argv[2], err)) { printf("open: %s\n", err.c_str()); return 1; }
         int fd = open(argv[2], O_RDONLY);

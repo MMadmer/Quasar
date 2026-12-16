@@ -1,4 +1,4 @@
-// src/q4lite/q4_hc_r9700.inc - HIP (Radeon AI PRO R9700 gfx1201, STRATA_R9700_Q4=1):
+// src/q4lite/q4_hc_r9700.inc - HIP (Radeon AI PRO R9700 gfx1201, QUASAR_R9700_Q4=1):
 //   2-slice EXACT (0-ULP to FP32!) fused prefill HC read for N >= 128:
 //   - Pass 1: single-read register-cached h (float4 x2) -> rstd + 2-slice (hi, lo, 254x ratio) rot_i8 + inject
 //   - Pass 2: 8-warp (256-row = gridDim.x=1!) LDS-tiled rot_i8 reuse (4x fewer rot reads!) 2-slice INT8 WMMA hc_down
@@ -6,7 +6,7 @@
 //   - Pass 4: 2-slice INT8 WMMA hc_up fused with 256-byte coalesced float4 h loads & x_out stores (zero cache overfetch!)
 //   Zero extra VRAM: fits completely inside existing rot_scratch (17 KB/tok < 32 KB/tok) and trot_scratch (544 B/tok < 1024 B/tok)!
 //
-// Included by q4_hc.cu inside its anonymous namespace under #if defined(STRATA_USE_HIP).
+// Included by q4_hc.cu inside its anonymous namespace under #if defined(QUASAR_USE_HIP).
 
 // Pass 1: h [N, 8192] -> rstd [N, 4] + 2-slice (or 1-slice) int8 rot_i8 + rot_xs + inject partial
 template <bool TWO_SLICE>

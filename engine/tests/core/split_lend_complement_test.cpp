@@ -3,8 +3,8 @@
 // borrowed experts from RAM instead of reading the model files through page faults.  Runs on a CPU-only
 // PC: the device calls are wrapped at the link (`--wrap` in CMakeLists.txt, conversation_transfer_test's
 // pattern), the memory is ordinary memory, and `pin = false` keeps the copy pageable.
-#include "strata/core/expert_source.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
+#include "quasar/core/expert_source.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
 
 #include <cuda_runtime.h>
 
@@ -68,7 +68,7 @@ struct TempDirectory {
 
     explicit TempDirectory(const fs::path& base = fs::temp_directory_path()) {
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        path = base / ("strata-split-lend-test-" + std::to_string(stamp));
+        path = base / ("quasar-split-lend-test-" + std::to_string(stamp));
         fs::create_directories(path);
     }
 
@@ -88,14 +88,14 @@ const uint8_t truth_byte(int64_t l, int64_t e, size_t i) {
 struct Rig {
     std::vector<std::vector<uint8_t>> truth;   // [layer * kExperts + expert]
     TempDirectory dir;
-    strata::core::FileExpertSource src;
-    strata::core::ExpertCache stage0, stage1;   // the two split stages' caches
+    quasar::core::FileExpertSource src;
+    quasar::core::ExpertCache stage0, stage1;   // the two split stages' caches
     size_t blob = 0;
 
     explicit Rig(const char* tag) {
         std::string err;
-        require(strata::kernels::cpu::expert_layout_load(dir.path.string(), kLayers, kExperts, err), err);
-        blob = (size_t) strata::kernels::cpu::BLOB;
+        require(quasar::kernels::cpu::expert_layout_load(dir.path.string(), kLayers, kExperts, err), err);
+        blob = (size_t) quasar::kernels::cpu::BLOB;
         truth.resize((size_t) kLayers * kExperts);
         {
             std::ofstream out(dir.path / "experts.bin", std::ios::binary);
@@ -212,7 +212,7 @@ void test_split_lend_region_budget_with_complement() {
 
     // Rebuild stage0 and stage1 holding only 3 of the 4 experts per layer (e = 0,1,2), leaving (0,3) and (1,3)
     // in the complement: rank puts (0,3) hot and (1,3) cold.
-    strata::core::ExpertCache s0, s1;
+    quasar::core::ExpertCache s0, s1;
     require(s0.open(3, kLayers, kExperts, rig.blob, err), err);
     require(s1.open(3, kLayers, kExperts, rig.blob, err), err);
     for (int64_t e = 0; e < 3; ++e) {
@@ -249,7 +249,7 @@ void set_env(const char* name, const char* value) {
 
 // #7089: the share of the lend regions the budget reserves before the complement: all by default, the setting changes it.
 void test_lend_reserve_percent_rule() {
-    using strata::core::detail::split_lend_reserve_percent;
+    using quasar::core::detail::split_lend_reserve_percent;
     std::string why;
     require(split_lend_reserve_percent(nullptr, &why) == 100 && !why.empty(), "unset reserves all (#6583)");
     require(split_lend_reserve_percent("") == 100, "empty reserves all");
@@ -270,7 +270,7 @@ void test_lend_reserve_percent_rule() {
 void run_percent(const char* setting, int64_t want_lent, bool c03, bool c13, bool l02, bool l01, bool l12, bool l11) {
     Rig rig("split lend partial reservation");
     std::string err;
-    strata::core::ExpertCache s0, s1;
+    quasar::core::ExpertCache s0, s1;
     require(s0.open(3, kLayers, kExperts, rig.blob, err), err);
     require(s1.open(3, kLayers, kExperts, rig.blob, err), err);
     for (int64_t e = 0; e < 3; ++e) {
@@ -282,12 +282,12 @@ void run_percent(const char* setting, int64_t want_lent, bool c03, bool c13, boo
     std::vector<std::pair<int32_t, int32_t>> s1_pairs{{1, 0}, {1, 1}, {1, 2}};
     std::vector<std::pair<int32_t, int32_t>> rank{{0, 3}, {1, 3}};
     rig.src.stage_lend_regions({{{0, 2}, {0, 1}}, {{1, 2}, {1, 1}}});
-    set_env("STRATA_SPLIT_LEND_RESERVE", setting);
+    set_env("QUASAR_SPLIT_LEND_RESERVE", setting);
     const uint64_t budget = 4 * (uint64_t) rig.blob;
     const bool ok = rig.src.pin_cache_complement(s0, err, false, s1_pairs, -1, 0, budget, &rank);
-    set_env("STRATA_SPLIT_LEND_RESERVE", nullptr);
+    set_env("QUASAR_SPLIT_LEND_RESERVE", nullptr);
     require(ok, err);
-    const std::string tag = std::string("STRATA_SPLIT_LEND_RESERVE=") + setting + ": ";
+    const std::string tag = std::string("QUASAR_SPLIT_LEND_RESERVE=") + setting + ": ";
     require(rig.src.resident_bytes() == budget, tag + "the copy did not fill the 4-blob budget");
     require(rig.src.resident_lent_slots() == want_lent, tag + "lent slots kept: " + std::to_string(rig.src.resident_lent_slots()));
     require(rig.src.has_resident(0, 3) == c03, tag + "complement (0,3)");

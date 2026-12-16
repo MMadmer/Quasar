@@ -12,7 +12,7 @@
 #include <random>
 #include <vector>
 
-namespace u = strata::comm::uniep;
+namespace u = quasar::comm::uniep;
 
 static int g_fail = 0;
 #define CHECK(c)                                                                         \
@@ -226,8 +226,8 @@ static void test_compact_rows() {
 }
 
 static void test_split_dflash2_plan() {
-    namespace sd = strata::comm::split_dflash2;
-    if (std::getenv("STRATA_SPLIT_DFLASH2") == nullptr) CHECK(!sd::enabled());
+    namespace sd = quasar::comm::split_dflash2;
+    if (std::getenv("QUASAR_SPLIT_DFLASH2") == nullptr) CHECK(!sd::enabled());
 
     // Qwen4-35B-A3B: L=40, n_embd=2048, DFlash2 taps [19,23,27,31,35] block-input (layers [20,24,28,32,36])
     const std::vector<int> q4_taps = {19, 23, 27, 31, 35};
@@ -265,9 +265,9 @@ static void test_split_dflash2_plan() {
 }
 
 static void test_switch_defaults() {
-    if (std::getenv("STRATA_UNIEP_MULTICAST") == nullptr) CHECK(!u::multicast_on());
-    if (std::getenv("STRATA_UNIEP_MULTICAST_EXACT") == nullptr) CHECK(!u::multicast_exact());
-    if (std::getenv("STRATA_UNIEP_COMM_COMP") == nullptr) CHECK(!u::comm_comp_on());
+    if (std::getenv("QUASAR_UNIEP_MULTICAST") == nullptr) CHECK(!u::multicast_on());
+    if (std::getenv("QUASAR_UNIEP_MULTICAST_EXACT") == nullptr) CHECK(!u::multicast_exact());
+    if (std::getenv("QUASAR_UNIEP_COMM_COMP") == nullptr) CHECK(!u::comm_comp_on());
 }
 
 int main() {

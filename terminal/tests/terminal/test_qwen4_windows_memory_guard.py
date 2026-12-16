@@ -2,7 +2,7 @@
 
 A 16 GB Radeon with 31 GB of RAM froze twice with the Terminal's start of UD-IQ3_XXS: the start line carried `--vram-reserve-mib 512` (a number on the command line turns the engine's own Windows reserve
 off; the engine keeps 1280 MiB on a 16 GB display card by itself) and no RAM to keep (the engine then pins its whole expert arena whenever it fits, and parks conversations down to 2.5 GiB free).  The Windows
-start now (a) raises setup's 512 to the engine's own floor for the card, (b) sets STRATA_RAM_KEEP_GIB (a fifth of the RAM, 5 to 8 GiB) and (c) raises the conversation cache's RAM floor to the same number.
+start now (a) raises setup's 512 to the engine's own floor for the card, (b) sets QUASAR_RAM_KEEP_GIB (a fifth of the RAM, 5 to 8 GiB) and (c) raises the conversation cache's RAM floor to the same number.
 Linux, a Mac, an integrated GPU, the .strata builds, a number or RAM mode of the person's and `"memory_guard": false` are as they were.
 
     python -m pytest tests/terminal/test_qwen4_windows_memory_guard.py
@@ -19,7 +19,7 @@ if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
 from serve import qwen4_kind as K  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 #: the start line of the issue (Windows, RX 7600 XT 16 GB, 31 GB RAM), as setup writes it
 ISSUE_ARGS = ["--pack", "C:/m/pack", "--native", "C:/m/trunk40.gguf", "--native-dense-gguf", "C:/m/trunk40.gguf", "--ple-gguf", "C:/m/ple.gguf", "--expert-profile", "C:/m/profile.bin",
@@ -27,7 +27,7 @@ ISSUE_ARGS = ["--pack", "C:/m/pack", "--native", "C:/m/trunk40.gguf", "--native-
 
 
 def gguf_cfg(**more) -> dict:
-    cfg = {"exe": "component:strata-q4-lite", "arch": F.ARCH, "backend": "hip", "model_name": F.model_key("UD-IQ3_XXS"),
+    cfg = {"exe": "component:quasar-q4-lite", "arch": F.ARCH, "backend": "hip", "model_name": F.model_key("UD-IQ3_XXS"),
            "args": list(ISSUE_ARGS)}
     cfg.update(more)
     return cfg
@@ -58,7 +58,7 @@ class DefaultReserve(unittest.TestCase):
     def test_the_floor_by_card_size_is_the_engines_own_table(self):
         for gib, want in ((16.0, 1280), (15.9, 1280), (24.0, 1280), (12.0, 960), (10.0, 960), (8.0, 640), (6.0, 640), (4.0, None), (0, None), (None, None), ("x", None)):
             self.assertEqual(F.wddm_reserve_floor_mib(gib), want, gib)
-        src = (TERMINAL.parent / "engine" / "include" / "strata" / "core" / "low_vram_rules.hpp").read_text(encoding="utf-8")
+        src = (TERMINAL.parent / "engine" / "include" / "quasar" / "core" / "low_vram_rules.hpp").read_text(encoding="utf-8")
         for name, number in (("kWddmFloor16GPlusMib", 1280), ("kWddmFloor10To12GMib", 960), ("kWddmFloor6To8GMib", 640)):
             self.assertRegex(src, rf"constexpr int {name}\s*=\s*{number};")
 
@@ -105,14 +105,14 @@ class WindowsStart(unittest.TestCase):
         for what, cfg, kw in (("linux", gguf_cfg(), dict(windows=False, discrete=True)),
                               ("an integrated GPU", gguf_cfg(), dict(windows=True, discrete=False)),
                               ("a Mac", gguf_cfg(backend="metal"), dict(windows=True, discrete=True)),
-                              ("a .strata build on the standalone host (AMD: the only backend that still has it)", {"exe": "component:strata-q4-lite/strata-q4-lite", "arch": F.ARCH, "backend": "hip", "model_name": F.model_key("Compact"),
+                              ("a .strata build on the standalone host (AMD: the only backend that still has it)", {"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": F.ARCH, "backend": "hip", "model_name": F.model_key("Compact"),
                                                    "args": list(ISSUE_ARGS)}, dict(windows=True, discrete=True)),
                               ("switched off in the config", gguf_cfg(memory_guard=False), dict(windows=True, discrete=True)),
                               ("not a Qwen4 model", {"exe": "x", "arch": "other", "backend": "hip", "args": list(ISSUE_ARGS)}, dict(windows=True, discrete=True))):
             self.assertEqual(K.with_windows_vram_rule(cfg, list(ISSUE_ARGS), announce=False, vram_gib=16.0, **kw), ISSUE_ARGS, what)
 
     def test_the_environment_switch_turns_it_off(self):
-        with mock.patch.dict("os.environ", {"STRATA_NO_QWEN4_MEMORY_GUARD": "1"}):
+        with mock.patch.dict("os.environ", {"QUASAR_NO_QWEN4_MEMORY_GUARD": "1"}):
             self.assertEqual(K.with_windows_vram_rule(gguf_cfg(), list(ISSUE_ARGS), windows=True, discrete=True, vram_gib=16.0, announce=False), ISSUE_ARGS)
             self.assertEqual(K.ram_keep_for(gguf_cfg(), ISSUE_ARGS, ram_gib=31.1, windows=True, discrete=True), 0)
 
@@ -138,7 +138,7 @@ class RamKept(unittest.TestCase):
         kw.setdefault("discrete", True)
         with mock.patch.dict("os.environ", {}, clear=False):
             import os
-            os.environ.pop("STRATA_RAM_KEEP_GIB", None)
+            os.environ.pop("QUASAR_RAM_KEEP_GIB", None)
             return K.ram_keep_for(cfg or gguf_cfg(), list(args), ram_gib=ram, **kw)
 
     def test_a_31_gb_pc_keeps_7_gib(self):
@@ -146,18 +146,18 @@ class RamKept(unittest.TestCase):
         self.assertEqual(self.keep(ram=16), 5)
         self.assertEqual(self.keep(ram=64), 8)
 
-    def test_not_on_linux_not_on_a_shared_pool_not_on_a_mac_not_on_a_strata_build(self):
+    def test_not_on_linux_not_on_a_shared_pool_not_on_a_mac_not_on_a_quasar_build(self):
         self.assertEqual(self.keep(windows=False), 0)
         self.assertEqual(self.keep(discrete=False), 0)
         self.assertEqual(self.keep(gguf_cfg(backend="metal")), 0)
-        self.assertEqual(self.keep({"exe": "component:strata-q4-lite/strata-q4-lite", "arch": F.ARCH, "backend": "cuda", "model_name": F.model_key("Balanced"), "args": []}), 0)
+        self.assertEqual(self.keep({"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": F.ARCH, "backend": "cuda", "model_name": F.model_key("Balanced"), "args": []}), 0)
 
     def test_linux_is_off_by_default_and_the_same_numbers_when_asked_for(self):
         """#8271 (2x RX 6800, 64 GB, 36 GB in use) and #7302 (a kernel bug of locked memory) are not RAM running out: no default there.  A person who wants the rules asks."""
         self.assertEqual(self.keep(windows=False), 0)
         self.assertEqual(self.keep(gguf_cfg(memory_guard=True), windows=False), 7)
         self.assertEqual(self.keep(gguf_cfg(memory_guard=True), windows=False, ram=64), 8)
-        with mock.patch.dict("os.environ", {"STRATA_QWEN4_MEMORY_GUARD": "1"}):
+        with mock.patch.dict("os.environ", {"QUASAR_QWEN4_MEMORY_GUARD": "1"}):
             self.assertEqual(K.ram_keep_for(gguf_cfg(), list(ISSUE_ARGS), ram_gib=31.1, windows=False, discrete=True), 7)
         self.assertEqual(self.keep(gguf_cfg(memory_guard=False), windows=False), 0)
         self.assertEqual(self.keep(gguf_cfg(memory_guard=True), windows=False, discrete=False), 0)          # not on a shared pool
@@ -170,9 +170,9 @@ class RamKept(unittest.TestCase):
     def test_the_persons_own_ram_choice_wins(self):
         for flag in F.RAM_OWN_FLAGS:
             self.assertEqual(self.keep(args=[*ISSUE_ARGS, flag, "10"]), 0, flag)
-        self.assertEqual(self.keep(gguf_cfg(env={"STRATA_RAM_KEEP_GIB": "10"})), 10)
-        self.assertEqual(self.keep(gguf_cfg(env={"STRATA_RAM_KEEP_GIB": "0"})), 0)
-        with mock.patch.dict("os.environ", {"STRATA_RAM_KEEP_GIB": "9"}):
+        self.assertEqual(self.keep(gguf_cfg(env={"QUASAR_RAM_KEEP_GIB": "10"})), 10)
+        self.assertEqual(self.keep(gguf_cfg(env={"QUASAR_RAM_KEEP_GIB": "0"})), 0)
+        with mock.patch.dict("os.environ", {"QUASAR_RAM_KEEP_GIB": "9"}):
             self.assertEqual(K.ram_keep_for(gguf_cfg(), list(ISSUE_ARGS), ram_gib=31.1, windows=True, discrete=True), 9)
 
     def test_an_unreadable_ram_keeps_nothing_and_never_fails(self):
@@ -182,11 +182,11 @@ class RamKept(unittest.TestCase):
         env = {"PATH": "x"}
         with mock.patch("builtins.print") as printed:
             K.with_ram_keep_env(gguf_cfg(), list(ISSUE_ARGS), env, ram_gib=31.1, windows=True, discrete=True)
-        self.assertEqual(env["STRATA_RAM_KEEP_GIB"], "7")
+        self.assertEqual(env["QUASAR_RAM_KEEP_GIB"], "7")
         self.assertEqual(printed.call_count, 1)
-        again = dict(env, STRATA_RAM_KEEP_GIB="3")
+        again = dict(env, QUASAR_RAM_KEEP_GIB="3")
         K.with_ram_keep_env(gguf_cfg(), list(ISSUE_ARGS), again, ram_gib=31.1, windows=True, discrete=True, announce=False)
-        self.assertEqual(again["STRATA_RAM_KEEP_GIB"], "3")                   # the app's or the person's value is never replaced
+        self.assertEqual(again["QUASAR_RAM_KEEP_GIB"], "3")                   # the app's or the person's value is never replaced
         off = {}
         K.with_ram_keep_env(gguf_cfg(), list(ISSUE_ARGS), off, ram_gib=31.1, windows=False, discrete=True, announce=False)
         self.assertEqual(off, {})
@@ -202,9 +202,9 @@ class RamKept(unittest.TestCase):
         self.assertEqual(K.ram_floor_args(gguf_cfg(), [*ISSUE_ARGS, "--ram-keep-gib", "6"], ram_gib=31.1, windows=True, discrete=True), [*ISSUE_ARGS, "--ram-keep-gib", "6"])
 
 
-class StrataBuildsOnWindows(unittest.TestCase):
+class QuasarBuildsOnWindows(unittest.TestCase):
     """The .strata builds: the engine's own RAM reserve is 2 GiB; a Windows start with an engine that takes `--ram-reserve-mib` (0.1.75) asks for a fifth of the RAM, as the app does."""
-    CFG = {"exe": "component:strata-q4-lite/strata-q4-lite", "arch": F.ARCH, "backend": "cuda", "model_name": F.model_key("Balanced"), "args": []}
+    CFG = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": F.ARCH, "backend": "cuda", "model_name": F.model_key("Balanced"), "args": []}
 
     def reserve(self, out=("--model", "m.strata"), ready=True, **kw):
         kw.setdefault("windows", True)
@@ -239,34 +239,34 @@ class ServerStart(unittest.TestCase):
         from serve import server
         cfg = gguf_cfg()
         with mock.patch.object(K, "_is_windows", lambda: True), mock.patch.object(K, "windows_discrete_card", lambda c: True), \
-                mock.patch("strata_control.conversation_cache_size.host_ram_mib", lambda: (31.1 * 1024, 20 * 1024.0)), \
+                mock.patch("quasar_control.conversation_cache_size.host_ram_mib", lambda: (31.1 * 1024, 20 * 1024.0)), \
                 mock.patch.dict("os.environ", {}, clear=False):
             import os
-            os.environ.pop("STRATA_RAM_KEEP_GIB", None)
-            self.assertEqual(server.child_env(cfg).get("STRATA_RAM_KEEP_GIB"), "7")
-            self.assertEqual(server.child_env(gguf_cfg(env={"STRATA_RAM_KEEP_GIB": "6"})).get("STRATA_RAM_KEEP_GIB"), "6")
+            os.environ.pop("QUASAR_RAM_KEEP_GIB", None)
+            self.assertEqual(server.child_env(cfg).get("QUASAR_RAM_KEEP_GIB"), "7")
+            self.assertEqual(server.child_env(gguf_cfg(env={"QUASAR_RAM_KEEP_GIB": "6"})).get("QUASAR_RAM_KEEP_GIB"), "6")
         with mock.patch.object(K, "_is_windows", lambda: False), mock.patch.dict("os.environ", {}, clear=False):
             import os
-            os.environ.pop("STRATA_RAM_KEEP_GIB", None)
-            self.assertNotIn("STRATA_RAM_KEEP_GIB", server.child_env(cfg))
+            os.environ.pop("QUASAR_RAM_KEEP_GIB", None)
+            self.assertNotIn("QUASAR_RAM_KEEP_GIB", server.child_env(cfg))
         other = {"arch": "something-else", "backend": "hip", "args": []}
         with mock.patch.object(K, "_is_windows", lambda: True), mock.patch.dict("os.environ", {}, clear=False):
             import os
-            os.environ.pop("STRATA_RAM_KEEP_GIB", None)
-            self.assertNotIn("STRATA_RAM_KEEP_GIB", server.child_env(other))
+            os.environ.pop("QUASAR_RAM_KEEP_GIB", None)
+            self.assertNotIn("QUASAR_RAM_KEEP_GIB", server.child_env(other))
 
     def test_the_issue_start_end_to_end(self):
         """The #8413 start: 1280 for the card instead of 512, 7 GiB kept (31.1 GB), the conversation cache floor at 7 GiB."""
         from serve import server
         cfg = gguf_cfg()
         with mock.patch.object(K, "_is_windows", lambda: True), mock.patch.object(K, "windows_discrete_card", lambda c: True), mock.patch.object(K, "windows_card_gib", lambda c: 16.0), \
-                mock.patch("strata_control.conversation_cache_size.host_ram_mib", lambda: (31.1 * 1024, 20 * 1024.0)), \
+                mock.patch("quasar_control.conversation_cache_size.host_ram_mib", lambda: (31.1 * 1024, 20 * 1024.0)), \
                 mock.patch.object(server, "engine_has_text", lambda exe, needle: True), \
                 mock.patch.dict("os.environ", {}, clear=False):
             import os
-            os.environ.pop("STRATA_RAM_KEEP_GIB", None)
+            os.environ.pop("QUASAR_RAM_KEEP_GIB", None)
             try:
-                args = server.engine_args(cfg, "C:/e/strata.exe", announce=False)
+                args = server.engine_args(cfg, "C:/e/quasar.exe", announce=False)
             except Exception as e:                                           # noqa: BLE001 - the generic start needs files of a real install in places; the unit tests above hold the rule
                 self.skipTest(f"the generic start needs an install here: {type(e).__name__}")
         self.assertEqual(value(args, "--vram-reserve-mib"), "1280")

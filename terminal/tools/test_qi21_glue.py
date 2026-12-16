@@ -1,4 +1,4 @@
-"""tools/test_qi21_glue.py - the steps between Strata's image parts (src/image/pipeline/qi21_glue.cpp) give the bytes
+"""tools/test_qi21_glue.py - the steps between Quasar's image parts (src/image/pipeline/qi21_glue.cpp) give the bytes
 stable-diffusion.cpp 2988060's code gives: the starting latent (DiscreteFlowDenoiser::noise_scaling on a zero latent),
 the condition (apply_token_weights + the system rows dropped) and the decoder output to 0..1 (scale_tensor_to_0_1).
 The expectations are those operations written out with numpy float32 (and a sequential float64 sum for sd.cpp's
@@ -46,7 +46,7 @@ class GlueMatchesSdcpp(unittest.TestCase):
         rng = np.random.default_rng(7)
         with tempfile.TemporaryDirectory() as td:
             t = Path(td)
-            exe = t / "strata-glue-check"
+            exe = t / "quasar-glue-check"
             r = subprocess.run([CXX, "-std=c++17", *flags, "-I", str(ROOT.parent / "engine" / "include"),
                                 str(ROOT.parent / "engine" / "src" / "image" / "pipeline" / "qi21_glue.cpp"),
                                 str(ROOT.parent / "engine" / "src" / "image" / "pipeline" / "qi21_glue_check_main.cpp"), "-o", str(exe)],

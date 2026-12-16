@@ -5,7 +5,7 @@
  * it cannot sample the backdrop it leaves popups see-through. The Transparency setting already has an opaque mode that turns the whole effect off, so on Linux
  * that is the default: it applies until the person picks Translucent in Settings. Windows and macOS are not touched.
  */
-export const TRANSPARENCY_CHOSEN_KEY = 'strata.transparency.chosen';
+export const TRANSPARENCY_CHOSEN_KEY = 'quasar.transparency.chosen';
 
 /** The Linux desktop browser engine (the AppImage's WebKitGTK, or a browser on Linux): not Android, which also says "Linux". */
 export function isLinuxDesktop(userAgent: string | undefined): boolean {

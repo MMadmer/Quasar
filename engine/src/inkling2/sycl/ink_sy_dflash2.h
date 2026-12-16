@@ -6,7 +6,7 @@
 //   - Rank-256 bilinear candidate selector (exact top-16 + full-vocab softcapped tail confidence)
 //   - ceiling.py MoE expert-union adaptive draft width M* (1/4/6/8) + optional PLD suffix match
 //   - On-GPU greedy verification + exact lossless stochastic verification (Leviathan et al., 2023)
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #pragma once
 
 #include <algorithm>
@@ -61,11 +61,11 @@ inline bool df2_file_exists(const std::string& p) {
 }
 
 // DFlash 2 on SYCL loads by itself (a dflash2.safetensors beside the model, no switch) only when this is true. It is false for 0.2.23: the port is proven on one hybrid Arc card
-// (A750: acceptance 70-90%, greedy tokens equal to plain), no resident Battlemage card has measured it yet (B70 CI). --draft on and STRATA_INK_DRAFTER=dflash2 load it.
+// (A750: acceptance 70-90%, greedy tokens equal to plain), no resident Battlemage card has measured it yet (B70 CI). --draft on and QUASAR_INK_DRAFTER=dflash2 load it.
 inline constexpr bool kSyclDflash2DefaultOn = false;
 
 inline bool df2_requested_env() {
-    const char* e = std::getenv("STRATA_INK_DRAFTER");
+    const char* e = std::getenv("QUASAR_INK_DRAFTER");
     if (!e || !e[0]) return kSyclDflash2DefaultOn;
     std::string s = to_lower_ascii(e);
     return s == "dflash2" || s == "df2" || s == "auto" || s == "1";
@@ -83,11 +83,11 @@ inline std::string df2_check_file_or_dir(const std::string& p) {
 
 inline std::string df2_resolve_path(const std::string& model_path, const std::string& explicit_path = "") {
     if (!df2_requested_env()) return "";
-    if (const char* e = std::getenv("STRATA_INK_DFLASH2"); e && e[0]) {
+    if (const char* e = std::getenv("QUASAR_INK_DFLASH2"); e && e[0]) {
         std::string hit = df2_check_file_or_dir(e);
         if (!hit.empty()) return hit;
     }
-    if (const char* e = std::getenv("STRATA_INK_DFLASH2_PATH"); e && e[0]) {
+    if (const char* e = std::getenv("QUASAR_INK_DFLASH2_PATH"); e && e[0]) {
         std::string hit = df2_check_file_or_dir(e);
         if (!hit.empty()) return hit;
     }
@@ -348,7 +348,7 @@ inline void k_df2_screen_q4_m7_sg16(
     constexpr int K = df2_cfg::kH;
     constexpr int NB = K / 32;  // 72 blocks of 32 (matches Xe2 8x16x32 INT8 XMX K=32 1-to-1!)
 #if INK_SY_HAS_JOINT_MATRIX
-    if (is_bmg_gpu() && !env_truthy_arc("STRATA_INK_NO_DF2_XMX_SCR")) {
+    if (is_bmg_gpu() && !env_truthy_arc("QUASAR_INK_NO_DF2_XMX_SCR")) {
         namespace jm = sycl::ext::oneapi::experimental::matrix;
         const int n_wg64 = (V_un + 63) / 64;
         Q().submit([&](sycl::handler& h) {
@@ -1456,7 +1456,7 @@ struct InkSyDFlash2 {
 
     bool build_unembed_screen(const InkTensorInfo& unemb, int V_un) {
         if (!loaded || scr_q4 != nullptr || V_un <= 0) return scr_q4 != nullptr;
-        if (env_truthy_arc("STRATA_INK_DF2_NO_Q4_SCREEN")) return false;
+        if (env_truthy_arc("QUASAR_INK_DF2_NO_Q4_SCREEN")) return false;
         if (unemb.fmt != FMT_MX8 && unemb.fmt != FMT_Q8ROW && unemb.fmt != FMT_BF16) return false;
         const size_t q4_bytes = (size_t)V_un * (df2_cfg::kH / 2);
         const size_t sc_bytes = (size_t)V_un * (df2_cfg::kH / 32) * sizeof(half);
@@ -1504,15 +1504,15 @@ struct InkSyDFlash2 {
     bool load(const std::string& st_path, int slots, int cap_m, std::string& err) {
         release();
         double t0 = now_s();
-        strata::image::StFile sf;
-        err = strata::image::st_read_header(st_path, sf);
+        quasar::image::StFile sf;
+        err = quasar::image::st_read_header(st_path, sf);
         if (!err.empty()) {
             err = "dflash2 open failed: " + err;
             return false;
         }
         std::unique_ptr<unsigned char[]> blob;
         size_t blob_sz = 0;
-        err = strata::image::st_read_all_parallel(st_path, sf, blob, blob_sz, 4);
+        err = quasar::image::st_read_all_parallel(st_path, sf, blob, blob_sz, 4);
         if (!err.empty()) {
             err = "dflash2 read failed: " + err;
             return false;
@@ -1526,7 +1526,7 @@ struct InkSyDFlash2 {
         sfx_state.resize((size_t)max_slots);
         for (int s = 0; s < max_slots; ++s) sfx_state[s].clear();
 
-        auto find_t = [&](const std::string& name) -> const strata::image::StTensor* {
+        auto find_t = [&](const std::string& name) -> const quasar::image::StTensor* {
             auto it = sf.tensors.find(name);
             if (it == sf.tensors.end()) { err = "dflash2 missing tensor: " + name; return nullptr; }
             if (it->second.end > blob_sz || it->second.end < it->second.begin) {
@@ -1536,7 +1536,7 @@ struct InkSyDFlash2 {
             return &it->second;
         };
 
-        auto decode_to_f32 = [](const strata::image::StTensor& t, const unsigned char* raw, size_t n, std::vector<float>& f) -> bool {
+        auto decode_to_f32 = [](const quasar::image::StTensor& t, const unsigned char* raw, size_t n, std::vector<float>& f) -> bool {
             f.resize(n);
             const size_t avail = (size_t)(t.end - t.begin);
             if (t.dtype == "BF16" && avail >= n * 2) {

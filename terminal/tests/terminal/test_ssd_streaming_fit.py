@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from strata_control import gpu_fit, hy4_fit, inkling_fit
+from quasar_control import gpu_fit, hy4_fit, inkling_fit
 
 
 class SsdStreamingFitTests(unittest.TestCase):

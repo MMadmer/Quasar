@@ -9,12 +9,12 @@
 
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 // Lossless 256K-capable radix top-k over block scores [nq][max_blocks] -> ids [nq][cap].
 // Handles up to 66 * 1024 = 67,584 blocks (270,336 > 262,144 tokens) with zero fallback!
 // Exact tie-breaking (lowest block index wins) and ascending cell order — 100% bit-identical
-// to strata::kernels::qsa_block_topk.
+// to quasar::kernels::qsa_block_topk.
 bool bw_qsa_block_topk_256k(const float* scores, const int32_t* steps, int nq, int64_t max_blocks,
                             int64_t cap, int64_t active_blocks, int32_t* ids, cudaStream_t s);
 
@@ -29,4 +29,4 @@ bool bw_qsa_two_pass_scores(const float* pooled, const float* dead, const float*
 
 void bw_qsa_release();
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

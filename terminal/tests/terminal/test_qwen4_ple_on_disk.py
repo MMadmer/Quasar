@@ -16,7 +16,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 Q4, Q8 = F.PLE_FILES["Q4"], F.PLE_FILES["Q8"]
 

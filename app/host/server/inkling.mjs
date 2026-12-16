@@ -1,11 +1,11 @@
 /**
- * Thinking Machines Inkling-2-Mini runs on its own shape engine program (strata-inkling, component "strata-inkling"),
+ * Thinking Machines Inkling-2-Mini runs on its own shape engine program (quasar-inkling, component "quasar-inkling"),
  * which uses its own flags (--native, --vision, --max-context, --parallel 1..64, --draft dflash2|off, --vram-experts-gb,
  * --ram-experts-gb) rather than Qwen Flash-Next flags.
  */
 export const INKLING_ARCH = 'inkling2_loop';
 export const INKLING_FAMILY = 'inkling-2-mini';
-export const isInkling = config => config?.arch === INKLING_ARCH || config?.exe === 'component:strata-inkling' || /(^|[\\/:])strata-inkling(\.exe)?$/i.test(String(config?.exe ?? ''));
+export const isInkling = config => config?.arch === INKLING_ARCH || config?.exe === 'component:quasar-inkling' || /(^|[\\/:])quasar-inkling(\.exe)?$/i.test(String(config?.exe ?? ''));
 export const isInklingFamily = family => family === INKLING_FAMILY;
 /** Return the `--vision <path>` shard from an Inkling-2-Mini run config's args, or null if absent. */
 export function inklingVisionShard(config) {

@@ -66,7 +66,7 @@ class Manifest(unittest.TestCase):
     def test_node_pin_equals_fetch_node(self):
         t = (ROOT / "app" / "desktop" / "scripts" / "fetch-node.sh").read_text(encoding="utf-8")
         self.assertIn('linux-x64)    echo "%s"' % self.m["node"]["archive_sha256"], t)
-        self.assertIn('NODE_VERSION="${STRATA_NODE_VERSION:-%s}"' % self.m["node"]["version"], t)
+        self.assertIn('NODE_VERSION="${QUASAR_NODE_VERSION:-%s}"' % self.m["node"]["version"], t)
         self.assertTrue(self.m["node"]["url"].endswith("node-v%s-linux-x64.tar.gz" % self.m["node"]["version"]))
 
     def test_rust_is_pinned(self):

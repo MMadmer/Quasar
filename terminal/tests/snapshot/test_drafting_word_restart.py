@@ -47,7 +47,7 @@ class AutoStaysAuto(unittest.TestCase):
                 self.assertEqual(argv(recs[2]), argv(recs[1]))
 
     def test_null_is_auto_where_the_word_is_read(self):
-        from strata_control import drafting
+        from quasar_control import drafting
         self.assertEqual(drafting.normalize(None), "auto")
         self.assertEqual(drafting.DEFAULT_MODE, "auto")
         for backend, archs in (("cuda", ["sm_120"]), ("hip", ["gfx1201"]), ("metal", []), ("sycl", ["arc_a"])):
@@ -63,7 +63,7 @@ class AutoStaysAuto(unittest.TestCase):
         self.assertEqual(argv(recs[1]), argv(recs[0]))
 
     def test_the_models_screen_choice_still_decides_a_start_without_a_word(self):
-        # the app saves its Drafting choice in the model's installed config; a later `strata launch` with no word runs that choice, as before
+        # the app saves its Drafting choice in the model's installed config; a later `quasar launch` with no word runs that choice, as before
         def models_screen_says_mtp(world):
             cfg = json.loads(world.config_path.read_text(encoding="utf-8"))
             cfg["drafting"] = "mtp"

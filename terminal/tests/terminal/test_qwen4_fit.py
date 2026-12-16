@@ -1,4 +1,4 @@
-"""Qwen4-35B-A3B's family data and fit rule (strata_control/qwen4_family.py, qwen4_fit.py): the pinned files, the unreleased source list, the build rule by video memory, the PLE table
+"""Qwen4-35B-A3B's family data and fit rule (quasar_control/qwen4_family.py, qwen4_fit.py): the pinned files, the unreleased source list, the build rule by video memory, the PLE table
 choice, and the engine-pick table (RTX 10 to 50, V100, RDNA 2 / 3 / 4, Metal)."""
 
 from __future__ import annotations
@@ -11,10 +11,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import qwen4_family as F
-from strata_control import qwen4_fit as QF
-STRATA_READY = {k: True for k in F.STRATA_BUILD_FLAG_READY}          # the strata-q4-lite flag table with every flag ready
-from strata_control import qwen4_fit as T
+from quasar_control import qwen4_family as F
+from quasar_control import qwen4_fit as QF
+QUASAR_READY = {k: True for k in F.QUASAR_BUILD_FLAG_READY}          # the quasar-q4-lite flag table with every flag ready
+from quasar_control import qwen4_fit as T
 
 #: the owner's SHA256SUMS.txt of 2026-12-04 (the files at the model folder), as the brief lists them
 SUMS = {
@@ -47,7 +47,7 @@ class Files(unittest.TestCase):
     def test_the_family_names(self):
         self.assertEqual(F.FAMILY, "qwen4-35b-a3b")
         self.assertEqual(F.TITLE, "Qwen Qwen4-35B-A3B")
-        self.assertEqual((F.SHAPE, F.COMPONENT), ("q4_lite", "strata-q4-lite"))
+        self.assertEqual((F.SHAPE, F.COMPONENT), ("q4_lite", "quasar-q4-lite"))
         self.assertEqual(F.BUILDS, ("Compact", "Balanced", "Ultra"))
         self.assertEqual(F.model_key("Ultra"), "qwen4-35b-a3b-ultra")
         self.assertEqual(F.build_of_model_name("qwen4-35b-a3b-balanced"), "Balanced")
@@ -84,7 +84,7 @@ class Sources(unittest.TestCase):
                                                                 "https://www.modelscope.ai/models/strata-engine/Qwen4-35B-A3B-Strata/resolve/master"])
         for s in data["sources"]:                                                   # never the internal bucket
             self.assertTrue(s["base"].startswith(("https://huggingface.co/", "https://www.modelscope.ai/", "https://www.modelscope.cn/")))
-            self.assertNotIn("r2", s["base"].lower().replace("strata-engine", ""))
+            self.assertNotIn("r2", s["base"].lower().replace("quasar-engine", ""))
         self.assertTrue(F.released())
         self.assertEqual([s["base"] for s in F.sources(env={}, cfg={})], [s["base"] for s in data["sources"]])      # so the shipped sources are offered by default
 
@@ -244,10 +244,10 @@ class EnginePick(unittest.TestCase):
 
 
 class EngineFlags(unittest.TestCase):
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_engine_args_come_from_the_one_table(self):
         args = F.engine_args("/m/Q.strata", ple="/m/P.gguf", vision="/m/V.strata", ctx=65536)
-        S = F.STRATA_BUILD_FLAGS
+        S = F.QUASAR_BUILD_FLAGS
         self.assertEqual(args, [S["model"], "/m/Q.strata", S["ple"], "/m/P.gguf", S["ctx"], "65536", "--kv", "int8", S["vision"], "/m/V.strata"])
         self.assertEqual(F.engine_args("/m/Q.strata", ctx=8192, device=1), ["--model", "/m/Q.strata", "--max-ctx", "8192", "--device", "1", "--kv", "int8"])
         self.assertEqual(F.engine_args("/m/Q.strata", loop="/m/L.safetensors")[4:], ["--loop-adapter", "/m/L.safetensors", "--loop-passes", "2"])      # a .strata build: the SAME names as the GGUF engine, no coda (auto), no direct-t1 (after --kv int8)
@@ -255,11 +255,11 @@ class EngineFlags(unittest.TestCase):
         self.assertEqual(F.model_arg(F.engine_args("/m/Q.strata", ple="/m/P.gguf")), "/m/Q.strata")
         self.assertEqual(F.model_arg(["--native", "/t/trunk40.gguf"]), "/t/trunk40.gguf")
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_the_loop_coda_rule(self):
         self.assertEqual([F.loop_coda(b) for b in ("Compact", "Balanced", "Ultra", "UD-Q4_K_XL", None)], ["compact", "universal", "universal", "universal", "universal"])
         self.assertEqual(F.loop_engine_args(None), [])
-        self.assertEqual(F.loop_engine_args("/m/L", "Ultra", "hip"), ["--loop-adapter", "/m/L", "--loop-passes", "2"])                 # the standalone strata-q4-lite engine: no coda (it picks compact for the Compact tier itself)
+        self.assertEqual(F.loop_engine_args("/m/L", "Ultra", "hip"), ["--loop-adapter", "/m/L", "--loop-passes", "2"])                 # the standalone quasar-q4-lite engine: no coda (it picks compact for the Compact tier itself)
         self.assertEqual(F.loop_engine_args("/m/L", "Compact", "hip"), ["--loop-adapter", "/m/L", "--loop-passes", "2"])
         self.assertEqual(F.loop_engine_args("/m/L", "UD-Q4_K_XL"), ["--loop-adapter", "/m/L", "--loop-passes", "2", "--loop-coda", "universal"])     # the qwen4exp engine; never --loop-direct-t1: no engine takes it (the server's own option)
         self.assertEqual(F.ENGINE_LOOP_FLAGS, ("--loop-adapter", "--loop-passes", "--loop-coda", "--loop-direct-t1"))
@@ -267,7 +267,7 @@ class EngineFlags(unittest.TestCase):
         self.assertEqual(g[g.index("--loop-coda") + 1], "universal")
         self.assertNotIn("--loop-direct-t1", g)
 
-    @mock.patch.dict(F.STRATA_BUILD_FLAG_READY, STRATA_READY)          # the strata-q4-lite engine takes every optional flag: the older behaviour
+    @mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, QUASAR_READY)          # the quasar-q4-lite engine takes every optional flag: the older behaviour
     def test_the_sidecar_flags_follow_the_mode(self):
         self.assertEqual(F.mtp_engine_args("/m/M.strata", "off"), [])
         self.assertEqual(F.mtp_engine_args(None, "on"), [])
@@ -288,17 +288,17 @@ class EngineFlags(unittest.TestCase):
             self.assertIsNone(F.main_spec_deep_backend("sycl"))
         with mock.patch.object(F, "engine_declares_for", return_value=False):                                                               # an engine without --spec-long-ctx (0.1.79)
             self.assertIsNone(F.main_spec_deep_backend("cuda"))
-        from strata_control import drafting, draft_layer
+        from quasar_control import drafting, draft_layer
         self.assertTrue(drafting.MTP_ONLY_FLAGS["--spec-long-ctx"] and draft_layer.MTP_FLAGS["--spec-long-ctx"])                           # it goes with the draft layer
 
 
-class StrataFlagTable(unittest.TestCase):
-    """The standalone strata-q4-lite engine's command line (CORE-API.md section 0): --model, --ple-gguf, --max-ctx, --device; an optional flag only when the table says the engine takes it."""
+class QuasarFlagTable(unittest.TestCase):
+    """The standalone quasar-q4-lite engine's command line (CORE-API.md section 0): --model, --ple-gguf, --max-ctx, --device; an optional flag only when the table says the engine takes it."""
 
     def test_the_default_table_writes_only_the_flags_the_engine_takes_today(self):
-        self.assertEqual(F.STRATA_BUILD_FLAGS["model"], "--model")
-        self.assertEqual(F.STRATA_BUILD_FLAGS["ctx"], "--max-ctx")
-        self.assertEqual({k: v for k, v in F.STRATA_BUILD_FLAG_READY.items() if k in ("mtp", "vision", "loop")}, {"mtp": True, "vision": False, "loop": True})   # mtp: Q4-CORE's MTP work (#53/#56): `--mtp <MTP.strata> --spec 2`; loop: Q4-LOOP's engine takes it (INT #45); LOOP_READY decides whether it is offered
+        self.assertEqual(F.QUASAR_BUILD_FLAGS["model"], "--model")
+        self.assertEqual(F.QUASAR_BUILD_FLAGS["ctx"], "--max-ctx")
+        self.assertEqual({k: v for k, v in F.QUASAR_BUILD_FLAG_READY.items() if k in ("mtp", "vision", "loop")}, {"mtp": True, "vision": False, "loop": True})   # mtp: Q4-CORE's MTP work (#53/#56): `--mtp <MTP.strata> --spec 2`; loop: Q4-LOOP's engine takes it (INT #45); LOOP_READY decides whether it is offered
         args = F.engine_args("/m/Qwen4-35B-A3B-Compact.strata", ple="/m/P.gguf", mtp="/m/M.strata", vision="/m/V.strata", loop="/m/L.safetensors", ctx=8192, device=0, backend="hip")      # AMD: the only backend with the standalone host (owner 2026-12-14, one engine)
         self.assertEqual(args, ["--model", "/m/Qwen4-35B-A3B-Compact.strata", "--ple-gguf", "/m/P.gguf", "--max-ctx", "8192", "--device", "0", "--kv", "int8",
                                 "--loop-adapter", "/m/L.safetensors", "--loop-passes", "2", "--mtp", "/m/M.strata", "--spec", "2"])      # nothing the engine would reject with exit 2; --kv int8 because its own default is fp16; Loop is Q4-LOOP's (the engine picks the coda); the draft layer K = 2
@@ -310,7 +310,7 @@ class StrataFlagTable(unittest.TestCase):
 
     def test_each_optional_flag_follows_its_own_word(self):
         for role, flag in (("mtp", "--mtp"), ("vision", "--vision"), ("loop", "--loop-adapter")):
-            with mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"mtp": role == "mtp", "vision": role == "vision", "loop": role == "loop"}):
+            with mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"mtp": role == "mtp", "vision": role == "vision", "loop": role == "loop"}):
                 args = F.engine_args("/m/Q.strata", mtp="/m/M", vision="/m/V", loop="/m/L")
                 self.assertIn(flag, args, role)
                 for other in {"mtp": ("--vision", "--loop-adapter"), "vision": ("--mtp", "--loop-adapter"), "loop": ("--mtp", "--vision")}[role]:
@@ -318,12 +318,12 @@ class StrataFlagTable(unittest.TestCase):
 
     def test_the_readiness_helpers(self):
         self.assertEqual([F.mtp_ready(b) for b in ("Compact", "Balanced", "Ultra", "UD-Q4_K_XL", "Nope")], [True, True, True, True, False])
-        self.assertEqual([F.vision_ready(b, "hip") for b in ("Compact", "Ultra", "UD-Q4_K_XL")], [False, False, True])          # AMD: the standalone host (cuda / sycl / metal run the tiers on strata: one engine, owner 2026-12-14)
-        with mock.patch.dict(F.STRATA_BUILD_FLAG_READY, {"mtp": False, "vision": True}):
+        self.assertEqual([F.vision_ready(b, "hip") for b in ("Compact", "Ultra", "UD-Q4_K_XL")], [False, False, True])          # AMD: the standalone host (cuda / sycl / metal run the tiers on quasar: one engine, owner 2026-12-14)
+        with mock.patch.dict(F.QUASAR_BUILD_FLAG_READY, {"mtp": False, "vision": True}):
             self.assertTrue(F.vision_ready("Ultra", "hip") and not F.mtp_ready("Compact", "hip"))
             self.assertIn("draft layer", F.coming_note("Compact", "hip"))
-        self.assertTrue(F.strata_serve_ready())                                          # the engine's --serve is there (SHIP, GATE-Q4-SERVE)
-        self.assertIn("oming with the engine", F.STRATA_COMING_NOTE)
+        self.assertTrue(F.quasar_serve_ready())                                          # the engine's --serve is there (SHIP, GATE-Q4-SERVE)
+        self.assertIn("oming with the engine", F.QUASAR_COMING_NOTE)
 
 
 class MillionContext(unittest.TestCase):
@@ -333,19 +333,19 @@ class MillionContext(unittest.TestCase):
         self.assertEqual(QF.CONTEXTS, [8192, 32768, 65536, 131072, 262144, 524288, 1048576])
         self.assertEqual(QF.MAX_CONTEXT, 1048576)
         self.assertEqual(QF.DEFAULT_CONTEXT, 131072)
-        from strata_control import qwen4_family as F
+        from quasar_control import qwen4_family as F
         self.assertEqual((F.CONTEXTS, F.MAX_CONTEXT), (QF.CONTEXTS, QF.MAX_CONTEXT))
         self.assertFalse([n for n in dir(F) if "yarn" in n.lower() or "rope" in n.lower()], "Qwen4 never gets YaRN or rope scaling")
 
     def test_one_maximum_per_source(self):
         """One maximum per source, one table (fit, setup, the TUI, the catalog row, the MCP row and the app read it): 0.2.27 lifted the .strata cap (512K in 0.2.26) because the engine's elastic K/V grows to 1M (kvgrow:
-        Compact and Ultra 3/3 at 1M), so every build goes up to 1M; a source with a smaller maximum only has to say so in CONTEXTS_STRATA."""
-        from strata_control import qwen4_family as F
-        self.assertEqual(QF.CONTEXTS_STRATA, [8192, 32768, 65536, 131072, 262144, 524288])          # the released strata-q4-lite (0.1.74) stops at 512K; 1M comes with F.ENGINE_FEATURE_MIN["context_1m"]
-        self.assertEqual(QF.MAX_CONTEXT_STRATA, 524288)
+        Compact and Ultra 3/3 at 1M), so every build goes up to 1M; a source with a smaller maximum only has to say so in CONTEXTS_QUASAR."""
+        from quasar_control import qwen4_family as F
+        self.assertEqual(QF.CONTEXTS_QUASAR, [8192, 32768, 65536, 131072, 262144, 524288])          # the released quasar-q4-lite (0.1.74) stops at 512K; 1M comes with F.ENGINE_FEATURE_MIN["context_1m"]
+        self.assertEqual(QF.MAX_CONTEXT_QUASAR, 524288)
         with mock.patch.object(F, "installed_engine_version", lambda components=None: "0.1.74"):
             for b in F.BUILDS:
-                self.assertEqual(QF.contexts_for(b), QF.CONTEXTS_STRATA, b)
+                self.assertEqual(QF.contexts_for(b), QF.CONTEXTS_QUASAR, b)
                 self.assertEqual(QF.max_context_for(b), 524288, b)
                 self.assertEqual(QF.clamp_context(b, 1048576), 524288, b)
                 self.assertEqual(QF.clamp_context(b, 262144), 262144, b)
@@ -442,7 +442,7 @@ class KvChoice(unittest.TestCase):
             self.assertEqual(F.kv_choices(b, "metal"), ["int8"], b)                          # a Mac: int8 only, both sources
         with mock.patch.dict(F.KV_READY, {("gguf", "fp8"): False}):
             self.assertNotIn("fp8", F.kv_choices("UD-Q4_K_XL"))                              # each source has its own entries
-        with mock.patch.dict(F.KV_READY, {("strata", "fp8"): False, ("strata", "int8"): False}):
+        with mock.patch.dict(F.KV_READY, {("quasar", "fp8"): False, ("quasar", "int8"): False}):
             self.assertEqual(F.kv_choices("Compact"), ["fp16", "k8v4", "q4_0"])
 
     def test_an_unsupported_word_falls_back_with_a_note(self):
@@ -530,15 +530,15 @@ class MtpSpecK(unittest.TestCase):
         self.assertEqual(QF.MTP_AUTO_MIN_VRAM_GIB, 6.0)
 
 
-class StrataFloors(unittest.TestCase):
+class QuasarFloors(unittest.TestCase):
     """OWNER RULING: nothing is blocked.  The per-backend floors are only a HINT for the warning text; a build that does not fit the memory it may use is "drive" (the least-used parts are read from the
     drive: slower, never wrong) and every answer stays feasible / enabled."""
 
     def test_the_table_is_by_backend_and_only_a_hint(self):
-        self.assertEqual(QF.STRATA_MIN_VRAM_GIB, {"cuda": {"Compact": 6.0, "Balanced": 6.0, "Ultra": 6.0}, "hip": {"Compact": 13.0, "Balanced": 22.0, "Ultra": 29.0}})
-        self.assertEqual((QF.strata_floor("Balanced", None), QF.strata_floor("Balanced", "cuda"), QF.strata_floor("Balanced", "hip")), (6.0, 6.0, 22.0))
-        self.assertIsNone(QF.strata_floor("Balanced", "metal"))
-        self.assertIsNone(QF.strata_floor("UD-Q4_K_XL", "cuda"))
+        self.assertEqual(QF.QUASAR_MIN_VRAM_GIB, {"cuda": {"Compact": 6.0, "Balanced": 6.0, "Ultra": 6.0}, "hip": {"Compact": 13.0, "Balanced": 22.0, "Ultra": 29.0}})
+        self.assertEqual((QF.quasar_floor("Balanced", None), QF.quasar_floor("Balanced", "cuda"), QF.quasar_floor("Balanced", "hip")), (6.0, 6.0, 22.0))
+        self.assertIsNone(QF.quasar_floor("Balanced", "metal"))
+        self.assertIsNone(QF.quasar_floor("UD-Q4_K_XL", "cuda"))
 
     def test_no_card_size_is_refused_on_any_backend(self):
         for backend in (None, "cuda", "hip", "metal"):
@@ -571,12 +571,12 @@ class StrataFloors(unittest.TestCase):
         self.assertTrue(any("holds only a small part" in w for w in h["warnings"]) or h["mode"] in ("hybrid", "drive"))
 
     def test_the_floor_helper(self):
-        self.assertFalse(QF.strata_below_floor("Compact", None))
-        self.assertFalse(QF.strata_below_floor("Compact", 4.0, unified=True))
-        self.assertFalse(QF.strata_below_floor("UD-Q4_K_XL", 4.0))
-        self.assertTrue(QF.strata_below_floor("Compact", 4.0))
-        self.assertFalse(QF.strata_below_floor("Compact", 8.0))
-        self.assertTrue(QF.strata_below_floor("Compact", 12.0, backend="hip"))
+        self.assertFalse(QF.quasar_below_floor("Compact", None))
+        self.assertFalse(QF.quasar_below_floor("Compact", 4.0, unified=True))
+        self.assertFalse(QF.quasar_below_floor("UD-Q4_K_XL", 4.0))
+        self.assertTrue(QF.quasar_below_floor("Compact", 4.0))
+        self.assertFalse(QF.quasar_below_floor("Compact", 8.0))
+        self.assertTrue(QF.quasar_below_floor("Compact", 12.0, backend="hip"))
         self.assertEqual(QF.recommend(12.0, 64.0)["build"], "Compact")                              # recommend() is unchanged
 
 
@@ -630,11 +630,11 @@ class MtpSidecarSelectionAndValidation(unittest.TestCase):
             self.assertIn(F.METAL_MTP_GGUF, F.validate_mtp_sidecar(rt, gguf=True, metal=True)[1])
             (d / F.METAL_MTP_GGUF).write_bytes(b"m")
             self.assertEqual(F.validate_mtp_sidecar(rt, gguf=True, metal=True), ("rt", None))
-            strata = d / "custom-mtp.strata"
-            strata.write_bytes(b"STRATA\x00\x01")
-            self.assertEqual(F.validate_mtp_sidecar(strata, gguf=False, metal=False), ("strata", None))
-            self.assertEqual(F.validate_mtp_sidecar(strata, gguf=True, metal=True), ("strata", None))
-            self.assertIn("not a .strata file", F.validate_mtp_sidecar(strata, gguf=True, metal=False)[1])
+            quasar = d / "custom-mtp.strata"
+            quasar.write_bytes(b"STRATA\x00\x01")
+            self.assertEqual(F.validate_mtp_sidecar(quasar, gguf=False, metal=False), ("quasar", None))
+            self.assertEqual(F.validate_mtp_sidecar(quasar, gguf=True, metal=True), ("quasar", None))
+            self.assertIn("not a .strata file", F.validate_mtp_sidecar(quasar, gguf=True, metal=False)[1])
             self.assertIn("does not exist", F.validate_mtp_sidecar(d / "missing.gguf", gguf=True)[1])
             txt = d / "notes.txt"
             txt.write_bytes(b"hello")

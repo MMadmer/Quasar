@@ -14,22 +14,22 @@ import { tmpdir } from 'node:os';
 import { createNativeControl, DRAFTER_DOWNLOAD_SUMMARY } from '../server/native-control.mjs';
 
 function fixture({ plan, steps = [] }) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-fixapp-drafter-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-fixapp-drafter-'));
   const install = join(root, 'install'), data = join(root, 'host-data'), home = join(root, 'home'), modelsDir = join(home, 'models');
   for (const d of [install, data, modelsDir]) mkdirSync(d, { recursive: true });
-  const earlier = process.env.STRATA_INSTALL_DIR;
-  process.env.STRATA_INSTALL_DIR = install;
-  const dataFolder = join(root, 'Strata-data'), modelFolder = join(dataFolder, 'models', 'UD-Q4_K_XL');
+  const earlier = process.env.QUASAR_INSTALL_DIR;
+  process.env.QUASAR_INSTALL_DIR = install;
+  const dataFolder = join(root, 'Quasar-data'), modelFolder = join(dataFolder, 'models', 'UD-Q4_K_XL');
   const gguf = join(modelFolder, 'Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00002.gguf');
   mkdirSync(modelFolder, { recursive: true });
   writeFileSync(gguf, 'GGUF'); writeFileSync(gguf.replace('00001', '00002'), 'GGUF');
   const pack = join(dataFolder, 'packs', 'ud_q4_k_xl'), mtp = join(dataFolder, 'mtp', 'rt');
   mkdirSync(join(pack, 'tokenizer'), { recursive: true });
   writeFileSync(join(pack, 'native_experts.txt'), 'x');
-  const configPath = join(install, 'strata-ud_q4_k_xl.json');
+  const configPath = join(install, 'quasar-ud_q4_k_xl.json');
   const args = ['--pack', pack, '--native', gguf, '--ple-gguf', gguf.replace('00001', '00002'), '--mtp', mtp, '--max-context', '131072', '--kv', 'int8'];
-  writeFileSync(configPath, JSON.stringify({ exe: 'component:strata-engine', tokenizer: join(pack, 'tokenizer'), args, model_name: 'qwen3.8-flash-next-ud_q4_k_xl', port: 8080 }));
-  writeFileSync(process.env.STRATA_SETTINGS_FILE, JSON.stringify({ data_dir: join(root, 'host-owned', 'Strata-data'), data_dir_at: 1700000000 }));
+  writeFileSync(configPath, JSON.stringify({ exe: 'component:quasar-engine', tokenizer: join(pack, 'tokenizer'), args, model_name: 'qwen3.8-flash-next-ud_q4_k_xl', port: 8080 }));
+  writeFileSync(process.env.QUASAR_SETTINGS_FILE, JSON.stringify({ data_dir: join(root, 'host-owned', 'Quasar-data'), data_dir_at: 1700000000 }));
   const seen = [], state = { fetches: 0 };
   let native;
   const control = {
@@ -37,7 +37,7 @@ function fixture({ plan, steps = [] }) {
     async installedModels() {
       return { install_dir: install, models: [{ id: 'ud_q4_k_xl', name: 'qwen3.8-flash-next-ud_q4_k_xl', source_config: configPath, context_tokens: 131072, backend: 'cuda', component_status: 'present', missing: [], issue_codes: [] }] };
     },
-    async engine() { return { usable: true, backend: 'cuda', components_dir: join(root, 'c'), engine: { version: '0.1.62', platform: 'linux-x86_64', backend: 'cuda', exe: join(root, 'engine', 'strata'), root: join(root, 'engine') } }; },
+    async engine() { return { usable: true, backend: 'cuda', components_dir: join(root, 'c'), engine: { version: '0.1.62', platform: 'linux-x86_64', backend: 'cuda', exe: join(root, 'engine', 'quasar'), root: join(root, 'engine') } }; },
     async draftingPlan(options) { return plan(options, state); },
     async draftingFetch(options) {
       state.fetches += 1;
@@ -56,16 +56,16 @@ function fixture({ plan, steps = [] }) {
     contexts: [32768, 131072], recommendation: { family: 'qwen', model: 'UD-Q4_K_XL', context: 131072 }, context_note: '' };
   const hardware = { ram_gb: 256, cpu: { name: 'cpu', cores: 32 }, engine_vendor: 'nvidia', gpus: [{ index: 0, name: 'NVIDIA GeForce RTX 3060', vendor: 'nvidia', vram_gb: 12, arch: 86, usable: true }] };
   const spawnProcess = (command, argv) => {
-    if (!String(argv[0]).endsWith('strata_mcp.py')) throw new Error('no process but the installer may be started in packaged mode: ' + command + ' ' + argv.join(' '));
+    if (!String(argv[0]).endsWith('quasar_mcp.py')) throw new Error('no process but the installer may be started in packaged mode: ' + command + ' ' + argv.join(' '));
     const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.exitCode = null;
     child.kill = () => { child.exitCode = 0; queueMicrotask(() => child.emit('exit', 0)); return true; };
     child.stdin = { write(line) {
       const message = JSON.parse(line); if (!message.id) return;
       let result;
       if (message.method === 'initialize') result = { protocolVersion: '2024-11-05' };
-      else if (message.method === 'tools/list') result = { tools: ['strata_models', 'strata_status', 'strata_install', 'strata_remove'].map(name => ({ name })) };
-      else if (message.params.name === 'strata_models') result = { structuredContent: catalog };
-      else if (message.params.name === 'strata_status') result = { structuredContent: { hardware, recommendation: catalog.recommendation, install: null, running: [], summary: 'x' } };
+      else if (message.method === 'tools/list') result = { tools: ['quasar_models', 'quasar_status', 'quasar_install', 'quasar_remove'].map(name => ({ name })) };
+      else if (message.params.name === 'quasar_models') result = { structuredContent: catalog };
+      else if (message.params.name === 'quasar_status') result = { structuredContent: { hardware, recommendation: catalog.recommendation, install: null, running: [], summary: 'x' } };
       else result = { structuredContent: { summary: 'Install finished', install: { running: false, exit_code: 0 } } };
       queueMicrotask(() => child.stdout.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }) + String.fromCharCode(10))));
     } };
@@ -73,7 +73,7 @@ function fixture({ plan, steps = [] }) {
   };
   const fetcher = async url => String(url).endsWith('/metrics') ? Response.json({ engine: {} }) : Response.json({ status: 'ok' });
   native = createNativeControl({ control, directory: data, spawnProcess, fetcher, requests: () => [], modelsDirectory: () => modelsDir, hardwareProbe: () => [{ index: 0, vram_gb: 12 }] });
-  return { native, seen, state, cleanup: () => { if (earlier === undefined) delete process.env.STRATA_INSTALL_DIR; else process.env.STRATA_INSTALL_DIR = earlier; rmSync(root, { recursive: true, force: true }); } };
+  return { native, seen, state, cleanup: () => { if (earlier === undefined) delete process.env.QUASAR_INSTALL_DIR; else process.env.QUASAR_INSTALL_DIR = earlier; rmSync(root, { recursive: true, force: true }); } };
 }
 const finish = async (native, id) => { for (let i = 0; i < 1500; i++) { const job = native.state().jobs.find(j => j.id === id); if (job.state !== 'running') return job; await new Promise(r => setTimeout(r, 10)); } throw new Error('job did not finish'); };
 /** Control's plan: at the load the DFlash2 drafter is needed (not on this computer), `gb` of it. */

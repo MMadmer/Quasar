@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 namespace hy4s {
 
@@ -25,7 +25,7 @@ struct ActPlan {
     int32_t sq[CX_NG];
 };
 
-void plan_from_blocks(const strata::quant::sk::BlockQ8_1_G64* blocks /*[24]*/, ActPlan& out);
+void plan_from_blocks(const quasar::quant::sk::BlockQ8_1_G64* blocks /*[24]*/, ActPlan& out);
 void plan_from_floats(const float* x /*[1536]*/, ActPlan& out);  // quantize_q8_1_g64 (engine) + plan_from_blocks
 
 // Fast AVX2 kernels for the codes of the SQ-32/64 experts. W: nrows rows of 1536 columns in the S_K wire format (row = 6 super-blocks), acts: M <= 16 plans.

@@ -144,7 +144,7 @@ def main():
     args = parser.parse_args()
     code = method(args.source.read_text())
     print('decision SHA-256:', hashlib.sha256(code.encode()).hexdigest(), flush=True)
-    with tempfile.TemporaryDirectory(prefix='strata-prefetch-gate-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='quasar-prefetch-gate-') as temporary:
         root = Path(temporary)
         cpp, binary = root / 'gate.cpp', root / 'gate'
         cpp.write_text(SCAFFOLD + '\n' + code + '\n' + CASES)

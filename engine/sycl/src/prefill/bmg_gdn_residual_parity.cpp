@@ -1,8 +1,8 @@
 #include "bmg_gdn_residual.hpp"
 #include "bmg_gdn_tiles.hpp"
 #include "bmg_gdn_test_timing.hpp"
-#include "strata/prefill/kernels.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/prefill/kernels.hpp"
+#include "quasar/sycl_queue.hpp"
 
 #include <array>
 #include <cstdint>
@@ -56,11 +56,11 @@ bool compare(sycl::queue& q, int rows, bool with_low, bool timing) {
     fill(q, inj, rows * (hc + 2), 13);
     q.memcpy(reference, r, residual_count * sizeof(float));
     auto previous = [&] {
-        strata::prefill::gr_write_norm_rs(reference, bo, inj, hc + 2, w, 1e-6f, rs_ref, hi_ref, rows, &q, lo_ref,
+        quasar::prefill::gr_write_norm_rs(reference, bo, inj, hc + 2, w, 1e-6f, rs_ref, hi_ref, rows, &q, lo_ref,
                                           stride);
     };
     auto tiled = [&] {
-        strata::prefill::bmg_gdn_residual::write_norm(q, r, bo, inj, hc + 2, w, 1e-6f, rs, hi, lo, rows, stride);
+        quasar::prefill::bmg_gdn_residual::write_norm(q, r, bo, inj, hc + 2, w, 1e-6f, rs, hi, lo, rows, stride);
     };
     previous();
     tiled();
@@ -77,7 +77,7 @@ bool compare(sycl::queue& q, int rows, bool with_low, bool timing) {
 
 int main(int argc, char** argv) {
     auto& q = dpct::get_in_order_queue();
-    if (!strata::prefill::use_bmg_gdn_tiles(q, 8192))
+    if (!quasar::prefill::use_bmg_gdn_tiles(q, 8192))
         return 77;
     const bool timing = argc == 2 && std::string_view(argv[1]) == "--timing";
     for (int rows : {512, 1024, 1025, 8192}) {

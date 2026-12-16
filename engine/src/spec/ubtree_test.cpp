@@ -1,5 +1,5 @@
 // src/spec/ubtree_test.cpp - unit tests & brute-force optimality proof for UBTree (Spec S2).
-#include "strata/spec/ubtree.hpp"
+#include "quasar/spec/ubtree.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -7,9 +7,9 @@
 #include <random>
 #include <vector>
 
-using strata::spec::TreePlan;
-using strata::spec::select_ubtree_host;
-using strata::spec::walk_tree_greedy;
+using quasar::spec::TreePlan;
+using quasar::spec::select_ubtree_host;
+using quasar::spec::walk_tree_greedy;
 
 namespace {
 
@@ -200,7 +200,7 @@ int main() {
         const int t_flat = prose.best_prefix_for_cost(8, 4.70, 0.46, 0.72, 0.42, 0.0);
         check(t_flat == 4, "dinkelbach: explicit c_slope_lo=0.0 honored (keeps T=2..4, prunes T=5)");
         // Exact QSA identity-selection boundary (qsa_cap = 2048 + 4 - 1 = 2051): pos0 + cap <= 2051
-        using strata::spec::ubtree_exact_qsa_cap;
+        using quasar::spec::ubtree_exact_qsa_cap;
         check(ubtree_exact_qsa_cap(0, 2051, 8) == 8, "qsa_cap: pos0=0 allows full T=8");
         check(ubtree_exact_qsa_cap(2043, 2051, 8) == 8, "qsa_cap: pos0=2043 allows T=8 (2043+8=2051)");
         check(ubtree_exact_qsa_cap(2044, 2051, 8) == 7, "qsa_cap: pos0=2044 caps to T=7 (2044+7=2051)");
@@ -214,7 +214,7 @@ int main() {
 
     // 6. Exhaustive pack_tree_dfs_ops check across ALL 5,914 topological trees T=1..8
     {
-        using strata::spec::pack_tree_dfs_ops;
+        using quasar::spec::pack_tree_dfs_ops;
         int total_trees = 0, max_sp_seen = 0;
         for (int T = 1; T <= 8; ++T) {
             int32_t par[8] = {-1, 0, 0, 0, 0, 0, 0, 0};
@@ -255,16 +255,16 @@ int main() {
     // 7. UbTreeRegimeGate deterministic regime switching & hysteresis tests
     {
         const float pr[3] = {0.8f, 0.5f, 0.5f};
-        const double el = strata::spec::UbTreeRegimeGate::expected_linear_al(pr, 3);
+        const double el = quasar::spec::UbTreeRegimeGate::expected_linear_al(pr, 3);
         check(std::fabs(el - 2.4) < 1e-6, "regime_gate: expected_linear_al exact");
 
-        strata::spec::UbTreeRegimeGate g_hi;
+        quasar::spec::UbTreeRegimeGate g_hi;
         bool hi_triggered = false;
         for (int r = 0; r < 100; ++r)
             if (g_hi.observe(4, 4.1)) hi_triggered = true;
         check(!hi_triggered, "regime_gate: high-AL stream stays linear");
 
-        strata::spec::UbTreeRegimeGate g_lo;
+        quasar::spec::UbTreeRegimeGate g_lo;
         bool early = false;
         for (int r = 1; r <= 5; ++r)
             if (g_lo.observe(2, 2.4)) early = true;
@@ -286,7 +286,7 @@ int main() {
             if (g_hi.observe(2, 2.0)) { turned_on = true; break; }
         check(turned_on, "regime_gate: activates on shift to low-AL prose");
 
-        strata::spec::UbTreeRegimeGate g_r0_hi, g_r0_lo;
+        quasar::spec::UbTreeRegimeGate g_r0_hi, g_r0_lo;
         check(!g_r0_hi.latch_round0(4.2, 3.60), "regime_gate: round0 high-AL latches off");
         check(!g_r0_hi.latch_round0(2.0, 3.60), "regime_gate: round0 latch stays locked off");
         check(g_r0_lo.latch_round0(2.4, 3.60), "regime_gate: round0 low-AL latches on");

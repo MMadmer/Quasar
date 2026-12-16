@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import unittest
 
-from strata_cli.launch.runner import Event
+from quasar_cli.launch.runner import Event
 
 from tests.terminal.launch_support import text_of
 from tests.terminal.test_fix2_tui_0216 import goto, small
@@ -16,7 +16,7 @@ CHECK = "Checking the files downloaded so far (54.8 of 84.5 GB); the download go
 
 
 def stage_bar_width(*a):
-    from strata_cli.launch.screens import stage_bar_width as f
+    from quasar_cli.launch.screens import stage_bar_width as f
     return f(*a)
 
 

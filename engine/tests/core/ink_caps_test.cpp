@@ -1,10 +1,10 @@
-// Per-device capability answers (strata/core/ink_caps.hpp, #6796 #6808): on a mixed split the second card must get its own answer, not
+// Per-device capability answers (quasar/core/ink_caps.hpp, #6796 #6808): on a mixed split the second card must get its own answer, not
 // the first card's. No second card needed: two capability sets are fed through the same cache the CUDA code uses.
-#include "strata/core/ink_caps.hpp"
+#include "quasar/core/ink_caps.hpp"
 
 #include <cstdio>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

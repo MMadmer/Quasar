@@ -13,7 +13,7 @@ import { FIT_TEXT, fill } from './context-fit.mjs';
 import { isContextOverflow } from './context-budget.mjs';
 import { ToolDraft, cutCalls } from './reply-cut.mjs';
 import { REFUSED as ADMIN_REFUSED } from './admin-tool-mcp.mjs';
-import { BLOCKED_REASON } from './plugins/strata-gate.mjs';
+import { BLOCKED_REASON } from './plugins/quasar-gate.mjs';
 
 const SHELL = new Set(['pwsh', 'bash', 'job_kill', 'job_output', 'job_list']);
 const WRITE = new Set(['write', 'edit']);
@@ -47,17 +47,17 @@ export function parseArguments(raw) {
  * explanation. Unknown tools (a connected MCP server's) fall back to a generic sentence with their arguments.
  */
 /** #5968: Run as administrator (admin-tool-mcp.mjs) and the line the reply gets when the person chose No at the Windows prompt. */
-const ADMIN_TOOL_NAME = 'mcp__strata-admin__run_as_administrator';
+const ADMIN_TOOL_NAME = 'mcp__quasar-admin__run_as_administrator';
 const ADMIN_REFUSED_LINE = 'Administrator rights were refused at the Windows prompt.';
 /** #5737: the line the reply gets when the gate refused a call that named a blocked folder ({0}: the folder as the person entered it). */
 const BLOCKED_LINE = 'Blocked: {0} is in your blocked folders (Settings → Tools).';
 const WORDS = {
-  'mcp__strata-admin__run_as_administrator': a => ['Runs a command as administrator. Windows asks you first.', a.command],
-  'mcp__strata-memory__memory_remember': a => ['Saves a durable note to memory.', a.title ?? a.content],
-  'mcp__strata-memory__memory_recall': a => ['Searches saved memory.', a.query ?? a.kind ?? ''],
-  'mcp__strata-memory__memory_list': () => ['Lists saved memories.', ''],
-  'mcp__strata-memory__memory_forget': a => ['Removes a saved memory.', a.id ?? a.query ?? ''],
-  'mcp__strata-memory__workspace_search': a => ['Searches the codebase (hybrid BM25 + semantic + symbols).', a.query],
+  'mcp__quasar-admin__run_as_administrator': a => ['Runs a command as administrator. Windows asks you first.', a.command],
+  'mcp__quasar-memory__memory_remember': a => ['Saves a durable note to memory.', a.title ?? a.content],
+  'mcp__quasar-memory__memory_recall': a => ['Searches saved memory.', a.query ?? a.kind ?? ''],
+  'mcp__quasar-memory__memory_list': () => ['Lists saved memories.', ''],
+  'mcp__quasar-memory__memory_forget': a => ['Removes a saved memory.', a.id ?? a.query ?? ''],
+  'mcp__quasar-memory__workspace_search': a => ['Searches the codebase (hybrid BM25 + semantic + symbols).', a.query],
   read: a => ['Reads a file.', a.file_path ?? a.path],
   glob: a => ['Looks for files by name.', a.pattern],
   grep: a => ['Searches inside files.', a.pattern ?? a.query],
@@ -137,9 +137,9 @@ const MEMORY_VERBS = {
   memory_forget: ['Removing from memory', 'Removed from memory', "Couldn't remove from memory"],
   workspace_search: ['Searching the codebase', 'Searched the codebase', "Couldn't search the codebase"],
 };
-const BROWSER_PREFIX = 'mcp__browser__', VISUAL_BROWSER_PREFIX = 'mcp__strata-visual-browser__', MEMORY_PREFIX = 'mcp__strata-memory__', INSTRUCTIONS_PREFIX = 'mcp__strata-instructions__', COMMANDS_PREFIX = 'mcp__strata-commands__';
+const BROWSER_PREFIX = 'mcp__browser__', VISUAL_BROWSER_PREFIX = 'mcp__quasar-visual-browser__', MEMORY_PREFIX = 'mcp__quasar-memory__', INSTRUCTIONS_PREFIX = 'mcp__quasar-instructions__', COMMANDS_PREFIX = 'mcp__quasar-commands__';
 /** The person's own tool's name as they wrote it (spaces for underscores). */
-const ownToolName = name => name.replace(/^mcp__strata-(?:instructions|commands)__/, '').replace(/_/g, ' ');
+const ownToolName = name => name.replace(/^mcp__quasar-(?:instructions|commands)__/, '').replace(/_/g, ' ');
 /** The three sentences (running, worked, failed) for a tool, and whether this is one the app knows by name. */
 function verbsFor(name) {
   if (VERBS[name]) return { verbs: VERBS[name], known: true };
@@ -200,7 +200,7 @@ export function withPlain(raw) {
 }
 
 /** What a launch that printed nothing proves, and no more. */
-export const LAUNCHED_TEXT = 'The command finished without an error, so the program was started. Strata cannot confirm that a window or page actually opened.';
+export const LAUNCHED_TEXT = 'The command finished without an error, so the program was started. Quasar cannot confirm that a window or page actually opened.';
 
 /** A command whose whole point is to open something: it has no output to show when it worked. */
 const LAUNCH = /(^|[\s;|&(])(start-process|start|invoke-item|ii|explorer(?:\.exe)?|xdg-open|open|notepad(?:\.exe)?|code)(?=[\s;|&)]|$)/i;

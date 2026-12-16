@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { standardPreset } from '../server/agent/preset.mjs';
 import { buildProfile } from '../server/agent/profile.mjs';
-import { apply as applyCompaction } from '../server/agent/plugins/strata-context.mjs';
+import { apply as applyCompaction } from '../server/agent/plugins/quasar-context.mjs';
 
 const parseProfile = (opts) =>
   JSON.parse(buildProfile(opts).patch.split('\n').slice(1).join('\n'));
@@ -18,7 +18,7 @@ describe('KV prefix stability & Chat-only fast path (Step 5)', () => {
   });
 
   it('omits tool-skill when materialized skillsDir has zero enabled skills, unless overridden (#H-4)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'strata-skills-off-'));
+    const dir = mkdtempSync(join(tmpdir(), 'quasar-skills-off-'));
     try {
       mkdirSync(join(dir, 'disabled-one'), { recursive: true });
       writeFileSync(
@@ -29,15 +29,15 @@ describe('KV prefix stability & Chat-only fast path (Step 5)', () => {
       const pluginsOff = entriesOff.find(e => e.id === 'preset-standard').config.plugins;
       assert.equal(pluginsOff.some(p => p.id === 'tool-skill'), false);
 
-      const prev = process.env.STRATA_AGENT_ALL_TOOLS;
-      process.env.STRATA_AGENT_ALL_TOOLS = '1';
+      const prev = process.env.QUASAR_AGENT_ALL_TOOLS;
+      process.env.QUASAR_AGENT_ALL_TOOLS = '1';
       try {
         const entriesOverride = parseProfile({ local: [], connections: [], skillsDir: dir });
         const pluginsOverride = entriesOverride.find(e => e.id === 'preset-standard').config.plugins;
         assert.equal(pluginsOverride.some(p => p.id === 'tool-skill'), true);
       } finally {
-        if (prev === undefined) delete process.env.STRATA_AGENT_ALL_TOOLS;
-        else process.env.STRATA_AGENT_ALL_TOOLS = prev;
+        if (prev === undefined) delete process.env.QUASAR_AGENT_ALL_TOOLS;
+        else process.env.QUASAR_AGENT_ALL_TOOLS = prev;
       }
 
       mkdirSync(join(dir, 'enabled-one'), { recursive: true });
@@ -78,13 +78,13 @@ describe('KV prefix stability & Chat-only fast path (Step 5)', () => {
       inject: () => {},
       on: () => {},
     };
-    const orig = process.env.STRATA_COMPACTION_REASONING;
-    delete process.env.STRATA_COMPACTION_REASONING;
+    const orig = process.env.QUASAR_COMPACTION_REASONING;
+    delete process.env.QUASAR_COMPACTION_REASONING;
     try {
       applyCompaction(fakeCtx, {});
       for await (const _ of fakeLlm.stream({
         purpose: 'compaction',
-        provider: 'strata-local',
+        provider: 'quasar-local',
         model: 'qwen',
         messages: [
           { role: 'user', content: [{ type: 'text', text: 'hi' }] },
@@ -93,10 +93,10 @@ describe('KV prefix stability & Chat-only fast path (Step 5)', () => {
       })) { /* drain */ }
       assert.equal(calls.at(-1)?.reasoningEffort, 'off');
 
-      process.env.STRATA_COMPACTION_REASONING = 'on';
+      process.env.QUASAR_COMPACTION_REASONING = 'on';
       for await (const _ of fakeLlm.stream({
         purpose: 'compaction',
-        provider: 'strata-local',
+        provider: 'quasar-local',
         model: 'qwen',
         messages: [
           { role: 'user', content: [{ type: 'text', text: 'hi' }] },
@@ -105,8 +105,8 @@ describe('KV prefix stability & Chat-only fast path (Step 5)', () => {
       })) { /* drain */ }
       assert.equal(calls.at(-1)?.reasoningEffort, undefined);
     } finally {
-      if (orig === undefined) delete process.env.STRATA_COMPACTION_REASONING;
-      else process.env.STRATA_COMPACTION_REASONING = orig;
+      if (orig === undefined) delete process.env.QUASAR_COMPACTION_REASONING;
+      else process.env.QUASAR_COMPACTION_REASONING = orig;
     }
   });
 });

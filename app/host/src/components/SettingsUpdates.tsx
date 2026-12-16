@@ -49,8 +49,8 @@ export function SettingsUpdates() {
         setConfirmError('');
         setStarting(true);
         try {
-            // Strata (the app) goes through the same one-click job as the sidebar button: it stops a loaded model itself and starts it again after the restart.
-            if (kind === 'update-strata') await startSeamlessUpdate();
+            // Quasar (the app) goes through the same one-click job as the sidebar button: it stops a loaded model itself and starts it again after the restart.
+            if (kind === 'update-quasar') await startSeamlessUpdate();
             else await nativeAction('operations', { kind });
             closeConfirm();
         }
@@ -87,32 +87,32 @@ export function SettingsUpdates() {
     function versionRow(name: string, version: string | undefined, update?: SoftwareUpdate) {
         const labels: Record<SoftwareUpdate['status'], string> = { available: 'Update available', current: 'Up to date', unavailable: 'Check unavailable', error: 'Check failed', 'no-releases': 'No release yet' };
         return <div className="settings-version" data-update={update?.status}>
-      <Icon name={name === 'Strata' ? 'layers' : 'engine'} size={20}/>
-      <span><strong>{tr(name)}</strong><small>{tr(version ?? 'Version unavailable')}</small>{tr(!checking && update ? <small className="settings-version__message">{tr(update.message)}</small> : null)}{tr(!checking && name === 'Strata' && update?.installPathWarning ? <small className="settings-version__message" role="status">{update.installPathWarning}</small> : null)}{tr(!checking && name === 'Strata' && update?.details ? <details className="native-settings-diagnostic"><summary className="small">{tr("Details")}</summary><p className="small muted">{update.details}</p></details> : null)}</span>
-      {tr(!checking && update?.status === 'available' ? (native?.available ? <Btn size="sm" variant="primary" disabled={!!active || (name === 'Engine' && !native.installed?.models.length && !native.capabilities.componentUpdates)} onClick={() => { setConfirmError(''); setConfirm(name === 'Strata' ? 'update-strata' : 'update-engine'); }}>{tr("Update available")}</Btn> : update.releaseUrl ? <a className="st-btn st-btn--secondary st-btn--sm" href={update.releaseUrl} target="_blank" rel="noreferrer" title={tr("Open the release page to update this installation")}>{tr("Update available")}<Icon name="download" size={15}/></a> : <span className="settings-version__label">{tr(labels[update.status])}</span>) : <span className="settings-version__label">{tr(checking ? 'Checking…' : update ? labels[update.status] : version === 'Not installed' ? 'Not installed' : 'Installed')}</span>)}
+      <Icon name={name === 'Quasar' ? 'layers' : 'engine'} size={20}/>
+      <span><strong>{tr(name)}</strong><small>{tr(version ?? 'Version unavailable')}</small>{tr(!checking && update ? <small className="settings-version__message">{tr(update.message)}</small> : null)}{tr(!checking && name === 'Quasar' && update?.installPathWarning ? <small className="settings-version__message" role="status">{update.installPathWarning}</small> : null)}{tr(!checking && name === 'Quasar' && update?.details ? <details className="native-settings-diagnostic"><summary className="small">{tr("Details")}</summary><p className="small muted">{update.details}</p></details> : null)}</span>
+      {tr(!checking && update?.status === 'available' ? (native?.available ? <Btn size="sm" variant="primary" disabled={!!active || (name === 'Engine' && !native.installed?.models.length && !native.capabilities.componentUpdates)} onClick={() => { setConfirmError(''); setConfirm(name === 'Quasar' ? 'update-quasar' : 'update-engine'); }}>{tr("Update available")}</Btn> : update.releaseUrl ? <a className="st-btn st-btn--secondary st-btn--sm" href={update.releaseUrl} target="_blank" rel="noreferrer" title={tr("Open the release page to update this installation")}>{tr("Update available")}<Icon name="download" size={15}/></a> : <span className="settings-version__label">{tr(labels[update.status])}</span>) : <span className="settings-version__label">{tr(checking ? 'Checking…' : update ? labels[update.status] : version === 'Not installed' ? 'Not installed' : 'Installed')}</span>)}
     </div>;
     }
     const modelEngines = native?.engine?.shapes?.map(s => s.version ? `${s.shape} ${s.version}` : s.shape).join(' · ');
     const failure = currentUpdateFailure(native?.jobs ?? []);
     const rawFailureText = failure ? jobErrorText(failure, native?.jobs ?? []) : '';
-    const failureText = /^A model is running, so nothing was changed\. Unload the model in Models, then press Update (?:Strata|engine) in Settings\.$/.test(rawFailureText)
+    const failureText = /^A model is running, so nothing was changed\. Unload the model in Models, then press Update (?:Quasar|engine) in Settings\.$/.test(rawFailureText)
         ? 'A model is running. Unload it in Models first, then try again.'
         : rawFailureText;
     return <>
     <div className="settings-versions" aria-busy={checking}>
-      {tr(versionRow('Strata', appVersion, result?.strata))}
+      {tr(versionRow('Quasar', appVersion, result?.strata))}
       {tr(versionRow('Engine', native?.available ? (native.installed?.engine?.version ?? (modelEngines || 'Not installed')) : shownEngineVersion(native, engineVersion), result?.engine))}
       <div className="settings-update-actions"><Btn size="sm" icon="refresh" disabled={checking} className={checking ? 'settings-update-checking' : undefined} onClick={() => void check()}>{tr(checking ? 'Checking…' : error || result?.strata.status === 'error' ? 'Try again' : result ? 'Check again' : 'Check for updates')}</Btn></div>
-      <div className="settings-update-inline" role="status" aria-live="polite">{tr(checking ? 'Checking for new versions…' : error ? <span className="inline-error">{tr(error)}</span> : result ? <><span className="sr-only">{tr(result.strata.message)} {tr(result.engine.message)} </span>{tr("Checked at ")}{tr(checkedLabel(result.checkedAt))}</> : null)}</div>
+      <div className="settings-update-inline" role="status" aria-live="polite">{tr(checking ? 'Checking for new versions…' : error ? <span className="inline-error">{tr(error)}</span> : result ? <><span className="sr-only">{tr(result.quasar.message)} {tr(result.engine.message)} </span>{tr("Checked at ")}{tr(checkedLabel(result.checkedAt))}</> : null)}</div>
       {tr(failure ? <div role="alert" key={failure.id} className="settings-update-notice"><Icon name="info" size={14}/><span>{tr(failureText)}</span></div> : null)}
     </div>
     {tr(active ? <NativeProgress job={active}/> : null)}
     <EngineUpdateDialog open={confirm === 'update-engine' && withModel} onClose={closeConfirm}/>
-    <Dialog open={!!confirm && !(confirm === 'update-engine' && withModel)} compact title={tr(confirm === 'update-strata' ? 'Update Strata?' : 'Update engine?')} onClose={closeConfirm} actions={<><Btn onClick={closeConfirm}>{tr("Cancel")}</Btn><Btn variant="primary" disabled={!!active || starting || (confirm !== 'update-strata' && (native?.instances.length ?? 0) > 0)} onClick={() => void operate(confirm)}>{tr(starting ? 'Starting…' : 'Update')}</Btn></>}>{confirm === 'update-strata' ? <p>{tr("Strata downloads the update, stops the loaded model if there is one, installs the update and restarts. Your models, chats and settings are kept, and the model is loaded again afterwards.")}</p> : <p>{tr("The native installer updates the installation. Model files and settings are kept. Unload native models before updating.")}</p>}{tr(active ? <p className="small muted" role="status">{tr("Another update is still running. Wait for it to finish.")}</p> : null)}{tr(confirmError ? <p className="inline-error" role="alert">{confirmError}</p> : null)}{tr(confirm === 'update-strata' && result?.strata?.installPathWarning ? <p className="small muted" role="status">{result.strata.installPathWarning}</p> : null)}{tr(confirm !== 'update-strata' && (native?.instances.length ?? 0) > 0 ? <p className="small muted">{tr("Open Models and unload the running native models first.")}</p> : null)}</Dialog>
+    <Dialog open={!!confirm && !(confirm === 'update-engine' && withModel)} compact title={tr(confirm === 'update-quasar' ? 'Update Quasar?' : 'Update engine?')} onClose={closeConfirm} actions={<><Btn onClick={closeConfirm}>{tr("Cancel")}</Btn><Btn variant="primary" disabled={!!active || starting || (confirm !== 'update-quasar' && (native?.instances.length ?? 0) > 0)} onClick={() => void operate(confirm)}>{tr(starting ? 'Starting…' : 'Update')}</Btn></>}>{confirm === 'update-quasar' ? <p>{tr("Quasar downloads the update, stops the loaded model if there is one, installs the update and restarts. Your models, chats and settings are kept, and the model is loaded again afterwards.")}</p> : <p>{tr("The native installer updates the installation. Model files and settings are kept. Unload native models before updating.")}</p>}{tr(active ? <p className="small muted" role="status">{tr("Another update is still running. Wait for it to finish.")}</p> : null)}{tr(confirmError ? <p className="inline-error" role="alert">{confirmError}</p> : null)}{tr(confirm === 'update-quasar' && result?.strata?.installPathWarning ? <p className="small muted" role="status">{result.quasar.installPathWarning}</p> : null)}{tr(confirm !== 'update-quasar' && (native?.instances.length ?? 0) > 0 ? <p className="small muted">{tr("Open Models and unload the running native models first.")}</p> : null)}</Dialog>
   </>;
 }
 
-/** "Strata 0.2.32 · Engine 0.1.74 · Harness 0.2.1": the app's own version first, the engine and harness beside it (About). */
+/** "Quasar 0.2.32 · Engine 0.1.74 · Harness 0.2.1": the app's own version first, the engine and harness beside it (About). */
 export function AboutVersions() {
     const native = useNative();
     const app = releaseVersionBadge(appVersionLabel(useStore(s => s.setup?.app.version), native?.version));
@@ -120,5 +120,5 @@ export function AboutVersions() {
     const engine = shownEngineVersion(native, engineVersion);
     const [harnessVersion, setHarnessVersion] = useState<string | null>(null);
     useEffect(() => { let alive = true; api.get<{ harness?: { version?: string | null } }>('/api/agent/status').then(s => { if (alive) setHarnessVersion(s.harness?.version ?? null); }).catch(() => undefined); return () => { alive = false; }; }, []);
-    return <p className="settings-about-version"><strong>{tr("Strata")} {app ?? ''}</strong>{engine ? <span className="muted"> · {tr("Engine")} {engine}</span> : null}{harnessVersion ? <span className="muted"> · {tr("Harness")} {harnessVersion}</span> : null}</p>;
+    return <p className="settings-about-version"><strong>{tr("Quasar")} {app ?? ''}</strong>{engine ? <span className="muted"> · {tr("Engine")} {engine}</span> : null}{harnessVersion ? <span className="muted"> · {tr("Harness")} {harnessVersion}</span> : null}</p>;
 }

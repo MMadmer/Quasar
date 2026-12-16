@@ -10,9 +10,9 @@
 //   continue  history = first half of the prompt; generate its second half (natural continuation)
 //   copy      history = the whole prompt; generate its middle third again (output quoting input: edits)
 // No model runs; this measures the drafter on text, not on the model's own outputs.
-#include "strata/spec/suffix_drafter.hpp"
-#include "strata/spec/pack_bpe_codec.hpp"
-#include "strata/spec/draft_policy.hpp"
+#include "quasar/spec/suffix_drafter.hpp"
+#include "quasar/spec/pack_bpe_codec.hpp"
+#include "quasar/spec/draft_policy.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -27,7 +27,7 @@
 #include <unordered_map>
 #include <vector>
 
-using strata::spec::SuffixDrafter;
+using quasar::spec::SuffixDrafter;
 
 namespace {
 int g_fail = 0;
@@ -204,7 +204,7 @@ void unit_tests() {
     }
     {   // 10. shadow_json_escape exactness
         const std::string raw = std::string("a\"b\\c\nd\re\tf") + std::string(1, '\x01') + std::string(1, '\x1f');
-        const std::string esc = strata::spec::shadow_json_escape(raw);
+        const std::string esc = quasar::spec::shadow_json_escape(raw);
         check(esc == "a\\\"b\\\\c\\nd\\re\\tf\\u0001\\u001f", "shadow_json_escape handles quotes, backslashes, controls");
     }
     {   // 11. Lazy zero-decode / zero-encode on prose & bare Markdown ---, split-backslash & speculative propose_after,
@@ -243,8 +243,8 @@ void unit_tests() {
                     }
                 }
             }
-            strata::spec::ShadowCodec api() {
-                strata::spec::ShadowCodec c;
+            quasar::spec::ShadowCodec api() {
+                quasar::spec::ShadowCodec c;
                 c.ctx = this;
                 c.piece = [](void* ctx, int32_t id, const char** d, size_t* l) -> bool {
                     auto* tc = static_cast<ToyCodec*>(ctx);
@@ -331,7 +331,7 @@ void unit_tests() {
             const std::string code = "int compute_val(int x) {\n  int y = x + 1;\n  return y;\n}\n";
             std::vector<int32_t> prompt, esc_toks;
             tc.encode_str(code, prompt);
-            tc.encode_str("{\"content\": \"" + strata::spec::shadow_json_escape(code), esc_toks);
+            tc.encode_str("{\"content\": \"" + quasar::spec::shadow_json_escape(code), esc_toks);
             SuffixDrafter d(3, 32, 1024);
             d.set_shadow_codec(tc.api());
             d.append(prompt.data(), prompt.size());
@@ -642,7 +642,7 @@ void unit_tests() {
             h.push_back(COMMA); h.push_back(SP); h.push_back(ORD); h.push_back(DASH);
             h.push_back(D0 + 0); h.push_back(D0 + 0); h.push_back(D0 + 0); h.push_back(D0 + 1); h.push_back(D0 + 0);
             int32_t pout[16] = {};
-            const int pk = strata::spec::numeric_progression_draft(h, D0, 12, pout);
+            const int pk = quasar::spec::numeric_progression_draft(h, D0, 12, pout);
             check(pk == 12 && pout[0] == D0 + 2 && pout[1] == COMMA && pout[2] == SP && pout[3] == ORD &&
                   pout[4] == DASH && pout[5] == D0 + 0 && pout[6] == D0 + 0 && pout[7] == D0 + 0 &&
                   pout[8] == D0 + 1 && pout[9] == D0 + 0 && pout[10] == D0 + 3,
@@ -688,7 +688,7 @@ void unit_tests() {
                 const std::string code = "int compute_val(int x) {\n  int y = x + 1;\n  return y;\n}\n";
                 std::vector<int32_t> prompt, esc_toks;
                 tc.encode_str(code, prompt);
-                tc.encode_str("{\"content\": \"" + strata::spec::shadow_json_escape(code), esc_toks);
+                tc.encode_str("{\"content\": \"" + quasar::spec::shadow_json_escape(code), esc_toks);
                 SuffixDrafter d(3, 32, 1024);
                 d.set_v3(v3_on);
                 d.set_shadow_codec(tc.api());
@@ -734,21 +734,21 @@ void unit_tests() {
         {
             // 12d. Monotonic line-number stripping: positive formats + adversarial negative controls
             std::string stripped;
-            check(strata::spec::shadow_strip_line_numbers("1: int a = 1;\n2: int b = 2;\n3: int c = 3;\n4: int d = 4;\n5: return a;\n", stripped) &&
+            check(quasar::spec::shadow_strip_line_numbers("1: int a = 1;\n2: int b = 2;\n3: int c = 3;\n4: int d = 4;\n5: return a;\n", stripped) &&
                   stripped == "int a = 1;\nint b = 2;\nint c = 3;\nint d = 4;\nreturn a;\n",
                   "Stage 3A strips >=5 contiguous monotonic ':' line numbers");
-            check(strata::spec::shadow_strip_line_numbers("   10\xE2\x86\x92  fn a()\n   11\xE2\x86\x92  fn b()\n   12\xE2\x86\x92  fn c()\n   13\xE2\x86\x92  fn d()\n   14\xE2\x86\x92  fn e()\n", stripped) &&
+            check(quasar::spec::shadow_strip_line_numbers("   10\xE2\x86\x92  fn a()\n   11\xE2\x86\x92  fn b()\n   12\xE2\x86\x92  fn c()\n   13\xE2\x86\x92  fn d()\n   14\xE2\x86\x92  fn e()\n", stripped) &&
                   stripped == "  fn a()\n  fn b()\n  fn c()\n  fn d()\n  fn e()\n",
                   "Stage 3A strips '→' line numbers while preserving code indentation");
-            check(!strata::spec::shadow_strip_line_numbers("1: a\n2: b\n3: c\n4: d\n", stripped),
+            check(!quasar::spec::shadow_strip_line_numbers("1: a\n2: b\n3: c\n4: d\n", stripped),
                   "Stage 3A rejects <5 consecutive lines");
-            check(!strata::spec::shadow_strip_line_numbers("  8080: 80\n  8081: 81\n  8082: 82\n  8083: 83\n  8084: 84\n  8085: 85\n", stripped),
+            check(!quasar::spec::shadow_strip_line_numbers("  8080: 80\n  8081: 81\n  8082: 82\n  8083: 83\n  8084: 84\n  8085: 85\n", stripped),
                   "Stage 3A NEVER strips YAML port maps (8080: 80..8085: 85)");
-            check(!strata::spec::shadow_strip_line_numbers("12:34\n13:34\n14:34\n15:34\n16:34\n", stripped),
+            check(!quasar::spec::shadow_strip_line_numbers("12:34\n13:34\n14:34\n15:34\n16:34\n", stripped),
                   "Stage 3A NEVER strips timestamps (12:34..16:34)");
-            check(!strata::spec::shadow_strip_line_numbers("case 10: break;\ncase 11: break;\ncase 12: break;\ncase 13: break;\ncase 14: break;\n", stripped),
+            check(!quasar::spec::shadow_strip_line_numbers("case 10: break;\ncase 11: break;\ncase 12: break;\ncase 13: break;\ncase 14: break;\n", stripped),
                   "Stage 3A NEVER strips C switch cases");
-            check(!strata::spec::shadow_strip_line_numbers("1. first item\n2. second item\n3. third item\n4. fourth item\n5. fifth item\n", stripped),
+            check(!quasar::spec::shadow_strip_line_numbers("1. first item\n2. second item\n3. third item\n4. fourth item\n5. fifth item\n", stripped),
                   "Stage 3A NEVER strips numbered Markdown lists");
         }
         {
@@ -833,8 +833,8 @@ void unit_tests() {
                         }
                     }
                 }
-                strata::spec::ShadowCodec api() {
-                    strata::spec::ShadowCodec c;
+                quasar::spec::ShadowCodec api() {
+                    quasar::spec::ShadowCodec c;
                     c.ctx = this;
                     c.piece = [](void* ctx, int32_t id, const char** d, size_t* l) -> bool {
                         auto* g = static_cast<Gpt2ArrowCodec*>(ctx);
@@ -1040,8 +1040,8 @@ struct EvalBpeCodec {
         }
     }
 
-    strata::spec::ShadowCodec api() {
-        strata::spec::ShadowCodec c;
+    quasar::spec::ShadowCodec api() {
+        quasar::spec::ShadowCodec c;
         c.ctx = this;
         c.piece = [](void* ctx, int32_t id, const char** d, size_t* l) -> bool {
             auto* ec = static_cast<EvalBpeCodec*>(ctx);
@@ -1070,11 +1070,11 @@ struct EvalBpeCodec {
 };
 
 struct CountingPackShim {
-    const strata::spec::PackBpeCodec* codec = nullptr;
+    const quasar::spec::PackBpeCodec* codec = nullptr;
     int64_t decode_calls = 0;
     int64_t encode_calls = 0;
-    strata::spec::ShadowCodec api() {
-        strata::spec::ShadowCodec c;
+    quasar::spec::ShadowCodec api() {
+        quasar::spec::ShadowCodec c;
         c.ctx = this;
         c.piece = [](void* ctx, int32_t id, const char** d, size_t* l) -> bool {
             return static_cast<CountingPackShim*>(ctx)->codec->piece(id, d, l);
@@ -1119,7 +1119,7 @@ static int run_replay_suite(int argc, char** argv) {
         std::fprintf(stderr, "usage: suffix_drafter_test --replay-suite SUITE_FILE [--tokenizer DIR] [--k 63] [--digit0 15] [--cons 12] [--no-shadow] [--policy] [--json-out OUT.json]\n");
         return 2;
     }
-    strata::spec::PackBpeCodec pack_codec;
+    quasar::spec::PackBpeCodec pack_codec;
     if (!tok_dir.empty()) {
         std::string err;
         if (!pack_codec.load(tok_dir, err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }
@@ -1173,7 +1173,7 @@ static int run_replay_suite(int argc, char** argv) {
         d.set_prompt_len(prompt_ids.size());
 
         // Typical RTX 5090 Qwen4-35B W64 verify ms curve for --policy mode
-        strata::spec::DraftPolicy policy(K + 1);
+        quasar::spec::DraftPolicy policy(K + 1);
         if (use_policy) {
             std::vector<double> ms((size_t) (K + 1), 5.0);
             for (int t = 1; t <= K + 1; ++t) ms[(size_t) (t - 1)] = 4.2 + 0.18 * (double) (t - 1);
@@ -1269,7 +1269,7 @@ int main(int argc, char** argv) {
         return run_replay_suite(argc, argv);
     }
     if (argc >= 3 && std::strcmp(argv[1], "--bpe-encode") == 0) {
-        strata::spec::PackBpeCodec codec;
+        quasar::spec::PackBpeCodec codec;
         std::string err;
         if (!codec.load(argv[2], err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }
         std::string input((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
@@ -1280,7 +1280,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc >= 6 && std::strcmp(argv[1], "--replay-shadow") == 0) {
-        strata::spec::PackBpeCodec codec;
+        quasar::spec::PackBpeCodec codec;
         std::string err;
         if (!codec.load(argv[2], err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }
         const int K = std::max(1, std::atoi(argv[3]));

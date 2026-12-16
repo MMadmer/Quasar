@@ -1,4 +1,4 @@
-"""Round 4 (Q4-METAL2, real Mac): `strata launch --mtp on` / `--drafting mtp` on an INSTALLED Mac UD-Q4_K_XL without the Metal draft layer said "already installed with these choices" and fetched nothing.
+"""Round 4 (Q4-METAL2, real Mac): `quasar launch --mtp on` / `--drafting mtp` on an INSTALLED Mac UD-Q4_K_XL without the Metal draft layer said "already installed with these choices" and fetched nothing.
 runner.layer_back now says yes for exactly that case (a UD GGUF build on any backend, the layer named, none for that backend), so setup runs again with --mtp on; Auto, Off, a whole layer and the tiers are untouched."""
 from __future__ import annotations
 
@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import runner
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
-from strata_control import qwen4_family as F
+from quasar_cli.launch import runner
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
+from quasar_control import qwen4_family as F
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 

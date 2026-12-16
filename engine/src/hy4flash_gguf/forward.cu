@@ -3,54 +3,54 @@
 #include <intrin.h>
 #endif
 #include <set>
-#include "strata/hy4flash_gguf/expert_heat.hpp"
-#include "strata/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/expert_heat.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
 
 // NVTX range markers for profiling: only where the toolkit ships the header (CUDA 13 without the nvtx package does not).
 #if defined(__has_include)
 #if __has_include(<nvtx3/nvToolsExt.h>)
 #include <nvtx3/nvToolsExt.h>
-#define STRATA_HY4_HAVE_NVTX 1
+#define QUASAR_HY4_HAVE_NVTX 1
 #endif
 #endif
-#if defined(STRATA_HY4_HAVE_NVTX)
+#if defined(QUASAR_HY4_HAVE_NVTX)
 namespace { struct OffloadNvtx { explicit OffloadNvtx(const char* n){nvtxRangePushA(n);} ~OffloadNvtx(){nvtxRangePop();} }; }
 #else
 namespace { struct OffloadNvtx { explicit OffloadNvtx(const char*){} }; }
 #endif
-#include "strata/hy4flash_gguf/forward.hpp"
-#include "strata/hy4flash_gguf/dfly.hpp"
+#include "quasar/hy4flash_gguf/forward.hpp"
+#include "quasar/hy4flash_gguf/dfly.hpp"
 
-#include "strata/hy4flash_gguf/engram_io.hpp"
-#include "strata/ngram/ple_reader.hpp"
+#include "quasar/hy4flash_gguf/engram_io.hpp"
+#include "quasar/ngram/ple_reader.hpp"
 
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/core/expert_source.hpp"
-#include "strata/hy4flash_gguf/host_memory.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/core/expert_source.hpp"
+#include "quasar/hy4flash_gguf/host_memory.hpp"
 #include "cpu_split_fit.hpp"
-#include "strata/core/host_graph_launch.hpp"
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/window.hpp"
-#include "strata/hy4flash_gguf/round_state.hpp"
-#include "strata/hy4flash_gguf/mtp.hpp"
-#if defined(STRATA_HY4_FLASH_GPU_SAMPLER)
-#include "strata/hy4flash_gguf/gpu_sampler.hpp"
+#include "quasar/core/host_graph_launch.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/window.hpp"
+#include "quasar/hy4flash_gguf/round_state.hpp"
+#include "quasar/hy4flash_gguf/mtp.hpp"
+#if defined(QUASAR_HY4_FLASH_GPU_SAMPLER)
+#include "quasar/hy4flash_gguf/gpu_sampler.hpp"
 #endif
-#include "strata/hy4flash_gguf/prefill_moe.hpp"
-#include "strata/hy4flash_gguf/cpu_experts.hpp"
-#include "strata/hy4flash_gguf/engram.hpp"
-#include "strata/hy4flash_gguf/geometry.hpp"
-#include "strata/hy4flash_gguf/ihc.hpp"
-#include "strata/hy4flash_gguf/indexer.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/hy4flash_gguf/mat.hpp"
-#include "strata/hy4flash_gguf/model_file.hpp"
-#include "strata/hy4flash_gguf/fp8.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/prefill_moe.hpp"
+#include "quasar/hy4flash_gguf/cpu_experts.hpp"
+#include "quasar/hy4flash_gguf/engram.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/ihc.hpp"
+#include "quasar/hy4flash_gguf/indexer.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
+#include "quasar/hy4flash_gguf/model_file.hpp"
+#include "quasar/hy4flash_gguf/fp8.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include "own/device.hpp"
 #include "own/host_alloc.hpp"
-#include "strata/kernels/pdl.hpp"
+#include "quasar/kernels/pdl.hpp"
 
 #include <algorithm>
 #include <array>
@@ -75,7 +75,7 @@ namespace { struct OffloadNvtx { explicit OffloadNvtx(const char*){} }; }
 #include <unordered_set>
 #include <vector>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #else
 #include <cuda_runtime.h>
@@ -91,20 +91,20 @@ namespace { struct OffloadNvtx { explicit OffloadNvtx(const char*){} }; }
 
 
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 // Collect row-read statistics separately from the synchronization used in phase timing.
 double g_engram_secs = 0.0;      ///< wall inside the row read
 long g_engram_steps = 0;         ///< calls that read rows
 long g_engram_requests = 0;      ///< rows asked for, with repeats
 long g_engram_recur = 0;         ///< of those, ones whose id had been asked for before in this process
-std::unordered_set<uint64_t> g_engram_seen;   ///< STRATA_HY4_FLASH_ENGRAM_STATS=1 only
+std::unordered_set<uint64_t> g_engram_seen;   ///< QUASAR_HY4_FLASH_ENGRAM_STATS=1 only
 
 /// The recurrence set is unbounded, so it is opt-in: 660,006,416 possible rows and a long run would grow
 /// it without limit. The timing above is always on, because two `steady_clock` reads a step are free.
 bool engram_stats_on() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ENGRAM_STATS");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ENGRAM_STATS");
         return v != nullptr && std::atoi(v) != 0;
     }();
     return on;
@@ -190,27 +190,27 @@ struct LayerMajorCall {
 };
 thread_local LayerMajorCall* g_layer_major=nullptr;
 bool layer_major_state_device(){
-    static const bool on=[]{const char* v=std::getenv("STRATA_HY4_FLASH_PREFILL_LM_R");
+    static const bool on=[]{const char* v=std::getenv("QUASAR_HY4_FLASH_PREFILL_LM_R");
         return v && std::string(v)=="vram";}();
     return on;
 }
-bool prefill_borrow_on(){static const bool on=[]{const char* v=std::getenv("STRATA_HY4_FLASH_PREFILL_BORROW");return v&&std::atoi(v)!=0;}();return on;}
+bool prefill_borrow_on(){static const bool on=[]{const char* v=std::getenv("QUASAR_HY4_FLASH_PREFILL_BORROW");return v&&std::atoi(v)!=0;}();return on;}
 thread_local bool g_auto_dispatch=false;
 thread_local int g_auto_chunk=0;
 bool auto_chunk_on(){
     static const bool on=[] {
-        const char* v=std::getenv("STRATA_HY4_FLASH_PREFILL_CHUNK");
+        const char* v=std::getenv("QUASAR_HY4_FLASH_PREFILL_CHUNK");
         return v && std::strcmp(v,"auto")==0;
     }();return on;
 }
 int auto_chunk_cap(){
     static const int cap=[] {
-        const char* v=std::getenv("STRATA_HY4_FLASH_PREFILL_AUTO_MAX");
+        const char* v=std::getenv("QUASAR_HY4_FLASH_PREFILL_AUTO_MAX");
         return v?std::max(128,std::min(8192,std::atoi(v))):8192;
     }();return cap;
 }
 
-bool layer_major_on(){static const bool on=[]{const char* v=std::getenv("STRATA_HY4_FLASH_PREFILL_LAYER_MAJOR");return v&&std::atoi(v)!=0;}();return on;}
+bool layer_major_on(){static const bool on=[]{const char* v=std::getenv("QUASAR_HY4_FLASH_PREFILL_LAYER_MAJOR");return v&&std::atoi(v)!=0;}();return on;}
 
 /// A tensor of the GGUF, uploaded to the device. Reads in chunks so a 1 GB expert tensor never needs a 1 GB
 /// host buffer of its own.
@@ -344,14 +344,14 @@ public:
         return cudaSuccess;
     }
 
-    const strata::TensorInfo* info(const std::string& name) const { return meta_.info(name); }
+    const quasar::TensorInfo* info(const std::string& name) const { return meta_.info(name); }
 
     // Default-off owner for the exact native tensor bytes, never a dequantized copy.
     bool dense_arena_ready() const { return dense_arena_.p != nullptr; }
     bool dense_arena_failed() const { return dense_arena_failed_; }
     void dense_take_check(const std::string& name) {
         static const int fail_at = [] {
-            const char* v=std::getenv("STRATA_HY4_FLASH_DENSE_ARENA_FAIL_TAKE");
+            const char* v=std::getenv("QUASAR_HY4_FLASH_DENSE_ARENA_FAIL_TAKE");
             return v ? std::atoi(v) : 0;
         }();
         if (fail_at > 0 && name == "blk.20.ffn_routed_up.weight" && ++dense_take_count_ == fail_at) {
@@ -382,7 +382,7 @@ public:
             // Match the existing MMQ allocator contract for every supported tensor/type.
             std::size_t guard = 0;
             if (!t->shape.empty() && t->shape[0] <= (uint64_t)std::numeric_limits<int64_t>::max())
-                guard = strata::hy4_flash::pgemm::overread_bytes((int)t->type,(int64_t)t->shape[0]);
+                guard = quasar::hy4_flash::pgemm::overread_bytes((int)t->type,(int64_t)t->shape[0]);
             if (guard > max-total || guard > max-guard_total) {
                 err="dense arena MMQ guard overflow";return false;
             }
@@ -394,11 +394,11 @@ public:
         }
         total = (total + 255) & ~(std::size_t) 255;
         std::size_t before=0, device_total=0, after=0;
-        strata::hy4_flash::own::mem_info(&before, &device_total);
+        quasar::hy4_flash::own::mem_info(&before, &device_total);
         Buf candidate(total);
         if (!candidate.p) { err = "dense arena allocation failed: " + std::to_string(total); return false; }
-        strata::hy4_flash::own::mem_info(&after, &device_total);
-        const char* inject = std::getenv("STRATA_HY4_FLASH_DENSE_ARENA_FAIL_STAGE");
+        quasar::hy4_flash::own::mem_info(&after, &device_total);
+        const char* inject = std::getenv("QUASAR_HY4_FLASH_DENSE_ARENA_FAIL_STAGE");
         const int fail_stage = inject ? std::atoi(inject) : 0;
         auto fail = [&](const char* why) {
             err = why;
@@ -470,9 +470,9 @@ public:
 
     /// Upload `name`; an empty Buf when it is absent or does not fit.
     Buf upload(const std::string& name, int* type = nullptr, std::vector<int64_t>* shape = nullptr) {
-        const strata::TensorInfo* t = info(name);
+        const quasar::TensorInfo* t = info(name);
         if (t == nullptr) return Buf();
-        const std::size_t bytes = (std::size_t) strata::tensor_payload_bytes(*t);
+        const std::size_t bytes = (std::size_t) quasar::tensor_payload_bytes(*t);
         Buf b(bytes);
         if (b.p == nullptr) return Buf();
         if (chunk_.empty()) chunk_.resize(16u << 20);
@@ -544,11 +544,11 @@ void dequant_q8_0_row(const uint8_t* src, int n, float* out) {
 
 std::string blk(int l) { return "blk." + std::to_string(l) + "."; }
 
-/// STRATA_HY4_FLASH_GRAPHS=0 turns graph capture off, for telling what it is worth and for a card or driver
+/// QUASAR_HY4_FLASH_GRAPHS=0 turns graph capture off, for telling what it is worth and for a card or driver
 /// where capture misbehaves. On by default.
 bool graphs_enabled() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_GRAPHS");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_GRAPHS");
         return v == nullptr || std::atoi(v) != 0;
     }();
     return on;
@@ -635,7 +635,7 @@ private:
 /// Leave enough device memory for forward scratch when admitting weights to the cache.
 bool room_for(std::size_t bytes) {
     const std::size_t headroom = (std::size_t) 5 << 30;
-    const auto budget = strata::hy4_flash::own::device_budget(strata::hy4_flash::own::engine_device(), headroom);
+    const auto budget = quasar::hy4_flash::own::device_budget(quasar::hy4_flash::own::engine_device(), headroom);
     return budget.free_b > bytes + budget.reserve_b;   // a failed query leaves free_b at 0: no room, as before
 }
 
@@ -907,7 +907,7 @@ struct ExpertSlices {
     enum class CpuSplit { Fixed, Ratio, Auto };
     CpuSplit cpu_split=CpuSplit::Fixed;
     double cpu_gpu_frac=0.55;     ///< the GPU's share of the misses for `ratio`, and `auto`'s cold start
-    strata::hy4_flash::PcieModel cpu_cost{};   ///< owned by async_loop: it alone picks, samples and solves
+    quasar::hy4_flash::PcieModel cpu_cost{};   ///< owned by async_loop: it alone picks, samples and solves
     CpuSplitFit cpu_fit{};
     CpuSplitProbe cpu_probe{};
     // The last decision, written by `choose_cpu` and read by `async_loop` when it samples. Both run on the
@@ -1413,32 +1413,32 @@ struct ExpertSlices {
 
     bool configure_cpu_experts() {
         if (cpu_experts) return true;
-        const char* cap = std::getenv("STRATA_HY4_FLASH_CPU_MISS_MAX");
+        const char* cap = std::getenv("QUASAR_HY4_FLASH_CPU_MISS_MAX");
         cpu_max = cap ? std::atoi(cap) : 0;
         if (cpu_max < 0 || cpu_max > kWays) return false;
         if (!cpu_max) return true;
 
-        const char* cache_first = std::getenv("STRATA_HY4_FLASH_CPU_CACHE_FIRST");
+        const char* cache_first = std::getenv("QUASAR_HY4_FLASH_CPU_CACHE_FIRST");
         cpu_cache_first = !cache_first || std::atoi(cache_first) != 0;
-        if (const char* split = std::getenv("STRATA_HY4_FLASH_CPU_SPLIT")) {
+        if (const char* split = std::getenv("QUASAR_HY4_FLASH_CPU_SPLIT")) {
             const std::string policy(split);
             if (policy == "fixed") cpu_split = CpuSplit::Fixed;
             else if (policy == "ratio") cpu_split = CpuSplit::Ratio;
             else if (policy == "auto") cpu_split = CpuSplit::Auto;
             else return false;
         }
-        if (const char* fraction = std::getenv("STRATA_HY4_FLASH_GPU_MISS_FRAC")) {
+        if (const char* fraction = std::getenv("QUASAR_HY4_FLASH_GPU_MISS_FRAC")) {
             cpu_gpu_frac = std::atof(fraction);
             if (!(cpu_gpu_frac >= 0.0 && cpu_gpu_frac <= 1.0)) return false;
         }
         if (cpu_split == CpuSplit::Auto) {
-            if (const char* probe = std::getenv("STRATA_HY4_FLASH_CPU_EXPLORE")) {
+            if (const char* probe = std::getenv("QUASAR_HY4_FLASH_CPU_EXPLORE")) {
                 if (std::strcmp(probe,"adaptive")==0) cpu_probe.enabled=true;
                 else if (std::strcmp(probe,"default")!=0) return false;
             }
-            if (!cpu_fit.configure_auto(std::getenv("STRATA_HY4_FLASH_CPU_FIT"))) return false;
+            if (!cpu_fit.configure_auto(std::getenv("QUASAR_HY4_FLASH_CPU_FIT"))) return false;
         }
-        const char* cw = std::getenv("STRATA_HY4_FLASH_CPU_WORKERS");
+        const char* cw = std::getenv("QUASAR_HY4_FLASH_CPU_WORKERS");
         const int workers = cw ? std::atoi(cw) : 8;
         if (workers <= 0) return false;
         cpu_experts = std::make_unique<CpuExperts>(workers);
@@ -1461,14 +1461,14 @@ struct ExpertSlices {
             if (!configure_cpu_experts()) return false;
             if (cpu_max && cudaStreamCreateWithFlags(&cpu_copy,cudaStreamNonBlocking)!=cudaSuccess)
                 return false;
-            const char* dp=std::getenv("STRATA_HY4_FLASH_ASYNC_DEVICE_PLAN");async_device_plan=dp&&std::atoi(dp)!=0;
+            const char* dp=std::getenv("QUASAR_HY4_FLASH_ASYNC_DEVICE_PLAN");async_device_plan=dp&&std::atoi(dp)!=0;
             if(async_device_plan) {
                 async_map_count=slot_of.size();
                 if(!async_map_count || cudaMalloc((void**)&async_device_slots,async_map_count*sizeof(int32_t))!=cudaSuccess)return false;
             }
-            const char* de=std::getenv("STRATA_HY4_FLASH_DEVICE_EPOCH");
+            const char* de=std::getenv("QUASAR_HY4_FLASH_DEVICE_EPOCH");
             const bool epoch_requested=de&&std::atoi(de)!=0;
-            const char* rp=std::getenv("STRATA_HY4_FLASH_ASYNC_ROUTER_PUBLISH");
+            const char* rp=std::getenv("QUASAR_HY4_FLASH_ASYNC_ROUTER_PUBLISH");
             async_device_epoch=epoch_requested && async_device_plan && rp && std::atoi(rp)!=0 &&
                                own::router_sigmoid_supported(n_expert,k);
             for(int pi=0;pi<n_pools && async_device_epoch;++pi)
@@ -1480,7 +1480,7 @@ struct ExpertSlices {
                 const std::size_t bytes=pool_of.size()*2*sizeof(uint32_t);
                 if(!bytes || cudaMalloc((void**)&async_epoch_arena,bytes)!=cudaSuccess ||
                    cudaMemset(async_epoch_arena,0,bytes)!=cudaSuccess ||
-                   strata::hy4_flash::own::device_sync()!=cudaSuccess)return false;
+                   quasar::hy4_flash::own::device_sync()!=cudaSuccess)return false;
                 std::fprintf(stderr,"HY4_FLASH_DEVICE_EPOCH active=1 layers=%zu bytes=%zu\n",pool_of.size(),bytes);
             } else if(epoch_requested) {
                 std::fprintf(stderr,"HY4_FLASH_DEVICE_EPOCH active=0 fallback=legacy requires-device-plan-fused-router-permanent-slots\n");
@@ -1491,12 +1491,12 @@ struct ExpertSlices {
 
             const char* direct=std::getenv("HY4_FLASH_CAUSAL_DIRECT_MMAP");async_direct=direct&&std::atoi(direct)!=0;
             const char* abort=std::getenv("HY4_FLASH_ASYNC_ABORT_LAYER");async_abort_layer=abort?std::atoi(abort):-1;
-            async_device=strata::hy4_flash::own::engine_device();
+            async_device=quasar::hy4_flash::own::engine_device();
             std::size_t max_stride[3]={};
             for(int pi=0;pi<n_pools;++pi)for(int r=0;r<3;++r)max_stride[r]=std::max(max_stride[r],pools[pi].stride_r[r]);
             for(int w=0;w<kWays;++w)for(int r=0;r<3;++r)if(pin_bytes[w][r]<max_stride[r]) {
                 if(pin[w][r])cudaFreeHost(pin[w][r]);pin[w][r]=nullptr;
-                if(cudaHostAlloc(&pin[w][r],max_stride[r],strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault))!=cudaSuccess)return false;
+                if(cudaHostAlloc(&pin[w][r],max_stride[r],quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault))!=cudaSuccess)return false;
                 pin_bytes[w][r]=max_stride[r];
             }
             const std::size_t max_host=(max_stride[0]+max_stride[1]+max_stride[2])*kWays;
@@ -1515,13 +1515,13 @@ struct ExpertSlices {
                     a->destination[r]=static_cast<char*>(tier.p)+pools[pi].plane[r];a->destination_stride[r]=pools[pi].stride_r[r];
                     a->host_plane[r]=a->host_stride;a->host_stride+=a->stride[r];
                 }
-                if(cudaHostAlloc((void**)&a->host,sizeof(ExpertAsyncMailbox),strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess)return false;
+                if(cudaHostAlloc((void**)&a->host,sizeof(ExpertAsyncMailbox),quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess)return false;
                 std::memset(a->host,0,sizeof(ExpertAsyncMailbox));
                 // The GPU branch's two stamps, mapped like the mailbox so the device writes them where the
                 // host reads them. Allocated per layer and kept for the engine's life, so the address the
                 // graph captured stays valid; `fixed` allocates nothing and launches no stamp node.
                 if(cpu_max && cpu_split!=CpuSplit::Fixed) {
-                    if(cudaHostAlloc((void**)&a->split_stats_host,2*sizeof(unsigned long long),strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess)return false;
+                    if(cudaHostAlloc((void**)&a->split_stats_host,2*sizeof(unsigned long long),quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess)return false;
                     a->split_stats_host[0]=a->split_stats_host[1]=0;
                     if(cudaHostGetDevicePointer((void**)&a->group.split_stats,a->split_stats_host,0)!=cudaSuccess)return false;
                 }
@@ -1530,7 +1530,7 @@ struct ExpertSlices {
                    cudaMalloc((void**)&a->group.miss_index,k*sizeof(int32_t))!=cudaSuccess)return false;
                 cudaMemset(a->group.hit_index,0xff,k*sizeof(int32_t));cudaMemset(a->group.miss_index,0xff,k*sizeof(int32_t));
                 a->group.planes={a->destination[0],a->destination_stride[0],a->destination[1],a->destination_stride[1],a->destination[2],a->destination_stride[2],nullptr};
-                const char* fork_env=std::getenv("STRATA_HY4_FLASH_ASYNC_SHARED_STREAM");
+                const char* fork_env=std::getenv("QUASAR_HY4_FLASH_ASYNC_SHARED_STREAM");
                 if(fork_env && std::atoi(fork_env)!=0) {
                     cudaStream_t fork_stream=nullptr;cudaEvent_t fork_event=nullptr,join_event=nullptr;
                     if(cudaStreamCreateWithFlags(&fork_stream,cudaStreamNonBlocking)!=cudaSuccess)return false;
@@ -1560,9 +1560,9 @@ struct ExpertSlices {
                     a->cpu_dim=(int)gate->shape[0];
                     const std::size_t input_bytes=(std::size_t)a->cpu_dim*sizeof(float);
                     const std::size_t result_bytes=input_bytes*kWays;
-                    if(cudaHostAlloc((void**)&a->cpu_input_host,input_bytes,strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess ||
+                    if(cudaHostAlloc((void**)&a->cpu_input_host,input_bytes,quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped))!=cudaSuccess ||
                         cudaHostGetDevicePointer((void**)&a->group.cpu_input,a->cpu_input_host,0)!=cudaSuccess ||
-                        cudaHostAlloc((void**)&a->cpu_output_host,result_bytes,strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault))!=cudaSuccess ||
+                        cudaHostAlloc((void**)&a->cpu_output_host,result_bytes,quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault))!=cudaSuccess ||
                         cudaMalloc((void**)&a->cpu_output_device,result_bytes)!=cudaSuccess)return false;
                     std::memset(a->cpu_output_host,0,result_bytes);
                     a->group.cpu_parts=a->cpu_output_device;
@@ -1578,7 +1578,7 @@ struct ExpertSlices {
                 if(async_device_epoch)a->group.device_epoch=async_epoch_arena+block_id*2;
                 async_layers[block_id]=std::move(a);
             }
-            const char* pin_experts = std::getenv("STRATA_HY4_FLASH_PIN_EXPERT_MMAP");
+            const char* pin_experts = std::getenv("QUASAR_HY4_FLASH_PIN_EXPERT_MMAP");
             if (!exclusive && pin_experts && std::atoi(pin_experts) != 0) {
                 // The first forward registered the source during initialization, before prefill.
                 // Never defer multi-GiB host registration into a decode step or graph capture.
@@ -1625,7 +1625,7 @@ struct ExpertSlices {
             // Wake GPU waiters on error/destruction before any mapped memory is released.
             for(auto& a:async_layers)if(a && a->host)flag_store(&a->host->error,async_failed.load()?async_failed.load():6);
             async_thread.join();
-            cudaStreamSynchronize(copy);strata::hy4_flash::own::device_sync();
+            cudaStreamSynchronize(copy);quasar::hy4_flash::own::device_sync();
         }
         if(async_producer.joinable()) {
             {std::lock_guard<std::mutex> lock(producer_mutex);producer_stop=true;}
@@ -1837,9 +1837,9 @@ struct ExpertSlices {
         key_of.assign((std::size_t) n_slots, -1);
         used.assign((std::size_t) n_slots, 0);
         claimed.assign((std::size_t) n_slots, 0);
-        const char* hot = std::getenv("STRATA_HY4_FLASH_HOT_CACHE");
+        const char* hot = std::getenv("QUASAR_HY4_FLASH_HOT_CACHE");
         hot_cache = hot && std::atoi(hot) != 0;
-        const char* cold_cpu = std::getenv("STRATA_HY4_FLASH_HOT_CPU_COLD_FIRST");
+        const char* cold_cpu = std::getenv("QUASAR_HY4_FLASH_HOT_CPU_COLD_FIRST");
         hot_cpu_cold_first = hot_cache && cold_cpu && std::atoi(cold_cpu) != 0;
         if (hot_cache) {
             heat.reset(slot_of.size());
@@ -1905,7 +1905,7 @@ struct ExpertSlices {
     bool prefill_issue_stop = false, prefill_issue_pending = false;
     static bool prefill_host_async() {
         static const bool on = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_HOST_ASYNC");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_HOST_ASYNC");
             return v != nullptr && std::atoi(v) != 0;
         }();
         return on;
@@ -1927,7 +1927,7 @@ struct ExpertSlices {
     void prefill_schedule(std::size_t at, cudaStream_t stream) {
         if (!prefill_host_async()) { prefill_prepare(at, stream); return; }
         if (!prefill_issuer.joinable()) {
-            const int device = strata::hy4_flash::own::engine_device();
+            const int device = quasar::hy4_flash::own::engine_device();
             prefill_issue_stop = false;
             prefill_issuer = std::thread([this, device] {
                 for (;;) {
@@ -1963,7 +1963,7 @@ struct ExpertSlices {
     }
     static bool prefill_pipeline_on() {
         static const bool on = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_PIPELINE");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_PIPELINE");
             return v != nullptr && std::atoi(v) != 0;
         }();
         return on;
@@ -1987,7 +1987,7 @@ struct ExpertSlices {
             total += (std::size_t) slots * q.stride_r[r];
         }
         // The MMQ tail guard, as everywhere else a sized slot is read by MMQ.
-        total += strata::hy4_flash::pgemm::kSlotGuard;
+        total += quasar::hy4_flash::pgemm::kSlotGuard;
         if (cudaMalloc(&pring.dev, total) != cudaSuccess) {
             cudaGetLastError();
             err = "prefill ring: no room for " + std::to_string(total >> 20) + " MiB";
@@ -2000,7 +2000,7 @@ struct ExpertSlices {
         }
         for (int r = 0; r < 3; ++r) {
             pring.pin_bytes[r] = (std::size_t) slots * q.stride_r[r];
-            if (cudaHostAlloc(&pring.pin[r], pring.pin_bytes[r], strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) {
+            if (cudaHostAlloc(&pring.pin[r], pring.pin_bytes[r], quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) {
                 cudaGetLastError();
                 err = "prefill ring: no pinned staging";
                 return false;
@@ -2076,7 +2076,7 @@ struct ExpertSlices {
 
         const int n = (int) want.size();
         static const bool direct_on = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_DIRECT_DMA");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_DIRECT_DMA");
             return v != nullptr && std::atoi(v) != 0;
         }();
         bool direct = !exclusive && direct_on && gg->expert_pin_ready();
@@ -2220,7 +2220,7 @@ struct ExpertSlices {
         if (at + (std::size_t) n_expert > slot_of.size()) return nullptr;
         if (pring.tier_slot_block != block_id || pring.tier_slot_dirty) {
             static const bool compact = [] {
-                const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_RESIDENT_MMQ");
+                const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_RESIDENT_MMQ");
                 return v != nullptr && std::atoi(v) != 0;
             }();
             const int32_t* upload = slot_of.data() + at;
@@ -2356,7 +2356,7 @@ struct ExpertSlices {
         bool in_flight[kRing] = {};
         bool bad = false;
         for (int i = 0; i < kRing && !bad; ++i) {
-            if (cudaHostAlloc(&stage[i], kChunk, strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) bad = true;
+            if (cudaHostAlloc(&stage[i], kChunk, quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) bad = true;
             else if (cudaEventCreateWithFlags(&done[i], cudaEventDisableTiming) != cudaSuccess) bad = true;
         }
         const char* names[3] = {"ffn_gate_exps.weight", "ffn_up_exps.weight", "ffn_down_exps.weight"};
@@ -2503,7 +2503,7 @@ struct ExpertSlices {
                     if (pin[w][r] != nullptr) cudaFreeHost(pin[w][r]);
                     pin[w][r] = nullptr;
                     pin_bytes[w][r] = 0;
-                    if (cudaHostAlloc(&pin[w][r], stride[r], strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) return false;
+                    if (cudaHostAlloc(&pin[w][r], stride[r], quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) return false;
                     pin_bytes[w][r] = stride[r];
                 }
             }
@@ -2562,7 +2562,7 @@ struct ExpertSlices {
             if (!transfer_exclusive(block, stride, miss)) return false;
         } else if (!miss.empty()) {
             static const bool direct_option=[] {
-                const char* v=std::getenv("STRATA_HY4_FLASH_VERIFY_DIRECT_DMA");return v&&std::atoi(v)!=0;
+                const char* v=std::getenv("QUASAR_HY4_FLASH_VERIFY_DIRECT_DMA");return v&&std::atoi(v)!=0;
             }();
             const bool direct=direct_option && gg->expert_pin_ready();
             { OffloadNvtx wait_nvtx("hy4-flash.previous_copy_wait");
@@ -2761,9 +2761,9 @@ bool stage_experts_cb(int block_id, const int32_t* ids, int n, ExpertGroup* out,
     }
     s->prefill_ring_group(*bank, out);
     // Fill free tier slots from what we just staged, so the next chunk and the first decode steps find
-    // these experts resident. Opt-out with STRATA_HY4_FLASH_PREFILL_ADMIT=0 to measure what it is worth.
+    // these experts resident. Opt-out with QUASAR_HY4_FLASH_PREFILL_ADMIT=0 to measure what it is worth.
     static const bool admit = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_ADMIT");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_ADMIT");
         return v == nullptr || std::atoi(v) != 0;
     }();
     if (admit) s->prefill_ring_admit(*bank, block_id, want, static_cast<cudaStream_t>(stream));
@@ -2981,7 +2981,7 @@ int prefill_compute_chunk() {
     if(g_auto_chunk>0)return g_auto_chunk;
     static const int n = [] {
         int chunk = 512;
-        if (const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_CHUNK")) {
+        if (const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_CHUNK")) {
             const int want = std::atoi(v);
             if (want >= 1) chunk = want;
         }
@@ -2994,7 +2994,7 @@ int prefill_chunk_max() {
     if(auto_chunk_on())return auto_chunk_cap();
     const int chunk=prefill_compute_chunk();
     if(!layer_major_on())return chunk;
-    const char* v=std::getenv("STRATA_HY4_FLASH_PREFILL_SUPERCHUNK");
+    const char* v=std::getenv("QUASAR_HY4_FLASH_PREFILL_SUPERCHUNK");
     const int cap=v?std::atoi(v):8192;
     return std::max(chunk,cap);
 }
@@ -3019,7 +3019,7 @@ bool prefill_phase_transition(DenseResidency* res,const Geometry& g,const Forwar
             wk.slices.stop_window();
             if(!wk.slices.drain_async()){err="prefill borrow: async drain failed";return false;}
             wk.slices.stop_async();wk.slices.prefill_ring_close();
-            if(strata::hy4_flash::own::device_sync()!=cudaSuccess){err="prefill borrow: GPU consumers failed";return false;}
+            if(quasar::hy4_flash::own::device_sync()!=cudaSuccess){err="prefill borrow: GPU consumers failed";return false;}
             const auto graph_start=std::chrono::steady_clock::now();
             wk.invalidate_token_graph();for(auto& graph:wk.attn_graph)if(graph){cudaGraphExecDestroy(graph);graph=nullptr;}
             wk.invalidate_window_graphs();
@@ -3071,7 +3071,7 @@ bool prefill_phase_transition(DenseResidency* res,const Geometry& g,const Forwar
             }
             std::size_t full_bytes=0;for(const auto& b:sizes)for(auto per:b.per)full_bytes+=per*experts;
             const std::size_t reserve=wk.slices.tier_capacity?wk.slices.tier_capacity:std::min(full_bytes,opt.expert_vram_bytes);
-            const char* pct_env=std::getenv("STRATA_HY4_FLASH_PREFILL_LEND_PCT");
+            const char* pct_env=std::getenv("QUASAR_HY4_FLASH_PREFILL_LEND_PCT");
             const int pct=pct_env?std::atoi(pct_env):90;
             if(pct<1||pct>100||(phase&&(need>=reserve||need>reserve/100*pct||reserve-need<128*smallest))){
                 err="prefill borrow: scratch "+std::to_string(need)+" exceeds loan capacity; lower prefill chunk";return false;
@@ -3201,7 +3201,7 @@ bool prefill_phase_transition(DenseResidency* res,const Geometry& g,const Forwar
                 }
             }
 
-            const char* verify=std::getenv("STRATA_HY4_FLASH_PREFILL_VERIFY_RESTORE");
+            const char* verify=std::getenv("QUASAR_HY4_FLASH_PREFILL_VERIFY_RESTORE");
             if(verify && std::atoi(verify)!=0){
                 std::size_t checked=0;int keys=0;std::vector<unsigned char> image;
                 for(std::size_t key=0;key<es.slot_of.size();++key){
@@ -3354,7 +3354,7 @@ bool prepare_experts(const std::string& path, const Geometry& g, const ForwardOp
     // Distribute each pool's permanent slots across its layers before choosing the RAM complement.
     std::vector<int> gpu_count(blocks);
     s.ram_offset.assign(s.slot_of.size(), core::detail::kNoCacheComplement);
-    const char* direct_env = std::getenv("STRATA_HY4_FLASH_RESIDENT_DIRECT_DMA");
+    const char* direct_env = std::getenv("QUASAR_HY4_FLASH_RESIDENT_DIRECT_DMA");
     size_t spare_bytes = 0;
     if (!direct_env || std::atoi(direct_env) != 0) {
         for (int pi = 0; pi < s.n_pools; ++pi) spare_bytes += s.pools[pi].slot_bytes;
@@ -3392,12 +3392,12 @@ bool prepare_experts(const std::string& path, const Geometry& g, const ForwardOp
                 s.pools[i].ram_spare = total;
                 total += s.pools[i].slot_bytes;
             }
-            const auto status = cudaHostAlloc((void**)&s.pinned_ram, total, strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault));
+            const auto status = cudaHostAlloc((void**)&s.pinned_ram, total, quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault));
             if (status == cudaSuccess) {
                 const bool overlap = [] {
-                    if (const char* value = std::getenv("STRATA_HY4_FLASH_RESIDENT_PLANE_STREAMS"))
+                    if (const char* value = std::getenv("QUASAR_HY4_FLASH_RESIDENT_PLANE_STREAMS"))
                         return std::atoi(value) != 0;
-                    const int device = strata::hy4_flash::own::engine_device();
+                    const int device = quasar::hy4_flash::own::engine_device();
                     cudaDeviceProp props{};
                     if (cudaGetDeviceProperties(&props, device) != cudaSuccess)
                         return false;
@@ -3428,7 +3428,7 @@ bool prepare_experts(const std::string& path, const Geometry& g, const ForwardOp
             std::fprintf(stderr, "HY4_FLASH_RESIDENT transport=staged pageable_bytes=%zu\n", ram_bytes);
         }
     }
-    if (cudaHostAlloc((void**)&s.exchange, 2*s.slot_bytes, strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) {
+    if (cudaHostAlloc((void**)&s.exchange, 2*s.slot_bytes, quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault)) != cudaSuccess) {
         err = "expert exchange staging allocation failed"; return false;
     }
     size_t uploads = 0;
@@ -3505,7 +3505,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         LayerMajorCall lm;float* host=nullptr;
         lm.state_device=layer_major_state_device();
         lm.state_bytes=width*tokens.size()*sizeof(float);
-        if(!lm.state_device && cudaHostAlloc((void**)&host,lm.state_bytes,strata::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault))!=cudaSuccess){
+        if(!lm.state_device && cudaHostAlloc((void**)&host,lm.state_bytes,quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocDefault))!=cudaSuccess){
             err="layer-major: host activation buffer allocation failed";return false;}
         struct Scope{float* host;~Scope(){g_layer_major=nullptr;if(host)cudaFreeHost(host);}}scope{host};
         g_layer_major=&lm;logits_out.clear();
@@ -3605,7 +3605,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
             }
             // An exception can interrupt the shared-expert branch before its join. A failed verify
             // must drain that stream too, before the caller resets or releases captured buffers.
-            if (verify_barrier && !completed) strata::hy4_flash::own::device_sync();
+            if (verify_barrier && !completed) quasar::hy4_flash::own::device_sync();
             cudaStreamDestroy(s);
         }
     } guard{stream};
@@ -3671,15 +3671,15 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
     // The queries' absolute positions. For a prefill that is 0..nt-1; for decode it continues from the
     // cache, so RoPE and the causal mask see the real position instead of 0 again.
     const int base_pos = opt.cache != nullptr ? opt.cache->len : opt.first_pos;
-    static const char* async_env=std::getenv("STRATA_HY4_FLASH_ASYNC_MOE");
+    static const char* async_env=std::getenv("QUASAR_HY4_FLASH_ASYNC_MOE");
     const bool async_option=async_env && std::atoi(async_env)!=0;
     static const bool dfly_graph_option = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_DFLY_GRAPH");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_DFLY_GRAPH");
         if (v && std::atoi(v) == 0) return false;
         // These diagnostics read back or deliberately use a host-length attention loop.
-        for (const char* name : {"STRATA_HY4_FLASH_DFLY_PQ_LOOP", "STRATA_HY4_FLASH_DFLY_PQ_CHECK",
-                                 "STRATA_HY4_FLASH_DFLY_MOE_CHECK", "STRATA_HY4_FLASH_FUSED_CHECK",
-                                 "STRATA_HY4_FLASH_SPLIT_CHECK", "STRATA_HY4_FLASH_SEL_DIAG"}) {
+        for (const char* name : {"QUASAR_HY4_FLASH_DFLY_PQ_LOOP", "QUASAR_HY4_FLASH_DFLY_PQ_CHECK",
+                                 "QUASAR_HY4_FLASH_DFLY_MOE_CHECK", "QUASAR_HY4_FLASH_FUSED_CHECK",
+                                 "QUASAR_HY4_FLASH_SPLIT_CHECK", "QUASAR_HY4_FLASH_SEL_DIAG"}) {
             const char* d = std::getenv(name);
             if (d && std::atoi(d) != 0) return false;
         }
@@ -3691,24 +3691,24 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         !opt.on_block && !opt.on_attn && !opt.on_routing && !opt.teacher_state && !pt && !opt.poison_scratch;
     if (base_pos == 0) wk.invalidate_verify_graphs();
     static const int cpu_requested=[] {
-        const char* e=std::getenv("STRATA_HY4_FLASH_CPU_MISS_MAX");return e?std::atoi(e):0;
+        const char* e=std::getenv("QUASAR_HY4_FLASH_CPU_MISS_MAX");return e?std::atoi(e):0;
     }();
     if(cpu_requested<0 || cpu_requested>16 || (cpu_requested && !async_option)) {
-        err="STRATA_HY4_FLASH_CPU_MISS_MAX must be 0..16 and requires STRATA_HY4_FLASH_ASYNC_MOE=1";
+        err="QUASAR_HY4_FLASH_CPU_MISS_MAX must be 0..16 and requires QUASAR_HY4_FLASH_ASYNC_MOE=1";
         return false;
     }
     // Single-phase publication requires the device expert plan.
     static const bool single_phase = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ASYNC_SINGLE_PHASE");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ASYNC_SINGLE_PHASE");
         return v != nullptr && std::atoi(v) != 0;
     }();
     static const bool device_plan_on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ASYNC_DEVICE_PLAN");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ASYNC_DEVICE_PLAN");
         return v != nullptr && std::atoi(v) != 0;
     }();
     if (single_phase && (!async_option || !device_plan_on)) {
-        err = "forward_prefill: STRATA_HY4_FLASH_ASYNC_SINGLE_PHASE needs STRATA_HY4_FLASH_ASYNC_MOE=1 and "
-              "STRATA_HY4_FLASH_ASYNC_DEVICE_PLAN=1 - without the device plan the wait-all route cannot "
+        err = "forward_prefill: QUASAR_HY4_FLASH_ASYNC_SINGLE_PHASE needs QUASAR_HY4_FLASH_ASYNC_MOE=1 and "
+              "QUASAR_HY4_FLASH_ASYNC_DEVICE_PLAN=1 - without the device plan the wait-all route cannot "
               "distinguish an all-hit epoch from a real miss";
         return false;
     }
@@ -3722,7 +3722,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
     }
     // Guard the combination of asynchronous expert scheduling and PDL.
     static const bool pdl_on = [] {
-        const char* v = std::getenv("STRATA_DF_PDL");
+        const char* v = std::getenv("QUASAR_DF_PDL");
         return v != nullptr && std::atoi(v) != 0;
     }();
     static const bool async_allow_pdl = [] {
@@ -3730,7 +3730,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         return v != nullptr && std::atoi(v) != 0;
     }();
     if (async_option && pdl_on && !async_allow_pdl) {
-        err = "forward_prefill: STRATA_HY4_FLASH_ASYNC_MOE and STRATA_DF_PDL are not validated together - "
+        err = "forward_prefill: QUASAR_HY4_FLASH_ASYNC_MOE and QUASAR_DF_PDL are not validated together - "
               "set HY4_FLASH_ASYNC_ALLOW_PDL=1 to run them anyway, or unset one of them";
         return false;
     }
@@ -3798,11 +3798,11 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
     }
 
     static const bool pin_expert_mmap = [] {
-        const char* p = std::getenv("STRATA_HY4_FLASH_PIN_EXPERT_MMAP");
+        const char* p = std::getenv("QUASAR_HY4_FLASH_PIN_EXPERT_MMAP");
         return p && std::atoi(p) != 0;
     }();
     static const bool prefill_direct_dma = [] {
-        const char* v=std::getenv("STRATA_HY4_FLASH_PREFILL_DIRECT_DMA");
+        const char* v=std::getenv("QUASAR_HY4_FLASH_PREFILL_DIRECT_DMA");
         return v && std::atoi(v)!=0;
     }();
     if (!opt.resident_experts && pin_expert_mmap && (async_option || (nt>1 && prefill_direct_dma)) &&
@@ -3824,7 +3824,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
     }
 
     static const bool dense_arena_on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_DENSE_ARENA");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_DENSE_ARENA");
         return v && std::atoi(v) != 0;
     }();
     if (dense_arena_on) {
@@ -3900,7 +3900,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
             return false;
         }
         std::size_t free_bytes=0,total_bytes=0;
-        if(strata::hy4_flash::own::mem_info(&free_bytes,&total_bytes)!=cudaSuccess){err="automatic chunk: memory query failed";return false;}
+        if(quasar::hy4_flash::own::mem_info(&free_bytes,&total_bytes)!=cudaSuccess){err="automatic chunk: memory query failed";return false;}
         std::int64_t heads=0;int slots=0;std::size_t layer_bytes=0;
         for(int pi=0;pi<wk.slices.n_pools;++pi)slots=std::max(slots,wk.slices.pools[pi].n);
         for(int il=0;il<n_blocks;++il){
@@ -3921,7 +3921,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         std::size_t lendable=0;
         if(allow_borrow && !wk.slices.pools_full){
             if(!layer_major_on()){err="prefill borrow currently requires layer-major";return false;}
-            const char* pe=std::getenv("STRATA_HY4_FLASH_PREFILL_LEND_PCT");const int pct=pe?std::atoi(pe):90;
+            const char* pe=std::getenv("QUASAR_HY4_FLASH_PREFILL_LEND_PCT");const int pct=pe?std::atoi(pe):90;
             if(pct<1||pct>100){err="prefill lend percent must be 1..100";return false;}
             std::size_t smallest=SIZE_MAX;
             for(int pi=0;pi<wk.slices.n_pools;++pi){const auto& q=wk.slices.pools[pi];smallest=std::min(smallest,q.stride_r[0]+q.stride_r[1]+q.stride_r[2]);}
@@ -4198,7 +4198,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         // Read from the GGUF mapping so repeated rows can be served from the page cache.
         if (!read) {
             static const int cap = [] {
-                const char* v = std::getenv("STRATA_HY4_FLASH_ENGRAM_THREADS");
+                const char* v = std::getenv("QUASAR_HY4_FLASH_ENGRAM_THREADS");
                 const int n = v != nullptr ? std::atoi(v) : 16;
                 return n > 0 ? n : 16;
             }();
@@ -4317,7 +4317,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
 
     // Keep indexer pools alongside the KV cache for the same conversation.
     static const bool idx_on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_INDEXER");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_INDEXER");
         return v == nullptr || std::atoi(v) != 0;
     }();
     if (idx_on && opt.cache != nullptr && g.idx_key_dim > 0 && g.idx_kpool > 0 && wk.idx == nullptr) {
@@ -4354,7 +4354,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
     }
     // Each verify query needs its own visible key count and group-to-head mapping.
     static const bool pq_merged_env = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_VERIFY_PQ_MERGED");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_VERIFY_PQ_MERGED");
         return v != nullptr && std::atoi(v) != 0;
     }();
     const bool pq_crosses = wk.idx != nullptr &&
@@ -4481,12 +4481,12 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
     }
 
     static const bool token_graph_option = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_TOKEN_GRAPH");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_TOKEN_GRAPH");
         return v && std::atoi(v) != 0;
     }();
     // Only the mature partial-resident async T1 path is covered initially. Host observers,
     // prefill, no-cache and Graph0 retain the original implementation.
-    static const bool window_graph_option=[] {const char* e=std::getenv("STRATA_HY4_FLASH_WINDOW_GRAPH");return e&&std::atoi(e)!=0;}();
+    static const bool window_graph_option=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_WINDOW_GRAPH");return e&&std::atoi(e)!=0;}();
     const bool window_graph_path=window_decode && window_graph_option && graphs_enabled() &&
         wk.warm && opt.want_logits && !opt.logits_last_only && opt.dfly == nullptr;
     const bool token_path = window_graph_path || (!opt.picture && !opt.speculative && token_graph_option && graphs_enabled() && async_decode &&
@@ -4662,7 +4662,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
             S e_sc = sc_pool.get(Scratch::kEngramSc, engram_scratch);
             if (!e_sc.p) {
                 size_t free_bytes = 0, total_bytes = 0;
-                strata::hy4_flash::own::mem_info(&free_bytes, &total_bytes);
+                quasar::hy4_flash::own::mem_info(&free_bytes, &total_bytes);
                 cudaGetLastError();
                 err = "forward_prefill: cannot allocate Engram buffers for " + std::to_string(nt) +
                       " tokens (scratch " + std::to_string(engram_scratch >> 20) + " MiB, " +
@@ -4724,12 +4724,12 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         if (!hcfn.p || !qa.p || !qb.p || !kvm.p || !kb.p || !vb.p || !agate.p || !wo.p || !pan.p) {
             // Include available VRAM when reporting allocation failures.
             std::size_t mfree = 0, mtot = 0;
-            strata::hy4_flash::own::mem_info(&mfree, &mtot);
+            quasar::hy4_flash::own::mem_info(&mfree, &mtot);
             cudaGetLastError();
             err = "forward_prefill: block " + std::to_string(il) + "'s attention weights did not fit (" +
                   std::to_string((long) (mfree / (1024 * 1024))) + " MiB free of " +
                   std::to_string((long) (mtot / (1024 * 1024))) + ", " + std::to_string(nt) +
-                  "-token chunk) - lower STRATA_HY4_FLASH_PREFILL_CHUNK or --expert-vram";
+                  "-token chunk) - lower QUASAR_HY4_FLASH_PREFILL_CHUNK or --expert-vram";
             return false;
         }
         const int n_head = spec.n_heads;
@@ -4744,11 +4744,11 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         // Warm weights before capture and keep scratch pointers stable. KV position and length change on
         // device.
         static const bool verify_graph_option = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_VERIFY_GRAPH");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_VERIFY_GRAPH");
             return v == nullptr || std::atoi(v) != 0;
         }();
         static const int verify_graph_max_nt = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_VERIFY_GRAPH_MAX_NT");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_VERIFY_GRAPH_MAX_NT");
             const int n = v != nullptr ? std::atoi(v) : 4;
             return n < 1 ? 1 : (n > kWindowTokens ? kWindowTokens : n);
         }();
@@ -4777,12 +4777,12 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
                                  graphs_enabled() && wk.warm && (!async_option || wk.async_primed || spec_capture);
         // Capture attention alone when isolating FFN capture failures.
         static const bool capture_attn_only = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_CAPTURE_ATTN_ONLY");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_CAPTURE_ATTN_ONLY");
             return v != nullptr && std::atoi(v) != 0;
         }();
         // Identify the first operation that invalidates stream capture.
         static const bool capture_probe = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_CAPTURE_PROBE");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_CAPTURE_PROBE");
             return v != nullptr && std::atoi(v) != 0;
         }();
         const bool partial_attn_graph = can_capture &&
@@ -4826,12 +4826,12 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         // Per-query verification uses each token's decode key count, window floor and
         // attention split to match the single-token reduction order.
         static const bool per_query_env = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_VERIFY_PER_QUERY");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_VERIFY_PER_QUERY");
             return v != nullptr && std::atoi(v) != 0;
         }();
         // Batch per-query verification projections while retaining single-token arithmetic.
         static const bool pq_loop_env = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_DFLY_PQ_LOOP");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_DFLY_PQ_LOOP");
             return v != nullptr && std::atoi(v) != 0;
         }();
         const bool pq_merged = pq_meta.n_kv != nullptr && !pq_loop_env &&
@@ -4852,7 +4852,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         S o_sc = sc_pool.get(Scratch::kOutSc, mla_output_scratch_bytes(n_embd, v_head * n_head, nt));
         // Compute the attention gate concurrently with the exact verification path.
         static const bool gate_fork_env = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_DFLY_GATE_FORK");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_DFLY_GATE_FORK");
             return v != nullptr && std::atoi(v) != 0;
         }();
         // One stream and two events per thread AND device: made on first use, made again when the thread's
@@ -5041,7 +5041,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         probe("mla_attention");
         // Optionally compare per-query intermediate attention values against a reference.
         static const bool pq_check = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_DFLY_PQ_CHECK");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_DFLY_PQ_CHECK");
             return v != nullptr && std::atoi(v) != 0;
         }();
         if (pq_merged && pq_check) {
@@ -5197,7 +5197,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
             const int expert_dim = (int) rd.dim(1), expert_ff = (int) ge_shape[0];
             const int n_expert = (int) gi.dim(1);
             static const bool resident_mmq = [] {
-                const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_RESIDENT_MMQ");
+                const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_RESIDENT_MMQ");
                 return v != nullptr && std::atoi(v) != 0;
             }();
             // Only the slot-indexed route tables grow, roughly 12 bytes per pool slot. Without this
@@ -5209,14 +5209,14 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
             // Experimental exact expert deduplication. H20 measurements did not beat the token loop,
             // so it requires an explicit switch even inside the opt-in Dfly path.
             static const bool moe_window_env = [] {
-                const char* v = std::getenv("STRATA_HY4_FLASH_DFLY_MOE_WINDOW");
-                const char* loop = std::getenv("STRATA_HY4_FLASH_DFLY_MOE_LOOP");
+                const char* v = std::getenv("QUASAR_HY4_FLASH_DFLY_MOE_WINDOW");
+                const char* loop = std::getenv("QUASAR_HY4_FLASH_DFLY_MOE_LOOP");
                 return v && std::atoi(v) != 0 && !(loop && std::atoi(loop) != 0);
             }();
             // Batch all token/expert pairs without changing the per-token arithmetic.
             static const bool moe_wide_env = [] {
-                const char* v = std::getenv("STRATA_HY4_FLASH_DFLY_MOE_WIDE");
-                const char* loop = std::getenv("STRATA_HY4_FLASH_DFLY_MOE_LOOP");
+                const char* v = std::getenv("QUASAR_HY4_FLASH_DFLY_MOE_WIDE");
+                const char* loop = std::getenv("QUASAR_HY4_FLASH_DFLY_MOE_LOOP");
                 return v && std::atoi(v) != 0 && !(loop && std::atoi(loop) != 0);
             }();
             const bool moe_window = opt.exact_columns && nt > 1 && moe_window_env;
@@ -5232,7 +5232,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
             LatentMoeWeights mw{};
             // The resident stripes for every verify window, MTP's and Dfly's: the same per-entry arithmetic
             // as the token loop, one launch a stage. An explicit DFLY_MOE_WINDOW/WIDE request keeps the loop
-            // it asks for; STRATA_HY4_FLASH_RESIDENT_STRIPES=0 turns the stripes off for both.
+            // it asks for; QUASAR_HY4_FLASH_RESIDENT_STRIPES=0 turns the stripes off for both.
             mw.verify_exact = (opt.decode_equivalent || (opt.exact_columns && !moe_window && !moe_wide)) && nt <= 8;
             mw.context_n_tok = opt.exact_columns ? 1 : 0;
             mw.exact_window = moe_window;
@@ -5283,7 +5283,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
             } else if (async_decode) {
                 mw.async_group=&async_groups[(std::size_t)il];
                 static const bool direct_cpu_parts=[] {
-                    const char* e=std::getenv("STRATA_HY4_FLASH_CPU_DIRECT_PARTS");
+                    const char* e=std::getenv("QUASAR_HY4_FLASH_CPU_DIRECT_PARTS");
                     return e && std::atoi(e)!=0;
                 }();
                 if (direct_cpu_parts && mw.async_group->cpu_parts != nullptr &&
@@ -5343,7 +5343,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
                     ExpertSlices::PrefillRing bank;bank.dev=lm.weights.p;
                     for(int r=0;r<3;++r){bank.plane[r]=off[r];bank.stride_r[r]=per[r];}
                     std::vector<int32_t> all(n_expert);for(int e=0;e<n_expert;++e)all[e]=e;
-                    const char* admit=std::getenv("STRATA_HY4_FLASH_PREFILL_ADMIT");
+                    const char* admit=std::getenv("QUASAR_HY4_FLASH_PREFILL_ADMIT");
                     if(!admit || std::atoi(admit)!=0){
                         slices.prefill_ring_admit(bank,il,all,stream);
                         if(wk.borrow_phase==1)for(int e=0;e<n_expert;++e)
@@ -5362,7 +5362,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
                 // Batch prompt experts in a staging ring. More slots reduce the number of MMQ rounds
                 // per layer at the cost of additional device memory.
                 static const int ring_slots = [] {
-                    const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_OFFLOAD_MMQ");
+                    const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_OFFLOAD_MMQ");
                     const int n = v != nullptr ? std::atoi(v) : 0;
                     return n > 0 ? n : 0;
                 }();
@@ -5521,7 +5521,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         if (!hfn.p || !ow.p || !sc.p) {
             // Include the failing allocation in the error report.
             std::size_t mfree = 0, mtot = 0;
-            strata::hy4_flash::own::mem_info(&mfree, &mtot);
+            quasar::hy4_flash::own::mem_info(&mfree, &mtot);
             cudaGetLastError();
             const double mb = 1.0 / (1024.0 * 1024.0);
             err = "forward_prefill: the output head did not fit beside a " + std::to_string(nt) +
@@ -5531,7 +5531,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
                   std::to_string((long) (mfree * mb)) + " MiB free of " +
                   std::to_string((long) (mtot * mb)) + ", head scratch wants " +
                   std::to_string((long) (output_head_scratch_bytes(n_embd, hc, vocab, head_rows) * mb)) +
-                  " MiB for " + std::to_string(head_rows) + " rows) - lower STRATA_HY4_FLASH_PREFILL_CHUNK or "
+                  " MiB for " + std::to_string(head_rows) + " rows) - lower QUASAR_HY4_FLASH_PREFILL_CHUNK or "
                   "--expert-vram";
             return false;
         }
@@ -5572,7 +5572,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
         const auto instantiate_start = std::chrono::steady_clock::now();
         const cudaError_t instantiated = cudaGraphInstantiate(destination, graph, nullptr, nullptr, 0);
         const auto instantiate_end = std::chrono::steady_clock::now();
-        const char* loop_mode=std::getenv("STRATA_HY4_FLASH_DEVICE_LOOP");
+        const char* loop_mode=std::getenv("QUASAR_HY4_FLASH_DEVICE_LOOP");
         if(window_graph_path&&loop_mode&&std::atoi(loop_mode))wg.source=graph;
         else cudaGraphDestroy(graph);
         if (instantiated != cudaSuccess) {
@@ -5732,7 +5732,7 @@ static bool forward_prefill_impl(const std::string& gguf_path, const Geometry& g
 
 bool expert_window_enabled() {
     static const bool enabled = [] {
-        const char* value = std::getenv("STRATA_HY4_FLASH_WINDOW");
+        const char* value = std::getenv("QUASAR_HY4_FLASH_WINDOW");
         return value && std::atoi(value) != 0;
     }();
     return enabled;
@@ -5885,7 +5885,7 @@ bool dfly_rewind(DenseResidency& res, KvCache& cache, const DflyCapture& cap, in
 }
 
 DflyResetResult dfly_abort_reset(DenseResidency& res, KvCache& cache, std::string& err) {
-    if (strata::hy4_flash::own::device_sync() != cudaSuccess) {
+    if (quasar::hy4_flash::own::device_sync() != cudaSuccess) {
         cudaGetLastError();
         err = "dfly_abort_reset: the device did not drain; restart the worker";
         return DflyResetResult::restart_worker;
@@ -5908,7 +5908,7 @@ bool dfly_indexer_snapshot(const DenseResidency& res, std::vector<unsigned char>
     const int32_t host[3] = {c.n_pool, c.carry, c.valid_pos};
     put(host, sizeof host);
     int32_t dev[2] = {-1, -1};
-    if (strata::hy4_flash::own::device_sync() != cudaSuccess ||
+    if (quasar::hy4_flash::own::device_sync() != cudaSuccess ||
         cudaMemcpy(dev, c.counters, sizeof dev, cudaMemcpyDeviceToHost) != cudaSuccess) {
         cudaGetLastError();
         err = "dfly_indexer_snapshot: the device counters could not be read";
@@ -5932,4 +5932,4 @@ bool dfly_indexer_snapshot(const DenseResidency& res, std::vector<unsigned char>
 }
 
 #include "device_loop.inc"
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

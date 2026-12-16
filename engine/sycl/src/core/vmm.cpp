@@ -1,17 +1,17 @@
 // sycl/src/core/vmm.cpp - Level Zero Core Virtual Memory Management for Intel Arc & Battlemage GPUs.
 //
-// Implements strata/core/vmm.hpp (`vmm_available`, `vmm_granularity`, `vmm_chunk_new`, `vmm_chunk_free`, `VmmRange`)
+// Implements quasar/core/vmm.hpp (`vmm_available`, `vmm_granularity`, `vmm_chunk_new`, `vmm_chunk_free`, `VmmRange`)
 // through Level Zero's core virtual memory APIs (`zeVirtualMemReserve`, `zePhysicalMemCreate`, `zeVirtualMemMap`,
-// `zeVirtualMemUnmap`, `zeVirtualMemSetAccessAttribute`), resolved dynamically via strata/ze_abi.hpp.
+// `zeVirtualMemUnmap`, `zeVirtualMemSetAccessAttribute`), resolved dynamically via quasar/ze_abi.hpp.
 //
 // Probed once at startup with a real 2 MiB reserve + physical chunk + map + unmap cycle:
 //   - On Battlemage (`xe` / WDDM 3.1+) and supported Alchemist drivers: activates elastic KV & expert pool growth
 //     in 2 MiB physical chunks without pointer relocation or graph invalidation.
 //   - On legacy drivers (e.g. older `i915` builds returning `ZE_RESULT_ERROR_UNSUPPORTED_FEATURE`): cleanly reports
 //     `vmm_available() == false` so the engine uses its standard static/paged KV path.
-//   - `STRATA_SYCL_VMM=0` disables Level Zero VMM explicitly.
-#include "strata/core/vmm.hpp"
-#include "strata/ze_abi.hpp"
+//   - `QUASAR_SYCL_VMM=0` disables Level Zero VMM explicitly.
+#include "quasar/core/vmm.hpp"
+#include "quasar/ze_abi.hpp"
 
 #include <dpct/dpct.hpp>
 #include <sycl/sycl.hpp>
@@ -22,7 +22,7 @@
 #include <cstring>
 #include <mutex>
 
-namespace strata::core {
+namespace quasar::core {
 namespace {
 
 struct L0VmmState {
@@ -36,9 +36,9 @@ const L0VmmState& state() {
     static L0VmmState& st = *new L0VmmState();
     static std::once_flag once;
     std::call_once(once, [] {
-        const char* env = std::getenv("STRATA_SYCL_VMM");
+        const char* env = std::getenv("QUASAR_SYCL_VMM");
         if (env != nullptr && env[0] == '0') return;
-        const auto& z = strata::ze::api();
+        const auto& z = quasar::ze::api();
         if (!z.virtualMemQueryPageSize || !z.virtualMemReserve || !z.virtualMemFree ||
             !z.physicalMemCreate || !z.physicalMemDestroy || !z.virtualMemMap || !z.virtualMemUnmap) {
             return;
@@ -84,7 +84,7 @@ const L0VmmState& state() {
             st.dev = zdev;
             st.gran = static_cast<uint64_t>(gran);
             st.ok = true;
-            std::fprintf(stderr, "strata: Level Zero VMM active (chunk %.2f MiB; STRATA_SYCL_VMM=0 turns it off)\n",
+            std::fprintf(stderr, "quasar: Level Zero VMM active (chunk %.2f MiB; QUASAR_SYCL_VMM=0 turns it off)\n",
                          static_cast<double>(st.gran) / (1024.0 * 1024.0));
         } catch (...) {
         }
@@ -100,7 +100,7 @@ uint64_t vmm_granularity() { return state().ok ? state().gran : 0; }
 VmmChunk vmm_chunk_new() {
     const L0VmmState& st = state();
     if (!st.ok) return 0;
-    const auto& z = strata::ze::api();
+    const auto& z = quasar::ze::api();
     ze_physical_mem_desc_t pdesc{};
     pdesc.stype = ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC;
     pdesc.pNext = nullptr;
@@ -115,7 +115,7 @@ void vmm_chunk_free(VmmChunk h) {
     if (h == 0) return;
     const L0VmmState& st = state();
     if (!st.ok) return;
-    strata::ze::api().physicalMemDestroy(st.ctx, reinterpret_cast<ze_physical_mem_handle_t>(static_cast<uintptr_t>(h)));
+    quasar::ze::api().physicalMemDestroy(st.ctx, reinterpret_cast<ze_physical_mem_handle_t>(static_cast<uintptr_t>(h)));
 }
 
 bool VmmRange::reserve(uint64_t bytes) {
@@ -124,7 +124,7 @@ bool VmmRange::reserve(uint64_t bytes) {
     if (!st.ok || bytes == 0) return false;
     const uint64_t n = (bytes + st.gran - 1) / st.gran;
     void* va = nullptr;
-    if (strata::ze::api().virtualMemReserve(st.ctx, nullptr, static_cast<size_t>(n * st.gran), &va) != ZE_RESULT_SUCCESS ||
+    if (quasar::ze::api().virtualMemReserve(st.ctx, nullptr, static_cast<size_t>(n * st.gran), &va) != ZE_RESULT_SUCCESS ||
         va == nullptr) {
         return false;
     }
@@ -138,7 +138,7 @@ void VmmRange::release() {
     const L0VmmState& st = state();
     for (int64_t i = 0; i < chunks(); ++i) vmm_chunk_free(unmap(i));
     if (st.ok) {
-        strata::ze::api().virtualMemFree(
+        quasar::ze::api().virtualMemFree(
             st.ctx,
             reinterpret_cast<const void*>(static_cast<uintptr_t>(base_)),
             static_cast<size_t>(static_cast<uint64_t>(h_.size()) * st.gran));
@@ -157,7 +157,7 @@ bool VmmRange::map_one(int64_t i, VmmChunk h) {
     const L0VmmState& st = state();
     if (!st.ok || i < 0 || i >= chunks() || h == 0) return false;
     const void* addr = reinterpret_cast<const void*>(static_cast<uintptr_t>(base_ + static_cast<uint64_t>(i) * st.gran));
-    const ze_result_t r = strata::ze::api().virtualMemMap(
+    const ze_result_t r = quasar::ze::api().virtualMemMap(
         st.ctx,
         addr,
         static_cast<size_t>(st.gran),
@@ -173,7 +173,7 @@ bool VmmRange::set_access(int64_t lo, int64_t hi) {
     if (hi <= lo) return true;
     const L0VmmState& st = state();
     if (!st.ok) return false;
-    const auto& z = strata::ze::api();
+    const auto& z = quasar::ze::api();
     if (!z.virtualMemSetAccessAttribute) return true;  // virtualMemMap already granted READWRITE
     const void* addr = reinterpret_cast<const void*>(static_cast<uintptr_t>(base_ + static_cast<uint64_t>(lo) * st.gran));
     const size_t sz = static_cast<size_t>(static_cast<uint64_t>(hi - lo) * st.gran);
@@ -191,10 +191,10 @@ VmmChunk VmmRange::unmap(int64_t i) {
     const L0VmmState& st = state();
     const VmmChunk h = h_[static_cast<size_t>(i)];
     const void* addr = reinterpret_cast<const void*>(static_cast<uintptr_t>(base_ + static_cast<uint64_t>(i) * st.gran));
-    if (!st.ok || strata::ze::api().virtualMemUnmap(st.ctx, addr, static_cast<size_t>(st.gran)) != ZE_RESULT_SUCCESS)
+    if (!st.ok || quasar::ze::api().virtualMemUnmap(st.ctx, addr, static_cast<size_t>(st.gran)) != ZE_RESULT_SUCCESS)
         return 0;
     h_[static_cast<size_t>(i)] = 0;
     return h;
 }
 
-}  // namespace strata::core
+}  // namespace quasar::core

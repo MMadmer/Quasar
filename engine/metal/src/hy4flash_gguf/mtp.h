@@ -40,7 +40,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// Greedy acceptance of a draft chain against the verify window's argmax, exactly.  `drafts[0..k)` were
 /// proposed for positions L+1..L+k; `verify[0..k]` is the trunk's argmax at positions L..L+k.  Returns how many
@@ -136,4 +136,4 @@ MtpProbe mtp_probe_from_env();
 std::string speculative_greedy(Forward& fw, Mtp& mtp, std::vector<int32_t>& seq, int gen, int k, int context,
                                MtpProbe probe, const std::function<void(int32_t)>& emit);
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

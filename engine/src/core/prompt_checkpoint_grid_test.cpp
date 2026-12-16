@@ -1,7 +1,7 @@
 // #6052: where the periodic conversation checkpoints of a prompt read fall (prompt_checkpoint_grid.hpp), played over
 // chunk sequences the way generate.cpp's prompt read and a layer split's stages take them: a checkpoint at a chunk end
 // at or past the due position, then the next due position from next_periodic_checkpoint.  Header-only, no model.
-#include "strata/core/prompt_checkpoint_grid.hpp"
+#include "quasar/core/prompt_checkpoint_grid.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-using strata::core::next_periodic_checkpoint;
+using quasar::core::next_periodic_checkpoint;
 
 namespace {
 int checks = 0, failures = 0;

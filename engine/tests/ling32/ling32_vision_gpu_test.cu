@@ -15,7 +15,7 @@
 #include <thread>
 #include <vector>
 
-using namespace strata::ling32;
+using namespace quasar::ling32;
 
 static int g_fail = 0;
 #define CHECK(cond, ...)                                             \

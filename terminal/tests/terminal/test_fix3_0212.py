@@ -19,12 +19,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import cmd as launch_cmd
-from strata_cli.launch import modelstate
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import Runner
-from strata_control import discovery, gpu_roles, split_engine as SE
+from quasar_cli.launch import cmd as launch_cmd
+from quasar_cli.launch import modelstate
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.catalog import Catalog
+from quasar_cli.launch.runner import Runner
+from quasar_control import discovery, gpu_roles, split_engine as SE
 from tests.terminal.launch_support import HW_12, Home, catalog, run_cli
 from tests.terminal.test_own_files import IQ3XXS, gguf_bytes
 
@@ -39,7 +39,7 @@ class Base(unittest.TestCase):
             p = mock.patch.object(Catalog, "hardware", lambda self, fresh=False: dict(HW_12, disk_free_gb=500.0))
             p.start()
             self.addCleanup(p.stop)
-        self.tmp = tempfile.TemporaryDirectory(prefix="strata-fix3-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="quasar-fix3-")
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
 
@@ -133,7 +133,7 @@ class DraftLayerInTheDataDir(Base):
             st = modelstate.assess(catalog(HW_12), "qwen", "IQ3_XXS", vision="off", model_path=str(folder))
         self.assertEqual([p.kind for p in st.parts], [])
 
-    # the plan as `strata launch --plan` prints it (check (a))
+    # the plan as `quasar launch --plan` prints it (check (a))
     def test_plan_says_nothing_to_download_for_a_model_folder_outside_the_data_dir(self):
         data = self.base / "data"
         self.layer_in(data)
@@ -167,7 +167,7 @@ class DraftLayerInTheDataDir(Base):
         self.assertIn("download  Nothing to download", out)
 
     def test_the_import_preview_sees_the_layer_in_the_data_folder_in_use(self):
-        from strata_control import models
+        from quasar_control import models
         data = self.base / "inuse"
         rt = self.layer_in(data)
         first = self.model_files(self.base / "ext" / "models" / "iq3_xxs") / IQ3XXS[0]
@@ -181,7 +181,7 @@ class DraftLayerInTheDataDir(Base):
 
     def test_dflash2_pack_is_looked_for_in_the_data_dir_that_was_named(self):
         """The DFlash2 lookup was never tied to the model folder: it asks the data dir (the one named, else the run config's)."""
-        from strata_control import drafting
+        from quasar_control import drafting
         data = self.base / "data"
         pack = drafting.target_path(data)
         pack.parent.mkdir(parents=True)
@@ -191,7 +191,7 @@ class DraftLayerInTheDataDir(Base):
         self.assertFalse(drafting.pack_ready(self.base / "ext"))
         r = Runner(S.LaunchSettings(model_path=str(self.model_files(self.base / "ext" / "IQ3_XXS")), data_dir=str(data), drafting="dflash2", vision="off"),
                    catalog=catalog(HW_12))
-        with mock.patch("strata_control.drafting.detect_hardware", lambda: ("cuda", ["sm_86"])):
+        with mock.patch("quasar_control.drafting.detect_hardware", lambda: ("cuda", ["sm_86"])):
             want = r.drafting_inputs({})
         self.assertEqual(Path(want["data_dir"]), data)
         self.assertFalse(drafting.needs_pack(**want))
@@ -254,9 +254,9 @@ class SplitFitCountsFreeMemory(unittest.TestCase):
     def test_a_busy_start_is_quiet_in_auto_and_told_with_on(self):
         busy = [card(0, free=8192), card(1, free=8192)]
         for m, quiet in (("auto", True), ("on", False)):
-            cfg = {"args": ["--native", "/m/x.gguf", "--mtp", "/m/mtp/rt"], "exe": "/e/strata", "split_engine": m}
+            cfg = {"args": ["--native", "/m/x.gguf", "--mtp", "/m/mtp/rt"], "exe": "/e/quasar", "split_engine": m}
             with mock.patch.object(SE, "scan_model", lambda p: UDQ4):
-                d = SE.apply_to_config(cfg, exe_for_cards=lambda n, cc=None: "/e/strata-split-2", system="linux", probe=lambda i: busy, ram=lambda: (500.0, 400.0))
+                d = SE.apply_to_config(cfg, exe_for_cards=lambda n, cc=None: "/e/quasar-split-2", system="linux", probe=lambda i: busy, ram=lambda: (500.0, 400.0))
             self.assertEqual((d.use_split, d.quiet), (False, quiet), m)
             self.assertNotIn("split_fallback", cfg, "the run config stays the layer split")
 
@@ -323,7 +323,7 @@ class PlanOnBusyCards(Base):
         r = Runner(s, catalog=catalog({**HW_12, "ram_gb": 125.0, "engine_vendor": "nvidia",
                                        "gpus": [{"index": i, "name": "NVIDIA RTX PRO 6000", "vram_gb": 96.0, "usable": True, "vendor": "nvidia"} for i in range(2)]}))
         for p in (mock.patch.object(SE, "probe_cards", lambda idx=None: probe), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)),
-                  mock.patch("strata_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])),
+                  mock.patch("quasar_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])),
                   mock.patch("sys.platform", "linux"),       # the all-cards split rule asks the host OS (Linux only): this fake PC is Linux
                   mock.patch.object(Runner, "intel_chosen", lambda self: False)):       # and NVIDIA: the real box's Intel Arc must not make the launch an Intel one
             p.start()
@@ -370,7 +370,7 @@ class AppPlanWhileItsEngineRuns(Base):
         data = self.base / "d"
         data.mkdir(exist_ok=True)
         busy = [card(0, free=8192), card(1, free=8192)]
-        with mock.patch.object(SE, "probe_cards", lambda idx=None: busy), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)),                 mock.patch("strata_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])),                 mock.patch("sys.platform", "linux"),                 mock.patch.object(Runner, "intel_chosen", lambda self: False):       # the split rule asks the host OS (Linux only) and the make: this fake PC is Linux and NVIDIA
+        with mock.patch.object(SE, "probe_cards", lambda idx=None: busy), mock.patch.object(SE, "ram_gib", lambda: (500.0, 400.0)),                 mock.patch("quasar_control.drafting.detect_hardware", lambda: ("cuda", ["sm_120"])),                 mock.patch("sys.platform", "linux"),                 mock.patch.object(Runner, "intel_chosen", lambda self: False):       # the split rule asks the host OS (Linux only) and the make: this fake PC is Linux and NVIDIA
             code, out, err = run_cli(["drafting", "plan", "--family", "qwen", "--data-dir", str(data), "--mode", "auto", "--output", "json", *extra])
         self.assertEqual(code, 0, err)
         return json.loads(out)

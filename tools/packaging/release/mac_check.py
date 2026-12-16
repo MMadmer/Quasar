@@ -74,7 +74,7 @@ def build_id_ok(plan, build_id, extra=()):
     return str(build_id or "").startswith(build_prefixes(plan) + tuple(extra))
 
 
-def check_engine_pack(plan, pack_path, src_dir, *, expect_shape=None, expect_id="strata-engine", log=print):
+def check_engine_pack(plan, pack_path, src_dir, *, expect_shape=None, expect_id="quasar-engine", log=print):
     bad = []
     pack, src = entries(pack_path), dir_entries(src_dir)
     if set(pack) != set(src):
@@ -137,7 +137,7 @@ def main(argv=None):
     else:
         kind, pack, folder = a.args
         if kind == "qwen":
-            bad = check_engine_pack(plan, pack, folder, expect_shape=None, expect_id="strata-engine")
+            bad = check_engine_pack(plan, pack, folder, expect_shape=None, expect_id="quasar-engine")
         else:
             eng = next((e for e in plan["mac_engines"] if e["key"] == kind), None)
             if eng is None:

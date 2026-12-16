@@ -2,7 +2,7 @@
 
 The Inkling engine (HIP now, CUDA through the residency-first drafter rule) leaves DFlash 2 out when loading it would move a model that fits whole into the slower hybrid
 mode, prints one line to its log (stderr) and says `--draft on` loads it anyway.  Control must show that line (the Terminal start and the app's start log read the server's
-console lines; the Monitor reads the drafting note) and must pass the force through (`strata launch --draft on`, `--set draft=on`, the Advanced screen).  A stub engine prints the
+console lines; the Monitor reads the drafting note) and must pass the force through (`quasar launch --draft on`, `--set draft=on`, the Advanced screen).  A stub engine prints the
 line, as the real one does, unless it is started with `--draft on`.
 
     python -m pytest serve/test_inkling_draft_veto_line.py
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from serve import inkling_kind, server  # noqa: E402
-from strata_cli.launch import settings as S  # noqa: E402
+from quasar_cli.launch import settings as S  # noqa: E402
 
 LINE = ("[ink-hip] DFlash 2 not loaded: it would move part of the model off the card (the experts need 18.20 GiB, 16.90 GiB fit with the drafter's 536 MiB, "
         "17.45 GiB without it): decode and prompt reading get slower than the drafter's gain. `--draft on` loads it anyway.")
@@ -73,7 +73,7 @@ class StartOutput(unittest.TestCase):
             out = io.StringIO()
             with mock.patch.object(server.subprocess, "Popen", lambda cmd, **kw: real([sys.executable, str(script), *cmd[1:]], **kw)), \
                     contextlib.redirect_stdout(out):
-                eng = server.StrataEngine("strata-inkling", ["--native", "m.strata", *draft], log=str(log))
+                eng = server.QuasarEngine("quasar-inkling", ["--native", "m.strata", *draft], log=str(log))
                 try:
                     info = dict(eng.info)
                 finally:
@@ -82,7 +82,7 @@ class StartOutput(unittest.TestCase):
 
     def test_the_start_prints_the_engines_line_where_the_person_reads_the_start(self):
         said, info = self.start(["--draft", "dflash2"])
-        self.assertIn("[strata] " + SENTENCE, said.splitlines())
+        self.assertIn("[quasar] " + SENTENCE, said.splitlines())
         self.assertEqual(info.get("drafting"), "off")
         self.assertEqual(info.get("drafting_note"), SENTENCE)
 
@@ -95,18 +95,18 @@ class StartOutput(unittest.TestCase):
 
 class ForceThroughControl(unittest.TestCase):
     def test_the_word_on_reaches_the_engine_as_typed(self):
-        # `strata launch --set draft=on` and the Advanced screen: the word used to read as "present" and the engine got a bare --draft
+        # `quasar launch --set draft=on` and the Advanced screen: the word used to read as "present" and the engine got a bare --draft
         args, env = S.as_argv_changes({"--draft": "on"}, frozenset(), S.WORD_VALUE_FLAGS)
         self.assertEqual(args, {"--draft": "on"})
         self.assertEqual(env, {})
-        from strata_control import tune_knobs
+        from quasar_control import tune_knobs
         self.assertEqual(tune_knobs.apply_to_argv(["--native", "m.strata", "--draft", "dflash2"], args, frozenset()),
                          ["--native", "m.strata", "--draft", "on"])
         self.assertEqual(S.as_argv_changes({"--draft": "off"}, frozenset(), S.WORD_VALUE_FLAGS)[0], {"--draft": "off"})
         self.assertEqual(S.as_argv_changes({"--draft": ""}, frozenset(), S.WORD_VALUE_FLAGS)[0], {})
 
     def test_the_servers_inkling_arguments_keep_the_forced_word(self):
-        cfg = {"arch": "inkling2_loop", "exe": "component:strata-inkling", "args": ["--native", "m.strata", "--draft", "on"], "drafting": "auto"}
+        cfg = {"arch": "inkling2_loop", "exe": "component:quasar-inkling", "args": ["--native", "m.strata", "--draft", "on"], "drafting": "auto"}
         with contextlib.redirect_stdout(io.StringIO()):
             got = inkling_kind.engine_args(cfg, None)
         at = got.index("--draft")
@@ -115,7 +115,7 @@ class ForceThroughControl(unittest.TestCase):
 
     def test_the_launch_command_takes_draft_on(self):
         import argparse
-        from strata_cli.launch import cmd
+        from quasar_cli.launch import cmd
         top = argparse.ArgumentParser()
         cmd.add_parsers(top.add_subparsers(dest="command"))
         ns = top.parse_args(["launch", "--draft", "on", "--model", "iq3_s"])

@@ -46,7 +46,7 @@ export function useDownloadEta(download: { done_gb?: number; remaining_gb?: numb
  *  the job's combined `download` fields ({done_gb, total_gb, remaining_gb, percent}) are used as they are. */
 export interface InstallParts { parts?: { done_gb?: number; total_gb?: number; state?: string }[]; download?: { done_gb?: number; total_gb?: number; remaining_gb?: number; percent?: number; file?: string } }
 export function installProgress(install: InstallParts | undefined): { done_gb: number; total_gb: number; remaining_gb: number; percent: number; file?: string } | undefined {
-  /* setup is checking files that are all on disk (strata_mcp combined_progress: file "checking files"): the check's own figure, not the
+  /* setup is checking files that are all on disk (quasar_mcp combined_progress: file "checking files"): the check's own figure, not the
      parts' (which stood at 96% for the whole check, DL99) */
   const check = install?.download;
   if (check?.file === 'checking files' && Number.isFinite(check.done_gb) && Number.isFinite(check.total_gb) && (check.total_gb ?? 0) > 0)
@@ -74,7 +74,7 @@ export function installStage(install: { parts?: { kind?: string; state?: string;
   const count = Number(now.files_total) > 1 ? Number(now.files_total) : undefined;
   return { kind, ...(count ? { index: Math.min(count, Number(now.files_done ?? 0) + 1), count } : {}) };
 }
-/** While a download server has not answered yet (setup's waiting phase, strata_control/netpolicy.py): setup's own line, translated (net-<lang>.json); undefined otherwise. */
+/** While a download server has not answered yet (setup's waiting phase, quasar_control/netpolicy.py): setup's own line, translated (net-<lang>.json); undefined otherwise. */
 export function waitingText(install: { phase?: string; label?: string } | undefined): string | undefined {
   return install?.phase === 'waiting' && install.label ? tr(install.label) : undefined;
 }
@@ -88,7 +88,7 @@ export function stageText(stage: InstallStage | undefined): string {
   return tr('Downloading model files…');
 }
 /** The setup wizard's status line: a server that has not answered yet, else setup's own sentence for what it does now (checking the files,
- *  preparing the tokenizer, ...; strata_control/progress_words.py, the line the Models page shows), else the part being fetched. Without it the
+ *  preparing the tokenizer, ...; quasar_control/progress_words.py, the line the Models page shows), else the part being fetched. Without it the
  *  wizard said "Downloading the picture reader…" while the model file was checked and "Downloading model files…" after the last file (DL99). */
 export function guidedStatusText(install: { phase?: string; label?: string; parts?: { kind?: string; state?: string; files_done?: number; files_total?: number }[] } | undefined,
                                  progress: unknown): string {

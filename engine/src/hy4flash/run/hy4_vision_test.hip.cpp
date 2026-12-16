@@ -1,6 +1,6 @@
-// hy4_vision_test.hip.cpp - strata-hy4-vision-test: runs the GPU ViT + adapter on one resized RGB picture and writes the image rows (and with --dump every layer) for the parity check
+// hy4_vision_test.hip.cpp - quasar-hy4-vision-test: runs the GPU ViT + adapter on one resized RGB picture and writes the image rows (and with --dump every layer) for the parity check
 // against hy4_vit_ref.py (phaseA-tests/hy4/vision).
-//   strata-hy4-vision-test --vision Hy4-Flash-Vision.strata --rgb rgb.u8 --h H --w W --out DIR [--dump] [--reps N]
+//   quasar-hy4-vision-test --vision Hy4-Flash-Vision.strata --rgb rgb.u8 --h H --w W --out DIR [--dump] [--reps N]
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
         }
     }
     if (shard.empty() || (imgp.empty() && (rgbp.empty() || h <= 0 || w <= 0))) {
-        fprintf(stderr, "usage: strata-hy4-vision-test --vision SHARD (--rgb rgb.u8 --h H --w W | --image FILE) --out DIR [--dump] [--reps N]\n");
+        fprintf(stderr, "usage: quasar-hy4-vision-test --vision SHARD (--rgb rgb.u8 --h H --w W | --image FILE) --out DIR [--dump] [--reps N]\n");
         return 2;
     }
     std::vector<uint8_t> rgb;

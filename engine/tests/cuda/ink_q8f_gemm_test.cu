@@ -13,7 +13,7 @@
 #include "ink_kernels.cuh"
 #include "ink_q8f_pack.h"
 
-using namespace strata::ink;
+using namespace quasar::ink;
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { std::printf("CUDA error %s at %d\n", cudaGetErrorString(e_), __LINE__); return 2; } } while (0)
 

@@ -147,12 +147,12 @@ class Config(unittest.TestCase):
         self.assertNotIn("--spec-min-p", big)
 
     def test_fp16_decode_is_the_engines_own_default(self):
-        # STRATA_METAL_F16 for a resident IQ3_S / Q2_0 pack is decided by the engine (metal window.cpp f16_auto_for); setup writes nothing for it
+        # QUASAR_METAL_F16 for a resident IQ3_S / Q2_0 pack is decided by the engine (metal window.cpp f16_auto_for); setup writes nothing for it
         self.assertFalse(hasattr(M._fit, "engine_env"))
         self.assertFalse(hasattr(M._fit, "F16_MODELS"))
 
     def test_config_is_a_model_config_with_the_metal_backend(self):
-        cfg = M.mac_config(Path("/r/build-metal/strata"), ["--pack", "x"], Path("/p"), "qwen3.8-flash-next-q2_0",
+        cfg = M.mac_config(Path("/r/build-metal/quasar"), ["--pack", "x"], Path("/p"), "qwen3.8-flash-next-q2_0",
                            "Q2_0", 8080)
         self.assertEqual(cfg["backend"], "metal")
         self.assertEqual(cfg["tokenizer"], str(Path("/p") / "tokenizer"))
@@ -163,7 +163,7 @@ class Vision(unittest.TestCase):
     def test_the_projector_is_pinned_and_the_encoder_builds_with_metal(self):
         self.assertIn("mmproj-Qwen3.8-Flash-Next-BF16.gguf", M.VISION_SHA256)
         src = (ROOT.parent / "engine" / "metal" / "setup_mac.py").read_text(encoding="utf-8")
-        self.assertIn('"-DSTRATA_VISION_CUDA=OFF"', src)
+        self.assertIn('"-DQUASAR_VISION_CUDA=OFF"', src)
         self.assertIn('cfg["args"] += ["--vision"]', src)
 
 
@@ -225,14 +225,14 @@ class V31Sets(unittest.TestCase):
             self.assertIn(m, M.MAC_ABOUT)
 
     def test_all_seven_are_listed_now_the_metal_kernel_exists(self):
-        from strata_control import mac_fit
+        from quasar_control import mac_fit
         self.assertTrue(mac_fit.METAL_Q5_0_DOWN)            # f-0214-metal: the Q5_0 down kernels
         for m in self.NEW:
             self.assertFalse(mac_fit.MAC_MODELS[m].get("missing"), m)
         self.assertNotIn("does not run on this Metal engine yet", "".join(mac_fit.model_note("UD-Q3_K_XL", 128)))
 
     def test_the_switch_lists_them_all(self):
-        from strata_control import mac_fit
+        from quasar_control import mac_fit
         ns = {"__name__": "mac_fit_on", "__file__": mac_fit.__file__}
         src = Path(mac_fit.__file__).read_text(encoding="utf-8").replace("METAL_Q5_0_DOWN = True", "METAL_Q5_0_DOWN = False")
         exec(compile(src, mac_fit.__file__, "exec"), ns)                 # the switch off: the four Q5_0-down sets are held back again
@@ -278,7 +278,7 @@ class RepackGuard(unittest.TestCase):
         self.assertTrue(M.streams("UD-Q4_K_XL", 96))
 
     def test_setup_decides_streaming_as_the_engine_does(self):
-        # setup writes STRATA_METAL_STREAM=0/1 and the engine follows it: both must use stream.cpp's rule (the mapped bytes
+        # setup writes QUASAR_METAL_STREAM=0/1 and the engine follows it: both must use stream.cpp's rule (the mapped bytes
         # + 12 GiB against resident_cap), or a pack is forced resident where the engine would stream.  Gyro-S on a 48 GB
         # M4 Pro (working set 40.2 GB): 29.7 + 12.9 GB does not fit, the forced resident run paged until the watchdog stopped it
         self.assertAlmostEqual(M.OVERHEAD_GB, 12 * 2 ** 30 / 1e9, places=6)
@@ -311,10 +311,10 @@ class RepackGuard(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            gguf, exe = d / "m-metal.gguf", d / "strata"
+            gguf, exe = d / "m-metal.gguf", d / "quasar"
             gguf.write_bytes(b"x")
             exe.write_bytes(b"x")
-            cfg = d / "strata-x.json"
+            cfg = d / "quasar-x.json"
             cfg.write_text(json.dumps({"exe": str(exe), "args": ["--native", str(gguf)], "port": 8080}))
             (d / "m-metal.gguf.repack.lock").write_text(str(os.getppid()))
             with mock.patch.object(M.subprocess, "call", side_effect=AssertionError("started")), \
@@ -332,7 +332,7 @@ class RepackGuard(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, "4242 ", "")
         with mock.patch.object(M.os, "getuid", return_value=501, create=True):
             self.assertEqual(M.engine_pids(run), [4242])
-        self.assertEqual(seen, [["pgrep", "-u", "501", "-x", "strata"]])
+        self.assertEqual(seen, [["pgrep", "-u", "501", "-x", "quasar"]])
         self.assertEqual(M.engine_pids(lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "")), [])
 
     def test_the_repack_writes_in_bounded_pieces(self):
@@ -347,8 +347,8 @@ M4 = {"machdep.cpu.brand_string": "Apple M4", "hw.memsize": str(32 * 2 ** 30), "
 
 
 class ControlMode(unittest.TestCase):
-    """The app on a Mac (STRATA_CONTROL_INSTALL=1): model files and a run config naming the engine component. No source build, no
-    metal/setup_mac.py, no Command Line Tools; the Mac rules are strata_control/mac_fit.py's, the module setup_mac.py uses too."""
+    """The app on a Mac (QUASAR_CONTROL_INSTALL=1): model files and a run config naming the engine component. No source build, no
+    metal/setup_mac.py, no Command Line Tools; the Mac rules are quasar_control/mac_fit.py's, the module setup_mac.py uses too."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -367,7 +367,7 @@ class ControlMode(unittest.TestCase):
             self.files.append(f)
 
     def run_setup(self, hw=M4, argv=("--yes", "--no-start", "--family", "qwen", "--model", "Q2_0", "--context", "8192"), clt_rc=0, tool=None, free=500.0):
-        from strata_control import engine_component, mac_fit
+        from quasar_control import engine_component, mac_fit
         ran = []
 
         def fake_tool(cmd, **kw):
@@ -403,13 +403,13 @@ class ControlMode(unittest.TestCase):
 
     def config(self, tag="q2_0"):
         import json
-        return json.loads((self.home / f"strata-{tag}.json").read_text(encoding="utf-8"))
+        return json.loads((self.home / f"quasar-{tag}.json").read_text(encoding="utf-8"))
 
     def test_the_install_writes_a_run_config_for_the_engine_component(self):
         rc, ran = self.run_setup()
         self.assertEqual(rc, 0)
         cfg = self.config()
-        self.assertEqual(cfg["exe"], "component:strata-engine")
+        self.assertEqual(cfg["exe"], "component:quasar-engine")
         self.assertEqual(cfg["backend"], "metal")
         args = cfg["args"]
         # a 32 GB Mac streams Q2_0's experts from the SSD: one token per step, no draft layer, the GGUF mapped in place
@@ -419,7 +419,7 @@ class ControlMode(unittest.TestCase):
         self.assertNotIn("--mtp", args)
         self.assertEqual(args[args.index("--suffix-draft") + 1], "0")
         self.assertEqual(args[args.index("--max-context") + 1], "8192")
-        self.assertEqual(cfg["env"], {"STRATA_METAL_STREAM": "1"})
+        self.assertEqual(cfg["env"], {"QUASAR_METAL_STREAM": "1"})
         self.assertEqual(cfg["tokenizer"], str(self.data / "packs" / "q2_0" / "tokenizer"))
         self.assertEqual(len(ran), 1, "only the pack is made (tools/iq_pack.py): no draft layer, no build")
         self.assertTrue(ran[0][1].endswith("iq_pack.py"))
@@ -428,7 +428,7 @@ class ControlMode(unittest.TestCase):
     def test_a_model_without_a_draft_layer_is_said_on_a_streaming_mac_too(self):
         # a feed model whose entry says "drafter: none" (mac_fit's no_mtp) on a Mac that streams (no draft layer there anyway): the model
         # list's line is said as on Windows and Linux (tools/feed_model_install_gate.py; GitHub's macOS runner did not get it)
-        from strata_control import mac_fit
+        from quasar_control import mac_fit
         with mock.patch.dict(mac_fit.MAC_MODELS["Q2_0"], {"no_mtp": True}):
             rc, _ = self.run_setup()
         self.assertEqual(rc, 0)
@@ -440,7 +440,7 @@ class ControlMode(unittest.TestCase):
     def test_a_model_without_a_draft_layer_plans_and_starts_no_drafter(self):
         # the run config of such a model says what Windows and Linux write ("mtp": false, "drafting": "off"), so the plan and the start say
         # "Drafting: Off"; before, neither key was written and both said "Drafting: MTP" with nothing to load (TRIAGE-0215)
-        from strata_control import drafting, mac_fit
+        from quasar_control import drafting, mac_fit
         for hw in (M4, M5):                                       # a Mac that streams and one that keeps the model in memory
             with mock.patch.dict(mac_fit.MAC_MODELS["Q2_0"], {"no_mtp": True}):
                 rc, _ = self.run_setup(hw=hw)
@@ -452,7 +452,7 @@ class ControlMode(unittest.TestCase):
             for name in (cfg["model_name"], "feedfam-q4_k_m"):    # the feed model's own name as well
                 d = drafting.apply(dict(cfg, model_name=name), data_dir=self.data, backend="metal", archs=[])
                 self.assertEqual((d.drafter, drafting.summary_line(d)), ("off", "Drafting: Off"), (hw, name))
-        (self.home / "strata-q2_0.json").unlink()                 # (a fresh install: nothing carried over from the runs above)
+        (self.home / "quasar-q2_0.json").unlink()                 # (a fresh install: nothing carried over from the runs above)
         rc, _ = self.run_setup(hw=M5)                             # the Flash-Next size keeps its drafter: neither key is written
         cfg = self.config()
         self.assertNotIn("drafting", cfg)
@@ -463,7 +463,7 @@ class ControlMode(unittest.TestCase):
         self.assertEqual(rc, 0)
         cfg = self.config("iq3_xxs")
         self.assertIn("--mtp", cfg["args"])
-        self.assertEqual(cfg["env"], {"STRATA_METAL_STREAM": "0"})
+        self.assertEqual(cfg["env"], {"QUASAR_METAL_STREAM": "0"})
         self.assertEqual(cfg["args"][cfg["args"].index("--max-context") + 1], "65536")      # the default context by memory
 
     def test_no_command_line_tools_needed_and_ud_iq1_s_is_not_offered(self):
@@ -485,7 +485,7 @@ class ControlMode(unittest.TestCase):
         self.assertEqual(args[args.index("--native") + 1], str(g), "the one file is the model")
         self.assertEqual(args[args.index("--ple-gguf") + 1], str(g), "... and holds its n-gram table")
         self.assertEqual(cfg["backend"], "metal")
-        self.assertEqual(cfg["env"], {"STRATA_METAL_STREAM": "1"}, "29.7 GB of weights stream on a 32 GB Mac")
+        self.assertEqual(cfg["env"], {"QUASAR_METAL_STREAM": "1"}, "29.7 GB of weights stream on a 32 GB Mac")
         self.assertNotIn("--mtp", args)
         self.assertTrue(ran[0][1].endswith("iq_pack.py"))
         self.assertIn("--compat-bf16", ran[0], "Gyro's pack converts the small Q6_K / Q5_K tensors (docs/GYRO.md)")
@@ -574,12 +574,12 @@ class MacAppUnsloth(unittest.TestCase):
                 self.assertIn("--compat-bf16", pack)
                 cfg = self.config("unsloth-" + model.lower())
                 a = cfg["args"]
-                self.assertEqual(cfg["exe"], "component:strata-engine")
+                self.assertEqual(cfg["exe"], "component:quasar-engine")
                 self.assertEqual(a[a.index("--native") + 1], str(shutil_native))
                 self.assertEqual(a[a.index("--native-dense-gguf") + 1], str(shutil_native))
                 self.assertEqual(a[a.index("--ple-gguf") + 1], str(files[-1]))               # the n-gram table: the LAST shard of these sets
                 self.assertIn("--mmap-experts", a)
-                self.assertEqual(cfg["env"]["STRATA_METAL_STREAM"], "1" if M.streams(model, 128.0) else "0")
+                self.assertEqual(cfg["env"]["QUASAR_METAL_STREAM"], "1" if M.streams(model, 128.0) else "0")
                 self.assertEqual(cfg["tokenizer"], str(self.data / "packs" / ("unsloth-" + model.lower()) / "tokenizer"))
                 self.assertEqual(cfg["model_name"], "qwen3.8-flash-next-unsloth-" + model.lower())
                 self.assertFalse((shutil_native.parent / ".preparing.lock").exists(), "the prepare lock is gone")
@@ -611,8 +611,8 @@ class MacAppUnsloth(unittest.TestCase):
         with mock.patch.object(setup, "fail", fail):
             with self.assertRaises(SystemExit):
                 self.install("UD-IQ1_M", engines=[4242])
-        self.assertEqual(said[0][0], "a Strata engine is running (pid 4242): preparing a model beside it can freeze this Mac")
-        self.assertEqual(said[0][1], "stop the model in Strata (unload it), then install again")
+        self.assertEqual(said[0][0], "a Quasar engine is running (pid 4242): preparing a model beside it can freeze this Mac")
+        self.assertEqual(said[0][1], "stop the model in Quasar (unload it), then install again")
 
     def test_the_disk_check_counts_the_repacked_file(self):
         self.shards("UD-IQ1_M")
@@ -622,7 +622,7 @@ class MacAppUnsloth(unittest.TestCase):
         self.assertIn("about 45 GB", said[0])          # nothing to download (the files are here), the 39.2 GB repacked file and 6 GB to work in
 
     def test_a_set_the_engine_cannot_run_is_not_offered(self):
-        from strata_control import mac_fit
+        from quasar_control import mac_fit
         self.shards("UD-Q3_K_XL")
         with mock.patch.dict(mac_fit.MAC_MODELS, {"UD-Q3_K_XL": {**mac_fit.MAC_MODELS["UD-Q3_K_XL"], "missing": "the Q5_0 expert kernels"}}):
             with self.assertRaises(SystemExit):
@@ -666,7 +666,7 @@ class UpdateFlow(unittest.TestCase):
                 mock.patch.object(M.S, "warn", lambda *a, **k: self.warned.append(" ".join(str(x) for x in a))), \
                 mock.patch.object(M.S, "pip_install", lambda *a, **k: None), \
                 mock.patch.object(M.S, "get_llama_cpp", lambda: self.data / "llama"), \
-                mock.patch.object(M, "build_engine", lambda llama, jobs=None: self.data / "strata"), \
+                mock.patch.object(M, "build_engine", lambda llama, jobs=None: self.data / "quasar"), \
                 mock.patch.object(M.S, "download", side_effect=AssertionError("an update must not download")):
             return M.main([*argv, "--data-dir", str(self.data), "--gguf-dir", str(self.models)])
 
@@ -694,11 +694,11 @@ class Source(unittest.TestCase):
     """setup.py hands a Mac over before its own parser runs, so the Mac parser has to know --source:
     source_hint() recommends it on every platform (#2363)."""
 
-    def test_the_source_flag_reaches_strata_source(self):
+    def test_the_source_flag_reaches_quasar_source(self):
         env = mock.patch.dict(os.environ, {}, clear=False)
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("STRATA_SOURCE", None)
+        os.environ.pop("QUASAR_SOURCE", None)
         warnings = []
         # setup.data_folder() is mocked: the real one moves the model files of this checkout and of the data folder in
         # the user's settings.json into --data-dir, and saves that dir as the new data folder; with a temp dir that
@@ -711,7 +711,7 @@ class Source(unittest.TestCase):
                 mock.patch.object(setup, "ok", lambda *a, **k: None), \
                 mock.patch.object(setup, "step", lambda *a, **k: None):
             M.main(["--source", "modelscope", "--yes", "--check", "--data-dir", tmp])
-        self.assertEqual(os.environ.get("STRATA_SOURCE"), "modelscope")
+        self.assertEqual(os.environ.get("QUASAR_SOURCE"), "modelscope")
         self.assertFalse([w for w in warnings if "--source" in w],
                          f"--source was not used: {warnings}")
 

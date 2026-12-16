@@ -123,8 +123,8 @@ static void test_slots() {
 static void test_spill() {
     // 1. hy4_spill_root
     assert(hy4_spill_root("/custom/dir", "/a/models/m.strata", false) == "/custom/dir");
-    assert(hy4_spill_root("", "/data/strata/models/Hy4.strata", true) == "/data/strata/conversation-spill");
-    assert(hy4_spill_root("", "/data/strata/models/Hy4.strata", false).empty());
+    assert(hy4_spill_root("", "/data/quasar/models/Hy4.strata", true) == "/data/quasar/conversation-spill");
+    assert(hy4_spill_root("", "/data/quasar/models/Hy4.strata", false).empty());
     assert(hy4_spill_root("", "/tmp/Hy4.strata", true).empty());
 
     // 2. hy4_spill_fp sensitivity

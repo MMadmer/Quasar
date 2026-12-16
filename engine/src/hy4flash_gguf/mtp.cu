@@ -1,16 +1,16 @@
-#include "strata/hy4flash_gguf/mtp.hpp"
-#include "strata/hy4flash_gguf/model_file.hpp"
-#include "strata/hy4flash_gguf/geometry.hpp"
-#include "strata/hy4flash_gguf/forward.hpp"
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/cpu_experts.hpp"
-#include "strata/hy4flash_gguf/window.hpp"
-#include "strata/hy4flash_gguf/indexer.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/hy4flash_gguf/round_state.hpp"
-#include "strata/kernels/elementwise.hpp"
-#include "strata/hy4flash_gguf/own.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/mtp.hpp"
+#include "quasar/hy4flash_gguf/model_file.hpp"
+#include "quasar/hy4flash_gguf/geometry.hpp"
+#include "quasar/hy4flash_gguf/forward.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/cpu_experts.hpp"
+#include "quasar/hy4flash_gguf/window.hpp"
+#include "quasar/hy4flash_gguf/indexer.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/round_state.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include "own/device.hpp"
 #include "own/host_alloc.hpp"
 #include <cuda_runtime.h>
@@ -27,7 +27,7 @@
 #include <new>
 #include <climits>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 #include "gpu_pick.cuh"
 void check(cudaError_t error, const char* operation = "hy4-flash MTP") {
@@ -59,7 +59,7 @@ __global__ void draft_embedding_k(const uint8_t* table,const int32_t* token,floa
     }
 }
 __global__ void draft_advance_k(int* pos,int* len){if(!threadIdx.x){++*pos;++len[0];++len[1];}}
-#if CUDART_VERSION >= 13000 && !defined(STRATA_USE_HIP)
+#if CUDART_VERSION >= 13000 && !defined(QUASAR_USE_HIP)
 __global__ void continue_choice_k(const RoundVerdict* v,const int* meta,cudaGraphConditionalHandle handle) {
     if(!threadIdx.x)cudaGraphSetConditional(handle, v->count>0&&!v->stopped&&!v->nonfinite&&v->count+1<meta[1]?v->count-1:8);
 }
@@ -84,7 +84,7 @@ __global__ void loop_mtp_setup_k(const DeviceLoopState* state,const int* input,i
     if(!blockIdx.x&&!threadIdx.x){for(int i=0;i<nt;++i){tokens[i]=draft?state->pending:input[i];pos[i]=base+i;}
         len[0]=base;len[1]=base+nt;counters[0]=base%4;counters[1]=base/4;}
 }
-#if CUDART_VERSION >= 13000 && !defined(STRATA_USE_HIP)
+#if CUDART_VERSION >= 13000 && !defined(QUASAR_USE_HIP)
 __global__ void loop_keep_choice_k(const RoundVerdict* v,cudaGraphConditionalHandle handle) {
     if(!threadIdx.x)cudaGraphSetConditional(handle,v->count>0?v->count-1:8);
 }
@@ -187,7 +187,7 @@ struct Mtp::Impl {
             p = nullptr;
         }
         void map_host(std::size_t n) {
-            const auto status = cudaHostAlloc(&host, n, strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped));
+            const auto status = cudaHostAlloc(&host, n, quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped));
             if (status == cudaErrorInvalidValue && n > chunk_bytes) {
                 // Some drivers reject a single large pinned allocation under MPOL_BIND.
                 // Keep the same NUMA policy and a contiguous plane for CPU and GPU readers.
@@ -198,7 +198,7 @@ struct Mtp::Impl {
                     const std::size_t off = registered;
                     const std::size_t size = std::min(chunk_bytes, n - off);
                     auto* part = static_cast<char*>(host) + off;
-                    check(cudaHostRegister(part, size, strata::hy4_flash::own::host_register_flags(cudaHostRegisterMapped)), "register MTP weight chunk");
+                    check(cudaHostRegister(part, size, quasar::hy4_flash::own::host_register_flags(cudaHostRegisterMapped)), "register MTP weight chunk");
                     registered += size;
                     void* device = nullptr;
                     check(cudaHostGetDevicePointer(&device, part, 0), "map MTP weight chunk");
@@ -267,7 +267,7 @@ struct Mtp::Impl {
         ModelFile source(path);
         GgufModel model = GgufModel::open(path);
         std::vector<uint8_t> staging(16u << 20);
-        const char* host_option=std::getenv("STRATA_HY4_FLASH_MTP_HOST_EXPERTS");
+        const char* host_option=std::getenv("QUASAR_HY4_FLASH_MTP_HOST_EXPERTS");
         const bool host_experts=host_option && std::atoi(host_option)!=0;
         std::size_t mapped_weight_bytes=0;
         const uint8_t* mapped_plane[3]={};
@@ -321,7 +321,7 @@ struct Mtp::Impl {
     /// Hand the mapped expert rows to the CPU pool instead of to the GPU's matvecs. Declines (and
     /// leaves the matvecs reading host memory) when the rows are a format the CPU path does not take.
     void start_draft_cpu(const uint8_t* const plane[3], const std::size_t stride[3]) {
-        const char* opt = std::getenv("STRATA_HY4_FLASH_MTP_CPU_EXPERTS");
+        const char* opt = std::getenv("QUASAR_HY4_FLASH_MTP_CPU_EXPERTS");
         if (opt && std::atoi(opt) == 0) return;
         for (int r = 0; r < 3; ++r)
             if (!plane[r] || !stride[r] || stride[r] != stride[0])
@@ -333,13 +333,13 @@ struct Mtp::Impl {
             std::fprintf(stderr, "HY4_FLASH_MTP_CPU_EXPERTS declined: %s\n", err.c_str());
             return;
         }
-        const char* workers = std::getenv("STRATA_HY4_FLASH_CPU_WORKERS");
+        const char* workers = std::getenv("QUASAR_HY4_FLASH_CPU_WORKERS");
         c->pool = std::make_unique<CpuExperts>(workers ? std::atoi(workers) : 8);
-        check(cudaHostAlloc((void**)&c->host, sizeof(DraftMailbox), strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped)));
+        check(cudaHostAlloc((void**)&c->host, sizeof(DraftMailbox), quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped)));
         new (c->host) DraftMailbox{};
         check(cudaHostGetDevicePointer((void**)&c->device.mailbox, c->host, 0));
         const std::size_t io_floats = (std::size_t)(1 + g.top_k) * g.expert_dim;
-        check(cudaHostAlloc((void**)&c->io, io_floats * sizeof(float), strata::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped)));
+        check(cudaHostAlloc((void**)&c->io, io_floats * sizeof(float), quasar::hy4_flash::own::host_alloc_flags(cudaHostAllocMapped)));
         std::fill_n(c->io, io_floats, 0.f);
         float* io_device = nullptr;
         check(cudaHostGetDevicePointer((void**)&io_device, c->io, 0));
@@ -419,7 +419,7 @@ struct Mtp::Impl {
             throw std::runtime_error("MTP invalid batch/context or unbound target weights");
         for (int32_t token : tokens)
             if (token < 0 || token >= g.vocab_size) throw std::runtime_error("MTP token outside vocabulary");
-        const char* dump_dir=std::getenv("STRATA_HY4_FLASH_MTP_DUMP");
+        const char* dump_dir=std::getenv("QUASAR_HY4_FLASH_MTP_DUMP");
         const bool dump=!device && dump_dir && diagnostic_calls<16;
         std::string stem;
         if(dump) {
@@ -616,7 +616,7 @@ struct Mtp::Impl {
     }
     bool continue_device(const RoundVerdict* verdict,void* verdict_stream,const std::vector<int32_t>& window,
                          const float* target,int base,int remaining) {
-#if CUDART_VERSION >= 13000 && !defined(STRATA_USE_HIP)
+#if CUDART_VERSION >= 13000 && !defined(QUASAR_USE_HIP)
         const int T=window.size(),kp=g.idx_kpool;
         if(continuation_pending||have_first)throw std::runtime_error("MTP continuation already pending");
         if(T<1||T>8||kp!=4||embedding_type!=8||cache_warm_tokens<T||checkpoint_pos!=base)return false;
@@ -733,7 +733,7 @@ void Mtp::forget_speculation() {
 std::size_t Mtp::weight_bytes()const{return impl_->weights_size;}
 const float* Mtp::forward(const std::vector<int32_t>& ids,const float* hidden,std::vector<float>* logits){return impl_->run(ids,hidden,logits);}
 void Mtp::catchup(const std::vector<int32_t>& ids,const float* hidden) {
-    static const bool on=[] {const char* e=std::getenv("STRATA_HY4_FLASH_MTP_CACHE_ONLY");return e&&std::atoi(e)!=0;}();
+    static const bool on=[] {const char* e=std::getenv("QUASAR_HY4_FLASH_MTP_CACHE_ONLY");return e&&std::atoi(e)!=0;}();
     impl_->run(ids,hidden,nullptr,on);
     if(on)impl_->cache_warm_tokens=std::max(impl_->cache_warm_tokens,(int)ids.size());
 }
@@ -771,7 +771,7 @@ void Mtp::record_loop_draft(DeviceLoopState* state,int32_t* window,const float* 
 }
 void Mtp::record_loop_commit(const DeviceLoopState* state,const RoundVerdict* verdict,const int32_t* window,
     const float* target,int T,void* stream) {
-#if CUDART_VERSION >= 13000 && !defined(STRATA_USE_HIP)
+#if CUDART_VERSION >= 13000 && !defined(QUASAR_USE_HIP)
     auto& i=*impl_;const auto saved=i.stream;const int old=i.kv.len;auto outer=static_cast<cudaStream_t>(stream);
     cudaStreamCaptureStatus status;cudaGraph_t graph;check(cudaStreamGetCaptureInfo(outer,&status,nullptr,&graph));
     cudaGraphConditionalHandle handle;check(cudaGraphConditionalHandleCreate(&handle,graph,0,0));
@@ -797,4 +797,4 @@ void Mtp::record_loop_commit(const DeviceLoopState* state,const RoundVerdict* ve
 #endif
 }
 void Mtp::loop_mirror(int base) {auto& i=*impl_;i.kv.len=i.idx.valid_pos=base;i.idx.carry=base%4;i.idx.n_pool=base/4;i.checkpoint_pos=-1;}
-} // namespace strata::hy4_flash
+} // namespace quasar::hy4_flash

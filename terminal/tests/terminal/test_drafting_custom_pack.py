@@ -14,8 +14,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import drafting, user_args
-from tests.terminal.strata_fixtures import df2p_pack
+from quasar_control import drafting, user_args
+from tests.terminal.quasar_fixtures import df2p_pack
 
 Q4 = "qwen4-35b-a3b"
 V31 = "qwen3.8-flash-next-unsloth-ud-iq4_xs-v31"
@@ -33,7 +33,7 @@ class Base(unittest.TestCase):
         (self.data / "dflash2" / drafting.VOCAB_NAME).write_bytes(b"v" * 100)
         (self.data / "mtp" / "rt" / "experts.bin").write_bytes(b"e" * 100)
         (self.data / "mtp" / "rt" / drafting.VOCAB_NAME).write_bytes(b"v" * 100)
-        self.exe = self.root / "strata"
+        self.exe = self.root / "quasar"
         self.exe.write_bytes(b"--mtp-draft-vocab FILE (or --mtp DIR ... --draft-fallback ... --draft-tap ... selector codebooks: Q4_0 rows")
         self.args = ["--native", "m.gguf", "--pack", str(self.data / "packs" / "tag"), "--mtp", str(self.data / "mtp" / "rt"),
                      "--spec", "2", "--max-context", "65536"]
@@ -161,9 +161,9 @@ class TheConfigsOwnPack(Base):
         self.assertNotIn("--draft-tap", cfg["args"], "no tap named: no flag, the engine chooses")
 
     def test_an_engine_without_the_tap_option_gets_no_output_flag(self):
-        old = self.root / "strata-old"
+        old = self.root / "quasar-old"
         old.write_bytes(b"\x7fELF old engine --draft-model --draft-fallback")
-        new = self.root / "strata-new"
+        new = self.root / "quasar-new"
         new.write_bytes(b"\x7fELF new engine --draft-model --draft-fallback --draft-tap")
         self.assertEqual(drafting.engine_flags("/p", tap="output", engine=old)[-2:], ("--draft-conf", f"{drafting.DRAFT_CONF:g}"))
         self.assertEqual(drafting.engine_flags("/p", tap="output", engine=new)[-2:], ("--draft-tap", "output"))

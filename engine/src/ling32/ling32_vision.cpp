@@ -1,8 +1,8 @@
 // src/ling32/ling32_vision.cpp - see ling32_vision.hpp.  Host code only: weights, picture preparation, the float32 CPU encoder, M-RoPE positions, prompt expansion.
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/ling32/ling32_json.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/ling32/ling32_json.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -33,7 +33,7 @@
 #include <arm_neon.h>
 #endif
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 // ================================================================================================ weights
 uint64_t VisionWeights::bytes() const {
@@ -52,9 +52,9 @@ struct TInfo {
 }  // namespace
 
 bool VisionWeights::load(const std::string& path, std::string& err, bool header_only) {
-    artifact::StrataFileReader rd;
+    artifact::QuasarFileReader rd;
     if (!rd.open(path, err)) return false;
-    if (rd.header().profile != artifact::StrataProfile::VisionShard) { err = "not a Vision shard (header profile " + std::to_string(static_cast<int>(rd.header().profile)) + ")"; return false; }
+    if (rd.header().profile != artifact::QuasarProfile::VisionShard) { err = "not a Vision shard (header profile " + std::to_string(static_cast<int>(rd.header().profile)) + ")"; return false; }
     std::map<std::string, TInfo> T;
     bool qwen = false;   // Qwen4-35B-A3B-Vision.strata: manifest key shard_role vision_encoder, tensors keyed dtype / nbytes, ALL tensors BF16 (biases and norms too), data in section 3
     try {
@@ -79,7 +79,7 @@ bool VisionWeights::load(const std::string& path, std::string& err, bool header_
             c.end_token = 248054;
             for (int ch = 0; ch < 3; ++ch) { c.mean[ch] = 0.5f; c.stdv[ch] = 0.5f; }
             const int64_t tok_px = static_cast<int64_t>(c.patch) * c.merge * c.patch * c.merge;
-            c.min_pixels = 8 * tok_px;          // the picture reader's token limits: 8 .. 1024 tokens (strata-vision's GPU default; --vision-max-pixels lowers the top)
+            c.min_pixels = 8 * tok_px;          // the picture reader's token limits: 8 .. 1024 tokens (quasar-vision's GPU default; --vision-max-pixels lowers the top)
             c.max_pixels = 1024 * tok_px;
         }
         const json::JVal& ts = m.at("tensors");
@@ -766,7 +766,7 @@ bool vision_mrope_positions(const VisionCfg& c, const std::vector<int>& ids, con
     return true;
 }
 
-// Qwen's processor layout (what strata's GENI path does for the same model): a picture of lh x lw merged tokens at position p has t = p, h = p + row, w = p + col; the text after it starts at
+// Qwen's processor layout (what quasar's GENI path does for the same model): a picture of lh x lw merged tokens at position p has t = p, h = p + row, w = p + col; the text after it starts at
 // p + max(lh, lw).  Text: the three axes equal the running position.
 bool vision_mrope_positions_qwen(const VisionCfg& c, const std::vector<int>& ids, const std::vector<std::pair<int, int>>& grids, MmPositions& out, std::string& err) {
     const int n = static_cast<int>(ids.size());
@@ -802,4 +802,4 @@ bool vision_mrope_positions_qwen(const VisionCfg& c, const std::vector<int>& ids
     return true;
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

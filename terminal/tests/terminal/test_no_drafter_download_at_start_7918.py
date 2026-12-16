@@ -1,5 +1,5 @@
 """#7918 (owner): starting a model NEVER triggers a draft-layer or drafter download.  The model starts at once; if drafting would help and the file is not on the disk, ONE line offers it with the exact command.
-Control's half (strata launch): runner.fetch_missing_drafter (re-ran setup for 5 GB) and runner.ensure_drafter (the DFlash2 drafter) fetch only a drafter the person NAMED in this launch
+Control's half (quasar launch): runner.fetch_missing_drafter (re-ran setup for 5 GB) and runner.ensure_drafter (the DFlash2 drafter) fetch only a drafter the person NAMED in this launch
 (--drafting mtp | dflash2, --mtp on: Docker's DRAFTING=mtp); Auto, a saved choice and a plain start only use what is on the disk.  The host's half is app/host/tests/drafter-offer-7918.test.mjs.
 
     python -m pytest tests/terminal/test_no_drafter_download_at_start_7918.py
@@ -10,10 +10,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import runner
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import LaunchError, Runner
-from strata_control import drafting, drafting_fetch
+from quasar_cli.launch import runner
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import LaunchError, Runner
+from quasar_control import drafting, drafting_fetch
 from tests.terminal.launch_support import HW_12, Home, catalog
 
 WANT = {"data_dir": "D", "mode": "auto", "model_name": "m", "backend": "cuda", "archs": [], "family": "qwen", "klass": "other", "mtp_here": True, "args": []}
@@ -66,7 +66,7 @@ class AutoOffersAndNeverFetches(unittest.TestCase):
             self.assertEqual(self.run_both(r, mtp_missing=False), Path("cfg.json"))
         self.assertEqual(len(r.notices), 1, r.notices)
         self.assertIn("Faster replies are available: the DFlash2 drafter (about", r.notices[0])
-        self.assertIn("strata drafting fetch --family qwen --model Q2_0", r.notices[0])
+        self.assertIn("quasar drafting fetch --family qwen --model Q2_0", r.notices[0])
         self.assertEqual(events, r.notices, "the same line is what the screen shows")
 
     def test_the_draft_layer_missing_one_line_with_the_setup_command(self):
@@ -75,7 +75,7 @@ class AutoOffersAndNeverFetches(unittest.TestCase):
             self.assertEqual(self.run_both(r, pack_missing=False), Path("cfg.json"))
         self.assertEqual(len(r.notices), 1, r.notices)
         self.assertIn("the draft layer (about 5.2 GB) is not downloaded", r.notices[0])
-        self.assertIn("strata setup --family qwen --model Q2_0 --mtp on", r.notices[0])
+        self.assertIn("quasar setup --family qwen --model Q2_0 --mtp on", r.notices[0])
 
     def test_the_offer_is_said_once_per_launch(self):
         with Home():
@@ -142,8 +142,8 @@ class ANamedDrafterIsStillFetched(unittest.TestCase):
         self.assertFalse(getattr(r, "_layer_fetch", False), "the flag does not stay set")
 
 
-class TheLayerGoesToStratasFolder(unittest.TestCase):
-    """case 7: a model from the person's own folder (gguf_dir): setup puts the layer in Strata's data folder (data/mtp), never beside the person's files"""
+class TheLayerGoesToQuasarsFolder(unittest.TestCase):
+    """case 7: a model from the person's own folder (gguf_dir): setup puts the layer in Quasar's data folder (data/mtp), never beside the person's files"""
 
     def test_setup_writes_the_layer_under_the_data_folder(self):
         text = (Path(__file__).resolve().parents[2] / "setup.py").read_text(encoding="utf-8")

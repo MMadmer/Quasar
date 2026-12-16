@@ -1,4 +1,4 @@
-#include "strata/sycl_queue.hpp"
+#include "quasar/sycl_queue.hpp"
 #include "bmg_expert_rows.hpp"
 
 #include <algorithm>
@@ -10,7 +10,7 @@ int main() {
     sycl::queue queue(sycl::gpu_selector_v, sycl::property::queue::in_order{});
     const auto device = queue.get_device();
     if (queue.get_backend() != sycl::backend::ext_oneapi_level_zero ||
-        strata::intel_gpu_gen(device) != strata::IntelGpuGen::Battlemage) return 77;
+        quasar::intel_gpu_gen(device) != quasar::IntelGpuGen::Battlemage) return 77;
 
     constexpr int tokens = 17, experts = 10, width = 2560, guard = 128;
     std::mt19937 generator(317);
@@ -27,7 +27,7 @@ int main() {
     queue.memcpy(x, input.data(), input.size() * sizeof(uint16_t));
     queue.memcpy(index, slots.data(), slots.size() * sizeof(int32_t));
     queue.fill(y, uint16_t(0x7e55), expected.size());
-    using strata::prefill::bmg_rows::scatter_expert_rows;
+    using quasar::prefill::bmg_rows::scatter_expert_rows;
     bool ok = !scatter_expert_rows(queue, x, index, y + guard, tokens, 4, width) &&
               !scatter_expert_rows(queue, x, index, y + guard + 1, tokens, experts, width) &&
                scatter_expert_rows(queue, x, index, y + guard, tokens, experts, width);
@@ -54,7 +54,7 @@ int main() {
     queue.fill(compact, uint16_t(0x595a), size);
     queue.memcpy(expert_ids, ids.data(), ids.size() * sizeof(int32_t));
     queue.memcpy(prefix, starts.data(), starts.size() * sizeof(int32_t));
-    strata::prefill::bmg_rows::copy_expert_rows<true>(queue, x, index, compact + guard, tokens, expert_ids, prefix);
+    quasar::prefill::bmg_rows::copy_expert_rows<true>(queue, x, index, compact + guard, tokens, expert_ids, prefix);
     queue.memcpy(got.data(), compact, size * sizeof(uint16_t)).wait_and_throw();
     for (size_t i = 0; i < slots.size(); ++i) {
         const int row = starts[ids[i]] + slots[i];

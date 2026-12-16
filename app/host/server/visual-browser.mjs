@@ -1,5 +1,5 @@
 /**
- * Zero-dependency Chrome DevTools Protocol (CDP) controller for Strata's Live Sidebar Visual Browser.
+ * Zero-dependency Chrome DevTools Protocol (CDP) controller for Quasar's Live Sidebar Visual Browser.
  *
  * Launches installed Chrome, Microsoft Edge, or Chromium headless (`--headless=new`), streams live
  * viewport frames (`Page.startScreencast` + explicit post-action captures), animates virtual cursor
@@ -48,14 +48,14 @@ export function readDevToolsPortFile(profileDir) {
   } catch { return null; }
 }
 
-/** Delete stale `strata-vbrowser-*` folders in `tmpdir()` older than `maxAgeMs` (default 2 hours). */
+/** Delete stale `quasar-vbrowser-*` folders in `tmpdir()` older than `maxAgeMs` (default 2 hours). */
 export function sweepTempDirs({ baseDir = tmpdir(), maxAgeMs = TEMP_DIR_MAX_AGE_MS, now = Date.now } = {}) {
   let swept = 0;
   let entries = [];
   try { entries = readdirSync(baseDir, { withFileTypes: true }); } catch { return 0; }
   const cutoff = now() - maxAgeMs;
   for (const entry of entries) {
-    if (!entry.isDirectory() || !entry.name.startsWith('strata-vbrowser-')) continue;
+    if (!entry.isDirectory() || !entry.name.startsWith('quasar-vbrowser-')) continue;
     const full = join(baseDir, entry.name);
     try {
       if (statSync(full).mtimeMs <= cutoff) {
@@ -191,7 +191,7 @@ function connectWebSocket(wsUrl) {
   });
 }
 
-/** Validate that a target URL cannot SSRF internal Strata ports, cloud metadata, or files outside the chat workspace. */
+/** Validate that a target URL cannot SSRF internal Quasar ports, cloud metadata, or files outside the chat workspace. */
 export function validateBrowserTarget(rawUrl, { hostPort, forbiddenPorts = [], workspacePath = null } = {}) {
   const input = String(rawUrl ?? '').trim();
   if (!input) throw new Error('Provide a URL or HTML file path to open.');
@@ -238,10 +238,10 @@ export function validateBrowserTarget(rawUrl, { hostPort, forbiddenPorts = [], w
   if (isLoopback) {
     const port = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80));
     if (forbiddenPorts.includes(port)) {
-      throw new Error('Access to internal Strata engine or bridge ports is blocked.');
+      throw new Error('Access to internal Quasar engine or bridge ports is blocked.');
     }
     if (hostPort && port === Number(hostPort) && !parsed.pathname.startsWith('/api/visual-browser/stage/')) {
-      throw new Error('Access to Strata internal API routes from the visual browser is blocked.');
+      throw new Error('Access to Quasar internal API routes from the visual browser is blocked.');
     }
   }
 
@@ -418,7 +418,7 @@ export function createVisualBrowserManager({
     if (!found.found || !found.path) {
       throw new Error('No Chrome, Microsoft Edge, or Chromium browser was found on this computer.');
     }
-    const profileDir = mkdtempSync(join(tmpdir(), 'strata-vbrowser-'));
+    const profileDir = mkdtempSync(join(tmpdir(), 'quasar-vbrowser-'));
     sess.profileDir = profileDir;
     const args = [
       '--headless=new',
@@ -960,7 +960,7 @@ export function createVisualBrowserManager({
       await sess.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
       if (clear && target.ref) {
         await evaluate(sess, `(() => {
-          const el = document.querySelector('[data-strata-ref="${target.ref}"]');
+          const el = document.querySelector('[data-quasar-ref="${target.ref}"]');
           if (el && ('value' in el)) { el.focus(); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); }
         })()`);
       }

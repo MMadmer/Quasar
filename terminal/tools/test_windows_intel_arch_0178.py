@@ -10,11 +10,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from strata_control import feed as feedmod, intel_app  # noqa: E402
+from quasar_control import feed as feedmod, intel_app  # noqa: E402
 
 
 def pkg(version, platform="windows-x86_64", variant="", archs=("bmg-g31",)):
-    return feedmod.EnginePackage(version=version, platform=platform, backend="sycl", variant=variant, archs=tuple(archs), min_driver={}, min_runtime=None, build_id="b", url=f"strata-q4-lite-{version}-{platform}-sycl.tar.gz",
+    return feedmod.EnginePackage(version=version, platform=platform, backend="sycl", variant=variant, archs=tuple(archs), min_driver={}, min_runtime=None, build_id="b", url=f"quasar-q4-lite-{version}-{platform}-sycl.tar.gz",
                                  format="tar.gz", size=1, sha256="0" * 64, manifest_sha256="1" * 64, installed_bytes=1, shape="q4_lite")
 
 
@@ -63,7 +63,7 @@ class UpdateSelection(unittest.TestCase):
 
 class DeviceIds(unittest.TestCase):
     def test_every_catalog_card_has_a_known_arch(self):
-        from strata_cli.launch.catalog import INTEL_ARC
+        from quasar_cli.launch.catalog import INTEL_ARC
         for did, (name, _gb) in INTEL_ARC.items():
             arch = intel_app.intel_arch_of(did)
             self.assertNotEqual(arch, "intel-other", (did, name))

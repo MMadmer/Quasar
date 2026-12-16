@@ -11,20 +11,20 @@ const { plainFailure, plainFailureText, chatFailure, setTranslationLanguage, loa
 for (const l of ['zh', 'ja', 'de', 'es', 'ru', 'pt', 'ko', 'fr', 'he']) await loadCatalog(l);  // the non-English catalogs load on first use (src/lib/i18n.ts loadCatalog); load them before the first tr()
 
 const cases = [
-  ['Strata’s tunnel for this address is already running (PID 31), so Strata did not start a second one. Stop it first (or use it as it is), then connect again here.', 'tunnel-own-running', /tunnel for this address is already running/],
+  ['Quasar’s tunnel for this address is already running (PID 31), so Quasar did not start a second one. Stop it first (or use it as it is), then connect again here.', 'tunnel-own-running', /tunnel for this address is already running/],
   ['GPU 2 is already used by qwen3.8-flash-next-q2_0, so this model did not fit there. Load it on another GPU, or unload qwen3.8-flash-next-q2_0 first.', 'gpu-shared', /no room for this one/],
   ['This model needs a newer engine: Gyro-S needs engine 0.1.45.1 or newer, and this one is 0.1.45. Update the engine in Settings, then try again.', 'engine-too-old', /needs a newer engine/],
   ['The settings file for this model has a mistake, so the model was not started. Line 4: The settings file is not valid JSON; look near line 4.', 'settings-file', /settings file has a mistake/],
   ['The Cloudflare connector (cloudflared) is not installed here, and the app never downloads it while it runs. Install it from the optional connector component.', 'connector-missing', /could not find Cloudflare’s connector/],
-  ['The cloudflared at /usr/bin/cloudflared is version 2021.3.0, which is too old. Strata needs 2022.1.0 or newer. Update cloudflared, then retry.', 'connector-old', /connector on this computer is too old/],
+  ['The cloudflared at /usr/bin/cloudflared is version 2021.3.0, which is too old. Quasar needs 2022.1.0 or newer. Update cloudflared, then retry.', 'connector-old', /connector on this computer is too old/],
   ['The file at /x/cloudflared did not run as cloudflared. Reinstall cloudflared, then retry.', 'connector-broken', /did not run/],
-  ['lost host child is still present; retry after it exits', 'previous-session', /last Strata session is still closing down/],
+  ['lost host child is still present; retry after it exits', 'previous-session', /last Quasar session is still closing down/],
   ['server_exited', 'start-failed', /model stopped while starting\./],
   ['server_exited (exit code 0xC0000135)', 'dll-missing', /program files is missing/],
   ['server_exited (exit code 0xC000007B)', 'dll-bad', /does not fit this computer or is damaged/],
   ['server_exited (exit code 0xC0000005)', 'crash', /crashed while starting/],
   ['server_exited (exit code 0xC000001D)', 'cpu-unsupported', /newer processor feature/],
-  ['spawn C:/x/strata.exe ENOENT', 'file-missing', /could not find a file/],
+  ['spawn C:/x/quasar.exe ENOENT', 'file-missing', /could not find a file/],
   ['server_exited (exit code 0xC0000022)', 'blocked', /security software stopped/],
   ['server_exited: memory guard: 5.1 GiB of RAM free is under the 6 GiB limit', 'memory', /ran low on memory/],
   ['server_exited (exit code 137): Killed', 'memory', /ran low on memory/],
@@ -35,10 +35,10 @@ const cases = [
   ['sha256 mismatch for Qwen3.8-Flash-Next-00001-of-00002.gguf', 'integrity', /safety check/],
   ['The agent component (DeepSeek Harness) is not installed.', 'assistant-missing', /coding assistant isn’t installed/],
   ['component-missing', 'assistant-missing', /coding assistant/],
-  ['Strata Control did not answer within 60 s (models list).', 'control', /couldn’t read its own components/],
+  ['Quasar Control did not answer within 60 s (models list).', 'control', /couldn’t read its own components/],
   ['Prepare this model’s vision files before enabling picture reading.', 'picture-reading', /Picture reading isn’t available/],
-  ['server_exited (exit code 1): strata generate: GPU 0 (AMD Radeon 760M Graphics, gfx1103) is not an architecture this Strata engine was compiled for (gfx1200,gfx1201); compile it for this card', 'gpu-no-code', /no code for the graphics card/],
-  ['server_exited (exit code 1): [strata] none of this computer\'s graphics cards has code in this Strata engine (it is built for gfx1200,gfx1201). Cards found: AMD Radeon RX 6800 XT (gfx1030).', 'gpu-no-code', /no code for the graphics card/],
+  ['server_exited (exit code 1): quasar generate: GPU 0 (AMD Radeon 760M Graphics, gfx1103) is not an architecture this Quasar engine was compiled for (gfx1200,gfx1201); compile it for this card', 'gpu-no-code', /no code for the graphics card/],
+  ['server_exited (exit code 1): [quasar] none of this computer\'s graphics cards has code in this Quasar engine (it is built for gfx1200,gfx1201). Cards found: AMD Radeon RX 6800 XT (gfx1030).', 'gpu-no-code', /no code for the graphics card/],
   ['Traceback (most recent call last):\n  File "x.py", line 3', 'technical', /Something went wrong/],
 ];
 
@@ -53,9 +53,9 @@ for (const [raw, kind, message] of cases) {
   });
 }
 
-test('a DeepSeek model of an earlier Strata: Control’s own words, the folder and size kept, the next step apart (English only until the owner approves translations)', () => {
-  const d1 = 'DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw is a DeepSeek model. This version of Strata no longer runs DeepSeek models, so it was not started.';
-  const files = ' Its files are still on this computer: 257 GB in /home/me/Strata-data/models/deepseek-v4.1-flash-ist-das-2.00bpw. Nothing was changed or deleted.';
+test('a DeepSeek model of an earlier Quasar: Control’s own words, the folder and size kept, the next step apart (English only until the owner approves translations)', () => {
+  const d1 = 'DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw is a DeepSeek model. This version of Quasar no longer runs DeepSeek models, so it was not started.';
+  const files = ' Its files are still on this computer: 257 GB in /home/me/Quasar-data/models/deepseek-v4.1-flash-ist-das-2.00bpw. Nothing was changed or deleted.';
   const next = 'Choose a Qwen model to run instead. If you no longer need the DeepSeek files, you can delete that folder to free the space.';
   for (const message of [d1, d1 + files]) {
     const f = plainFailure(message + ' ' + next);
@@ -94,7 +94,7 @@ test('every plain message and next step is translated in all nine languages', ()
 
 test('missing model files are named, in every language, with a next step (#3478)', async () => {
   const { missingFilesError, missingNames } = await import('../server/missing-files.mjs');
-  const names = missingNames([{ part: 'engine', file: 'strata.exe', status: 'missing' }, { part: 'native', file: 'Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf', status: 'missing' }, { part: 'vision/mmproj', file: 'mmproj-F16.gguf', status: 'missing' }],
+  const names = missingNames([{ part: 'engine', file: 'quasar.exe', status: 'missing' }, { part: 'native', file: 'Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf', status: 'missing' }, { part: 'vision/mmproj', file: 'mmproj-F16.gguf', status: 'missing' }],
     [['C:', 'models', 'Qwen3.6-35B-A3B-UD-Q4_K_XL-00002-of-00003.gguf'].join(String.fromCharCode(92)), '/data/models/mmproj-F16.gguf']);
   assert.deepEqual(names, ['Qwen3.6-35B-A3B-UD-Q4_K_XL-00002-of-00003.gguf', 'mmproj-F16.gguf', 'the engine program', 'Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf']);
   const error = missingFilesError('qwen36-q4', names);
@@ -122,10 +122,10 @@ test('missing model files are named, in every language, with a next step (#3478)
 
 test('the engine component is named in words, once (#3900)', async () => {
   const { missingNames } = await import('../server/missing-files.mjs');
-  assert.deepEqual(missingNames([{ part: 'engine', file: 'component:strata-engine' }], ['component:strata-engine']), ['the engine program']);
+  assert.deepEqual(missingNames([{ part: 'engine', file: 'component:quasar-engine' }], ['component:quasar-engine']), ['the engine program']);
 });
 
-// An OpenAI-shaped error body ({"error": {"type", "message"}}, what strata serve and the Responses API answer) showed as raw JSON: the
+// An OpenAI-shaped error body ({"error": {"type", "message"}}, what quasar serve and the Responses API answer) showed as raw JSON: the
 // wrapper is peeled the same way as a plain {"error": "..."} (GUI-1116, from the engine-error review).
 test('an error body whose error is an object shows its message, not the JSON', () => {
   for (const raw of ['HTTP 500: {"error":{"type":"server_error","message":"dequant launch: unspecified launch failure"}}',
@@ -137,7 +137,7 @@ test('an error body whose error is an object shows its message, not the JSON', (
   assert.equal(plainFailure('{"error":{"type":"x"}}').message, '{"error":{"type":"x"}}', 'no message inside: left as it was');
 });
 
-// The engine's errors in a chat (coordinator's review of 11-16, wording approved). strata serve answers a stop it restarts from with
+// The engine's errors in a chat (coordinator's review of 11-16, wording approved). quasar serve answers a stop it restarts from with
 // "...; the next request restarts it" (EngineDied, a fatal ERR line) and a non-fatal ERR with the engine's bare line.
 const STOPPED = 'The model stopped while it was answering.', PROBLEM = 'The model ran into a problem while answering.';
 test('an engine that stopped while answering is said so, not as a download, a crash at start or a stop at start', () => {
@@ -148,7 +148,7 @@ test('an engine that stopped while answering is said so, not as a download, a cr
     const f = plainFailure(raw);
     assert.equal(f.kind, 'engine-stopped-answering', raw);
     assert.equal(f.message, STOPPED);
-    assert.match(f.next, /^Send your message again\. Strata starts the model again by itself\./);
+    assert.match(f.next, /^Send your message again\. Quasar starts the model again by itself\./);
     assert.match(f.detail, /the next request restarts it/, 'the engine line stays under Details');
   }
   const again = plainFailure(STOPPED);    // the chat keeps the sentence; ErrorNotice reads it again and finds the next step

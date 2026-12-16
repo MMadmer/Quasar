@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { contextOptimizerSettings, optimizeContext, probeContextOptimizer } from '../server/agent/context-optimizer.mjs';
-import { apply } from '../server/agent/plugins/strata-context.mjs';
+import { apply } from '../server/agent/plugins/quasar-context.mjs';
 import { buildProfile } from '../server/agent/profile.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
@@ -139,7 +139,7 @@ test('unsupported content or too much protected text uses standard compaction wi
   assert.equal(calls.length, 0);
 });
 
-const harness = !!process.env.STRATA_HARNESS_DIR && resolveHarness({ env: process.env }).ok;
+const harness = !!process.env.QUASAR_HARNESS_DIR && resolveHarness({ env: process.env }).ok;
 test('the real Harness lands the selected evidence through /compact and reuses it on the next turn', { skip: !harness }, async t => {
   const { config, calls } = await server(t);
   const window = 65536;
@@ -147,7 +147,7 @@ test('the real Harness lands the selected evidence through /compact and reuses i
   // evidence on the file's first line was cut to "12 pass" and the test failed on every Linux run (0.2.24 AppImage Harness and the Windows one alike). The
   // evidence must not depend on how long the temp path is, so the worker repeats 240 (a temp path of up to about 160 characters).
   const worker = await startScriptedWorker({ window, charsPerToken: 3, chunkDelayMs: 1, echoChars: 240 });
-  const dir = mkdtempSync(join(tmpdir(), 'strata-optimizer-harness-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-optimizer-harness-'));
   writeFileSync(join(dir, 'report.txt'), 'FINAL_TEST_EVIDENCE: 12 passed.\n' + 'routine output\n'.repeat(400));
   let selected = config;
   const logs = [];
@@ -168,7 +168,7 @@ test('the real Harness lands the selected evidence through /compact and reuses i
   const before = worker.requests.length;
   const compacted = await send('/compact', true);
   if (!calls.length) {
-    const status = await bridge._debug().rt.gw.rpc('commands/execute', { agentId: bridge.sessionOf('test'), line: '/strata-context', submittedAttachments: [] });
+    const status = await bridge._debug().rt.gw.rpc('commands/execute', { agentId: bridge.sessionOf('test'), line: '/quasar-context', submittedAttachments: [] });
     await bridge.close();
     let log = '';
     try { log = readFileSync(join(dir, 'agent', 'harness.log'), 'utf8').slice(-3500); } catch { /* process may have failed to start */ }

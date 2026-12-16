@@ -1,33 +1,33 @@
-# strata-q4-lite: the Qwen4-35B-A3B (.strata v1.1, Compact / Balanced / Ultra) CUDA engine.  Standalone like src/ling32:
+# quasar-q4-lite: the Qwen4-35B-A3B (.strata v1.1, Compact / Balanced / Ultra) CUDA engine.  Standalone like src/ling32:
 #
 #   cmake -S engine/src/q4lite -B build-q4lite -DQ4LITE_CUDA_ARCH="86" [-G Ninja]
 #   cmake --build build-q4lite -j
 #
 # Compiles Ling's generic S_K kernels (src/ling32, not edited) and the Flash-Next kernels at the q4_lite geometry into its own target; the shape
-# component is `strata-q4-lite`.  strata-engine and strata-ling32 are not touched.
+# component is `quasar-q4-lite`.  quasar-engine and quasar-ling32 are not touched.
 cmake_minimum_required(VERSION 3.24)
-project(strata_q4lite LANGUAGES C CXX)
+project(quasar_q4lite LANGUAGES C CXX)
 
 get_filename_component(engine_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# the model shape the shared kernels are compiled for: q4_lite (include/strata/core/geometries/q4_lite.hpp)
-set(STRATA_GEOMETRY "q4_lite" CACHE STRING "")
-include(${engine_root}/cmake/strata_geometry.cmake)
+# the model shape the shared kernels are compiled for: q4_lite (include/quasar/core/geometries/q4_lite.hpp)
+set(QUASAR_GEOMETRY "q4_lite" CACHE STRING "")
+include(${engine_root}/cmake/quasar_geometry.cmake)
 
 # The ONE version: engine/CMakeLists.txt (like Ling)
 set(Q4LITE_VERSION "" CACHE STRING "override of the engine version (empty: read engine/CMakeLists.txt)")
 if(NOT Q4LITE_VERSION)
   file(READ "${engine_root}/CMakeLists.txt" _shared_cmake)
-  string(REGEX MATCH "project\\(strata VERSION ([0-9]+(\\.[0-9]+)*)" _ "${_shared_cmake}")
+  string(REGEX MATCH "project\\(quasar VERSION ([0-9]+(\\.[0-9]+)*)" _ "${_shared_cmake}")
   set(Q4LITE_VERSION "${CMAKE_MATCH_1}")
 endif()
-message(STATUS "strata-q4-lite version ${Q4LITE_VERSION}")
+message(STATUS "quasar-q4-lite version ${Q4LITE_VERSION}")
 
 set(Q4LITE_CUDA_ARCH "86" CACHE STRING "CUDA architectures (semicolon list)")
 option(Q4LITE_HIP "Build for AMD (HIP, wave32 RDNA2 / RDNA3 / RDNA4) instead of CUDA" OFF)
-option(Q4LITE_BW_Q4 "NVIDIA multi-gen Engine B paths (STRATA_NV_Q4 / STRATA_BW_Q4, sm_70..sm_120a): OFF = the switch is ignored and every card runs the stock path (q4_bw.hpp)" OFF)
+option(Q4LITE_BW_Q4 "NVIDIA multi-gen Engine B paths (QUASAR_NV_Q4 / QUASAR_BW_Q4, sm_70..sm_120a): OFF = the switch is ignored and every card runs the stock path (q4_bw.hpp)" OFF)
 set(Q4LITE_HIP_ARCH "gfx1201" CACHE STRING "HIP architectures (semicolon list)")
 if(Q4LITE_HIP)
   set(CMAKE_HIP_ARCHITECTURES ${Q4LITE_HIP_ARCH})   # before the first target
@@ -43,25 +43,25 @@ if(NOT Q4LITE_VENDORED_ZSTD AND ZSTD_LIBRARY AND ZSTD_INCLUDE_DIR)
   set(_zstd_inc "${ZSTD_INCLUDE_DIR}")
 else()
   set(_zd "${engine_root}/third_party/zstd-dec")
-  add_library(strata_zstd_dec STATIC
+  add_library(quasar_zstd_dec STATIC
     ${_zd}/common/debug.c ${_zd}/common/entropy_common.c ${_zd}/common/error_private.c ${_zd}/common/fse_decompress.c
     ${_zd}/common/xxhash.c ${_zd}/common/zstd_common.c ${_zd}/decompress/huf_decompress.c ${_zd}/decompress/zstd_ddict.c
     ${_zd}/decompress/zstd_decompress.c ${_zd}/decompress/zstd_decompress_block.c)
-  target_include_directories(strata_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
-  target_compile_definitions(strata_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
-  set(_zstd_link strata_zstd_dec)
+  target_include_directories(quasar_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
+  target_compile_definitions(quasar_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
+  set(_zstd_link quasar_zstd_dec)
   set(_zstd_inc "")
 endif()
 
-# gguf_reader.cpp is the `strata-gguf` CLI's main(): here it only supplies the header-only reader's out-of-line symbols.  Without this define the linker pulls the object out of the archive
+# gguf_reader.cpp is the `quasar-gguf` CLI's main(): here it only supplies the header-only reader's out-of-line symbols.  Without this define the linker pulls the object out of the archive
 # for any weak std::string symbol it happens to define and the executable gets a second main().
-set_source_files_properties(${engine_root}/src/artifact/gguf_reader.cpp PROPERTIES COMPILE_DEFINITIONS STRATA_GGUF_MAIN_DISABLED)
+set_source_files_properties(${engine_root}/src/artifact/gguf_reader.cpp PROPERTIES COMPILE_DEFINITIONS QUASAR_GGUF_MAIN_DISABLED)
 
-option(Q4LITE_RDNA23_AVX512 "Build AVX-512 hybrid MoE worker for STRATA_RDNA23" ON)
+option(Q4LITE_RDNA23_AVX512 "Build AVX-512 hybrid MoE worker for QUASAR_RDNA23" ON)
 
 # --- the CPU core: container reader, S_K codecs, manifest, PLE hash and table reader ---
 add_library(q4lite_core STATIC
-  ${engine_root}/src/artifact/strata_reader.cpp
+  ${engine_root}/src/artifact/quasar_reader.cpp
   ${engine_root}/src/artifact/gguf_reader.cpp
   ${engine_root}/src/artifact/dequant.cpp
   ${engine_root}/src/quant/sk_codecs.cpp
@@ -120,12 +120,12 @@ if(Q4LITE_HIP)
   set(CMAKE_HIP_STANDARD 17)
   enable_language(HIP)
   find_package(hip CONFIG REQUIRED)
-  set(_hc "${engine_root}/include/strata/hip_compat")
+  set(_hc "${engine_root}/include/quasar/hip_compat")
   file(GLOB _q4_cu_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cu" "${_ling}/*.cu")
   set_source_files_properties(${_q4_cu_files} ${engine_root}/src/kernels/cuda/mla_latent_attn.cu ${engine_root}/src/kernels/cuda/dflash2.cu PROPERTIES LANGUAGE HIP)
   add_library(q4lite_hip_rt INTERFACE)
   target_include_directories(q4lite_hip_rt BEFORE INTERFACE "${_hc}" "${engine_root}/include")
-  target_compile_definitions(q4lite_hip_rt INTERFACE STRATA_USE_HIP=1 STRATA_WMMA_GFX11=1)
+  target_compile_definitions(q4lite_hip_rt INTERFACE QUASAR_USE_HIP=1 QUASAR_WMMA_GFX11=1)
   file(TO_CMAKE_PATH "${_hc}/cuda_runtime.h" _hc_force)
   file(TO_CMAKE_PATH "${_hc}/cuda_fp16.h" _hc_force_fp16)
   target_compile_options(q4lite_hip_rt INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:-include>" "$<$<COMPILE_LANGUAGE:CXX>:${_hc_force}>"
@@ -174,7 +174,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/q4_mixers_fn.cu")
       endif()
     endforeach()
     if(_q4_below75)
-      set_property(SOURCE ${engine_root}/src/kernels/cuda/qsa_prompt_attn.cu APPEND PROPERTY COMPILE_DEFINITIONS STRATA_PA_VOLTA_KERNELS=1)
+      set_property(SOURCE ${engine_root}/src/kernels/cuda/qsa_prompt_attn.cu APPEND PROPERTY COMPILE_DEFINITIONS QUASAR_PA_VOLTA_KERNELS=1)
     endif()
   endif()
   target_include_directories(q4lite_gpu PRIVATE ${engine_root}/third_party/ggml)
@@ -209,11 +209,11 @@ if(NOT Q4LITE_HIP)
   set_target_properties(q4lite_gpu PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
 endif()
 
-add_executable(strata-q4-lite q4_main.cpp)
-target_compile_definitions(strata-q4-lite PRIVATE Q4LITE_VERSION="${Q4LITE_VERSION}")
-target_link_libraries(strata-q4-lite PRIVATE q4lite_gpu)
+add_executable(quasar-q4-lite q4_main.cpp)
+target_compile_definitions(quasar-q4-lite PRIVATE Q4LITE_VERSION="${Q4LITE_VERSION}")
+target_link_libraries(quasar-q4-lite PRIVATE q4lite_gpu)
 if(NOT Q4LITE_HIP)
-  set_target_properties(strata-q4-lite PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
+  set_target_properties(quasar-q4-lite PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
 endif()
 
 # the prompt side of pictures (placeholder expansion, M-RoPE layout): no GPU, no weights

@@ -7,17 +7,17 @@
 #include <cstring>
 #include <vector>
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <cuda_fp16.h>
 #else
 #include <hip/hip_fp16.h>
 #endif
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 namespace {
 
 __device__ __forceinline__ int dp4a_s8(int a, int b, int c) {
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 610)
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 610)
     return __dp4a(a, b, c);
 #else
     const int8_t* pa = reinterpret_cast<const int8_t*>(&a);
@@ -27,7 +27,7 @@ __device__ __forceinline__ int dp4a_s8(int a, int b, int c) {
 }
 
 __device__ __forceinline__ float i2f_fast(int32_t x) {
-#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200)
+#if !defined(QUASAR_USE_HIP) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200)
     return bw::i32_to_f32_fast_0x4B400000(x);
 #else
     return __int2float_rn(x);
@@ -396,4 +396,4 @@ void bw_mtp_top2_and_conf(const float* logits, int V, int* out_top1, int* out_to
     k_bw_top2_and_conf<<<1, 256, 0, s>>>(logits, V, out_top1, out_top2, out_conf);
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

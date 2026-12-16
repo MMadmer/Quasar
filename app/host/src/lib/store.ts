@@ -43,7 +43,7 @@ import { createHttpTransport, hydrateChats, keepLastMomentCopy, WINDOW_ID } from
 import { copyText } from './clipboard';
 import { catalogLoaded, loadCatalog, setTranslationLanguage, tr, validLanguage, type Language } from './i18n';
 /**
- * Strata app store.
+ * Quasar app store.
  *
  * A single immutable state object + a tiny subscribe/emit pair, consumed through
  * useSyncExternalStore. Data comes from the engine host over /api; live updates
@@ -119,7 +119,7 @@ export interface AppState {
   numberQuotes: boolean;
   /** #7184: tool calls that failed are not drawn in the conversation (Settings > General > Hide failed steps). Starts at features.ts HIDE_FAILED_TOOLS_BY_DEFAULT. */
   hideFailedTools: boolean;
-  /** Opt-in: quietly check once per day on startup for a newer Strata release. */
+  /** Opt-in: quietly check once per day on startup for a newer Quasar release. */
   autoUpdateCheck: boolean;
   lastAutoUpdateCheckAt: number;
   /** Opt-in: replace the provisional first-message chat title with a short LLM-generated title. */
@@ -178,7 +178,7 @@ export interface AppState {
   /** The chat files the host has a name for but cannot read (a hand-edited file, a truncated one, a format from a later release) (#5421).
    *  They are not chats: nothing is in memory for them. The sidebar lists them so the person can delete one. */
   damagedChats: string[];
-  /** Chats saved by a newer Strata: listed with a note to update Strata, never offered for deletion (#5421 review). */
+  /** Chats saved by a newer Quasar: listed with a note to update Quasar, never offered for deletion (#5421 review). */
   newerChats: string[];
 }
 
@@ -695,10 +695,10 @@ async function announcePortNotice(){
   try{
     const shell=await api.get<{portNotice:{wanted:number;used:number;terminal?:boolean;reserved?:boolean}|null}>('/api/shell');
     /* A model started from the Terminal holds the port (#6278): say that, and that the Terminal's page there needs its own key. */
-    if(shell.portNotice?.terminal)pushToast('warn',tr('A model is already running from the Terminal'),tr('A model started with strata launch is using port {0}, so Strata opened on port {1} instead. The Terminal’s page on port {0} asks for its own API key, and this app does not use that page. To load a model here, stop the Terminal’s one first (strata launch --stop). Your chats stay on disk; only window preferences depend on the port.',[shell.portNotice.wanted,shell.portNotice.used]));
-    /* Nothing listens on it: the system keeps it back (WSL mirrored networking, Hyper-V, Docker). The port Strata took is remembered for the next start (#7244). */
-    else if(shell.portNotice?.reserved)pushToast('warn',tr('Port {0} is reserved by the system',[shell.portNotice.wanted]),tr('Nothing is using port {0}, but the system keeps it back; on Windows this is often WSL (mirrored networking), Hyper-V or Docker. Strata started on port {1} and will use it again next time, so your chats and settings stay in one place. To choose a port yourself, open Settings and set App port. Your chats stay on disk; only window preferences depend on the port.',[shell.portNotice.wanted,shell.portNotice.used]));
-    else if(shell.portNotice)pushToast('warn',tr('Strata could not use its port'),tr('Port {0} is used by another program, so Strata started on port {1}. Your chats stay on disk; close the other program and restart Strata to return to port {0}.',[shell.portNotice.wanted,shell.portNotice.used]));
+    if(shell.portNotice?.terminal)pushToast('warn',tr('A model is already running from the Terminal'),tr('A model started with quasar launch is using port {0}, so Quasar opened on port {1} instead. The Terminal’s page on port {0} asks for its own API key, and this app does not use that page. To load a model here, stop the Terminal’s one first (quasar launch --stop). Your chats stay on disk; only window preferences depend on the port.',[shell.portNotice.wanted,shell.portNotice.used]));
+    /* Nothing listens on it: the system keeps it back (WSL mirrored networking, Hyper-V, Docker). The port Quasar took is remembered for the next start (#7244). */
+    else if(shell.portNotice?.reserved)pushToast('warn',tr('Port {0} is reserved by the system',[shell.portNotice.wanted]),tr('Nothing is using port {0}, but the system keeps it back; on Windows this is often WSL (mirrored networking), Hyper-V or Docker. Quasar started on port {1} and will use it again next time, so your chats and settings stay in one place. To choose a port yourself, open Settings and set App port. Your chats stay on disk; only window preferences depend on the port.',[shell.portNotice.wanted,shell.portNotice.used]));
+    else if(shell.portNotice)pushToast('warn',tr('Quasar could not use its port'),tr('Port {0} is used by another program, so Quasar started on port {1}. Your chats stay on disk; close the other program and restart Quasar to return to port {0}.',[shell.portNotice.wanted,shell.portNotice.used]));
   }catch{/* a browser or an older host has no shell */}
 }
 export function setFontFamily(fontFamily:string){set({fontFamily:fontFamily.trim().slice(0,128).replace(/[\x00-\x1f]/g,'')});savePrefs();}
@@ -964,7 +964,7 @@ export async function addWorkspace(path: string) {
   try {
     const ws = await api.post<Workspace>('/api/workspaces', { path });
     set({ workspaces: [...state.workspaces, ws] });
-    pushToast('success', 'Workspace added', `Strata can now read files in ${ws.name}.`);
+    pushToast('success', 'Workspace added', `Quasar can now read files in ${ws.name}.`);
   } catch (err) {
     pushToast('error', "Couldn't add that folder", err instanceof Error ? err.message : String(err));
   }
@@ -1550,7 +1550,7 @@ const sessionWriter = createSessionWriter({
     const was = state.sessionSave;
     if (!was || was.reason !== reason || was.failedIds.join() !== failedIds.join()) set({ sessionSave: { failedIds, reason } });
     if (!was && !saveToast) {
-      saveToast = pushToast('error', 'Some chats could not be saved', tr("Strata's chat storage is full, so the newest changes to {0} chat(s) are only in this window. Delete old chats to make room; they then save by themselves.", [failedIds.length]), {
+      saveToast = pushToast('error', 'Some chats could not be saved', tr("Quasar's chat storage is full, so the newest changes to {0} chat(s) are only in this window. Delete old chats to make room; they then save by themselves.", [failedIds.length]), {
         label: 'Copy unsaved chats',
         run: () => { const text = unsavedSessionsJson(); if (text) void copyText(text, '', { toast: (tone, title, body) => { pushToast(tone, title, body || undefined); } }); },
       });
@@ -1892,7 +1892,7 @@ export function plainTimeSkipError(raw: string | null | undefined): string {
   if (/too big/i.test(body)) return tr('This folder is too big to try a change on a copy. Open a smaller folder for this chat, then try again.');
   if (/folder of your own/i.test(body)) return tr('Time-skip works on a folder of your own. Choose a workspace folder for this chat, then try again.');
   if (/Load a model|model first/i.test(body)) return tr('Load a model first, then try Time-skip again.');
-  if (/needs the Strata app|could not be reached/i.test(body)) return tr('The assistant could not be reached. Try again.');
+  if (/needs the Quasar app|could not be reached/i.test(body)) return tr('The assistant could not be reached. Try again.');
   return body.length > 300 ? body.slice(0, 299) + '…' : body;
 }
 
@@ -2077,7 +2077,7 @@ export async function retryLast(messageId?: string) {
   const prompt = rewindTo(user.id);
   if (prompt !== null) {
     // Retry sends immediately; only Edit should leave the prompt in the composer.
-    sessionStorage.setItem(`strata.chat-draft.${state.activeSession}`, '');
+    sessionStorage.setItem(`quasar.chat-draft.${state.activeSession}`, '');
     await folderCopied(state.activeSession);
     await sendMessage(prompt);
   }
@@ -2202,7 +2202,7 @@ export function rewindTo(messageId: string): string | null {
   const branchId = branchFrom(messageId);
   if (!branchId) return null;
   patchSession(branchId, s => ({ ...s, messages: s.messages.slice(0, -1), tokensIn: 0, tokensOut: s.messages.slice(0, -1).reduce((n, m) => n + (m.tokens ?? 0), 0) }));
-  sessionStorage.setItem(`strata.chat-draft.${branchId}`, prompt);
+  sessionStorage.setItem(`quasar.chat-draft.${branchId}`, prompt);
   return prompt;
 }
 
@@ -2342,7 +2342,7 @@ export async function sendMessage(text: string, options: { fromLoop?: boolean; g
   // Whatever sent this (the box, a loop, a plan): with no model to answer, say so in plain words and start nothing.
   if (state.connection === 'live' && !reattach) {
     // The first read of the engine's state has not come back yet: do not say "no model" about something not known yet, and do not send.
-    if (!nativeState() && !state.remoteModel && !state.library?.loaded) { pushToast('info', 'Still starting up', 'Strata is still checking your models. Try again in a moment.'); return; }
+    if (!nativeState() && !state.remoteModel && !state.library?.loaded) { pushToast('info', 'Still starting up', 'Quasar is still checking your models. Try again in a moment.'); return; }
     const why = noModelNotice(nativeState(), { remote: !!state.remoteModel, libraryLoaded: !!state.library?.loaded });
     if (why) { pushToast('info', why.title, why.message); return; }
   }
@@ -2508,7 +2508,7 @@ export async function sendMessage(text: string, options: { fromLoop?: boolean; g
             }
             return { ...m, activity: activity.slice(-80) };
           });
-          // Manual mode waits for the person: a notification when they have opted in and Strata is in the background (#3477), once per question.
+          // Manual mode waits for the person: a notification when they have opted in and Quasar is in the background (#3477), once per question.
           if (frame.code === 'waiting-approval' && lastApprovalNotice !== `${sessionId}:${String(frame.seq)}`) {
             lastApprovalNotice = `${sessionId}:${String(frame.seq)}`;
             const tool = (frame.args as { tool?: unknown } | undefined)?.tool;
@@ -2754,8 +2754,8 @@ export function go(route: Route, param?: string) {
 /* ---------------------------------------------------------------- bootstrap */
 
 export function bootOnce() {
-  if ((globalThis as { __strataBooted?: boolean }).__strataBooted) return;
-  (globalThis as { __strataBooted?: boolean }).__strataBooted = true;
+  if ((globalThis as { __quasarBooted?: boolean }).__quasarBooted) return;
+  (globalThis as { __quasarBooted?: boolean }).__quasarBooted = true;
   void bootstrap();
 }
 

@@ -1,4 +1,4 @@
-"""0.2.2 flow walk, second round (phaseA-tests/flow-findings-022.md): what `strata launch` says and does with your own model files, the
+"""0.2.2 flow walk, second round (phaseA-tests/flow-findings-022.md): what `quasar launch` says and does with your own model files, the
 plan, the download figure, the long silent step and a tuning result that already exists."""
 
 from __future__ import annotations
@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import LaunchError, Runner
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.catalog import Catalog
+from quasar_cli.launch.runner import LaunchError, Runner
 from tests.terminal.launch_support import HW_12, Home, run_cli
 from tests.terminal.test_own_files import IQ3XXS, Q2, gguf_bytes
 
@@ -24,7 +24,7 @@ class Base(unittest.TestCase):
         p = mock.patch.object(Catalog, "hardware", lambda self, fresh=False: dict(HW_12, disk_free_gb=500.0))
         p.start()
         self.addCleanup(p.stop)
-        self.tmp = tempfile.TemporaryDirectory(prefix="strata-flow2-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="quasar-flow2-")
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
 
@@ -89,7 +89,7 @@ class MissingOwnFiles(Base):
         self.assertIn("finished steps are skipped", ctx.exception.next)
 
     def test_the_screens_say_the_same(self):
-        from strata_control import models
+        from quasar_control import models
         text, nxt = models.own_path_problem(str(self.base / "nope"))
         self.assertIn("This folder does not exist", text)
         self.assertIn("Nothing was downloaded", nxt)
@@ -97,7 +97,7 @@ class MissingOwnFiles(Base):
 
     def test_a_folder_one_level_above_the_files_is_not_called_empty(self):
         self.files(self.base / "repo" / "IQ3_XXS", IQ3XXS, "IQ3_XXS")
-        from strata_control import models
+        from quasar_control import models
         self.assertIsNone(models.own_path_problem(str(self.base / "repo")))
 
 
@@ -142,7 +142,7 @@ class LinkedShards(Base):
         self.assertIn(Q2[1], err)
 
     def test_the_same_problem_for_many_files_is_said_once(self):
-        from strata_control import models
+        from quasar_control import models
         issues = [f"m-0000{i}-of-00005.gguf: GGUF metadata is truncated" for i in range(1, 6)] + ["incomplete_or_invalid_shard_set"]
         words = models.problem_words(issues)
         self.assertEqual(words.count("the file is cut short"), 1)
@@ -190,7 +190,7 @@ class PlanWords(Base):
 
     def test_nothing_is_downloaded_when_everything_is_here(self):
         folder = self.files(self.base / "IQ3_XXS", IQ3XXS, "IQ3_XXS")
-        data = self.base / "Strata" 
+        data = self.base / "Quasar" 
         (data / "models" / "x").mkdir(parents=True)
         (data / "mtp" / "rt").mkdir(parents=True)
         (data / "mtp" / "rt" / "experts.bin").write_bytes(b"x")
@@ -208,7 +208,7 @@ class PlanWords(Base):
         self.assertIn("About 5.2 GB to download: the draft layer (5.2 GB). Your model files are used where they are.", out)
 
     def test_a_model_whose_files_are_all_on_disk_does_not_list_a_zero_download(self):
-        from strata_cli.launch.modelstate import ModelState, Part
+        from quasar_cli.launch.modelstate import ModelState, Part
         data = self.base / "d"
         (data / "mtp" / "rt").mkdir(parents=True)
         (data / "mtp" / "rt" / "experts.bin").write_bytes(b"x")
@@ -292,7 +292,7 @@ class QuietStep(Base):
 
     def test_a_silent_pack_step_says_what_it_does_and_that_it_is_still_going(self):
         seen = self.run_steps([(0, "=== Step 5: Getting the model files ==="), (0, "all model files present"),
-                               (0, "=== Step 6: Preparing the model for Strata ==="),
+                               (0, "=== Step 6: Preparing the model for Quasar ==="),
                                (0, "> python tools/iq_pack.py --gguf x --out y --experts-bin"), (1.6, "[X] stopped for the test")])
         pack = [x for x in seen if x.startswith("Packing the experts into one file")]
         self.assertTrue(pack, seen)
@@ -302,14 +302,14 @@ class QuietStep(Base):
         self.assertNotIn("Setup step 6", " ".join(seen))
 
     def test_no_heartbeat_while_lines_keep_coming(self):
-        seen = self.run_steps([(0, "=== Step 6: Preparing the model for Strata ==="), (0, "> python tools/iq_pack.py --gguf x --out y --experts-bin")] +
+        seen = self.run_steps([(0, "=== Step 6: Preparing the model for Quasar ==="), (0, "> python tools/iq_pack.py --gguf x --out y --experts-bin")] +
                               [(0.1, f"  layer {i}") for i in range(5)] + [(0, "[X] stopped")], heartbeat=2.0)
         self.assertFalse([x for x in seen if "still working" in x])
 
     def test_the_plain_printer_shows_each_heartbeat(self):
         import io
-        from strata_cli.launch import cmd
-        from strata_cli.launch.runner import Event
+        from quasar_cli.launch import cmd
+        from quasar_cli.launch.runner import Event
         buf = io.StringIO()
         with mock.patch.object(cmd.sys, "stdout", buf):
             emit = cmd._printer()
@@ -328,7 +328,7 @@ class StoredTuning(Base):
 
     def setUp(self):
         super().setUp()
-        from strata_control import presets
+        from quasar_control import presets
         self.presets = presets
         self.cfg_path = self.base / "launch.json"
         self.cfg = {"args": ["--native", "x/model-00001-of-00002.gguf", "--max-context", "32768", "--kv", "int8"], "model_name": "qwen"}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ling32_kv_grow_test.py - the lazy latent KV cache (tier B / C): growth with the conversation gives the same answers as reserving everything up front.
 
-    python ling32_kv_grow_test.py STRATA_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
+    python ling32_kv_grow_test.py QUASAR_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
 
 In tier B / C the engine reserves the latent cache for a first number of rows only (the planner counts only those, the card keeps more pool slots), doubles it when the position gets close, and the tier store
 gives dynamic slots back when the card has no room (chunks of 64).  The values do not change, only where they live, so every run must produce the same bytes as a run with the whole context reserved up front.
@@ -10,7 +10,7 @@ The wide fixture runs a 1200-token prompt (--chunk 128) and 40 generated tokens 
 1024 rows) and the teacher-forced dump (<id>.tf.bin: top-K ids, logits, logsumexp of every prompt position) and the generated ids are compared byte for byte with --kv-init 0:
 
   tier B, lazy                       vs tier B, up front
-  tier B, lazy, STRATA_L32_KV_FORCE_RELEASE=1 (a chunk of pool slots freed at every growth step)
+  tier B, lazy, QUASAR_L32_KV_FORCE_RELEASE=1 (a chunk of pool slots freed at every growth step)
   tier C (card + RAM + SSD), lazy    vs tier C, up front
   tier B, lazy, MTP sidecar speculative decoding (greedy)  vs  plain tier B up front (greedy speculation is exact)
 
@@ -29,7 +29,7 @@ def run(exe, wide, work, name, jobs, extra, env_extra=None, mode="jobs"):
     out = os.path.join(work, name)
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ)
-    for k in ("STRATA_L32_LAZY_KV", "STRATA_L32_KV_FORCE_RELEASE", "STRATA_L32_LAZY_OOM"):
+    for k in ("QUASAR_L32_LAZY_KV", "QUASAR_L32_KV_FORCE_RELEASE", "QUASAR_L32_LAZY_OOM"):
         env.pop(k, None)
     if env_extra:
         env.update(env_extra)
@@ -63,12 +63,12 @@ def main():
     legs = [
         ("ref_b", "jobs", tier_b + ["--kv-init", "0"], None, False),
         ("lazy_b", "jobs", tier_b + ["--kv-init", "64"], None, True),
-        ("lazy_b_rel", "jobs", tier_b + ["--kv-init", "64"], {"STRATA_L32_KV_FORCE_RELEASE": "1"}, True),
+        ("lazy_b_rel", "jobs", tier_b + ["--kv-init", "64"], {"QUASAR_L32_KV_FORCE_RELEASE": "1"}, True),
         ("ref_c", "jobs", tier_c + ["--kv-init", "0"], None, False),
         ("lazy_c", "jobs", tier_c + ["--kv-init", "64"], None, True),
         ("ref_spec_gen", "genjobs", tier_b + ["--kv-init", "0"], None, False),
-        ("lazy_gen_oom", "genjobs", tier_b + ["--kv-init", "64"], {"STRATA_L32_LAZY_OOM": "1"}, True),   # the first allocation after the store is attached (the prompt span's buffers: genjobs prefill runs layer-major) fails once: release pool slots and retry
-        ("lazy_spec_gen", "genjobs", tier_b + ["--kv-init", "64", "--mtp", mtp, "--spec", "mtp", "--spec-adaptive"], {"STRATA_L32_KV_FORCE_RELEASE": "1"}, True),
+        ("lazy_gen_oom", "genjobs", tier_b + ["--kv-init", "64"], {"QUASAR_L32_LAZY_OOM": "1"}, True),   # the first allocation after the store is attached (the prompt span's buffers: genjobs prefill runs layer-major) fails once: release pool slots and retry
+        ("lazy_spec_gen", "genjobs", tier_b + ["--kv-init", "64", "--mtp", mtp, "--spec", "mtp", "--spec-adaptive"], {"QUASAR_L32_KV_FORCE_RELEASE": "1"}, True),
     ]
     res = {}
     for name, mode, extra, env, lazy in legs:

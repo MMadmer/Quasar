@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "terminal"          # the Terminal's source tree: the same layout as the archive
 sys.path.insert(0, str(ROOT))
 
-from strata_control import hipblaslt_tuning as ht  # noqa: E402
+from quasar_control import hipblaslt_tuning as ht  # noqa: E402
 
 
 def stage(stage_dir: Path, archs: list[str], version: int | None, tables: Path, expect: list[str]) -> list[str]:

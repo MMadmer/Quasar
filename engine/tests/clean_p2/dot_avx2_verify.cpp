@@ -14,27 +14,27 @@
 
 #include "model_ref.hpp"
 #include "probe_blocks.hpp"
-#include "strata/quant/act.hpp"
-#include "strata/quant/dot.hpp"
+#include "quasar/quant/act.hpp"
+#include "quasar/quant/dot.hpp"
 
 #if defined(_MSC_VER)
-#define STRATA_RESTRICT __restrict   // MSVC mangles it into the symbol name
+#define QUASAR_RESTRICT __restrict   // MSVC mangles it into the symbol name
 #else
-#define STRATA_RESTRICT __restrict__
+#define QUASAR_RESTRICT __restrict__
 #endif
-namespace strata::quant::avx2 {
+namespace quasar::quant::avx2 {
 #define DECL(N)                                                                                                         \
-    void dot_##N(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT x, const void* STRATA_RESTRICT y);                                                        \
-    void dot_##N##_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT x, const void* STRATA_RESTRICT y);
+    void dot_##N(int n, float* QUASAR_RESTRICT s, const void* QUASAR_RESTRICT x, const void* QUASAR_RESTRICT y);                                                        \
+    void dot_##N##_opt(int n, float* QUASAR_RESTRICT s, const void* QUASAR_RESTRICT x, const void* QUASAR_RESTRICT y);
 DECL(q8_0_q8_0) DECL(q4_K_q8_K) DECL(q5_K_q8_K) DECL(q6_K_q8_K) DECL(iq3_xxs_q8_K) DECL(iq4_xs_q8_K)
-void dot_q8_0_q8_0_x4_avx2(int n, float out[4], const void* STRATA_RESTRICT w, size_t rb, const void* STRATA_RESTRICT a);
-void dot_q4_K_q8_K_x4_avx2(int n, float out[4], const void* STRATA_RESTRICT w, size_t rb, const void* STRATA_RESTRICT a);
-void dot_iq4_xs_q8_K_x4_avx2(int n, float out[4], const void* STRATA_RESTRICT w, size_t rb, const void* STRATA_RESTRICT a);
-}  // namespace strata::quant::avx2
+void dot_q8_0_q8_0_x4_avx2(int n, float out[4], const void* QUASAR_RESTRICT w, size_t rb, const void* QUASAR_RESTRICT a);
+void dot_q4_K_q8_K_x4_avx2(int n, float out[4], const void* QUASAR_RESTRICT w, size_t rb, const void* QUASAR_RESTRICT a);
+void dot_iq4_xs_q8_K_x4_avx2(int n, float out[4], const void* QUASAR_RESTRICT w, size_t rb, const void* QUASAR_RESTRICT a);
+}  // namespace quasar::quant::avx2
 
-using namespace strata::quant;
-typedef void (*Fn)(int, float* STRATA_RESTRICT, const void* STRATA_RESTRICT, const void* STRATA_RESTRICT);
-typedef void (*Fn4)(int, float*, const void* STRATA_RESTRICT, size_t, const void* STRATA_RESTRICT);
+using namespace quasar::quant;
+typedef void (*Fn)(int, float* QUASAR_RESTRICT, const void* QUASAR_RESTRICT, const void* QUASAR_RESTRICT);
+typedef void (*Fn4)(int, float*, const void* QUASAR_RESTRICT, size_t, const void* QUASAR_RESTRICT);
 
 struct T {
     const char* name;
@@ -51,7 +51,7 @@ static uint16_t special_half(std::mt19937_64& rng) {
 
 int main(int argc, char** argv) {
     const long rows = argc > 1 ? atol(argv[1]) : 100000;
-    using namespace strata::quant::avx2;
+    using namespace quasar::quant::avx2;
     const T types[] = {
         {"q8_0", PQ8_0, 34, 34, 32, dot_q8_0_q8_0, dot_q8_0_q8_0_opt, dot_q8_0_q8_0_x4_avx2},
         {"q4_K", PQ4_K, 144, 292, 256, dot_q4_K_q8_K, dot_q4_K_q8_K_opt, dot_q4_K_q8_K_x4_avx2},
@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
             }
             // float64 sanity: |opt - V| <= 2^-20 * sum |terms|, V from the exact integer lanes (types with a lane model)
             if (t.pt != PQ8_0 && real) {
-                ProbeType pt{t.name, t.pt, strata::quant::Type::Q8_0, t.elems, t.wb, t.ab};
+                ProbeType pt{t.name, t.pt, quasar::quant::Type::Q8_0, t.elems, t.wb, t.ab};
                 ProbeRow row(pt, nb);
                 std::memcpy(row.w.data(), w.data(), (size_t)nb * t.wb);
                 std::memcpy(row.a.data(), a.data(), (size_t)nb * t.ab);

@@ -1,4 +1,4 @@
-"""The `setup` entry point: `strata_control.setup_config.config_for` called with what setup would have decided on a simulated machine.
+"""The `setup` entry point: `quasar_control.setup_config.config_for` called with what setup would have decided on a simulated machine.
 
 `setup.py` main() cannot run without a GPU, an engine and a model.  Its last stretch (the engine arguments, the speed switches, the cards, the vision section) is
 now `config_for(inputs, lib)`.  Here the inputs are built from the machine class and the model set by calling setup's OWN decision functions where they are pure
@@ -36,7 +36,7 @@ class ProbeLib:
         self.WIN = m.os == "windows"
         self.CONTROL = False
         suffix = ".exe" if self.WIN else ""
-        self.EXE, self.VEXE = "strata" + suffix, "strata-vision" + suffix          # the simulated class decides, not the host the test runs on
+        self.EXE, self.VEXE = "quasar" + suffix, "quasar-vision" + suffix          # the simulated class decides, not the host the test runs on
         self._over = {
             "gpu_compute_mode": lambda index: "Default",
             "gpu_drives_display": lambda g: False,
@@ -89,7 +89,7 @@ def _gpu(setup, world: World) -> dict:
 
 
 def _qwen(setup, world: World, lib: ProbeLib, say) -> tuple[dict, dict]:
-    from strata_control import setup_config
+    from quasar_control import setup_config
     m, s = world.machine, world.mset
     ram = m.ram_gb
     hip = m.backend == "hip"
@@ -130,7 +130,7 @@ def _qwen(setup, world: World, lib: ProbeLib, say) -> tuple[dict, dict]:
 
 def drive_setup(world: World) -> dict:
     from .driver import engine_start
-    command = f"strata setup --family {world.mset.family} --model {world.mset.model} --yes --no-start"
+    command = f"quasar setup --family {world.mset.family} --model {world.mset.model} --yes --no-start"
     if world.machine.key in NOT_DRIVEN:
         return {"entry": "setup", "command": command, "not_driven": NOT_DRIVEN[world.machine.key]}
     if str(ROOT) not in sys.path:

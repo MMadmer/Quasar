@@ -5,7 +5,7 @@ to go: not enough host RAM), with one honest line. Where 128K loads but part of 
 A context the person names (--context, or saved in a preset) is never changed, and nothing that loaded and ran in 0.2.24 is refused: it is accepted when it fits, accepted with an honest line when it
 loads slowly, refused with the number that would fit only when the engine could not start it at all.
 
-The sizes come from the same planner everything else uses (strata_control/inkling_fit.py)."""
+The sizes come from the same planner everything else uses (quasar_control/inkling_fit.py)."""
 from __future__ import annotations
 
 import sys
@@ -16,7 +16,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import inkling_family, inkling_fit as F
+from quasar_control import inkling_family, inkling_fit as F
 from tests.terminal.launch_support import HW_12, HW_24, Home, catalog
 
 STEP_NOTE = "Context set to "
@@ -29,7 +29,7 @@ class TheDefaultIs128K(unittest.TestCase):
         self.assertIn(F.DEFAULT_CONTEXT, F.CONTEXTS)
 
     def test_the_engine_default_is_128k_too(self):
-        # `strata-inkling` with no --max-context (BackendOpts::max_ctx); the plan lowers it with a line when the card cannot hold it
+        # `quasar-inkling` with no --max-context (BackendOpts::max_ctx); the plan lowers it with a line when the card cannot hold it
         text = (TERMINAL.parent / "engine" / "src" / "inkling2" / "ink_backend.h").read_text(encoding="utf-8")
         self.assertRegex(text, r"int max_ctx = 131072;")
 
@@ -163,8 +163,8 @@ class TheLaunchUsesTheSameRule(unittest.TestCase):
             self.assertIsNone(cat.inkling_context("SQ-20", HW_24)["note"])
 
     def test_launch_with_no_context_keeps_128k_on_a_mac_that_loads_it_slowly(self):
-        from strata_cli.launch import cmd as C
-        from strata_cli.launch import settings as S
+        from quasar_cli.launch import cmd as C
+        from quasar_cli.launch import settings as S
         with Home():
             cat = catalog(self.MAC16)
             s, notes = C.apply_defaults(S.LaunchSettings(family="inkling-2-mini", model="SQ-10"), cat)
@@ -173,8 +173,8 @@ class TheLaunchUsesTheSameRule(unittest.TestCase):
             self.assertTrue(any(n.level == "warn" and "streams from the SSD" in n.text for n in notes))
 
     def test_launch_with_no_context_steps_down_only_when_the_load_would_fail(self):
-        from strata_cli.launch import cmd as C
-        from strata_cli.launch import settings as S
+        from quasar_cli.launch import cmd as C
+        from quasar_cli.launch import settings as S
         with Home():
             cat = catalog(self.SMALL)
             s, notes = C.apply_defaults(S.LaunchSettings(family="inkling-2-mini", model="SQ-10"), cat)
@@ -183,8 +183,8 @@ class TheLaunchUsesTheSameRule(unittest.TestCase):
             self.assertTrue(any(n.level == "warn" and n.text.startswith(STEP_NOTE) and "cannot be loaded" in n.text for n in notes))
 
     def test_a_named_context_that_loads_slowly_keeps_its_number_with_a_warning_and_no_error(self):
-        from strata_cli.launch import cmd as C
-        from strata_cli.launch import settings as S
+        from quasar_cli.launch import cmd as C
+        from quasar_cli.launch import settings as S
         with Home():
             cat = catalog(self.MAC16)
             s, notes = C.apply_defaults(S.LaunchSettings(family="inkling-2-mini", model="SQ-10", context=131072), cat)
@@ -194,8 +194,8 @@ class TheLaunchUsesTheSameRule(unittest.TestCase):
 
     def test_a_saved_preset_that_loaded_in_0_2_24_still_loads(self):
         # regression: the SQ-15 preset with 128K on a 12 GB card with 64 GB of RAM (the experts' rest and the K/V in RAM) ran in 0.2.24 and must neither be changed nor refused
-        from strata_cli.launch import cmd as C
-        from strata_cli.launch import settings as S
+        from quasar_cli.launch import cmd as C
+        from quasar_cli.launch import settings as S
         with Home():
             cat = catalog(HW_12)
             s, notes = C.apply_defaults(S.LaunchSettings(family="inkling-2-mini", model="SQ-15", context=131072, vision="on"), cat)
@@ -204,8 +204,8 @@ class TheLaunchUsesTheSameRule(unittest.TestCase):
             self.assertFalse(any("does not fit" in n.text for n in notes))
 
     def test_launch_refuses_a_named_context_the_engine_could_not_start_and_names_the_number(self):
-        from strata_cli.launch import cmd as C
-        from strata_cli.launch import settings as S
+        from quasar_cli.launch import cmd as C
+        from quasar_cli.launch import settings as S
         with Home():
             cat = catalog(self.SMALL)
             self.assertTrue(cat.inkling_context("SQ-10", self.SMALL, 131072)["refuse"])     # 8 GB card, 6 GB of RAM: the K/V of 128K has nowhere to go

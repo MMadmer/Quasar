@@ -1,11 +1,11 @@
-// strata-inkling: widening of the drafter's 16-bit vectors from a BF16 / F16 mtp.safetensors (see strata/core/ink_widen.hpp).
-#include "strata/core/ink_widen.hpp"
+// quasar-inkling: widening of the drafter's 16-bit vectors from a BF16 / F16 mtp.safetensors (see quasar/core/ink_widen.hpp).
+#include "quasar/core/ink_widen.hpp"
 
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int failed = 0;

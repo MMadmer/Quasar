@@ -1,6 +1,6 @@
-// strata/core/mapped_pages.hpp: releasing a copied-out range of a read-only file mapping drops it from the process's resident set, keeps the
+// quasar/core/mapped_pages.hpp: releasing a copied-out range of a read-only file mapping drops it from the process's resident set, keeps the
 // neighbouring pages, and the data reads back unchanged afterwards. The RSS check is Linux only (/proc/self/status); elsewhere only the data checks run.
-#include "strata/core/mapped_pages.hpp"
+#include "quasar/core/mapped_pages.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -29,7 +29,7 @@ long rss_kb() {
 }  // namespace
 
 int main() {
-    using strata::core::release_mapped_pages;
+    using quasar::core::release_mapped_pages;
     // pure range rules need no file
     char probe[16384];
     CHECK(release_mapped_pages(nullptr, 100) == 0);

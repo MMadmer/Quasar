@@ -1,10 +1,10 @@
 // src/mgpu/probe.cpp - the topology probe (probe.hpp).  Measures, never assumes; a failed measurement is a warning and a zero, not an abort.
-#include "strata/mgpu/probe.hpp"
+#include "quasar/mgpu/probe.hpp"
 
 #include "probe_kernels.hpp"
 #include "rt_util.hpp"
-#include "strata/mgpu/device_guard.hpp"
-#include "strata/mgpu/pcie_link.hpp"
+#include "quasar/mgpu/device_guard.hpp"
+#include "quasar/mgpu/pcie_link.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::mgpu {
+namespace quasar::mgpu {
 
 namespace {
 
@@ -98,7 +98,7 @@ void probe_static(int ordinal, DeviceInfo& d, std::vector<std::string>& warn) {
     (void) cudaGetLastError();
     if (cudaDeviceGetAttribute(&v, cudaDevAttrIntegrated, ordinal) == cudaSuccess) d.uma = v != 0;
     (void) cudaGetLastError();
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     std::string arch = prop.gcnArchName;
     arch = arch.substr(0, arch.find(':'));
     d.arch_name = arch;
@@ -384,7 +384,7 @@ void probe_pair(PairCtx& c) {
 
     // the topology rule of #2666 (CUDA; the engine's HIP build compiles it out and so does this): no shared PCIe bridge and no native atomics = unsafe
     bool safe = true;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     if (!(fij.atomics && fji.atomics)) {
         const int shared = common_bridges(di.pci_bdf, dj.pci_bdf);
         if (shared == 0) safe = false;
@@ -393,7 +393,7 @@ void probe_pair(PairCtx& c) {
     fij.topology_safe = fji.topology_safe = safe;
 
     std::string off;
-    if (!o.allow_p2p || env_on("STRATA_PEER_NO_P2P")) off = "peer access disabled by the caller or STRATA_PEER_NO_P2P";
+    if (!o.allow_p2p || env_on("QUASAR_PEER_NO_P2P")) off = "peer access disabled by the caller or QUASAR_PEER_NO_P2P";
     else if (!(ca && cb)) off = "the runtime reports no peer access between these cards";
     else if (!safe && !o.force_p2p) off = "no shared PCIe bridge and no native P2P atomics (host-bridge board): peer access is not tried";
     else if (!o.measure) off = "not measured";
@@ -482,7 +482,7 @@ DeviceSet probe(const ProbeOptions& opt) {
         if (opt.measure) probe_measure(d, opt, warn);
         devs.push_back(std::move(d));
     }
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     const Backend be = Backend::Hip;
 #else
     const Backend be = Backend::Cuda;
@@ -492,7 +492,7 @@ DeviceSet probe(const ProbeOptions& opt) {
     cudaRuntimeGetVersion(&rv);
     cudaDriverGetVersion(&dv);
     (void) cudaGetLastError();
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     set.driver = "HIP runtime " + std::to_string(rv) + ", driver " + std::to_string(dv);
 #else
     set.driver = "CUDA runtime " + fmt_ver(rv) + ", driver " + fmt_ver(dv);
@@ -509,4 +509,4 @@ DeviceSet probe(const ProbeOptions& opt) {
     return set;
 }
 
-}  // namespace strata::mgpu
+}  // namespace quasar::mgpu

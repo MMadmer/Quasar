@@ -5,11 +5,11 @@ from unittest import mock
 
 import pytest
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.catalog import Computer
-from strata_cli.launch.cmd import _cfg_context, add_parsers, settings_from_args
-from strata_cli.launch.runner import Runner, apply_choices, read_config, files_present
-from strata_control import engine_component as ec, hy4_flash, models
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.catalog import Computer
+from quasar_cli.launch.cmd import _cfg_context, add_parsers, settings_from_args
+from quasar_cli.launch.runner import Runner, apply_choices, read_config, files_present
+from quasar_control import engine_component as ec, hy4_flash, models
 from tests.terminal.launch_support import Home, catalog
 from tests.terminal.test_models import gguf_fixture
 
@@ -44,9 +44,9 @@ def test_unsupported_choices_fail_before_start(choices):
 
 
 def test_vision_requires_a_compiled_encoder_and_shard(tmp_path, monkeypatch):
-    exe = tmp_path / "strata"
+    exe = tmp_path / "quasar"
     shard = tmp_path / "mmproj-Hy4-flash-bf16.gguf"
-    monkeypatch.setenv("STRATA_HY4_FLASH_VISION_SHARD", str(shard))
+    monkeypatch.setenv("QUASAR_HY4_FLASH_VISION_SHARD", str(shard))
     exe.write_bytes(GGUF_ENGINE + b"HY4_FLASH_VISION encoded pictures")
     exe.chmod(0o755)
     def settings(vision):
@@ -65,7 +65,7 @@ def test_vision_requires_a_compiled_encoder_and_shard(tmp_path, monkeypatch):
 
 
 def test_mmproj_discovery_and_override(tmp_path, monkeypatch):
-    monkeypatch.delenv("STRATA_HY4_FLASH_VISION_SHARD", raising=False)
+    monkeypatch.delenv("QUASAR_HY4_FLASH_VISION_SHARD", raising=False)
     (tmp_path / "language.gguf").touch()
     (tmp_path / "hy4-flash-Flash-Vision.strata").touch()
     mmproj = tmp_path / "mmproj-Hy4-flash-bf16.gguf"
@@ -77,9 +77,9 @@ def test_mmproj_discovery_and_override(tmp_path, monkeypatch):
     (tmp_path / "mmproj-other.gguf").touch()
     with pytest.raises(ValueError, match="Multiple mmproj"):
         hy4_flash.vision_shard(s)
-    monkeypatch.setenv("STRATA_HY4_FLASH_VISION_SHARD", str(mmproj))
+    monkeypatch.setenv("QUASAR_HY4_FLASH_VISION_SHARD", str(mmproj))
     assert hy4_flash.vision_shard(s) == mmproj
-    monkeypatch.setenv("STRATA_HY4_FLASH_VISION_SHARD", str(tmp_path / "hy4-flash-Flash-Vision.strata"))
+    monkeypatch.setenv("QUASAR_HY4_FLASH_VISION_SHARD", str(tmp_path / "hy4-flash-Flash-Vision.strata"))
     with pytest.raises(ValueError, match="require a mmproj GGUF"):
         hy4_flash.vision_shard(s)
 
@@ -102,7 +102,7 @@ def test_kv_format_follows_the_engine_and_the_user(tmp_path):
     saved = 196608 * hy4_flash.KV_SAVED_PER_TOKEN["int8"] / 2**30
     assert abs(budgets["new"] - budgets["new-fp16"] - saved) < 0.02
     assert budgets["old"] == budgets["new-fp16"]
-    s = S.LaunchSettings(family="hy4-flash", engine_path=str(new), extra={"STRATA_HY4_FLASH_KV": "f16"})
+    s = S.LaunchSettings(family="hy4-flash", engine_path=str(new), extra={"QUASAR_HY4_FLASH_KV": "f16"})
     hy4_flash.defaults(s, computer())
     assert s.kv == "fp16"
     with pytest.raises(ValueError, match="does not support Q8_0"):
@@ -110,9 +110,9 @@ def test_kv_format_follows_the_engine_and_the_user(tmp_path):
 
 
 def test_q8_pool_savings_with_192k_mtp_and_prefill_loans(tmp_path):
-    exe = tmp_path / "build-4090" / "strata"
+    exe = tmp_path / "build-4090" / "quasar"
     exe.parent.mkdir()
-    exe.write_bytes(GGUF_ENGINE + b"HY4_FLASH_KV_Q8 enabled\0prefill borrow: verify window drain failed\0STRATA_HY4_FLASH_PREFILL_LM_R")
+    exe.write_bytes(GGUF_ENGINE + b"HY4_FLASH_KV_Q8 enabled\0prefill borrow: verify window drain failed\0QUASAR_HY4_FLASH_PREFILL_LM_R")
     exe.chmod(0o755)
     machine = computer()
     machine.gpus[0].update(name="NVIDIA GeForce RTX 4090", vram_gb=48)
@@ -122,27 +122,27 @@ def test_q8_pool_savings_with_192k_mtp_and_prefill_loans(tmp_path):
              mock.patch.object(hy4_flash, "mtp_model_layout", return_value=(True, 512)), \
              mock.patch.object(hy4_flash, "model_file", return_value=tmp_path), \
              mock.patch.object(hy4_flash, "mtp_weight_bytes", return_value=3980025984), \
-             mock.patch.dict(hy4_flash.os.environ, {"STRATA_BIN": ""}):
+             mock.patch.dict(hy4_flash.os.environ, {"QUASAR_BIN": ""}):
             hy4_flash.defaults(s, machine, src=tmp_path)
             cfg = {"backend": "cuda", "exe": str(exe), "env": hy4_flash.serving_environment(True),
                    "mtp_resident_bytes": 3980025984}
             hy4_flash.apply_runtime_defaults(cfg, s, machine)
         assert (s.kv, s.mtp, s.draft_tokens, s.expert_vram) == (expected_kv, "on", 3, expected_pool)
-        assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_BORROW"] == "1"
-        assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_LM_R"] == "vram"
+        assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_BORROW"] == "1"
+        assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_LM_R"] == "vram"
 
 
 def test_import_uses_architecture_and_expert_format(tmp_path, monkeypatch):
-    monkeypatch.setenv("STRATA_ENGINE_BACKEND", "cuda")           # the Hy4 GGUF engine exists in the NVIDIA builds
+    monkeypatch.setenv("QUASAR_ENGINE_BACKEND", "cuda")           # the Hy4 GGUF engine exists in the NVIDIA builds
     monkeypatch.setattr(hy4_flash, "installed_engine", lambda: None)      # whatever engine this machine has installed
     path = tmp_path / "renamed.gguf"
     path.write_bytes(gguf_fixture(architecture="hy_v4_flash", expert_type=12))
     plan = models.plan_import(str(path))
     assert not plan["issues"]
     assert plan["candidate_selection"]["family"] == "hy4-flash"
-    # on NVIDIA the files are accepted, and the plan says the app does not start them: `strata launch` does
+    # on NVIDIA the files are accepted, and the plan says the app does not start them: `quasar launch` does
     assert plan["candidate_selection"]["launch_only"] is True
-    assert any(m.startswith("Hy4-Flash GGUF runs from the terminal") and "strata launch --family hy4-flash --model-path" in m and str(path) in m
+    assert any(m.startswith("Hy4-Flash GGUF runs from the terminal") and "quasar launch --family hy4-flash --model-path" in m and str(path) in m
                for m in plan["messages"])
     path.write_bytes(gguf_fixture(architecture="hy_v4_flash", expert_type=42))
     assert models.plan_import(str(path))["issues"]
@@ -153,7 +153,7 @@ def test_import_uses_architecture_and_expert_format(tmp_path, monkeypatch):
 @pytest.mark.parametrize("backend", ["hip", "sycl", "metal"])
 def test_import_offers_no_hy4_gguf_candidate_without_nvidia(tmp_path, monkeypatch, backend):
     """The Hy4 GGUF engine is in the NVIDIA builds only: elsewhere the plan gives the reason, not a candidate the installer refuses."""
-    monkeypatch.setenv("STRATA_ENGINE_BACKEND", backend)
+    monkeypatch.setenv("QUASAR_ENGINE_BACKEND", backend)
     path = tmp_path / "hy4.gguf"
     path.write_bytes(gguf_fixture(architecture="hy_v4_flash", expert_type=12))
     plan = models.plan_import(str(path))
@@ -166,8 +166,8 @@ def test_import_offers_no_hy4_gguf_candidate_without_nvidia(tmp_path, monkeypatc
 
 
 def test_import_without_a_known_backend_says_nvidia_too(tmp_path, monkeypatch):
-    monkeypatch.delenv("STRATA_ENGINE_BACKEND", raising=False)
-    monkeypatch.setattr("strata_control.engine_component.detect_backend", lambda environ=None: (None, "no GPU tool answered"))
+    monkeypatch.delenv("QUASAR_ENGINE_BACKEND", raising=False)
+    monkeypatch.setattr("quasar_control.engine_component.detect_backend", lambda environ=None: (None, "no GPU tool answered"))
     path = tmp_path / "hy4.gguf"
     path.write_bytes(gguf_fixture(architecture="hy_v4_flash", expert_type=12))
     assert models.plan_import(str(path))["candidate_selection"] is None
@@ -185,7 +185,7 @@ def test_local_runner_writes_real_config_and_plan_is_read_only():
             p = pack / name
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("fixture")
-        exe = home.base / "strata"
+        exe = home.base / "quasar"
         exe.write_text("#!/bin/sh\n# HY4_FLASH_EXPERT_HOST mode=\nexit 0\n")
         exe.chmod(0o700)
         s = S.LaunchSettings(name="hy4-flash-test", model_path=str(model), engine_path=str(exe),
@@ -260,7 +260,7 @@ def test_shard_directory_and_second_shard_resolve_to_first(tmp_path):
 def test_dfly_selects_external_worker_and_budgets_its_weights(tmp_path):
     draft = tmp_path / "draft.gguf"
     draft.write_bytes(gguf_fixture(architecture="hy_v4_next_dfly", expert_type=8))
-    exe = tmp_path / "strata"
+    exe = tmp_path / "quasar"
     exe.write_bytes(GGUF_ENGINE + b"--draft dfly requires F16 or Q8_0 KV / HY4_FLASH_KV_Q8 enabled / HY4_FLASH_WINDOW_SUPPLY initialized / HY4_FLASH_WINDOW_CPU enabled")
     exe.chmod(0o755)
     s = S.LaunchSettings(family="hy4-flash", engine_path=str(exe), dfly_model=str(draft))
@@ -273,12 +273,12 @@ def test_dfly_selects_external_worker_and_budgets_its_weights(tmp_path):
         cfg = hy4_flash.config(s, tmp_path)
     hy4_flash.apply_runtime_defaults(cfg, s, computer())
     assert cfg["args"][-6:] == ["--draft", "dfly", "--draft-model", str(draft), "--draft-max", "3"]
-    assert cfg["env"]["STRATA_HY4_FLASH_WINDOW"] == "1" and cfg["env"]["STRATA_HY4_FLASH_MTP_GRAPH"] == "0"
+    assert cfg["env"]["QUASAR_HY4_FLASH_WINDOW"] == "1" and cfg["env"]["QUASAR_HY4_FLASH_MTP_GRAPH"] == "0"
     assert S.LaunchSettings.from_dict(s.to_dict()).dfly_model == str(draft)
     s.draft_tokens = 5
     with pytest.raises(ValueError, match="Rebuild"):
         hy4_flash.defaults(s, computer())
-    wide = tmp_path / "wide-strata"
+    wide = tmp_path / "wide-quasar"
     wide.write_bytes(exe.read_bytes() + b" dfly: --draft-max exceeds the GGUF block size minus the anchor")
     wide.chmod(0o755)
     s.engine_path = str(wide)
@@ -300,7 +300,7 @@ def test_explicit_dfly_needs_weights_and_can_switch_a_saved_preset():
         saved = S.LaunchSettings(family="hy4-flash", drafting="dfly", mtp="off",
                                  dfly_model="draft.gguf", draft_tokens=4)
         args = parser.parse_args(["launch", "--preset", "saved", "--drafting", mode])
-        with mock.patch("strata_cli.launch.store.load", return_value=saved):
+        with mock.patch("quasar_cli.launch.store.load", return_value=saved):
             settings, _ = settings_from_args(args)
         if mode == "dfly":
             assert (settings.dfly_model, settings.draft_tokens) == ("draft.gguf", 4)
@@ -364,11 +364,11 @@ def test_host_mapped_draft_budget_accounts_for_experts_on_both_shards(tmp_path):
 
 
 def test_saved_family_and_expert_settings_migrate_together():
-    saved = {"family": "hy4next", "extra": {"STRATA_HY4_CPU_SPLIT": "fixed",
-             "STRATA_HY4_FLASH_CPU_SPLIT": "auto", "HY4_DIRECT_CONTEXT": "8192"}}
+    saved = {"family": "hy4next", "extra": {"QUASAR_HY4_CPU_SPLIT": "fixed",
+             "QUASAR_HY4_FLASH_CPU_SPLIT": "auto", "HY4_DIRECT_CONTEXT": "8192"}}
     settings = S.LaunchSettings.from_dict(saved)
     assert settings.family == "hy4-flash"
-    assert settings.extra == {"STRATA_HY4_FLASH_CPU_SPLIT": "auto", "HY4_FLASH_DIRECT_CONTEXT": "8192"}
+    assert settings.extra == {"QUASAR_HY4_FLASH_CPU_SPLIT": "auto", "HY4_FLASH_DIRECT_CONTEXT": "8192"}
     assert S.LaunchSettings.from_dict(settings.to_dict()).extra == settings.extra
 
 
@@ -381,7 +381,7 @@ def test_old_host_prefetch_preset_requires_an_explicit_storage_mode(tmp_path):
     add_parsers(parser.add_subparsers())
     for flag, split in (("--resident-experts", True), ("--no-resident-experts", False)):
         args = parser.parse_args(["launch", "--preset", "old-hy4-flash", flag])
-        with mock.patch("strata_cli.launch.store.load", return_value=S.LaunchSettings.from_dict(old)):
+        with mock.patch("quasar_cli.launch.store.load", return_value=S.LaunchSettings.from_dict(old)):
             settings, _ = settings_from_args(args, catalog(root=tmp_path))
         assert settings.resident_experts is split
         assert "--expert-host" not in settings.extra
@@ -411,8 +411,8 @@ def test_measured_runtime_defaults_and_recomputation():
         # Changing a card recomputes card-specific defaults: SKIP_EMPTY is an H20 tuning.
         s.gpus = [1]
         hy4_flash.apply_runtime_defaults(cfg, s, h20_computer())
-        assert cfg["env"]["STRATA_HY4_FLASH_WINDOW_SKIP_EMPTY"] == "0"
-        assert all(cfg["env"][k] == "1" for k in hy4_flash.RUNTIME_KEYS if k != "STRATA_HY4_FLASH_WINDOW_SKIP_EMPTY")
+        assert cfg["env"]["QUASAR_HY4_FLASH_WINDOW_SKIP_EMPTY"] == "0"
+        assert all(cfg["env"][k] == "1" for k in hy4_flash.RUNTIME_KEYS if k != "QUASAR_HY4_FLASH_WINDOW_SKIP_EMPTY")
         # A card without CUDA engine features keeps none of them.
         cfg["backend"] = "vulkan"
         hy4_flash.apply_runtime_defaults(cfg, s, h20_computer())
@@ -421,18 +421,18 @@ def test_measured_runtime_defaults_and_recomputation():
 
 @pytest.mark.parametrize("mtp,extra,model_ok,caps,expected", [
     ("off", {}, True, {"sample", "draft", "window", "conditional"}, {"GPU_SAMPLE"}),
-    ("on", {"STRATA_HY4_FLASH_CPU_MISS_MAX": "8"}, True, {"sample", "draft", "window", "conditional"},
+    ("on", {"QUASAR_HY4_FLASH_CPU_MISS_MAX": "8"}, True, {"sample", "draft", "window", "conditional"},
      {"GPU_SAMPLE", "MTP_GRAPH", "MTP_CACHE_ONLY"}),
     # The default CPU cap yields to an engine without CPU verify windows.
     ("on", {}, True, {"sample", "draft", "window", "conditional"},
      {"GPU_SAMPLE", "MTP_GRAPH", "MTP_CACHE_ONLY", "WINDOW", "WINDOW_GRAPH", "WINDOW_COMPACT_ROWS", "WINDOW_SKIP_EMPTY"}),
-    ("on", {"STRATA_HY4_FLASH_CPU_MISS_MAX": "8"}, True, {"sample", "draft", "window", "conditional", "window_cpu"},
+    ("on", {"QUASAR_HY4_FLASH_CPU_MISS_MAX": "8"}, True, {"sample", "draft", "window", "conditional", "window_cpu"},
      {"GPU_SAMPLE", "MTP_GRAPH", "MTP_CACHE_ONLY", "WINDOW", "WINDOW_GRAPH", "WINDOW_COMPACT_ROWS", "WINDOW_SKIP_EMPTY"}),
-    ("on", {"STRATA_HY4_FLASH_PREFILL_BORROW": "1"}, True, {"window", "draft", "window_cpu"},
+    ("on", {"QUASAR_HY4_FLASH_PREFILL_BORROW": "1"}, True, {"window", "draft", "window_cpu"},
      {"MTP_GRAPH", "MTP_CACHE_ONLY"}),
-    ("on", {"STRATA_HY4_FLASH_PREFILL_BORROW": "1"}, True, {"window", "draft", "window_cpu", "window_borrow"},
+    ("on", {"QUASAR_HY4_FLASH_PREFILL_BORROW": "1"}, True, {"window", "draft", "window_cpu", "window_borrow"},
      {"MTP_GRAPH", "MTP_CACHE_ONLY", "WINDOW", "WINDOW_GRAPH", "WINDOW_COMPACT_ROWS"}),
-    ("on", {"STRATA_HY4_FLASH_GPU_SAMPLE": "0", "STRATA_HY4_FLASH_WINDOW": "0"}, True,
+    ("on", {"QUASAR_HY4_FLASH_GPU_SAMPLE": "0", "QUASAR_HY4_FLASH_WINDOW": "0"}, True,
      {"sample", "draft", "window", "conditional"}, {"MTP_GRAPH", "MTP_CACHE_ONLY"}),
     ("on", {}, False, {"sample", "draft", "window", "conditional"}, {"GPU_SAMPLE"}),
     ("on", {}, True, set(), set()),
@@ -445,7 +445,7 @@ def test_runtime_capability_and_explicit_overrides(mtp, extra, model_ok, caps, e
     with mock.patch.object(hy4_flash, "runtime_capabilities", return_value=caps), \
          mock.patch.object(hy4_flash, "mtp_model_layout", return_value=(model_ok, 512)):
         hy4_flash.apply_runtime_defaults(cfg, s, h20_computer())
-    actual = {k.removeprefix("STRATA_HY4_FLASH_") for k in hy4_flash.RUNTIME_KEYS if cfg["env"][k] == "1"}
+    actual = {k.removeprefix("QUASAR_HY4_FLASH_") for k in hy4_flash.RUNTIME_KEYS if cfg["env"][k] == "1"}
     assert actual == expected
     for k, v in extra.items():
         assert cfg["env"][k] == v
@@ -468,14 +468,14 @@ def test_runner_default_config_matches_plan_and_keeps_overrides():
             p = pack / name
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("fixture")
-        exe = home.base / "strata"
+        exe = home.base / "quasar"
         exe.write_bytes(GGUF_ENGINE + b"HY4_FLASH_GPU_SAMPLE enabled\0HY4_FLASH_WINDOW_SUPPLY initialized\0"
                         b"HY4_FLASH_MTP_GRAPH captured\0window conditional body capture failed\0")
         exe.chmod(0o700)
         s = S.LaunchSettings(name="hy4-flash-defaults", family="hy4-flash", model_path=str(model),
             pack_path=str(pack), engine_path=str(exe), mtp="on", context=8192,
-            expert_vram=48, extra={"STRATA_HY4_FLASH_WINDOW_SKIP_EMPTY": "0",
-                                    "STRATA_HY4_FLASH_CPU_NATIVE_Q8K": "1"})
+            expert_vram=48, extra={"QUASAR_HY4_FLASH_WINDOW_SKIP_EMPTY": "0",
+                                    "QUASAR_HY4_FLASH_CPU_NATIVE_Q8K": "1"})
         runner = Runner(s, catalog=cat)
         with mock.patch.object(cat, "computer", return_value=h20_computer()), \
              mock.patch.object(ec, "detect_backend", return_value=("cuda", "fixed for the test")), \
@@ -489,11 +489,11 @@ def test_runner_default_config_matches_plan_and_keeps_overrides():
             path = runner.build_config(runner.ensure_model())
             cfg = read_config(path)
         assert "--resident-experts" not in cfg["args"] and "--expert-host" not in cfg["args"]
-        assert cfg["env"]["STRATA_HY4_FLASH_CPU_NATIVE_Q8K"] == "1"
+        assert cfg["env"]["QUASAR_HY4_FLASH_CPU_NATIVE_Q8K"] == "1"
         assert plan["hy4_flash_runtime"] == {k: cfg["env"][k] for k in hy4_flash.RUNTIME_KEYS}
-        assert cfg["env"]["STRATA_HY4_FLASH_WINDOW_SKIP_EMPTY"] == "0"
-        assert all(cfg["env"][k] == "1" for k in hy4_flash.RUNTIME_KEYS if k != "STRATA_HY4_FLASH_WINDOW_SKIP_EMPTY")
-        assert cfg["env"].get("STRATA_HY4_FLASH_WINDOW_GROUPED", "0") == "0"
+        assert cfg["env"]["QUASAR_HY4_FLASH_WINDOW_SKIP_EMPTY"] == "0"
+        assert all(cfg["env"][k] == "1" for k in hy4_flash.RUNTIME_KEYS if k != "QUASAR_HY4_FLASH_WINDOW_SKIP_EMPTY")
+        assert cfg["env"].get("QUASAR_HY4_FLASH_WINDOW_GROUPED", "0") == "0"
 
 
 @pytest.mark.parametrize("available,requested,explicit,expected_mode,expected_depth", [
@@ -520,7 +520,7 @@ def test_48g_4090_uses_three_drafts_with_cpu_windows_and_respects_explicit_width
     with mock.patch.object(hy4_flash, "runtime_capabilities", return_value=caps), \
          mock.patch.object(hy4_flash, "mtp_model_layout", return_value=(True, 512)):
         for cap, explicit, expected in (("0", None, 1), ("0", 3, 3), ("8", None, 3), ("8", 1, 1), (None, None, 3)):
-            extra = {} if cap is None else {"STRATA_HY4_FLASH_CPU_MISS_MAX": cap}
+            extra = {} if cap is None else {"QUASAR_HY4_FLASH_CPU_MISS_MAX": cap}
             s = S.LaunchSettings(family="hy4-flash", mtp="on", model_path="fixture", expert_vram=30, gpus=[0], context=4096,
                                  resident_experts=True, draft_tokens=explicit, extra=extra)
             hy4_flash.defaults(s,c)
@@ -528,22 +528,22 @@ def test_48g_4090_uses_three_drafts_with_cpu_windows_and_respects_explicit_width
                    "env":{**hy4_flash.serving_environment(True), **s.extra}}
             hy4_flash.apply_runtime_defaults(cfg,s,c)
             assert s.draft_tokens == expected
-            assert cfg["env"]["STRATA_HY4_FLASH_GPU_SAMPLE"] == "1"
-            assert cfg["env"]["STRATA_HY4_FLASH_WINDOW_GRAPH"] == "1"
-            assert cfg["env"]["STRATA_HY4_FLASH_WINDOW_SKIP_EMPTY"] == "0"
-            assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_CHUNK"] == "1024"
-            s.extra["STRATA_HY4_FLASH_PREFILL_CHUNK"] = "512"
-            cfg["env"]["STRATA_HY4_FLASH_PREFILL_CHUNK"] = "512"
+            assert cfg["env"]["QUASAR_HY4_FLASH_GPU_SAMPLE"] == "1"
+            assert cfg["env"]["QUASAR_HY4_FLASH_WINDOW_GRAPH"] == "1"
+            assert cfg["env"]["QUASAR_HY4_FLASH_WINDOW_SKIP_EMPTY"] == "0"
+            assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_CHUNK"] == "1024"
+            s.extra["QUASAR_HY4_FLASH_PREFILL_CHUNK"] = "512"
+            cfg["env"]["QUASAR_HY4_FLASH_PREFILL_CHUNK"] = "512"
             hy4_flash.apply_runtime_defaults(cfg,s,c)
-            assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_CHUNK"] == "512"
+            assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_CHUNK"] == "512"
 
 
 def test_default_cpu_experts_use_every_slot_with_q81_activations():
     plain, draft = hy4_flash.serving_environment(False), hy4_flash.serving_environment(True)
     for env in (plain, draft):
-        assert env["STRATA_HY4_FLASH_CPU_MISS_MAX"] == "16" and env["STRATA_HY4_FLASH_CPU_SPLIT"] == "auto"
-        assert env["STRATA_HY4_FLASH_CPU_NATIVE_Q8K"] == "0"
-        assert env["STRATA_HY4_FLASH_CPU_Q81_ALIGNED"] == "1"
+        assert env["QUASAR_HY4_FLASH_CPU_MISS_MAX"] == "16" and env["QUASAR_HY4_FLASH_CPU_SPLIT"] == "auto"
+        assert env["QUASAR_HY4_FLASH_CPU_NATIVE_Q8K"] == "0"
+        assert env["QUASAR_HY4_FLASH_CPU_Q81_ALIGNED"] == "1"
 
 
 @pytest.mark.parametrize("mtp", ["off", "on"])
@@ -551,15 +551,15 @@ def test_layer_major_prefill_at_minimum_pool_and_explicit_overrides(mtp):
     s = S.LaunchSettings(family="hy4-flash", mtp=mtp, expert_vram=0, gpus=[0])
     cfg = {"backend": "cuda", "env": hy4_flash.serving_environment(mtp == "on")}
     hy4_flash.apply_runtime_defaults(cfg, s, computer())
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_LAYER_MAJOR"] == "1"
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_CHUNK"] == "256"
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_SUPERCHUNK"] == "8192"
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_BORROW"] == "0"
-    s.extra.update(STRATA_HY4_FLASH_PREFILL_LAYER_MAJOR="0", STRATA_HY4_FLASH_PREFILL_CHUNK="512")
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_LAYER_MAJOR"] == "1"
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_CHUNK"] == "256"
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_SUPERCHUNK"] == "8192"
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_BORROW"] == "0"
+    s.extra.update(QUASAR_HY4_FLASH_PREFILL_LAYER_MAJOR="0", QUASAR_HY4_FLASH_PREFILL_CHUNK="512")
     cfg["env"].update(s.extra)
     hy4_flash.apply_runtime_defaults(cfg, s, computer())
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_LAYER_MAJOR"] == "0"
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_CHUNK"] == "512"
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_LAYER_MAJOR"] == "0"
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_CHUNK"] == "512"
 
 
 @pytest.mark.parametrize("pool_gib,host,mtp,expected", [
@@ -568,9 +568,9 @@ def test_layer_major_prefill_at_minimum_pool_and_explicit_overrides(mtp):
     (3.58, "0", "on", "512"), (3.58, "1", "off", "512"),
 ])
 def test_prefill_chunk_tracks_draft_placement_and_trunk_pool(pool_gib, host, mtp, expected):
-    key = "STRATA_HY4_FLASH_PREFILL_CHUNK"
+    key = "QUASAR_HY4_FLASH_PREFILL_CHUNK"
     s = S.LaunchSettings(family="hy4-flash", mtp=mtp, expert_vram=pool_gib, gpus=[0],
-                         extra={"STRATA_HY4_FLASH_MTP_HOST_EXPERTS": host})
+                         extra={"QUASAR_HY4_FLASH_MTP_HOST_EXPERTS": host})
     cfg = {"backend": "cuda", "env": {**hy4_flash.serving_environment(mtp == "on"), **s.extra}}
     with mock.patch.object(hy4_flash, "available_vram_gib", return_value=16):
         hy4_flash.apply_runtime_defaults(cfg, s, computer())
@@ -585,7 +585,7 @@ def test_prefill_chunk_tracks_draft_placement_and_trunk_pool(pool_gib, host, mtp
     ("on", 24575, 8.0, 3980025984),
 ])
 def test_prefill_counts_context_expert_pool_and_gpu_draft_against_free_memory(mtp, free_mib, pool_gib, draft_bytes):
-    key = "STRATA_HY4_FLASH_PREFILL_CHUNK"
+    key = "QUASAR_HY4_FLASH_PREFILL_CHUNK"
     s = S.LaunchSettings(family="hy4-flash", mtp=mtp, expert_vram=pool_gib, context=33024, gpus=[0])
     cfg = {"backend": "cuda", "env": hy4_flash.serving_environment(mtp == "on"), "mtp_resident_bytes": draft_bytes}
     with mock.patch.object(hy4_flash, "available_vram_gib", return_value=free_mib / 1024):
@@ -615,7 +615,7 @@ def test_prefill_counts_context_expert_pool_and_gpu_draft_against_free_memory(mt
     (48508 / 1024, "1024", "1024", 30.37),
 ])
 def test_automatic_pool_leaves_room_for_selected_chunk(free_gib, requested_chunk, expected_chunk, expected_pool):
-    key = "STRATA_HY4_FLASH_PREFILL_CHUNK"
+    key = "QUASAR_HY4_FLASH_PREFILL_CHUNK"
     s = S.LaunchSettings(family="hy4-flash", model_path="model.gguf", context=33024, kv="fp16",
                          extra={key: requested_chunk} if requested_chunk else {})
     gpu_draft_bytes = 3980025984
@@ -634,21 +634,21 @@ def test_automatic_pool_leaves_room_for_selected_chunk(free_gib, requested_chunk
 
 @pytest.mark.parametrize("extra,capable,exclusive,expected_pool,expected_borrow", [
     ({}, True, False, 31.37, "1"),
-    ({"STRATA_HY4_FLASH_PREFILL_LM_R": "host"}, True, False, 31.37, "1"),
-    ({"STRATA_HY4_FLASH_PREFILL_SUPERCHUNK": "16384"}, True, False, 31.37, "1"),
-    ({"STRATA_HY4_FLASH_PREFILL_BORROW": "0"}, True, False, 27.87, "0"),
-    ({"STRATA_HY4_FLASH_PREFILL_LAYER_MAJOR": "0"}, True, False, 27.87, "0"),
+    ({"QUASAR_HY4_FLASH_PREFILL_LM_R": "host"}, True, False, 31.37, "1"),
+    ({"QUASAR_HY4_FLASH_PREFILL_SUPERCHUNK": "16384"}, True, False, 31.37, "1"),
+    ({"QUASAR_HY4_FLASH_PREFILL_BORROW": "0"}, True, False, 27.87, "0"),
+    ({"QUASAR_HY4_FLASH_PREFILL_LAYER_MAJOR": "0"}, True, False, 27.87, "0"),
     ({}, True, True, 27.87, "0"),
     ({}, False, False, 27.87, "0"),
 ])
 def test_48g_4k_loan_budget_matches_runtime(tmp_path, extra, capable, exclusive, expected_pool, expected_borrow):
-    exe = tmp_path / "strata"
-    exe.write_bytes(GGUF_ENGINE + (b"prefill borrow: verify window drain failed STRATA_HY4_FLASH_PREFILL_LM_R" if capable else b"old engine"))
+    exe = tmp_path / "quasar"
+    exe.write_bytes(GGUF_ENGINE + (b"prefill borrow: verify window drain failed QUASAR_HY4_FLASH_PREFILL_LM_R" if capable else b"old engine"))
     exe.chmod(0o755)
     machine = Computer(ram_gb=128, engine_vendor="nvidia", gpus=[
         {"index": 0, "vendor": "nvidia", "name": "NVIDIA GeForce RTX 4090", "vram_gb": 48, "usable": True}])
     s = S.LaunchSettings(family="hy4-flash", model_path="model.gguf", engine_path=str(exe), context=33024,
-                         resident_experts=exclusive, extra={"STRATA_HY4_FLASH_PREFILL_CHUNK": "4096", **extra})
+                         resident_experts=exclusive, extra={"QUASAR_HY4_FLASH_PREFILL_CHUNK": "4096", **extra})
     with mock.patch.object(hy4_flash, "available_vram_gib", return_value=48508/1024), \
          mock.patch.object(hy4_flash, "mtp_model_layout", return_value=(True, 512)), \
          mock.patch.object(hy4_flash, "model_file", return_value=tmp_path), \
@@ -657,9 +657,9 @@ def test_48g_4k_loan_budget_matches_runtime(tmp_path, extra, capable, exclusive,
         cfg = {"backend": "cuda", "exe": str(exe), "env": {**hy4_flash.serving_environment(True), **s.extra}}
         hy4_flash.apply_runtime_defaults(cfg, s, machine)
     assert s.expert_vram == expected_pool
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_BORROW"] == expected_borrow
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_BORROW"] == expected_borrow
     expect_device = expected_borrow == "1" and not extra
-    assert cfg["env"].get("STRATA_HY4_FLASH_PREFILL_LM_R", "host") == ("vram" if expect_device else "host")
+    assert cfg["env"].get("QUASAR_HY4_FLASH_PREFILL_LM_R", "host") == ("vram" if expect_device else "host")
 
 
 @pytest.mark.parametrize("free_mib,chunk,pool,borrow", [
@@ -670,8 +670,8 @@ def test_48g_4k_loan_budget_matches_runtime(tmp_path, extra, capable, exclusive,
     (48508, "4096", 31.37, "1"),
 ])
 def test_4090_default_prefill_loans(tmp_path, free_mib, chunk, pool, borrow):
-    exe = tmp_path / "strata"
-    exe.write_bytes(GGUF_ENGINE + b"prefill borrow: verify window drain failed STRATA_HY4_FLASH_PREFILL_LM_R")
+    exe = tmp_path / "quasar"
+    exe.write_bytes(GGUF_ENGINE + b"prefill borrow: verify window drain failed QUASAR_HY4_FLASH_PREFILL_LM_R")
     exe.chmod(0o755)
     machine = computer()
     machine.gpus[0].update(name="NVIDIA GeForce RTX 4090", vram_gb=48)
@@ -688,9 +688,9 @@ def test_4090_default_prefill_loans(tmp_path, free_mib, chunk, pool, borrow):
         hy4_flash.apply_runtime_defaults(cfg, settings, machine)
     assert mtp == (free_mib > 16384)
     assert settings.expert_vram == pool
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_CHUNK"] == chunk
-    assert cfg["env"]["STRATA_HY4_FLASH_PREFILL_BORROW"] == borrow
-    assert cfg["env"].get("STRATA_HY4_FLASH_PREFILL_LM_R", "host") == ("vram" if borrow == "1" else "host")
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_CHUNK"] == chunk
+    assert cfg["env"]["QUASAR_HY4_FLASH_PREFILL_BORROW"] == borrow
+    assert cfg["env"].get("QUASAR_HY4_FLASH_PREFILL_LM_R", "host") == ("vram" if borrow == "1" else "host")
 
 
 @pytest.mark.parametrize("vram_gb,mtp,expected,host", [
@@ -702,17 +702,17 @@ def test_fixed_allocation_expert_budget_fills_measured_4090_tiers(vram_gb, mtp, 
     c = computer()
     c.gpus[0].update(name="NVIDIA GeForce RTX 4090", vram_gb=vram_gb)
     s = S.LaunchSettings(family="hy4-flash", model_path="fixture", mtp=mtp, context=1024, gpus=[0], kv="fp16",
-                         extra={"STRATA_HY4_FLASH_PREFILL_BORROW": "0"})
+                         extra={"QUASAR_HY4_FLASH_PREFILL_BORROW": "0"})
     def draft(path, host_experts=False):
         return int(0.121 * 2**30) if host_experts else 3980025984
     with mock.patch.object(hy4_flash, "mtp_weight_bytes", side_effect=draft), \
          mock.patch.object(hy4_flash, "model_file", side_effect=lambda p: p), \
          mock.patch.object(hy4_flash, "mtp_model_layout", return_value=(True, 512)), \
          mock.patch.dict(hy4_flash.os.environ, {}, clear=False) as env:
-        env.pop("STRATA_HY4_FLASH_MTP_HOST_EXPERTS", None)
+        env.pop("QUASAR_HY4_FLASH_MTP_HOST_EXPERTS", None)
         hy4_flash.defaults(s, c)
     assert s.expert_vram == pytest.approx(expected, abs=0.02)
-    assert s.extra.get("STRATA_HY4_FLASH_MTP_HOST_EXPERTS") == host
+    assert s.extra.get("QUASAR_HY4_FLASH_MTP_HOST_EXPERTS") == host
 
 
 @pytest.mark.parametrize("name,vram_gb", [("NVIDIA GeForce RTX 4090", 24), ("NVIDIA GeForce RTX 3090", 24),
@@ -728,22 +728,22 @@ def test_any_cuda_card_mtp_enables_cpu_windows(name, vram_gb):
         cfg = {"backend": "cuda", "env": hy4_flash.serving_environment(True)}
         hy4_flash.apply_runtime_defaults(cfg, s, c)
     assert s.draft_tokens == 3
-    assert cfg["env"]["STRATA_HY4_FLASH_CPU_MISS_MAX"] == "16" and cfg["env"]["STRATA_HY4_FLASH_WINDOW"] == "1"
+    assert cfg["env"]["QUASAR_HY4_FLASH_CPU_MISS_MAX"] == "16" and cfg["env"]["QUASAR_HY4_FLASH_WINDOW"] == "1"
 
 
 def _fake_engine(tmp_path, blob: bytes):
-    exe = tmp_path / "strata"
+    exe = tmp_path / "quasar"
     exe.write_bytes(blob)
     exe.chmod(0o755)
     return exe
 
 
 @pytest.mark.parametrize("blob", [b"\0HY4_FLASH_KV_Q8 enabled\0 an engine of another family or an NVIDIA build without Hy4-Flash GGUF",
-                                  b"STRATA_METAL_ARENA_GB (a Metal engine built without the Hy4-Flash GGUF option)"])
+                                  b"QUASAR_METAL_ARENA_GB (a Metal engine built without the Hy4-Flash GGUF option)"])
 def test_an_engine_without_the_hy4_gguf_engine_is_refused_with_a_clear_message(tmp_path, blob):
     exe = _fake_engine(tmp_path, blob)
     s = S.LaunchSettings(family="hy4-flash", model_path="model.gguf", engine_path=str(exe))
-    with pytest.raises(ValueError, match=r"no Hy4-Flash \(GGUF\) support.*NVIDIA \(CUDA\) engines only.*STRATA_BUILD_HY4_FLASH=ON"):
+    with pytest.raises(ValueError, match=r"no Hy4-Flash \(GGUF\) support.*NVIDIA \(CUDA\) engines only.*QUASAR_BUILD_HY4_FLASH=ON"):
         hy4_flash.defaults(s, computer())
 
 

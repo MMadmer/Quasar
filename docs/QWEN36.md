@@ -1,40 +1,40 @@
 # Qwen3.6-35B-A3B: pictures, several requests at once and speed
 
 This page is for people who run [Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) (35B mixture of
-experts, 3B active, 256 experts, top-8) with Strata and want to know how pictures, parallel requests and the prompt
+experts, 3B active, 256 experts, top-8) with Quasar and want to know how pictures, parallel requests and the prompt
 chunk behave. For sizes and memory, see [MODELS.md](MODELS.md).
 
-Strata runs [Unsloth's GGUFs with the MTP layer](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF)
-(UD-Q4_K_XL, UD-Q6_K_XL, Q8_0) on its own engine path (`engine/src/qwen35`; `strata` switches to it from the file's
+Quasar runs [Unsloth's GGUFs with the MTP layer](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF)
+(UD-Q4_K_XL, UD-Q6_K_XL, Q8_0) on its own engine path (`engine/src/qwen35`; `quasar` switches to it from the file's
 architecture). It runs on NVIDIA and AMD cards. The Intel Arc and Mac engines do not run it.
 
 ## Quick start
 
-Pick it in the app's model list, in `strata launch` or in setup:
+Pick it in the app's model list, in `quasar launch` or in setup:
 
 ```sh
-strata launch --family qwen36 --model ud-q4_k_xl
-strata launch --family qwen36 --model ud-q4_k_xl --vision on --parallel 2
+quasar launch --family qwen36 --model ud-q4_k_xl
+quasar launch --family qwen36 --model ud-q4_k_xl --vision on --parallel 2
 ```
 
 | Option | Effect |
 | --- | --- |
 | `--vision on\|off\|gpu\|cpu` | Terminal: pictures and which reader. Source setup uses `--vision yes\|no\|gpu\|cpu` and `--vision-tokens N`. |
 | `--parallel N` | How many requests are answered at once, 1 to 8. Source setup has the same option. |
-| `--prefill 512` | Engine flag in the config's `args`, not a `strata launch` option: the prompt chunk size ([Prompt chunk](#prompt-chunk)). |
+| `--prefill 512` | Engine flag in the config's `args`, not a `quasar launch` option: the prompt chunk size ([Prompt chunk](#prompt-chunk)). |
 
 ## Pictures
 
 The vision encoder is Unsloth's `mmproj-F16.gguf` (0.9 GB, pinned revision, SHA-256 checked by setup): a 27-layer ViT
 with a 2x2 merger, the same projector family as the Flash-Next models' (`qwen3vl_merger`; only its output width
-differs: 2048 here, 2560 there). Strata runs it with the same helper (`strata-vision`), so the
+differs: 2048 here, 2560 there). Quasar runs it with the same helper (`quasar-vision`), so the
 encoder choices are the Flash-Next ones ([Images](DETAILS.md#images-vision)).
 
 Pictures are on by default, by the same rule as for every model on NVIDIA and AMD cards:
 
 - The CPU reader runs under 24 GB of graphics memory. It takes a few seconds per picture and no VRAM.
 - The card's reader runs from 24 GB (GPU encoder, about 1.2 GB of VRAM at up to 1,024 image tokens). On AMD it is
-  `strata-vision-hip`, with the CPU reader as its fallback.
+  `quasar-vision-hip`, with the CPU reader as its fallback.
 
 Your explicit choice is kept, with a note. A picture becomes up to 1,024 tokens of the context (the CPU default is 300).
 The engine puts the encoder's rows where the prompt has `<|image_pad|>` tokens and gives every row its 2-D position,
@@ -44,7 +44,7 @@ Pictures work with several requests at once, with the MTP drafts and with the co
 sent again continues from the held state when its pictures are the same (matched by the server's key for each
 picture). A different picture starts that conversation again.
 
-> **Measured on:** RTX 3060 12 GB (CUDA) and an R9700 box (32 threads) and a 3060 box (10 threads), UD-Q4_K_XL, Strata
+> **Measured on:** RTX 3060 12 GB (CUDA) and an R9700 box (32 threads) and a 3060 box (10 threads), UD-Q4_K_XL, Quasar
 > 0.1.45.
 
 | Encoder | Time per picture (640x400 = 260 tokens / 800x450 = 350 tokens) | VRAM |
@@ -55,7 +55,7 @@ picture). A different picture starts that conversation again.
 
 ## Several requests at once
 
-`"parallel": N` in the model's config (`strata-qwen36-<size>.json`) or `--parallel N` makes the engine keep N
+`"parallel": N` in the model's config (`quasar-qwen36-<size>.json`) or `--parallel N` makes the engine keep N
 conversations open (`--batch N`, up to 8) and decode them together. Every window carries one token of each
 conversation, so the dense weights, the head and every routed expert that conversations share are read once for all of
 them. The server speaks the same engine protocol as for Flash-Next ([BATCHING.md](BATCHING.md)).
@@ -64,7 +64,7 @@ A new request waits only for the read of its own prompt, which runs between the 
 conversation continues in the slot that holds its start, or the engine copies the longer held start from another slot.
 A request that runs alone (the solo path, with its MTP drafts) moves into a batch slot when another arrives, and back
 when it is alone again, and gives the same text either way.
-`STRATA_Q36_READ_WINDOWS=4` lets the decoding slots produce more tokens during a long prompt read, at the cost of a
+`QUASAR_Q36_READ_WINDOWS=4` lets the decoding slots produce more tokens during a long prompt read, at the cost of a
 slower read. The default is one decode window per chunk.
 
 **MTP drafts.** A request that has the engine to itself keeps its MTP drafts. With several requests the batch window has
@@ -88,7 +88,7 @@ The engine says what the sessions take before it allocates them and refuses, wit
 
 In the hybrid mode the text of a request can differ a little between running alone and running beside others. The
 experts that sit on the GPU or on the CPU change with the routing of all the requests, and the two compute with
-different rounding. With the slot tables fixed (`STRATA_Q36_FIXED_SLOTS=1`, a test setting) every slot equals its solo
+different rounding. With the slot tables fixed (`QUASAR_Q36_FIXED_SLOTS=1`, a test setting) every slot equals its solo
 run there too.
 
 ## Prompt chunk
@@ -107,18 +107,18 @@ and the sessions' caches.
 | Hybrid mode | 2048; 1024 or 512 on a card with 7.5 or 5.5 GiB free |
 
 In the hybrid mode a bigger chunk takes expert slots (an RTX 3060 at chunk 4096 read prompts 5% faster and decoded 13%
-slower). `--prefill 512` (or `STRATA_Q36_CHUNK=512`) gives the 512 size, and then the text is the base engine's, bit
+slower). `--prefill 512` (or `QUASAR_Q36_CHUNK=512`) gives the 512 size, and then the text is the base engine's, bit
 for bit. The chunk size changes the GEMM tiles the BLAS picks and with them the last bits of the prompt state. This is
 the size of the llama.cpp CPU-against-HIP difference on the same file, not a quality loss. A prompt shorter than the
 chunk (every chat turn after the first) is one chunk either way.
 
 ## Speed and exactness
 
-Every change on the decode path gives the old kernels' bits. `STRATA_Q36_VERIFY=1 strata ... --no-graph` runs the old
-kernel beside each new one on the real activations and compares them bit for bit. `STRATA_Q36_OLD_KERNELS=1` switches
-the new kernels off. Gate/up for Q4_K experts uses the V2K kernels (`STRATA_EXPERT_V2K`, the default on gfx12).
+Every change on the decode path gives the old kernels' bits. `QUASAR_Q36_VERIFY=1 quasar ... --no-graph` runs the old
+kernel beside each new one on the real activations and compares them bit for bit. `QUASAR_Q36_OLD_KERNELS=1` switches
+the new kernels off. Gate/up for Q4_K experts uses the V2K kernels (`QUASAR_EXPERT_V2K`, the default on gfx12).
 
-> **Measured on:** AMD Radeon AI PRO R9700 32 GB (HIP gfx1201), UD-Q4_K_XL, Strata 0.1.45 against the engine before it,
+> **Measured on:** AMD Radeon AI PRO R9700 32 GB (HIP gfx1201), UD-Q4_K_XL, Quasar 0.1.45 against the engine before it,
 > 5 interleaved pairs, medians; llama.cpp 972b5fc HIP on the same file (`-fa 1`).
 
 | | Before | 0.1.45 | llama.cpp |
@@ -159,11 +159,11 @@ the box's GPU lock.
 
 ### Pictures checked against llama.cpp
 
-> **Measured on:** R9700 32 GB (HIP), UD-Q4_K_XL, Strata 0.1.45. llama.cpp's `mtmd` and its own graph, the encoder on the
+> **Measured on:** R9700 32 GB (HIP), UD-Q4_K_XL, Quasar 0.1.45. llama.cpp's `mtmd` and its own graph, the encoder on the
 > CPU on both sides, the same prompt ids, llama.cpp's answer fed to both, logits compared step by step over 24 steps.
 > The floor is llama.cpp's CPU backend against its own HIP run.
 
-| Picture and question | Prompt tokens | First token | Mean KL, llama.cpp HIP vs Strata | Floor |
+| Picture and question | Prompt tokens | First token | Mean KL, llama.cpp HIP vs Quasar | Floor |
 | --- | ---: | --- | ---: | ---: |
 | 640x400, text in the image | 288 | same | 0.029 | 0.056 |
 | 640x400, list the shapes | 294 | same | 0.035 | 0.039 |
@@ -178,9 +178,9 @@ tokens as without them (10 prompts x 128 greedy tokens).
 ### Aggregate decode speed, several requests at once
 
 > **Measured on:** same prompts, greedy, 128 new tokens each, wall time from first request to last answer, 5
-> interleaved pairs, medians, Strata 0.1.45 with `--batch 8 --mtp 0` against `llama-server -np N`.
+> interleaved pairs, medians, Quasar 0.1.45 with `--batch 8 --mtp 0` against `llama-server -np N`.
 
-| Card | Requests | Strata tok/s | llama.cpp | Ratio |
+| Card | Requests | Quasar tok/s | llama.cpp | Ratio |
 | --- | ---: | ---: | ---: | ---: |
 | R9700 32 GB, UD-Q4_K_XL | 1 | 83.9 | 73.8 | 1.14 |
 | | 2 | 173.5 | 107.4 | 1.61 |
@@ -190,11 +190,11 @@ tokens as without them (10 prompts x 128 greedy tokens).
 | | 2 | 85.1 | 52.5 | 1.62 |
 | | 4 | 99.3 | 63.0 | 1.58 |
 
-All pairs were faster for Strata. Every slot's tokens equal the tokens of the same request alone.
+All pairs were faster for Quasar. Every slot's tokens equal the tokens of the same request alone.
 
 ### Several requests with the base engine, and with `--batch-mtp`
 
-> **Measured on:** R9700 32 GB, 5 interleaved pairs, Strata 0.1.45 (before the speed work below).
+> **Measured on:** R9700 32 GB, 5 interleaved pairs, Quasar 0.1.45 (before the speed work below).
 
 | Requests | `--mtp 0` | `--mtp 2 --batch-mtp` | Ratio |
 | ---: | ---: | ---: | ---: |
@@ -219,10 +219,10 @@ one-at-a-time-with-drafts (1.59x with `--batch-mtp`).
 
 ### Prompt read beside decoding slots
 
-> **Measured on:** R9700 32 GB, Strata 0.1.45, three decoding slots.
+> **Measured on:** R9700 32 GB, Quasar 0.1.45, three decoding slots.
 
 A 3,008-token prompt was read in 0.95 s (3,200 tok/s, 6 chunks). Each decoding slot paused at most 160 ms (one chunk)
-and produced 20 tokens meanwhile. With `STRATA_Q36_READ_WINDOWS=4` they produced 65 tokens during a 1.14 s read.
+and produced 20 tokens meanwhile. With `QUASAR_Q36_READ_WINDOWS=4` they produced 65 tokens during a 1.14 s read.
 
 ### Speed work in 0.1.45
 
@@ -241,7 +241,7 @@ the experts to the hybrid placement (205 of 256 per layer in VRAM): prompt 3,500
 not the default.
 
 > **Measured on:** RTX 3060 12 GB (CUDA sm_86, 20 threads), UD-Q4_K_XL in the hybrid mode (37 of 256 experts per layer
-> in VRAM), Strata 0.1.45.
+> in VRAM), Quasar 0.1.45.
 
 Decode tg128 58.5 to 59.7 tok/s (+2%), pp2048 1,958 to 2,022 (+3.3%), 10/10 prompts identical, plain and with `--mtp 2`.
 llama.cpp 972b5fc CUDA (`-ncmoe 26 -t 8 -ub 2048`): pp2048 1,328, tg128 48 to 52. The GPU part of a token is the dense

@@ -19,14 +19,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
-from strata_cli.launch import adopt  # noqa: E402
-from strata_control import intel_app  # noqa: E402
+from quasar_cli.launch import adopt  # noqa: E402
+from quasar_control import intel_app  # noqa: E402
 
 
 class Tree:
     def __init__(self, root: Path, family: str, pack_name: str):
         self.root, self.family = root, family
-        self.data = root / "Strata-data"
+        self.data = root / "Quasar-data"
         self.pack = self.data / "packs" / pack_name
         (self.pack / "tokenizer").mkdir(parents=True)
         (self.pack / "tokenizer" / "vocab.json").write_text("{}")
@@ -56,7 +56,7 @@ class WindowsFlags(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        p = mock.patch("strata_cli.launch.adopt.intel_driver", lambda: "")        # Windows: no kernel driver to read, so the xe route (--stream-experts)
+        p = mock.patch("quasar_cli.launch.adopt.intel_driver", lambda: "")        # Windows: no kernel driver to read, so the xe route (--stream-experts)
         p.start()
         self.addCleanup(p.stop)
 
@@ -85,7 +85,7 @@ class WindowsFlags(unittest.TestCase):
         self.assertNotIn("--suffix-draft", a)                                        # IQ2_XS: fast mode by default (DFlash2 at Load, owner 2026-12-03); plain decode is the Off choice or the constant
         cfg2, _p = t.plan("IQ2_XS", "win32", context=65536, drafting="off")
         self.assertEqual(value(cfg2["args"], "--suffix-draft"), "0")                 # Off: the plain decode (a 2-token window, no draft proposed)
-        from strata_control import drafting
+        from quasar_control import drafting
         with mock.patch.object(drafting, "INTEL_PLAIN_BY_DEFAULT", True):
             cfg3, _p = t.plan("IQ2_XS", "win32", context=65536)
         self.assertEqual(value(cfg3["args"], "--suffix-draft"), "0")                 # the constant: plain by default again
@@ -126,13 +126,13 @@ class PlainDecodeOnIntel(unittest.TestCase):
     NAMES = ("qwen3.8-flash-next-iq2_xs", "qwen3.8-flash-next-iq3_s")
 
     def setUp(self):
-        from strata_control import drafting
+        from quasar_control import drafting
         p = mock.patch.object(drafting, "_host_platform", lambda: "win32")
         p.start()
         self.addCleanup(p.stop)
 
     def test_the_default_is_fast_mode_on_windows_intel(self):
-        from strata_control import drafting
+        from quasar_control import drafting
         self.assertFalse(drafting.INTEL_PLAIN_BY_DEFAULT)
         for name in self.NAMES:
             self.assertFalse(drafting.intel_plain("sycl", name), name)
@@ -141,7 +141,7 @@ class PlainDecodeOnIntel(unittest.TestCase):
             self.assertNotEqual(drafting.choice_of("auto", model_name=name, backend="sycl"), "off")      # the engine's own Auto rule: DFlash2 where it runs, else the MTP
 
     def test_the_constant_brings_plain_back_and_leaves_the_other_cards_alone(self):
-        from strata_control import drafting
+        from quasar_control import drafting
         with mock.patch.object(drafting, "INTEL_PLAIN_BY_DEFAULT", True):
             for name in self.NAMES:
                 self.assertTrue(drafting.intel_plain("sycl", name), name)
@@ -156,7 +156,7 @@ class PlainDecodeOnIntel(unittest.TestCase):
                 self.assertFalse(drafting.intel_plain("sycl", self.NAMES[0]))                  # platforms: Windows only
 
     def test_a_named_drafter_and_off_are_the_persons_own(self):
-        from strata_control import drafting
+        from quasar_control import drafting
         name = self.NAMES[0]
         self.assertEqual(drafting.choice_of("mtp", model_name=name, backend="sycl"), "mtp")
         self.assertEqual(drafting.choice_of("off", model_name=name, backend="sycl"), "off")

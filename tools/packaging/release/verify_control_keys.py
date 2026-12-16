@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which update PUBLIC keys are built into Control? Reads terminal/strata_control/update_keys.json at the release commit and the same file inside every Control
+"""Which update PUBLIC keys are built into Control? Reads terminal/quasar_control/update_keys.json at the release commit and the same file inside every Control
 archive (and the installer's bundled Control), and compares the key list with the release feed public key file and a test key public file.
 
     python -I verify_control_keys.py --src <release worktree> --commit <40 hex> --release-pub <feed-key.pub.json> [--test-pub <test feed-key.pub.json>] <archive> [<archive> ...]
@@ -44,12 +44,12 @@ def member_raw(path):
     if p.suffix == ".zip":
         with zipfile.ZipFile(p) as z:
             for n in z.namelist():
-                if n.endswith("strata_control/update_keys.json"):
+                if n.endswith("quasar_control/update_keys.json"):
                     return z.read(n)
     else:
         with tarfile.open(p) as t:
             for m in t:
-                if m.name.endswith("strata_control/update_keys.json"):
+                if m.name.endswith("quasar_control/update_keys.json"):
                     return t.extractfile(m).read()
     return None
 
@@ -65,7 +65,7 @@ def main(argv=None):
     rel_pub = _pubs(a.release_pub)
     tst_pub = _pubs(a.test_pub) if a.test_pub else []
     bad = 0
-    r = subprocess.run(["git", "-C", str(a.src), "show", "%s:terminal/strata_control/update_keys.json" % a.commit], capture_output=True)
+    r = subprocess.run(["git", "-C", str(a.src), "show", "%s:terminal/quasar_control/update_keys.json" % a.commit], capture_output=True)
     ok, msg = judge(r.stdout, rel_pub, tst_pub) if r.returncode == 0 else (False, "cannot read update_keys.json at the commit")
     print("git %s: %s" % (a.commit[:12], msg))
     bad += not ok

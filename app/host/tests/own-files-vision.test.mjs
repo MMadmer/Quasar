@@ -1,5 +1,5 @@
 // #4926: "Use a local GGUF" asked setup for `--vision no` unless the chosen folder held the pinned picture file itself, so a person whose picture
-// reader sits in Strata's models folder lost picture reading on every switch to own files.
+// reader sits in Quasar's models folder lost picture reading on every switch to own files.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ test('picture reading stays on for own files when a reader is already on this co
   // the reporter's case: the folder has no mmproj, the shared reader is in the models folder (an installed model has its picture files)
   assert.equal(ownFilesVision(none, true, [{ visionPrepared: true }]), 'yes');
   assert.equal(ownFilesVision(undefined, true, [{ visionPrepared: false }, { visionPrepared: true }]), 'yes');
-  // the folder holds the pinned reader, or one of the right kind with another name (the checker says Strata downloads the official one)
+  // the folder holds the pinned reader, or one of the right kind with another name (the checker says Quasar downloads the official one)
   assert.equal(ownFilesVision([{ status: 'ok', pinned: true }], true, []), 'yes');
   assert.equal(ownFilesVision([{ status: 'other_name', pinned: false }], true, []), 'yes');
   // nothing to read pictures with: off, as before (no surprise download of a reader for a person who has none)

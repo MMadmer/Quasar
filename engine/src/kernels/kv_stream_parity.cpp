@@ -8,15 +8,15 @@
 //   2. the residency map is consistent after every call (slot_block and page_table invert each other);
 //   3. no call overflowed, and the hit/miss counters add up;
 //   4. a ring (the MTP drafter's layout) restored from the host copy reads the same values as the resident pool.
-//   5. a host copy registered in pieces (STRATA_KV_HOST_LAZY=1) stages and ring-restores across a piece's end.
+//   5. a host copy registered in pieces (QUASAR_KV_HOST_LAZY=1) stages and ring-restores across a piece's end.
 // INT8, FP16, Q4_0 (PR #21) and hybrid K8V4 pools; K8V4's appends are the engine's folded calls (layer.cpp), its host
 // copy written through kv_hybrid_k_half / kv_hybrid_v_half.
-#include "strata/core/host_ranges.hpp"
-#include "strata/kernels/kv_q4.hpp"
-#include "strata/kernels/kv_q8.hpp"
-#include "strata/kernels/kv_stream.hpp"
-#include "strata/kernels/qsa.hpp"
-#include "strata/kernels/qsa_decode_attn.hpp"
+#include "quasar/core/host_ranges.hpp"
+#include "quasar/kernels/kv_q4.hpp"
+#include "quasar/kernels/kv_q8.hpp"
+#include "quasar/kernels/kv_stream.hpp"
+#include "quasar/kernels/qsa.hpp"
+#include "quasar/kernels/qsa_decode_attn.hpp"
 
 #include <cuda_runtime.h>
 
@@ -33,7 +33,7 @@
 #include <unistd.h>
 #endif
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 int g_fail = 0;
@@ -75,7 +75,7 @@ template <typename T> T* lalloc(size_t n, std::vector<LazyMapping>& owned) {
     for (size_t at = 0; at < bytes; at += piece) {
         const size_t len = std::min(piece, bytes - at);
         ck(cudaHostRegister(h + at, len, cudaHostRegisterPortable | cudaHostRegisterMapped), "register");
-        strata::core::note_registered_range(h + at, len);
+        quasar::core::note_registered_range(h + at, len);
         lm.pieces.push_back(h + at);
     }
     void* d = nullptr;
@@ -99,7 +99,7 @@ struct Pools {   // one K/V pool set of `pages` pages
         for (const auto& lm : lazy_owned) {
             for (uint8_t* pc : lm.pieces) {
                 (void) cudaHostUnregister(pc);
-                strata::core::forget_registered_range(pc);
+                quasar::core::forget_registered_range(pc);
             }
             (void) munmap(lm.ptr, lm.bytes);
         }
@@ -303,7 +303,7 @@ bool run(int fmt) {
         if (!ok) ++bad;
     }
 #if defined(__linux__)
-    // 5. STRATA_KV_HOST_LAZY's layout: a host copy registered in 8 ranges stages whole and ring-restores blocks
+    // 5. QUASAR_KV_HOST_LAZY's layout: a host copy registered in 8 ranges stages whole and ring-restores blocks
     //    spanning a registration boundary byte for byte (HIP refuses one copy across two ranges).
     {
         const int64_t R = 1500, b1 = n_blocks, b0 = b1 - R;

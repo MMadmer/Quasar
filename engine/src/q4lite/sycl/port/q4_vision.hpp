@@ -6,7 +6,7 @@
 // 3D M-RoPE position tables for image token 248056 (`<|vision_start|>` 248053, `<|vision_end|>` 248054).
 #pragma once
 
-#include "strata/ling32/ling32_vision.hpp"
+#include "quasar/ling32/ling32_vision.hpp"
 
 #include <cuda_runtime.h>
 
@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct Q4VisionSpan {
     int start_pos = 0;                 // first <|image_pad|> index in expanded prompt_ids
@@ -30,7 +30,7 @@ public:
     Q4Vision(const Q4Vision&) = delete;
     Q4Vision& operator=(const Q4Vision&) = delete;
 
-    bool load(const std::string& strata_path, int device, std::string& err);
+    bool load(const std::string& quasar_path, int device, std::string& err);
     void release();
     bool loaded() const { return loaded_; }
     uint64_t bytes() const { return total_bytes_; }
@@ -57,4 +57,4 @@ private:
     bool loaded_ = false;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

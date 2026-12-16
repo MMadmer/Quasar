@@ -17,7 +17,7 @@ const TOOLS_WORDS = 'Another chat is still working, so your new Tools settings a
 const MODELS_WORDS = 'Another chat is still working and the list of models changed. Try again when it finishes.';
 
 function rig(t, { hold = null, ...options } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-restartwait-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-restartwait-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   let saved = {};
   const tools = createAgentTools({ read: () => saved, write: v => { saved = v; }, dataDir: dir });

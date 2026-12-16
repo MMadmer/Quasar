@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 from serve import telemetry
-from strata_control import drafting
+from quasar_control import drafting
 
 
 class RetiredNamesOnAMac(unittest.TestCase):
@@ -28,7 +28,7 @@ class RetiredNamesOnAMac(unittest.TestCase):
                     contextlib.redirect_stdout(out):
                 code = setup.main()
             self.assertEqual(code, 2, argv)
-            self.assertIn("Strata no longer offers DeepSeek models. Run `strata launch` to choose one of the Qwen models.", out.getvalue())
+            self.assertIn("Quasar no longer offers DeepSeek models. Run `quasar launch` to choose one of the Qwen models.", out.getvalue())
 
     def test_a_qwen_run_still_goes_to_the_mac_setup(self):
         import setup

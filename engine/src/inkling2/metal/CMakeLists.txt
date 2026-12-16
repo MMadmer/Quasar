@@ -1,5 +1,5 @@
-# engine/src/inkling2/metal/CMakeLists.txt - Apple Silicon Metal backend plugin for strata-inkling
-# MIT License - Copyright (c) 2026 Strata contributors
+# engine/src/inkling2/metal/CMakeLists.txt - Apple Silicon Metal backend plugin for quasar-inkling
+# MIT License - Copyright (c) 2026 Quasar contributors
 
 enable_language(OBJCXX)
 set(CMAKE_OBJCXX_STANDARD 20)
@@ -26,12 +26,12 @@ add_custom_command(
   COMMENT "Embedding Inkling-2-Mini Metal shaders"
 )
 
-add_library(strata_inkling_metal STATIC
+add_library(quasar_inkling_metal STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/ink_metal_backend.mm"
   "${_ink_eng_root}/metal/src/mtl_rt.mm"
   "${_ink_gen_hdr}"
 )
-target_include_directories(strata_inkling_metal PRIVATE
+target_include_directories(quasar_inkling_metal PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${CMAKE_CURRENT_BINARY_DIR}"
   "${_ink_eng_root}/include"
@@ -39,15 +39,15 @@ target_include_directories(strata_inkling_metal PRIVATE
   "${_ink_eng_root}/metal/src"
   "${_ink_eng_root}/third_party/stb"
 )
-target_compile_definitions(strata_inkling_metal PRIVATE
+target_compile_definitions(quasar_inkling_metal PRIVATE
   INK_METAL_EMBEDDED_SHADERS=1
   INK_METAL_HAS_MPP_SRC=1
-  STRATA_GGML_COMMON_DEFAULT=""
-  STRATA_METAL_KERNELS_DEFAULT=""
+  QUASAR_GGML_COMMON_DEFAULT=""
+  QUASAR_METAL_KERNELS_DEFAULT=""
 )
-target_compile_options(strata_inkling_metal PRIVATE -O3 -fobjc-arc)
-target_link_libraries(strata_inkling_metal PUBLIC strata_zstd_dec
+target_compile_options(quasar_inkling_metal PRIVATE -O3 -fobjc-arc)
+target_link_libraries(quasar_inkling_metal PUBLIC quasar_zstd_dec
   "-framework Metal" "-framework Foundation" "-framework MetalPerformanceShaders")
 
-target_compile_definitions(strata_inkling_core PUBLIC INKLING_ENABLE_METAL=1)
-target_link_libraries(strata-inkling PRIVATE strata_inkling_metal)
+target_compile_definitions(quasar_inkling_core PUBLIC INKLING_ENABLE_METAL=1)
+target_link_libraries(quasar-inkling PRIVATE quasar_inkling_metal)

@@ -11,8 +11,8 @@ engines have to be rebuilt for its shape; case C is refused) and prints the plan
     case A  the feed (a `models` entry, the feed re-signed at the next sequence). No app rebuild: the app lists feed models
             from the feed (the Settings update check is enough). `--with-app` adds the app steps when a release has app text anyway.
             Engines and Controls stay as they are: same files, same names.
-    case B  the engine of the model's shape, as its own component (`--shape`, package_engine.py --shape, feed member shape_engines: strata_control/shape_engine.py),
-            plus the feed. The Strata engine, the Controls and the app are not rebuilt: a Control of 0.2.13 or later already installs and runs
+    case B  the engine of the model's shape, as its own component (`--shape`, package_engine.py --shape, feed member shape_engines: quasar_control/shape_engine.py),
+            plus the feed. The Quasar engine, the Controls and the app are not rebuilt: a Control of 0.2.13 or later already installs and runs
             a shape engine, and the model's family `qwen4exp_<shape>` makes it fetch it.
 
 Each step shows where it runs, a rough time, the command (printed, never run) and its outputs with sizes.  Sizes are those of the
@@ -37,13 +37,13 @@ ROOT = REPO / "terminal"          # the Terminal's source tree: the same layout 
 #: tool's data: the Terminal, Control and app packages do not carry packaging/. --templates names another folder (one that also holds CHECKLIST.md, say).
 TEMPLATES = REPO / "tools" / "packaging" / "templates" / "model-release"
 TEMPLATE_NAMES = ("RELEASE-NOTES.md", "MODEL-CARD.md", "CHECKLIST.md")
-sys.path.insert(0, str(ROOT))                         # strata_control.shape_engine (the shape names)
+sys.path.insert(0, str(ROOT))                         # quasar_control.shape_engine (the shape names)
 
 # artifact names in a release upload folder (phaseA-tests/rel0211/PUBLISH-PLAN.md, scripts/relfinal/expect_rc1.py)
-ENGINE_RE = re.compile(r"^strata-engine-(?P<v>\d[\d.]*)-(?P<plat>.+?)\.(?:tar\.gz|zip)$")
-CONTROL_RE = re.compile(r"^strata-control-(?P<v>\d[\d.]*)-(?P<plat>.+?)\.(?:tar\.gz|zip)$")
-APP_RE = re.compile(r"^(Strata-\d[\d.]*-(windows-x64-setup\.exe|linux-x86_64\.AppImage|macos-arm64\.dmg)(\.sig)?|Strata\.app\.tar\.gz(\.sig)?)$")
-FEED_NAMES = ["strata-feed.json", "strata-feed.json.sig", "strata-feed-linux-aarch64.json", "strata-feed-linux-aarch64.json.sig"]
+ENGINE_RE = re.compile(r"^quasar-engine-(?P<v>\d[\d.]*)-(?P<plat>.+?)\.(?:tar\.gz|zip)$")
+CONTROL_RE = re.compile(r"^quasar-control-(?P<v>\d[\d.]*)-(?P<plat>.+?)\.(?:tar\.gz|zip)$")
+APP_RE = re.compile(r"^(Quasar-\d[\d.]*-(windows-x64-setup\.exe|linux-x86_64\.AppImage|macos-arm64\.dmg)(\.sig)?|Quasar\.app\.tar\.gz(\.sig)?)$")
+FEED_NAMES = ["quasar-feed.json", "quasar-feed.json.sig", "quasar-feed-linux-aarch64.json", "quasar-feed-linux-aarch64.json.sig"]
 SMALL_NAMES = ["SHA256SUMS.txt", "latest.json", "install.sh", "install.ps1", "install-manifest.txt"]
 
 # where each platform's Qwen engine is built (phaseA-tests/rel0211/RELEASE-STATE.md "Build plan" and the box rules)
@@ -132,12 +132,12 @@ def plan(report: dict, set_index: int, a, prev: dict) -> dict:
     n += 1
     if case == "B":
         shape = a.shape
-        comp = "strata-" + shape.replace("_", "-")
+        comp = "quasar-" + shape.replace("_", "-")
         for e in prev["engine"]:
             if e["name"].endswith((".tar.gz", ".zip")):
-                new = renamed(e["name"], e["version"], a.engine_version).replace("strata-engine-", comp + "-", 1)
+                new = renamed(e["name"], e["version"], a.engine_version).replace("quasar-engine-", comp + "-", 1)
                 changed.append({"name": new, "size": e["size"], "est": True, "why": "the engine of the shape %s, its own component" % shape})
-        kept += [{"name": e["name"], "size": e["size"], "why": "the Strata engine is not touched: Flash-Next and every other model keep it"} for e in prev["engine"]]
+        kept += [{"name": e["name"], "size": e["size"], "why": "the Quasar engine is not touched: Flash-Next and every other model keep it"} for e in prev["engine"]]
         kept += [{"name": e["name"], "size": e["size"], "why": "no Control rebuild: a Control of 0.2.13 or later already knows shape engines"} for e in prev["control"]]
         by_box: dict[str, list] = {}
         for e in prev["engine"]:
@@ -146,8 +146,8 @@ def plan(report: dict, set_index: int, a, prev: dict) -> dict:
              ["# the shape fields the intake listed:"] + ["#   %s is %s (kernels built for %s)" % (d["key"], d["got"], d.get("kernels_built_for", d.get("limit")))
                                                           for d in v.get("shape_fields_that_differ", [])]
              + ["python tools/q4geo_synth.py --from-gguf <first shard> --header <geo.hpp> --label %s" % shape,
-                "# every build passes -DSTRATA_GEOMETRY_FILE=<geo.hpp> (Linux packaging scripts: STRATA_CMAKE_EXTRA=\"-DSTRATA_GEOMETRY_FILE=<geo.hpp>\"); give the engines their own version %s" % a.engine_version],
-             note="the engine built for this shape refuses Flash-Next files, so it ships as its own component named after the shape (%s) and never in place of the Strata engine (owner, 2026-11-08; RESULTS-SHAPE.md)" % comp)
+                "# every build passes -DQUASAR_GEOMETRY_FILE=<geo.hpp> (Linux packaging scripts: QUASAR_CMAKE_EXTRA=\"-DQUASAR_GEOMETRY_FILE=<geo.hpp>\"); give the engines their own version %s" % a.engine_version],
+             note="the engine built for this shape refuses Flash-Next files, so it ships as its own component named after the shape (%s) and never in place of the Quasar engine (owner, 2026-11-08; RESULTS-SHAPE.md)" % comp)
         n += 1
         for box, es in sorted(by_box.items()):
             step("%d" % n, "Build the %s engine packages on %s" % (shape, box), "%s (%s)" % (box, BOX_NOTE.get(box, "see the 0.2.11 build plan")), 25 if box.startswith("owner") else 15 if box == "l620" else 10,
@@ -155,10 +155,10 @@ def plan(report: dict, set_index: int, a, prev: dict) -> dict:
                   "python packaging/package_engine.py --src <stage> --backend <backend> --version %s --shape %s --min-runtime <the Control that knows shape engines> ...   # the usual --arch/--variant/--tree/--min-driver of that platform" % (a.engine_version, shape),
                   "python packaging/feed_tool.py sign-package <package-folder> --key <FEED-KEY>   # OWNER'S KEY, not run here",
                   "python packaging/feed_tool.py pack-engine <package-folder> --out <shape-packs> --url-prefix=   # the archive is %s-<version>-<platform>-<backend>, the entry names the shape" % comp],
-                 [renamed(e["name"], e["version"], a.engine_version).replace("strata-engine-", comp + "-", 1) + "  (" + gib(e["size"]) + ", estimated)" for e in es])
+                 [renamed(e["name"], e["version"], a.engine_version).replace("quasar-engine-", comp + "-", 1) + "  (" + gib(e["size"]) + ", estimated)" for e in es])
             n += 1
         step("%d" % n, "Mac: the owner signs and notarises the unsigned %s engine on his Mac, then it is signed into the feed" % shape, "the owner's Mac, about 45 min of his time", 45,
-             ["bash sign-and-notarize.sh --engine strata-engine-%s-macos-arm64-metal-unsigned-folder.tar.gz   # the code is generic: the entrypoint comes from the manifest (the package's id is %s)" % (a.engine_version, comp),
+             ["bash sign-and-notarize.sh --engine quasar-engine-%s-macos-arm64-metal-unsigned-folder.tar.gz   # the code is generic: the entrypoint comes from the manifest (the package's id is %s)" % (a.engine_version, comp),
               "python packaging/feed_tool.py sign-package <the signed folder> --key <FEED-KEY>   # OWNER'S KEY, not run here", "python packaging/feed_tool.py pack-engine <the signed folder> --out <shape-packs> --url-prefix="],
              [comp + "-%s-macos-arm64-metal.tar.gz" % a.engine_version], owner=True,
              note="a Mac installs a model of its own shape like every other platform (Terminal and app): the Mac engine of the shape is part of the release; after the Mac package exists and before build-feed")
@@ -167,11 +167,11 @@ def plan(report: dict, set_index: int, a, prev: dict) -> dict:
 
     step("%d" % n, "The model's feed entry (a `models` member entry, DRAFT)", "owner PC, python only", 2,
          ["python packaging/make_model_release.py --intake <report> --id %s ... --write <OUTDIR>   # writes models/%s.entry.json (the feed's schema; build-feed refuses every [FILL: ...] left in it) and models/%s.model.json (the older draft)" % (a.id, a.id, a.id)],
-         ["models/%s.entry.json" % a.id], note="the entry follows strata_control/feed.py (packaging/UPDATES.md): fill the [FILL: ...] values (about, licence_url, ram_gb) by hand or with --about/--licence-url/--ram-gb, then `feed_tool.py build-feed --models <OUTDIR>/models`")
+         ["models/%s.entry.json" % a.id], note="the entry follows quasar_control/feed.py (packaging/UPDATES.md): fill the [FILL: ...] values (about, licence_url, ram_gb) by hand or with --about/--licence-url/--ram-gb, then `feed_tool.py build-feed --models <OUTDIR>/models`")
     n += 1
     if with_app:
         for e in prev["app"]:
-            nm = re.sub(r"Strata-\d[\d.]*-", "Strata-%s-" % a.app_version, e["name"])
+            nm = re.sub(r"Quasar-\d[\d.]*-", "Quasar-%s-" % a.app_version, e["name"])
             changed.append({"name": nm, "size": e["size"], "est": True, "why": "app rebuilt with the Models page text"})
         step("%d" % n, "App text for the model (Models page) and the app bundles", "owner PC (Windows installer), a Linux box (AppImage), m1002 (Mac, unsigned; the owner signs)", 40,
              ["# edit app/host/src (the model's name and one line), then the 0.2.11 app recipe: scripts/relwin/win_installer_rc1.ps1, the AppImage and Mac scripts",
@@ -184,10 +184,10 @@ def plan(report: dict, set_index: int, a, prev: dict) -> dict:
     if with_app:
         mac_extra = ""
         step("%d" % n, "Mac: the owner signs and notarises the unsigned Mac files on his Mac", "the owner's Mac, about 45 min of his time", 45,
-             ["bash sign-and-notarize.sh Strata-%s-macos-arm64.dmg%s --updater-archive --out signed" % (a.app_version, mac_extra)],
-             ["the signed folder (dmg, Strata.app.tar.gz and its .sig)"], owner=True)
+             ["bash sign-and-notarize.sh Quasar-%s-macos-arm64.dmg%s --updater-archive --out signed" % (a.app_version, mac_extra)],
+             ["the signed folder (dmg, Quasar.app.tar.gz and its .sig)"], owner=True)
         n += 1
-    feed_cmd = ("python packaging/feed_tool.py build-feed --out <RELEASE> --key <FEED-KEY> --sequence %d --engine <engine-entries> --carry-dsv41 <the last strata-feed.json> --carry-dsv41-base https://github.com/Niko1221/Strata/releases/download/<DSV41-TAG>/ "
+    feed_cmd = ("python packaging/feed_tool.py build-feed --out <RELEASE> --key <FEED-KEY> --sequence %d --engine <engine-entries> --carry-dsv41 <the last quasar-feed.json> --carry-dsv41-base https://github.com/Niko1221/Strata/releases/download/<DSV41-TAG>/ "
                 "--drafters <drafter-entries> --models <models-folder> --control <control-entries>%s%s   # OWNER'S KEY; `--models` is Q4-PREP-B's change"
                 % (a.sequence, " --shapes <shape-entries>" if case == "B" else "", " --app-json latest.json" if with_app else ""))
     step("%d" % n, "Sign the feeds at sequence %d (the shared one and linux-aarch64)" % a.sequence, "owner PC, with the owner's key at that moment", 3,
@@ -200,29 +200,29 @@ def plan(report: dict, set_index: int, a, prev: dict) -> dict:
     step("%d" % n, "Assemble the upload folder and check it", "owner PC, python only", 5,
          ["python phaseA-tests/rel0211/scripts/relfinal/final_rc1.py --mode real --work <FINAL> --key <FEED-KEY> --pub <FEED-KEY.pub.json>   # 0.2.11's assembly: hard links, SHA256SUMS; copy it for this version first",
           "python phaseA-tests/rel0211/scripts/relfinal/check_sums_rc1.py --upload <UPLOAD>",
-          "python phaseA-tests/rel0211/scripts/relfinal/check_feeds_rc1.py --shared <UPLOAD>/strata-feed.json --arm <UPLOAD>/strata-feed-linux-aarch64.json --upload <UPLOAD> --pub <FEED-KEY.pub.json> --src <repo> --seq %d" % a.sequence],
+          "python phaseA-tests/rel0211/scripts/relfinal/check_feeds_rc1.py --shared <UPLOAD>/quasar-feed.json --arm <UPLOAD>/quasar-feed-linux-aarch64.json --upload <UPLOAD> --pub <FEED-KEY.pub.json> --src <repo> --seq %d" % a.sequence],
          ["the upload folder"])
     n += 1
     up = sum(c["size"] or 0 for c in changed)
     step("%d" % n, "Publish (the owner's word first): draft release, upload, feed LAST, then flip Latest", "owner PC", None,
          ["bash phaseA-tests/rel0211/publish211.sh   # the dry run of the 0.2.11 publish; copy it for this release (tag, sequence, folders) and print its plan",
-          "# the printed plan: gh release create <TAG> --draft ...; gh release upload ... (packages, Controls, installers, install files, strata-feed.json LAST); gh release edit <TAG> --draft=false --latest"],
+          "# the printed plan: gh release create <TAG> --draft ...; gh release upload ... (packages, Controls, installers, install files, quasar-feed.json LAST); gh release edit <TAG> --draft=false --latest"],
          ["upload: %s in %d files, %s" % (gib(up), len(changed), upload_minutes(up))], owner=True)
     n += 1
     step("%d" % n, "Verify from the public URLs", "any box", 20,
-         ["download every asset back and sha256sum -c SHA256SUMS.txt", "python packaging/feed_tool.py verify-feed <public strata-feed.json> --pub <FEED-KEY.pub.json>",
-          "a clean-home install and `strata update --check` on a Linux box: the sequence is %d and the model is listed" % a.sequence], [])
+         ["download every asset back and sha256sum -c SHA256SUMS.txt", "python packaging/feed_tool.py verify-feed <public quasar-feed.json> --pub <FEED-KEY.pub.json>",
+          "a clean-home install and `quasar update --check` on a Linux box: the sequence is %d and the model is listed" % a.sequence], [])
     return {"id": a.id, "case": case, "set": s["files"][0]["name"], "steps": steps, "changed": changed, "kept": kept, "entry": entry,
             "warnings": warn, "upload_bytes": up}
 
 
 def entry_family(s: dict, a) -> str:
     """The family the feed entry carries: the GGUF architecture, and for a model of its own shape (case B) `qwen4exp_<shape>`, which makes a Control fetch that shape's engine
-    (strata_control/shape_engine.py) and makes an older Control, which does not know the family, leave the model out."""
+    (quasar_control/shape_engine.py) and makes an older Control, which does not know the family, leave the model out."""
     arch = s.get("architecture")
     shape = getattr(a, "shape", None)
     if shape and arch == "qwen4exp":
-        from strata_control import shape_engine
+        from quasar_control import shape_engine
         return shape_engine.family_of(shape)
     return arch
 
@@ -233,7 +233,7 @@ def model_entry(s: dict, a) -> dict:
     geo = s.get("geometry") or {}
     ctx = (geo.get("keys") or {}).get("context_length")
     return {
-        "_status": "DRAFT: made from the intake report by packaging/make_model_release.py; field names follow the Q4-PREP-B brief and are to be checked against strata_control/feed.py",
+        "_status": "DRAFT: made from the intake report by packaging/make_model_release.py; field names follow the Q4-PREP-B brief and are to be checked against quasar_control/feed.py",
         "id": a.id, "title": a.title or g.get("name") or d.get("title"), "by": d.get("by"),
         "licence": {"name": g.get("license"), "url": g.get("license.link") or "[FILL: licence URL]"},
         "family": entry_family(s, a), "hf": {"repo": a.hf_repo or "[FILL: repository]", "revision": a.revision or "[FILL: pinned commit]"},
@@ -248,7 +248,7 @@ def model_entry(s: dict, a) -> dict:
 
 
 def feed_entry(s: dict, a) -> dict:
-    """The model's entry in the feed's `models` member, in the schema strata_control/feed.py reads (packaging/UPDATES.md). Every value the report cannot know
+    """The model's entry in the feed's `models` member, in the schema quasar_control/feed.py reads (packaging/UPDATES.md). Every value the report cannot know
     (about, licence, licence_url, ram_gb, quant name) is a "[FILL: ...]" text, which `feed_tool.py build-feed --models` refuses: it is filled by hand, then built."""
     g = s.get("general", {})
     d = s.get("draft_catalog_entry", {})
@@ -294,8 +294,8 @@ def builtin_sizes() -> set | None:
 
 
 def launch_lines(entry: dict, sizes: set | None) -> list[str]:
-    """The `strata launch` lines for each size of the feed entry, with the size name a person types: the quant's name, or <quant>-<id> when that
-    name is a built-in size (strata_control/feed_models.py _flash_next takes the same decision)."""
+    """The `quasar launch` lines for each size of the feed entry, with the size name a person types: the quant's name, or <quant>-<id> when that
+    name is a built-in size (quasar_control/feed_models.py _flash_next takes the same decision)."""
     out = []
     mid = entry.get("id")
     for q in entry.get("quants") or []:
@@ -305,8 +305,8 @@ def launch_lines(entry: dict, sizes: set | None) -> list[str]:
         else:
             keys = ["%s-%s" % (name, mid) if name in sizes else name]
         for key in keys:
-            out.append("strata launch --family %s --model %s" % (mid, key.lower()))
-            out.append("strata launch --family %s --model %s --model-path <the folder with the files>   # files already on the computer (an Intel Arc card: always)" % (mid, key.lower()))
+            out.append("quasar launch --family %s --model %s" % (mid, key.lower()))
+            out.append("quasar launch --family %s --model %s --model-path <the folder with the files>   # files already on the computer (an Intel Arc card: always)" % (mid, key.lower()))
     if sizes is None:
         out.append("# setup.py could not be read here: the size is the first spelling unless its quant name is a built-in size")
     return out
@@ -370,7 +370,7 @@ def main(argv=None) -> int:
     ap.add_argument("--id", required=True, help="the model's id in the feed")
     ap.add_argument("--app-version", required=True)
     ap.add_argument("--engine-version", help="case B: the version of the new shape engine")
-    ap.add_argument("--shape", help="case B: the name of the geometry the engines are compiled for (q4_lite): the engine ships as its own component strata-q4-<shape> and the model's family is qwen4exp_<shape>")
+    ap.add_argument("--shape", help="case B: the name of the geometry the engines are compiled for (q4_lite): the engine ships as its own component quasar-q4-<shape> and the model's family is qwen4exp_<shape>")
     ap.add_argument("--min-engine", help="the minimum engine version for the model (case A: the engine that runs it)")
     ap.add_argument("--sequence", type=int, required=True, help="the next feed sequence")
     ap.add_argument("--prev-upload", type=Path, help="the previous release's upload folder (names and sizes)")
@@ -410,7 +410,7 @@ def main(argv=None) -> int:
     if case == "B" and not a.engine_version:
         raise SystemExit("case B builds the engine of the new shape: give --engine-version")
     if case == "B":
-        from strata_control import shape_engine
+        from quasar_control import shape_engine
         if not a.shape or not shape_engine.valid(a.shape):
             raise SystemExit("case B: give --shape, the name of the geometry the engines are compiled for (like q4_lite: lower case, digits and _); that engine ships as its own component")
     elif a.shape:

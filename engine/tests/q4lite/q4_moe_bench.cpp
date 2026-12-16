@@ -12,10 +12,10 @@
 
 #include "q4_moe.hpp"
 #include "q4_moe_cpu.hpp"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
-using namespace strata::q4lite;
-namespace gpu = strata::q4lite::gpu;
+using namespace quasar::q4lite;
+namespace gpu = quasar::q4lite::gpu;
 
 #define CK(x)                                                                                   \
     do {                                                                                        \
@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
     if (argc < 2) { std::printf("usage: q4_moe_bench <file.strata> [iters] [pool]\n"); return 2; }
     const int iters = argc > 2 ? std::atoi(argv[2]) : 300;
     const int pool = argc > 3 ? std::atoi(argv[3]) : 48;
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(argv[1], err)) { std::printf("cannot open: %s\n", err.c_str()); return 1; }
     cudaDeviceProp pr;
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
     int memclk = 0, buswidth = 0, l2 = 0;
     cudaDeviceGetAttribute(&memclk, cudaDevAttrMemoryClockRate, 0);
     cudaDeviceGetAttribute(&buswidth, cudaDevAttrGlobalMemoryBusWidth, 0);
-#ifndef STRATA_USE_HIP
+#ifndef QUASAR_USE_HIP
     cudaDeviceGetAttribute(&l2, cudaDevAttrL2CacheSize, 0);
 #endif
     const double peak = 2.0 * memclk * 1e3 * (buswidth / 8) / 1e9;

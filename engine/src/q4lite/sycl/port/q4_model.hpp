@@ -2,13 +2,13 @@
 //
 // Section 1 (the trunk) is uploaded tensor by tensor into one arena; the routed experts (Section 4) go as one block, addressed through the
 // Section 3 directory.  Dense S_K matrices stay in their file form (row-contiguous 256-weight superblocks, code 6 or 8) and are read by
-// Ling's S_K GEMV (strata::ling32::gpu::gemv_sk); the small BF16 matrices (router, GDN a/b, shared-expert gate) are widened to fp32.
-// The structure mirrors strata::ling32::GpuModel on purpose (the Metal / HIP ports follow Ling's).
+// Ling's S_K GEMV (quasar::ling32::gpu::gemv_sk); the small BF16 matrices (router, GDN a/b, shared-expert gate) are widened to fp32.
+// The structure mirrors quasar::ling32::GpuModel on purpose (the Metal / HIP ports follow Ling's).
 #pragma once
 
 #include "ling32_model.hpp"          // DevMat, ExpertDesc (src/ling32, included, not edited)
 #include "q4_glue.hpp"
-#include "strata/q4lite/q4_file.hpp"
+#include "quasar/q4lite/q4_file.hpp"
 
 #include <cuda_runtime.h>
 
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 using ling32::DevMat;
 using ling32::ExpertDesc;
@@ -67,7 +67,7 @@ struct Layer {
 
 // out[t][r] = W_row(r) . act_t for an S_K matrix (act is float* in FWHT-128 domain when !act_q8, or Q8Blk* when act_q8).
 inline void gemv_dense(const DevMat& m, const void* act, bool act_q8, int N, float* out, int out_stride, cudaStream_t s) {
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     if (m.qp && m.ep) {
         if (!act_q8 && N >= 16 && gpu::gemm_s8p_xmx(m.qp, m.ep, m.rows, m.cols, static_cast<const float*>(act), N, out, out_stride, s))
             return;
@@ -142,4 +142,4 @@ private:
     friend struct LoaderImpl;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

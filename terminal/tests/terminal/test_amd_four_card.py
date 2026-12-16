@@ -1,4 +1,4 @@
-"""strata_control/amd_four_card.py: the serving profile of four Radeon AI PRO R9700 cards, and the places that apply it."""
+"""quasar_control/amd_four_card.py: the serving profile of four Radeon AI PRO R9700 cards, and the places that apply it."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import os
 import unittest
 from unittest import mock
 
-from strata_control import amd_four_card as F
+from quasar_control import amd_four_card as F
 
 R9700 = {"name": "AMD Radeon AI PRO R9700", "vram_gb": 31.9, "vendor": "amd", "usable": True}
 CARDS = [{**R9700, "index": i} for i in range(4)]
@@ -44,7 +44,7 @@ class Apply(unittest.TestCase):
     def test_fills_the_profile_on_a_default_config(self):
         c = fresh()
         with mock.patch.dict(os.environ, {}, clear=False):
-            for k in list(F.BATCH_ENV) + ["STRATA_FOUR_CARD_PROFILE"]:
+            for k in list(F.BATCH_ENV) + ["QUASAR_FOUR_CARD_PROFILE"]:
                 os.environ.pop(k, None)
             notes = F.apply(CARDS, c)
         self.assertTrue(notes)
@@ -66,13 +66,13 @@ class Apply(unittest.TestCase):
 
     def test_the_persons_choices_win(self):
         c = fresh(layer_split="12,25,37", parallel=8, args=CFG["args"] + ["--prefill", "8192", "--batch-groups", "2"],
-                  env={"STRATA_QSA_SLOTS": "0"})
+                  env={"QUASAR_QSA_SLOTS": "0"})
         F.apply(CARDS, c)
         self.assertEqual(c["layer_split"], "12,25,37")
         self.assertEqual(c["parallel"], 8)
         self.assertEqual(c["args"][c["args"].index("--prefill") + 1], "8192")
         self.assertEqual(c["args"].count("--batch-groups"), 1)
-        self.assertEqual(c["env"]["STRATA_QSA_SLOTS"], "0")
+        self.assertEqual(c["env"]["QUASAR_QSA_SLOTS"], "0")
 
     def test_a_number_of_requests_asked_for_keeps_the_groups_to_the_engine(self):
         c = fresh()
@@ -89,14 +89,14 @@ class Apply(unittest.TestCase):
 
     def test_an_environment_variable_of_the_persons_own_wins(self):
         c = fresh()
-        with mock.patch.dict(os.environ, {"STRATA_BATCH_SELF_COMMIT": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_BATCH_SELF_COMMIT": "0"}):
             F.apply(CARDS, c)
-        self.assertNotIn("STRATA_BATCH_SELF_COMMIT", c["env"])
-        self.assertEqual(c["env"]["STRATA_QSA_SLOTS"], "1")
+        self.assertNotIn("QUASAR_BATCH_SELF_COMMIT", c["env"])
+        self.assertEqual(c["env"]["QUASAR_QSA_SLOTS"], "1")
 
     def test_off_switches(self):
         c = fresh()
-        with mock.patch.dict(os.environ, {"STRATA_FOUR_CARD_PROFILE": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_FOUR_CARD_PROFILE": "0"}):
             self.assertEqual(F.apply(CARDS, c), [])
         self.assertEqual(c, fresh())
         c = fresh(four_card_profile=False)
@@ -112,7 +112,7 @@ class Apply(unittest.TestCase):
 
 class Launcher(unittest.TestCase):
     def test_the_runner_fills_the_profile_and_the_profile_override(self):
-        from strata_cli.launch import runner as R, settings as S
+        from quasar_cli.launch import runner as R, settings as S
         from tests.terminal.launch_support import HW_12, Home, catalog
         hw = {**HW_12, "gpus": [{**x, "usable": True} for x in CARDS]}
         with Home():
@@ -128,7 +128,7 @@ class Launcher(unittest.TestCase):
             self.assertIsNone(r2.four_card_parallel)
 
     def test_the_runner_leaves_other_computers_alone(self):
-        from strata_cli.launch import runner as R, settings as S
+        from quasar_cli.launch import runner as R, settings as S
         from tests.terminal.launch_support import HW_2X16, Home, catalog
         with Home():
             r = R.Runner(S.LaunchSettings(), catalog=catalog(HW_2X16))

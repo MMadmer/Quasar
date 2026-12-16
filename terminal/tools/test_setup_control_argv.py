@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-from strata_control import acquisition, qwen4_family  # noqa: E402
+from quasar_control import acquisition, qwen4_family  # noqa: E402
 
 PYTHON_FLAGS = {"-I", "-B", "-E", "-s", "-S", "-u", "-O", "-OO", "-X", "-W", "-b", "-d", "-q", "-R", "-v", "-x"}
 

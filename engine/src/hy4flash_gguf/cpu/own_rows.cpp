@@ -1,10 +1,10 @@
-// Strata's own CPU row kernels for the Hy4-Flash GGUF engine: the portable scalar tier (the semantic reference of the
+// Quasar's own CPU row kernels for the Hy4-Flash GGUF engine: the portable scalar tier (the semantic reference of the
 // vector tiers), the half conversion, the CPU feature probe and the tier dispatch.  Clean-room, see own_rows.hpp.
 //
 // This file is compiled with floating-point contraction off (CMake: -ffp-contract=off): the float sequence of the
 // header's comment must be executed as written, so that every tier gives the same bits.  Every fused multiply-add the
 // contract names is an explicit std::fmaf.
-#include "strata/hy4flash_gguf/cpu/own_rows.hpp"
+#include "quasar/hy4flash_gguf/cpu/own_rows.hpp"
 
 #include "own/act_format.hpp"
 
@@ -15,7 +15,7 @@
 #include <stdexcept>
 #include <string>
 
-#if defined(STRATA_OWN_ROWS_X86)
+#if defined(QUASAR_OWN_ROWS_X86)
 #if defined(_MSC_VER)
 #include <intrin.h>
 #else
@@ -27,7 +27,7 @@
 #pragma fp_contract(off)
 #endif
 
-namespace strata::hy4_flash::cpu::own_rows {
+namespace quasar::hy4_flash::cpu::own_rows {
 using own::ActBlock;
 
 bool type_supported(int type) { return type == kTypeQ8_0 || type == kTypeQ4_K || type == kTypeQ6_K; }
@@ -243,7 +243,7 @@ void q8_0_rows_scalar(const std::uint8_t* w, std::size_t rb, std::int64_t k, con
 
 const Kernels g_scalar = {Tier::Scalar, "scalar", quant_scalar, q4k_rows_scalar, q6k_rows_scalar, q8_0_rows_scalar};
 
-#if defined(STRATA_OWN_ROWS_X86)
+#if defined(QUASAR_OWN_ROWS_X86)
 struct CpuFeatures {
     bool avx2 = false, f16c = false, avx512 = false, vnni = false;
 };
@@ -303,7 +303,7 @@ const Kernels& scalar_kernels() { return g_scalar; }
 
 bool available(Tier tier) {
     if (tier == Tier::Scalar) return true;
-#if defined(STRATA_OWN_ROWS_X86)
+#if defined(QUASAR_OWN_ROWS_X86)
     if (tier == Tier::Avx2) return features().avx2 && features().f16c;
     if (tier == Tier::Vnni) return features().avx2 && features().f16c && features().vnni;
 #endif
@@ -313,7 +313,7 @@ bool available(Tier tier) {
 const Kernels& kernels(Tier tier) {
     if (!available(tier)) throw std::runtime_error("hy4-flash CPU rows: this CPU tier is not available");
     switch (tier) {
-#if defined(STRATA_OWN_ROWS_X86)
+#if defined(QUASAR_OWN_ROWS_X86)
         case Tier::Avx2: return avx2_kernels();
         case Tier::Vnni: return vnni_kernels();
 #endif
@@ -324,7 +324,7 @@ const Kernels& kernels(Tier tier) {
 const Kernels& best() {
     static const Kernels* chosen = [] {
         Tier want = Tier::Vnni;
-        if (const char* e = std::getenv("STRATA_HY4_FLASH_CPU_TIER")) {
+        if (const char* e = std::getenv("QUASAR_HY4_FLASH_CPU_TIER")) {
             const std::string s(e);
             if (s == "scalar") want = Tier::Scalar;
             else if (s == "avx2") want = Tier::Avx2;
@@ -336,4 +336,4 @@ const Kernels& best() {
     return *chosen;
 }
 
-}  // namespace strata::hy4_flash::cpu::own_rows
+}  // namespace quasar::hy4_flash::cpu::own_rows

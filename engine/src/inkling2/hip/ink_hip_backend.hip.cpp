@@ -1,5 +1,5 @@
 // engine/src/inkling2/hip/ink_hip_backend.hip.cpp
-// Complete Multi-Gen AMD ROCm/HIP Backend for strata-inkling (Inkling-2-Mini 24->48 Looped MoE + DSpark + Vision).
+// Complete Multi-Gen AMD ROCm/HIP Backend for quasar-inkling (Inkling-2-Mini 24->48 Looped MoE + DSpark + Vision).
 // Supports:
 //   - RDNA4 (gfx1200/1201): Wave32 half8 + 2x-rate iu8 WMMA
 //   - RDNA3 / RDNA3.5 (gfx1100/1101/1102, gfx1103 Radeon 780M iGPU, gfx1150 Strix Point 890M, gfx1151 Strix Halo)
@@ -8,7 +8,7 @@
 //   - Windows WDDM TDR & Linux amdgpu MES <= 1.0s dispatch/chunk safety guard
 //   - B = 1..64 multi-request continuous batching, paged 64-tok SWA-1024 & Global KV (FP16 & FP8_E4M3)
 //   - Persistent on-GPU DSpark Block-8 Recurrent Markov drafter & GPU 23-layer BF16 Vision ViT
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors.
 
 #define INKLING_NO_STBI_IMPL
 #include "ink_backend.h"
@@ -23,18 +23,18 @@
 #include "ink_hip_r9700_state.hpp"
 #include "ink_hip_strixhalo_megakernel.hip.h"
 #include "ink_hip_df2.hip.h"
-#include "strata/core/ink_kv_rule.hpp"
-#include "strata/hip_uma_guard.hpp"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/platform/cgroup_mem.hpp"
-#include "strata/platform/commit.hpp"
-#include "strata/quant/sk_codecs.hpp"
-#include "strata/core/vmm.hpp"
+#include "quasar/core/ink_kv_rule.hpp"
+#include "quasar/hip_uma_guard.hpp"
+#include "quasar/inkling2/inkling2_loop.hpp"
+#include "quasar/platform/cgroup_mem.hpp"
+#include "quasar/platform/commit.hpp"
+#include "quasar/quant/sk_codecs.hpp"
+#include "quasar/core/vmm.hpp"
 #include "../ink_elastic_sec4.hpp"
-#include "strata/platform/vram_guard.hpp"
-#include "strata/platform/vram_guard_driver.hpp"
+#include "quasar/platform/vram_guard.hpp"
+#include "quasar/platform/vram_guard_driver.hpp"
 #if defined(__linux__)
-#include "strata/platform/numa_balancing.hpp"
+#include "quasar/platform/numa_balancing.hpp"
 #endif
 
 #include <algorithm>
@@ -51,10 +51,10 @@
 namespace ink2 {
 namespace {
 
-using namespace strata::inkling2;
-using namespace strata::inkling2::hip;
-using namespace strata::hip_uma;
-using namespace strata::quant::sk;
+using namespace quasar::inkling2;
+using namespace quasar::inkling2::hip;
+using namespace quasar::hip_uma;
+using namespace quasar::quant::sk;
 
 struct DeviceMemoryInfo {
     char device_name[256]{};
@@ -94,12 +94,12 @@ static inline void hip_ign(hipError_t) noexcept {}
 
 __global__ void __launch_bounds__(256) k_bf16_to_f32_vec(const uint16_t* src, float* dst, int n) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < n) dst[i] = strata::inkling2::hip::bf16_to_f32(src[i]);
+    if (i < n) dst[i] = quasar::inkling2::hip::bf16_to_f32(src[i]);
 }
 
 __global__ void __launch_bounds__(256) k_f32_to_bf16_vec(const float* src, uint16_t* dst, int n) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < n) dst[i] = strata::inkling2::hip::f32_to_bf16(src[i]);
+    if (i < n) dst[i] = quasar::inkling2::hip::f32_to_bf16(src[i]);
 }
 
 __global__ void __launch_bounds__(256) k_f32_to_bf16_vec4(const float* __restrict__ src, uint16_t* __restrict__ dst, int n4) {
@@ -107,8 +107,8 @@ __global__ void __launch_bounds__(256) k_f32_to_bf16_vec4(const float* __restric
     if (i >= n4) return;
     const float4 v = reinterpret_cast<const float4*>(src)[i];
     reinterpret_cast<uint2*>(dst)[i] = make_uint2(
-        static_cast<uint32_t>(strata::inkling2::hip::f32_to_bf16(v.x)) | (static_cast<uint32_t>(strata::inkling2::hip::f32_to_bf16(v.y)) << 16),
-        static_cast<uint32_t>(strata::inkling2::hip::f32_to_bf16(v.z)) | (static_cast<uint32_t>(strata::inkling2::hip::f32_to_bf16(v.w)) << 16));
+        static_cast<uint32_t>(quasar::inkling2::hip::f32_to_bf16(v.x)) | (static_cast<uint32_t>(quasar::inkling2::hip::f32_to_bf16(v.y)) << 16),
+        static_cast<uint32_t>(quasar::inkling2::hip::f32_to_bf16(v.z)) | (static_cast<uint32_t>(quasar::inkling2::hip::f32_to_bf16(v.w)) << 16));
 }
 
 __global__ void __launch_bounds__(256) k_add_bias_rows(float* Y, const float* bias, int M, int N) {
@@ -132,7 +132,7 @@ __global__ void __launch_bounds__(256) k_dspark_ctx_scatter(
     const int b = blockIdx.y;
     if (c >= cols || b >= B) return;
     uint16_t* dst = dst_tbl[slot_ids[b]] + static_cast<size_t>(pos[b]) * cols;
-    dst[c] = strata::inkling2::hip::f32_to_bf16(src[static_cast<size_t>(b) * cols + c]);
+    dst[c] = quasar::inkling2::hip::f32_to_bf16(src[static_cast<size_t>(b) * cols + c]);
 }
 
 // Single-launch batched ShortConv clear across ALL n_visits for a pair of contiguous pools [n_visits, max_slots, 3, C]!
@@ -236,11 +236,11 @@ static bool hip_ok(hipError_t e, const char* ctx, std::string& err) {
 struct KvChunkSource {
     virtual ~KvChunkSource() = default;
     virtual bool reserve_chunks(int64_t n, hipStream_t st, size_t min_free_headroom) = 0;
-    virtual strata::core::VmmChunk take_chunk() = 0;
+    virtual quasar::core::VmmChunk take_chunk() = 0;
 };
 
 // A VmmRange that can sit in a std::vector: the pools are resized (moved) before init() reserves anything, so moving only ever sees an empty range.
-struct VmmRangeBox : strata::core::VmmRange {
+struct VmmRangeBox : quasar::core::VmmRange {
     VmmRangeBox() = default;
     VmmRangeBox(VmmRangeBox&&) noexcept {}
     VmmRangeBox& operator=(VmmRangeBox&&) noexcept { return *this; }
@@ -269,7 +269,7 @@ struct VisitKvPool {
     GpuBuffer k_scales;
     GpuBuffer v_scales;
 
-    // Elastic K/V (STRATA_INK_KV_VMM, global pools of a discrete card): the whole address range is reserved once, 2 MiB chunks are mapped as pages are
+    // Elastic K/V (QUASAR_INK_KV_VMM, global pools of a discrete card): the whole address range is reserved once, 2 MiB chunks are mapped as pages are
     // needed. The base never moves (no copy, no new graph), the pool grows without the 3x peak of realloc + copy, and the chunks can come from the experts.
     bool vmm = false;
     int vmm_max_pages = 0;
@@ -314,7 +314,7 @@ struct VisitKvPool {
         kv_dim = kvd;
         h_pt.assign(static_cast<size_t>(max_slots) * max_pages_per_slot, -1);
         pt_dirty = true;
-        if (chunk_src != nullptr && !swa && !uma && strata::core::vmm_available()) {
+        if (chunk_src != nullptr && !swa && !uma && quasar::core::vmm_available()) {
             const uint64_t tot_pages = static_cast<uint64_t>(max_slots) * static_cast<uint64_t>(max_pages_per_slot);
             if (r_k.reserve(tot_pages * page_bytes()) && r_v.reserve(tot_pages * page_bytes()) &&
                 (!fp8 || (r_ks.reserve(tot_pages * scale_page_bytes()) && r_vs.reserve(tot_pages * scale_page_bytes())))) {
@@ -333,7 +333,7 @@ struct VisitKvPool {
 
     // Maps chunks so that `pages` pages fit in every range; false when the chunks are not there (what was mapped stays mapped).
     bool map_pages_vmm(int pages, hipStream_t st, size_t headroom) {
-        const uint64_t gran = strata::core::vmm_granularity();
+        const uint64_t gran = quasar::core::vmm_granularity();
         const int64_t n_k = static_cast<int64_t>((static_cast<uint64_t>(pages) * page_bytes() + gran - 1) / gran);
         const int64_t n_s = is_fp8 ? static_cast<int64_t>((static_cast<uint64_t>(pages) * scale_page_bytes() + gran - 1) / gran) : 0;
         const int64_t add = 2 * std::max<int64_t>(0, n_k - r_k.mapped_count()) + 2 * std::max<int64_t>(0, n_s - r_ks.mapped_count());
@@ -347,9 +347,9 @@ struct VisitKvPool {
     }
 
     void refresh_vmm_view() {
-        const uint64_t gran = strata::core::vmm_granularity();
+        const uint64_t gran = quasar::core::vmm_granularity();
         // pages that fit in every range, counted from the start (chunks are mapped front to back)
-        auto front = [&](const strata::core::VmmRange& r) { int64_t n = 0; while (r.mapped(n)) ++n; return static_cast<uint64_t>(n) * gran; };
+        auto front = [&](const quasar::core::VmmRange& r) { int64_t n = 0; while (r.mapped(n)) ++n; return static_cast<uint64_t>(n) * gran; };
         const uint64_t kb = std::min(front(r_k), front(r_v));
         uint64_t cap = kb / page_bytes();
         k_pool.bytes = v_pool.bytes = static_cast<size_t>(kb);
@@ -365,12 +365,12 @@ struct VisitKvPool {
     template <class Give>
     int64_t trim_vmm(int keep_pages, Give give) {
         if (!vmm) return 0;
-        const uint64_t gran = strata::core::vmm_granularity();
+        const uint64_t gran = quasar::core::vmm_granularity();
         auto keep = [&](uint64_t per_page) { return static_cast<int64_t>((static_cast<uint64_t>(keep_pages) * per_page + gran - 1) / gran); };
         int64_t freed = 0;
-        auto cut = [&](strata::core::VmmRange& r, int64_t from) {
+        auto cut = [&](quasar::core::VmmRange& r, int64_t from) {
             for (int64_t c = r.chunks() - 1; c >= from; --c) {
-                const strata::core::VmmChunk h = r.unmap(c);
+                const quasar::core::VmmChunk h = r.unmap(c);
                 if (h != 0) { give(h); ++freed; }
             }
         };
@@ -732,7 +732,7 @@ public:
     const char* backend_name() const noexcept override { return ep2_active_ ? "hip-ep2" : "hip"; }
 
     int effective_max_ctx() const override { return max_ctx_; }
-    // compact GGUF (GSQ-RCO) on a card of 13 GB or less runs 256-token prefill chunks so that every expert fits in the card (STRATA_INK_GGUF_CHUNK256=0 turns it off)
+    // compact GGUF (GSQ-RCO) on a card of 13 GB or less runs 256-token prefill chunks so that every expert fits in the card (QUASAR_INK_GGUF_CHUNK256=0 turns it off)
     // (the R9700 and Strix Halo opt-ins keep their own chunk when they are active; the compact-GGUF chunk applies to every other run)
     int effective_chunk() const override {
         if (r9700_ && r9700_->cfg.prefill_chunk > 0) return r9700_->cfg.prefill_chunk;
@@ -745,10 +745,10 @@ public:
 
     // Opt-in router tail skip (cuda/ink_tail_skip.cuh): the HIP router reads the process-wide setting at every launch; the direct MoE path applies it.
     bool set_tail_skip(const std::string& spec, std::string& err) override {
-        strata::ink::InkTailCfg c;
-        if (!strata::ink::ink_tail_parse(spec, c, err)) return false;
-        (void)strata::ink::ink_tail_cfg();
-        strata::ink::ink_tail_cfg_ref() = c;
+        quasar::ink::InkTailCfg c;
+        if (!quasar::ink::ink_tail_parse(spec, c, err)) return false;
+        (void)quasar::ink::ink_tail_cfg();
+        quasar::ink::ink_tail_cfg_ref() = c;
         return true;
     }
 
@@ -883,7 +883,7 @@ public:
     bool init(const InkModelFile& model, const BackendOpts& opts, std::string& err) override {
         cleanup();
 #if defined(__linux__)
-        if (const std::string nb = strata::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
+        if (const std::string nb = quasar::platform::numa_balancing::keep_scanner_off(); !nb.empty()) {
             std::fprintf(stderr, "%s\n", nb.c_str());
         }
 #endif
@@ -891,9 +891,9 @@ public:
         opts_ = opts;
         c_ = model.m.c;
         dspark_cfg_ = model.m.dspark;
-        // Debug only (--spec-check): STRATA_INK_TAP_VISITS=a,b,c,d takes the four host taps after those visits instead of the
+        // Debug only (--spec-check): QUASAR_INK_TAP_VISITS=a,b,c,d takes the four host taps after those visits instead of the
         // drafter's [5, 23, 41, 48]; the drafter reads the same taps, so use it with --draft off or in a check run only.
-        if (const char* tv = std::getenv("STRATA_INK_TAP_VISITS"); tv && tv[0] && dspark_cfg_.target_visits.size() >= 4) {
+        if (const char* tv = std::getenv("QUASAR_INK_TAP_VISITS"); tv && tv[0] && dspark_cfg_.target_visits.size() >= 4) {
             std::vector<int> vv;
             for (const char* q = tv; *q;) {
                 char* ee = nullptr;
@@ -1032,8 +1032,8 @@ public:
 #endif
         );
         // HIP reports WGPs, not CUs, on RDNA (an R9700's 64 CUs read as 32), so a big discrete card lands in the <= 36 class (2048).
-        // STRATA_INK_MAX_PREFILL_CHUNK=N sets the cap by hand.
-        if (const char* ev = std::getenv("STRATA_INK_MAX_PREFILL_CHUNK"); ev && std::atoi(ev) >= 64) {
+        // QUASAR_INK_MAX_PREFILL_CHUNK=N sets the cap by hand.
+        if (const char* ev = std::getenv("QUASAR_INK_MAX_PREFILL_CHUNK"); ev && std::atoi(ev) >= 64) {
             guard_.max_prefill_chunk = std::atoi(ev);
         }
         std::fprintf(stderr, "[ink-hip] dispatch guard: max_prefill_chunk %d (cu_count %d as HIP reports it)\n",
@@ -1046,17 +1046,17 @@ public:
                 r9700_ = std::make_unique<r9700::R9700State>();
                 r9700_->cfg = rcfg;
                 // The DEFAULT set (the 0.2.23 set: not EXACT, no fast kernel set) has a memory-safe chunk rule (owner 2026-11-30, measured on p620 at 32K prompts):
-                //  - STRATA_INK_R9700_CHUNK written out: honored (up to 16384), no rule, no guard.
+                //  - QUASAR_INK_R9700_CHUNK written out: honored (up to 16384), no rule, no guard.
                 //  - 16 and more slots: 512 per step, as 0.2.23 and base 8db8753d5 (the big chunk gave no speed at P=16: 1277 s against 1275 s, and cost VRAM).
                 //  - 2..15 slots: 2048 per step, as 0.2.23 and base.
                 //  - one slot: 8192 (0.2.23 ran 8192 as well; prompts read 1.74x faster than 0.2.23 through the chunk attention, same tokens), unless the VRAM guard below (after the load, one slot only)
                 //    says the card is too full.
                 const bool r9700_default_set = !r9700_->cfg.exact && !r9700_->cfg.v2;
-                const bool r9700_chunk_explicit = r9700::detail::env_set("STRATA_INK_R9700_CHUNK");
+                const bool r9700_chunk_explicit = r9700::detail::env_set("QUASAR_INK_R9700_CHUNK");
                 // Candidate rows (the on-GPU top-128 rows): the same slot split as the chunk rule (owner 2026-11-30, p620). Off at 1..4 slots, where they cost 1.6% of DFlash 2 decode against base
-                // with identical tokens; on above 4 slots, where they are worth 7 to 9% at C64 (the fast kernel set and EXACT keep them on). STRATA_INK_R9700_CAND written out always wins.
+                // with identical tokens; on above 4 slots, where they are worth 7 to 9% at C64 (the fast kernel set and EXACT keep them on). QUASAR_INK_R9700_CAND written out always wins.
                 if (!r9700_->cfg.exact && !r9700_->cfg.fast_kernels) {
-                    if (r9700::detail::env_set("STRATA_INK_R9700_CAND")) r9700_cand_note_ = std::string("candidate rows ") + (r9700_->cfg.cand_rows ? "on" : "off") + " (STRATA_INK_R9700_CAND written out)";
+                    if (r9700::detail::env_set("QUASAR_INK_R9700_CAND")) r9700_cand_note_ = std::string("candidate rows ") + (r9700_->cfg.cand_rows ? "on" : "off") + " (QUASAR_INK_R9700_CAND written out)";
                     else {
                         r9700_->cfg.cand_rows = r9700_->cfg.v2 || opts.parallel > 1;   // v2: a fast switch set by hand keeps them on, as before
                         r9700_cand_note_ = std::string("candidate rows ") + (r9700_->cfg.cand_rows ? "on" : "off") + (opts.parallel > 1 ? " (2 or more slots: the batched drafter step needs them)" : " (one slot)");
@@ -1068,11 +1068,11 @@ public:
                     if (r9700_chunk_explicit) {
                         r9700_->cfg.prefill_chunk = rcfg.prefill_chunk;
                         guard_.max_prefill_chunk = std::max(guard_.max_prefill_chunk, rcfg.prefill_chunk);
-                        std::fprintf(stderr, "[ink-hip] R9700 prefill chunk %d per step: STRATA_INK_R9700_CHUNK written out wins over the default rule; %s\n", rcfg.prefill_chunk, r9700_cand_note_.c_str());
+                        std::fprintf(stderr, "[ink-hip] R9700 prefill chunk %d per step: QUASAR_INK_R9700_CHUNK written out wins over the default rule; %s\n", rcfg.prefill_chunk, r9700_cand_note_.c_str());
                     } else if (opts.parallel >= 16) {
                         r9700_->cfg.prefill_chunk = std::min(rcfg.prefill_chunk, 512);
                         guard_.max_prefill_chunk = std::min(guard_.max_prefill_chunk, 512);
-                        std::fprintf(stderr, "[ink-hip] R9700 prefill chunk 512 per step (default rule: 16 or more parallel slots, as 0.2.23; STRATA_INK_R9700_CHUNK=N written out or --fast-kernels changes it); %s\n", r9700_cand_note_.c_str());
+                        std::fprintf(stderr, "[ink-hip] R9700 prefill chunk 512 per step (default rule: 16 or more parallel slots, as 0.2.23; QUASAR_INK_R9700_CHUNK=N written out or --fast-kernels changes it); %s\n", r9700_cand_note_.c_str());
                     } else {
                         const int big = (opts.parallel > 1) ? std::min(rcfg.prefill_chunk, 2048) : rcfg.prefill_chunk;
                         r9700_->cfg.prefill_chunk = big;
@@ -1086,9 +1086,9 @@ public:
                         guard_.max_prefill_chunk = std::min(guard_.max_prefill_chunk, 512);
                     } else {
                         // One step's scratch is about 0.45 MiB per token (7.5 GiB at 16384 tokens, allocated after the experts took the card): the default is 2048 tokens
-                        // (about 1 GiB), as for 2..15 users. STRATA_INK_R9700_CHUNK set explicitly (up to 16384) is honored, and a failed scratch allocation
+                        // (about 1 GiB), as for 2..15 users. QUASAR_INK_R9700_CHUNK set explicitly (up to 16384) is honored, and a failed scratch allocation
                         // retries in smaller pieces (shrink_cuts_after_oom).
-                        const int cap_c = std::min(rcfg.prefill_chunk, r9700::detail::env_set("STRATA_INK_R9700_CHUNK") ? 16384 : 2048);
+                        const int cap_c = std::min(rcfg.prefill_chunk, r9700::detail::env_set("QUASAR_INK_R9700_CHUNK") ? 16384 : 2048);
                         r9700_->cfg.prefill_chunk = cap_c;
                         guard_.max_prefill_chunk = std::max(guard_.max_prefill_chunk, cap_c);
                     }
@@ -1106,7 +1106,7 @@ public:
             }
         }
 
-        // Opt-in AMD Strix Halo (gfx1151) specialization: zero HIP calls & zero drift when STRATA_INK_STRIXHALO is OFF!
+        // Opt-in AMD Strix Halo (gfx1151) specialization: zero HIP calls & zero drift when QUASAR_INK_STRIXHALO is OFF!
         // (The two opt-ins are for different cards and never both active: R9700 is gfx1201 discrete, Strix Halo is gfx1151 UMA.)
         if (r9700_ == nullptr)
         if (const StrixHaloCfg hcfg = query_strixhalo_cfg(gpu0_id_, ep2_active_, gpu1_id_); hcfg.enabled) {
@@ -1132,31 +1132,31 @@ public:
         }
 
         // The K/V type for `--kv auto`: the 0.2.23 rule, unchanged (owner, 2026-12-01: FP16 on AMD, because FP8 costs the R9700 7% decode at 4K and 17% at 32K): FP16, and FP8 from 16 slots
-        // on a card of 36 GiB or less (strata/core/ink_kv_rule.hpp states it). The 0.2.23 extras stay: STRATA_HIP_KV_FP8_SMALL=1 gives the 13 GiB and smaller discrete cards the FP8 K/V,
+        // on a card of 36 GiB or less (quasar/core/ink_kv_rule.hpp states it). The 0.2.23 extras stay: QUASAR_HIP_KV_FP8_SMALL=1 gives the 13 GiB and smaller discrete cards the FP8 K/V,
         // the Strix Halo FP8_KV_C64 set takes it from 16 slots, and the post-load check below still picks FP8 when the FP16 K/V does not fit. An explicit --kv wins.
         default_kv_dtype_ = opts.kv_dtype;
         std::string kv_why = "--kv given";
         if (opts.kv_dtype_auto) {
-            strata::core::InkKvAutoIn ai;
+            quasar::core::InkKvAutoIn ai;
             ai.parallel = opts.parallel;
             ai.vram_bytes = static_cast<unsigned long long>(mem_info_.effective_total_bytes);
             ai.fp8_by_default = false;
-            ai.fp8_from_slots = strata::core::kKvManySlots;
-            ai.fp8_slots_card_cap = strata::core::kKvManySlotsCardBytes;
+            ai.fp8_from_slots = quasar::core::kKvManySlots;
+            ai.fp8_slots_card_cap = quasar::core::kKvManySlotsCardBytes;
             ai.fp16_why = "AMD default: FP16 (FP8 from 16 slots on a card of 36 GiB or less; --kv fp8 asks for it)";
-            const strata::core::InkKvAutoOut ao = strata::core::ink_kv_auto_rule(ai);
-            default_kv_dtype_ = ao.kind == strata::core::InkKvKind::FP8 ? KvDtype::FP8_E4M3 : KvDtype::FP16;
+            const quasar::core::InkKvAutoOut ao = quasar::core::ink_kv_auto_rule(ai);
+            default_kv_dtype_ = ao.kind == quasar::core::InkKvKind::FP8 ? KvDtype::FP8_E4M3 : KvDtype::FP16;
             kv_why = ao.why;
-            const bool kv_fp8_small = std::getenv("STRATA_HIP_KV_FP8_SMALL") && std::getenv("STRATA_HIP_KV_FP8_SMALL")[0] == '1';
+            const bool kv_fp8_small = std::getenv("QUASAR_HIP_KV_FP8_SMALL") && std::getenv("QUASAR_HIP_KV_FP8_SMALL")[0] == '1';
             if (default_kv_dtype_ == KvDtype::FP16 && kv_fp8_small && !mem_info_.is_uma && mem_info_.effective_total_bytes <= 13ULL * 1073741824ULL) {
                 default_kv_dtype_ = KvDtype::FP8_E4M3;
-                kv_why = "STRATA_HIP_KV_FP8_SMALL=1 on a card of 13 GiB or less";
+                kv_why = "QUASAR_HIP_KV_FP8_SMALL=1 on a card of 13 GiB or less";
             } else if (default_kv_dtype_ == KvDtype::FP16 && halo_ && halo_->cfg.fp8_kv_c64 && opts.parallel >= 16) {
                 default_kv_dtype_ = KvDtype::FP8_E4M3;
                 kv_why = "Strix Halo FP8_KV_C64 set, --parallel " + std::to_string(opts.parallel) + " >= 16";
             }
         }
-        std::fprintf(stderr, "%s\n", strata::core::ink_kv_choice_line("hip", default_kv_dtype_ == KvDtype::FP8_E4M3 ? strata::core::InkKvKind::FP8 : strata::core::InkKvKind::FP16,
+        std::fprintf(stderr, "%s\n", quasar::core::ink_kv_choice_line("hip", default_kv_dtype_ == KvDtype::FP8_E4M3 ? quasar::core::InkKvKind::FP8 : quasar::core::InkKvKind::FP16,
                                                                       !opts.kv_dtype_auto, kv_why).c_str());
         max_slots_ = std::max(1, std::min(kMaxParallelSlots, opts.parallel));
         max_ctx_ = std::max(256, opts.max_ctx);
@@ -1166,7 +1166,7 @@ public:
         // A ring of swa_win + S positions is safe for any batch whose per-slot position span is <= S + 1, so the
         // ring gets the prefill chunk as margin (as the CUDA backend: swa_ring = kInkSwaWin + max_batch,
         // cuda/ink_runner.cuh) and forward_batch splits larger batches at S. Rounded to whole 64-token pages, capped
-        // at max_ctx (positions below the ring size never wrap). STRATA_INK_SWA_RING=N overrides the ring size
+        // at max_ctx (positions below the ring size never wrap). QUASAR_INK_SWA_RING=N overrides the ring size
         // (N = swa_win restores the old exact-window ring and its overwrite, for A/B checks only).
         if (halo_ && halo_->cfg.swa_fused) {
             // Fixed SWA ring = swa_win + 64 (1088) regardless of prefill_chunk=8192:
@@ -1180,7 +1180,7 @@ public:
                          swa_ring_, guard_.max_prefill_chunk);
         } else {
             const int win = std::max(1, c_.swa_win);
-            const char* env_ring = std::getenv("STRATA_INK_SWA_RING");
+            const char* env_ring = std::getenv("QUASAR_INK_SWA_RING");
             if (r9700_ && r9700_->cfg.fixed_swa_ring && !(env_ring && *env_ring)) {
                 // Fixed swa_ring_=1024: contiguous prefill chunks read intra-chunk K/V directly from contiguous buffers
                 // and commit only the final min(B, 1024) tail AFTER attention -> zero ring overwrite & saves GiBs at C64!
@@ -1203,8 +1203,8 @@ public:
             }
         }
 
-        if (const char* ev = std::getenv("STRATA_INK_EXACT_ROWS")) exact_verify_enabled_ = !(ev[0] == '0');
-        if (const char* ev = std::getenv("STRATA_INK_HASH"); ev && ev[0] == '1') {
+        if (const char* ev = std::getenv("QUASAR_INK_EXACT_ROWS")) exact_verify_enabled_ = !(ev[0] == '0');
+        if (const char* ev = std::getenv("QUASAR_INK_HASH"); ev && ev[0] == '1') {
             dbg_hash_on_ = alloc_gpu_buffer(d_dbg_hash_, static_cast<size_t>(kTreeMaxM) * kDbgSlots * 8, mem_info_.is_uma) == hipSuccess;
         }
         // Initialize dynamic hipBLASLt Tensile runner (RDNA3/3.5/4; cleanly falls back on RDNA2 or missing DLL/SO)
@@ -1212,20 +1212,20 @@ public:
         blaslt_.warmup(mem_info_.is_uma, stream_);
         // M >= 8 unlocks hipBLASLt for B=8 DSpark verify, DSpark 3L drafter, and c=8..64 batching!
         blaslt_min_m_ = 8;
-        if (const char* ev = std::getenv("STRATA_HIPBLASLT_MIN_M")) {
+        if (const char* ev = std::getenv("QUASAR_HIPBLASLT_MIN_M")) {
             const int v = std::atoi(ev);
             if (v >= 1) blaslt_min_m_ = v;
         }
         // Fused zero-DRAM-write 2-launch INT8/FP16 WMMA Grouped-MoE beats unpack-once on both R9700 & Strix Halo
-        // (10x less memory traffic, 300x fewer launches!). Keep unpack-once env-tunable via STRATA_HIPBLASLT_MOE_MIN_B.
+        // (10x less memory traffic, 300x fewer launches!). Keep unpack-once env-tunable via QUASAR_HIPBLASLT_MOE_MIN_B.
         blaslt_moe_min_b_ = 999999;
-        if (const char* ev = std::getenv("STRATA_HIPBLASLT_MOE_MIN_B")) {
+        if (const char* ev = std::getenv("QUASAR_HIPBLASLT_MOE_MIN_B")) {
             const int v = std::atoi(ev);
             if (v >= 16) blaslt_moe_min_b_ = v;
         }
         // RDNA4 (gfx120x) has true 2x-rate 16x16x32 iu8 WMMA; RDNA3/3.5 (gfx11xx) wins with double-buffered FP16 WMMA!
         use_i8_moe_wmma_ = (mem_info_.gen == AmdGen::Rdna4);
-        if (const char* ev = std::getenv("STRATA_HIP_MOE_I8")) {
+        if (const char* ev = std::getenv("QUASAR_HIP_MOE_I8")) {
             use_i8_moe_wmma_ = (std::atoi(ev) != 0);
         }
         if (blaslt_.ready() && blaslt_moe_min_b_ < 999999) {
@@ -1297,14 +1297,14 @@ public:
         }
 
         // Pre-normalize static ShortConv weights to [C, 4] (lag 3..0) -> upload to GPU
-        // Prefill chunks of 64 <= B <= STRATA_INK_TOPUP_MAXB rows: int8 grouped-MoE kernels with 8 waves across the
-        // columns (bit-identical to the BM=128 int8 kernels). STRATA_INK_TOPUP_MOE=1 enables (default off).
+        // Prefill chunks of 64 <= B <= QUASAR_INK_TOPUP_MAXB rows: int8 grouped-MoE kernels with 8 waves across the
+        // columns (bit-identical to the BM=128 int8 kernels). QUASAR_INK_TOPUP_MOE=1 enables (default off).
         topup_moe_ = false;
-        if (const char* ev = std::getenv("STRATA_INK_TOPUP_MOE")) topup_moe_ = (std::atoi(ev) != 0);
+        if (const char* ev = std::getenv("QUASAR_INK_TOPUP_MOE")) topup_moe_ = (std::atoi(ev) != 0);
         topup_maxb_ = 256;
-        if (const char* ev = std::getenv("STRATA_INK_TOPUP_MAXB")) topup_maxb_ = std::max(64, std::atoi(ev));
+        if (const char* ev = std::getenv("QUASAR_INK_TOPUP_MAXB")) topup_maxb_ = std::max(64, std::atoi(ev));
         if (topup_moe_)
-            std::fprintf(stderr, "[ink-hip] STRATA_INK_TOPUP_MOE: prefill chunks of 64..%d rows use the 8-wave int8 grouped MoE kernels\n", topup_maxb_);
+            std::fprintf(stderr, "[ink-hip] QUASAR_INK_TOPUP_MOE: prefill chunks of 64..%d rows use the 8-wave int8 grouped MoE kernels\n", topup_maxb_);
         for (int il = 0; il < c_.n_phys; ++il) {
             const std::string p = "model.llm.layers." + std::to_string(il);
             auto upload_sc = [&](const std::string& key, const std::vector<float>& vec) -> bool {
@@ -1624,7 +1624,7 @@ public:
                             out.N = N; out.K = K; out.pin_col = pin_col; out.ready = true;
                             return true;
                         };
-                        const bool q6_taps = r9700::detail::parse_env_truthy("STRATA_INK_R9700_Q6_TAPS", false);
+                        const bool q6_taps = r9700::detail::parse_env_truthy("QUASAR_INK_R9700_Q6_TAPS", false);
                         for (int il = 0; il < c_.n_phys && all_q6_ok; ++il) {
                             const bool is_tap_il = (il == 5 || il == 11 || il == 17 || il == 23);
                             if (il == 23 || (!q6_taps && is_tap_il)) continue;
@@ -1859,7 +1859,7 @@ public:
         df2_try_init(model, opts);
 
         // 3. Load Section 4 experts in 3x loop-weighted vram_load_order priority!
-        // Uses strata::hip_uma::alloc_gpu_buffer so 780M (gfx1103) & 890M (gfx1150) with small 512M-4G BIOS carveout
+        // Uses quasar::hip_uma::alloc_gpu_buffer so 780M (gfx1103) & 890M (gfx1150) with small 512M-4G BIOS carveout
         // seamlessly allocate coherent GTT UMA memory and fit SQ-10 (9.75 GiB) & SQ-15 (13.36 GiB) 100% on GPU!
         // For community .gguf (GGUF_RAW), preserve native lossless GGUF_RAW bytes for all 14 supported GGML types
         // (Q4_K/Q5_K/Q6_K/Q8_0/IQ4_XS/IQ3_XXS/IQ4_NL/Q4_0/Q3_K/Q2_K/MXFP4/BF16/F16/F32) for zero transcode overhead
@@ -1927,9 +1927,9 @@ public:
                 std::fprintf(stderr, "[ink-hip] compact GGUF trunk: embedding in pinned host RAM, trunk in the card %.0f MiB\n", static_cast<double>(trunk_now) / 1048576.0);
             }
             if (model.m.embed_host_tail && !mem_info_.is_uma && mem_info_.effective_total_bytes <= 13ULL * 1073741824ULL && opts.chunk_auto &&
-                !(std::getenv("STRATA_INK_GGUF_CHUNK256") && std::getenv("STRATA_INK_GGUF_CHUNK256")[0] == '0')) {
+                !(std::getenv("QUASAR_INK_GGUF_CHUNK256") && std::getenv("QUASAR_INK_GGUF_CHUNK256")[0] == '0')) {
                 hip_eff_chunk_ = 256;
-                std::fprintf(stderr, "[ink-hip] compact GGUF on a card of %.1f GiB: prefill chunk 256 (STRATA_INK_GGUF_CHUNK256=0 or --chunk N overrides)\n",
+                std::fprintf(stderr, "[ink-hip] compact GGUF on a card of %.1f GiB: prefill chunk 256 (QUASAR_INK_GGUF_CHUNK256=0 or --chunk N overrides)\n",
                              static_cast<double>(mem_info_.effective_total_bytes) / 1073741824.0);
             }
             const int plan_chunk_cap = hip_eff_chunk_ > 0 ? hip_eff_chunk_ : 512;
@@ -1966,8 +1966,8 @@ public:
             max_exp_bytes = std::max(max_exp_bytes, aligned);
         }
         // Residency first (coordinator, 11-26): a drafter whose VRAM takes the model out of full residency (every expert in the card) costs more than it brings (the engine leaves the
-        // all-GPU path for the hybrid one: 7900 XT, SQ-20: decode -20%, prefill -54%). Then DFlash 2 is not loaded unless `--draft on` (or STRATA_INK_DFLASH2_FORCE=1) asks for it.
-        if (has_df2_ && budget_free_limited && opts.vram_experts_gb < 0.0 && !opts.draft_forced && !std::getenv("STRATA_INK_DFLASH2_FORCE") && total_all_exp_bytes > vram_budget) {
+        // all-GPU path for the hybrid one: 7900 XT, SQ-20: decode -20%, prefill -54%). Then DFlash 2 is not loaded unless `--draft on` (or QUASAR_INK_DFLASH2_FORCE=1) asks for it.
+        if (has_df2_ && budget_free_limited && opts.vram_experts_gb < 0.0 && !opts.draft_forced && !std::getenv("QUASAR_INK_DFLASH2_FORCE") && total_all_exp_bytes > vram_budget) {
             const size_t df2_bytes = df2_->footprint_bytes();
             if (total_all_exp_bytes <= vram_budget + df2_bytes) {
                 std::fprintf(stderr,
@@ -2016,7 +2016,7 @@ public:
         size_t ram_cap = (opts.ssd_experts || opts.ram_experts_gb == 0.0)
             ? 0u
             : ((opts.ram_experts_gb > 0.0)
-                ? static_cast<size_t>(strata::platform::cgroup_mem::gib_to_bytes(opts.ram_experts_gb))
+                ? static_cast<size_t>(quasar::platform::cgroup_mem::gib_to_bytes(opts.ram_experts_gb))
                 : static_cast<size_t>(-1));
         if (opts.ram_experts_gb < 0.0 && !opts.ssd_experts) {
             // Auto-cap RAM experts to safe available host memory so cold SSD streaming activates automatically on tight-RAM hosts!
@@ -2036,9 +2036,9 @@ public:
                 MEMORYSTATUSEX ms{};
                 ms.dwLength = sizeof(ms);
                 if (GlobalMemoryStatusEx(&ms)) {
-                    const uint64_t commit = strata::platform::commit_available(static_cast<uint64_t>(ms.ullAvailPageFile),
-                                                                                 strata::platform::commit_growth(static_cast<uint64_t>(ms.ullTotalPhys)));
-                    host_avail = strata::platform::host_ram_budget(static_cast<uint64_t>(ms.ullAvailPhys), commit);
+                    const uint64_t commit = quasar::platform::commit_available(static_cast<uint64_t>(ms.ullAvailPageFile),
+                                                                                 quasar::platform::commit_growth(static_cast<uint64_t>(ms.ullTotalPhys)));
+                    host_avail = quasar::platform::host_ram_budget(static_cast<uint64_t>(ms.ullAvailPhys), commit);
                 }
             }
 #endif
@@ -2049,8 +2049,8 @@ public:
             }
         }
         {
-            const auto cg = strata::platform::cgroup_mem::probe_cgroup_room(strata::platform::cgroup_mem::kUnlimited);
-            if (cg.limited && cg.available_bytes != strata::platform::cgroup_mem::kUnlimited && cg.available_bytes > 0) {
+            const auto cg = quasar::platform::cgroup_mem::probe_cgroup_room(quasar::platform::cgroup_mem::kUnlimited);
+            if (cg.limited && cg.available_bytes != quasar::platform::cgroup_mem::kUnlimited && cg.available_bytes > 0) {
                 const uint64_t reserve = std::min<uint64_t>(cg.available_bytes / 8, 2ULL << 30);
                 const size_t cg_cap = static_cast<size_t>(
                     cg.available_bytes > reserve ? cg.available_bytes - reserve : 0);
@@ -2098,7 +2098,7 @@ public:
         // A GGUF whose experts need a transcode (types without a HIP kernel: IQ1_S, IQ2_*, IQ3_S ...) grows when it is
         // transcoded to S_K, so the planner's file-size budget can leave experts that fit neither VRAM nor RAM. They would
         // be re-read from the file and re-transcoded on every token (0.3 tok/s, #6729). Keep them in RAM when RAM allows.
-        if (model.kind != ModelSourceKind::Strata && !opts.ssd_experts && !ep2_active_) {
+        if (model.kind != ModelSourceKind::Quasar && !opts.ssd_experts && !ep2_active_) {
             std::vector<char> in_ram(n_dir, 0);
             for (uint16_t idx : ram_plan) in_ram[idx] = 1;
             std::vector<uint16_t> left;
@@ -2144,7 +2144,7 @@ public:
             if (!halo_->slab_arena.alloc_experts(dir, gpu_plan, mem_info_.is_uma, err)) return false;
             UmaSlabArena::log_vgm_telemetry(mem_info_.carveout_total_bytes, mem_info_.effective_total_bytes,
                                             halo_->slab_arena.carveout_slabs, halo_->slab_arena.mapped_slabs);
-            if (model.kind == ModelSourceKind::Strata) {
+            if (model.kind == ModelSourceKind::Quasar) {
                 std::vector<uint8_t> tmp;
                 for (uint16_t idx : gpu_plan) {
                     if (!model.rd.read_expert_body(idx, tmp, err)) return false;
@@ -2188,16 +2188,16 @@ public:
         } else if (arena_bytes > 0) {
             // #6711: one contiguous arena can still fail on a discrete card whose free VRAM is fragmented or capped by the driver (Windows WDDM). Give up the
             // coldest GPU-planned experts in 5% steps (they go to the RAM tier, or the SSD tier when RAM is short) and try again, instead of failing the start.
-            // Elastic expert pool (STRATA_INK_ELASTIC_EXPERTS, ink_elastic_sec4.hpp): when every expert is in the card the arena is one virtual-memory range
+            // Elastic expert pool (QUASAR_INK_ELASTIC_EXPERTS, ink_elastic_sec4.hpp): when every expert is in the card the arena is one virtual-memory range
             // (same bytes, same offsets, packed in load order), so its tail can be given to the K/V chunk by chunk when the K/V needs the room. Anything else
             // (hybrid, dual GPU, UMA, the in-place coda transcode) keeps the plain allocation below.
             bool arena_in_pool = false;
             if (gpu_plan.size() == n_dir && ram_plan.empty() && !ep2_active_ && !mem_info_.is_uma && !(r9700_ && r9700_->cfg.coda_sf4) &&
-                strata::ink::InkElasticSec4Pool::env_enabled() && strata::core::vmm_available()) {
-                std::vector<strata::ink::InkElasticSlot> slots;
+                quasar::ink::InkElasticSec4Pool::env_enabled() && quasar::core::vmm_available()) {
+                std::vector<quasar::ink::InkElasticSlot> slots;
                 slots.reserve(gpu_plan.size());
                 for (uint16_t idx : gpu_plan) {
-                    strata::ink::InkElasticSlot s;
+                    quasar::ink::InkElasticSlot s;
                     s.key = static_cast<int>(idx);
                     s.body_off = expert_gpu_offset_[idx];
                     s.body_bytes = static_cast<uint32_t>(dir[idx].body_bytes);
@@ -2247,7 +2247,7 @@ public:
             if (!hip_ok(arena_err, "expert GPU arena alloc", err)) {
                 return false;
             }
-            if (model.kind == ModelSourceKind::Strata) {
+            if (model.kind == ModelSourceKind::Quasar) {
                 std::vector<uint8_t> tmp;
                 for (uint16_t idx : gpu_plan) {
                     if (!model.rd.read_expert_body(idx, tmp, err)) return false;
@@ -2296,7 +2296,7 @@ public:
                 (void)hipSetDevice(gpu0_id_);
                 return false;
             }
-            if (model.kind == ModelSourceKind::Strata) {
+            if (model.kind == ModelSourceKind::Quasar) {
                 std::vector<uint8_t> tmp;
                 for (uint16_t idx : peer_gpu_plan) {
                     if (!model.rd.read_expert_body(idx, tmp, err)) {
@@ -2346,7 +2346,7 @@ public:
         }
         vram_experts_loaded_ = gpu_plan.size() + peer_gpu_plan.size();
         if (!ram_plan.empty()) {
-            if (model.kind == ModelSourceKind::Strata) {
+            if (model.kind == ModelSourceKind::Quasar) {
                 for (uint16_t idx : ram_plan) {
                     if (!model.rd.read_expert_body(idx, expert_ram_bodies_[idx], err)) return false;
                     if ((dir[idx].gu_code_id == CODE_SF4 || dir[idx].dn_code_id == CODE_SF4) && expert_ram_bodies_[idx].size() >= 16) {
@@ -2374,7 +2374,7 @@ public:
             }
         }
         ram_experts_loaded_ = ram_plan.size();
-        if (model.kind == ModelSourceKind::Strata && vram_experts_loaded_ + ram_experts_loaded_ < n_dir && max_exp_bytes > 0) {
+        if (model.kind == ModelSourceKind::Quasar && vram_experts_loaded_ + ram_experts_loaded_ < n_dir && max_exp_bytes > 0) {
             std::vector<InkColdExpertDesc> cdescs(n_dir);
             const uint64_t sec4_off = model.rd.header().sections[4].file_offset;
             for (size_t i = 0; i < n_dir; ++i) {
@@ -2566,7 +2566,7 @@ public:
                     std::fprintf(stderr,
                                  "[ink-hip] Auto-selected FP8_E4M3 KV cache (post-load free=%.0f MiB, FP16 KV need=%.0f MiB for ctx=%d x slots=%d)\n",
                                  post_free / 1048576.0, fp16_kv_need / 1048576.0, max_ctx_, max_slots_);
-                    std::fprintf(stderr, "%s\n", strata::core::ink_kv_choice_line("hip", strata::core::InkKvKind::FP8, false, "the FP16 K/V does not fit next to the experts").c_str());
+                    std::fprintf(stderr, "%s\n", quasar::core::ink_kv_choice_line("hip", quasar::core::InkKvKind::FP8, false, "the FP16 K/V does not fit next to the experts").c_str());
                 }
                 const bool tight_vram = (post_free < (2560ULL << 20))
 #if defined(_WIN32)
@@ -2592,7 +2592,7 @@ public:
                     if (free_gib < need_gib) {
                         r9700_->cfg.prefill_chunk = 512;
                         guard_.max_prefill_chunk = std::min(guard_.max_prefill_chunk, 512);
-                        std::fprintf(stderr, "[ink-hip] R9700 prefill chunk 512 per step (VRAM guard: %.2f GiB free after start-up, the chunk of %d needs %.2f GiB; STRATA_INK_R9700_CHUNK=N written out overrides); %s\n",
+                        std::fprintf(stderr, "[ink-hip] R9700 prefill chunk 512 per step (VRAM guard: %.2f GiB free after start-up, the chunk of %d needs %.2f GiB; QUASAR_INK_R9700_CHUNK=N written out overrides); %s\n",
                                      free_gib, big, need_gib, r9700_cand_note_.c_str());
                     } else {
                         std::fprintf(stderr, "[ink-hip] R9700 prefill chunk %d per step (default rule: %d parallel slot%s, %.2f GiB free after start-up, needs %.2f GiB); %s\n",
@@ -2614,8 +2614,8 @@ public:
         }
         glob_pools_.resize(c_.n_global_visits);
         {
-            const char* kv_vmm_env = std::getenv("STRATA_INK_KV_VMM");
-            kv_vmm_on_ = !(kv_vmm_env && kv_vmm_env[0] == '0') && !mem_info_.is_uma && !ep2_active_ && strata::core::vmm_available();
+            const char* kv_vmm_env = std::getenv("QUASAR_INK_KV_VMM");
+            kv_vmm_on_ = !(kv_vmm_env && kv_vmm_env[0] == '0') && !mem_info_.is_uma && !ep2_active_ && quasar::core::vmm_available();
         }
         for (int i = 0; i < c_.n_global_visits; ++i) {
             if (!glob_pools_[i].init(false, is_fp8, mem_info_.is_uma, max_slots_, max_glob_pages, kv_dim, err, kv_vmm_on_ ? &kv_src_ : nullptr)) return false;
@@ -2624,16 +2624,16 @@ public:
             std::fprintf(stderr, "[ink-hip] elastic K/V: the %d global pools reserve %.2f GiB of address space and map %.0f MiB chunks as the context grows (free floor %.0f MiB%s)\n",
                          c_.n_global_visits,
                          static_cast<double>(c_.n_global_visits) * 2.0 * static_cast<double>(glob_pools_[0].vmm_max_pages) * static_cast<double>(glob_pools_[0].page_bytes()) / 1073741824.0,
-                         static_cast<double>(strata::core::vmm_granularity()) / 1048576.0, static_cast<double>(kv_free_floor_bytes()) / 1048576.0,
+                         static_cast<double>(quasar::core::vmm_granularity()) / 1048576.0, static_cast<double>(kv_free_floor_bytes()) / 1048576.0,
                          elastic_.active() ? ", the coldest experts give chunks when the card is full" : "");
         } else {
             kv_vmm_on_ = false;
-            const char* off_env = std::getenv("STRATA_INK_KV_VMM");
-            const char* off_env2 = std::getenv("STRATA_INK_ELASTIC_EXPERTS");
+            const char* off_env = std::getenv("QUASAR_INK_KV_VMM");
+            const char* off_env2 = std::getenv("QUASAR_INK_ELASTIC_EXPERTS");
             if (!(off_env && off_env[0] == '0') && !(off_env2 && off_env2[0] == '0')) {
                 std::fprintf(stderr, "[ink-hip] elastic K/V and expert pool: off (%s); the K/V and the experts are allocated as before\n",
                              mem_info_.is_uma ? "this GPU shares system memory with the CPU: there is no card memory to give back"
-                                              : (ep2_active_ ? "two GPUs (EP2)" : "virtual memory is not available here (ROCm older than 6, gfx906, or STRATA_HIP_VMM=0)"));
+                                              : (ep2_active_ ? "two GPUs (EP2)" : "virtual memory is not available here (ROCm older than 6, gfx906, or QUASAR_HIP_VMM=0)"));
             }
         }
 
@@ -2783,7 +2783,7 @@ public:
                 (void)hipMemGetInfo(&free_now, &tot_now);
                 const int V = c_.vocab_unpadded;
                 const int D = c_.hidden;
-                const char* scr_env = std::getenv("STRATA_INK_R9700_INT4_SCREEN");
+                const char* scr_env = std::getenv("QUASAR_INK_R9700_INT4_SCREEN");
                 const bool want_int4_screen = scr_env && (std::atoi(scr_env) != 0);
                 if (has_dspark_ && want_int4_screen && !r9700_->cfg.exact && max_slots_ <= 8 && free_now >= (1024ULL << 20) && (D & 63) == 0) {
                     const int V_scr = std::min(V, 32768);
@@ -3508,7 +3508,7 @@ public:
         return true;
     }
 
-    // R9700: the new fast kernel paths (--fast-kernels / STRATA_INK_FAST_KERNELS=1 / STRATA_INK_R9700=1, or one of their switches set by hand) may run. False in EXACT and in the 0.2.23 default.
+    // R9700: the new fast kernel paths (--fast-kernels / QUASAR_INK_FAST_KERNELS=1 / QUASAR_INK_R9700=1, or one of their switches set by hand) may run. False in EXACT and in the 0.2.23 default.
     bool r9700_v2() const noexcept { return r9700_ != nullptr && !r9700_->cfg.exact && r9700_->cfg.v2; }
     bool fast_kernel_set_active() const noexcept override { return r9700_v2(); }
 
@@ -3617,7 +3617,7 @@ public:
 
     bool forward_batch_cand(const StepBatch& batch, CandRows& out, std::string& err) override {
         if (!r9700_ || !r9700_->cfg.cand_rows) {
-            err = "hip: candidate rows require STRATA_INK_R9700=1";
+            err = "hip: candidate rows require QUASAR_INK_R9700=1";
             return false;
         }
         const int B_tot = batch.n_tokens;
@@ -3670,9 +3670,9 @@ public:
     }
 
     // ---- DFlash 2 (ink_hip_df2.hip.h): the glue to this backend ----
-    // Loads the sidecar (dflash2.safetensors beside the model, or STRATA_INK_DFLASH2) when DFlash 2 is the drafter. Silent when it is not wanted; one line when it cannot start.
+    // Loads the sidecar (dflash2.safetensors beside the model, or QUASAR_INK_DFLASH2) when DFlash 2 is the drafter. Silent when it is not wanted; one line when it cannot start.
     void df2_try_init(const InkModelFile& model, const BackendOpts& opts) {
-        using namespace strata::ink;
+        using namespace quasar::ink;
         has_df2_ = false;
         if (!opts.enable_dspark || ink2::dormant_dspark_allowed() || !df2_requested()) return;
         df2_model_path() = model.path;
@@ -3718,10 +3718,10 @@ public:
                                      (d_aq_rows != nullptr && d_as_rows != nullptr), d_aq_rows, d_as_rows);
             };
         }
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_RATIO"); e && *e && std::atof(e) > 0.0) { df2_ratio_ = std::atof(e); df2_ratio_set_ = true; }
+        if (const char* e = std::getenv("QUASAR_INK_DFLASH2_RATIO"); e && *e && std::atof(e) > 0.0) { df2_ratio_ = std::atof(e); df2_ratio_set_ = true; }
         else if (opts.spec_cost > 0.0) { df2_ratio_ = opts.spec_cost; df2_ratio_set_ = true; }
         if (opts.spec_plain > 0.0) df2_plain_ = opts.spec_plain;
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_PLAIN"); e && *e) df2_plain_ = std::atof(e);
+        if (const char* e = std::getenv("QUASAR_INK_DFLASH2_PLAIN"); e && *e) df2_plain_ = std::atof(e);
         size_t f0 = 0, t0 = 0, f1 = 0, t1 = 0;
         (void)hipMemGetInfo(&f0, &t0);
         std::string e2;
@@ -3761,7 +3761,7 @@ public:
         if (has_df2_) df2_->hint_prompt(slot, prompt_len);
         if (r9700_ && has_df2_ && max_slots_ <= 16 && slot >= 0 && slot < max_slots_) {
             const int def_tail = (!r9700_->cfg.exact && r9700_->q8_trunk_ready && r9700_->cfg.kcoal_moe) ? 0 : 2304;
-            const char* e = std::getenv("STRATA_INK_R9700_FP8_TAIL");
+            const char* e = std::getenv("QUASAR_INK_R9700_FP8_TAIL");
             const int tail = (e && *e) ? std::max(0, std::atoi(e)) : def_tail;
             if (r9700_fp8_until_.size() < static_cast<size_t>(max_slots_)) r9700_fp8_until_.assign(max_slots_, INT32_MAX);
             r9700_fp8_until_[slot] = (tail > 0) ? std::max(0, prompt_len - tail) : INT32_MAX;
@@ -3821,7 +3821,7 @@ public:
 
     void df2_ingest(int B) {
         const int off = df2_off_;
-        static const bool no_ingest = std::getenv("STRATA_INK_DFLASH2_NOINGEST") != nullptr;   // ablation: the taps are captured, nothing is ingested
+        static const bool no_ingest = std::getenv("QUASAR_INK_DFLASH2_NOINGEST") != nullptr;   // ablation: the taps are captured, nothing is ingested
         if (off >= B || no_ingest) return;
         const size_t D = static_cast<size_t>(c_.hidden);
         df2_->ingest_dev(reinterpret_cast<const float*>(sc_taps_[0].dev_ptr) + off * D, reinterpret_cast<const float*>(sc_taps_[1].dev_ptr) + off * D,
@@ -3859,7 +3859,7 @@ public:
             if (rate > best_rate) { best_rate = rate; best_m = mb; }
         }
         int nd = best_m - 1;
-        static const int fixed_nd = std::getenv("STRATA_INK_DFLASH2_FIXED") ? std::atoi(std::getenv("STRATA_INK_DFLASH2_FIXED")) : 0;   // measurement: always this many drafts
+        static const int fixed_nd = std::getenv("QUASAR_INK_DFLASH2_FIXED") ? std::atoi(std::getenv("QUASAR_INK_DFLASH2_FIXED")) : 0;   // measurement: always this many drafts
         if (fixed_nd > 0) nd = std::min(fixed_nd, max_draft);
         if (df2_trace_) {
             std::fprintf(stderr, "[df2] pos %d anchor %d -> nd %d  conf", anchor_pos, anchor_tok, nd);
@@ -3926,7 +3926,7 @@ public:
         const int32_t h_in[2] = {anchor_pos, anchor_tok};
         if (!hip_ok(hipMemcpyAsync(d_toks, h_in, 2 * sizeof(int32_t), hipMemcpyHostToDevice, stream_), "dspark hdr", err)) return 0;
 
-        const bool ds_prof = (std::getenv("STRATA_HIP_DSPARK_PROF") && std::atoi(std::getenv("STRATA_HIP_DSPARK_PROF")) > 0);
+        const bool ds_prof = (std::getenv("QUASAR_HIP_DSPARK_PROF") && std::atoi(std::getenv("QUASAR_HIP_DSPARK_PROF")) > 0);
         const bool use_ds_graph = (!ds_prof && n_draft >= 1 && n_draft <= 7 &&
                                    static_cast<int>(dspark_qkv_.size()) == dspark_cfg_.n_layers &&
                                    dspark_qkv_[0].dev_ptr != nullptr && dspark_gu_[0].dev_ptr != nullptr && hd <= 128);
@@ -4131,10 +4131,10 @@ public:
     void prewarm_r9700_slot0_graphs(int max_ctx) {
         if (!r9700_v2() || max_slots_ != 1 || r9700_->graphs_prewarmed) return;
         r9700_->graphs_prewarmed = true;
-        if (!r9700::detail::parse_env_truthy("STRATA_INK_R9700_PREWARM", true)) return;
-        const int hp = std::getenv("STRATA_HIP_PROF") ? std::atoi(std::getenv("STRATA_HIP_PROF")) : 0;
-        const int tp = std::getenv("STRATA_HIP_TREE_PROF") ? std::atoi(std::getenv("STRATA_HIP_TREE_PROF")) : 0;
-        const int dp = std::getenv("STRATA_INK_DFLASH2_PROF") ? std::atoi(std::getenv("STRATA_INK_DFLASH2_PROF")) : 0;
+        if (!r9700::detail::parse_env_truthy("QUASAR_INK_R9700_PREWARM", true)) return;
+        const int hp = std::getenv("QUASAR_HIP_PROF") ? std::atoi(std::getenv("QUASAR_HIP_PROF")) : 0;
+        const int tp = std::getenv("QUASAR_HIP_TREE_PROF") ? std::atoi(std::getenv("QUASAR_HIP_TREE_PROF")) : 0;
+        const int dp = std::getenv("QUASAR_INK_DFLASH2_PROF") ? std::atoi(std::getenv("QUASAR_INK_DFLASH2_PROF")) : 0;
         if (hp >= 2 || tp >= 2 || dp >= 2) return;
         for (bool ok_l : layer_all_gpu_) if (!ok_l) return;
 
@@ -5006,11 +5006,11 @@ public:
         if (!df2_->draft(slot, anchor_tok, anchor_pos, ids, conf, err)) return 0;
 
         static const double kGreedyPow = [] {
-            const char* e = std::getenv("STRATA_INK_R9700_DF2_GPOW");
+            const char* e = std::getenv("QUASAR_INK_R9700_DF2_GPOW");
             return (e && *e) ? std::atof(e) : 0.46;
         }();
         static const double kLowPow = [] {
-            const char* e = std::getenv("STRATA_INK_R9700_DF2_LPOW");
+            const char* e = std::getenv("QUASAR_INK_R9700_DF2_LPOW");
             return (e && *e) ? std::atof(e) : 0.85;
         }();
         const double eff_pow = kGreedyPow * df2_->conf_pow;
@@ -5043,15 +5043,15 @@ public:
         } else {
             // Calibrated R9700 v18 hardware millisecond cost model (measured B=1..8 GDDR6 expert slope + 1.80ms HIP-graph DFlash 2):
             static const double kDraftMs = [] {
-                const char* e = std::getenv("STRATA_INK_R9700_DF2_DMS");
+                const char* e = std::getenv("QUASAR_INK_R9700_DF2_DMS");
                 return (e && *e) ? std::atof(e) : 1.80;
             }();
             static const double kSlopeMul = [] {
-                const char* e = std::getenv("STRATA_INK_R9700_DF2_SLOPE");
+                const char* e = std::getenv("QUASAR_INK_R9700_DF2_SLOPE");
                 return (e && *e) ? std::atof(e) : 1.0;
             }();
             static const int allow_plain = [] {
-                const char* e = std::getenv("STRATA_INK_R9700_DF2_PLAIN");
+                const char* e = std::getenv("QUASAR_INK_R9700_DF2_PLAIN");
                 return (e && *e) ? std::atoi(e) : 0;
             }();
             const double kv_span = static_cast<double>(std::max(0, anchor_pos - 1024));
@@ -5068,7 +5068,7 @@ public:
             }
         }
         int nd = best_m - 1;
-        static const int fixed_nd = std::getenv("STRATA_INK_DFLASH2_FIXED") ? std::atoi(std::getenv("STRATA_INK_DFLASH2_FIXED")) : 0;
+        static const int fixed_nd = std::getenv("QUASAR_INK_DFLASH2_FIXED") ? std::atoi(std::getenv("QUASAR_INK_DFLASH2_FIXED")) : 0;
         if (fixed_nd > 0) nd = std::min(fixed_nd, max_draft);
 
         if (nd <= 0) {
@@ -5099,11 +5099,11 @@ public:
 
         // Graft runner-up sibling ONLY when marginal EV strictly beats marginal verify ms (ev_sib > best_rate * delta_ms)!
         static const int df2_tree_on = [] {
-            const char* e = std::getenv("STRATA_INK_R9700_DF2_TREE");
+            const char* e = std::getenv("QUASAR_INK_R9700_DF2_TREE");
             return (e && *e) ? std::atoi(e) : 1;
         }();
         static const int df2_pld_on = [] {
-            const char* e = std::getenv("STRATA_INK_R9700_DF2_PLD");
+            const char* e = std::getenv("QUASAR_INK_R9700_DF2_PLD");
             return (e && *e) ? std::atoi(e) : 0;
         }();
         const int tree_cap = std::min(ctx_m_cap, max_emit);
@@ -5128,7 +5128,7 @@ public:
             }
         }
 
-        // Optional 5-gram+ PLD continuation graft (opt-in via STRATA_INK_R9700_DF2_PLD=1; off by default so JSON schema keys never pollute DFlash 2!)
+        // Optional 5-gram+ PLD continuation graft (opt-in via QUASAR_INK_R9700_DF2_PLD=1; off by default so JSON schema keys never pollute DFlash 2!)
         if (df2_pld_on > 0 && slot < static_cast<int>(r9700_->pld.size()) && max_emit > M && M < 8) {
             int32_t pld_cont[16];
             int pld_ng = 0;
@@ -5378,7 +5378,7 @@ public:
             int32_t h_win_sids[16], h_win_pos[16];
             for (int i = 0; i < n_acc; ++i) { h_win_sids[i] = slot; h_win_pos[i] = anchor_pos + i; }
             df2_->note_ingest(h_win_sids, h_win_pos, n_acc);
-            static const bool no_ingest = std::getenv("STRATA_INK_DFLASH2_NOINGEST") != nullptr;
+            static const bool no_ingest = std::getenv("QUASAR_INK_DFLASH2_NOINGEST") != nullptr;
             if (!no_ingest) {
                 df2_->ingest_dev(
                     reinterpret_cast<const float*>(r9700_->d_tree16_taps_win[0].dev_ptr),
@@ -5490,7 +5490,7 @@ public:
         }
 
         // ---- STAGE 1 & 2: Realized-Gain Cooldown + On-GPU W=4 Beam Draft + Sparse-MoE Bayes Tree Sizing ----
-        const bool tprof = (std::getenv("STRATA_HIP_TREE_PROF") && std::atoi(std::getenv("STRATA_HIP_TREE_PROF")) > 0);
+        const bool tprof = (std::getenv("QUASAR_HIP_TREE_PROF") && std::atoi(std::getenv("QUASAR_HIP_TREE_PROF")) > 0);
         hipEvent_t tev[4]{};
         if (tprof) {
             for (int i = 0; i < 4; ++i) (void)hipEventCreate(&tev[i]);
@@ -6840,15 +6840,15 @@ public:
         }
         std::vector<int32_t> drafts(static_cast<size_t>(n_slots) * K, 0);
         static const int bspec_df2_max = [] {
-            const char* e = std::getenv("STRATA_INK_R9700_BSPEC_DF2_MAX");
+            const char* e = std::getenv("QUASAR_INK_R9700_BSPEC_DF2_MAX");
             return (e && *e) ? std::max(0, std::atoi(e)) : 64;
         }();
         static const float bspec_c0_min = [] {
-            const char* e = std::getenv("STRATA_INK_R9700_BSPEC_C0_MIN");
+            const char* e = std::getenv("QUASAR_INK_R9700_BSPEC_C0_MIN");
             return (e && *e) ? static_cast<float>(std::atof(e)) : 0.36f;
         }();
         static const float bspec_k2_thr = [] {
-            const char* e = std::getenv("STRATA_INK_R9700_BSPEC_K2_THR");
+            const char* e = std::getenv("QUASAR_INK_R9700_BSPEC_K2_THR");
             return (e && *e) ? static_cast<float>(std::atof(e)) : 0.44f;
         }();
         bool have_drafts = false;
@@ -7200,7 +7200,7 @@ public:
             err = "hip SF4 selfcheck failed: rel_l2=" + std::to_string(rel_l2);
             return false;
         }
-        if (model_ && model_->kind == ModelSourceKind::Strata) {
+        if (model_ && model_->kind == ModelSourceKind::Quasar) {
             std::vector<uint8_t> s5;
             if (!model_->rd.read_section(5, s5, err)) return false;
             if (s5.empty()) { err = "Section 5 sq.selfcheck is empty"; return false; }
@@ -7823,7 +7823,7 @@ private:
     bool load_vision_gpu(const std::string& path, std::string& err) {
         vision_.release();
         if (!vision_probe(path, vision_.info, err)) return false;
-        strata::artifact::StrataFileReader rd;
+        quasar::artifact::QuasarFileReader rd;
         if (!rd.open(path, err)) return false;
         std::vector<uint8_t> s1;
         if (!rd.read_section(1, s1, err)) return false;
@@ -7914,9 +7914,9 @@ private:
         const size_t kv_headroom = r9700_ ? (768ULL << 20) : 0u;
         if (elastic_.active() && max_slots_ == 1) elastic_guard_poll();   // other programs' memory: shed or take back experts (one clock read between samples)
         if (elastic_test_evict_mib_ > 0 && B == 1 && elastic_.active()) {
-            // test hook (STRATA_INK_ELASTIC_TEST_EVICT_MIB=N): the first decode step gives N MiB of the coldest experts away, so decode runs on a layer table with cold experts
+            // test hook (QUASAR_INK_ELASTIC_TEST_EVICT_MIB=N): the first decode step gives N MiB of the coldest experts away, so decode runs on a layer table with cold experts
             // while the prompt was read with every expert on the card (isolates the exact lane of decode from the prompt's path)
-            const int64_t n = static_cast<int64_t>((static_cast<uint64_t>(elastic_test_evict_mib_) << 20) / strata::core::vmm_granularity());
+            const int64_t n = static_cast<int64_t>((static_cast<uint64_t>(elastic_test_evict_mib_) << 20) / quasar::core::vmm_granularity());
             elastic_test_evict_mib_ = 0;
             const int64_t got = shed_experts_for_chunks(n, stream_);
             kv_collect_donated();
@@ -8203,14 +8203,14 @@ private:
             }
         }
 
-        const int prof_mode = (std::getenv("STRATA_HIP_PROF") ? std::atoi(std::getenv("STRATA_HIP_PROF")) : 0);
+        const int prof_mode = (std::getenv("QUASAR_HIP_PROF") ? std::atoi(std::getenv("QUASAR_HIP_PROF")) : 0);
         bool use_graph = (prof_mode < 2) && all_gpu_layers && all_want_logits && max_img_row < 0 && taps_out == nullptr &&
                          !(r9700_ && r9700_->bspec_rec_active) &&
                          ((all_distinct_slots && rec_slot < 0 && B <= 64) ||
                           (!all_distinct_slots && rec_slot >= 0 && n_groups == 1 && B >= 2 && B <= 8));
         // Skip 38 ms HIP Graph capture+instantiate on short / transient (kv_gen_sum, B) steps (e.g. 64-tok post-doc decode!):
         if (use_graph && r9700_v2() && all_distinct_slots) {
-            static const int g_warm_env = r9700::detail::parse_env_int("STRATA_INK_R9700_GRAPH_WARM", -1);
+            static const int g_warm_env = r9700::detail::parse_env_int("QUASAR_INK_R9700_GRAPH_WARM", -1);
             const int warm_need = (g_warm_env >= 0) ? g_warm_env : 1;
             if (r9700_->graph_seen_gen != kv_gen_sum || r9700_->graph_seen_B != B) {
                 r9700_->graph_seen_gen = kv_gen_sum;
@@ -8325,7 +8325,7 @@ private:
             cur, B, D, c_.rms_eps);
 
         auto maybe_tap = [&](int visit_id, const float* vec) {
-            static const bool notap = std::getenv("STRATA_INK_DFLASH2_NOTAP") != nullptr;   // ablation only
+            static const bool notap = std::getenv("QUASAR_INK_DFLASH2_NOTAP") != nullptr;   // ablation only
             if (!need_taps || notap) return;
             for (int k = 0; k < 4 && k < static_cast<int>(dspark_cfg_.target_visits.size()); ++k) {
                 if (dspark_cfg_.target_visits[k] == visit_id) {
@@ -9032,7 +9032,7 @@ private:
                     const dim3 g4grid(c_.n_kv, (B + 63) / 64);
                     r9700_pf_quant_aout = (r9700_v2() && !exact_rows_ && r9700_->q8_trunk_ready &&
                                            ip < static_cast<int>(r9700_->q8_wo.size()) && r9700_->q8_wo[ip].ready);
-                    static const bool keep_pf_aout_dbg = (std::getenv("STRATA_HIP_DBG_HASH") != nullptr);
+                    static const bool keep_pf_aout_dbg = (std::getenv("QUASAR_HIP_DBG_HASH") != nullptr);
                     float* pf_aout_dst = (!r9700_pf_quant_aout || (visit == 0 && keep_pf_aout_dbg)) ? aout : nullptr;
                     int8_t* xq_pf = r9700_pf_quant_aout ? reinterpret_cast<int8_t*>(r9700_->d_x_q8_pin.dev_ptr) : nullptr;
                     float*  xs_pf = r9700_pf_quant_aout ? reinterpret_cast<float*>(r9700_->d_x_sc_pin.dev_ptr) : nullptr;
@@ -9234,8 +9234,8 @@ private:
                 const int32_t* sids_d = reinterpret_cast<const int32_t*>(sc_slot_ids_.dev_ptr);
                 const dim3 ngrid(2 * c_.n_head + 2 * c_.n_kv, B);
                 const int n_splits = r9700_pick_gqa_splits(B, max_batch_pos, is_swa, c_.swa_win);
-                static const bool keep_aout_dbg = (std::getenv("STRATA_HIP_DBG_HASH") != nullptr);
-                static const bool use_1split_super = r9700::detail::parse_env_truthy("STRATA_INK_R9700_FUSED_1SPLIT", false);
+                static const bool keep_aout_dbg = (std::getenv("QUASAR_HIP_DBG_HASH") != nullptr);
+                static const bool use_1split_super = r9700::detail::parse_env_truthy("QUASAR_INK_R9700_FUSED_1SPLIT", false);
                 const bool is_bspec_path = (r9700_->bspec_rec_active && r9700_->bspec_rec_L >= 2 && r9700_->bspec_rec_L <= 4 &&
                                             B == r9700_->bspec_rec_P * r9700_->bspec_rec_L && B <= 256);
                 const bool run_super_1split = (use_1split_super && B == 1 && max_batch_pos < 384 && !is_fp8 && fuse_r9700_kv_sconv && n_splits == 1 &&
@@ -10030,7 +10030,7 @@ private:
             // Fast Path A1 (B <= 4, all GPU-resident): 2-launch ZERO-SYNC parallel-expert direct MoE (2,304 blocks!)
             // Fast Path A2 (B >= blaslt_moe_min_b_, all GPU-resident, hipBLASLt ready): L3/MALL-resident unpack-once + hipBLASLt FP16 GEMM!
             // Fast Path A3 (B >= 5, all GPU-resident): 4-launch ZERO-SYNC Wave32 WMMA Grouped-MoE
-            // Fast Path B1 (Hybrid partial-VRAM, B <= 16): Strata Predictive CPU/RAM Hybrid (GPU VRAM+ElasticCache || Spin-Wait CPU Pool + 3x-Loop Async DMA Prefetch!)
+            // Fast Path B1 (Hybrid partial-VRAM, B <= 16): Quasar Predictive CPU/RAM Hybrid (GPU VRAM+ElasticCache || Spin-Wait CPU Pool + 3x-Loop Async DMA Prefetch!)
             // Fast Path B2 (Hybrid partial-VRAM, B > 16): Chunked Double-Buffered GPU Matrix-Core Expert Streaming!
             bool fused_moe_post = false;
             if (ep2_active_) {
@@ -10140,9 +10140,9 @@ private:
                             f_rlog, f_gb, tk_i, tk_w, c_.route_scale);
                     }
                     pmark(7);
-                    static const bool keep_ypart_dbg = (std::getenv("STRATA_HIP_DBG_HASH") != nullptr);
-                    static const bool w2_128_on = r9700::detail::parse_env_truthy("STRATA_INK_R9700_W2_128CTA", false);
-                    static const bool w2_256_on = r9700::detail::parse_env_truthy("STRATA_INK_R9700_W2_256CTA", true);
+                    static const bool keep_ypart_dbg = (std::getenv("QUASAR_HIP_DBG_HASH") != nullptr);
+                    static const bool w2_128_on = r9700::detail::parse_env_truthy("QUASAR_INK_R9700_W2_128CTA", false);
+                    static const bool w2_256_on = r9700::detail::parse_env_truthy("QUASAR_INK_R9700_W2_256CTA", true);
                     if (c_.top_k == 8 && !(visit == 0 && keep_ypart_dbg)) {
                         const bool use_w2_1exp = (r9700_->cfg.w2_1exp && B <= 2 && D == 2304 && c_.inter == 1152);
                         const bool use_256cta_w2 = (!use_w2_1exp && w2_256_on && !r9700_->cfg.mall_pin && B <= 2 && D == 2304 && c_.inter == 1152);
@@ -10838,7 +10838,7 @@ private:
                 k_moe_reduce_buckets<<<dim3((D + 255) / 256, B), 256, 0, stream_>>>(
                     d_by, d_s2b, tk_w, moeout, B, c_.top_k, D);
             } else if (hybrid_.active() && B <= 16) {
-                // Fast Path B1: Strata Predictive CPU/RAM Hybrid Decode!
+                // Fast Path B1: Quasar Predictive CPU/RAM Hybrid Decode!
                 // Coherent Host Doorbell + Spin-Wait AVX-512/AVX2 CPU Worker Pool overlapped with GPU VRAM + Elastic Cache + 3x-Loop Predictive Async DMA Prefetch!
                 const double hp_t0 = hyb_prof_.on ? HybProf::now() : 0.0;
                 if (!hybrid_.ensure_doorbell_cap(B, D, c_.top_k)) {
@@ -11650,7 +11650,7 @@ private:
         if (r9700_v2()) {
             if (!r9700_prepare_fast_scratch(B, B, r9700_->cfg.gqa4_attn, sampled_mode, err)) return false;
         }
-        const int tprof_lvl = (std::getenv("STRATA_HIP_TREE_PROF") ? std::atoi(std::getenv("STRATA_HIP_TREE_PROF")) : 0);
+        const int tprof_lvl = (std::getenv("QUASAR_HIP_TREE_PROF") ? std::atoi(std::getenv("QUASAR_HIP_TREE_PROF")) : 0);
         const bool tprof_detail = (tprof_lvl >= 2);
         const bool use_r9700_tgraph = (r9700_ && (B > 12 || sampled_mode));
         if (sampled_mode) {
@@ -11685,7 +11685,7 @@ private:
                 return hip_ok(hipGraphLaunch(g_exec, stream_), "tree graph launch", err);
             }
             if (r9700_v2() && B <= 16) {
-                static const int tg_warm_env = r9700::detail::parse_env_int("STRATA_INK_R9700_TGRAPH_WARM", -1);
+                static const int tg_warm_env = r9700::detail::parse_env_int("QUASAR_INK_R9700_TGRAPH_WARM", -1);
                 const int warm_need = (tg_warm_env >= 0) ? tg_warm_env : 1;
                 const int sm = sampled_mode ? 1 : 0;
                 if (r9700_->tgraph_seen_gen[sm][B] != kv_gen_sum || r9700_->tgraph_seen_slot[sm][B] != slot) {
@@ -12275,7 +12275,7 @@ private:
             const bool r9700_tree_quant_aout =
                 (use_r9700_gqa4_tree && r9700_->q8_trunk_ready &&
                  ip < static_cast<int>(r9700_->q8_wo.size()) && r9700_->q8_wo[ip].ready);
-            static const bool keep_tree_aout_dbg = (std::getenv("STRATA_HIP_DBG_HASH") != nullptr);
+            static const bool keep_tree_aout_dbg = (std::getenv("QUASAR_HIP_DBG_HASH") != nullptr);
             const bool fuse_tree_sconv_kv = (use_r9700_gqa4_tree && !(visit == 0 && keep_tree_aout_dbg));
             if (!fuse_tree_sconv_kv) {
                 k2_shortconv4_tree<<<dim3((kv_dim + 255) / 256, B), 256, 0, stream_>>>(
@@ -12710,8 +12710,8 @@ private:
                             f_trlog, f_tgb, tk_i, tk_w, c_.route_scale);
                     }
                     pm(7);
-                    static const bool keep_tree_ypart_dbg = (std::getenv("STRATA_HIP_DBG_HASH") != nullptr);
-                    static const bool tree_w2_256_on = r9700::detail::parse_env_truthy("STRATA_INK_R9700_W2_256CTA", true);
+                    static const bool keep_tree_ypart_dbg = (std::getenv("QUASAR_HIP_DBG_HASH") != nullptr);
+                    static const bool tree_w2_256_on = r9700::detail::parse_env_truthy("QUASAR_INK_R9700_W2_256CTA", true);
                     if (c_.top_k == 8 && !(visit == 0 && keep_tree_ypart_dbg)) {
                         if (r9700_->cfg.w2_1exp && B <= 2 && D == 2304 && c_.inter == 1152) {
                             if (nt_tm) {
@@ -13386,7 +13386,7 @@ private:
             return 0;
         }
 
-        const bool tprof = (std::getenv("STRATA_HIP_TREE_PROF") && std::atoi(std::getenv("STRATA_HIP_TREE_PROF")) > 0);
+        const bool tprof = (std::getenv("QUASAR_HIP_TREE_PROF") && std::atoi(std::getenv("QUASAR_HIP_TREE_PROF")) > 0);
         hipEvent_t tev[4]{};
         if (tprof) {
             for (int i = 0; i < 4; ++i) (void)hipEventCreate(&tev[i]);
@@ -14693,25 +14693,25 @@ private:
     }
 
     // Strix Halo SF4 trunk / Coda transcode: true for the layers whose output the drafter taps (5, 11, 17, 23). They keep their shipped format.
-    // STRATA_INK_STRIXHALO_SF4_TAPS=1 puts them in 4-bit too (the owner's first version; measurement only).
+    // QUASAR_INK_STRIXHALO_SF4_TAPS=1 puts them in 4-bit too (the owner's first version; measurement only).
     static bool halo_sf4_keeps_layer(int il) {
-        static const bool taps_4bit = [] { const char* e = std::getenv("STRATA_INK_STRIXHALO_SF4_TAPS"); return e && e[0] == '1'; }();
+        static const bool taps_4bit = [] { const char* e = std::getenv("QUASAR_INK_STRIXHALO_SF4_TAPS"); return e && e[0] == '1'; }();
         return !taps_4bit && (il == 5 || il == 11 || il == 17 || il == 23);
     }
 
     // R9700 FP8 trunk / FP8 MoE and the drafter-tapped layers (5, 11, 17, 23: the layers whose output DFlash 2 / DSpark reads). They keep their shipped format, except in a step of a
     // multi-slot batch with more than 16 rows (the C17..C64 decode rows): a lone request (rows from one slot) keeps exact taps, also on a --parallel 64 server.
-    // STRATA_INK_R9700_FP8_TAPS=1 puts the tapped layers in FP8 everywhere (the owner's first version; measurement only).
+    // QUASAR_INK_R9700_FP8_TAPS=1 puts the tapped layers in FP8 everywhere (the owner's first version; measurement only).
     // p620 11-27: C64 serve 285 -> 360 tok/s e2e, 360 -> 462 steady; KLD at width 64 0.0110 prose / 0.0099 code against 0.0098 / 0.0092 for the default, floor 0.0055 / 0.0047.
     static bool r9700_tap_layer(int il) { return il == 5 || il == 11 || il == 17 || il == 23; }
     static bool r9700_taps_fp8_env() {
-        static const bool v = [] { const char* e = std::getenv("STRATA_INK_R9700_FP8_TAPS"); return e && e[0] == '1'; }();
+        static const bool v = [] { const char* e = std::getenv("QUASAR_INK_R9700_FP8_TAPS"); return e && e[0] == '1'; }();
         return v;
     }
     // may the step's tapped layers run in FP8? (rows > 16 from at least two slots, or Q8+per32-FP8 v2 path, or explicit switch)
     bool r9700_taps_fp8_rows_ok(const StepBatch& batch) const {
         static const int env_override = [] {
-            const char* e = std::getenv("STRATA_INK_R9700_FP8_TAPS");
+            const char* e = std::getenv("QUASAR_INK_R9700_FP8_TAPS");
             return (e && *e) ? std::atoi(e) : -1;
         }();
         if (env_override == 1) return true;
@@ -14728,16 +14728,16 @@ private:
     // ---- elastic K/V: where the chunks come from ----
     static size_t kv_free_floor_bytes() {
         size_t floor_b = 256ULL << 20;   // the card keeps this much free for the driver, the desktop and the next allocations
-        if (const char* e = std::getenv("STRATA_INK_KV_FLOOR_MIB")) {
+        if (const char* e = std::getenv("QUASAR_INK_KV_FLOOR_MIB")) {
             const long v = std::strtol(e, nullptr, 10);
             if (v >= 0 && v <= 8192) floor_b = static_cast<size_t>(v) << 20;
         }
         return floor_b;
     }
 
-    strata::core::VmmChunk kv_take_chunk() {
+    quasar::core::VmmChunk kv_take_chunk() {
         if (kv_spare_.empty()) return 0;
-        const strata::core::VmmChunk h = kv_spare_.back();
+        const quasar::core::VmmChunk h = kv_spare_.back();
         kv_spare_.pop_back();
         return h;
     }
@@ -14745,7 +14745,7 @@ private:
     // Moves the chunks the pool gave up (donated by reclaim_chunks) to the K/V's list.
     void kv_collect_donated() {
         for (;;) {
-            const strata::core::VmmChunk h = elastic_.take_donated_chunk();
+            const quasar::core::VmmChunk h = elastic_.take_donated_chunk();
             if (h == 0) break;
             kv_spare_.push_back(h);
         }
@@ -14755,7 +14755,7 @@ private:
     // caller (a short count is left ready for the next try).
     bool kv_reserve_chunks(int64_t n, hipStream_t st, size_t headroom) {
         if (static_cast<int64_t>(kv_spare_.size()) >= n) return true;
-        const uint64_t gran = strata::core::vmm_granularity();
+        const uint64_t gran = quasar::core::vmm_granularity();
         if (gran == 0) return false;
         int64_t need = n - static_cast<int64_t>(kv_spare_.size());
         const size_t floor_b = std::max(kv_free_floor_bytes(), headroom);
@@ -14768,7 +14768,7 @@ private:
                 if (vram_guard_.enabled()) spare = std::min<int64_t>(spare, static_cast<int64_t>(vram_guard_.spare_for_growth() / gran));
             }
             while (need > 0 && spare > 0) {
-                const strata::core::VmmChunk h = strata::core::vmm_chunk_new();
+                const quasar::core::VmmChunk h = quasar::core::vmm_chunk_new();
                 if (h == 0) break;
                 kv_spare_.push_back(h);
                 --need; --spare;
@@ -14824,7 +14824,7 @@ private:
         const uint64_t deficit = kv_full > kv_have + free_above ? kv_full - kv_have - free_above : 0;
         uint64_t plan = std::min<uint64_t>(elastic_.reclaimable_bytes(), deficit + (1ull << 30));
         plan = std::max<uint64_t>(plan, 1ull << 30);
-        if (const char* e = std::getenv("STRATA_INK_ELASTIC_HOST_GIB")) {
+        if (const char* e = std::getenv("QUASAR_INK_ELASTIC_HOST_GIB")) {
             const long g = std::strtol(e, nullptr, 10);
             if (g >= 1 && g <= 64) plan = static_cast<uint64_t>(g) << 30;
         }
@@ -14949,7 +14949,7 @@ private:
     // needs on the card (the staging slots) is allocated out of it: nothing is set aside in advance. Returns the chunks now donated for the K/V.
     int64_t shed_experts_for_chunks(int64_t need, hipStream_t /*st*/) {
         if (!elastic_.active() || elastic_off_ || need <= 0) return 0;
-        const uint64_t gran = strata::core::vmm_granularity();
+        const uint64_t gran = quasar::core::vmm_granularity();
         if (!elastic_prepare_arena() || !elastic_prepare_device_small()) { elastic_off_ = true; return 0; }
         int64_t extra = 0;
         if (!elastic_stage_ready_) extra = static_cast<int64_t>((static_cast<uint64_t>(elastic_slots_) * elastic_slot_bytes_ + gran - 1) / gran) + 3;
@@ -14971,9 +14971,9 @@ private:
             int64_t freed = 0;
             for (int tries = 0; tries < 8 && !elastic_stage_ready_; ++tries) {
                 for (; freed < extra + tries * 2 && kept > 0; ++freed) {
-                    const strata::core::VmmChunk h = elastic_.take_donated_chunk();
+                    const quasar::core::VmmChunk h = elastic_.take_donated_chunk();
                     if (h == 0) break;
-                    strata::core::vmm_chunk_free(h);
+                    quasar::core::vmm_chunk_free(h);
                     --kept;
                 }
                 if (elastic_prepare_stage_slots()) break;
@@ -15021,13 +15021,13 @@ private:
         return got;
     }
 
-    // ---- live VRAM pressure (strata/platform/vram_guard.hpp): another program took memory, or gave it back ----
+    // ---- live VRAM pressure (quasar/platform/vram_guard.hpp): another program took memory, or gave it back ----
     // Shed: idle chunks first, then the coldest experts (copied to the host first); the chunks go back to the OS. MayReclaim (only for what was shed): the experts come
     // back into chunks taken from the OS again. Polled once per batch (one clock read between samples).
     void elastic_guard_init() {
         if (!elastic_.active()) return;
-        strata::platform::VramGuardConfig c = strata::platform::make_hip_config(gpu0_id_ >= 0 ? gpu0_id_ : 0);
-        c.chunk_bytes = strata::core::vmm_granularity();
+        quasar::platform::VramGuardConfig c = quasar::platform::make_hip_config(gpu0_id_ >= 0 ? gpu0_id_ : 0);
+        c.chunk_bytes = quasar::core::vmm_granularity();
         if (vram_guard_.init(c)) {
             std::fprintf(stderr, "[ink-hip] VRAM guard on: %s (low %llu MiB, target %llu MiB, high %llu MiB)\n", vram_guard_.status(),
                          static_cast<unsigned long long>(vram_guard_.low_bytes() >> 20), static_cast<unsigned long long>(vram_guard_.target_bytes() >> 20),
@@ -15038,23 +15038,23 @@ private:
     void elastic_guard_poll() {
         if (!elastic_guard_started_) { elastic_guard_started_ = true; elastic_guard_init(); }
         if (!vram_guard_.enabled() || !elastic_.active() || elastic_off_) return;
-        const uint64_t g = strata::core::vmm_granularity();
+        const uint64_t g = quasar::core::vmm_granularity();
         if (g == 0) return;
-        const strata::platform::VramAdvice adv = vram_guard_.poll(elastic_shed_bytes_);
-        static const bool guard_dbg = [] { const char* e = std::getenv("STRATA_INK_GUARD_DEBUG"); return e && e[0] == '1'; }();
+        const quasar::platform::VramAdvice adv = vram_guard_.poll(elastic_shed_bytes_);
+        static const bool guard_dbg = [] { const char* e = std::getenv("QUASAR_INK_GUARD_DEBUG"); return e && e[0] == '1'; }();
         if (guard_dbg && adv.snap.source != 0) {
             std::fprintf(stderr, "[ink-hip] guard sample: headroom %.0f MiB (driver free %.0f MiB) advice %d bytes %llu shed_total %.0f MiB\n",
                          static_cast<double>(adv.snap.headroom_bytes) / 1048576.0, static_cast<double>(adv.snap.driver_free) / 1048576.0, adv.kind,
                          static_cast<unsigned long long>(adv.bytes), static_cast<double>(elastic_shed_bytes_) / 1048576.0);
         }
-        if (adv.kind == strata::platform::VramAdvice::Shed) {
+        if (adv.kind == quasar::platform::VramAdvice::Shed) {
             const int64_t want = static_cast<int64_t>(adv.bytes / g);
             int64_t done = 0;
-            while (done < want && !kv_spare_.empty()) { strata::core::vmm_chunk_free(kv_take_chunk()); ++done; }   // idle chunks first
+            while (done < want && !kv_spare_.empty()) { quasar::core::vmm_chunk_free(kv_take_chunk()); ++done; }   // idle chunks first
             if (done < want) {
                 const int64_t got = shed_experts_for_chunks(want - done, stream_);
                 kv_collect_donated();
-                for (int64_t i = 0; i < got && !kv_spare_.empty(); ++i) strata::core::vmm_chunk_free(kv_take_chunk());
+                for (int64_t i = 0; i < got && !kv_spare_.empty(); ++i) quasar::core::vmm_chunk_free(kv_take_chunk());
                 done += got;
             }
             elastic_shed_bytes_ += static_cast<uint64_t>(done) * g;
@@ -15062,7 +15062,7 @@ private:
             std::fprintf(stderr, "[ink-hip] VRAM pressure (headroom %.0f MiB): %.0f MiB of experts / idle chunks went back to the OS (%.0f MiB shed in all)\n",
                          static_cast<double>(adv.snap.headroom_bytes) / 1048576.0, static_cast<double>(done * static_cast<int64_t>(g)) / 1048576.0,
                          static_cast<double>(elastic_shed_bytes_) / 1048576.0);
-        } else if (adv.kind == strata::platform::VramAdvice::MayReclaim && elastic_shed_bytes_ > 0) {
+        } else if (adv.kind == quasar::platform::VramAdvice::MayReclaim && elastic_shed_bytes_ > 0) {
             const int64_t want = static_cast<int64_t>(std::min<uint64_t>(adv.bytes, elastic_shed_bytes_) / g);
             const int64_t got = elastic_regrow(want, /*allow_os=*/true);
             elastic_shed_bytes_ -= std::min<uint64_t>(elastic_shed_bytes_, static_cast<uint64_t>(got) * g);
@@ -15083,11 +15083,11 @@ private:
             if (!p.vmm || p.host_offload) continue;
             p.used_pages = 0;
             p.free_pages.clear();
-            freed += p.trim_vmm(keep_pages, [&](strata::core::VmmChunk h) { kv_spare_.push_back(h); });
+            freed += p.trim_vmm(keep_pages, [&](quasar::core::VmmChunk h) { kv_spare_.push_back(h); });
         }
         if (freed <= 0) return;
         int64_t n = 0;
-        for (const strata::core::VmmChunk h : kv_spare_) { elastic_.donate_chunk(h); ++n; }
+        for (const quasar::core::VmmChunk h : kv_spare_) { elastic_.donate_chunk(h); ++n; }
         kv_spare_.clear();
         elastic_regrow(n);
         kv_collect_donated();   // chunks the experts did not need stay ready for the K/V
@@ -15164,7 +15164,7 @@ private:
         d_layer_exps_.clear(); h_layer_exps_.clear();
         adj_dir_.clear();
         if (elastic_.active()) { expert_gpu_arena_ = GpuBuffer{}; elastic_.release(); } else { free_gpu_buffer(expert_gpu_arena_); }
-        for (strata::core::VmmChunk h : kv_spare_) strata::core::vmm_chunk_free(h);
+        for (quasar::core::VmmChunk h : kv_spare_) quasar::core::vmm_chunk_free(h);
         kv_spare_.clear();
         for (auto& b : elastic_cold_ent_d_) free_gpu_buffer(b);
         elastic_cold_ent_d_.clear(); elastic_cold_ent_h_.clear();
@@ -15257,10 +15257,10 @@ private:
     HybProf hyb_prof_;
     int blaslt_min_m_ = 16;
     // #6671: while a drafter's verify window runs (the tree verify, the chain verify of a recorded single slot), every linear
-    // layer uses the kernels whose row m is the value the one-token step gives (launch_bf16_rows_exact).  STRATA_INK_EXACT_ROWS=0 turns it off.
+    // layer uses the kernels whose row m is the value the one-token step gives (launch_bf16_rows_exact).  QUASAR_INK_EXACT_ROWS=0 turns it off.
     bool exact_rows_ = false;
     bool exact_verify_enabled_ = true;
-    // #6671 diagnostics (STRATA_INK_HASH=1): per row hashes of cur before the MoE (slot 4v), mlpin (4v+1), the router logits (4v+3),
+    // #6671 diagnostics (QUASAR_INK_HASH=1): per row hashes of cur before the MoE (slot 4v), mlpin (4v+1), the router logits (4v+3),
     // cur at the end of the visit (4v+2) and the final norm (192), printed as [HASH] lines by dbg_hash_print.
     bool dbg_hash_on_ = false;
     GpuBuffer d_dbg_hash_;
@@ -15287,7 +15287,7 @@ private:
         ~ExactRowsScope() { f = old; }
     };
     int blaslt_moe_min_b_ = 999999;
-    // STRATA_INK_TOPUP_MOE / STRATA_INK_TOPUP_MAXB: 8-wave int8 grouped MoE for prefill chunks 64 <= B <= topup_maxb_
+    // QUASAR_INK_TOPUP_MOE / QUASAR_INK_TOPUP_MAXB: 8-wave int8 grouped MoE for prefill chunks 64 <= B <= topup_maxb_
     bool topup_moe_ = false;
     int topup_maxb_ = 256;
     bool topup_moe_on(int B) const { return topup_moe_ && B >= 64 && B <= topup_maxb_; }
@@ -15295,13 +15295,13 @@ private:
     KvDtype default_kv_dtype_ = KvDtype::FP16;
     bool has_dspark_ = false;
     bool has_df2_ = false;                                   // DFlash 2 is the drafter (ink_hip_df2.hip.h)
-    std::unique_ptr<strata::ink::InkHipDFlash2> df2_;
-    double df2_ratio_ = 4.2;                                 // MoE share of a verify step in the window-size model (--draft-cost / STRATA_INK_DFLASH2_RATIO); 8 when part of the experts is on the host
+    std::unique_ptr<quasar::ink::InkHipDFlash2> df2_;
+    double df2_ratio_ = 4.2;                                 // MoE share of a verify step in the window-size model (--draft-cost / QUASAR_INK_DFLASH2_RATIO); 8 when part of the experts is on the host
     bool df2_ratio_set_ = false;
     std::vector<int> df2_skip_, df2_plain_run_;              // per slot: steps left without a draft after plain decisions
-    bool df2_noskip_ = std::getenv("STRATA_INK_DFLASH2_NOSKIP") != nullptr;
-    bool df2_trace_ = std::getenv("STRATA_INK_DFLASH2_TRACE") != nullptr;   // one line per draft: position, window, confidences, ids
-    double df2_plain_ = 1.0;                               // > 0: a plain step is allowed when the window does not pay (--draft-plain, STRATA_INK_DFLASH2_PLAIN=0 turns it off)
+    bool df2_noskip_ = std::getenv("QUASAR_INK_DFLASH2_NOSKIP") != nullptr;
+    bool df2_trace_ = std::getenv("QUASAR_INK_DFLASH2_TRACE") != nullptr;   // one line per draft: position, window, confidences, ids
+    double df2_plain_ = 1.0;                               // > 0: a plain step is allowed when the window does not pay (--draft-plain, QUASAR_INK_DFLASH2_PLAIN=0 turns it off)
     int max_slots_ = 1;
     int max_ctx_ = 32768;
     int swa_ring_ = 1024;   // SWA KV ring positions per slot (init: window + batch span margin, see there)
@@ -15330,7 +15330,7 @@ private:
     GpuBuffer d_exp_stage_;
     GpuBuffer d_exp_w13_f16_, d_exp_w2_f16_;
     std::vector<size_t> expert_gpu_offset_;
-    std::vector<strata::artifact::StrataExpertEntry> adj_dir_;
+    std::vector<quasar::artifact::QuasarExpertEntry> adj_dir_;
     std::vector<uint8_t> expert_native_gguf_;
     std::vector<std::vector<uint8_t>> expert_ram_bodies_;
     InkColdStore cold_store_;
@@ -15345,14 +15345,14 @@ private:
     size_t ram_experts_loaded_ = 0;
 
     // Elastic memory (ink_elastic_sec4.hpp): the expert arena as a virtual-memory pool and the global K/V that grows through chunks.
-    strata::ink::InkElasticSec4Pool elastic_;
+    quasar::ink::InkElasticSec4Pool elastic_;
     bool kv_vmm_on_ = false;
-    std::vector<strata::core::VmmChunk> kv_spare_;   // chunks made ready for the K/V (donated by the pool, or created above the free floor), not mapped yet
+    std::vector<quasar::core::VmmChunk> kv_spare_;   // chunks made ready for the K/V (donated by the pool, or created above the free floor), not mapped yet
     struct KvSrcImpl final : KvChunkSource {
         HipBackend* b;
         explicit KvSrcImpl(HipBackend* p) : b(p) {}
         bool reserve_chunks(int64_t n, hipStream_t st, size_t headroom) override { return b->kv_reserve_chunks(n, st, headroom); }
-        strata::core::VmmChunk take_chunk() override { return b->kv_take_chunk(); }
+        quasar::core::VmmChunk take_chunk() override { return b->kv_take_chunk(); }
     };
     KvSrcImpl kv_src_{this};
     // Experts that left the card (see shed_experts_for_chunks). A layer that lost experts has layer_all_gpu_ false; a decode visit (B == 1) stages the router's cold picks
@@ -15377,12 +15377,12 @@ private:
     std::vector<uint8_t> elastic_cold_layer_;   // per layer: some expert is off the card
     std::vector<int> elastic_layer_cold_n_;
     GpuBuffer d_elastic_stage_, d_elastic_step_, d_elastic_plan_;
-    strata::platform::VramGuard vram_guard_;
+    quasar::platform::VramGuard vram_guard_;
     uint64_t elastic_shed_bytes_ = 0;    // bytes of experts / chunks given back to the OS because other programs needed the memory
     bool elastic_guard_started_ = false;
-    int elastic_test_evict_mib_ = [] { const char* e = std::getenv("STRATA_INK_ELASTIC_TEST_EVICT_MIB"); return e ? std::atoi(e) : 0; }();
-    bool elastic_multi_off_ = [] { const char* e = std::getenv("STRATA_INK_ELASTIC_MULTI"); return e && e[0] == '0'; }();   // test: cold layers of prompt batches take the host-copy path
-    bool elastic_stage_off_ = [] { const char* e = std::getenv("STRATA_INK_ELASTIC_STAGE"); return e && e[0] == '0'; }();   // test: no staging in the fast path (cold layers take the host-copy path)
+    int elastic_test_evict_mib_ = [] { const char* e = std::getenv("QUASAR_INK_ELASTIC_TEST_EVICT_MIB"); return e ? std::atoi(e) : 0; }();
+    bool elastic_multi_off_ = [] { const char* e = std::getenv("QUASAR_INK_ELASTIC_MULTI"); return e && e[0] == '0'; }();   // test: cold layers of prompt batches take the host-copy path
+    bool elastic_stage_off_ = [] { const char* e = std::getenv("QUASAR_INK_ELASTIC_STAGE"); return e && e[0] == '0'; }();   // test: no staging in the fast path (cold layers take the host-copy path)
 
     // The host copy of an expert that is not on the card (RAM bodies of the hybrid tier, or the pinned copy of an expert that left); nullptr when none.
     const uint8_t* host_body_of(int dir_idx) const {
@@ -15550,8 +15550,8 @@ std::unique_ptr<InkBackend> make_hip_backend() {
 }  // namespace ink2
 
 // The ROCm 6+ virtual memory ranges (hipMemAddressReserve / hipMemCreate / hipMemMap) of the elastic K/V and expert pool: core/vmm.cpp is compiled
-// into this object, so the HIP package needs no extra object and no change to the packaging scripts. Its HIP branch is selected by STRATA_USE_HIP
-// (set for this include only); it reports "not available" on ROCm older than 6, on gfx906 and when STRATA_HIP_VMM=0.
-#define STRATA_USE_HIP 1
+// into this object, so the HIP package needs no extra object and no change to the packaging scripts. Its HIP branch is selected by QUASAR_USE_HIP
+// (set for this include only); it reports "not available" on ROCm older than 6, on gfx906 and when QUASAR_HIP_VMM=0.
+#define QUASAR_USE_HIP 1
 #include "../../core/vmm.cpp"
-#undef STRATA_USE_HIP
+#undef QUASAR_USE_HIP

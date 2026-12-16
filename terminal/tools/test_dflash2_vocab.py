@@ -4,7 +4,7 @@
     python -m unittest tools.test_dflash2_vocab -v
 
 What is checked, per choice (cjk = the default file, en, cyrillic, fr):
-  - setup's vocab step (provide_dflash2_vocab / refresh_draft_vocab / refresh_shared_draft_vocab) and then strata_control.drafting.apply: the file `--mtp-draft-vocab` points at is the chosen subset
+  - setup's vocab step (provide_dflash2_vocab / refresh_draft_vocab / refresh_shared_draft_vocab) and then quasar_control.drafting.apply: the file `--mtp-draft-vocab` points at is the chosen subset
     byte for byte, for an explicit `dflash2` and for `auto`;
   - a later choice replaces a shipped subset, a subset made by hand stays;
   - an update (refresh_shared_draft_vocab) and the drafter's own fetch (provide_vocab without a choice) keep the person's choice.
@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import setup  # noqa: E402
-from strata_control import drafting  # noqa: E402
+from quasar_control import drafting  # noqa: E402
 
 CHOICES = ("cjk", "en", "cyrillic", "fr")
 
@@ -114,7 +114,7 @@ class DFlash2Only(Base):
         cfg = self.config(choice="fr")
         setup.refresh_shared_draft_vocab(cfg, set())                       # setup.py --update, the saved config names fr
         self.assertEqual(sha(vocab_arg(self.applied())), sha(shipped("fr")))
-        drafting.provide_vocab(self.data)                                  # the fetch (Load, `strata drafting fetch`) never overwrites a copy that is there
+        drafting.provide_vocab(self.data)                                  # the fetch (Load, `quasar drafting fetch`) never overwrites a copy that is there
         self.assertEqual(sha(vocab_arg(self.applied())), sha(shipped("fr")))
 
     def test_an_update_applies_the_saved_choice_to_an_older_copy(self):

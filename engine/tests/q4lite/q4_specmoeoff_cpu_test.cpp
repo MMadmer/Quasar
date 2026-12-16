@@ -1,7 +1,7 @@
 // engine/tests/q4lite/q4_specmoeoff_cpu_test.cpp - the SpecMoEOff++ CPU expert pool (q4_moe_cpu.cpp) without a GPU: every SIMD tier this CPU
 // and this build have (AVX-512, AVX2 + FMA + F16C, NEON) against the pool's scalar tier, bit for bit, across the 8 S_K codes (1..8) for the
 // up/gate and the down matrices, float and Q8 activations.  The pool picks min(requested, detected); a tier the build or the CPU lacks is
-// reported and skipped.  Exit 1 if any tier differs, or (STRATA_TEST_WANT_ISA=avx2|avx512|neon) if the wanted tier is not available.
+// reported and skipped.  Exit 1 if any tier differs, or (QUASAR_TEST_WANT_ISA=avx2|avx512|neon) if the wanted tier is not available.
 #include "q4_codec.hpp"
 #include "q4_moe_cpu.hpp"
 
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::q4lite;
+using namespace quasar::q4lite;
 
 int main() {
     const int D = 2048, I = 512, top_k = 8, n_exp = 8, N = 5, P = N * top_k;
@@ -75,7 +75,7 @@ int main() {
     std::printf("q4_specmoeoff_cpu_test: detected tier %s\n", cpu::cpu_moe_isa_name(detected));
     bool ok = true;
     bool want_seen = false;
-    const char* want_env = std::getenv("STRATA_TEST_WANT_ISA");
+    const char* want_env = std::getenv("QUASAR_TEST_WANT_ISA");
     const std::string want = want_env ? want_env : "";
     for (int q = 0; q < 2; ++q) {
         const bool q8 = q == 1;

@@ -1,16 +1,16 @@
 #!/bin/bash
-# Linux AMD (HIP) engine package: strata + the CPU picture reader (strata-vision) + the GPU picture reader (strata-vision-hip),
+# Linux AMD (HIP) engine package: quasar + the CPU picture reader (quasar-vision) + the GPU picture reader (quasar-vision-hip),
 # the ROCm libraries both load, and the rocBLAS / hipBLASLt kernel data for the listed archs, packaged as an engine component.
 # Run on a Linux box that has ROCm (TheRock Python wheels are enough); the tester packages were built in an Ubuntu 22.04 chroot
 # (glibc 2.35) so they run on every distribution since.  All settings are environment variables:
 #
 #   VARIANT=rx9070     rx9070 (gfx1200 gfx1201) | rx7900 (gfx1100 gfx1101 gfx1102) | rx6000 (gfx1030 gfx1031 gfx1032) | halo (gfx1151) | igpu (gfx1103 gfx1150) | a name + ARCHS=
 #   ARCHS="gfx1200;gfx1201"          the code objects (default: the variant's)
-#   SRC=<this checkout>              the Strata source (default: the checkout this script is in)
+#   SRC=<this checkout>              the Quasar source (default: the checkout this script is in)
 #   HP=<ROCm devel root>  CORE=<ROCm core root>  LIBW=<ROCm libraries root>   (TheRock: _rocm_sdk_devel, _rocm_sdk_core, _rocm_sdk_libraries_*)
 #   OUT=<work folder>  PKGVER=0.1.69  COMMIT=<source commit for the build id>  JOBS=16
 #   VISION_ONLY=1                    build only the two readers (no engine, no package)
-#   SPLIT_DIR=<folder>               ship the strata-split-N-amd binaries of that folder (made by tools/packaging/build_split_hip.sh) beside strata
+#   SPLIT_DIR=<folder>               ship the quasar-split-N-amd binaries of that folder (made by tools/packaging/build_split_hip.sh) beside quasar
 #   NO_PACKAGE=1                     stop after the stage folder
 #   SHAPE=q4_lite                    the engine of a model shape, its own component (tools/packaging/shape_build.sh)
 #   VISION_HIP_DEFS="-D..."          extra cmake definitions for the GPU reader only
@@ -56,51 +56,51 @@ cd "$SRC" || exit 1
 . "$SRC/tools/packaging/shape_build.sh"; shape_setup "$SRC"
 . "$SRC/tools/packaging/symbols_build.sh"
 if [ -z "${VISION_ONLY:-}" ]; then
-  # STRATA_CMAKE_EXTRA: more configure arguments for the engine build, e.g. -DSTRATA_GEOMETRY_FILE=/abs/path/geometry.hpp (a new model shape)
+  # QUASAR_CMAKE_EXTRA: more configure arguments for the engine build, e.g. -DQUASAR_GEOMETRY_FILE=/abs/path/geometry.hpp (a new model shape)
   # shellcheck disable=SC2086
-  cmake -G Ninja -S engine -B "$OUT/b" -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_HIP=ON -DSTRATA_ENABLE_CUDA=OFF -DSTRATA_BUILD_TESTS=OFF \
-    "-DCMAKE_HIP_ARCHITECTURES=$ARCHS" "${HIPDEFS[@]}" -DSTRATA_PORTABLE=ON \
-    "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,'\$ORIGIN' -Wl,--enable-new-dtags -Wl,--build-id=sha1" ${STRATA_CMAKE_EXTRA:-} $shape_cmake $sym_cmake > "$OUT/cfg.log" 2>&1
+  cmake -G Ninja -S engine -B "$OUT/b" -DCMAKE_BUILD_TYPE=Release -DQUASAR_ENABLE_HIP=ON -DQUASAR_ENABLE_CUDA=OFF -DQUASAR_BUILD_TESTS=OFF \
+    "-DCMAKE_HIP_ARCHITECTURES=$ARCHS" "${HIPDEFS[@]}" -DQUASAR_PORTABLE=ON \
+    "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,'\$ORIGIN' -Wl,--enable-new-dtags -Wl,--build-id=sha1" ${QUASAR_CMAKE_EXTRA:-} $shape_cmake $sym_cmake > "$OUT/cfg.log" 2>&1
   chk $? "engine configured"
-  nice -n 10 cmake --build "$OUT/b" --target strata -j "$JOBS" > "$OUT/build.log" 2>&1
+  nice -n 10 cmake --build "$OUT/b" --target quasar -j "$JOBS" > "$OUT/build.log" 2>&1
   chk $? "engine built"
-  [ -x "$OUT/b/strata" ] || { st "ABORT no strata"; exit 1; }
+  [ -x "$OUT/b/quasar" ] || { st "ABORT no quasar"; exit 1; }
 fi
-# SHAPE=q4_lite: the package carries TWO programs, `strata` (built above at -DSTRATA_GEOMETRY=q4_lite) and `strata-q4-lite`, the standalone host of the owner's
+# SHAPE=q4_lite: the package carries TWO programs, `quasar` (built above at -DQUASAR_GEOMETRY=q4_lite) and `quasar-q4-lite`, the standalone host of the owner's
 # .strata files (engine/src/q4lite: its own CMake project, with Q4LITE_HIP=ON for AMD); as build_cuda_linux.sh does on NVIDIA.  Without SHAPE nothing changes.
 q4lite_bin=""
 if [ -z "${VISION_ONLY:-}" ] && [ "${SHAPE:-}" = q4_lite ] && [ -f engine/src/q4lite/CMakeLists.txt ]; then
-  cmake -G Ninja -S engine/src/q4lite -B "$OUT/bq" -DCMAKE_BUILD_TYPE=Release -DQ4LITE_HIP=ON "-DQ4LITE_HIP_ARCH=$ARCHS" -DQ4LITE_VENDORED_ZSTD=ON -DCMAKE_CXX_FLAGS=-DSTRATA_GGUF_MAIN_DISABLED=1 "${HIPDEFS[@]}" \
+  cmake -G Ninja -S engine/src/q4lite -B "$OUT/bq" -DCMAKE_BUILD_TYPE=Release -DQ4LITE_HIP=ON "-DQ4LITE_HIP_ARCH=$ARCHS" -DQ4LITE_VENDORED_ZSTD=ON -DCMAKE_CXX_FLAGS=-DQUASAR_GGUF_MAIN_DISABLED=1 "${HIPDEFS[@]}" \
     "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,'\$ORIGIN' -Wl,--enable-new-dtags -Wl,--build-id=sha1" $sym_cmake > "$OUT/cfg-q4lite.log" 2>&1
-  chk $? "strata-q4-lite configured"
-  nice -n 10 cmake --build "$OUT/bq" --target strata-q4-lite -j "$JOBS" > "$OUT/build-q4lite.log" 2>&1
-  chk $? "strata-q4-lite built"
-  [ -x "$OUT/bq/strata-q4-lite" ] || { st "ABORT no strata-q4-lite"; exit 1; }
-  q4lite_bin="$OUT/bq/strata-q4-lite"
+  chk $? "quasar-q4-lite configured"
+  nice -n 10 cmake --build "$OUT/bq" --target quasar-q4-lite -j "$JOBS" > "$OUT/build-q4lite.log" 2>&1
+  chk $? "quasar-q4-lite built"
+  [ -x "$OUT/bq/quasar-q4-lite" ] || { st "ABORT no quasar-q4-lite"; exit 1; }
+  q4lite_bin="$OUT/bq/quasar-q4-lite"
 fi
-# strata-vision is Strata's own reader (terminal/tools/vision/own): no llama.cpp source
+# quasar-vision is Quasar's own reader (terminal/tools/vision/own): no llama.cpp source
 # the CPU reader: portable (AVX2), the fallback that runs on any PC
-cmake -G Ninja -S terminal/tools/vision -B "$OUT/bv" -DCMAKE_BUILD_TYPE=Release -DSTRATA_VISION_CUDA=OFF \
-  -DSTRATA_PORTABLE=ON $sym_cmake > "$OUT/cfg-vision.log" 2>&1
-nice -n 10 cmake --build "$OUT/bv" --target strata-vision -j "$JOBS" > "$OUT/build-vision.log" 2>&1
+cmake -G Ninja -S terminal/tools/vision -B "$OUT/bv" -DCMAKE_BUILD_TYPE=Release -DQUASAR_VISION_CUDA=OFF \
+  -DQUASAR_PORTABLE=ON $sym_cmake > "$OUT/cfg-vision.log" 2>&1
+nice -n 10 cmake --build "$OUT/bv" --target quasar-vision -j "$JOBS" > "$OUT/build-vision.log" 2>&1
 chk $? "cpu reader built"
-[ -x "$OUT/bv/bin/strata-vision" ] || { st "ABORT no strata-vision"; exit 1; }
+[ -x "$OUT/bv/bin/quasar-vision" ] || { st "ABORT no quasar-vision"; exit 1; }
 # the GPU reader: our HIP tower for the same archs; the CPU kernels in it are portable too
-cmake -G Ninja -S terminal/tools/vision -B "$OUT/bh" -DCMAKE_BUILD_TYPE=Release -DSTRATA_VISION_HIP=ON \
-  "-DSTRATA_VISION_HIP_ARCHS=$ARCHS" -DSTRATA_PORTABLE=ON "${HIPDEFS[@]}" ${VISION_HIP_DEFS:-} $sym_cmake > "$OUT/cfg-vision-hip.log" 2>&1
+cmake -G Ninja -S terminal/tools/vision -B "$OUT/bh" -DCMAKE_BUILD_TYPE=Release -DQUASAR_VISION_HIP=ON \
+  "-DQUASAR_VISION_HIP_ARCHS=$ARCHS" -DQUASAR_PORTABLE=ON "${HIPDEFS[@]}" ${VISION_HIP_DEFS:-} $sym_cmake > "$OUT/cfg-vision-hip.log" 2>&1
 chk $? "gpu reader configured"
-nice -n 10 cmake --build "$OUT/bh" --target strata-vision -j "$JOBS" > "$OUT/build-vision-hip.log" 2>&1
+nice -n 10 cmake --build "$OUT/bh" --target quasar-vision -j "$JOBS" > "$OUT/build-vision-hip.log" 2>&1
 chk $? "gpu reader built"
-[ -x "$OUT/bh/bin/strata-vision-hip" ] || { st "ABORT no strata-vision-hip"; tail -20 "$OUT/build-vision-hip.log" >> "$S"; exit 1; }
+[ -x "$OUT/bh/bin/quasar-vision-hip" ] || { st "ABORT no quasar-vision-hip"; tail -20 "$OUT/build-vision-hip.log" >> "$S"; exit 1; }
 [ -n "${VISION_ONLY:-}" ] && { st "VISION-DONE"; exit 0; }
 STAGE=$OUT/stage; rm -rf "$STAGE"; mkdir -p "$STAGE"
 ARCHJSON=$(for a in $ARCHLIST; do printf '"%s", ' "$a"; done | sed 's/, $//')
 cat > "$STAGE/BUILD.json" <<EOJ
-{"version": "$PKGVER", "source": "f-amd-vision $COMMIT", "variant": "$V", "archs": [$ARCHJSON], "portable": true, "vision": "gpu", "vision_cpu": "strata-vision", "vision_gpu": "strata-vision-hip", "vision_archs": [$ARCHJSON]}
+{"version": "$PKGVER", "source": "f-amd-vision $COMMIT", "variant": "$V", "archs": [$ARCHJSON], "portable": true, "vision": "gpu", "vision_cpu": "quasar-vision", "vision_gpu": "quasar-vision-hip", "vision_archs": [$ARCHJSON]}
 EOJ
 # the libraries the engine and the GPU reader load (the CPU reader needs only the system's), collected from the build outputs
 DATA=(--data "$LIBW/lib/rocblas/library=rocblas/library" --data "$LIBW/lib/hipblaslt/library=hipblaslt/library" --data-arch "$DATAARCH")
-BINS=("$OUT/b/strata" "$OUT/bh/bin/strata-vision-hip")
+BINS=("$OUT/b/quasar" "$OUT/bh/bin/quasar-vision-hip")
 [ -n "$q4lite_bin" ] && BINS+=("$q4lite_bin")
 LLVMTARGET="$CORE/lib/llvm/lib/$(uname -m)-unknown-linux-gnu"
 LLVMSEARCH=(--search "$CORE/lib/llvm/lib")
@@ -114,7 +114,7 @@ for b in "${BINS[@]}"; do
 done
 # #5060: a ROCm whose rocBLAS / hipBLASLt keep their device code in kpack archives (ROCm 10.x: <rocm>/.kpack, found by the libraries at ../.kpack
 # from their own folder, which is outside the package): the blas_lib archives of these archs go to kpack/ in the package, and the engine and the GPU
-# reader name them in ROCM_KPACK_PATH (engine/include/strata/core/kpack_path.hpp).  rocSOLVER's solver_lib is left out (Strata launches none of its kernels;
+# reader name them in ROCM_KPACK_PATH (engine/include/quasar/core/kpack_path.hpp).  rocSOLVER's solver_lib is left out (Quasar launches none of its kernels;
 # terminal/tools/hip/package_windows.py does the same).  TheRock's wheels (the release builds) embed the device code: no .kpack, nothing copied.
 KPDIRS=()
 for r in "$(dirname "$(readlink -f "$LIBW/lib/librocblas.so.5" 2>/dev/null || echo "$LIBW/lib/x")")/.." "$HP" "$CORE" "$LIBW"; do
@@ -128,19 +128,19 @@ if [ ${#KPDIRS[@]} -gt 0 ]; then
   done
   st "kpack: $nkp blas_lib archives copied to kpack/ from ${KPDIRS[0]}"
 fi
-cp "$OUT/b/strata" "$OUT/bv/bin/strata-vision" "$OUT/bh/bin/strata-vision-hip" "$STAGE/"
-[ -n "$q4lite_bin" ] && cp "$q4lite_bin" "$STAGE/strata-q4-lite"
-# the all-cards split engines (tools/packaging/build_split_hip.sh: strata-split-2/3/4-amd, RUNPATH $ORIGIN) ride in the package when SPLIT_DIR names the folder holding them (--tree takes them)
-[ -n "${SPLIT_DIR:-}" ] && cp "$SPLIT_DIR"/strata-split-*-amd "$STAGE/"
+cp "$OUT/b/quasar" "$OUT/bv/bin/quasar-vision" "$OUT/bh/bin/quasar-vision-hip" "$STAGE/"
+[ -n "$q4lite_bin" ] && cp "$q4lite_bin" "$STAGE/quasar-q4-lite"
+# the all-cards split engines (tools/packaging/build_split_hip.sh: quasar-split-2/3/4-amd, RUNPATH $ORIGIN) ride in the package when SPLIT_DIR names the folder holding them (--tree takes them)
+[ -n "${SPLIT_DIR:-}" ] && cp "$SPLIT_DIR"/quasar-split-*-amd "$STAGE/"
 for f in "$STAGE"/*.so "$STAGE"/*.so.*; do [ -f "$f" ] && [ ! -L "$f" ] && patchelf --set-rpath '$ORIGIN' "$f"; done
-for f in "$STAGE/strata" "$STAGE/strata-vision" "$STAGE/strata-vision-hip" $( [ -n "$q4lite_bin" ] && echo "$STAGE/strata-q4-lite" ); do
+for f in "$STAGE/quasar" "$STAGE/quasar-vision" "$STAGE/quasar-vision-hip" $( [ -n "$q4lite_bin" ] && echo "$STAGE/quasar-q4-lite" ); do
   st "RUNPATH $(basename "$f"): $(readelf -d "$f" | grep -E 'RPATH|RUNPATH' | cut -d'[' -f2 | tr -d ']' | paste -sd' ')"
 done
-symbols_keep elf "$SRC" "$(if [ -n "${SHAPE:-}" ]; then echo "strata-$(echo "$SHAPE" | tr _ -)"; else echo strata-engine; fi)-$PKGVER-linux-x86_64-hip-$V" "$STAGE/strata" "$STAGE/strata-vision" "$STAGE/strata-vision-hip" >> "$S" 2>&1; chk $? "symbols kept"   # (owner decision 2026-11-25: outside the package)
-if [ -n "${SHAPE:-}" ]; then shape_check "$STAGE/strata" >> "$S" 2>&1; chk $? "shape $SHAPE"; fi
+symbols_keep elf "$SRC" "$(if [ -n "${SHAPE:-}" ]; then echo "quasar-$(echo "$SHAPE" | tr _ -)"; else echo quasar-engine; fi)-$PKGVER-linux-x86_64-hip-$V" "$STAGE/quasar" "$STAGE/quasar-vision" "$STAGE/quasar-vision-hip" >> "$S" 2>&1; chk $? "symbols kept"   # (owner decision 2026-11-25: outside the package)
+if [ -n "${SHAPE:-}" ]; then shape_check "$STAGE/quasar" >> "$S" 2>&1; chk $? "shape $SHAPE"; fi
 if [ -n "$q4lite_bin" ]; then   # the second program answers with the one engine version of this build
-  said=$(env LD_LIBRARY_PATH="$STAGE" "$STAGE/strata-q4-lite" --version | head -n 1)
-  [ "$said" = "strata-q4-lite $PKGVER" ]; chk $? "strata-q4-lite --version says '$said'"
+  said=$(env LD_LIBRARY_PATH="$STAGE" "$STAGE/quasar-q4-lite" --version | head -n 1)
+  [ "$said" = "quasar-q4-lite $PKGVER" ]; chk $? "quasar-q4-lite --version says '$said'"
 fi
 # the hipBLASLt version of this ROCm into BUILD.json, and the tuning tables of terminal/tools/hip that match it (architecture and version) into tuning/
 python3 tools/packaging/stage_tuning.py --stage "$STAGE" --archs "$ARCHLIST" --rocm "$HP" >> "$OUT/stage_tuning.log" 2>&1

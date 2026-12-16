@@ -19,12 +19,12 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-from strata_cli.launch import cmd as C  # noqa: E402
-from strata_cli.launch import runner as R  # noqa: E402
-from strata_cli.launch import settings as S  # noqa: E402
-from strata_control import ling32_fit, tune_knobs  # noqa: E402
+from quasar_cli.launch import cmd as C  # noqa: E402
+from quasar_cli.launch import runner as R  # noqa: E402
+from quasar_cli.launch import settings as S  # noqa: E402
+from quasar_control import ling32_fit, tune_knobs  # noqa: E402
 
-BASE = {"exe": "component:strata-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8095, "drafting": "off", "thinking": "off",
+BASE = {"exe": "component:quasar-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8095, "drafting": "off", "thinking": "off",
         "args": ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata", "--ctx", "32768", "--chunk", "2048", "--tc", "16", "--tc-moe", "128", "--graph", "--mla-kernel", "simt"]}
 
 
@@ -92,7 +92,7 @@ class Terminal(unittest.TestCase):
         self.assertIn("--skip-tau", derive(base)["args"])                                 # as installed: kept (the app writes the same pair)
 
     def test_other_families_never_get_it(self):
-        cfg = R.derive_config({"exe": "component:strata-engine", "args": []}, S.LaunchSettings(family="qwen", port=8123, expert_skip="medium"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log", expert_skip_ok=True)
+        cfg = R.derive_config({"exe": "component:quasar-engine", "args": []}, S.LaunchSettings(family="qwen", port=8123, expert_skip="medium"), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log", expert_skip_ok=True)
         self.assertNotIn("--skip-tau", cfg["args"])
 
     def test_the_command_line_flag_and_the_summary(self):

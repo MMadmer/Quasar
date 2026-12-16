@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish check: every installer in the upload folder ships the pinned Harness (commit, version, all Strata patches, patched bytes).
+"""Publish check: every installer in the upload folder ships the pinned Harness (commit, version, all Quasar patches, patched bytes).
 
 0.2.23 and 0.2.24 shipped three different Harness bundles; the Windows installer lacked the fixes for two issues. This runs tools/packaging/check_harness_bundle.py
 (from the release tree) on what is in the upload folder, with the pin of that same tree (app/desktop/harness-pin.json).
@@ -7,12 +7,12 @@
     python -I check_harness.py --upload <UPLOAD folder> --src <release worktree> [--plan release-plan.json] [--win-folder <installed or extracted Windows install>]
                                [--appimage-log <log of the gate run on a Linux box>]
 
-  Strata-*-windows-x64-setup.exe   read with 7-Zip when it is on this PC; otherwise give --win-folder (the install folder of that exact setup.exe, e.g. the silent
+  Quasar-*-windows-x64-setup.exe   read with 7-Zip when it is on this PC; otherwise give --win-folder (the install folder of that exact setup.exe, e.g. the silent
                                    install into a sandbox that the Windows QA step makes): the check then reads that folder and says so. Neither: FAIL.
-  Strata-*-linux-x86_64.AppImage   read with unsquashfs (run this on Linux, or on a box that has squashfs-tools). A PC without it gives --appimage-log, the log of
+  Quasar-*-linux-x86_64.AppImage   read with unsquashfs (run this on Linux, or on a box that has squashfs-tools). A PC without it gives --appimage-log, the log of
                                    check_harness_bundle.py on a Linux box: it must name the sha256 of THIS AppImage and say HARNESS GATE OK.
-  Strata.app.tar.gz                the macOS app archive of the same Strata.app that is in the DMG: read directly.
-  Strata-*-macos-arm64.dmg         read with 7-Zip when present; otherwise only a WARNING (the DMG is checked on the Mac by mac/mac_dmgcheck.sh, which mounts it and runs this gate).
+  Quasar.app.tar.gz                the macOS app archive of the same Quasar.app that is in the DMG: read directly.
+  Quasar-*-macos-arm64.dmg         read with 7-Zip when present; otherwise only a WARNING (the DMG is checked on the Mac by mac/mac_dmgcheck.sh, which mounts it and runs this gate).
 With --plan the installers the plan leaves out (without: appimage, dmg, installers) are not required. Exit 0 and "HARNESS OK" only if every required target passed;
 a missing installer is a failure.
 """
@@ -67,12 +67,12 @@ def main(argv=None) -> int:
             return None
         return hits[0]
 
-    exe = find("Strata-*-windows-x64-setup.exe")
+    exe = find("Quasar-*-windows-x64-setup.exe")
     if exe and one(exe.name, exe, "win32", required=a.win_folder is None) == "unreadable" and a.win_folder is not None:
         print("     (the setup.exe could not be opened here; reading its install folder %s instead)" % a.win_folder)
         one("%s via install folder" % exe.name, a.win_folder, "win32")
     if "appimage" not in without:
-        img = find("Strata-*-linux-x86_64.AppImage")
+        img = find("Quasar-*-linux-x86_64.AppImage")
         if img:
             if a.appimage_log is not None and a.appimage_log.is_file():
                 hh = hashlib.sha256()
@@ -87,16 +87,16 @@ def main(argv=None) -> int:
                     print("FAIL %s: the Linux log does not match this file" % img.name)
             else:
                 one(img.name, img, "linux")
-    app = a.upload / "Strata.app.tar.gz"
+    app = a.upload / "Quasar.app.tar.gz"
     if "macapp" in without:
-        print("skip Strata.app.tar.gz: the plan says without: macapp (the Mac app stays on the earlier release)")
+        print("skip Quasar.app.tar.gz: the plan says without: macapp (the Mac app stays on the earlier release)")
     elif app.is_file():
         one(app.name, app, "darwin")
     else:
-        bad.append("Strata.app.tar.gz: not in the upload folder")
-        print("FAIL Strata.app.tar.gz: missing")
+        bad.append("Quasar.app.tar.gz: not in the upload folder")
+        print("FAIL Quasar.app.tar.gz: missing")
     if "dmg" not in without:
-        dmg = find("Strata-*-macos-arm64.dmg")
+        dmg = find("Quasar-*-macos-arm64.dmg")
         if dmg:
             one(dmg.name, dmg, "darwin", required=False)
     if bad:
@@ -105,7 +105,7 @@ def main(argv=None) -> int:
             print("  -", b)
         return 1
     for w in warn:
-        print("WARNING: %s (covered by Strata.app.tar.gz and mac/mac_dmgcheck.sh)" % w)
+        print("WARNING: %s (covered by Quasar.app.tar.gz and mac/mac_dmgcheck.sh)" % w)
     print("HARNESS OK (pin %s, %d patches)" % (pin["commit"][:10], len(pin["patches"])))
     return 0
 

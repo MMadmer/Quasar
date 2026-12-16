@@ -1,6 +1,6 @@
 // The Drafting choice in the app (MTP / DFlash2 / Off / Auto): the Models screen row, the setting the host saves, what the host asks Control before
 // a load, the download plan line, and the words in all nine languages. The table of which card gets which drafter lives in Python
-// (strata_control/drafting.py, tests/terminal/test_drafting.py); the app never reads it.
+// (quasar_control/drafting.py, tests/terminal/test_drafting.py); the app never reads it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ test('the Models screen offers the choice next to context, DFlash2 only for Qwen
 
 test('the host asks Control before a load, and Control decides (the app never reads the table)', async () => {
   const calls = [];
-  const control = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'strata.py' }, run: async (args, options) => {
+  const control = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'quasar.py' }, run: async (args, options) => {
     calls.push({ args, options });
     return args[1] === 'plan'
       ? { code: 0, json: { ok: true, needed: true, gb: 1.2, line: 'Drafting: DFlash2' }, text: '', stderr: '' }
@@ -62,7 +62,7 @@ test('the host asks Control before a load, and Control decides (the app never re
   assert.deepEqual(calls[1].args, ['drafting', 'fetch', '--config', 'C:/w/cfg.json', '--mode', 'dflash2', '--if-needed', '--output', 'jsonl']);
   assert.equal(calls[1].options.acquire, true, 'only this explicit step may reach the network');
   assert.equal(calls[0].options.acquire, undefined, 'planning never does');
-  const failing = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'strata.py' }, run: async () => ({ code: 5, json: { ok: false, error: { code: 'drafting_failed', message: 'The DFlash2 download did not finish.' } }, text: '', stderr: '' }) });
+  const failing = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'quasar.py' }, run: async () => ({ code: 5, json: { ok: false, error: { code: 'drafting_failed', message: 'The DFlash2 download did not finish.' } }, text: '', stderr: '' }) });
   await assert.rejects(failing.draftingFetch({ configPath: 'x' }), /DFlash2 download did not finish/);
 });
 
@@ -188,13 +188,13 @@ test('a new install fetches only the drafter it will use; the fit and the slot e
   const solo = chooseParallel({ config, hardware, drafter: 'dflash2' });
   assert.equal(solo.slots, 1);
   assert.match(solo.note, /one request at a time/);
-  assert.notEqual(chooseParallel({ config, hardware, drafter: 'mtp' }).slots, 1, 'the MTP keeps the slots Strata fills in');
+  assert.notEqual(chooseParallel({ config, hardware, drafter: 'mtp' }).slots, 1, 'the MTP keeps the slots Quasar fills in');
   assert.equal(chooseParallel({ config, hardware, drafter: 'dflash2', values: { parallel: 4 } }).slots, 4, 'a number the person chose stays (the start then loads the MTP and says so)');
   const two = { config: { ...config, gpu: [0, 1] }, hardware: { gpus: [{ index: 0, vram_gb: 24 }, { index: 1, vram_gb: 24 }] } };
   const split = chooseParallel({ ...two, drafter: 'dflash2' });
   assert.equal(split.slots, 1, 'a layer split runs DFlash2 alone, one request at a time (owner 11-02)');
   assert.match(split.note, /one request at a time/);
-  assert.ok(chooseParallel({ ...two, drafter: 'mtp' }).slots > 1, 'the MTP on a layer split keeps the slots Strata fills in');
+  assert.ok(chooseParallel({ ...two, drafter: 'mtp' }).slots > 1, 'the MTP on a layer split keeps the slots Quasar fills in');
   const fit = read('../src/lib/native-fit.ts');
   assert.match(fit, /DRAFTER_VRAM_GB: Record<string, number> = \{ mtp: MTP_VRAM_GB, dflash2: DFLASH2_VRAM_GB, dflash2_selq4: DFLASH2_SELQ4_VRAM_GB, off: 0 \}/);
 });
@@ -206,8 +206,8 @@ test('a failed MTP download says one short line, not the installer text, and the
   assert.doesNotMatch(fn, /error\.message/);
 });
 
-test('the drafter memory figures in the app are the ones strata_control/drafting.py holds (DRAFTER_MIB), and the page uses the true one', async () => {
-  const py = read('../../../terminal/strata_control/drafting.py');
+test('the drafter memory figures in the app are the ones quasar_control/drafting.py holds (DRAFTER_MIB), and the page uses the true one', async () => {
+  const py = read('../../../terminal/quasar_control/drafting.py');
   const table = JSON.parse(py.match(/^DRAFTER_MIB = (\{[^}]*\})/m)[1]);
   const gb = mib => Math.floor(mib / 10 + 0.5) / 100;          // the same rounding as DRAFTER_GB (half up to 10 MiB)
   assert.deepEqual(Object.keys(table).sort(), ['dflash2', 'dflash2_selq4', 'mtp', 'off']);
@@ -261,7 +261,7 @@ test('the MTP fetch the app makes names the folder of the model own files, so th
 
 test('0.2.10.1: the app plans and fetches like the Terminal (no --no-split), and Auto on a computer where Control says split is the MTP in the label and the fit', async () => {
   const calls = [];
-  const control = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'strata.py' }, run: async args => { calls.push({ args }); return { code: 0, json: { ok: true, event: 'result', serves: true }, text: '', stderr: '' }; } });
+  const control = createControl({ control: { dir: 'C:/c', python: 'py', cli: 'quasar.py' }, run: async args => { calls.push({ args }); return { code: 0, json: { ok: true, event: 'result', serves: true }, text: '', stderr: '' }; } });
   await control.draftingPlan({ mode: 'auto' });
   await control.draftingPlan({ configPath: 'C:/w/cfg.json', mode: 'auto', family: 'unsloth', dataDir: 'C:/d' });
   await control.draftingFetch({ configPath: 'C:/w/cfg.json', mode: 'auto' });

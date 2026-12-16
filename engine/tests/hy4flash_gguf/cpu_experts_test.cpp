@@ -1,9 +1,9 @@
-// CpuExperts and the native expert glue on Strata's own row kernels (no ggml).  Structure kept from the original test:
+// CpuExperts and the native expert glue on Quasar's own row kernels (no ggml).  Structure kept from the original test:
 // SwiGLU clamp on both sides of each bound, SIMD vs scalar bitwise, reversed ranks, window vs singleton memcmp,
 // duplicate rank / zero jobs / oversize rejection.  The oracle is float64, written from FORMAT-SPEC.md
 // (own_rows_oracle.hpp), applied to the activation as quantised by the rule of own/act_format.hpp.
-#include "strata/hy4flash_gguf/cpu_experts.hpp"
-#include "strata/hy4flash_gguf/cpu/native_expert.hpp"
+#include "quasar/hy4flash_gguf/cpu_experts.hpp"
+#include "quasar/hy4flash_gguf/cpu/native_expert.hpp"
 
 #include "own_rows_oracle.hpp"
 
@@ -17,8 +17,8 @@
 #include <string>
 #include <vector>
 
-namespace c = strata::hy4_flash::cpu;
-using strata::hy4_flash::CpuExperts;
+namespace c = quasar::hy4_flash::cpu;
+using quasar::hy4_flash::CpuExperts;
 
 static int g_fail = 0, g_cases = 0;
 static void check(bool ok, const char* msg) {
@@ -40,7 +40,7 @@ static float swiglu_f(float g, float u, float clamp) {   // the production formu
         u = std::fmax(-clamp, std::fmin(u, clamp));
     }
     // the production silu: the exponential shared with the GPU decode kernels (own/swiglu_math.hpp)
-    const float s = strata::hy4_flash::own::own_silu(g);
+    const float s = quasar::hy4_flash::own::own_silu(g);
     volatile float h = s * u;
     return h;
 }

@@ -25,7 +25,7 @@ class MqlAttach(unittest.TestCase):
     def test_other_names_keep_their_answer(self):
         pattern = self.text_ext()
         self.assertIsNotNone(pattern.search("notes.md"))
-        for name in ("strata.exe", "a.mq6"):
+        for name in ("quasar.exe", "a.mq6"):
             self.assertIsNone(pattern.search(name), f"{name} is accepted as text")
 
 

@@ -1,4 +1,4 @@
-"""A calibration Strata measured on one engine is not applied on its own to another (strata_control/calibration.py engine_key / stale_words, setup.setup_calibration)."""
+"""A calibration Quasar measured on one engine is not applied on its own to another (quasar_control/calibration.py engine_key / stale_words, setup.setup_calibration)."""
 from __future__ import annotations
 
 import sys
@@ -9,10 +9,10 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import setup  # noqa: E402
-from strata_control import calibration  # noqa: E402
+from quasar_control import calibration  # noqa: E402
 
 ENTRY = {"settings": {"--spec": "2"}, "env": {}, "tok_s": 40.0, "date": "2026-11-01"}
-CFG = {"exe": "component:strata-engine", "args": ["--max-context", "65536"], "model_name": "m"}
+CFG = {"exe": "component:quasar-engine", "args": ["--max-context", "65536"], "model_name": "m"}
 
 
 class StaleWords(unittest.TestCase):

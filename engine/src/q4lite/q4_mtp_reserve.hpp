@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 constexpr double kMtpWeightsMib = 203.0 + 254.0;   // the drafter's weights and its experts (printed by "MTP: weights 203 MiB, experts 254 MiB")
 constexpr double kMtpWeightsQ8Mib = 54.0 + 254.0 + 52.0; // Q8_G64 MTP trunk (54 MiB) + experts (254 MiB) + BPE Q4_G64 draft head (52 MiB)
@@ -27,7 +27,7 @@ constexpr double kMtpGraphsPerTokenMib = 0.07;     // the same, per chunk token 
 constexpr double kMtpSlotMib = 300.0;            // per --parallel slot beyond the first, kept free after the experts (RTX 5090 Ultra, chunk 1024: --parallel 3 needs 1450 - 1600 MiB, --parallel 1 runs with 1000: 225 - 300 per slot)
 constexpr double kMtpMarginMib = 143.0;            // safety margin: the tightest measured card (RTX 3060) ran with 50 MiB to spare at 1150, this keeps about 100 MiB
 
-// STRATA_HALO_Q4 fast form takes a 4096-token prefill chunk (q4_main.cpp, CHUNK4K).  The workspaces it allocates lazily AFTER the experts (halo_q8_quant buffers, the dense_gemm splits, the int8
+// QUASAR_HALO_Q4 fast form takes a 4096-token prefill chunk (q4_main.cpp, CHUNK4K).  The workspaces it allocates lazily AFTER the experts (halo_q8_quant buffers, the dense_gemm splits, the int8
 // prefill scratch) are not in the measurements above (chunk <= 1024, CUDA): MiB per chunk token above 256, to be added to the reserve through the `lazy_per_token_mib` argument of q4_mtp_plan (0 = the stock plan).
 // REVIEW-STRIX M4; calibrated on the Strix Halo (phaseA-tests/rel0176/gate-strix/RESULTS.md).
 constexpr double kHaloLazyPerTokenMib = 0.5;
@@ -117,7 +117,7 @@ inline uint64_t q4_mtp_resident_mib(int chunk, long long ctx, int slots, double 
     return static_cast<uint64_t>(3300.0 + 0.72 * chunk + 350.0 * std::max(0, slots - 1)) + q4_mtp_reserve_mib(chunk, ctx, slots, lazy_per_token_mib);
 }
 
-// STRATA_RDNA23's staged prefill experts (q4_engine.cu ensure_pf_stage): a VRAM stage buffer of `stage_mib` (STRATA_RDNA23_PF_STAGE_MB, default 160, at least 32) and the
+// QUASAR_RDNA23's staged prefill experts (q4_engine.cu ensure_pf_stage): a VRAM stage buffer of `stage_mib` (QUASAR_RDNA23_PF_STAGE_MB, default 160, at least 32) and the
 // per-expert slab pointers (40 layers x 256 experts x 8 B: under 1 MiB), taken on the first prompt chunk of 16+ tokens, AFTER the experts took the card down to the reserve.
 // Not one of the things the reserve above was measured for, so it comes on top of it: without it a 128K int8-KV start with the drafter kept only the 128 MiB stage
 // headroom for KV growth and the prompt workspace.
@@ -173,4 +173,4 @@ inline Q4MtpPlan q4_mtp_plan(uint64_t free_mib, uint64_t model_mib, int chunk, b
     return p;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

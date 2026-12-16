@@ -43,12 +43,12 @@ export function toolStatus(name, args = {}, { bytes = 0 } = {}) {
     case 'workflow': return { key: 'Running a multi-step plan…', values: [] };
     case 'job_list': case 'job_output': case 'job_kill': return { key: 'Checking background tasks…', values: [] };
     default:
-      if (name.startsWith('mcp__browser__') || name.startsWith('mcp__strata-visual-browser__')) return (name.endsWith('navigate') || name.endsWith('__open')) ? (args.url ? { key: 'Opening {0}…', values: [String(args.url)] } : { key: 'Opening a page…', values: [] }) : { key: 'Using the browser…', values: [] };
-      if (name === 'mcp__strata-memory__workspace_search') return { key: 'Searching your files…', values: [] };
-      if (name === 'mcp__strata-memory__memory_remember') return { key: 'Saving to memory…', values: [] };
-      if (name.startsWith('mcp__strata-memory__')) return { key: 'Checking saved memory…', values: [] };
-      if (name.startsWith('mcp__strata-instructions__')) return { key: 'Reading your instructions…', values: [] };
-      if (name.startsWith('mcp__strata-commands__')) return { key: 'Running your tool…', values: [] };
+      if (name.startsWith('mcp__browser__') || name.startsWith('mcp__quasar-visual-browser__')) return (name.endsWith('navigate') || name.endsWith('__open')) ? (args.url ? { key: 'Opening {0}…', values: [String(args.url)] } : { key: 'Opening a page…', values: [] }) : { key: 'Using the browser…', values: [] };
+      if (name === 'mcp__quasar-memory__workspace_search') return { key: 'Searching your files…', values: [] };
+      if (name === 'mcp__quasar-memory__memory_remember') return { key: 'Saving to memory…', values: [] };
+      if (name.startsWith('mcp__quasar-memory__')) return { key: 'Checking saved memory…', values: [] };
+      if (name.startsWith('mcp__quasar-instructions__')) return { key: 'Reading your instructions…', values: [] };
+      if (name.startsWith('mcp__quasar-commands__')) return { key: 'Running your tool…', values: [] };
       return { key: 'Using a tool…', values: [] };
   }
 }
@@ -154,7 +154,7 @@ export function withPlainStatus(write, options = {}) {
       case 'start': reporter.set({ phase: 'waiting', code: 'reading-prompt', text: 'Reading your message…' }); break;
       case 'reasoning': reasoning.add(f.text ?? ''); reporter.set({ phase: 'thinking', code: 'thinking', text: `Thinking… ${fmtTokens(reasoning.tokens)} tokens`, key: 'Thinking… {0} tokens', values: [fmtTokens(reasoning.tokens)], tokens: reasoning.tokens, args: { tokens: reasoning.tokens } }); break;
       case 'delta': reporter.set({ phase: 'answering', code: 'answering', text: 'Writing the answer…' }); break;
-      // 0.2.16 (owner): a local model's server runs one of its own tools (strata_mcp): the line names it, then waits for the model again
+      // 0.2.16 (owner): a local model's server runs one of its own tools (quasar_mcp): the line names it, then waits for the model again
       case 'native-tool': {
         const name = String(f.event?.name ?? '').replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '') || String(f.event?.name ?? '');
         if (f.event?.event === 'call' && name) reporter.set({ phase: 'tool', code: 'tool', text: `Running ${name}…`, key: 'Running {0}…', values: [name], args: { tool: name } });

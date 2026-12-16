@@ -1,13 +1,13 @@
-"""A stand-in for `strata-q4-lite --serve` (the standalone engine of Qwen4-35B-A3B's .strata builds) that speaks its line protocol and answers with canned token ids.
+"""A stand-in for `quasar-q4-lite --serve` (the standalone engine of Qwen4-35B-A3B's .strata builds) that speaks its line protocol and answers with canned token ids.
 
 For tests of serve against this engine's protocol before (and beside) the real one: it checks the start flags the way the engine does (an unknown flag exits 2; the flags it accepts and ignores
-print a stderr note), checks every GEN line (a key outside qwen4_family.STRATA_GEN_KEYS is `ERR unsupported key`, so hold=, logprobs=, image= and the loop keys are errors), records every GEN
+print a stderr note), checks every GEN line (a key outside qwen4_family.QUASAR_GEN_KEYS is `ERR unsupported key`, so hold=, logprobs=, image= and the loop keys are errors), records every GEN
 line in --record FILE and replays the token ids of --script FILE (a JSON list of ids, or a list of such lists, one per request in turn, the last one repeating).  --delay S waits between tokens
 (cancel tests).
 
     q4s_mock_engine.py --serve --model Q.strata --ple-gguf PLE.gguf --max-ctx 8192 --script ids.json --record gens.txt
 
-The stdout lines are the engine's: INFO engine=strata-q4-lite-serve-0 arch=qwen4exp_q4_lite ..., READY <ctx> stop, [RESUME n], PP, T, STAT, DONE (11 fields), ERR (the engine stays up).
+The stdout lines are the engine's: INFO engine=quasar-q4-lite-serve-0 arch=qwen4exp_q4_lite ..., READY <ctx> stop, [RESUME n], PP, T, STAT, DONE (11 fields), ERR (the engine stays up).
 Environment: Q4S_MOCK_END_IDS ("248046,248044"), Q4S_MOCK_STAT, and for the flags serve does not pass the real engine: Q4S_MOCK_SCRIPT, Q4S_MOCK_RECORD, Q4S_MOCK_DELAY, Q4S_MOCK_ERR_ID.
 """
 from __future__ import annotations
@@ -62,7 +62,7 @@ def parse_args(argv):
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == ["--version"]:
-        say("strata-q4-lite 0.0-mock")
+        say("quasar-q4-lite 0.0-mock")
         return 0
     opts = parse_args(args)
     if "--serve" not in opts:
@@ -92,7 +92,7 @@ def main(argv=None) -> int:
     slots = 1 if (opts.get("--loop-adapter") or opts.get("--loop-file")) else min(asked_slots, int(os.environ.get("Q4S_MOCK_SLOTS") or asked_slots))
     loop_file = opts.get("--loop-adapter") or opts.get("--loop-file")                      # Q4S_MOCK_OLD=1: an engine from before the Loop (it rejects the flag's keys)
     loop_passes = int(opts.get("--loop-passes") or opts.get("--loop") or 2) if loop_file and not os.environ.get("Q4S_MOCK_OLD") else 0
-    say(f"INFO engine=strata-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=cuda model={base} layers=40 vocab=248320 chunk={chunk} session_reuse=1 tier=A vram_ranks=256 host_ranks=0 "
+    say(f"INFO engine=quasar-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=cuda model={base} layers=40 vocab=248320 chunk={chunk} session_reuse=1 tier=A vram_ranks=256 host_ranks=0 "
         f"spec=off images=0 loop={1 if loop_passes else 0}" + (f" loop_passes={loop_passes}" if loop_passes else "") + " vram_experts=10240 host_experts=0 embed_host=0"
         + (f" batch_slots={slots}" if slots > 1 else ""))
     say(f"READY {ctx} stop")

@@ -1,7 +1,7 @@
 // #8132: DirectFile::open on Windows with a path in the system's ANSI code page (what main() gets from the command line) and with a UTF-8 path.
 // Windows only (registered under WIN32 in cmake/backends/cpu.cmake).  The folder name uses the first letter of a short list that the ANSI code page of this PC can hold,
 // so the test runs on any code page; when none fits (a pure UTF-8 or unusual code page) the ANSI part is skipped and says so.
-#include "strata/platform/direct_file.hpp"
+#include "quasar/platform/direct_file.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <string>
 
-using strata::platform::DirectFile;
+using quasar::platform::DirectFile;
 
 static void check(bool ok, const char* why) { if (!ok) throw std::runtime_error(why); }
 
@@ -36,7 +36,7 @@ int main() {
     std::string ansi_dir;
     bool have_ansi = false;
     for (wchar_t c : letters) {
-        std::wstring cand = std::wstring(tmp) + L"strata-8132-" + std::to_wstring(GetCurrentProcessId()) + L"-x" + c + L"y";
+        std::wstring cand = std::wstring(tmp) + L"quasar-8132-" + std::to_wstring(GetCurrentProcessId()) + L"-x" + c + L"y";
         bool lossless = false;
         const std::string a = narrow(cand, CP_ACP, &lossless);
         if (lossless && a.find('?') == std::string::npos) {
@@ -46,7 +46,7 @@ int main() {
             break;
         }
     }
-    if (!have_ansi) dir = std::wstring(tmp) + L"strata-8132-" + std::to_wstring(GetCurrentProcessId()) + L"-x" + std::wstring(1, letters[3]) + L"y";   // UTF-8 part only
+    if (!have_ansi) dir = std::wstring(tmp) + L"quasar-8132-" + std::to_wstring(GetCurrentProcessId()) + L"-x" + std::wstring(1, letters[3]) + L"y";   // UTF-8 part only
     check(CreateDirectoryW(dir.c_str(), nullptr) != 0, "create the folder");
     const std::wstring file = dir + L"\\ple.bin";
     HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

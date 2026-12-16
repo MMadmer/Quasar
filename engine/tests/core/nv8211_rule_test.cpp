@@ -1,5 +1,5 @@
-// Host test of the #8211 card rule (strata/core/nv8211.hpp): opt-in on every card, the SKU table of compute capability 12.0, the switches.
-#include "strata/core/nv8211.hpp"
+// Host test of the #8211 card rule (quasar/core/nv8211.hpp): opt-in on every card, the SKU table of compute capability 12.0, the switches.
+#include "quasar/core/nv8211.hpp"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -7,9 +7,9 @@
 #include <cstdio>
 #include <initializer_list>
 
-using strata::Sm120Sku;
-using strata::nv8211_rule;
-using strata::sm120_sku;
+using quasar::Sm120Sku;
+using quasar::nv8211_rule;
+using quasar::sm120_sku;
 
 int main() {
     const double GiB = 1073741824.0;
@@ -31,15 +31,15 @@ int main() {
     }
     // HIP never
     assert(!nv8211_rule(true, 120, M, "1", "1", "1", "1"));
-    // STRATA_NV8211=1: every card; =0: none
+    // QUASAR_NV8211=1: every card; =0: none
     for (int cc : {60, 75, 80, 86, 89, 120, 121}) assert(nv8211_rule(false, cc, cc == 120 ? U : X, "1", nullptr, nullptr, nullptr));
     assert(!nv8211_rule(false, 120, M, "0", "1", "1", "1"));
-    // the architecture switch: =1 on, =0 wins over STRATA_NV8211=1
+    // the architecture switch: =1 on, =0 wins over QUASAR_NV8211=1
     assert(nv8211_rule(false, 86, X, nullptr, "1", nullptr, nullptr));
     assert(nv8211_rule(false, 89, X, nullptr, "1", nullptr, nullptr));
     assert(!nv8211_rule(false, 86, X, "1", "0", nullptr, nullptr));
     assert(!nv8211_rule(false, 75, X, nullptr, nullptr, nullptr, nullptr));
-    // 12.0: STRATA_SM120_PERF=1 takes the measured desktop SKUs only
+    // 12.0: QUASAR_SM120_PERF=1 takes the measured desktop SKUs only
     assert(nv8211_rule(false, 120, M, nullptr, "1", nullptr, nullptr));
     assert(!nv8211_rule(false, 120, F, nullptr, "1", nullptr, nullptr));
     assert(!nv8211_rule(false, 120, U, nullptr, "1", nullptr, nullptr));

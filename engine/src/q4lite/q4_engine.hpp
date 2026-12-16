@@ -7,7 +7,7 @@
 #pragma once
 
 #include "q4_model.hpp"
-#include "strata/q4lite/q4_ple.hpp"
+#include "quasar/q4lite/q4_ple.hpp"
 
 #include <cuda_runtime.h>
 
@@ -17,9 +17,9 @@
 #include <string>
 #include <vector>
 
-namespace strata::kernels { class PleTable; }
+namespace quasar::kernels { class PleTable; }
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 class KvElastic;   // q4_kv_elastic.hpp
 namespace gpu { struct BwTree16Dev; }   // q4_tree_bw.hpp
@@ -31,7 +31,7 @@ struct EngineOptions {
     bool act_q8 = false;         // trunk projections on Q8_1 activations (the fast path); false = float activations (accuracy reference)
     bool capture = false;        // keep named intermediates on the host (tests): captures()
     int device = 0;
-    bool profile = false;        // STRATA_Q4_PROFILE=1 or --profile: per-section GPU time (syncs between sections: relative numbers only)
+    bool profile = false;        // QUASAR_Q4_PROFILE=1 or --profile: per-section GPU time (syncs between sections: relative numbers only)
     KvElastic* kv_elastic = nullptr;   // Q4-ELASTIC: the K / V pools are virtual ranges mapped as the context grows (owned by the caller, must outlive the engine)
     int kv_init_cells = 8192;          // cells mapped at start with kv_elastic
     int slots = 1;                     // --parallel N: batch slots (independent sequences with their own state); 1 = the single-request engine as it was
@@ -42,11 +42,11 @@ struct EngineOptions {
     int loop_core_start = 12, loop_core_end = 28;   // set from the file when it is loaded (the mixers' extra state slots follow it)
     int kv_format = 0;           // --kv: 0 fp16 (default), 1 int8, 2 fp8 (E4M3), 3 k8v4, 4 q4_0 - the attention layers' K/V pools (q4_attn.hpp AttnKvFormat)
     int moe_tc_min_n = 16;       // routed experts of batches with at least this many tokens: grouped kernels (0 = per-pair)
-    int tc_min_n = -1;           // dense S_K projections of batches with at least this many tokens: Ling's tensor-core GEMM (0 = the scalar GEMV; -1 = STRATA_Q4_TC_MIN_N, else the default)
-    int tc_mode = -1;            // precision of the tensor-core paths (ling32 g_tc_mode: bit 0 three-term activation split, bit 1 fresh accumulator per MMA; -1 = STRATA_Q4_TC_MODE, else 0)
-    int moe_tc = -1;             // routed experts of prefill batches on the tensor-core grouped kernels (0 = scalar grouped kernels; -1 = STRATA_Q4_MOE_TC, else the default)
-    int moe_tc_min_tokens = -1;  // ... from this many tokens per batch (-1 = STRATA_Q4_MOE_TC_MIN_N, else 64)
-    int moe_tc_mode = -1;        // activation split of the expert tensor-core kernels: 0 = hi + lo fp16 (22 bits), 1 = three terms, 4 = fp16 activations (-1 = STRATA_Q4_MOE_TC_MODE, else 0)
+    int tc_min_n = -1;           // dense S_K projections of batches with at least this many tokens: Ling's tensor-core GEMM (0 = the scalar GEMV; -1 = QUASAR_Q4_TC_MIN_N, else the default)
+    int tc_mode = -1;            // precision of the tensor-core paths (ling32 g_tc_mode: bit 0 three-term activation split, bit 1 fresh accumulator per MMA; -1 = QUASAR_Q4_TC_MODE, else 0)
+    int moe_tc = -1;             // routed experts of prefill batches on the tensor-core grouped kernels (0 = scalar grouped kernels; -1 = QUASAR_Q4_MOE_TC, else the default)
+    int moe_tc_min_tokens = -1;  // ... from this many tokens per batch (-1 = QUASAR_Q4_MOE_TC_MIN_N, else 64)
+    int moe_tc_mode = -1;        // activation split of the expert tensor-core kernels: 0 = hi + lo fp16 (22 bits), 1 = three terms, 4 = fp16 activations (-1 = QUASAR_Q4_MOE_TC_MODE, else 0)
     bool allow_wide_win = true;  // allow 64-token Wide verify arena allocation when bw::wide_win_on(device) is active (false on 24 GB cards with < 512 MiB headroom)
     bool warm_df2_windows = false; // warm N=8..16 verify window kernels when DFlash2 is explicitly selected (off when DFlash2 is not selected)
 };
@@ -61,7 +61,7 @@ public:
     Q4Engine& operator=(const Q4Engine&) = delete;
 
     // ple: the opened PLE table (PLE-Q4.gguf / PLE-Q8_0.gguf), not owned; may be null only for a test that skips PLE layers (the PLE layer then adds nothing)
-    bool init(GpuModel& model, const EngineOptions& opt, strata::kernels::PleTable* ple, std::string& err);
+    bool init(GpuModel& model, const EngineOptions& opt, quasar::kernels::PleTable* ple, std::string& err);
     void destroy();
 
     void set_graphs(bool on);            // Q4-ELASTIC: off while the SSD tier is attached (it synchronises the stream at every MoE layer: nothing may be captured)
@@ -97,7 +97,7 @@ public:
     bool last_streams(std::vector<float>& out, int rows, std::string& err);
     // the ids of the NEXT forward() call (a prefill chunk): the engine gathers their PLE rows on the host while the GPU runs the current chunk.  Optional; one use (cleared by forward and reset).
     void hint_next(const int* ids, int n);
-    // SpecMoEOff++ (STRATA_Q4_PLE_SPEC_BATCH=1): issue async batch NVMe prefetch of all 16*N PLE rows right after drafting, before Layer 0 launches. No-op when switch is OFF.
+    // SpecMoEOff++ (QUASAR_Q4_PLE_SPEC_BATCH=1): issue async batch NVMe prefetch of all 16*N PLE rows right after drafting, before Layer 0 launches. No-op when switch is OFF.
     void ple_spec_prefetch(const int* ids, int N);
 
     // ---- speculative decoding (MTP): a verify window.  forward_spec runs ids[0..N) (N >= 2, <= 16; the last committed token's successor + the drafts) as ONE window at the
@@ -151,9 +151,9 @@ public:
     // device [rows][hc*D]: the residual streams after layer 39 of the last forward() / forward_spec() (the MTP drafter's input); valid until the next forward
     const float* streams_dev() const;
     cudaStream_t stream() const;
-    // STRATA_HALO_Q4 (Strix Halo, q4_halo.hpp): 0 = off (the stock paths), 1 = exact form, 2 = fast form; decided by init() for opt.device (card-guarded)
+    // QUASAR_HALO_Q4 (Strix Halo, q4_halo.hpp): 0 = off (the stock paths), 1 = exact form, 2 = fast form; decided by init() for opt.device (card-guarded)
     int halo_mode() const;
-    // STRATA_HALO_Q4 only: after a forward() that returned argmax_out, false when a logits row had a non-finite value at the indices the serve loop samples (every 97th, finite_row)
+    // QUASAR_HALO_Q4 only: after a forward() that returned argmax_out, false when a logits row had a non-finite value at the indices the serve loop samples (every 97th, finite_row)
     bool last_argmax_finite() const;
 
     // test hook: named intermediates "L<il>.<tag>" of the last forward() when opt.capture: [N][width] floats
@@ -173,4 +173,4 @@ private:
     friend class Mixers;
 };
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Screenshots of "Use model files I have" and the Downloads panel in one interface language, from the hermetic preview host (scratch profile, no engine, no
- * weights) with Control's answers (`strata scan`, `strata downloads`) simulated in the browser: what is drawn is the real screens with plausible data.
+ * weights) with Control's answers (`quasar scan`, `quasar downloads`) simulated in the browser: what is drawn is the real screens with plausible data.
  *
  *   node scripts/files-shots.mjs <lang> <outDir>          (needs `npm run build` first)
  *
@@ -19,11 +19,11 @@ if (!existsSync(join(root, 'dist/index.html'))) { console.error('Run npm run bui
 const chrome = process.env.CHROME ?? ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find(existsSync);
 if (!chrome) { console.error('No Chrome or Edge found; set CHROME.'); process.exit(1); }
 
-const home = mkdtempSync(join(tmpdir(), 'strata-files-shots-'));
+const home = mkdtempSync(join(tmpdir(), 'quasar-files-shots-'));
 const hostPort = 8830 + Math.floor(Math.random() * 40), webPort = hostPort + 100;
-const scratch = { STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_WORKSPACE: home, STRATA_REAL_ENGINE: '0', STRATA_NATIVE_REPO: join(home, 'no-native-installation'),
-  STRATA_SETTINGS_FILE: join(home, 'app-settings.json'), STRATA_COMPONENTS_DIR: join(home, 'components'), LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'),
-  XDG_DATA_HOME: join(home, 'xdg-data'), XDG_STATE_HOME: join(home, 'xdg-state'), XDG_CONFIG_HOME: join(home, 'xdg-config'), STRATA_PORT: String(hostPort) };
+const scratch = { QUASAR_HOME: home, QUASAR_MODELS_DIR: join(home, 'models'), QUASAR_WORKSPACE: home, QUASAR_REAL_ENGINE: '0', QUASAR_NATIVE_REPO: join(home, 'no-native-installation'),
+  QUASAR_SETTINGS_FILE: join(home, 'app-settings.json'), QUASAR_COMPONENTS_DIR: join(home, 'components'), LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'),
+  XDG_DATA_HOME: join(home, 'xdg-data'), XDG_STATE_HOME: join(home, 'xdg-state'), XDG_CONFIG_HOME: join(home, 'xdg-config'), QUASAR_PORT: String(hostPort) };
 const children = [];
 const run = (args, extra = {}) => { const child = spawn(process.execPath, args, { cwd: root, env: { ...process.env, ...scratch, ...extra }, stdio: 'ignore' }); children.push(child); return child; };
 const stop = () => { for (const child of children) { try { child.kill(); } catch {} } try { rmSync(home, { recursive: true, force: true }); } catch {} };
@@ -31,7 +31,7 @@ process.on('exit', stop);
 const wait = async url => { for (let attempt = 0; ; attempt++) { try { if ((await fetch(url)).ok) return; } catch {} if (attempt > 200) { console.error(`${url} did not start.`); process.exit(1); } await new Promise(done => setTimeout(done, 150)); } };
 run(['server/index.mjs']);
 await wait(`http://127.0.0.1:${hostPort}/api/health`);
-run(['tests/fixtures/onboarding-ui-host.mjs'], { STRATA_UI_PREVIEW: '1', STRATA_ONBOARDING_UPSTREAM: `http://127.0.0.1:${hostPort}`, STRATA_ONBOARDING_PORT: String(webPort), STRATA_ONBOARDING_START: 'ready', STRATA_ONBOARDING_SCENARIO: 'telemetry', STRATA_ONBOARDING_PREVIEW: '1' });
+run(['tests/fixtures/onboarding-ui-host.mjs'], { QUASAR_UI_PREVIEW: '1', QUASAR_ONBOARDING_UPSTREAM: `http://127.0.0.1:${hostPort}`, QUASAR_ONBOARDING_PORT: String(webPort), QUASAR_ONBOARDING_START: 'ready', QUASAR_ONBOARDING_SCENARIO: 'telemetry', QUASAR_ONBOARDING_PREVIEW: '1' });
 await wait(`http://127.0.0.1:${webPort}/`);
 
 /* ---- what Control would answer */
@@ -43,7 +43,7 @@ const scan = (complete) => ({ ok: true, path: FOLDER, kind: 'folder', folder: FO
     files: [{ role: 'shard1', name: 'q4-first-part.gguf', path: `${FOLDER}\\q4-first-part.gguf`, bytes: 24.7 * GB, verified: 'size' }, { role: 'shard2', name: 'q4-second-part.gguf', path: `${FOLDER}\\q4-second-part.gguf`, bytes: 11.5 * GB, verified: complete ? 'yes' : 'size' },
       ...(complete ? [{ role: 'mmproj', name: 'mmproj-BF16.gguf', path: `${FOLDER}\\mmproj-BF16.gguf`, bytes: 0.9 * GB, verified: 'yes' }] : [])],
     missing: complete ? [] : [{ name: 'mmproj-BF16.gguf', bytes: 0.9 * GB, role: 'mmproj', optional: true, source: 'Hugging Face unsloth/Qwen4-35B-A3B-GGUF', to: `${FOLDER}\\mmproj-BF16.gguf` }],
-    optional_missing: [], prepared: [{ what: 'model view for the engine', name: 'trunk40.gguf', bytes: 24.1 * GB, to: "Strata's folder for prepared files" }] }] });
+    optional_missing: [], prepared: [{ what: 'model view for the engine', name: 'trunk40.gguf', bytes: 24.1 * GB, to: "Quasar's folder for prepared files" }] }] });
 let scanComplete = false;
 const items = [];
 const item = (over) => ({ id: 'd1', title: 'Qwen4-35B-A3B UD-Q4_K_XL', state: 'running', percent: 62, done_bytes: 0.56 * GB, total_bytes: 0.9 * GB, speed_bps: 21e6, eta_s: 16, phase: 'downloading', current: 'mmproj-BF16.gguf', error: null,

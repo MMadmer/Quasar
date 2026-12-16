@@ -1,6 +1,6 @@
 """A user-pinned drafter must reach the engine instead of the automatic pack."""
-from strata_control import drafting, user_args
-from tests.terminal.strata_fixtures import df2p_pack
+from quasar_control import drafting, user_args
+from tests.terminal.quasar_fixtures import df2p_pack
 from tests.terminal.test_drafting_tuned import Base, V31, flag
 
 

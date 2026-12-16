@@ -16,7 +16,7 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
 
 /** A bridge over fake runtimes: every start of the "Harness" is recorded, every stop too; a gateway that answers what the start of a turn asks. */
 function rig(t, { instances, hold = null, holdPrompt = null, ...options } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-race-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-race-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   const current = { list: instances ?? [instance('i1')] };
   const starts = [], stops = [], sessions = new Map(), follows = [];

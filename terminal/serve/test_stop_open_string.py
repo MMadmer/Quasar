@@ -10,7 +10,7 @@ The mock engine replays a script and then the end-of-turn token (finish "stop"),
   F  the MODEL closes the call itself right after a value that stops mid-sentence, no path: a closed call is a call, delivered as written, which a client
      that checks the required parameters rejects (the t36 case; the server cannot tell it from any other closed call).
 What the client sees for A, B, C: no call at all (non-stream chat and messages), or the announced call's argument text ending unterminated (streamed chat and
-messages), or a Responses item with status "incomplete" and unterminated arguments; always strata_unread_tool_markup {reason: cut_off}; never valid JSON.
+messages), or a Responses item with status "incomplete" and unterminated arguments; always quasar_unread_tool_markup {reason: cut_off}; never valid JSON.
 
     python -m pytest serve/test_stop_open_string.py -q
 """
@@ -60,7 +60,7 @@ def seen(api, stream, body):
     calls, finish, status, marks = {}, None, [], {}
 
     def marks_of(js):
-        for k in ("strata_unread_tool_markup", "strata_rejected_tool_calls"):
+        for k in ("quasar_unread_tool_markup", "quasar_rejected_tool_calls"):
             v = js.get(k) or (js.get("response") or {}).get(k)
             if v:
                 marks[k] = v
@@ -134,7 +134,7 @@ class StopOpenString(unittest.TestCase):
         for case in ("A", "B", "C"):
             for api, stream, (finish, calls, status, marks) in self.run_case(SCRIPTS[case]):
                 with self.subTest(case=case, api=api, stream=stream):
-                    self.assertEqual(marks.get("strata_unread_tool_markup", {}).get("reason"), "cut_off", marks)
+                    self.assertEqual(marks.get("quasar_unread_tool_markup", {}).get("reason"), "cut_off", marks)
                     self.assertFalse([c for c in calls if valid_object(c)], "a repaired call: %r" % calls)
                     if api == "responses":
                         self.assertEqual(len(calls), 1)
@@ -168,7 +168,7 @@ class StopOpenString(unittest.TestCase):
         for api, stream, (finish, calls, status, marks) in self.run_case(SCRIPTS["C"], cap=40):
             with self.subTest(api=api, stream=stream):
                 self.assertEqual(finish, {"chat": "length", "messages": "max_tokens", "responses": "incomplete"}[api])
-                self.assertEqual(marks.get("strata_unread_tool_markup", {}).get("reason"), "cut_off", marks)
+                self.assertEqual(marks.get("quasar_unread_tool_markup", {}).get("reason"), "cut_off", marks)
                 self.assertFalse([c for c in calls if valid_object(c)])
 
 

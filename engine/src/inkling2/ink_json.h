@@ -1,5 +1,5 @@
 // engine/src/inkling2/ink_json.h - Minimal self-contained JSON parser for .strata v1.1 manifests
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #pragma once
 
 #include <cctype>

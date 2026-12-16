@@ -17,12 +17,12 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "packaging"))
 
-from strata_control import feed as feedmod, intel_app, updater  # noqa: E402
+from quasar_control import feed as feedmod, intel_app, updater  # noqa: E402
 
 
 def pkg(version, platform="linux-x86_64", variant="", archs=("intel-arc",), min_runtime=None):
     return feedmod.EnginePackage(version=version, platform=platform, backend="sycl", variant=variant, archs=tuple(archs), min_driver={}, min_runtime=min_runtime, build_id="b",
-                                 url=f"strata-q4-lite-{version}-{platform}-sycl{('-' + variant) if variant else ''}.tar.gz", format="tar.gz", size=1, sha256="0" * 64, manifest_sha256="1" * 64,
+                                 url=f"quasar-q4-lite-{version}-{platform}-sycl{('-' + variant) if variant else ''}.tar.gz", format="tar.gz", size=1, sha256="0" * 64, manifest_sha256="1" * 64,
                                  installed_bytes=1, shape="q4_lite")
 
 
@@ -156,7 +156,7 @@ class SelectionOnLinux(unittest.TestCase):
 
 class TheHardwareOfALinuxPc(unittest.TestCase):
     def test_detect_hardware_fills_intel_archs_on_linux_sycl_only(self):
-        from strata_control import engine_component as ec
+        from quasar_control import engine_component as ec
         env = {ec.ENV_BACKEND: "sycl"}
         with mock.patch.object(updater, "host_platform", return_value="linux-x86_64"), mock.patch.object(intel_app, "linux_intel_archs", return_value=["bmg-g31"]) as probe:
             self.assertEqual(updater.detect_hardware(env).get("intel_archs"), ["bmg-g31"])
@@ -194,7 +194,7 @@ class TheToolingWritesMinRuntime(unittest.TestCase):
             release = root / "release"
             release.mkdir()
             feed_tool.build_feed(release, key=key, sequence=1, engine_dir=out)
-            doc = json.loads((release / "strata-feed.json").read_text(encoding="utf-8"))
+            doc = json.loads((release / "quasar-feed.json").read_text(encoding="utf-8"))
             rows = [p for m in ("engine", "shape_engines") for p in (doc.get(m) or {}).get("packages", [])]
             self.assertEqual([p["min_runtime"] for p in rows], ["0.1.78"])
 

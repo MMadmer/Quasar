@@ -1,11 +1,11 @@
-#include "strata/tp/packet.hpp"
+#include "quasar/tp/packet.hpp"
 #include <bit>
 #include <cstdio>
 #include <cstdint>
 #include <limits>
 
 int main() try {
-    using namespace strata::tp;
+    using namespace quasar::tp;
     enum class Kind : uint8_t { generate = 7 };
     Packet p;
     write(p, Kind::generate); write(p, int64_t(-17)); write(p, -0.0); write(p, true);

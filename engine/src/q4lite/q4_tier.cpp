@@ -1,5 +1,5 @@
 // src/q4lite/q4_tier.cpp - see q4_tier.hpp (CPU side: the expert ranking)
-#include "strata/q4lite/q4_file.hpp"
+#include "quasar/q4lite/q4_file.hpp"
 
 #include "q4_tier.hpp"
 
@@ -8,7 +8,7 @@
 #include <cstring>
 #include <numeric>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 std::string describe_profile(const Q4File& f) {
     std::string r;
@@ -124,4 +124,4 @@ bool expert_hot_order(const Q4File& f, std::vector<uint32_t>& order, std::string
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

@@ -1,7 +1,7 @@
 """serve/images.py - image generation (Qwen-Image-2.1-Turbo) through stable-diffusion.cpp's sd-cli.
 
 POST /v1/images/generations takes OpenAI's request shape (prompt, size, n, response_format b64_json|url, background)
-plus Strata's own fields seed and steps.  Each request runs one `sd-cli` process with the arguments the model's card
+plus Quasar's own fields seed and steps.  Each request runs one `sd-cli` process with the arguments the model's card
 gives for stable-diffusion.cpp (8 steps, CFG 1, euler, Turbo's sigmas, --diffusion-fa).  The model writes RGBA; by
 default each picture is put on white and returned as an 8-bit RGB PNG with sd-cli's other chunks (its "parameters"
 text) unchanged (flatten_png); background "transparent" returns the PNG exactly as sd-cli wrote it.
@@ -23,10 +23,10 @@ The config's "images" section (written by setup --images, tools/image/install.py
    "gpu_policy": "auto", "reload": "lazy"|"eager", "max_n": 4, "max_side": 2048, "timeout_s": 3600,
    "lib_dirs": [...], "uma": false, "need_mib": null, "out_dir": null, "keep_files": 64,
    "native": false, "noise": "sdcpp"}
-   (native: Strata's own DiT runner, tools/image/sdcpp_native; CUDA / HIP builds.  noise: "sdcpp" (default) is
-   stable-diffusion.cpp's own noise; "strata" is Strata's generator, tools/image/sdcpp_noise: the same stream on every
+   (native: Quasar's own DiT runner, tools/image/sdcpp_native; CUDA / HIP builds.  noise: "sdcpp" (default) is
+   stable-diffusion.cpp's own noise; "quasar" is Quasar's generator, tools/image/sdcpp_noise: the same stream on every
    operating system and CPU, built into sd-cli by setup --image-noise on.  "vae_decoder": "sdcpp" (default) is
-   stable-diffusion.cpp's VAE decoder; "strata" is Strata's own, src/image/vae via tools/image/sdcpp_vae, CUDA / HIP
+   stable-diffusion.cpp's VAE decoder; "quasar" is Quasar's own, src/image/vae via tools/image/sdcpp_vae, CUDA / HIP
    builds only, built into sd-cli by setup --image-vae on)
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ import threading
 import time
 from pathlib import Path
 
-from strata_control.childenv import quiet_crash_env
+from quasar_control.childenv import quiet_crash_env
 
 # Qwen-Image-2.1-Turbo's own schedule (model_index.json "sample_sigmas") plus the terminal 0, as Unsloth's card passes
 # it to sd-cli; it is an 8-step schedule, so another step count leaves the schedule to sd.cpp
@@ -52,18 +52,18 @@ TURBO_SIGMAS = "1.0,0.978453,0.95418,0.926626,0.89508,0.845148,0.704534,0.414568
 TURBO_STEPS = 8
 MODEL_NAME = "qwen-image-2.1-turbo"
 POLICIES = ("auto", "keep", "shrink", "unload")
-NOISES = ("sdcpp", "strata")
-# shown (log line at start, and as the failure of an image request) when the config asks for Strata's noise but the
+NOISES = ("sdcpp", "quasar")
+# shown (log line at start, and as the failure of an image request) when the config asks for Quasar's noise but the
 # built sd-cli does not have it: ONE next step, in plain words
-NOISE_MISSING = ("Image generation is set to use Strata's own noise (\"noise\": \"strata\" in the images settings), but "
+NOISE_MISSING = ("Image generation is set to use Quasar's own noise (\"noise\": \"quasar\" in the images settings), but "
                  "the image program here was built without it. Run setup again with: --images qwen-image --image-noise on")
-VAE_DECODERS = ("sdcpp", "strata")
+VAE_DECODERS = ("sdcpp", "quasar")
 VAE_DECODER_BACKENDS = ("cuda", "hip")
-# the same two cases for Strata's own VAE decoder (the owner's wording, 11-11)
-VAE_MISSING = ("Image generation is set to use Strata's own picture decoder (\"vae_decoder\": \"strata\" in the images "
+# the same two cases for Quasar's own VAE decoder (the owner's wording, 11-11)
+VAE_MISSING = ("Image generation is set to use Quasar's own picture decoder (\"vae_decoder\": \"quasar\" in the images "
                "settings), but the image program here was built without it. Run setup again with: --images qwen-image "
                "--image-vae on")
-VAE_BACKEND = ("Image generation is set to use Strata's own picture decoder (\"vae_decoder\": \"strata\" in the images "
+VAE_BACKEND = ("Image generation is set to use Quasar's own picture decoder (\"vae_decoder\": \"quasar\" in the images "
                "settings), which needs the CUDA (NVIDIA) or ROCm (AMD) build of the image program; this one was built "
                "for {backend}. Set \"vae_decoder\" to \"sdcpp\" in the images settings.")   # {backend}: as setup prints it
 SIZE_STEP = 32                     # sd.cpp's Qwen-Image-2.1 docs: dimensions divisible by 32
@@ -163,12 +163,12 @@ def sd_cli_args(cfg: dict, job: dict, out_pattern: str, prompt_file: str) -> lis
     cmd += ["-o", out_pattern]
     cmd += [str(a) for a in (cfg.get("args") or [])]
     model_args = []
-    if cfg.get("native") is True:                   # Strata's DiT runner inside sd-cli (CUDA / HIP builds)
+    if cfg.get("native") is True:                   # Quasar's DiT runner inside sd-cli (CUDA / HIP builds)
         model_args.append("qwen_image_2_1_native=1")
-    if cfg.get("noise") == "strata":                # Strata's noise generator inside sd-cli (tools/image/sdcpp_noise)
-        model_args.append("strata_noise=1")
-    if cfg.get("vae_decoder") == "strata":          # Strata's VAE decoder inside sd-cli (tools/image/sdcpp_vae)
-        model_args.append("strata_vae=1")
+    if cfg.get("noise") == "quasar":                # Quasar's noise generator inside sd-cli (tools/image/sdcpp_noise)
+        model_args.append("quasar_noise=1")
+    if cfg.get("vae_decoder") == "quasar":          # Quasar's VAE decoder inside sd-cli (tools/image/sdcpp_vae)
+        model_args.append("quasar_vae=1")
     if model_args:
         cmd += ["--model-args", ",".join(model_args)]
     return cmd
@@ -378,7 +378,7 @@ class ImageGen:
         self.model = self.cfg.get("model_name") or MODEL_NAME
         self.log = log
         out = self.cfg.get("out_dir")
-        self.dir = Path(out) if out else Path(tempfile.mkdtemp(prefix="strata-images-"))
+        self.dir = Path(out) if out else Path(tempfile.mkdtemp(prefix="quasar-images-"))
         self.dir.mkdir(parents=True, exist_ok=True)
         self.keep_files = int(self.cfg.get("keep_files") or 64)
         self.lock = threading.Lock()              # one sd-cli at a time even when the service's turn is not taken
@@ -390,10 +390,10 @@ class ImageGen:
         return [self.cfg[k] for k in ("exe", "diffusion_model", "vae", "llm") if not Path(self.cfg[k]).exists()]
 
     def noise_problem(self) -> str | None:
-        """NOISE_MISSING when the config says "noise": "strata" and the sd-cli it runs was not built with Strata's noise
+        """NOISE_MISSING when the config says "noise": "quasar" and the sd-cli it runs was not built with Quasar's noise
         generator (its BUILD.json, written by setup, has no "noise" stamp); else None.  Without this the arg would be
         ignored and the picture would quietly get stable-diffusion.cpp's noise."""
-        if self.cfg.get("noise") != "strata":
+        if self.cfg.get("noise") != "quasar":
             return None
         try:
             meta = json.loads(Path(self.cfg["exe"]).with_name("BUILD.json").read_text(encoding="utf-8"))
@@ -402,10 +402,10 @@ class ImageGen:
         return None if isinstance(meta, dict) and meta.get("noise") else NOISE_MISSING
 
     def vae_problem(self) -> str | None:
-        """VAE_BACKEND when the config says "vae_decoder": "strata" for a backend that has no such decoder (Vulkan,
+        """VAE_BACKEND when the config says "vae_decoder": "quasar" for a backend that has no such decoder (Vulkan,
         CPU), VAE_MISSING when the sd-cli it runs was not built with it (no "vae_decoder" stamp in its BUILD.json);
         else None.  Without this sd-cli would ignore the arg and decode with stable-diffusion.cpp's decoder."""
-        if self.cfg.get("vae_decoder") != "strata":
+        if self.cfg.get("vae_decoder") != "quasar":
             return None
         if self.cfg.get("backend") not in VAE_DECODER_BACKENDS:
             return VAE_BACKEND.format(backend=self.cfg.get("backend") or "another backend")
@@ -416,7 +416,7 @@ class ImageGen:
         return None if isinstance(meta, dict) and meta.get("vae_decoder") else VAE_MISSING
 
     def _say(self, text: str) -> None:
-        print(f"[strata] {text}", flush=True)
+        print(f"[quasar] {text}", flush=True)
         if self.log is not None:
             try:
                 self.log.write(f"[images] {text}\n")
@@ -553,7 +553,7 @@ class ImageGen:
                 item["b64_json"] = base64.b64encode(png).decode("ascii")
             data.append(item)
         return {"created": int(time.time()), "data": data, "model": self.model,
-                "output_format": "png", "size": f"{job['width']}x{job['height']}", "strata": figures,
+                "output_format": "png", "size": f"{job['width']}x{job['height']}", "quasar": figures,
                 "background": "transparent" if job.get("background") == "transparent" or job.get("alpha_kept")
                 else "opaque"}
 
@@ -704,9 +704,9 @@ def restore_session(svc) -> None:
     svc.restore_after_load = None
     try:
         r = svc.engine.session_file("restore", path)
-        print(f"[strata] the conversation from before the image job is back ({r.get('tokens')} tokens)", flush=True)
+        print(f"[quasar] the conversation from before the image job is back ({r.get('tokens')} tokens)", flush=True)
     except Exception as e:                           # noqa: BLE001 - the engine runs, without the old cache
-        print(f"[strata] the conversation from before the image job was not restored ({e}); the next request "
+        print(f"[quasar] the conversation from before the image job was not restored ({e}); the next request "
               "reads its prompt again", flush=True)
     finally:
         with contextlib.suppress(OSError):

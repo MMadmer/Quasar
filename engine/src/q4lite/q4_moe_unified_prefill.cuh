@@ -7,7 +7,7 @@
 //      - Single grid combining S6_K qkv [8192, 2048], S6_K z [4096, 2048] (sharing pre-quantized xr),
 //        and FP32 a [32, 2048] + b [32, 2048] (reading unrotated x) with zero weight duplication!
 //
-// Included inside q4_moe.cu's CUDA (!STRATA_USE_HIP) anonymous namespace right after q4_moe_i8_host.inc.
+// Included inside q4_moe.cu's CUDA (!QUASAR_USE_HIP) anonymous namespace right after q4_moe_i8_host.inc.
 #pragma once
 
 #include "q4_arch_switches.hpp"
@@ -15,7 +15,7 @@
 #include <atomic>
 #include <cstdint>
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 
 constexpr int kUnifiedMaxTilesSmem = 4096;
 
@@ -226,7 +226,7 @@ __device__ __noinline__ void tc8_dense_row0(uint8_t* smem, const uint8_t* wbase,
         xrow[q] = tk < nt ? (tok0 + tk) : -1;
     }
     const int sxrow = tid < nt ? (tok0 + tid) : -1;
-    fill_tab<C, 1>(s_tab, e8p, tid, 128);   // (L = 1: the run-time table mode of q4_moe.cu; this path runs only on request, STRATA_Q4_MOE_UNIFIED)
+    fill_tab<C, 1>(s_tab, e8p, tid, 128);   // (L = 1: the run-time table mode of q4_moe.cu; this path runs only on request, QUASAR_Q4_MOE_UNIFIED)
 
     float tot[TN / 8][4];
 #pragma unroll
@@ -462,4 +462,4 @@ void launch_gdn_in_fused_t(const int8_t* x1, const int8_t* x2, const float* xs,
         x1, x2, xs, x_f32, out_qkv, out_z, out_a, out_b, e8p_dev());
 }
 
-#endif  // !defined(STRATA_USE_HIP)
+#endif  // !defined(QUASAR_USE_HIP)

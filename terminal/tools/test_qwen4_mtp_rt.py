@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from _paths import gguf_lib  # noqa: E402
 gguf = gguf_lib()
-import strata_quants as quants  # noqa: E402
+import quasar_quants as quants  # noqa: E402
 import qwen4_mtp_rt as MTP_RT  # noqa: E402
 
 

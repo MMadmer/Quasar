@@ -1,7 +1,7 @@
 // src/prefill/moe_fp8_mxf_tc.cu - Clean-room MIT Blackwell (sm_120a / sm_121a) mxf8f6f4 Tensor Core MoE prefill.
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // v3 High-Throughput Super-Tile Edition (WR=256, TR=128, NT=512, NB=4):
 //   - WR=256 x TR=128 super-tile halves activation L2/DRAM reads and doubles MMAs per __syncthreads() (32 MMAs/warp/stage);
@@ -11,7 +11,7 @@
 //   - Coalesced SMEM-staged FP16 (DM16) and FP32 down-projection epilogue;
 //   - Hardware mma.sync.aligned.kind::mxf8f6f4.block_scale.scale_vec::1X.m16n8k32.row.col.f32.e4m3.e4m3.f32.ue8m0;
 //   - Zero spills (STACK: 0) across all formats.
-#include "strata/prefill/moe_fp8_mxf_tc.hpp"
+#include "quasar/prefill/moe_fp8_mxf_tc.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_fp8.h>
@@ -24,35 +24,35 @@
 #include <cstdlib>
 #include <mutex>
 
-#include "strata/core/emulate.hpp"
-#include "strata/quant/types.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/quant/types.hpp"
 
 #define GGML_COMMON_DECL_CUDA
 #define GGML_COMMON_IMPL_CUDA
 #include "ggml-common.h"
 
-namespace strata::prefill::fp8_mxf_tc {
+namespace quasar::prefill::fp8_mxf_tc {
 namespace {
 
-using strata::prefill::fused::Batch;
-using strata::prefill::fused::NativeGeom;
-using strata::prefill::fused::kMoeEmbd;
-using strata::prefill::fused::kMoeFF;
-using strata::prefill::fused::kTileRows;
+using quasar::prefill::fused::Batch;
+using quasar::prefill::fused::NativeGeom;
+using quasar::prefill::fused::kMoeEmbd;
+using quasar::prefill::fused::kMoeFF;
+using quasar::prefill::fused::kTileRows;
 
-constexpr int T_Q5_1 = (int) strata::quant::Type::Q5_1;
-constexpr int T_Q8_0 = (int) strata::quant::Type::Q8_0;
-constexpr int T_Q4_K = (int) strata::quant::Type::Q4_K;
-constexpr int T_Q5_K = (int) strata::quant::Type::Q5_K;
-constexpr int T_Q6_K = (int) strata::quant::Type::Q6_K;
-constexpr int T_IQ2_XXS = (int) strata::quant::Type::IQ2_XXS;
-constexpr int T_IQ2_XS = (int) strata::quant::Type::IQ2_XS;
-constexpr int T_IQ3_XXS = (int) strata::quant::Type::IQ3_XXS;
-constexpr int T_IQ4_NL = (int) strata::quant::Type::IQ4_NL;
-constexpr int T_IQ3_S = (int) strata::quant::Type::IQ3_S;
-constexpr int T_IQ2_S = (int) strata::quant::Type::IQ2_S;
-constexpr int T_IQ4_XS = (int) strata::quant::Type::IQ4_XS;
-constexpr int T_IQ1_M = (int) strata::quant::Type::IQ1_M;
+constexpr int T_Q5_1 = (int) quasar::quant::Type::Q5_1;
+constexpr int T_Q8_0 = (int) quasar::quant::Type::Q8_0;
+constexpr int T_Q4_K = (int) quasar::quant::Type::Q4_K;
+constexpr int T_Q5_K = (int) quasar::quant::Type::Q5_K;
+constexpr int T_Q6_K = (int) quasar::quant::Type::Q6_K;
+constexpr int T_IQ2_XXS = (int) quasar::quant::Type::IQ2_XXS;
+constexpr int T_IQ2_XS = (int) quasar::quant::Type::IQ2_XS;
+constexpr int T_IQ3_XXS = (int) quasar::quant::Type::IQ3_XXS;
+constexpr int T_IQ4_NL = (int) quasar::quant::Type::IQ4_NL;
+constexpr int T_IQ3_S = (int) quasar::quant::Type::IQ3_S;
+constexpr int T_IQ2_S = (int) quasar::quant::Type::IQ2_S;
+constexpr int T_IQ4_XS = (int) quasar::quant::Type::IQ4_XS;
+constexpr int T_IQ1_M = (int) quasar::quant::Type::IQ1_M;
 
 constexpr int AB = 80;       // 64 E4M3 bytes + 2 UE8M0 bytes + 14 pad (matches fused::act_bytes!)
 constexpr int K_STEP = 64;   // 2 blocks of 32 per stage
@@ -109,10 +109,10 @@ __host__ __device__ constexpr int grid_words() {
 }
 
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 1200) && (__CUDA_ARCH__ < 1300)
-#define STRATA_FP8_MXF_DEV 1
+#define QUASAR_FP8_MXF_DEV 1
 #endif
 
-#if defined(STRATA_FP8_MXF_DEV)
+#if defined(QUASAR_FP8_MXF_DEV)
 __device__ __forceinline__ uint32_t smem_u32(const void* p) {
     return (uint32_t) __cvta_generic_to_shared(p);
 }
@@ -900,7 +900,7 @@ __device__ __forceinline__ void decode_block32_mxfp8(const uint8_t* row, int ib_
 
 __global__ void __launch_bounds__(256) quant_act_mxfp8_kernel(const float* __restrict__ x, int64_t nblk,
                                                               uint8_t* __restrict__ xa) {
-#if defined(STRATA_FP8_MXF_DEV)
+#if defined(QUASAR_FP8_MXF_DEV)
     const int lane = threadIdx.x & 31;
     const int64_t stride = (int64_t) gridDim.x * 8;
     for (int64_t w = (int64_t) blockIdx.x * 8 + (threadIdx.x >> 5); w < nblk; w += stride) {
@@ -945,7 +945,7 @@ __global__ void __launch_bounds__(NT, 1) fp8_mxf_tc_kernel(Batch b, NativeGeom g
                                                            const uint8_t* __restrict__ act,
                                                            const int32_t* __restrict__ src, uint8_t* __restrict__ out,
                                                            float* __restrict__ dm) {
-#if defined(STRATA_FP8_MXF_DEV)
+#if defined(QUASAR_FP8_MXF_DEV)
     if constexpr (!kShapeOk) return;
     constexpr int ROWS_N = GU ? GU_ROWS_N : D_ROWS_N;
     constexpr int ROWS_K = GU ? GU_ROWS_K : D_ROWS_K;
@@ -1174,7 +1174,7 @@ __global__ void __launch_bounds__(NT, 1) fp8_mxf_tc_v3_kernel(Batch b, NativeGeo
                                                               const uint8_t* __restrict__ act,
                                                               const int32_t* __restrict__ src,
                                                               uint8_t* __restrict__ out, float* __restrict__ dm) {
-#if defined(STRATA_FP8_MXF_DEV)
+#if defined(QUASAR_FP8_MXF_DEV)
     if constexpr (!kShapeOk256) return;
     constexpr int ROWS_N = GU ? GU_ROWS_N : D_ROWS_N;
     constexpr int ROWS_K = GU ? GU_ROWS_K : D_ROWS_K;
@@ -1567,8 +1567,8 @@ const DevState& dev_state() {
         if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
             cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess &&
             cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev) == cudaSuccess) {
-            const int mj = strata::cc_major_of(major);
-            const int mn = strata::cc_minor_of(minor);
+            const int mj = quasar::cc_major_of(major);
+            const int mn = quasar::cc_minor_of(minor);
             if (kShapeOk && mj == 12 && (mn == 0 || mn == 1) && sms > 0) {
                 cudaFuncAttributes fa{};
                 int occ = 0;
@@ -1635,7 +1635,7 @@ static thread_local bool g_dm16_used = false;
 
 bool use_v2_env() {
     static const bool v2 = [] {
-        const char* v = std::getenv("STRATA_PF_MXFP8_MOE_V2");
+        const char* v = std::getenv("QUASAR_PF_MXFP8_MOE_V2");
         return v != nullptr && v[0] == '1';
     }();
     return v2;
@@ -1643,7 +1643,7 @@ bool use_v2_env() {
 
 bool iqd_enabled() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_PF_MXFP8_IQD");
+        const char* v = std::getenv("QUASAR_PF_MXFP8_IQD");
         return v != nullptr && v[0] != '\0' && std::atoi(v) != 0;
     }();
     return on;
@@ -1675,7 +1675,7 @@ bool available() { return dev_state().ok; }
 
 bool wanted(int gu_type, int d_type) {
     static const int moe_env = [] {
-        const char* v = std::getenv("STRATA_PF_MXFP8_MOE");
+        const char* v = std::getenv("QUASAR_PF_MXFP8_MOE");
         if (v == nullptr || v[0] == '\0') return -1;   // unset
         return std::atoi(v) != 0 ? 1 : 0;
     }();
@@ -1744,39 +1744,39 @@ void experts(const Batch& b, const NativeGeom& g, int n_expert, int64_t n, const
                 1, std::min<int64_t>(tiles * (D_ROWS_N / WR3), (int64_t) d.sms * occ_v3));
             const bool d16 = g_dm16_want;
             g_dm16_used = d16;
-#define STRATA_MXF_V3_GU(T) \
+#define QUASAR_MXF_V3_GU(T) \
     fp8_mxf_tc_v3_kernel<T, true, false><<<grid_gu, NT, v3_smem_bytes<T>(), s>>>(b, g, tb, (const uint8_t*) xa, src, (uint8_t*) ha, nullptr)
             switch (g.gu_type) {
-                case T_IQ3_S:   STRATA_MXF_V3_GU(T_IQ3_S); break;
-                case T_IQ3_XXS: STRATA_MXF_V3_GU(T_IQ3_XXS); break;
-                case T_IQ2_S:   STRATA_MXF_V3_GU(T_IQ2_S); break;
-                case T_IQ2_XXS: STRATA_MXF_V3_GU(T_IQ2_XXS); break;
-                case T_IQ2_XS:  STRATA_MXF_V3_GU(T_IQ2_XS); break;
-                case T_IQ1_M:   STRATA_MXF_V3_GU(T_IQ1_M); break;
-                case T_IQ4_XS:  STRATA_MXF_V3_GU(T_IQ4_XS); break;
-                case T_Q4_K:    STRATA_MXF_V3_GU(T_Q4_K); break;
-                case T_Q5_K:    STRATA_MXF_V3_GU(T_Q5_K); break;
-                case T_Q6_K:    STRATA_MXF_V3_GU(T_Q6_K); break;
-                default:        STRATA_MXF_V3_GU(T_Q8_0); break;
+                case T_IQ3_S:   QUASAR_MXF_V3_GU(T_IQ3_S); break;
+                case T_IQ3_XXS: QUASAR_MXF_V3_GU(T_IQ3_XXS); break;
+                case T_IQ2_S:   QUASAR_MXF_V3_GU(T_IQ2_S); break;
+                case T_IQ2_XXS: QUASAR_MXF_V3_GU(T_IQ2_XXS); break;
+                case T_IQ2_XS:  QUASAR_MXF_V3_GU(T_IQ2_XS); break;
+                case T_IQ1_M:   QUASAR_MXF_V3_GU(T_IQ1_M); break;
+                case T_IQ4_XS:  QUASAR_MXF_V3_GU(T_IQ4_XS); break;
+                case T_Q4_K:    QUASAR_MXF_V3_GU(T_Q4_K); break;
+                case T_Q5_K:    QUASAR_MXF_V3_GU(T_Q5_K); break;
+                case T_Q6_K:    QUASAR_MXF_V3_GU(T_Q6_K); break;
+                default:        QUASAR_MXF_V3_GU(T_Q8_0); break;
             }
-#undef STRATA_MXF_V3_GU
-#define STRATA_MXF_V3_D(T) do { \
+#undef QUASAR_MXF_V3_GU
+#define QUASAR_MXF_V3_D(T) do { \
     if (d16) fp8_mxf_tc_v3_kernel<T, false, true><<<grid_d, NT, v3_smem_bytes<T>(), s>>>(b, g, tb, (const uint8_t*) ha, src, nullptr, dm); \
     else     fp8_mxf_tc_v3_kernel<T, false, false><<<grid_d, NT, v3_smem_bytes<T>(), s>>>(b, g, tb, (const uint8_t*) ha, src, nullptr, dm); \
 } while (0)
             switch (g.d_type) {
-                case T_IQ4_NL:  STRATA_MXF_V3_D(T_IQ4_NL); break;
-                case T_IQ3_S:   STRATA_MXF_V3_D(T_IQ3_S); break;
-                case T_IQ3_XXS: STRATA_MXF_V3_D(T_IQ3_XXS); break;
-                case T_IQ2_S:   STRATA_MXF_V3_D(T_IQ2_S); break;
-                case T_IQ4_XS:  STRATA_MXF_V3_D(T_IQ4_XS); break;
-                case T_Q4_K:    STRATA_MXF_V3_D(T_Q4_K); break;
-                case T_Q5_K:    STRATA_MXF_V3_D(T_Q5_K); break;
-                case T_Q6_K:    STRATA_MXF_V3_D(T_Q6_K); break;
-                case T_Q5_1:    STRATA_MXF_V3_D(T_Q5_1); break;
-                default:        STRATA_MXF_V3_D(T_Q8_0); break;
+                case T_IQ4_NL:  QUASAR_MXF_V3_D(T_IQ4_NL); break;
+                case T_IQ3_S:   QUASAR_MXF_V3_D(T_IQ3_S); break;
+                case T_IQ3_XXS: QUASAR_MXF_V3_D(T_IQ3_XXS); break;
+                case T_IQ2_S:   QUASAR_MXF_V3_D(T_IQ2_S); break;
+                case T_IQ4_XS:  QUASAR_MXF_V3_D(T_IQ4_XS); break;
+                case T_Q4_K:    QUASAR_MXF_V3_D(T_Q4_K); break;
+                case T_Q5_K:    QUASAR_MXF_V3_D(T_Q5_K); break;
+                case T_Q6_K:    QUASAR_MXF_V3_D(T_Q6_K); break;
+                case T_Q5_1:    QUASAR_MXF_V3_D(T_Q5_1); break;
+                default:        QUASAR_MXF_V3_D(T_Q8_0); break;
             }
-#undef STRATA_MXF_V3_D
+#undef QUASAR_MXF_V3_D
             ck(cudaGetLastError(), "experts_v3");
             return;
         }
@@ -1805,4 +1805,4 @@ void experts(const Batch& b, const NativeGeom& g, int n_expert, int64_t n, const
     ck(cudaGetLastError(), "experts");
 }
 
-}  // namespace strata::prefill::fp8_mxf_tc
+}  // namespace quasar::prefill::fp8_mxf_tc

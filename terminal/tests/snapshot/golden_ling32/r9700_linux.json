@@ -15,7 +15,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "arch": "ling32",
     "args": [
      "--model",
@@ -29,7 +29,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/ling_sq96/tokenizer",
     "model_name": "ling-3.2-air-sq-96",
-    "log": "<ROOT>/install/strata-ling-3.2-air-sq-96.log",
+    "log": "<ROOT>/install/quasar-ling-3.2-air-sq-96.log",
     "lib_dirs": [],
     "port": 18500,
     "drafting": "off",
@@ -61,7 +61,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "arch": "ling32",
     "args": [
      "--model",
@@ -75,7 +75,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/ling_sq96/tokenizer",
     "model_name": "ling-3.2-air-sq-96",
-    "log": "<ROOT>/install/strata-ling-3.2-air-sq-96.log",
+    "log": "<ROOT>/install/quasar-ling-3.2-air-sq-96.log",
     "lib_dirs": [],
     "port": 18500,
     "drafting": "off",

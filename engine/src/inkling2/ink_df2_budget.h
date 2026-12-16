@@ -5,7 +5,7 @@
 // slot that is refused has no drafter for the rest of the run ("slot_dead"). On an RTX 5090 at 64 slots the K/V planner leaves 1,910 MiB free after the runner and the drafter
 // started; the rings of slots 8 to 24 take 697 MiB, the engine's other lazily taken buffers some more, and slots 25 to 31 (the drafter has 32 slots on a 32 GB card) were refused in
 // the 11-27 bench runs (rel0223/bench71/results/5090-adm1 and 5090-c1a: "no GPU memory for slot 25's context ring (41 MiB); that slot does not draft").
-// STRATA_INK_DF2_RING_PLAN=1 makes the planner count the rings of every slot the drafter serves (up to 32 on a card of 24 GB and more, 16 below), so the K/V split leaves their room
+// QUASAR_INK_DF2_RING_PLAN=1 makes the planner count the rings of every slot the drafter serves (up to 32 on a card of 24 GB and more, 16 below), so the K/V split leaves their room
 // and the lazy rule above keeps its 1 GiB for the rest of the engine. Default off until the 5090 C64 A/B (kDf2RingPlanDefault is the one switch). Drafting is exact: the greedy
 // tokens do not depend on which slots draft; only the speed does.
 #pragma once
@@ -22,16 +22,16 @@ inline constexpr int kDf2StartRings = 8;                       // rings taken at
 inline constexpr std::size_t kDf2StartMargin = 128ull << 20;   // free memory kept after a ring of slots 1..7
 inline constexpr std::size_t kDf2LateMargin = 1024ull << 20;   // free memory kept after a ring of slots 8 and up (the multi-slot paths allocate working buffers lazily)
 
-/// STRATA_INK_DF2_RING_PLAN: "1" on, "0" off, anything else the default.
+/// QUASAR_INK_DF2_RING_PLAN: "1" on, "0" off, anything else the default.
 inline bool df2_ring_plan_on() {
-    const char* e = std::getenv("STRATA_INK_DF2_RING_PLAN");
+    const char* e = std::getenv("QUASAR_INK_DF2_RING_PLAN");
     if (e && std::strcmp(e, "1") == 0) return true;
     if (e && std::strcmp(e, "0") == 0) return false;
     return kDf2RingPlanDefault;
 }
 
 /// How many slots the drafter serves (ink_dspark.cuh init_dflash2): every slot up to 32 on a card of 24 GB and more, 16 on a smaller one or the all-SF4 compact layout;
-/// `env_cap` is STRATA_INK_DFLASH2_SLOTS (0 = not set).
+/// `env_cap` is QUASAR_INK_DFLASH2_SLOTS (0 = not set).
 inline int df2_drafter_slots(int max_slots, bool small_card, int env_cap) {
     int slots = std::max(1, max_slots);
     if (env_cap > 0) return std::max(1, std::min(slots, env_cap));

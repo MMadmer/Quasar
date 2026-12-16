@@ -1,4 +1,4 @@
-"""`strata launch --stop --preset hy4-flash` (the stop line of Tencent's README) finds a Hy4-Flash GGUF launch however it was started:
+"""`quasar launch --stop --preset hy4-flash` (the stop line of Tencent's README) finds a Hy4-Flash GGUF launch however it was started:
 a launch with no name of its own is named "hy4-flash", so its profile is launch-hy4-flash. `--stop` without a preset still stops every launch."""
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from unittest import mock
 
 import pytest
 
-from strata_cli.cli import main
-from strata_cli.launch import cmd as C, settings as S
-from strata_cli.launch.runner import Runner, launch_name_of
-from strata_control import engine_component as ec, models
+from quasar_cli.cli import main
+from quasar_cli.launch import cmd as C, settings as S
+from quasar_cli.launch.runner import Runner, launch_name_of
+from quasar_control import engine_component as ec, models
 from tests.terminal.launch_support import HW_12, Home, catalog
 from tests.terminal.test_models import gguf_fixture
 
@@ -33,25 +33,25 @@ def test_an_unnamed_hy4_gguf_launch_is_named_hy4_flash(gguf):
     assert launch_name_of(S.LaunchSettings(family="hy4-flash", model_path=str(gguf), name="Office")) == "office"
     assert S.unnamed_hy4_gguf_name(S.LaunchSettings(family="qwen", model="IQ3_S")) is None
     assert launch_name_of(S.LaunchSettings(family="qwen", model="IQ3_S", context=131072)) == "iq3_s-128k"
-    strata = S.LaunchSettings(family="hy4-flash", model="SQ-64")
-    assert S.unnamed_hy4_gguf_name(strata) is None
-    assert launch_name_of(strata) == "sq-64-default"
+    quasar = S.LaunchSettings(family="hy4-flash", model="SQ-64")
+    assert S.unnamed_hy4_gguf_name(quasar) is None
+    assert launch_name_of(quasar) == "sq-64-default"
     assert S.unnamed_hy4_gguf_name(S.LaunchSettings(family="hy4-flash", model_path=str(gguf), custom_id="my-tune")) is None
 
 
 def test_a_flag_launch_of_a_hy4_gguf_without_a_name_plans_as_hy4_flash(gguf, tmp_path):
-    """The command the release check ran: strata launch --family hy4-flash --model-path <file> (no --save-preset)."""
-    exe = tmp_path / "strata"
+    """The command the release check ran: quasar launch --family hy4-flash --model-path <file> (no --save-preset)."""
+    exe = tmp_path / "quasar"
     exe.write_bytes(b"\0" * 32 + b"HY4_FLASH_EXPERT_HOST mode=" + b"\0" * 32)
     exe.chmod(0o755)
     pack = tmp_path / "pack"
-    from strata_control import hy4_flash
+    from quasar_control import hy4_flash
     for name in hy4_flash.PACK_FILES:
         p = pack / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("fixture")
     out = io.StringIO()
-    from strata_cli.launch import catalog as catalog_module
+    from quasar_cli.launch import catalog as catalog_module
     real_catalog = catalog_module.Catalog                          # a fixed NVIDIA computer, whatever this machine has
     with Home(), contextlib.redirect_stdout(out), \
             mock.patch.object(ec, "detect_backend", return_value=("cuda", "fixed for the test")), \
@@ -63,8 +63,8 @@ def test_a_flag_launch_of_a_hy4_gguf_without_a_name_plans_as_hy4_flash(gguf, tmp
 
 
 def test_stop_with_the_preset_finds_the_launch_and_stop_alone_still_stops_all():
-    from strata_control import profiles, runtime
-    from strata_cli.launch import access
+    from quasar_control import profiles, runtime
+    from quasar_cli.launch import access
     running = {"launch-hy4-flash": {"state": "ready"}, "launch-other": {"state": "ready"}}
     stopped = []
 

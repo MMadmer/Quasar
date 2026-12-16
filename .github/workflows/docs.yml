@@ -20,7 +20,7 @@ on:
       - tools/release_manifest.py
       - tools/capability_table.py
       - tools/settings_register.py
-      - terminal/strata_cli/__init__.py
+      - terminal/quasar_cli/__init__.py
       - engine/CMakeLists.txt
       - app/host/package.json
       - app/desktop/package.json
@@ -37,7 +37,7 @@ on:
       - tools/release_manifest.py
       - tools/capability_table.py
       - tools/settings_register.py
-      - terminal/strata_cli/__init__.py
+      - terminal/quasar_cli/__init__.py
       - engine/CMakeLists.txt
       - app/host/package.json
       - app/desktop/package.json

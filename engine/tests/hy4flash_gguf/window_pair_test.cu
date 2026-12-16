@@ -1,4 +1,4 @@
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include <cuda_runtime.h>
 #include <cstdint>
 #include <cstdio>
@@ -10,7 +10,7 @@
 static void check(cudaError_t e){if(e!=cudaSuccess)throw std::runtime_error(cudaGetErrorString(e));}
 struct Buffer {void* p=nullptr;explicit Buffer(size_t n){check(cudaMalloc(&p,n));}~Buffer(){cudaFree(p);}};
 int main() try {
-    using namespace strata::hy4_flash::own;
+    using namespace quasar::hy4_flash::own;
     cudaStream_t s;check(cudaStreamCreateWithFlags(&s,cudaStreamNonBlocking));
     const int ni=1536,no=1536,slots=32;
     const size_t stride=(size_t)ni*no/256*144;

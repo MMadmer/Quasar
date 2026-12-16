@@ -1,10 +1,10 @@
 // src/kernels/loop_adapter_stub.cpp - Unloaded no-op implementation of loop_adapter.hpp for backends that do not
 // compile src/kernels/cuda/loop_adapter.cu (Metal, SYCL, CPU-only builds).
-#include "strata/kernels/loop_adapter.hpp"
+#include "quasar/kernels/loop_adapter.hpp"
 
 #include <stdexcept>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 
 const LoopLoraPair* LoopAdapter::lora(int, int64_t, LoopTarget) const { return nullptr; }
 
@@ -81,4 +81,4 @@ void loop_cd_hidden_per_tok(const float*, const float*, float*, const float*, in
     throw std::runtime_error("loop_cd_hidden_per_tok: --loop-adapter is only supported on CUDA/HIP builds");
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

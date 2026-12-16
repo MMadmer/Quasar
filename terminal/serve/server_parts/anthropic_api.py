@@ -33,10 +33,10 @@ def anthropic_collect(events) -> dict:
             msg["stop_reason"] = e["delta"]["stop_reason"]
             msg["stop_sequence"] = e["delta"].get("stop_sequence")
             msg["usage"].update(e["usage"])
-            if e.get("strata_rejected_tool_calls"):
-                msg["strata_rejected_tool_calls"] = e["strata_rejected_tool_calls"]
-            if e.get("strata_unread_tool_markup"):
-                msg["strata_unread_tool_markup"] = e["strata_unread_tool_markup"]
+            if e.get("quasar_rejected_tool_calls"):
+                msg["quasar_rejected_tool_calls"] = e["quasar_rejected_tool_calls"]
+            if e.get("quasar_unread_tool_markup"):
+                msg["quasar_unread_tool_markup"] = e["quasar_unread_tool_markup"]
     for i in range(len(blocks) - 1):    # a turn with no </think>: the text is the answer; it is not also a thinking block
         a, b = blocks[i], blocks[i + 1]
         if a.get("type") == "thinking" and b.get("type") == "text" and a.get("thinking", "").strip() == b.get("text", "").strip():

@@ -8,7 +8,7 @@
 #include <cstring>
 #include <string>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 int g_w2_nt = 0;    // AMD WMMA tile knobs: no meaning on SYCL, kept so that shared code links
 int g_w2_etn = 0;
 int g_w2_pack = -1;   // AMD trunk GEMM packed-weight switch: no meaning on SYCL, kept so that shared code links
@@ -16,9 +16,9 @@ int g_tc_min_n = 0;
 int g_tc_mode = 0;
 int g_kda_chunk_force = 0;
 int g_alflb_ref = 0;
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 namespace {
 constexpr int kMaxB = 16;
 bool cu(cudaError_t e, const char* what, std::string& err) {
@@ -58,7 +58,7 @@ void SpecState::destroy() {
 
 void SpecState::reset() {
     SpecDevState* st = d_st_;
-    strata::sy::queue_of(st_).single_task([=] { st->nacc = 0; st->hrow = 0; st->grow = 0; st->dnext = 0; });
+    quasar::sy::queue_of(st_).single_task([=] { st->nacc = 0; st->hrow = 0; st->grow = 0; st->dnext = 0; });
 }
 void SpecState::set_sampling(float temp, float top_p, int top_k, uint64_t seed) {
     params.temp = temp;
@@ -73,8 +73,8 @@ void SpecState::set_sampling(float temp, float top_p, int top_k, uint64_t seed) 
 }
 void SpecState::set_nacc(int nacc, int hrow, int grow) {
     SpecDevState* st = d_st_;
-    strata::sy::queue_of(st_).single_task([=] { st->nacc = nacc; st->hrow = hrow; st->grow = grow; });
+    quasar::sy::queue_of(st_).single_task([=] { st->nacc = nacc; st->hrow = hrow; st->grow = grow; });
 }
-}  // namespace strata::ling32
+}  // namespace quasar::ling32
 
 // (the picture encoder on the GPU is in ling32_sy_k_vision.cpp)

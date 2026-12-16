@@ -1,10 +1,10 @@
-// src/q4lite/q4_serve_batch.hpp - `strata-q4-lite --serve --parallel N`: continuous batching over the engine's batch slots (q4_engine.hpp select_slot / forward_batch).
+// src/q4lite/q4_serve_batch.hpp - `quasar-q4-lite --serve --parallel N`: continuous batching over the engine's batch slots (q4_engine.hpp select_slot / forward_batch).
 //
 // The protocol is the one the Python server already speaks to the other engines (docs/BATCHING.md), on top of the single-request lines of q4_serve.hpp:
 //   INFO ... batch_slots=K           the slots the engine runs
 //   BGEN <slot> <max_new> [keys] <ids>    read the prompt in <slot> (PP lines, [RESUME n]; the first token comes from the prompt's logits: T <id>, STAT, DONE), then BADM <slot> 1|0
 //                                    (1 = the slot goes on decoding).  A free slot only (ERR BGEN: no such free slot).  The slot keeps its conversation: a later BGEN whose prompt extends it reads only the new tokens.
-//   BCO <slot> <ids>                 read a prompt into a free slot ahead of its BGEN (the server's STRATA_COALESCE_PREFILL): all the BCO / BGEN prompts that arrived together are read in ONE pass over their rows;
+//   BCO <slot> <ids>                 read a prompt into a free slot ahead of its BGEN (the server's QUASAR_COALESCE_PREFILL): all the BCO / BGEN prompts that arrived together are read in ONE pass over their rows;
 //                                    BCOK <slot> <tokens> when the slot holds it (the logits of its last token are kept: the BGEN with the same prompt reads nothing: RESUME <tokens-1>)
 //   BT <slot> <id>                   a token of a decoding slot, one per batched step
 //   BDONE <slot> <generated> <stop|length|cancel|nonfinite> <ms>     (generated counts the admission's token)
@@ -18,16 +18,16 @@
 
 #include "q4_batch.hpp"
 #include "q4_serve.hpp"
-#include "../program/prefill_yield.hpp"   // STRATA_PREFILL_YIELD_TOKENS: the pass's tokens beside decoding slots
+#include "../program/prefill_yield.hpp"   // QUASAR_PREFILL_YIELD_TOKENS: the pass's tokens beside decoding slots
 
 #include <functional>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 inline int q4_serve_batch(Q4Engine& E, const ServeCfg& cfg) {
     using namespace serve_detail;
     const int V = cfg.vocab, max_ctx = cfg.max_ctx, S = E.slots();
-    proto("INFO engine=strata-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=cuda model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=%s vram_ranks=%d host_ranks=%d spec=%s images=%d image_solo=1 loop=0 batch_slots=%d%s",
+    proto("INFO engine=quasar-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=cuda model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=%s vram_ranks=%d host_ranks=%d spec=%s images=%d image_solo=1 loop=0 batch_slots=%d%s",
           cfg.model_base.c_str(), cfg.layers, V, cfg.chunk, cfg.tier.c_str(), cfg.vram_ranks, cfg.host_ranks, cfg.mtp ? "mtp" : "off", cfg.vision && E.mm_enabled() ? 1 : 0, S, cfg.extra_info.c_str());
     proto("READY %d stop", max_ctx);
 
@@ -329,9 +329,9 @@ inline int q4_serve_batch(Q4Engine& E, const ServeCfg& cfg) {
         if (quit || (in.at_eof() && !any_busy())) break;
 
         // ---- one prompt chunk of the oldest admission
-        // (STRATA_PREFILL_YIELD_TOKENS=N, opt-in: with a slot decoding the pass reads at most N tokens - prefill_yield.hpp; off, or with no slot
+        // (QUASAR_PREFILL_YIELD_TOKENS=N, opt-in: with a slot decoding the pass reads at most N tokens - prefill_yield.hpp; off, or with no slot
         // decoding, `pass` is cfg.chunk and nothing below changes - so the decode step below comes every N prompt tokens)
-        const int pass = cfg.prefill_yield_tokens > 0 ? strata::program::prefill_yield::q4_pass_tokens(cfg.chunk, cfg.prefill_yield_tokens, cfg.prefill_yield_exact, any_decode())
+        const int pass = cfg.prefill_yield_tokens > 0 ? quasar::program::prefill_yield::q4_pass_tokens(cfg.chunk, cfg.prefill_yield_tokens, cfg.prefill_yield_exact, any_decode())
                                                       : cfg.chunk;
         if (adm.size() > 1 || (adm.size() == 1 && sl[adm.front()].co)) {
             // several prompts at once (BGEN / BCO lines that arrived together): ONE pass over the rows of all of them, so every routed expert and dense weight is read once for all the prompts.
@@ -436,4 +436,4 @@ inline int q4_serve_batch(Q4Engine& E, const ServeCfg& cfg) {
     return 0;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

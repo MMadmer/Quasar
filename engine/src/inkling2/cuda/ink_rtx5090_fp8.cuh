@@ -1,9 +1,9 @@
 // engine/src/inkling2/cuda/ink_rtx5090_fp8.cuh - Opt-in RTX 5090 (sm_120) FP8_E4M3 Trunk & Controller Cache + Dynamic cublasLt FP8 TC
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
-// Strictly OFF by default (active only when STRATA_INK_RTX5090=1 && !STRATA_INK_RTX5090_EXACT=1 on sm_120).
+// Strictly OFF by default (active only when QUASAR_INK_RTX5090=1 && !QUASAR_INK_RTX5090_EXACT=1 on sm_120).
 // Loads cublasLt dynamically via dlsym/dlopen (zero CMakeLists.txt edits!) for 838 TFLOPS FP8 prefill/C64 GEMMs,
 // and uses native sm_120 `cvt.rn.f16x2.e4m3x2` + __hfma2 GEMVs for 2x-4x less trunk/controller bandwidth at M<=24!
 #pragma once
@@ -27,7 +27,7 @@
 #include "ink_kernels.cuh"
 #include "ink_rtx5090_cfg.cuh"
 
-namespace strata::ink::rtx5090 {
+namespace quasar::ink::rtx5090 {
 
 __device__ __forceinline__ __half2 fp8x2_to_h2(uint16_t packed) {
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 890)
@@ -1861,4 +1861,4 @@ struct Rtx5090Fp8Engine {
     }
 };
 
-}  // namespace strata::ink::rtx5090
+}  // namespace quasar::ink::rtx5090

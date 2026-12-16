@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A client that stops reading a streamed answer early must not leave its tokens to the next request.
 
-  STRATA_KEY=... python3 tools/early_close_test.py http://127.0.0.1:8090
+  QUASAR_KEY=... python3 tools/early_close_test.py http://127.0.0.1:8090
 
 The work sits inside main() behind a __main__ guard on purpose.  The file is named *_test.py, so a
 `pytest tools` run imports it while collecting: an unguarded script this one sent a live chat
@@ -12,7 +12,7 @@ pytest's own arguments.
 import json, os, sys, threading, urllib.request
 
 URL = ""                                      # main() fills this in from argv[1]
-KEY = os.environ.get("STRATA_KEY", "")
+KEY = os.environ.get("QUASAR_KEY", "")
 
 
 def req(content, stream, max_tokens=300):

@@ -1,6 +1,6 @@
 """serve/test_tool_format.py - the tool-call parser is chosen from the chat template (Qwen4 prep, P4).
 
-  * serve/toolformat.py names the form a template documents: xml (every template Strata ships), json (Qwen3 / Hermes), dsml,
+  * serve/toolformat.py names the form a template documents: xml (every template Quasar ships), json (Qwen3 / Hermes), dsml,
     none, other;
   * serve/frontend.py parser_for_template() maps that to a parser class: JSON templates get JsonOutputParser, everything else
     keeps OutputParser, so every model that runs today gets the class it always had;
@@ -76,7 +76,7 @@ def normalised(parser_cls, raw: str, thinking: bool, chunk: int, stream: bool) -
 
 
 class Detection(unittest.TestCase):
-    def test_every_template_strata_ships_is_xml(self):
+    def test_every_template_quasar_ships_is_xml(self):
         self.assertEqual(toolformat.tool_format((ROOT / "serve" / "chat_template.jinja").read_text(encoding="utf-8")), "xml")
         for name in ("fn_unsloth_ud_q4_k_xl", "fn_swift_iq3_s", "q36_ud_q4_k_xl"):
             with self.subTest(name):
@@ -151,7 +151,7 @@ class UnknownPreTokenizerAtStart(unittest.TestCase):
             self.assertEqual(cm.exception.code, 2)
             self.assertIn("'qwen5'", err.getvalue())
             self.assertIn("so it isn't loaded", err.getvalue())
-            self.assertIn("Strata doesn't have yet ('qwen5')", err.getvalue())
+            self.assertIn("Quasar doesn't have yet ('qwen5')", err.getvalue())
             self.assertIn("the model's tokenizer (", err.getvalue())
             self.assertNotIn("Traceback", err.getvalue())
 

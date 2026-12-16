@@ -1,7 +1,7 @@
 #!/bin/bash
 # bg_run3.sh NAME COMMAND...: (m1002) COMMAND under l32run.sh (lock, memory check, watchdog) as a DETACHED job with a HARD TIMEOUT (env TMO seconds, default 3600): the command runs in its own process group; when the time is up the group gets SIGTERM,
-# 3 s later SIGKILL, so a hung GPU job cannot keep the gpu lock for hours.  Log: ~/strata-mac/ling32/logs/bg-NAME.log; the LAST line is "bg-done <rc>" (rc 124 = timeout).  Only our own processes.
-S=$HOME/strata-mac/ling32
+# 3 s later SIGKILL, so a hung GPU job cannot keep the gpu lock for hours.  Log: ~/quasar-mac/ling32/logs/bg-NAME.log; the LAST line is "bg-done <rc>" (rc 124 = timeout).  Only our own processes.
+S=$HOME/quasar-mac/ling32
 name=$1; shift
 mkdir -p $S/logs
 L=$S/logs/bg-$name.log

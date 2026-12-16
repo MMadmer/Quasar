@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""ling32_serve_test.py - protocol test of `strata-ling32 --serve` on a fixture (or the real file).
+"""ling32_serve_test.py - protocol test of `quasar-ling32 --serve` on a fixture (or the real file).
 
-  python ling32_serve_test.py STRATA_LING32_BINARY FIXTURE.strata [extra engine args...]
+  python ling32_serve_test.py QUASAR_LING32_BINARY FIXTURE.strata [extra engine args...]
 
 Checks (each prints ok / FAIL): INFO / READY lines and fields; greedy tokens of GEN equal the batch mode (`--ids ... --gen`) for the same ids (short prompt, a prompt longer than
 one chunk); STAT before DONE and the DONE field count; prefix reuse (a prompt that extends prompt + generated tokens: RESUME = the resident positions, tokens identical to a fresh
@@ -137,7 +137,7 @@ info, ready = e.start()
 print("INFO:", info)
 print("READY:", ready)
 fi = dict(kv.split("=", 1) for kv in info.split()[1:])
-check(info.startswith("INFO engine=strata-ling32-serve-0 arch=ling32 backend=cuda "), "INFO line starts like hy4's, engine / arch / backend")
+check(info.startswith("INFO engine=quasar-ling32-serve-0 arch=ling32 backend=cuda "), "INFO line starts like hy4's, engine / arch / backend")
 for k in ("model", "layers", "vocab", "chunk", "session_reuse", "tier", "vram_ranks", "ram_ranks", "ssd_ranks", "dyn_slots", "lookahead_k", "prefetch", "turbo_ssd", "spec", "images"):
     check(k in fi, f"INFO has {k}={fi.get(k)}")
 rw = ready.split()

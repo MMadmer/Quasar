@@ -6,7 +6,7 @@
  * luminance, motion) was skipped rather than run. Resolution is now a single
  * place with the same order everywhere:
  *
- *   1. STRATA_CHROME — an explicit override, for a CI image or a second Chrome
+ *   1. QUASAR_CHROME — an explicit override, for a CI image or a second Chrome
  *   2. the cached Playwright build (macOS, the original platforms)
  *   3. an installed browser: Chrome, Edge, Chromium
  *
@@ -40,14 +40,14 @@ const INSTALLED = [
 ];
 
 export function findChromium() {
-  const candidates = [process.env.STRATA_CHROME, ...PLAYWRIGHT_MAC, ...INSTALLED].filter(Boolean);
+  const candidates = [process.env.QUASAR_CHROME, ...PLAYWRIGHT_MAC, ...INSTALLED].filter(Boolean);
   return candidates.find((path) => existsSync(path)) ?? null;
 }
 
 export function requireChromium() {
   const path = findChromium();
   if (!path) {
-    console.error('No Chromium found. Set STRATA_CHROME, or install Chrome, Edge or Chromium.');
+    console.error('No Chromium found. Set QUASAR_CHROME, or install Chrome, Edge or Chromium.');
     process.exit(2);
   }
   return path;

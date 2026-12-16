@@ -16,7 +16,7 @@
 #include <cstring>
 #include <map>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 /// HY4_FLASH_SHARED_EARLY=0 puts the shared expert after the routed experts, inside the wait (an A/B switch).
@@ -65,11 +65,11 @@ MoeMm moe_mm_mode() {
         if (const char* e = std::getenv("HY4_FLASH_PREFILL_MOE_MM")) {
             const std::string v = e;
             if (!v.empty() && v != "0" && v != "off" && v != "gemv" && v != "f16" && v != "f32" && v != "f32x2") {
-                std::fprintf(stderr, "strata_hy4_flash_metal: HY4_FLASH_PREFILL_MOE_MM=%s is not 0 / f16 / f32 / f32x2\n", v.c_str());
+                std::fprintf(stderr, "quasar_hy4_flash_metal: HY4_FLASH_PREFILL_MOE_MM=%s is not 0 / f16 / f32 / f32x2\n", v.c_str());
                 std::exit(2);
             }
         }
-        const std::string n = strata_hy4_flash_metal::prefill_moe_mm_name();
+        const std::string n = quasar_hy4_flash_metal::prefill_moe_mm_name();
         if (n == "0") return MoeMm::Off;
         if (n == "f16") return MoeMm::F16;
         if (n == "f32x2") return MoeMm::F32x2;
@@ -79,8 +79,8 @@ MoeMm moe_mm_mode() {
 }
 /// The tile each mode runs, and whether each K step gets its own sum (function constant 60 = 1 is one running
 /// sum).
-strata::hy4_flash::MoeMmTile moe_mm_tile(MoeMm m) {
-    strata::hy4_flash::MoeMmTile t;
+quasar::hy4_flash::MoeMmTile moe_mm_tile(MoeMm m) {
+    quasar::hy4_flash::MoeMmTile t;
     t.mpp = true;
     t.tk = 32;
     t.sgm = 4;
@@ -379,7 +379,7 @@ struct Forward::Impl {
         auto it = moemm_.find(k);
         if (it == moemm_.end()) {
             const MoeMm md = moe_mm_mode();
-            const strata::hy4_flash::MoeMmTile t = moe_mm_tile(md);
+            const quasar::hy4_flash::MoeMmTile t = moe_mm_tile(md);
             // one running sum unless the mode asks for a sum per K step
             mtl::Constants c;
             if (md != MoeMm::F32x2) c.i(60, 1);
@@ -631,9 +631,9 @@ std::string Forward::Impl::open(Model& mm, mtl::Context& c, const std::string& p
                "no_sinks, rope_theta, engram_delta2, router_biased, clamp7, no_ape, no_tail, pool_rope_last, "
                "swa_plus1)";
     if (!mut.none)
-        std::fprintf(stdout, "strata_hy4_flash_metal: MUTATED BUILD, HY4_FLASH_MUT=%s - this run is the third gate's negative "
+        std::fprintf(stdout, "quasar_hy4_flash_metal: MUTATED BUILD, HY4_FLASH_MUT=%s - this run is the third gate's negative "
                              "control and its output is WRONG ON PURPOSE (goal §1)\n", mut.name.c_str());
-    lib = cx->compile(strata_hy4_flash_metal::hy4_flash_kernel_files(), strata_hy4_flash_metal::hy4_flash_prelude(), false);
+    lib = cx->compile(quasar_hy4_flash_metal::hy4_flash_kernel_files(), quasar_hy4_flash_metal::hy4_flash_prelude(), false);
     p_rms_w = cx->pipeline(lib, "hy4_flash_rmsnorm", mtl::Constants().b(40, true));
     p_rms_nw = cx->pipeline(lib, "hy4_flash_rmsnorm", mtl::Constants().b(40, false));
     p_rms_part = cx->pipeline(lib, "hy4_flash_rms_part");
@@ -859,7 +859,7 @@ void Forward::Impl::alloc_scratch(int Tm, int as, int ms, const std::function<mt
     ids = get(4 * (size_t) Tm * topk);
     rw = f32((size_t) Tm * topk);
     pred = f32((size_t) Tm * n_experts);
-    pred2 = f32((size_t) Tm * n_experts);   // only written when STRATA_METAL_PREFETCH2 > 0 (stream.h ahead2)
+    pred2 = f32((size_t) Tm * n_experts);   // only written when QUASAR_METAL_PREFETCH2 > 0 (stream.h ahead2)
     rdown = f32((size_t) Tm * latent);
     // THE PREPARED PLANES.  With every routed layer on the GEMM (mm_all) a prompt-sized plane is dead weight -
     // 1.64 GB of h plane at a 4096 chunk - because the GEMM reads h as the f32 it is and IQ2_XXS gate/up reads the
@@ -870,9 +870,9 @@ void Forward::Impl::alloc_scratch(int Tm, int as, int ms, const std::function<mt
     // bounds.  Sizing them for the GEMM alone would let a GEMV tail write past them.
     const bool mm_raw = mm_all && ms > Forward::kMaxWindow;
     const uint32_t ms_prep = mm_raw ? (uint32_t) Forward::kMaxWindow : (uint32_t) ms;
-    xp = f32(strata_hy4_flash_metal::xprep_floats((uint32_t) latent, ms_prep));
+    xp = f32(quasar_hy4_flash_metal::xprep_floats((uint32_t) latent, ms_prep));
     hbuf = f32((size_t) ms * topk * expert_ff);
-    hp = f32(strata_hy4_flash_metal::xprep_floats((uint32_t) expert_ff, (uint32_t) (ms_prep * topk)));
+    hp = f32(quasar_hy4_flash_metal::xprep_floats((uint32_t) expert_ff, (uint32_t) (ms_prep * topk)));
     ye = f32((size_t) ms * topk * latent);
     mlat = f32((size_t) Tm * latent);
     upo = f32((size_t) Tm * n_embd);
@@ -966,12 +966,12 @@ std::string Forward::Impl::alloc() {
             // What this costs, both ways round.  Against the GEMVs AT THE SAME SUB-BATCH the GEMM saves the
             // prepared h plane; against the GEMVs AS THEY SHIP (a sub-batch of HY4_FLASH_PREFILL_MOE) the prompt's MoE
             // scratch GROWS, because the whole chunk is one plan.
-            const double plane = 4.0 * (double) strata_hy4_flash_metal::xprep_floats((uint32_t) expert_ff, (uint32_t) ent);
+            const double plane = 4.0 * (double) quasar_hy4_flash_metal::xprep_floats((uint32_t) expert_ff, (uint32_t) ent);
             const size_t shipped_ent = (size_t) std::min(msub, pf.moe_sub) * topk;
             const double shipped = (double) (shipped_ent * (expert_ff + latent) * 4) +
-                                   4.0 * (double) strata_hy4_flash_metal::xprep_floats((uint32_t) expert_ff,
+                                   4.0 * (double) quasar_hy4_flash_metal::xprep_floats((uint32_t) expert_ff,
                                                                            (uint32_t) shipped_ent) +
-                                   4.0 * (double) strata_hy4_flash_metal::xprep_floats((uint32_t) latent,
+                                   4.0 * (double) quasar_hy4_flash_metal::xprep_floats((uint32_t) latent,
                                                                            (uint32_t) std::min(msub, pf.moe_sub));
             const double mine = (double) (ent * (expert_ff + latent) * 4) + (double) (mm_tiles.bytes + mm_ind.bytes);
             const std::string saved =
@@ -982,7 +982,7 @@ std::string Forward::Impl::alloc() {
                        : " (a layer the GEMM does not cover keeps the GEMV sub-batch)";
             std::printf("  prefill moe    grouped GEMM %s: tile %dx%d, sub-batch %d of %d, %u tiles a (sub-batch, "
                         "chunk) list\n                 scratch h %.0f + ye %.0f MB, lists + grids %.2f MB%s\n",
-                        strata_hy4_flash_metal::prefill_moe_mm_name(), tm,
+                        quasar_hy4_flash_metal::prefill_moe_mm_name(), tm,
                         moe_mm_tile(moe_mm_mode()).tn, msub, tcap, mm_cap,
                         (double) (ent * expert_ff * 4) / 1e6, (double) (ent * latent * 4) / 1e6,
                         (double) (mm_tiles.bytes + mm_ind.bytes) / 1e6,
@@ -1352,7 +1352,7 @@ void Forward::Impl::encode_block(std::vector<mtl::Dispatch>& ds, std::vector<int
                 gv(ngi).append(ds, m->dense, ngi->offset, fnorm, (uint32_t) n_embd, pred, (uint32_t) n_experts, 0,
                                uT);
             }
-            // and the ordinal after it, from the same input (STRATA_METAL_PREFETCH2 = its top-k): a second, longer
+            // and the ordinal after it, from the same input (QUASAR_METAL_PREFETCH2 = its top-k): a second, longer
             // lead for the read-ahead.  A GEMV into a buffer only the host reads - no trunk value depends on it.
             if (m->stream.ahead2() > 0 && b.ordinal + 2 < m->stream.n_layers()) {
                 const BW* nb2 = nullptr;
@@ -1718,7 +1718,7 @@ void Forward::Impl::at_cut(int s) {
     const float* pr2 = pr != nullptr && m->stream.ahead2() > 0 ? pred2.as<float>() : nullptr;
     if (split) m->stream.begin_layer(o, n_tok, topk, id, prefetch_enabled() ? pr : nullptr,
                                      prefetch_enabled() ? pr2 : nullptr);
-    else strata::hy4_flash::at_cut(*m, o, n_tok, topk, id, pr, pr2);
+    else quasar::hy4_flash::at_cut(*m, o, n_tok, topk, id, pr, pr2);
     bool absent = false;
     MoeSlots& ps = plan_of(n_tok);
     std::function<bool(int32_t)> late;
@@ -1983,11 +1983,11 @@ Prefill Prefill::from_env(int chunk) {
     if (const char* e = std::getenv("HY4_FLASH_PREFILL_NOISE"))
         if (const double v = std::atof(e); v > 0) p.noise = v;
     if (p.noise > 0)
-        std::fprintf(stdout, "strata_hy4_flash_metal: HY4_FLASH_PREFILL_NOISE=%g - the PREFILL path's block outputs carry a deliberate "
+        std::fprintf(stdout, "quasar_hy4_flash_metal: HY4_FLASH_PREFILL_NOISE=%g - the PREFILL path's block outputs carry a deliberate "
                              "relative perturbation of that size (a benign stand-in for a different fp32 summation "
                              "order; forward.h)\n", p.noise);
     if (p.probe != 0)
-        std::fprintf(stdout, "strata_hy4_flash_metal: HY4_FLASH_PREFILL_PROBE=%d - the PREFILL path carries a deliberate %s and its "
+        std::fprintf(stdout, "quasar_hy4_flash_metal: HY4_FLASH_PREFILL_PROBE=%d - the PREFILL path carries a deliberate %s and its "
                              "logits are WRONG ON PURPOSE; --prefill-consistency must FAIL (forward.h)\n", p.probe,
                      p.probe == 3 ? "sliding window one key too wide" : "sub-batch offset error");
     return p;
@@ -2225,7 +2225,7 @@ void Forward::Impl::prune_barriers(std::vector<mtl::Dispatch>& ds, const std::ve
     }
     static int calls = 0;
     if (++calls == 200 && std::getenv("HY4_FLASH_PRUNE_STATS"))
-        std::fprintf(stderr, "strata_hy4_flash_metal: prune_barriers: %llu of %llu barriers dropped over %d dispatch lists\n",
+        std::fprintf(stderr, "quasar_hy4_flash_metal: prune_barriers: %llu of %llu barriers dropped over %d dispatch lists\n",
                      (unsigned long long) pr_dropped, (unsigned long long) pr_seen, calls);
 }
 
@@ -2550,4 +2550,4 @@ std::string Forward::head_window(const float* hc_in, int T, Dump* dump) {
     return {};
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

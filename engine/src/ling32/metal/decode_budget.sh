@@ -3,7 +3,7 @@
 #   1. the time of a verify-shaped step with 1..8 rows (weights read once, logits of every row): --bench-rows
 #   2. the per-dispatch profile of one KDA layer and one MLA layer of the decode step (N = 1), each dispatch alone in its own command buffer
 # Run through bg_run3.sh on m1002 (about 5 minutes).
-S=$HOME/strata-mac/ling32
+S=$HOME/quasar-mac/ling32
 B=$S/bin/ling32-metal
 M=$S/models/Ling-3.2-Air-SQ-96.strata
 for P in 512 4000; do

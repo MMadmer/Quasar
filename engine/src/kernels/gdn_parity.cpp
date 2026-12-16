@@ -18,10 +18,10 @@
 // It also checks the STATE LAYOUT, which is the one place these kernels intentionally differ from the
 // reference: (S, h_v, S) with j fastest instead of (S, S, h_v).  A layout mix-up is silent, so the state is
 // filled with a value that encodes its own coordinates.
-#include "strata/kernels/gdn.hpp"
-#include "strata/kernels/fused_gdn.hpp"
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "quasar/kernels/gdn.hpp"
+#include "quasar/kernels/fused_gdn.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
 
 #include <cuda_runtime.h>
 
@@ -95,11 +95,11 @@ double rel_l1(const std::vector<float>& a, const std::vector<float>& b) {
     return d / (m > 1e-30 ? m : 1e-30);
 }
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 // Deferred state is compared after every output and every explicit flush. Capture the step pair once and replay it,
 // so the test exercises device-resident counters rather than a host-selected phase.
 int deferred_parity() {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     constexpr int S = 128, hk = 16, hv = 32, C = S * (2 * hk + hv);
     // The upstream GdnGroups reference holds at most eight slots even when a verify window holds 16 rows.
     const int slots = kVerifyMaxT < 8 ? kVerifyMaxT : 8;
@@ -192,7 +192,7 @@ int deferred_parity() {
 
 // A separate opt-in benchmark uses distinct state for all 30 layers; it reports per-token time, not per graph.
 int bench_deferred() {
-    using namespace strata::kernels;
+    using namespace quasar::kernels;
     constexpr int S = 128, hk = 16, hv = 32, C = S * (2 * hk + hv), slots = 8, layers = 30;
     const size_t state_n = (size_t)S * S * hv, nstates = (size_t)layers * slots;
     auto alloc = [](size_t n) { void* p = nullptr; check(cudaMalloc(&p, n), "benchmark malloc"); return p; };
@@ -243,7 +243,7 @@ int bench_deferred() {
     return 0;
 }
 
-#endif  // !STRATA_USE_HIP
+#endif  // !QUASAR_USE_HIP
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -253,7 +253,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--selftest") selftest = true;
         else if (std::string(argv[i]) == "--bench") do_bench = true;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         else if (std::string(argv[i]) == "--deferred-parity") return deferred_parity();
         else if (std::string(argv[i]) == "--bench-deferred") return bench_deferred();
 #endif
@@ -333,8 +333,8 @@ int main(int argc, char** argv) {
         check(cudaMemcpy(d_g, gate.data(), gate.size() * 4, cudaMemcpyHostToDevice), "cg");
         check(cudaMemcpy(d_b, beta.data(), beta.size() * 4, cudaMemcpyHostToDevice), "cb");
 
-        strata::kernels::GdnShapes sh{S, h_k, h_v};
-        strata::kernels::gdn_step(d_st, d_q, d_k, d_v, d_g, d_b, d_o, sh, nullptr);
+        quasar::kernels::GdnShapes sh{S, h_k, h_v};
+        quasar::kernels::gdn_step(d_st, d_q, d_k, d_v, d_g, d_b, d_o, sh, nullptr);
 
         std::vector<float> got_o((size_t) h_v * S), got_st(st_dev.size());
         check(cudaMemcpy(got_o.data(), d_o, got_o.size() * 4, cudaMemcpyDeviceToHost), "cgo");
@@ -366,7 +366,7 @@ int main(int argc, char** argv) {
             check(cudaMemcpy(d_st, zero.data(), zero.size() * 4, cudaMemcpyHostToDevice), "z0");
             check(cudaMemcpy(d_g, zg.data(), zg.size() * 4, cudaMemcpyHostToDevice), "z1");
             check(cudaMemcpy(d_b, zb.data(), zb.size() * 4, cudaMemcpyHostToDevice), "z2");
-            strata::kernels::gdn_step(d_st, d_q, d_k, d_v, d_g, d_b, d_o, sh, nullptr);
+            quasar::kernels::gdn_step(d_st, d_q, d_k, d_v, d_g, d_b, d_o, sh, nullptr);
             std::vector<float> zz(zero.size());
             check(cudaMemcpy(zz.data(), d_st, zz.size() * 4, cudaMemcpyDeviceToHost), "z3");
             double nz = 0;
@@ -446,7 +446,7 @@ int main(int argc, char** argv) {
         check(cudaMemcpy(d_cs, cs.data(), cs.size() * 4, cudaMemcpyHostToDevice), "ccs");
         check(cudaMemcpy(d_x, x.data(), x.size() * 4, cudaMemcpyHostToDevice), "ccx");
         check(cudaMemcpy(d_w, kW.data(), kW.size() * 4, cudaMemcpyHostToDevice), "ccw");
-        strata::kernels::gdn_conv_step(d_cs, d_x, d_w, d_o, C, dc, nullptr);
+        quasar::kernels::gdn_conv_step(d_cs, d_x, d_w, d_o, C, dc, nullptr);
         std::vector<float> got((size_t) C), got_cs(cs.size());
         check(cudaMemcpy(got.data(), d_o, got.size() * 4, cudaMemcpyDeviceToHost), "cgo");
         check(cudaMemcpy(got_cs.data(), d_cs, got_cs.size() * 4, cudaMemcpyDeviceToHost), "cgs");
@@ -490,7 +490,7 @@ int main(int argc, char** argv) {
         float* d_x = nullptr;
         check(cudaMalloc(&d_x, x.size() * 4), "lx");
         check(cudaMemcpy(d_x, x.data(), x.size() * 4, cudaMemcpyHostToDevice), "lcx");
-        strata::kernels::gdn_l2_norm(d_x, rows, cols, eps, nullptr);
+        quasar::kernels::gdn_l2_norm(d_x, rows, cols, eps, nullptr);
         std::vector<float> got(x.size());
         check(cudaMemcpy(got.data(), d_x, got.size() * 4, cudaMemcpyDeviceToHost), "lcg");
         const double rel = rel_l1(x_ref, got);
@@ -523,7 +523,7 @@ int main(int argc, char** argv) {
         check(cudaMemcpy(d_o, o.data(), o.size() * 4, cudaMemcpyHostToDevice), "nco");
         check(cudaMemcpy(d_z, z.data(), z.size() * 4, cudaMemcpyHostToDevice), "ncz");
         check(cudaMemcpy(d_sn, sn.data(), sn.size() * 4, cudaMemcpyHostToDevice), "ncs");
-        strata::kernels::gdn_out_norm(d_o, d_z, d_sn, d_y, hv2, S2, eps, nullptr);
+        quasar::kernels::gdn_out_norm(d_o, d_z, d_sn, d_y, hv2, S2, eps, nullptr);
         std::vector<float> got(y_ref.size());
         check(cudaMemcpy(got.data(), d_y, got.size() * 4, cudaMemcpyDeviceToHost), "ncy");
         const double rel = rel_l1(y_ref, got);
@@ -590,16 +590,16 @@ int main(int argc, char** argv) {
         auto d_sa = (float*) up(ssm_a.data(), ssm_a.size() * 4);
         auto d_gm = (float*) up(gamma.data(), gamma.size() * 4);
         int ab_bad = 0, sn_bad = 0, ab_n = 0, sn_n = 0;
-        for (int T = 1; T <= strata::kernels::kVerifyMaxT; ++T) {
+        for (int T = 1; T <= quasar::kernels::kVerifyMaxT; ++T) {
             // --- alpha/beta
             std::vector<float> x((size_t) T * n_embd);
             for (auto& v : x) v = gauss(rng);
             auto d_x = (float*) up(x.data(), x.size() * 4);
             auto d_g = (float*) dev((size_t) T * h_v * 4), d_b = (float*) dev((size_t) T * h_v * 4);
             auto d_gr = (float*) dev((size_t) T * h_v * 4), d_br = (float*) dev((size_t) T * h_v * 4);
-            strata::kernels::gdn_ab_multi(d_x, d_wa, d_wb, d_dt, d_sa, d_g, d_b, n_embd, h_v, T, nullptr);
+            quasar::kernels::gdn_ab_multi(d_x, d_wa, d_wb, d_dt, d_sa, d_g, d_b, n_embd, h_v, T, nullptr);
             for (int t = 0; t < T; ++t)
-                strata::kernels::fused_gdn_ab(d_x + (size_t) t * n_embd, d_wa, d_wb, d_dt, d_sa, d_gr + (size_t) t * h_v,
+                quasar::kernels::fused_gdn_ab(d_x + (size_t) t * n_embd, d_wa, d_wb, d_dt, d_sa, d_gr + (size_t) t * h_v,
                                               d_br + (size_t) t * h_v, n_embd, h_v, nullptr);
             std::vector<float> g((size_t) T * h_v), b(g.size()), gr(g.size()), br(g.size());
             down(g, d_g); down(b, d_b); down(gr, d_gr); down(br, d_br);
@@ -629,7 +629,7 @@ int main(int argc, char** argv) {
             auto run_ref = [&](int n) {
                 check(cudaMemcpy(d_sr, st0.data(), st0.size() * 4, cudaMemcpyHostToDevice), "r0");
                 for (int t = 0; t < n; ++t)
-                    strata::kernels::fused_gdn_step_norm(d_sr, d_h + (size_t) t * C, d_h + (size_t) t * C + qk,
+                    quasar::kernels::fused_gdn_step_norm(d_sr, d_h + (size_t) t * C, d_h + (size_t) t * C + qk,
                                                          d_h + (size_t) t * C + 2 * qk, d_gate + (size_t) t * h_v,
                                                          d_beta + (size_t) t * h_v, d_z + (size_t) t * vd, d_gm, eps,
                                                          d_yr + (size_t) t * vd, h_k, h_v, nullptr);
@@ -646,7 +646,7 @@ int main(int argc, char** argv) {
                 check(cudaMemset(d_yr, 0, (size_t) T * vd * 4), "yr0");
                 const int n = c.n_keep < 0 ? T : c.n_keep;
                 if (c.n_keep >= 0) check(cudaMemcpy(d_nk, &c.n_keep, 4, cudaMemcpyHostToDevice), "nk");
-                strata::kernels::gdn_step_norm_multi(d_st, d_h, C, d_gate, d_beta, d_z, d_gm, eps, d_y, h_k, h_v, T,
+                quasar::kernels::gdn_step_norm_multi(d_st, d_h, C, d_gate, d_beta, d_z, d_gm, eps, d_y, h_k, h_v, T,
                                                      c.n_keep >= 0 ? d_nk : nullptr, nullptr, c.tb);
                 run_ref(n);
                 down(y, d_y); down(yr, d_yr); down(st, d_st); down(sr, d_sr);
@@ -661,22 +661,22 @@ int main(int argc, char** argv) {
                 const std::vector<float>& want_st = c.n_keep < 0 ? st0 : sr;
                 if (std::memcmp(st.data(), want_st.data(), st.size() * 4) != 0) ok = false;
                 ++sn_n;
-                // #3948 (STRATA_QFUSE): the same call with a q8_1 destination also writes the outputs' q8_1 image, row t - tb
+                // #3948 (QUASAR_QFUSE): the same call with a q8_1 destination also writes the outputs' q8_1 image, row t - tb
                 // at (t - tb) * value_dim: the bytes native_quantize_q8_1 makes of y rows [tb, n), the outputs and the state
                 // unchanged by asking for it, and nothing written past those rows (the engine's second group has tb > 0)
                 if (c.tb < n) {
-                    if (std::getenv("STRATA_GDN_PARITY_TRACE")) std::printf("    trace: T=%d '%s' with a q8_1 destination\n", T, c.name);
+                    if (std::getenv("QUASAR_GDN_PARITY_TRACE")) std::printf("    trace: T=%d '%s' with a q8_1 destination\n", T, c.name);
                     const size_t qb = (size_t) (vd / 32) * 36, rows = (size_t) (n - c.tb);
                     void *d_q = dev((size_t) T * qb), *d_qr = dev((size_t) T * qb);
                     check(cudaMemset(d_q, 0x5a, (size_t) T * qb), "q0");
                     check(cudaMemcpy(d_st, st0.data(), st0.size() * 4, cudaMemcpyHostToDevice), "s1");
                     std::vector<float> y2(y.size()), st2(st0.size());
                     check(cudaMemset(d_y, 0, (size_t) T * vd * 4), "y1");
-                    strata::kernels::gdn_step_norm_multi(d_st, d_h, C, d_gate, d_beta, d_z, d_gm, eps, d_y, h_k, h_v, T,
+                    quasar::kernels::gdn_step_norm_multi(d_st, d_h, C, d_gate, d_beta, d_z, d_gm, eps, d_y, h_k, h_v, T,
                                                          c.n_keep >= 0 ? d_nk : nullptr, nullptr, c.tb, d_q);
                     static cudaStream_t qstream = nullptr;   // (native_quantize_q8_1 refuses the null stream; a blocking stream orders with the legacy one)
                     if (qstream == nullptr) check(cudaStreamCreate(&qstream), "qstream");
-                    strata::kernels::native_quantize_q8_1(d_y + (size_t) c.tb * vd, d_qr, vd, (int) rows, qstream);
+                    quasar::kernels::native_quantize_q8_1(d_y + (size_t) c.tb * vd, d_qr, vd, (int) rows, qstream);
                     check(cudaDeviceSynchronize(), "q sync");
                     std::vector<uint8_t> hq((size_t) T * qb), hr((size_t) T * qb);
                     check(cudaMemcpy(hq.data(), d_q, hq.size(), cudaMemcpyDeviceToHost), "q read");
@@ -715,7 +715,7 @@ int main(int argc, char** argv) {
     // (gdn_conv_commit + gdn_step_norm_multi with n_keep, no outputs) is the reference.  Several layers with their own
     // state, rows and gate/beta; n_keep 1..T; memcmp on the whole state arena (states and conv histories).
     {
-        const int qk = S * h_k, C = 2 * qk + S * h_v, L = 5, MT = strata::kernels::kVerifyMaxT;
+        const int qk = S * h_k, C = 2 * qk + S * h_v, L = 5, MT = quasar::kernels::kVerifyMaxT;
         const int64_t conv_off = (int64_t) S * h_v * S, stride = conv_off + (int64_t) C * 3;
         std::vector<float> st0((size_t) (stride * L)), hb((size_t) L * MT * C), qkv((size_t) L * MT * C),
             gt((size_t) L * MT * h_v), bt((size_t) L * MT * h_v), zdummy((size_t) MT * S * h_v), gm(S, 1.0f);
@@ -746,12 +746,12 @@ int main(int argc, char** argv) {
             check(cudaMemcpy(d_b, st0.data(), st0.size() * 4, cudaMemcpyHostToDevice), "lcb2");
             for (int l = 0; l < L; ++l) {   // the reference: the per-layer calls
                 float* stl = d_a + (size_t) l * stride;
-                strata::kernels::gdn_conv_commit(stl + conv_off, d_qkv + (size_t) l * MT * C, C, d_nk, nullptr);
-                strata::kernels::gdn_step_norm_multi(stl, d_h + (size_t) l * MT * C, C, d_g + (size_t) l * MT * h_v,
+                quasar::kernels::gdn_conv_commit(stl + conv_off, d_qkv + (size_t) l * MT * C, C, d_nk, nullptr);
+                quasar::kernels::gdn_step_norm_multi(stl, d_h + (size_t) l * MT * C, C, d_g + (size_t) l * MT * h_v,
                                                      d_bt + (size_t) l * MT * h_v, d_z, d_gm, 1e-6f, d_y, h_k, h_v, MT, d_nk,
                                                      nullptr, MT);
             }
-            launched = strata::kernels::gdn_commit_layers(d_b, stride, conv_off, d_qkv, (int64_t) MT * C, d_h, (int64_t) MT * C,
+            launched = quasar::kernels::gdn_commit_layers(d_b, stride, conv_off, d_qkv, (int64_t) MT * C, d_h, (int64_t) MT * C,
                                                           d_g, d_bt, (int64_t) MT * h_v, C, h_k, h_v, MT, L, d_nk, nullptr);
             if (!launched) break;
             check(cudaDeviceSynchronize(), "lsync");
@@ -775,7 +775,7 @@ int main(int argc, char** argv) {
     }
 
     // ================= 7. Wide-T (T=16, 32, 64) bitwise check + optional --bench =================
-    if constexpr (strata::kernels::kVerifyMaxT >= 16) {
+    if constexpr (quasar::kernels::kVerifyMaxT >= 16) {
         cudaStream_t wst = nullptr;
         check(cudaStreamCreate(&wst), "wstr");
         const int h_k_w = 16, h_v_w = 32;
@@ -783,7 +783,7 @@ int main(int argc, char** argv) {
         const int ts[] = {2, 4, 8, 16, 32, 64};
         int w_bad = 0, w_n = 0;
         for (int T : ts) {
-            if (T > strata::kernels::kVerifyMaxT) continue;
+            if (T > quasar::kernels::kVerifyMaxT) continue;
             std::vector<float> st0((size_t) S * h_v_w * S), hb((size_t) T * C), gt((size_t) T * h_v_w),
                 bt((size_t) T * h_v_w), zv((size_t) T * vd), gm(S, 1.0f);
             for (auto& x : st0) x = gauss(rng) * 0.1f;
@@ -795,7 +795,7 @@ int main(int argc, char** argv) {
             float *d_st = nullptr, *d_sr = nullptr, *d_h = nullptr, *d_g = nullptr, *d_b = nullptr,
                   *d_z = nullptr, *d_gm = nullptr, *d_y = nullptr, *d_yr = nullptr;
             void *d_q = nullptr, *d_qr = nullptr;
-            const size_t qb = strata::kernels::native_q8_1_bytes(vd, T);
+            const size_t qb = quasar::kernels::native_q8_1_bytes(vd, T);
             check(cudaMalloc(&d_st, st0.size() * 4), "wst"); check(cudaMalloc(&d_sr, st0.size() * 4), "wsr");
             check(cudaMalloc(&d_h, hb.size() * 4), "wh"); check(cudaMalloc(&d_g, gt.size() * 4), "wg");
             check(cudaMalloc(&d_b, bt.size() * 4), "wb"); check(cudaMalloc(&d_z, zv.size() * 4), "wz");
@@ -812,12 +812,12 @@ int main(int argc, char** argv) {
             // Reference: single-token fused_gdn_step_norm loop + native_quantize_q8_1
             for (int t = 0; t < T; ++t) {
                 const float* ht = d_h + (size_t) t * C;
-                strata::kernels::fused_gdn_step_norm(d_sr, ht, ht + qk, ht + 2 * qk, d_g + (size_t) t * h_v_w,
+                quasar::kernels::fused_gdn_step_norm(d_sr, ht, ht + qk, ht + 2 * qk, d_g + (size_t) t * h_v_w,
                                                      d_b + (size_t) t * h_v_w, d_z + (size_t) t * vd, d_gm, 1e-6f,
                                                      d_yr + (size_t) t * vd, h_k_w, h_v_w, wst);
             }
-            strata::kernels::native_quantize_q8_1(d_yr, d_qr, vd, T, wst);
-            strata::kernels::gdn_step_norm_multi(d_st, d_h, C, d_g, d_b, d_z, d_gm, 1e-6f, d_y, h_k_w, h_v_w, T,
+            quasar::kernels::native_quantize_q8_1(d_yr, d_qr, vd, T, wst);
+            quasar::kernels::gdn_step_norm_multi(d_st, d_h, C, d_g, d_b, d_z, d_gm, 1e-6f, d_y, h_k_w, h_v_w, T,
                                                  nullptr, wst, 0, d_q);
             check(cudaStreamSynchronize(wst), "wsync");
             std::vector<float> y((size_t) T * vd), yr((size_t) T * vd);
@@ -835,13 +835,13 @@ int main(int argc, char** argv) {
             }
             if (do_bench) {
                 for (int i = 0; i < 20; ++i)
-                    strata::kernels::gdn_step_norm_multi(d_st, d_h, C, d_g, d_b, d_z, d_gm, 1e-6f, d_y, h_k_w, h_v_w, T,
+                    quasar::kernels::gdn_step_norm_multi(d_st, d_h, C, d_g, d_b, d_z, d_gm, 1e-6f, d_y, h_k_w, h_v_w, T,
                                                          nullptr, wst, 0, d_q);
                 check(cudaStreamSynchronize(wst), "wbw");
                 cudaEvent_t ea, eb; check(cudaEventCreate(&ea), "wea"); check(cudaEventCreate(&eb), "web");
                 check(cudaEventRecord(ea, wst), "wrea");
                 for (int i = 0; i < 100; ++i)
-                    strata::kernels::gdn_step_norm_multi(d_st, d_h, C, d_g, d_b, d_z, d_gm, 1e-6f, d_y, h_k_w, h_v_w, T,
+                    quasar::kernels::gdn_step_norm_multi(d_st, d_h, C, d_g, d_b, d_z, d_gm, 1e-6f, d_y, h_k_w, h_v_w, T,
                                                          nullptr, wst, 0, d_q);
                 check(cudaEventRecord(eb, wst), "wreb"); check(cudaEventSynchronize(eb), "wseb");
                 float ms = 0; cudaEventElapsedTime(&ms, ea, eb);

@@ -1,4 +1,4 @@
-#include "strata/platform/direct_file.hpp"
+#include "quasar/platform/direct_file.hpp"
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -8,24 +8,24 @@
 #include <thread>
 #include <vector>
 #include <unistd.h>
-using strata::platform::DirectFile;
-using strata::platform::Completion;
+using quasar::platform::DirectFile;
+using quasar::platform::Completion;
 static void check(bool ok, const char* why) { if (!ok) throw std::runtime_error(why); }
 int main() {
-    char name[] = "/tmp/strata-direct-test-XXXXXX";
+    char name[] = "/tmp/quasar-direct-test-XXXXXX";
     int fd = mkstemp(name);
     if (fd < 0) return 1;
     close(fd);
-    static_assert(strata::platform::round_up_sector_alignment(512, 4096) == 4096);
-    static_assert(strata::platform::round_up_sector_alignment(8192, 4096) == 8192);
-    static_assert(strata::platform::round_up_sector_alignment(4096, 12288) == 16384);
+    static_assert(quasar::platform::round_up_sector_alignment(512, 4096) == 4096);
+    static_assert(quasar::platform::round_up_sector_alignment(8192, 4096) == 8192);
+    static_assert(quasar::platform::round_up_sector_alignment(4096, 12288) == 16384);
     void* memory = DirectFile::alloc_aligned(4096 * 18);
     try {
         check(memory != nullptr, "buffer allocation");
         { std::ofstream f(name, std::ios::binary); std::string bytes(4096 * 16 + 17, 'x'); f.write(bytes.data(), bytes.size()); }
         DirectFile f;
         std::string error;
-        setenv("STRATA_IO_THREADS", "4", 1);   // the pool's size (out-of-range values are clamped to 1..64)
+        setenv("QUASAR_IO_THREADS", "4", 1);   // the pool's size (out-of-range values are clamped to 1..64)
         check(f.open(name, error), error.c_str());
         check(f.sector_alignment() >= DirectFile::alignment() && (f.sector_alignment() & (f.sector_alignment() - 1)) == 0,
               "sector_alignment must be power-of-two >= 4096");

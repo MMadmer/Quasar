@@ -2,7 +2,7 @@
 // Decayed-Use Background Expert Promotion & K8V8/K8V4 KV Compression Kernels.
 //
 // MIT License
-// Copyright (c) 2026 Baptiste Rajaut (PR #6520), merbanan, and the Strata contributors
+// Copyright (c) 2026 Baptiste Rajaut (PR #6520), merbanan, and the Quasar contributors
 #include "hybrid_doorbell.h"
 
 #include <cuda_fp16.h>
@@ -22,7 +22,7 @@
 #include <thread>
 #include <vector>
 
-#include "strata/inkling2/inkling2_loop.hpp"
+#include "quasar/inkling2/inkling2_loop.hpp"
 
 #if defined(__linux__) && (defined(__x86_64__) || defined(__i386__))
 #include <immintrin.h>
@@ -61,7 +61,7 @@ std::string read_sysfs_line(const std::string& path) {
 }
 
 bool numa_disabled_env() {
-    const char* e = std::getenv("STRATA_NUMA_POOL");
+    const char* e = std::getenv("QUASAR_NUMA_POOL");
     return e && std::string(e) == "0";
 }
 
@@ -586,14 +586,14 @@ void numa_free(void* ptr, size_t bytes) {
 }
 
 const char* doorbell_cpu_isa() {
-    return strata::quant::sk::active_sk_isa();
+    return quasar::quant::sk::active_sk_isa();
 }
 
 void eval_host_expert_f32(const HostExpertDesc& desc, const float* x, int hidden, int inter, float* y) {
-    strata::inkling2::eval_inkling2_expert(
+    quasar::inkling2::eval_inkling2_expert(
         desc.body,
-        static_cast<strata::quant::sk::SkCode>(desc.gu_code),
-        static_cast<strata::quant::sk::SkCode>(desc.dn_code),
+        static_cast<quasar::quant::sk::SkCode>(desc.gu_code),
+        static_cast<quasar::quant::sk::SkCode>(desc.dn_code),
         desc.dn_offset,
         x,
         static_cast<size_t>(hidden),
@@ -769,8 +769,8 @@ bool run_doorbell_and_kv_cuda_selfcheck(int gpu_id, char* err_buf, size_t err_ca
         h_descs[e].body = sf4_body.data();
         h_descs[e].body_bytes = static_cast<uint32_t>(sf4_body.size());
         h_descs[e].dn_offset = dn_off;
-        h_descs[e].gu_code = static_cast<uint8_t>(strata::quant::sk::SkCode::SF4);
-        h_descs[e].dn_code = static_cast<uint8_t>(strata::quant::sk::SkCode::SF4);
+        h_descs[e].gu_code = static_cast<uint8_t>(quasar::quant::sk::SkCode::SF4);
+        h_descs[e].dn_code = static_cast<uint8_t>(quasar::quant::sk::SkCode::SF4);
         h_descs[e].numa_node = 0;
     }
 

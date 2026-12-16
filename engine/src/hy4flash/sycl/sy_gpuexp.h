@@ -37,7 +37,7 @@ struct PeerXmxItem {
     int32_t pad0;
 };
 
-// Opt-in peer-GPU grouped XMX prefill batch (STRATA_HY4_PEER_XMX=1, #6923): reuses the primary SG8/SG16 XMX grouped
+// Opt-in peer-GPU grouped XMX prefill batch (QUASAR_HY4_PEER_XMX=1, #6923): reuses the primary SG8/SG16 XMX grouped
 // GEMMs and ascending reduction on a peer device's in-order queue so GPU 0 and GPU 1 prefill experts overlap.
 void run_peer_xmx_batch(sycl::queue& q, const float* d_z, const int32_t* d_ptok, half* d_zg,
                         const PeerXmxItem* d_items, int nitems, int P, half* d_hb, float* d_ye,
@@ -54,7 +54,7 @@ public:
     bool init(const CpuExperts& cx, size_t stage_bytes, int max_tokens, std::string& err, int copy_threads = 6);
 
     // Unified init (used by sy_main / sy_serve with run/hy4_cpu_experts.cpp + optional SyVramExpertCache)
-    bool init_unified(const std::string& strata_path, const hy4::CpuExperts* ucx, const SyVramExpertCache* vcache,
+    bool init_unified(const std::string& quasar_path, const hy4::CpuExperts* ucx, const SyVramExpertCache* vcache,
                       size_t stage_bytes, int max_tokens, std::string& err, int copy_threads = 6);
 
     void set_vram_cache(const SyVramExpertCache* vcache);

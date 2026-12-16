@@ -11,14 +11,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(HERE.parent))
 import setup  # noqa: E402
-import strata_mcp as M  # noqa: E402
-from strata_control import qwen4_family as F, qwen4_fit  # noqa: E402
+import quasar_mcp as M  # noqa: E402
+from quasar_control import qwen4_family as F, qwen4_fit  # noqa: E402
 
 FAMILY = "qwen4-35b-a3b"
 
 
 def tier_names(build="Compact", ram=128.0, vram=24.0):
-    return qwen4_fit.strata_install_names(build, backend="cuda", vram_gib=vram, ram_gib=ram, unified=False, ctx=F.DEFAULT_CONTEXT, vision=True, mtp_mode="on", loop=False, card_name=None)
+    return qwen4_fit.quasar_install_names(build, backend="cuda", vram_gib=vram, ram_gib=ram, unified=False, ctx=F.DEFAULT_CONTEXT, vision=True, mtp_mode="on", loop=False, card_name=None)
 
 
 class TierParts(unittest.TestCase):

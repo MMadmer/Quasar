@@ -1,14 +1,14 @@
 // tests/quant/sk_cuda_test.cu - Bit-exact parity & Blackwell/Ada HBM bandwidth benchmark for sk_cuda.cuh
-#include "strata/quant/sk_codecs.hpp"
-#include "strata/quant/sk_cuda.cuh"
+#include "quasar/quant/sk_codecs.hpp"
+#include "quasar/quant/sk_cuda.cuh"
 
 #include <cmath>
 #include <cstdio>
 #include <cuda_runtime.h>
 #include <vector>
 
-using namespace strata::quant::sk;
-using namespace strata::quant::sk_gpu;
+using namespace quasar::quant::sk;
+using namespace quasar::quant::sk_gpu;
 
 int main() {
     const int nrows = 3072;

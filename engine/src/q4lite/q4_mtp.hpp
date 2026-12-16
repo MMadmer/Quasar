@@ -15,7 +15,7 @@
 
 #include "q4_draft.hpp"
 #include "q4_engine.hpp"
-#include "strata/q4lite/q4_file.hpp"
+#include "quasar/q4lite/q4_file.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -24,10 +24,10 @@
 #include <string>
 #include <vector>
 
-namespace strata::spec { class SuffixDrafter; }
-namespace strata::q4lite::gpu { struct BwTree16Dev; }
+namespace quasar::spec { class SuffixDrafter; }
+namespace quasar::q4lite::gpu { struct BwTree16Dev; }
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct SpecStats {
     int K = 0;
@@ -152,10 +152,10 @@ private:
     int mtp_pos_ = 0;
     LookupCfg lk_;
     std::unique_ptr<HostDrafter> hd_;
-    std::unique_ptr<strata::spec::SuffixDrafter> halo_pld_;   // STRATA_HALO_Q4: 0-ms Zen 5 PLD suffix graft (N <= 16)
+    std::unique_ptr<quasar::spec::SuffixDrafter> halo_pld_;   // QUASAR_HALO_Q4: 0-ms Zen 5 PLD suffix graft (N <= 16)
 };
 
 // the Q4_G64 draft-head GEMV (Q8_1 activations) against the float-activation kernel and a host reference; random weights, no file (--mtp-q4-selftest)
 bool mtp_q4_selftest(int device, std::string& report);
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

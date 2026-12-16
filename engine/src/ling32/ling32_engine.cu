@@ -12,7 +12,7 @@
 #include <memory>
 #include <set>
 
-namespace strata::ling32 {
+namespace quasar::ling32 {
 
 namespace {
 bool cu(cudaError_t e, const char* what, std::string& err) {
@@ -29,11 +29,11 @@ struct CbCtx {
     int il, k, n;
     const int* host;
 };
-// STRATA_L32_LA_TIME=1: what the lookahead costs the compute thread (printed at exit)
+// QUASAR_L32_LA_TIME=1: what the lookahead costs the compute thread (printed at exit)
 std::atomic<long long> g_la_cpu_ns{0}, g_la_sync_ns{0}, g_la_cb_ns{0}, g_la_calls{0}, g_la_cbs{0};
 bool la_time_on() {
     static const bool on = [] {
-        const char* e = std::getenv("STRATA_L32_LA_TIME");
+        const char* e = std::getenv("QUASAR_L32_LA_TIME");
         if (!e || e[0] != '1') return false;
         std::atexit([] {
             std::fprintf(stderr, "lookahead cost: %lld lookahead_at calls, %.3f s of compute-thread time in them (%.3f s waiting for a snapshot slot), %lld host callbacks %.3f s\n",
@@ -44,11 +44,11 @@ bool la_time_on() {
     return on;
 }
 // Where the tiers' lookahead predictor runs.  HIP (Windows iGPU, R9700): on the compute stream, because a second stream with its events cost 11 ms per decode token there.  CUDA: on the
-// separate lookahead stream, which overlaps with the layer (the compute-stream form measured -6 % on an RTX 4090).  STRATA_L32_LA_INLINE=0/1 overrides.
+// separate lookahead stream, which overlaps with the layer (the compute-stream form measured -6 % on an RTX 4090).  QUASAR_L32_LA_INLINE=0/1 overrides.
 bool la_inline() {
     static const bool v = [] {
-        if (const char* e = std::getenv("STRATA_L32_LA_INLINE")) return e[0] == '1';
-#if defined(STRATA_USE_HIP)
+        if (const char* e = std::getenv("QUASAR_L32_LA_INLINE")) return e[0] == '1';
+#if defined(QUASAR_USE_HIP)
         return true;
 #else
         return false;
@@ -57,16 +57,16 @@ bool la_inline() {
     return v;
 }
 constexpr int kKvMargin = 512;   // lazy latent KV: rows kept free above the position (the attention kernels may read a tile past it)
-bool mtp_grouped_on() {   // the MTP layer's 2 / 3-bit experts on the grouped tensor-core tiles in prefill chunks (the drafter only: the verify stays exact); STRATA_L32_MTP_GROUPED=0 restores the per-pair kernels
-    static const bool v = [] { const char* e = std::getenv("STRATA_L32_MTP_GROUPED"); return !(e && e[0] == '0'); }();   // AMD too: the wmma2 expert tiles decode the 2 / 3-bit codes
+bool mtp_grouped_on() {   // the MTP layer's 2 / 3-bit experts on the grouped tensor-core tiles in prefill chunks (the drafter only: the verify stays exact); QUASAR_L32_MTP_GROUPED=0 restores the per-pair kernels
+    static const bool v = [] { const char* e = std::getenv("QUASAR_L32_MTP_GROUPED"); return !(e && e[0] == '0'); }();   // AMD too: the wmma2 expert tiles decode the 2 / 3-bit codes
     return v;
 }
-bool mtp_tc_check() {   // STRATA_L32_MTP_TC_CHECK=1: compare the MTP layer's grouped experts with the per-pair kernels (measurement only)
-    static const bool v = std::getenv("STRATA_L32_MTP_TC_CHECK") != nullptr;
+bool mtp_tc_check() {   // QUASAR_L32_MTP_TC_CHECK=1: compare the MTP layer's grouped experts with the per-pair kernels (measurement only)
+    static const bool v = std::getenv("QUASAR_L32_MTP_TC_CHECK") != nullptr;
     return v;
 }
-int la_dbg() {   // STRATA_L32_LA_DBG (measurements only; predictions become garbage / absent): bit 0 no host callback, bit 1 no predictor kernels
-    static const int v = [] { const char* e = std::getenv("STRATA_L32_LA_DBG"); return e ? std::atoi(e) : 0; }();
+int la_dbg() {   // QUASAR_L32_LA_DBG (measurements only; predictions become garbage / absent): bit 0 no host callback, bit 1 no predictor kernels
+    static const int v = [] { const char* e = std::getenv("QUASAR_L32_LA_DBG"); return e ? std::atoi(e) : 0; }();
     return v;
 }
 void CUDART_CB la_callback(void* u) {
@@ -112,7 +112,7 @@ struct Ling32Engine::StageCtx {
     std::vector<void*> cache;                   // per layer fp16 [max_ctx, 576] (null for KDA layers)
     std::vector<int> kv_cap_l;                  // rows allocated per cache (lazy KV: E.opt.kv_init_ctx at the start, grown by grow_kv; max_ctx otherwise)
     int kv_cap = 0;                             // the smallest of them
-    bool oom_injected = false;                  // STRATA_L32_LAZY_OOM test hook: the failure was injected
+    bool oom_injected = false;                  // QUASAR_L32_LAZY_OOM test hook: the failure was injected
     std::vector<void*> cache2;                  // study (opt.age_recent > 0): the older, rounded copy of every latent cache (fp32)
     // lookahead
     static constexpr int kRing = 6;
@@ -272,11 +272,11 @@ struct Ling32Engine::StageCtx {
     // then uses the measurements instead of the cost model (so it fits the box, the tier and the weights it runs with)
     double m_ms[10] = {};
     int m_ms_n[10] = {};
-    double prof_verify[10] = {}, prof_update[10] = {}, prof_draft[10] = {};   // STRATA_L32_MTP_PROF: GPU ms of verify + accept + rollback / the MTP update pass / the K draft steps, summed per verify length
+    double prof_verify[10] = {}, prof_update[10] = {}, prof_draft[10] = {};   // QUASAR_L32_MTP_PROF: GPU ms of verify + accept + rollback / the MTP update pass / the K draft steps, summed per verify length
     long prof_n[10] = {};
     int kCalSkip = 2, kCalNeed = 6;   // samples skipped / needed per verify length; fewer under a tier store (the calibration there costs seconds per sample)
     double m_plain_ms = 0;            // a plain decode step (forward() of one token, with the lookahead prefetch), measured on the synthetic request; 0: not measured
-    bool plain_enabled = true;        // STRATA_L32_MTP_PLAIN=0 switches the plain path off
+    bool plain_enabled = true;        // QUASAR_L32_MTP_PLAIN=0 switches the plain path off
     bool kCalMedian = false;          // under a tier store: the steady samples of a verify length are few (3), so the table takes their median (one slow streamed cycle must not set the K policy for the whole process)
     double m_samp[10][8] = {};
     // a plain decode step is a subset of a K = 0 cycle (the same trunk pass plus top-k, accept and the MTP update), so a measured plain step above the 1-row cycle is a measurement artefact
@@ -285,7 +285,7 @@ struct Ling32Engine::StageCtx {
     // and cost the same for 1 to 4 rows, while the cycles of real text miss more the more rows they verify (measured: A4000 pool 2042 slots, table within 10 % of the real cost; R9700 / RTX 5090 pool
     // 5342 slots: rows 4-5 priced 37 ms against 56-70 ms real).  So the greedy requests learn the real cost: every steady cycle (and every plain step) moves its entry of m_ms_g / m_plain_g, which start
     // as the calibrated table.  The ids of a greedy request do not depend on K (every fixed-K arm of the A4000 run equals the plain ids), so learning cannot change an output; sampled requests keep the
-    // frozen table (m_ms), so a seeded run does not depend on the requests before it.  STRATA_L32_MTP_ONLINE=1 switches it on (off by default: with the floor seed it measured 1.2-1.4 % below the floor alone on the R9700, its learned row 2 settles above the real cost and moves K around).
+    // frozen table (m_ms), so a seeded run does not depend on the requests before it.  QUASAR_L32_MTP_ONLINE=1 switches it on (off by default: with the floor seed it measured 1.2-1.4 % below the floor alone on the R9700, its learned row 2 settles above the real cost and moves K around).
     bool tier_store = false;
     bool online_ok = true;
     double m_ms_g[10] = {};
@@ -333,9 +333,9 @@ struct Ling32Engine::StageCtx {
     int m_force_k = -1;   // calibration: the K every cycle uses
     // Tier store (decode over the host-to-device link): a verify row touches more distinct experts and every one is a demand miss, so the verify cost grows steeply with K (RTX 5090 + PF_VERIFY 4, real text,
     // fixed K: 1 -> 121.3, 2 -> 115.3, 3 -> 96, 4 -> 81 tok/s) while the start-up calibration (a 40-token synthetic request that mostly hits the pool) prices the 3..5-row verifies far too low and the adaptive
-    // controller then picks K = 3..4 (112 tok/s at --chunk 256, below plain decode).  The adaptive controller therefore chooses between plain decode and K = 1 only there (STRATA_L32_MTP_TIER_KMAX=N raises the cap).
+    // controller then picks K = 3..4 (112 tok/s at --chunk 256, below plain decode).  The adaptive controller therefore chooses between plain decode and K = 1 only there (QUASAR_L32_MTP_TIER_KMAX=N raises the cap).
     int k_cap() const {
-        static const int v = [] { const char* e = std::getenv("STRATA_L32_MTP_TIER_KMAX"); return e && e[0] ? std::max(1, std::atoi(e)) : 1; }();
+        static const int v = [] { const char* e = std::getenv("QUASAR_L32_MTP_TIER_KMAX"); return e && e[0] ? std::max(1, std::atoi(e)) : 1; }();
         return tier_store ? std::min(sB, v) : sB;
     }
     int mtp_select_k() {
@@ -461,7 +461,7 @@ struct Ling32Engine::StageCtx {
         if (!regrow_on || n <= rows_cur) return true;
         const int want = std::min(Nmax, ((n + 127) / 128) * 128);
         sync_streams();
-        static const bool force_release = [] { const char* f = std::getenv("STRATA_L32_KV_FORCE_RELEASE"); return f && f[0] == '1'; }();   // tests: the big set always takes at least one chunk of pool slots
+        static const bool force_release = [] { const char* f = std::getenv("QUASAR_L32_KV_FORCE_RELEASE"); return f && f[0] == '1'; }();   // tests: the big set always takes at least one chunk of pool slots
         if (force_release && E.provider_) E.provider_->release_bytes(1);
         if (big_valid) { scr_bind(dec_set); scr_free(big_set); big_valid = false; }
         if (!scratch_make(want, big_set, err)) return false;
@@ -483,13 +483,13 @@ struct Ling32Engine::StageCtx {
         if (E.provider_) E.provider_->grow_bytes(~static_cast<size_t>(0));
     }
 
-    // lazy KV / scratch regrow: before an allocation, make room in the pool if the card has less than BYTES + a margin free (STRATA_L32_ALLOC_MARGIN_MB, default 0 = off: only STRATA_L32_REGROW_TRACE=1 prints the checks): the store releases whole chunks of pool
+    // lazy KV / scratch regrow: before an allocation, make room in the pool if the card has less than BYTES + a margin free (QUASAR_L32_ALLOC_MARGIN_MB, default 0 = off: only QUASAR_L32_REGROW_TRACE=1 prints the checks): the store releases whole chunks of pool
     // slots for the shortfall.  Waiting for cudaMalloc to fail is not enough where the driver over-commits (Windows WDDM pages the allocation to shared system memory instead of failing, and the kernels then
     // read it over PCIe: a 33K-token prompt took 600 s instead of 100 s on a 12 GB card); the failure retry below stays as the backstop.
     void make_room(size_t bytes) {
         if (!E.provider_ || E.opt.kv_init_ctx <= 0) return;
-        static const size_t margin = [] { const char* e = std::getenv("STRATA_L32_ALLOC_MARGIN_MB"); return static_cast<size_t>(e && e[0] ? std::max(0, std::atoi(e)) : 0) * 1048576ull; }();
-        static const bool trace = [] { const char* f = std::getenv("STRATA_L32_REGROW_TRACE"); return f && f[0] == '1'; }();
+        static const size_t margin = [] { const char* e = std::getenv("QUASAR_L32_ALLOC_MARGIN_MB"); return static_cast<size_t>(e && e[0] ? std::max(0, std::atoi(e)) : 0) * 1048576ull; }();
+        static const bool trace = [] { const char* f = std::getenv("QUASAR_L32_REGROW_TRACE"); return f && f[0] == '1'; }();
         if (margin == 0 && !trace) return;   // default: off, exactly the old behaviour (the failure retry below is the only release; a margin of 256 MiB cost 1-3 % of prefill and decode on a Linux 5070 and never fired on Windows, where the planner headroom is the fix)
         static int n_print = 0;   // the first checks of a process are always printed (one short line each, at most 4): the numbers cudaMemGetInfo gives are what decides whether the pool makes room
         for (int t = 0; t < 64; ++t) {
@@ -504,8 +504,8 @@ struct Ling32Engine::StageCtx {
 
     // one cudaMalloc; with a tier store attached (lazy KV / scratch regrow) a failure makes the store release whole chunks of pool slots and the allocation is tried again
     bool alloc_bytes(void** pp, size_t bytes, const char* what, std::string& err) {
-        if (std::getenv("STRATA_L32_TRACE")) std::fprintf(stderr, "ling32: alloc %.1f MiB\n", bytes / 1048576.0);
-        static const bool inject = [] { const char* f = std::getenv("STRATA_L32_LAZY_OOM"); return f && f[0] == '1'; }();   // test hook: the first allocation after the store is attached fails once, so the release-and-retry path runs
+        if (std::getenv("QUASAR_L32_TRACE")) std::fprintf(stderr, "ling32: alloc %.1f MiB\n", bytes / 1048576.0);
+        static const bool inject = [] { const char* f = std::getenv("QUASAR_L32_LAZY_OOM"); return f && f[0] == '1'; }();   // test hook: the first allocation after the store is attached fails once, so the release-and-retry path runs
         cudaError_t e = cudaSuccess;
         if (inject && E.provider_ && E.opt.kv_init_ctx > 0 && !oom_injected) { oom_injected = true; e = cudaErrorMemoryAllocation; }
         else { make_room(bytes); e = cudaMalloc(pp, bytes); }
@@ -543,7 +543,7 @@ struct Ling32Engine::StageCtx {
             if (o.mla_prefill_kernel > 0) mla_ws_bytes = std::max(mla_ws_bytes, gpu::mla_attn_fast_workspace(static_cast<int>(N), c.H, c.nope, c.rope, c.kv_lora, o.max_ctx, o.latent, o.mla_prefill_kernel));
             if (mla_ws_bytes && !alloc_bytes(&mla_ws, mla_ws_bytes, "cudaMalloc (MLA split-K scratch)", err)) return false;
         }
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
         if (o.mla_hipx && (o.latent == LatentFmt::F32 || o.latent == LatentFmt::F16X2) && gpu::mla_exph_ok(c.nope, c.rope, c.vhead, c.kv_lora)) {
             hx_ws_bytes = gpu::mla_exph_workspace_bytes(static_cast<int>(N), c.H, o.mla_hipx_slab);
             if (!alloc_bytes(&hx_ws, hx_ws_bytes, "cudaMalloc (expanded MLA workspace)", err)) return false;
@@ -583,10 +583,10 @@ struct Ling32Engine::StageCtx {
         bool ok = cu(cudaMalloc(reinterpret_cast<void**>(&rcnt), 16 * sizeof(unsigned int)), "cudaMalloc", err) && cu(cudaMemset(rcnt, 0, 16 * sizeof(unsigned int)), "cudaMemset", err);
         if (!ok) return false;
         if ((o.latent == LatentFmt::Q8 || o.latent == LatentFmt::F16X2) && o.mla_kernel <= 0) { err = "the Q8 / f16x2 latent caches need the shared MLA kernel (--mla-kernel simt|tc), not the original attention kernel"; return false; }
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
         if (o.latent == LatentFmt::F16X2) { err = "--latent f16x2 is the AMD WMMA kernel's cache format (gfx11 / gfx12 builds only)"; return false; }
 #endif
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
         if (o.mla_hipx && (o.latent == LatentFmt::F32 || o.latent == LatentFmt::F16X2) && gpu::mla_exph_ok(c.nope, c.rope, c.vhead, c.kv_lora)) {
             hx_wk.assign(c.n_layers + 1, nullptr);   // + the MTP layer (index n_layers): its prefill chunks take the expanded form too (the NVIDIA build_mla_expanded does the same)
             hx_wv.assign(c.n_layers + 1, nullptr);
@@ -719,7 +719,7 @@ struct Ling32Engine::StageCtx {
         for (auto& kv : graphs) cudaGraphExecDestroy(kv.second);   // captured steps hold the old cache pointers: captured again at their next use
         graphs.clear();
         const size_t nbytes = latent_layer_bytes(E.opt.latent, ncap, c.kv_lora, c.rope);
-        static const bool force_release = [] { const char* f = std::getenv("STRATA_L32_KV_FORCE_RELEASE"); return f && f[0] == '1'; }();   // tests: give one chunk of pool slots back at every growth step even when the card has room
+        static const bool force_release = [] { const char* f = std::getenv("QUASAR_L32_KV_FORCE_RELEASE"); return f && f[0] == '1'; }();   // tests: give one chunk of pool slots back at every growth step even when the card has room
         if (force_release && E.provider_) E.provider_->release_bytes(1);
         for (size_t il = 0; il < cache.size(); ++il) {
             if (!cache[il] || kv_cap_l[il] >= ncap) continue;
@@ -850,7 +850,7 @@ struct Ling32Engine::StageCtx {
                       mm_mpos_on ? d_mpos : nullptr, d_rdelta);
         if (E.opt.age_recent > 0)
             gpu::mla_prep_old(ckv, W, M.kva_ln, cache2[il], d_pos, N, c.nope, c.rope, c.kv_lora, c.rope_theta, c.eps, E.opt.max_ctx, E.opt.emul_lat, E.opt.emul_pe, E.opt.rope_fp32, st, mm_mpos_on ? d_mpos : nullptr, d_rdelta);
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
         if (hx_ws && N > E.opt.kda_seq_max_n && il <= c.n_layers && hx_wk[il] && (E.opt.latent == LatentFmt::F32 || E.opt.latent == LatentFmt::F16X2) && E.opt.age_recent == 0 && !mm_mpos_on) {   // expanded-form WMMA kernel: replaces qabs, the attention kernel and mla_out
             gpu::mla_exph_prefill(q, cache[il], E.opt.latent == LatentFmt::F16X2 ? 2 * W : W, E.opt.latent == LatentFmt::F16X2 ? 3 : 0, hx_wk[il], hx_wv[il], gate, av, N, H, pos0, 1.0f / std::sqrt(static_cast<float>(c.nope + c.rope)), hx_ws, hx_ws_bytes, E.opt.mla_hipx_slab, st);
             mark(L_MLA_ATT);
@@ -941,7 +941,7 @@ struct Ling32Engine::StageCtx {
             gpu::gemv_f32(M.gate_w, c.n_exp, D, cur, N, rlog, st);
             gpu::alflb_route(rlog, nullptr, M.gate_bias, c.n_exp, c.n_group, c.topk_group, c.top_k, c.routed_scale, true, ridx, rw, N, st);
         }
-        // opt-in, not exact (--skip-tau / STRATA_L32_SKIP_TAU): drop a decode / verify token's routed experts below tau of its routing weight (the tier store then fetches nothing for them)
+        // opt-in, not exact (--skip-tau / QUASAR_L32_SKIP_TAU): drop a decode / verify token's routed experts below tau of its routing weight (the tier store then fetches nothing for them)
         if (o.skip_tau > 0.0f && N <= 16 && il < c.n_layers) gpu::prune_experts(ridx, rw, N, c.top_k, o.skip_tau, st);
         if (uniq_on && N > 1 && il < c.n_layers) gpu::count_unique(ridx, N * c.top_k, c.n_exp, d_uniq + il, st);
         if (il < c.n_layers && h_ridx[il]) {
@@ -969,7 +969,7 @@ struct Ling32Engine::StageCtx {
         // CPU co-execution of cold misses (tiers): float activations and the plain kernels only
         const bool cpux = !mt && E.provider_ && E.provider_->cpu_pending();
         if (cpux) {
-            if (ah.q8 || rq8 || grouped) { std::fprintf(stderr, "strata-ling32: CPU co-execution needs float activations and the plain MoE kernels\n"); std::abort(); }
+            if (ah.q8 || rq8 || grouped) { std::fprintf(stderr, "quasar-ling32: CPU co-execution needs float activations and the plain MoE kernels\n"); std::abort(); }
             E.provider_->cpu_begin(il, N, static_cast<const float*>(ah.p), gu, static_cast<float*>(actp), ye, st);
         }
         // single token, all experts resident, float activations: gate/up + act + down in one kernel
@@ -979,7 +979,7 @@ struct Ling32Engine::StageCtx {
             mark(L_MOE_GU);
         }
         // tiering: a layer whose experts do not all fit the card / ring at once runs in several passes (null table entries are skipped by the kernels)
-        // STRATA_L32_MTP_TC_CHECK=1 (measurement only): the grouped tensor-core result of the MTP layer against the per-pair kernels on the same inputs; prints max |diff| / rms of the first calls
+        // QUASAR_L32_MTP_TC_CHECK=1 (measurement only): the grouped tensor-core result of the MTP layer against the per-pair kernels on the same inputs; prints max |diff| / rms of the first calls
         auto tc_report = [&](const char* what, const float* got, const float* ref, size_t n) {
             static int calls = 0;
             if (calls >= 12) return;
@@ -1272,7 +1272,7 @@ struct Ling32Engine::Impl {
 bool Ling32Engine::init(GpuModel& model, const EngineOptions& o, std::string& err) {
     destroy();
     opt = o;
-#if defined(STRATA_USE_SYCL)
+#if defined(QUASAR_USE_SYCL)
     {   // Intel GPU (SYCL / Level Zero): what the SYCL kernel layer (src/ling32/sycl/) does not have yet is switched off here, loudly where the user asked for it
         auto off = [](bool& f, const char* what) { if (f) { std::fprintf(stderr, "ling32: %s is not available on SYCL yet, ignored\n", what); f = false; } };
         off(opt.cuda_graph, "--graph");
@@ -1280,12 +1280,12 @@ bool Ling32Engine::init(GpuModel& model, const EngineOptions& o, std::string& er
         if (opt.mla_expanded && !gpu::mla_exp_ok(128, 64, 128, 512)) off(opt.mla_expanded, "--mla-prefill expanded (needs the XMX engines)");   // the joint_matrix kernel of sycl/ling32_sy_k_mla_exp.cpp
         off(opt.fuse_experts, "--fuse-experts");
         // --tc (the trunk GEMMs of prefill chunks, sycl/ling32_sy_k_moe_xmx.cpp trunk_xmx_try) and --tc-moe (grouped experts) stay: XMX tiles where the device has them, else the float kernels.
-        // STRATA_L32_TRUNK_XMX=0 keeps the scalar GEMV for the trunk (A/B).
+        // QUASAR_L32_TRUNK_XMX=0 keeps the scalar GEMV for the trunk (A/B).
         if (opt.mla_kernel > 0 || opt.mla_prefill_kernel > 0) { std::fprintf(stderr, "ling32: --mla-kernel is not available on SYCL yet, using the original MLA kernel\n"); opt.mla_kernel = 0; opt.mla_prefill_kernel = 0; }
         opt.fuse_router = false;   // router_fused_ok() decides per shape; the unfused kernels first
     }
 #endif
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     {   // the tensor-core kernels are wave32 WMMA (RDNA3 / 3.5 / 4: gfx11xx, gfx12xx); other AMD targets keep the dp4a / float kernels
         hipDeviceProp_t prop;
         const bool wmma = hipGetDeviceProperties(&prop, o.device) == hipSuccess && (std::strncmp(prop.gcnArchName, "gfx11", 5) == 0 || std::strncmp(prop.gcnArchName, "gfx12", 5) == 0);
@@ -1299,7 +1299,7 @@ bool Ling32Engine::init(GpuModel& model, const EngineOptions& o, std::string& er
         if (wmma && std::strncmp(prop.gcnArchName, "gfx12", 5) == 0) {
             if (gpu::g_w2_nt == 0) gpu::g_w2_nt = 4;     // 0 = not set by the env or a config part
             if (gpu::g_w2_etn == 0) gpu::g_w2_etn = 2;
-            if (gpu::g_w2_pack < 0) gpu::g_w2_pack = 1;   // the packed trunk GEMM (bit-identical, +12 % prompt reading at 4K on the R9700); STRATA_L32_W2_PACK=0 / config part pack0 turns it off
+            if (gpu::g_w2_pack < 0) gpu::g_w2_pack = 1;   // the packed trunk GEMM (bit-identical, +12 % prompt reading at 4K on the R9700); QUASAR_L32_W2_PACK=0 / config part pack0 turns it off
         } else {
             gpu::g_w2_pack = 0;   // the packed kernel is written for the 8-half fragments of gfx12 only (gfx11 / Strix keep the unpacked kernel)
         }
@@ -1312,7 +1312,7 @@ bool Ling32Engine::init(GpuModel& model, const EngineOptions& o, std::string& er
     p_->stages.emplace_back(new StageCtx(*this, model, o.device, 0, model.cfg.n_layers));
     for (auto& sp : p_->stages)
         if (!sp->init(err)) return false;
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     {
         gpu::DeviceGuard dg(o.device);
         int ccmaj = 0;
@@ -1328,7 +1328,7 @@ bool Ling32Engine::init(GpuModel& model, const EngineOptions& o, std::string& er
         if (!model.build_packed_s8(2ull << 30, err)) return false;
     }
 #endif
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (opt.tc_min_n > 0 || opt.tc_moe_min_n > 0)
         for (auto& sp : p_->stages) { gpu::w2_reserve(sp->st); gpu::w2_reserve(sp->st2); }   // the WMMA paths split the activations in scratch memory; a graph capture must not allocate it
 #endif
@@ -1667,8 +1667,8 @@ bool Ling32Engine::spec_init(const SpecParams& p, std::string& err) {
         I.m_plain_g = 0;
         I.g_cycles = 0;
         I.tier_store = provider_ != nullptr;
-        { const char* e = std::getenv("STRATA_L32_MTP_ONLINE"); I.online_ok = e && e[0] == '1'; }   // off by default: R9700 ABAB (2 pairs + a 1368-token chain) floor only 59.3-59.4 against floor + online 58.2-58.8 tok/s
-        { const char* e = std::getenv("STRATA_L32_MTP_PLAIN"); I.plain_enabled = !(e && e[0] == '0'); }
+        { const char* e = std::getenv("QUASAR_L32_MTP_ONLINE"); I.online_ok = e && e[0] == '1'; }   // off by default: R9700 ABAB (2 pairs + a 1368-token chain) floor only 59.3-59.4 against floor + online 58.2-58.8 tok/s
+        { const char* e = std::getenv("QUASAR_L32_MTP_PLAIN"); I.plain_enabled = !(e && e[0] == '0'); }
         for (int j = 0; j < 10; ++j) for (int k = 0; k < 8; ++k) I.m_samp[j][k] = 0;
         if (provider_) { I.kCalSkip = 1; I.kCalNeed = 4; I.kCalMedian = true; }   // tier store: every sample is a streamed cycle; 3 steady samples per verify length, the median is the table entry
         else { I.kCalSkip = 2; I.kCalNeed = 6; I.kCalMedian = false; }
@@ -1682,7 +1682,7 @@ bool Ling32Engine::spec_init(const SpecParams& p, std::string& err) {
         // the cost model and its own acceptance and runs 42.1 tok/s (acceptance 0.633, ids exact); fixed K=1 / K=2 also run 41.4 / 42.1.  The synthetic calibration cycles there cost 141..146 ms per verify of
         // 2..5 rows (real: 43.5 ms for 2 rows) or do not run as that length at all.  Every other path (CUDA, every HIP tier-store run: tier B / C, e.g. the R9700 pool) keeps its calibration.
         bool hip_no_store = false;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
         hip_no_store = provider_ == nullptr;
 #endif
         if (hip_no_store && p.adaptive && p.mtp_calibrate) {
@@ -1718,8 +1718,8 @@ bool Ling32Engine::spec_start(const int* prompt, int n, int chunk, int& first_to
     // this prompt, so it can still resume at the checkpoint (restore + spec_start(resume_from))
     const int cp = n - resume_from > 24 ? n - 16 : -1;
     // with a tier store the prompt runs layer-major (forward_span) as without a drafter: the experts of a layer travel once for the whole span instead of once per chunk (16K prompt, RTX 5090: 4.95 s against 11.4 s);
-    // STRATA_L32_SPEC_SPAN=0 restores the chunk loop.  The MTP layer's cache rows follow each span.
-    static const bool span_env = [] { const char* e = std::getenv("STRATA_L32_SPEC_SPAN"); return !(e && e[0] == '0'); }();
+    // QUASAR_L32_SPEC_SPAN=0 restores the chunk loop.  The MTP layer's cache rows follow each span.
+    static const bool span_env = [] { const char* e = std::getenv("QUASAR_L32_SPEC_SPAN"); return !(e && e[0] == '0'); }();
     const bool use_span = span_env && provider_ && !opt.capture;
     const int smax = std::max(chunk, (32768 / std::max(chunk, 1)) * std::max(chunk, 1));
     for (int t0 = resume_from; t0 < n;) {
@@ -1784,8 +1784,8 @@ bool Ling32Engine::spec_set_sampling(float temp, float top_p, int top_k, uint64_
 }
 
 void Ling32Engine::StageCtx::enqueue_cycle(int N, int K) {
-    // STRATA_L32_MTP_PROF=1 (eager runs, no --graph): GPU time of the parts of a cycle, printed by mtp_controller_report()
-    static const bool prof = std::getenv("STRATA_L32_MTP_PROF") != nullptr;
+    // QUASAR_L32_MTP_PROF=1 (eager runs, no --graph): GPU time of the parts of a cycle, printed by mtp_controller_report()
+    static const bool prof = std::getenv("QUASAR_L32_MTP_PROF") != nullptr;
     cudaEvent_t e[5] = {};
     if (prof) { for (auto& ev : e) cudaEventCreate(&ev); cudaEventRecord(e[0], st); }
     snap_active = N > 1;
@@ -1951,7 +1951,7 @@ bool Ling32Engine::spec_calibrate(std::string& err) {
     }
     I.m_force_k = -1;
     if (provider_ && I.sB >= 3) {   // tier store: the synthetic request's cycles hit a large pool and are flat in the rows; the real growth per extra row is read from the calibration's own endpoints
-        const char* ef = std::getenv("STRATA_L32_MTP_FLOOR");   // (row 2 and the last row, which still miss), and a row in between is not priced below that line; =0 switches it off
+        const char* ef = std::getenv("QUASAR_L32_MTP_FLOOR");   // (row 2 and the last row, which still miss), and a row in between is not priced below that line; =0 switches it off
         const int top = I.sB + 1;
         if (!(ef && ef[0] == '0') && I.m_ms[2] > 0 && I.m_ms[top] > I.m_ms[2])
             for (int r = 3; r < top; ++r) I.m_ms[r] = std::max(I.m_ms[r], I.m_ms[2] + (I.m_ms[top] - I.m_ms[2]) * (r - 2) / (top - 2));
@@ -2045,4 +2045,4 @@ void Ling32Engine::restore() {
     pos_ = ckpt_pos_;
 }
 
-}  // namespace strata::ling32
+}  // namespace quasar::ling32

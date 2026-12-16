@@ -1,9 +1,9 @@
-// tests/ling32/ling32_codec_test.cpp - Strata's S_K codecs against the hand-off pack's own, the FWHT-128, Q8_1, and the Section 5 self-check.
+// tests/ling32/ling32_codec_test.cpp - Quasar's S_K codecs against the hand-off pack's own, the FWHT-128, Q8_1, and the Section 5 self-check.
 // Usage: ling32_codec_test DATA_DIR [FIXTURE.strata] [NUMPY_VECTORS_DIR]
 //   DATA_DIR holds pack_s{4,5,6,8}.bin (superblocks encoded by the pack's ling32_squant_codecs_v11.encode_sk_gpu) and pack_s*.f32
-//   (the pack's decode_sk_gpu of them): strata::quant::sk::dequant_sk_row must reproduce them BIT FOR BIT.
-#include "strata/ling32/ling32_selfcheck.hpp"
-#include "strata/ling32/ling32_sk.hpp"
+//   (the pack's decode_sk_gpu of them): quasar::quant::sk::dequant_sk_row must reproduce them BIT FOR BIT.
+#include "quasar/ling32/ling32_selfcheck.hpp"
+#include "quasar/ling32/ling32_sk.hpp"
 
 #include <bit>
 #include <cmath>
@@ -14,8 +14,8 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
-using strata::quant::sk::SkCode;
+using namespace quasar::ling32;
+using quasar::quant::sk::SkCode;
 
 namespace {
 int g_fail = 0;
@@ -37,7 +37,7 @@ void codec_vs_files(const std::string& dir, const std::string& prefix, const cha
         if (!slurp(b, bin) || !slurp(r, ref)) { check(false, std::string(who) + " S" + std::to_string(cn) + "_K: vector files missing in " + dir); continue; }
         const size_t n = ref.size() / 4;
         std::vector<float> ours(n);
-        strata::quant::sk::dequant_sk_row(bin.data(), static_cast<SkCode>(cn), ours.data(), n);
+        quasar::quant::sk::dequant_sk_row(bin.data(), static_cast<SkCode>(cn), ours.data(), n);
         size_t bad = 0;
         double maxd = 0;
         for (size_t i = 0; i < n; ++i) {
@@ -56,7 +56,7 @@ void codec_vs_files(const std::string& dir, const std::string& prefix, const cha
 
 int main(int argc, char** argv) {
     const std::string dir = argc > 1 ? argv[1] : ".";
-    std::printf("[S_K codecs: strata::quant::sk vs the pack's codec]\n");
+    std::printf("[S_K codecs: quasar::quant::sk vs the pack's codec]\n");
     codec_vs_files(dir, "pack_", "pack");
     if (argc > 3) codec_vs_files(argv[3], "", "numpy");
 
@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
                 md = std::fmax(md, std::fabs(a / std::sqrt(128.0) - y[blk * 128 + i]));
             }
         check(md < 1e-5, "FWHT-128 equals the Sylvester Hadamard matrix / sqrt(128)");
-        std::vector<strata::quant::sk::BlockQ8_1_G64> q(2560 / 64);
+        std::vector<quasar::quant::sk::BlockQ8_1_G64> q(2560 / 64);
         fwht128_quantize_q8_1(x.data(), q.data(), x.size());
         bool qok = true;
         for (size_t b = 0; b < q.size(); ++b) {

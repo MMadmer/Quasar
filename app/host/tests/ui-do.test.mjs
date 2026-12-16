@@ -225,7 +225,7 @@ test('#4798 the three new Serving sentences are translated', async () => {
   const { tr, setTranslationLanguage } = await withI18n('approvals.ts');
   for (const l of languages.slice(1)) {
     setTranslationLanguage(l);
-    for (const text of ['API base URL on this computer', 'Address for other devices', "Other devices use this address. It has its own port, separate from the one Strata's window uses, because only the model's API is shared on the network, not the app."]) assert.notEqual(tr(text), text, `${l}: ${text}`);
+    for (const text of ['API base URL on this computer', 'Address for other devices', "Other devices use this address. It has its own port, separate from the one Quasar's window uses, because only the model's API is shared on the network, not the app."]) assert.notEqual(tr(text), text, `${l}: ${text}`);
   }
   setTranslationLanguage('en');
 });
@@ -243,7 +243,7 @@ test('#4722 paragraphs, lists and quotes share one measure; tables and code bloc
 });
 
 // ---------------------------------------------------------------------------------------------------------------------- #3723
-test('#3723 a first start opens in the first of the computer\'s languages that Strata has', async () => {
+test('#3723 a first start opens in the first of the computer\'s languages that Quasar has', async () => {
   const { detectLanguage } = await withI18n('language-detect.ts');
   assert.equal(detectLanguage(['zh-CN', 'en']), 'zh');
   assert.equal(detectLanguage(['zh-TW']), 'zh');
@@ -277,7 +277,7 @@ test('#3723 Context memory has one line per format, from the documented memory f
 
 test('#3723 a start that ran out of graphics memory says so, with the engine\'s own words under Details', async () => {
   const { plainFailure } = await withI18n('plain-errors.ts');
-  const reported = "server_exited (exit code 1): EngineDied: the engine exited before it was ready | the engine process ended: exit code 1: \nthe engine log's last lines:\n  strata generate: expert cache auto: 1.92 GiB free, 2048 MiB reserved (+184 MiB for the draft head) -> 0 slots\n  strata generate: no VRAM is left for the expert cache: it needs at least 332 slots (737 MiB), about 1000 MiB more than this card has free.";
+  const reported = "server_exited (exit code 1): EngineDied: the engine exited before it was ready | the engine process ended: exit code 1: \nthe engine log's last lines:\n  quasar generate: expert cache auto: 1.92 GiB free, 2048 MiB reserved (+184 MiB for the draft head) -> 0 slots\n  quasar generate: no VRAM is left for the expert cache: it needs at least 332 slots (737 MiB), about 1000 MiB more than this card has free.";
   const r = plainFailure(reported);
   assert.equal(r.kind, 'vram');
   assert.equal(r.message, 'The model did not fit in your graphics card’s memory.');
@@ -303,7 +303,7 @@ import { tmpdir } from 'node:os';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 
 test('#4749 a message for a helper is checked before anything is sent, and an agent that is not running says so', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-helper-msg-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-helper-msg-'));
   try {
     const bridge = createAgentBridge({ dataDir: dir, localInstances: () => [], connections: () => [], env: process.env });
     const code = async args => { try { await bridge.messageHelper(args); return 'sent'; } catch (e) { return e.code; } };

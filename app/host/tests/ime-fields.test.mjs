@@ -1,5 +1,5 @@
 // #5071, the other text fields: the Enter that commits an IME conversion runs no field's action (the command palette, the font name,
-// the model folder, a custom model ID, the number fields), and the web page of `strata serve` (serve/web/ime.js) follows the same rule.
+// the model folder, a custom model ID, the number fields), and the web page of `quasar serve` (serve/web/ime.js) follows the same rule.
 // The guard itself and each engine's order of events are in ime-enter.test.mjs. VERIFIED BY REPLAY ONLY, like that file.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -40,7 +40,7 @@ test('a field that spreads ime.events and asks ime.owns(e) first acts once, on t
   }
 });
 
-test('the web page of strata serve uses the same rule as the app (serve/web/ime.js)', () => {
+test('the web page of quasar serve uses the same rule as the app (serve/web/ime.js)', () => {
   assert.equal(page.WINDOW_MS, IME_COMMIT_WINDOW_MS);
   const late = [0, 1, IME_COMMIT_WINDOW_MS - 1, IME_COMMIT_WINDOW_MS, IME_COMMIT_WINDOW_MS + 1, -1];
   const orders = { ...ORDERS, ...Object.fromEntries(late.map(d => [`Enter ${d} ms after compositionend`, [{ type: 'end', t: 100 }, key(100 + d, 'Enter')]])) };

@@ -44,7 +44,7 @@ test('cancelOnAbort: a signal that is already aborted cancels at once; no signal
 });
 
 test('a model API answer that is being streamed ends when the person leaves, even when fetch itself does not hear the abort', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'strata-stream-abort-'));
+  const directory = mkdtempSync(join(tmpdir(), 'quasar-stream-abort-'));
   try {
     let cancelled = false;
     const enc = new TextEncoder();

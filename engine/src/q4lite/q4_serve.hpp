@@ -1,9 +1,9 @@
-// src/q4lite/q4_serve.hpp - `strata-q4-lite --serve`: Strata's engine line protocol over Q4Engine (the same protocol as ling32_serve.hpp / hy4_serve.hip.h).
+// src/q4lite/q4_serve.hpp - `quasar-q4-lite --serve`: Quasar's engine line protocol over Q4Engine (the same protocol as ling32_serve.hpp / hy4_serve.hip.h).
 //
-// terminal/serve/server.py (StrataEngine) starts the engine as `strata-q4-lite --serve <args>` with text pipes and talks to it in lines; the tokenizer, the chat template,
+// terminal/serve/server.py (QuasarEngine) starts the engine as `quasar-q4-lite --serve <args>` with text pipes and talks to it in lines; the tokenizer, the chat template,
 // tool-call parsing and the HTTP APIs stay in Python (ids in, ids out): the engine has no tokenizer.
 //
-//   stdout, at start:      INFO engine=strata-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=cuda model=... layers=40 vocab=248320 chunk=N session_reuse=1 tier=A|B|C
+//   stdout, at start:      INFO engine=quasar-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=cuda model=... layers=40 vocab=248320 chunk=N session_reuse=1 tier=A|B|C
 //                          vram_ranks=N host_ranks=N ... spec=off images=0 loop=0       then exactly one      READY <max_context> stop
 //   stdin, per request:    GEN <max_new> [temperature=F top_p=F top_k=N min_p=F seed=N penalty_repeat=F penalty_freq=F penalty_present=F penalty_last_n=N pen_from=N] id,id,...
 //                          (Ling's keys plus min_p / penalty_* / pen_from of the Flash-Next engine; `thinking`, pcie_frac, spec_min_p, prefill_pipe are accepted and ignored;
@@ -44,7 +44,7 @@
 #include <thread>
 #include <vector>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct ServeCfg {
     int max_ctx = 8192, chunk = 256;
@@ -64,8 +64,8 @@ struct ServeCfg {
     int slots = 1;                                    // --parallel N: batch slots (q4_serve_batch.hpp); 1 = the single-request loop below
     LookupCfg lookup;                                 // host draft sources (--lookup / --num-draft); off by default
     Q4Vision* vision = nullptr;                       // --vision: the picture reader (header checked, weights on the card at the first picture); null = pictures are off (ERR image)
-    int64_t prefill_yield_tokens = 0;                 // STRATA_PREFILL_YIELD_TOKENS / --prefill-yield-tokens (q4_serve_batch.hpp): 0 = off (every pass reads `chunk` tokens)
-    bool prefill_yield_exact = false;                 // STRATA_PREFILL_YIELD_TOKENS_EXACT: whole chunks only (prefill_yield.hpp)
+    int64_t prefill_yield_tokens = 0;                 // QUASAR_PREFILL_YIELD_TOKENS / --prefill-yield-tokens (q4_serve_batch.hpp): 0 = off (every pass reads `chunk` tokens)
+    bool prefill_yield_exact = false;                 // QUASAR_PREFILL_YIELD_TOKENS_EXACT: whole chunks only (prefill_yield.hpp)
 };
 
 namespace serve_detail {
@@ -353,7 +353,7 @@ inline int q4_serve(Q4Engine& E, const ServeCfg& cfg) {
     if (df2_dev && !df2_run) {
         df2_run_own.reset(new Q4Dflash2Runner());
         if (!df2_run_own->init(E, *df2_dev, err)) {
-            std::fprintf(stderr, "strata-q4-lite: DFlash2 runner unavailable (%s); falling back to %s\n",
+            std::fprintf(stderr, "quasar-q4-lite: DFlash2 runner unavailable (%s); falling back to %s\n",
                          err.c_str(), cfg.mtp ? "MTP" : "plain decode");
             df2_run_own.reset();
             df2_dev = nullptr;
@@ -362,7 +362,7 @@ inline int q4_serve(Q4Engine& E, const ServeCfg& cfg) {
             df2_run = df2_run_own.get();
         }
     }
-    proto("INFO engine=strata-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=cuda model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=%s vram_ranks=%d host_ranks=%d spec=%s images=%d loop=%d%s%s",
+    proto("INFO engine=quasar-q4-lite-serve-0 arch=qwen4exp_q4_lite backend=cuda model=%s layers=%d vocab=%d chunk=%d session_reuse=1 tier=%s vram_ranks=%d host_ranks=%d spec=%s images=%d loop=%d%s%s",
           cfg.model_base.c_str(), cfg.layers, V, cfg.chunk, cfg.tier.c_str(), cfg.vram_ranks, cfg.host_ranks,
           df2_dev ? "dflash2" : (cfg.mtp ? "mtp" : "off"),
           cfg.vision && E.mm_enabled() ? 1 : 0, cfg.loop_passes >= 2 ? 1 : 0,
@@ -447,7 +447,7 @@ inline int q4_serve(Q4Engine& E, const ServeCfg& cfg) {
 
         // ---- prefill, in chunks
         const double t0 = mm_req ? t_pic0 : now_s();   // the prompt time of a picture request includes encoding the pictures
-        // STRATA_HALO_Q4 (Strix Halo): a greedy request without penalties takes its tokens from the device argmax (the first index of the maximum, as pick) and the device's finite check
+        // QUASAR_HALO_Q4 (Strix Halo): a greedy request without penalties takes its tokens from the device argmax (the first index of the maximum, as pick) and the device's finite check
         // (every 97th logit, as finite_row) instead of copying the 248,320 logits of every token to the host
         const bool dev_pick = E.halo_mode() != 0 && q.temperature <= 0.0f && !q.has_penalty();
         int dev_tok = -1;
@@ -640,4 +640,4 @@ inline int q4_serve(Q4Engine& E, const ServeCfg& cfg) {
     return 0;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

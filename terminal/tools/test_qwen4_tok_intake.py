@@ -1,5 +1,5 @@
 """tools/qwen4_tok_intake.py against a local copy of the HF repo's small files (tiktoken.model, tokenizer-compat/tokenizer.json, ...).
-Set STRATA_QWEN4_HF_DIR to that folder; without it the tests skip (the files are 18 MB and not vendored).  The vendored-only checks are in serve/test_qwen4_dialect.py."""
+Set QUASAR_QWEN4_HF_DIR to that folder; without it the tests skip (the files are 18 MB and not vendored).  The vendored-only checks are in serve/test_qwen4_dialect.py."""
 from __future__ import annotations
 
 import os
@@ -12,19 +12,19 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import qwen4_tok_intake as T  # noqa: E402
 
-HF = os.environ.get("STRATA_QWEN4_HF_DIR")
+HF = os.environ.get("QUASAR_QWEN4_HF_DIR")
 
 
-@unittest.skipUnless(HF and Path(HF, "tiktoken.model").is_file(), "STRATA_QWEN4_HF_DIR is not set")
+@unittest.skipUnless(HF and Path(HF, "tiktoken.model").is_file(), "QUASAR_QWEN4_HF_DIR is not set")
 class Intake(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.rep, cls.golden = T.run(Path(HF))
 
-    def test_vocabulary_is_strata_qwen35(self):
+    def test_vocabulary_is_quasar_qwen35(self):
         v = self.rep["vocabulary"]
         self.assertTrue(v["vocab_ok"])
-        self.assertTrue(v["pattern_equal_to_strata_qwen35"])
+        self.assertTrue(v["pattern_equal_to_quasar_qwen35"])
         self.assertEqual(v["id_bytes_mismatch"], 0)
         self.assertEqual(v["corpus_id_differences"], 0)
         self.assertTrue(v["control_ids_agree"])
@@ -41,7 +41,7 @@ class Intake(unittest.TestCase):
 
     def test_parse_agrees_except_for_schema_typed_digits(self):
         bad = [r["case"] for r in self.rep["parse"]["cases"] if not r.get("equal")]
-        self.assertEqual(bad, ["call_two_text"])          # the reference json-decodes `75001` to an int, Strata keeps the schema's string
+        self.assertEqual(bad, ["call_two_text"])          # the reference json-decodes `75001` to an int, Quasar keeps the schema's string
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
-"""0221 APPTUI: `strata launch --parallel N` takes up to 64 (the GRID lane's 64-client server target) and says plainly when a family or a card cannot hold N.
+"""0221 APPTUI: `quasar launch --parallel N` takes up to 64 (the GRID lane's 64-client server target) and says plainly when a family or a card cannot hold N.
 
-Limits, from the engines: strata-inkling runs up to 64 slots (kMaxParallelSlots); the Strata engine's batch window holds 16 rows in the CUDA and HIP builds and
-8 in the others (a lone card cannot run more); strata-hy4 answers one request. The default stays what it was (fit to the card).
+Limits, from the engines: quasar-inkling runs up to 64 slots (kMaxParallelSlots); the Quasar engine's batch window holds 16 rows in the CUDA and HIP builds and
+8 in the others (a lone card cannot run more); quasar-hy4 answers one request. The default stays what it was (fit to the card).
 Nothing is started."""
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import argparse
 import unittest
 
-from strata_cli.launch import cmd
-from strata_cli.launch import settings as S
+from quasar_cli.launch import cmd
+from quasar_cli.launch import settings as S
 
 
 def levels(s, **kw):
@@ -90,7 +90,7 @@ class PerFamily(unittest.TestCase):
 
 class SetupGetsTheSlots(unittest.TestCase):
     def test_setup_args_carry_parallel_for_inkling_only(self):
-        from strata_cli.launch.runner import Runner
+        from quasar_cli.launch.runner import Runner
         from tests.terminal.launch_support import HW_12, Home, catalog
         with Home():
             ink = Runner(S.LaunchSettings(family="inkling-2-mini", model="SQ-10", context=32768, parallel=64), catalog=catalog(HW_12)).setup_args()
@@ -101,7 +101,7 @@ class SetupGetsTheSlots(unittest.TestCase):
             self.assertNotIn("--parallel", qwen)
 
     def test_the_planner_makes_room_for_the_slots(self):
-        from strata_control import inkling_fit as F
+        from quasar_control import inkling_fit as F
         one = F.place("SQ-10", 12.0, 64.0, False, 32768, False, parallel=1)
         many = F.place("SQ-10", 12.0, 64.0, False, 32768, False, parallel=64)
         self.assertLess(many["vram_gb"], one["vram_gb"])

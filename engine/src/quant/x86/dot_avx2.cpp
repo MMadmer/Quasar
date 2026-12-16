@@ -1,7 +1,7 @@
 // src/quant/x86/dot_avx2.cpp - the AVX2 tier of the quant layer's dot kernels.
 //
 // What is here: the registration table of the Avx2 contract (the plain kernels `avx2::dot_<N>` come from x86_dots.inc, which is included below
-// and is also each optimised kernel's bit oracle) and Strata's optimised kernels
+// and is also each optimised kernel's bit oracle) and Quasar's optimised kernels
 //
 //     dot_{q8_0_q8_0, q4_K_q8_K, q5_K_q8_K, q6_K_q8_K, iq3_xxs_q8_K, iq4_xs_q8_K}_opt     one weight row x one activation row
 //     dot_{q8_0_q8_0, q4_K_q8_K, iq4_xs_q8_K}_x4_avx2                                      four weight rows x one activation row
@@ -24,7 +24,7 @@
 
 #include "../generic.hpp"
 #include "../registry.hpp"
-#include "strata/quant/dot.hpp"
+#include "quasar/quant/dot.hpp"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define D2_UNROLL4 _Pragma("GCC unroll 4")
@@ -34,7 +34,7 @@
 #define D2_UNROLL8
 #endif
 
-namespace strata::quant {
+namespace quasar::quant {
 namespace avx2 {
 
 #include "x86_helpers.inc"
@@ -244,7 +244,7 @@ inline __m256i iq4_xs_lanes(const uint8_t* xb, const uint8_t* aq) {
 // ============================================================================================================================================
 // the kernels
 // ============================================================================================================================================
-void dot_q8_0_q8_0_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_q8_0_q8_0_opt(int n, float* QUASAR_RESTRICT s, const void* QUASAR_RESTRICT vx, const void* QUASAR_RESTRICT vy) {
     const uint8_t* x = (const uint8_t*)vx;
     const uint8_t* y = (const uint8_t*)vy;
     const int nb = n / 32;
@@ -258,7 +258,7 @@ void dot_q8_0_q8_0_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
     *s = d2_::tree8(acc);
 }
 
-void dot_q8_0_q8_0_x4_avx2(int n, float out[4], const void* STRATA_RESTRICT w_base, size_t row_bytes, const void* STRATA_RESTRICT a) {
+void dot_q8_0_q8_0_x4_avx2(int n, float out[4], const void* QUASAR_RESTRICT w_base, size_t row_bytes, const void* QUASAR_RESTRICT a) {
     const uint8_t* y = (const uint8_t*)a;
     const uint8_t* w0 = (const uint8_t*)w_base;
     const int nb = n / 32;
@@ -289,7 +289,7 @@ inline void q4_K_block(const uint8_t* xb, const uint8_t* yb, __m256& acc, __m256
 }
 }  // namespace d2_
 
-void dot_q4_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_q4_K_q8_K_opt(int n, float* QUASAR_RESTRICT s, const void* QUASAR_RESTRICT vx, const void* QUASAR_RESTRICT vy) {
     const uint8_t* x = (const uint8_t*)vx;
     const uint8_t* y = (const uint8_t*)vy;
     const int nb = n / 256;
@@ -302,7 +302,7 @@ void dot_q4_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
     *s = d2_::tree8(acc) - d2_::tree4_even(accm);
 }
 
-void dot_q4_K_q8_K_x4_avx2(int n, float out[4], const void* STRATA_RESTRICT w_base, size_t row_bytes, const void* STRATA_RESTRICT a) {
+void dot_q4_K_q8_K_x4_avx2(int n, float out[4], const void* QUASAR_RESTRICT w_base, size_t row_bytes, const void* QUASAR_RESTRICT a) {
     const uint8_t* y = (const uint8_t*)a;
     const uint8_t* w0 = (const uint8_t*)w_base;
     const int nb = n / 256;
@@ -319,7 +319,7 @@ void dot_q4_K_q8_K_x4_avx2(int n, float out[4], const void* STRATA_RESTRICT w_ba
     for (int r = 0; r < 4; ++r) out[r] = d2_::tree8(acc[r]) - d2_::tree4_even(accm[r]);
 }
 
-void dot_q5_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_q5_K_q8_K_opt(int n, float* QUASAR_RESTRICT s, const void* QUASAR_RESTRICT vx, const void* QUASAR_RESTRICT vy) {
     const uint8_t* x = (const uint8_t*)vx;
     const uint8_t* y = (const uint8_t*)vy;
     const int nb = n / 256;
@@ -346,7 +346,7 @@ void dot_q5_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
     *s = d2_::tree8(acc) - accm;
 }
 
-void dot_q6_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_q6_K_q8_K_opt(int n, float* QUASAR_RESTRICT s, const void* QUASAR_RESTRICT vx, const void* QUASAR_RESTRICT vy) {
     const uint8_t* x = (const uint8_t*)vx;
     const uint8_t* y = (const uint8_t*)vy;
     const int nb = n / 256;
@@ -360,7 +360,7 @@ void dot_q6_K_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTR
     *s = d2_::tree8(acc);
 }
 
-void dot_iq4_xs_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_iq4_xs_q8_K_opt(int n, float* QUASAR_RESTRICT s, const void* QUASAR_RESTRICT vx, const void* QUASAR_RESTRICT vy) {
     const uint8_t* x = (const uint8_t*)vx;
     const uint8_t* y = (const uint8_t*)vy;
     const int nb = n / 256;
@@ -374,7 +374,7 @@ void dot_iq4_xs_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RES
     *s = d2_::tree8(acc);
 }
 
-void dot_iq4_xs_q8_K_x4_avx2(int n, float out[4], const void* STRATA_RESTRICT w_base, size_t row_bytes, const void* STRATA_RESTRICT a) {
+void dot_iq4_xs_q8_K_x4_avx2(int n, float out[4], const void* QUASAR_RESTRICT w_base, size_t row_bytes, const void* QUASAR_RESTRICT a) {
     const uint8_t* y = (const uint8_t*)a;
     const uint8_t* w0 = (const uint8_t*)w_base;
     const int nb = n / 256;
@@ -395,7 +395,7 @@ void dot_iq4_xs_q8_K_x4_avx2(int n, float out[4], const void* STRATA_RESTRICT w_
 // ============================================================================================================================================
 // IQ3_XXS x Q8_K : 98-byte blocks: d half, 64 grid indices, 8 x uint32 (four 7-bit sign indices + a 4-bit scale)
 // ============================================================================================================================================
-void dot_iq3_xxs_q8_K_opt(int n, float* STRATA_RESTRICT s, const void* STRATA_RESTRICT vx, const void* STRATA_RESTRICT vy) {
+void dot_iq3_xxs_q8_K_opt(int n, float* QUASAR_RESTRICT s, const void* QUASAR_RESTRICT vx, const void* QUASAR_RESTRICT vy) {
     const uint8_t* x = (const uint8_t*)vx;
     const uint8_t* y = (const uint8_t*)vy;
     const int nb = n / 256;
@@ -472,4 +472,4 @@ const DotX4Kernel kX4Table[] = {
 DotTable avx2_dot_table() noexcept { return {kTable, (int)(sizeof kTable / sizeof kTable[0])}; }
 DotX4Table avx2_dot_x4_table() noexcept { return {kX4Table, (int)(sizeof kX4Table / sizeof kX4Table[0])}; }
 
-}  // namespace strata::quant
+}  // namespace quasar::quant

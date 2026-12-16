@@ -1,5 +1,5 @@
 // engine/metal/src/hy4flash_gguf/gguf_geometry_own.cpp - gguf::type_geometry for the hy4-flash GGUF files, from own_quant.h
-// (FORMAT-SPEC.md), so the standalone strata_hy4_flash_metal does not link ref_quant.  See metal/src/gguf_geometry.h.
+// (FORMAT-SPEC.md), so the standalone quasar_hy4_flash_metal does not link ref_quant.  See metal/src/gguf_geometry.h.
 #include "gguf_geometry.h"
 
 #include "own_quant.h"

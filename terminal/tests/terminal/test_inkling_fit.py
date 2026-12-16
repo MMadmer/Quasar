@@ -11,7 +11,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import inkling_family, inkling_fit, pictures, shape_engine, transfer
+from quasar_control import inkling_family, inkling_fit, pictures, shape_engine, transfer
 
 
 class TestInklingFitAndHardwareSelection(unittest.TestCase):
@@ -176,7 +176,7 @@ class TestInklingFitAndHardwareSelection(unittest.TestCase):
             self.assertEqual(p_dual["ram_gb"], 0.0)
             self.assertEqual(p_dual["ssd_gb"], 0.0)
 
-    def test_all_gguf_and_strata_builds_across_all_vram_and_uma_tiers(self):
+    def test_all_gguf_and_quasar_builds_across_all_vram_and_uma_tiers(self):
         # 0.2.23: GGUF_ORDER is every GGUF build the engine reads (the offered GSQ-RCO IQ3_S and UD-Q4_K_XL first, then the nine Unsloth quants that are no longer offered
         # but keep working where installed); ORDER is only what is offered
         unsloth_quants = (
@@ -185,7 +185,7 @@ class TestInklingFitAndHardwareSelection(unittest.TestCase):
         )
         self.assertEqual(set(inkling_fit.GGUF_ORDER), {"GSQ-RCO-IQ3_S", *unsloth_quants})
         self.assertEqual(tuple(inkling_fit.GGUF_ORDER[:2]), ("GSQ-RCO-IQ3_S", "UD-Q4_K_XL"))
-        all_builds = (*inkling_fit.STRATA_ORDER, *inkling_fit.GGUF_ORDER)
+        all_builds = (*inkling_fit.QUASAR_ORDER, *inkling_fit.GGUF_ORDER)
 
         # Discrete tiers: 4, 6, 8, 10, 12, 16, 24, 32 GiB
         for vram, ram in ((4, 16), (6, 16), (8, 32), (10, 32), (12, 32), (16, 64), (24, 64), (32, 128)):
@@ -235,18 +235,18 @@ class TestInklingFitAndHardwareSelection(unittest.TestCase):
     def test_shape_engine_and_family_wiring(self):
         self.assertEqual(shape_engine.INKLING_SHAPE, "inkling2")
         self.assertIn("inkling2", shape_engine.CUSTOM_SHAPES)
-        self.assertEqual(shape_engine.component_id("inkling2"), "strata-inkling")
-        self.assertEqual(shape_engine.shape_of_component("strata-inkling"), "inkling2")
-        self.assertEqual(shape_engine.exe_name("inkling2"), "strata-inkling.exe" if os.name == "nt" else "strata-inkling")
-        self.assertEqual(shape_engine.exe_name("inkling2", target="linux-x86_64"), "strata-inkling")
-        self.assertEqual(shape_engine.exe_name("inkling2", target="linux-aarch64"), "strata-inkling")
-        self.assertEqual(shape_engine.exe_name("inkling2", target="macos-arm64"), "strata-inkling")
-        self.assertEqual(shape_engine.exe_name("inkling2", target="windows-x86_64"), "strata-inkling.exe")
+        self.assertEqual(shape_engine.component_id("inkling2"), "quasar-inkling")
+        self.assertEqual(shape_engine.shape_of_component("quasar-inkling"), "inkling2")
+        self.assertEqual(shape_engine.exe_name("inkling2"), "quasar-inkling.exe" if os.name == "nt" else "quasar-inkling")
+        self.assertEqual(shape_engine.exe_name("inkling2", target="linux-x86_64"), "quasar-inkling")
+        self.assertEqual(shape_engine.exe_name("inkling2", target="linux-aarch64"), "quasar-inkling")
+        self.assertEqual(shape_engine.exe_name("inkling2", target="macos-arm64"), "quasar-inkling")
+        self.assertEqual(shape_engine.exe_name("inkling2", target="windows-x86_64"), "quasar-inkling.exe")
         import json
-        from strata_cli.launch import harness
-        t = harness.Target("http://127.0.0.1:8080", "strata-local", "inkling-2-mini-sq-20", 32768)
+        from quasar_cli.launch import harness
+        t = harness.Target("http://127.0.0.1:8080", "quasar-local", "inkling-2-mini-sq-20", 32768)
         oc_ink = json.loads(harness.opencode_file(t))
-        self.assertFalse(oc_ink["providers"]["strata"]["models"]["inkling-2-mini-sq-20"]["capabilities"]["reasoning"]["supported"])
+        self.assertFalse(oc_ink["providers"]["quasar"]["models"]["inkling-2-mini-sq-20"]["capabilities"]["reasoning"]["supported"])
         self.assertIn("reasoning: false", harness.omp_models(t))
         self.assertIn("defaultThinkingLevel: off", harness.omp_config(t))
         self.assertIn('"defaultThinkingLevel": "off"', harness.pi_settings(t))
@@ -279,9 +279,9 @@ class TestInklingFitAndHardwareSelection(unittest.TestCase):
             self.assertEqual(h_pub, {})
 
     def test_dgx_spark_gb10_linux_aarch64_auto_selects_sq20(self):
-        from strata_control import targets
+        from quasar_control import targets
         import setup as setup_mod
-        from tools import strata_mcp
+        from tools import quasar_mcp
 
         ok, why = targets.backend_supported("cuda", "linux-aarch64")
         self.assertTrue(ok, why)
@@ -303,7 +303,7 @@ class TestInklingFitAndHardwareSelection(unittest.TestCase):
             self.assertEqual(rec["build"], "SQ-20")
             self.assertTrue(rec["fits"])
             self.assertEqual(rec["mode"], "full_vram")
-            row = strata_mcp.Strata.inkling_fit_row(None, "SQ-20", 128.0, [gpu])
+            row = quasar_mcp.Quasar.inkling_fit_row(None, "SQ-20", 128.0, [gpu])
             self.assertIsNotNone(row)
             self.assertTrue(row["recommended"])
             self.assertTrue(row["unified"])

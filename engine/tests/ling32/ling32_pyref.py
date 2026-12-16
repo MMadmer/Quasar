@@ -127,7 +127,7 @@ def pad16k(b: bytes) -> bytes:
     return b if rem == 0 else b + b"\x00" * (PAGE - rem)
 
 
-class StrataV11:
+class QuasarV11:
     """Reader for .strata v1.1 (16 KiB layout)."""
 
     def __init__(self, path: str):
@@ -344,7 +344,7 @@ def build_fixture(out_path: str, seed: int = 20261130, wide: bool = False) -> No
     if os.path.exists(tpl):
         chat_template = open(tpl, encoding="utf-8", newline="").read()
     manifest = {
-        "format": "strata/1.1", "page_alignment_bytes": PAGE, "strata_family": "bailing_moe_v3", "build": "FIXTURE",
+        "format": "quasar/1.1", "page_alignment_bytes": PAGE, "quasar_family": "bailing_moe_v3", "build": "FIXTURE",
         "universal_tiered_container": True, "mla_absorbable": True,
         "config": {"model_type": "bailing_moe_v3_vl", "text_config": c},
         "n_moe_layers": n_moe, "n_experts_per_layer": NE,
@@ -435,7 +435,7 @@ def build_mtp_fixture(out_path: str, seed: int = 20261201, wide: bool = False) -
         struct.pack_into(EXP_FMT, sec3, eid * 32, eid, gc, dc, 0, 0, b_off, len(slab), dn_off, eid, 0)
     sec3_b, sec4_b = pad16k(bytes(sec3)), pad16k(bytes(sec4))
     manifest = {
-        "format": "strata/1.1", "page_alignment_bytes": PAGE, "strata_family": "bailing_moe_v3", "kind": "mtp_sidecar", "build": "MTP-FIXTURE",
+        "format": "quasar/1.1", "page_alignment_bytes": PAGE, "quasar_family": "bailing_moe_v3", "kind": "mtp_sidecar", "build": "MTP-FIXTURE",
         "license": {"spdx": "MIT", "text": "fixture", "attribution": "fixture"}, "mtp": {"layer_index": c["num_hidden_layers"], "gu_code": "S4_K", "dn_code": "S4_K", "dense_code": "S8_K"},
         "config": {"model_type": "bailing_moe_v3_vl", "text_config": c}, "trunk_tensors": idx1, "n_moe_layers": 1, "n_experts_per_layer": NE,
     }
@@ -519,7 +519,7 @@ def alf_lb_route(logits, bias, n_group, topk_group, top_k, scale):
 
 class Ling32Ref:
     def __init__(self, path: str, clamp_order: str = "silu_first"):
-        self.st = StrataV11(path)
+        self.st = QuasarV11(path)
         self.c = self.st.cfg
         self.clamp_order = clamp_order
         c = self.c
@@ -688,7 +688,7 @@ def main():
     elif args.cmd == "make-fixture":
         build_fixture(args.out, args.seed, args.wide)
     elif args.cmd == "info":
-        s = StrataV11(args.file)
+        s = QuasarV11(args.file)
         print(json.dumps({"sections": [{k: (v.hex()[:16] if k == "sha" else v) for k, v in x.items()} for x in s.sec],
                           "trunk": len(s.trunk), "sec2": len(s.sec2), "experts": len(s.experts)}, indent=1))
     elif args.cmd == "codec-vectors":

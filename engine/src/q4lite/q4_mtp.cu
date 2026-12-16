@@ -17,8 +17,8 @@
 #include "q4_r9700_draft.hpp"
 #include "q4_mtp_q4math.hpp"
 #include "ling32_kernels.hpp"
-#include "strata/core/q4_arch_switch.hpp"
-#include "strata/spec/suffix_drafter.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
+#include "quasar/spec/suffix_drafter.hpp"
 
 #include <cuda_fp16.h>
 
@@ -31,9 +31,9 @@
 #include <map>
 #include <random>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
-namespace L = strata::ling32::gpu;
+namespace L = quasar::ling32::gpu;
 
 namespace {
 
@@ -77,7 +77,7 @@ __global__ void swiglu_kernel(const float* __restrict__ g, const float* __restri
     if (i < n) { const float a = g[i]; out[i] = a / (1.0f + expf(-a)) * u[i]; }
 }
 
-// ---- STRATA_HALO_Q4 Stage 2+3: 32 MB MALL-resident Q4_G64 / Q8_G64 MTP trunk & draft-head weights + Wave32 WPR=1 Q8_1 v_dot4 GEMV
+// ---- QUASAR_HALO_Q4 Stage 2+3: 32 MB MALL-resident Q4_G64 / Q8_G64 MTP trunk & draft-head weights + Wave32 WPR=1 Q8_1 v_dot4 GEMV
 // Every 2D MTP matrix has K % 256 == 0.  Q4_G64 packs 8 signed 4-bit nibbles (bias +8, values [1..15]) into one uint32_t per lane:
 // low nibbles of bytes 0..3 hold q[0..3]+8, high nibbles of bytes 0..3 hold q[4..7]+8 (2-op borrow-free unpack for __dp4a!).
 struct MtpMat {
@@ -140,7 +140,7 @@ __global__ void __launch_bounds__(128) k_mtp_gemv_bf16(const uint16_t* __restric
 }
 
 __device__ __forceinline__ int mtp_dp4a(int a, int b, int c) {
-#if defined(STRATA_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
+#if defined(QUASAR_USE_HIP) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 610)
     return __dp4a(a, b, c);
 #else
     int r = c;
@@ -208,7 +208,7 @@ __global__ void __launch_bounds__(128) k_s8f_to_q4g64(const uint8_t* __restrict_
 }
 
 // Indexed GPU load-time quantization of file-form S8_K [V, K] -> Q4_G64 [rows, K/8] for arbitrary vocab ID list `id_map`.
-// Used by STRATA_R9700_Q4 to pack BPE prefix (0..32767) + Qwen4 special tokens (151640..151679, 248040..248319) = 33,088 rows (~35.5 MiB)
+// Used by QUASAR_R9700_Q4 to pack BPE prefix (0..32767) + Qwen4 special tokens (151640..151679, 248040..248319) = 33,088 rows (~35.5 MiB)
 // so MTP trunk (28.5 MiB) + draft head (35.5 MiB) = 64.0 MiB fits 100% inside R9700's 64 MB L3 Infinity Cache!
 __global__ void __launch_bounds__(128) k_s8f_to_q4g64_indexed(const uint8_t* __restrict__ W, const int* __restrict__ id_map, int rows, int K, uint32_t* __restrict__ q4_out, float* __restrict__ sc_out) {
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
@@ -751,7 +751,7 @@ struct Q4Mtp::Impl {
     int halo = 0;
     int r9700 = 0;
     int mtp_bits = 32;          // 32 = stock fp32, 4 = Q4_G64 (~28.5 MiB L3/MALL), 8 = Q8_G64 (~54 MiB)
-    // weights (fp32 + optional STRATA_HALO_Q4 quantized MALL arena)
+    // weights (fp32 + optional QUASAR_HALO_Q4 quantized MALL arena)
     float* warena = nullptr;
     size_t warena_bytes = 0;
     uint8_t* qarena = nullptr;
@@ -816,11 +816,11 @@ struct Q4Mtp::Impl {
     float* d_conf = nullptr;        // [8] the draft head's top-1 probability of each draft of the round (--mtp-conf)
     float* conf_dst = nullptr;       // where the next head pass writes its confidence (nullptr: not computed)
     bool need_conf = false;          // true only when --mtp-conf > 0; false allows lossless bit-plane draft head (the Strix Halo always computes it: its min_p gate reads it)
-    int* tok2_dst = nullptr;        // STRATA_HALO_Q4: runner-up Top-2 token output from screen_top2_minp_gate (nullptr if unused)
+    int* tok2_dst = nullptr;        // QUASAR_HALO_Q4: runner-up Top-2 token output from screen_top2_minp_gate (nullptr if unused)
     int* h_report = nullptr;        // pinned
-    gpu::Q8Blk *q8x = nullptr, *q8a = nullptr, *q8tmp = nullptr;   // STRATA_HALO_Q4: Q8_1 routed-expert & trunk/head activations (1..16 rows)
+    gpu::Q8Blk *q8x = nullptr, *q8a = nullptr, *q8tmp = nullptr;   // QUASAR_HALO_Q4: Q8_1 routed-expert & trunk/head activations (1..16 rows)
     int q8_max = 0;
-    MtpMat head_q4;                 // STRATA_HALO_Q4 / STRATA_R9700_Q4: GPU-quantized Q4_G64 draft head from tgt->head
+    MtpMat head_q4;                 // QUASAR_HALO_Q4 / QUASAR_R9700_Q4: GPU-quantized Q4_G64 draft head from tgt->head
     uint32_t* head_q4_buf = nullptr;
     float* head_q4_sc = nullptr;
     int* head_q4_id_map = nullptr;  // optional [head_q4.rows] BPE+special vocab ID map
@@ -895,19 +895,19 @@ bool Q4Mtp::load(const Q4File& f, int device, std::string& err) {
     I.r9700 = r9700_draft_mode(device);
     I.mtp_bits = 32;
     if (I.halo) {
-        const int req = halo_q4_env_sub_int("STRATA_HALO_Q4_MTP_BITS", 8);
+        const int req = halo_q4_env_sub_int("QUASAR_HALO_Q4_MTP_BITS", 8);
         I.mtp_bits = (req == 4) ? 4 : (req == 32 ? 32 : 8);
     } else if (I.r9700) {
         const int req = r9700_mtp_bits(device);
         I.mtp_bits = (req == 8) ? 8 : (req == 32 ? 32 : 4);
     } else if (!I.use_q8_trunk) {
-        const bool force_f32 = strata::core::q4_arch_env_on("STRATA_Q4_MTP_F32");
-        if (!force_f32 && strata::core::q4_arch_flag("STRATA_Q4_MTP_BF16")) I.mtp_bits = 16;
+        const bool force_f32 = quasar::core::q4_arch_env_on("QUASAR_Q4_MTP_F32");
+        if (!force_f32 && quasar::core::q4_arch_flag("QUASAR_Q4_MTP_BF16")) I.mtp_bits = 16;
     }
     const Q4Cfg& c = I.c;
     if (!cu_ok(cudaSetDevice(device), "cudaSetDevice", err)) return false;
     if (f.man().shard_role.rfind("mtp", 0) != 0) { err = "not an MTP sidecar (shard_role '" + f.man().shard_role + "')"; return false; }
-    // ---- trunk: 1D vectors in warena (fp32); 2D matrices in warena (fp32 when switch off) or compact qarena (Q4_G64 ~28.5 MiB MALL / Q8_G64 ~54 MiB when STRATA_HALO_Q4=1)
+    // ---- trunk: 1D vectors in warena (fp32); 2D matrices in warena (fp32 when switch off) or compact qarena (Q4_G64 ~28.5 MiB MALL / Q8_G64 ~54 MiB when QUASAR_HALO_Q4=1)
     struct VecItem { std::string name; int64_t numel; float add; const float** dst; };
     struct MatItem { std::string name; int rows; int cols; MtpMat* dst; };
     const std::string a = "mtp.layers.0.attn_hyper_connection.", m = "mtp.layers.0.mlp_hyper_connection.", fh = "mtp.hyper_connection_mixer.", sa = "mtp.layers.0.self_attn.", ml = "mtp.layers.0.mlp.";
@@ -1140,14 +1140,14 @@ bool Q4Mtp::init(const GpuModel& target, const EngineOptions& eo, cudaStream_t s
         int* ip = static_cast<int*>(take(128 * 4));
         I.d_dr = ip; I.d_pn = ip + 8; I.d_pos = ip + 16; I.d_report = ip + 24; I.d_aux = ip + 64; I.d_conf = reinterpret_cast<float*>(ip + 72); I.d_dr2 = ip + 88;
     }
-    if (I.halo == 2 && halo_q4_env_sub("STRATA_HALO_Q4_ACTQ8", true)) {
+    if (I.halo == 2 && halo_q4_env_sub("QUASAR_HALO_Q4_ACTQ8", true)) {
         const int qm = std::min<int>(I.M, 16);
         if (!cu_ok(cudaMalloc(reinterpret_cast<void**>(&I.q8x), static_cast<size_t>(qm) * (D / 64) * sizeof(gpu::Q8Blk)), "MTP q8x", err) ||
             !cu_ok(cudaMalloc(reinterpret_cast<void**>(&I.q8a), static_cast<size_t>(qm) * c.top_k * (c.I_moe / 64) * sizeof(gpu::Q8Blk)), "MTP q8a", err))
             return false;
         I.q8_max = qm;
     }
-    if ((I.halo && halo_q4_env_sub("STRATA_HALO_Q4_MTP_Q8", true)) || I.r9700) {
+    if ((I.halo && halo_q4_env_sub("QUASAR_HALO_Q4_MTP_Q8", true)) || I.r9700) {
         const size_t max_k = static_cast<size_t>(std::max<int>(c.hcD(), 8192));
         if (!cu_ok(cudaMalloc(reinterpret_cast<void**>(&I.q8tmp), static_cast<size_t>(16) * (max_k / 64) * sizeof(gpu::Q8Blk)), "MTP q8tmp", err)) return false;
     }
@@ -1330,7 +1330,7 @@ bool Q4Mtp::Impl::body(int n, const float* d_R, const int* ids_dev, int mode, in
         if (use_screen && screen_rows > 0) {
             gemv_dense(screen, xlast, 1, lg, screen_rows, s);
             if (halo) {
-                // STRATA_HALO_Q4: single-launch Wave32 Top-1 + Top-2 + min_p confidence gate (0 CPU syncs)
+                // QUASAR_HALO_Q4: single-launch Wave32 Top-1 + Top-2 + min_p confidence gate (0 CPU syncs)
                 gpu::screen_top2_minp_gate(lg, d_screen_ids, screen_rows, 0.0f, d_tok_out, tok2_dst, conf_dst, nullptr, s);
             } else {
                 if (conf_dst) gpu::top1_prob(lg, screen_rows, conf_dst, s);
@@ -1350,7 +1350,7 @@ bool Q4Mtp::Impl::body(int n, const float* d_R, const int* ids_dev, int mode, in
                 gpu::argmax_rows_q4(lg, 1, shortlist_q4.rows, d_tok_out, 2048, s);
             }
         } else if ((halo || r9700) && head_q4.q4 && head_q4.rows > 0) {
-            // STRATA_HALO_Q4 / STRATA_R9700_Q4: L3-resident GPU-quantized Q4_G64 draft head + single-launch Wave32 Top-1/Top-2/conf
+            // QUASAR_HALO_Q4 / QUASAR_R9700_Q4: L3-resident GPU-quantized Q4_G64 draft head + single-launch Wave32 Top-1/Top-2/conf
             gemv_mtp(head_q4, head_q4.rows, D, xlast, 1, lg, s, q8tmp);
             if (r9700) {
                 gpu::screen_top2_minp_gate(lg, head_q4_id_map, head_q4.rows, 0.0f, d_tok_out, tok2_dst, conf_dst, nullptr, s);
@@ -1367,7 +1367,7 @@ bool Q4Mtp::Impl::body(int n, const float* d_R, const int* ids_dev, int mode, in
             // Blackwell lossless Bit-Plane S8_K full-vocab draft head (99.8% pruning)
             gpu::bw_vhead_argmax(tgt->vhead_bp, vhead_sc, xlast, 1, d_tok_out, s);
         } else if ((gpu::rdna23_mtp_on(device) || halo) && head_rows > 0 && head_rows < c.V && tgt->head.p && tgt->head.code == 8 && (tgt->head.cols & 255) == 0) {
-            // STRATA_RDNA23 / STRATA_HALO_Q4 (no packed S8_K copy): the draft head over the first head_rows token ids straight from the file-form S8_K (no tgt->head.qp)
+            // QUASAR_RDNA23 / QUASAR_HALO_Q4 (no packed S8_K copy): the draft head over the first head_rows token ids straight from the file-form S8_K (no tgt->head.qp)
             gpu::gemv_s8f(tgt->head.p, head_rows, tgt->head.cols, xlast, 1, lg, head_rows, s);
             if (conf_dst) gpu::top1_prob(lg, head_rows, conf_dst, s);
             gpu::argmax_rows_q4(lg, 1, head_rows, d_tok_out, 2048, s);
@@ -1414,7 +1414,7 @@ void Q4Mtp::Impl::build_head_q4(int rows) {
     if (head_q4_sc) { cudaFree(head_q4_sc); head_q4_sc = nullptr; }
     if (head_q4_id_map) { cudaFree(head_q4_id_map); head_q4_id_map = nullptr; }
     head_q4 = MtpMat{};
-    const bool want_halo = halo && halo_q4_env_sub("STRATA_HALO_Q4_MTP_HEAD_Q4", true);
+    const bool want_halo = halo && halo_q4_env_sub("QUASAR_HALO_Q4_MTP_HEAD_Q4", true);
     const bool want_r9700 = r9700 && r9700_mtp_head_q4(device);
     if ((!want_halo && !want_r9700) || !tgt || !tgt->head.p || tgt->head.code != 8 || (tgt->head.cols & 255) != 0) return;
     int eff = rows > 0 ? std::min<int>(rows, c.V) : c.V;
@@ -1432,7 +1432,7 @@ void Q4Mtp::Impl::build_head_q4(int rows) {
             eff = std::min<int>(base_v, c.V);
         }
     } else {
-        const int ov = halo_q4_env_sub_int("STRATA_HALO_Q4_MTP_VOCAB", 0);
+        const int ov = halo_q4_env_sub_int("QUASAR_HALO_Q4_MTP_VOCAB", 0);
         if (ov > 0) eff = std::min<int>(ov, c.V);
     }
     if (eff <= 0 || eff > tgt->head.rows) return;
@@ -1490,8 +1490,8 @@ bool Q4Mtp::load_screen(const Q4File& f, std::string& err) {
     if (static_cast<uint64_t>(full_rows) * row_bytes != th->bytes) { err = "screen head: byte count does not match [rows, D] S4_K"; return false; }
     int rows = full_rows;
     if (I.halo) {
-        // STRATA_HALO_Q4: slice top-K rows (default 16384 = 17.6 MiB inside 32 MB MALL; 0 or 65536 = full 64K)
-        const int cap_rows = halo_q4_env_sub_int("STRATA_HALO_Q4_SCREEN_ROWS", 16384);
+        // QUASAR_HALO_Q4: slice top-K rows (default 16384 = 17.6 MiB inside 32 MB MALL; 0 or 65536 = full 64K)
+        const int cap_rows = halo_q4_env_sub_int("QUASAR_HALO_Q4_SCREEN_ROWS", 16384);
         if (cap_rows > 0 && cap_rows < rows) rows = cap_rows;
     }
     std::vector<uint8_t> raw;
@@ -1524,10 +1524,10 @@ bool Q4Mtp::spec_init(int K, std::string& err) {
         for (int& v : I.gstate_round_t) v = 0;
     }
     I.K = K;
-    // Build Strata-native Blackwell Q4_G64 draft head:
+    // Build Quasar-native Blackwell Q4_G64 draft head:
     //   - Default when head_rows == 0 & V == 248,320: BPE merge-order base (0..49151) + Qwen special tokens (151640..151679, 248040..248319)
     //     = 49,472 rows (~51.4 MiB, ~16x less BW than S8_K, fits 16 GB GPUs, 100% lossless greedy verification against full 248K target!).
-    //   - Override STRATA_BW_Q4_MTP_BPE=0: full 248,320 vocab (~258 MiB, 3.6x faster than S8_K).
+    //   - Override QUASAR_BW_Q4_MTP_BPE=0: full 248,320 vocab (~258 MiB, 3.6x faster than S8_K).
     //   - Explicit --mtp-vocab N: prefix N rows.
     if (bw::mtp_q8_on(I.device) && !I.use_screen && I.tgt && I.tgt->head.p && I.tgt->head.code == 8) {
         const bool use_bpe = (I.head_rows == 0) && bw::mtp_bpe_on(I.device) && (I.c.V == 248320);
@@ -1671,7 +1671,7 @@ bool Q4Mtp::spec_enqueue_wait(const Q4Engine::SpecDev& sd, int N, int* rep, std:
         int& gst = use_tail ? I.gstate_round_t[N] : I.gstate_round[N];
         if (!I.run_graph(gr, gst, full_round, err)) return false;
     } else if ((I.halo || (I.r9700 && r9700_mtp_graph_on(I.device))) && !profile && I.use_graphs) {
-        // STRATA_HALO_Q4: fuse refresh + all K-1 draft steps + pack_report into 1 single hipGraph per window size N!
+        // QUASAR_HALO_Q4: fuse refresh + all K-1 draft steps + pack_report into 1 single hipGraph per window size N!
         auto round_body = [&](cudaStream_t st) -> bool {
             if (I.tail > 0 && N > I.tail) {
                 if (!refresh_tail(st)) return false;
@@ -1723,7 +1723,7 @@ bool Q4Mtp::record_tree_round_dev(const Q4Engine::SpecDev& sd, const gpu::BwTree
     I.tok2_dst = I.d_dr2;
     bool ok = I.body(rows, I.d_Rwin, I.d_ids, 2, 0, use_tail > 0 ? (I.d_aux + 1) : tr.d_keep, I.d_dr, nosec, err);
     if (ok) {
-        const bool do_beam = I.Rsel0 && I.d_fork_cont && r9700_draft_env_sub("STRATA_R9700_Q4_MTP_BEAM", true);
+        const bool do_beam = I.Rsel0 && I.d_fork_cont && r9700_draft_env_sub("QUASAR_R9700_Q4_MTP_BEAM", true);
         if (do_beam) {
             cudaMemcpyAsync(I.Rsel0, I.Rsel, static_cast<size_t>(HD) * sizeof(float), cudaMemcpyDeviceToDevice, st);
         }
@@ -1863,9 +1863,9 @@ void spec_accept_sampled_host(const float* win_lg, int N, int V, const int* win,
 
 // ------------------------------------------------------------------------------------------------ the decoder (CLI and serve)
 SpecDecoder::SpecDecoder(Q4Engine& e, Q4Mtp& m, int K) : eng_(e), mtp_(m), K_(K) {
-    if (eng_.halo_mode() != 0 && halo_q4_env_sub("STRATA_HALO_Q4_PLD", false)) {
+    if (eng_.halo_mode() != 0 && halo_q4_env_sub("QUASAR_HALO_Q4_PLD", false)) {
         const size_t cap = static_cast<size_t>(std::max<int>(eng_.opt.max_ctx, 8192)) + 4096;
-        halo_pld_.reset(new strata::spec::SuffixDrafter(3, 64, cap));
+        halo_pld_.reset(new quasar::spec::SuffixDrafter(3, 64, cap));
     }
 }
 SpecDecoder::~SpecDecoder() = default;
@@ -2079,11 +2079,11 @@ bool SpecDecoder::decode(std::vector<int>& seq, int& made, int limit, const Spec
     }
     const bool halo_pld_on = !host_src && halo_pld_ != nullptr;
     const bool dyn_k_on = !host_src && lk_.mtp_tau <= 0.0f && specmoeoff::dyn_draft_k_on() &&
-                          (eng_.host_experts() > 0 || std::getenv("STRATA_Q4_DYN_DRAFT_K") != nullptr) && K >= 2;
+                          (eng_.host_experts() > 0 || std::getenv("QUASAR_Q4_DYN_DRAFT_K") != nullptr) && K >= 2;
     specmoeoff::DynDraftKController dyn_k(/*is_block_drafter=*/false);
     if (dyn_k_on) dyn_k.reset(K);
     const int maxN = host_src ? std::max(K + 1, lk_.max_t) : ((gpu_suf.d_ring || halo_pld_ != nullptr) ? std::max(K + 1, 16) : K + 1);
-    static const bool gpu_sample_on = strata::core::q4_arch_flag("STRATA_Q4_SPEC_GPU");
+    static const bool gpu_sample_on = quasar::core::q4_arch_flag("QUASAR_Q4_SPEC_GPU");
     const bool use_gpu_sample = use_graph && sampled && !force_host && gpu_sample_on && maxN <= gpu::SpecGpuSamplerWs::kMaxN;
     int win[16], rep[40];
     std::vector<float> win_lg, copy;
@@ -2159,7 +2159,7 @@ bool SpecDecoder::decode(std::vector<int>& seq, int& made, int limit, const Spec
             for (int j = 0; j < use; ++j) win[1 + j] = dr_[j];
             mtp_used = use;
             if (halo_pld_on && room - 1 > use) {
-                // STRATA_HALO_Q4: 4-node PLD suffix graft onto the end of the MTP draft chain (0 ms GPU draft cost, lossless N <= 16 verify)
+                // QUASAR_HALO_Q4: 4-node PLD suffix graft onto the end of the MTP draft chain (0 ms GPU draft cost, lossless N <= 16 verify)
                 int32_t graft[8];
                 const int max_g = std::min<int>(4, room - 1 - use);
                 const int ng = max_g > 0 ? halo_pld_->propose_after(reinterpret_cast<const int32_t*>(dr_), use, max_g, graft) : 0;
@@ -2169,7 +2169,7 @@ bool SpecDecoder::decode(std::vector<int>& seq, int& made, int limit, const Spec
                 }
             }
         }
-        // SpecMoEOff++ (STRATA_Q4_PLE_SPEC_BATCH=1): all k+1 candidate tokens [t_0..t_k] are known right now!
+        // SpecMoEOff++ (QUASAR_Q4_PLE_SPEC_BATCH=1): all k+1 candidate tokens [t_0..t_k] are known right now!
         // Kick off ONE batched NVMe Direct-IO prefetch for Layer-2 PLE BEFORE Layer 0 starts!
         if (specmoeoff::ple_spec_batch_on()) eng_.ple_spec_prefetch(win, N);
         const int nd = N - 1;
@@ -2325,18 +2325,18 @@ bool SpecDecoder::decode(std::vector<int>& seq, int& made, int limit, const Spec
 bool spec_generate_greedy(Q4Engine& eng, Q4Mtp& mtp, const int* prompt, int P, int gen, int K, std::vector<int>& out, SpecStats& st, std::string& err, bool graphs) {
     using clk = std::chrono::steady_clock;
     auto ms = [](clk::time_point a, clk::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
-    // K up to 8 with the NVIDIA MTP tree (owner/gpu-rtxpro6000), STRATA_RDNA23 MTP (owner/gpu-rdna23), Halo, or STRATA_Q4_DYN_DRAFT_K; 3 otherwise, as before
+    // K up to 8 with the NVIDIA MTP tree (owner/gpu-rtxpro6000), QUASAR_RDNA23 MTP (owner/gpu-rdna23), Halo, or QUASAR_Q4_DYN_DRAFT_K; 3 otherwise, as before
     const int max_k = (bw::mtp_tree_on(eng.opt.device) || gpu::rdna23_mtp_on(eng.opt.device) || eng.halo_mode() != 0 || r9700_draft_on(eng.opt.device) || specmoeoff::dyn_draft_k_on() || specmoeoff::specmoeoff_on()) ? 8 : 3;
     if (P < 1 || K < 1 || K > max_k) { err = "spec: P >= 1 and 1 <= K <= " + std::to_string(max_k); return false; }
     // Blackwell adaptive confidence-gated MTP boost: when user didn't force --spec 1, expand K -> 4
     // with cumulative confidence threshold tau=0.25 (stops early on hard tokens, hits 4-5 tok/rd on confident spans;
-    // 100% greedy bit-identical in EXACT=1 & FAST; kill switch STRATA_BW_Q4_FIXED_SPEC=1).
+    // 100% greedy bit-identical in EXACT=1 & FAST; kill switch QUASAR_BW_Q4_FIXED_SPEC=1).
     bool adaptive_boost = false;
     int eff_K = K;
     if (bw::spec_boost_on(eng.opt.device) && graphs && K >= 2 && K < 4 && eng.window_ok(5)) {
         eff_K = 4;
         adaptive_boost = true;
-    } else if (specmoeoff::dyn_draft_k_on() && (eng.host_experts() > 0 || std::getenv("STRATA_Q4_DYN_DRAFT_K") != nullptr) && graphs && K >= 2 && K < 6 && eng.window_ok(7)) {
+    } else if (specmoeoff::dyn_draft_k_on() && (eng.host_experts() > 0 || std::getenv("QUASAR_Q4_DYN_DRAFT_K") != nullptr) && graphs && K >= 2 && K < 6 && eng.window_ok(7)) {
         eff_K = 6;
     }
     st = SpecStats();
@@ -2346,11 +2346,11 @@ bool spec_generate_greedy(Q4Engine& eng, Q4Mtp& mtp, const int* prompt, int P, i
     mtp.reset();
     const int maxt = eng.opt.max_tokens;
     int cur = -1, d[8] = {0, 0, 0, 0, 0, 0, 0, 0}, am[16];
-    // eff_K: the NVIDIA boost above (bw::spec_boost_on); K_eff: that, or the STRATA_RDNA23 depth (never both: CUDA vs HIP cards)
+    // eff_K: the NVIDIA boost above (bw::spec_boost_on); K_eff: that, or the QUASAR_RDNA23 depth (never both: CUDA vs HIP cards)
     const bool rdna23_mtp = gpu::rdna23_mtp_on(eng.opt.device);
     int K_eff = eff_K;
     if (rdna23_mtp) {
-        if (const char* sk = std::getenv("STRATA_RDNA23_SPEC_K"); sk && sk[0]) K_eff = std::min(8, std::max(1, std::atoi(sk)));
+        if (const char* sk = std::getenv("QUASAR_RDNA23_SPEC_K"); sk && sk[0]) K_eff = std::min(8, std::max(1, std::atoi(sk)));
         else if (K_eff == 2 && eng.host_experts() > 0) K_eff = 3;
     }
     if ((graphs && eng.window_ok(K_eff + 1)) || (rdna23_mtp && eng.eager_spec_ok(K_eff + 1))) {
@@ -2362,7 +2362,7 @@ bool spec_generate_greedy(Q4Engine& eng, Q4Mtp& mtp, const int* prompt, int P, i
             dec.set_lookup(lc, 16);
         }
         if (rdna23_mtp) {
-            const char* lk = std::getenv("STRATA_RDNA23_LOOKUP");
+            const char* lk = std::getenv("QUASAR_RDNA23_LOOKUP");
             if (!(lk && lk[0] == '0')) {
                 LookupCfg lcfg;
                 lcfg.min_match = (lk && lk[0]) ? std::max(1, std::atoi(lk)) : 3;
@@ -2507,4 +2507,4 @@ bool spec_generate_sampled(Q4Engine& eng, Q4Mtp& mtp, const int* prompt, int P, 
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

@@ -5,7 +5,7 @@
 // 100% CUDA-Graph capturable (pre-allocated workspace, static SMEM, constant grids, 0 host syncs).
 // Stream isolation: bw_verify_dense uses ws.x* + ws.part; bw_verify_moe uses ws.mx* exclusively
 // so shared expert (stream s2) and routed MoE (stream s) can execute concurrently inside a graph.
-// Precision control: NS=2 exact in STRATA_BW_Q4_EXACT=1 (NS=3 override supported), NS=1 in FAST.
+// Precision control: NS=2 exact in QUASAR_BW_Q4_EXACT=1 (NS=3 override supported), NS=1 in FAST.
 #pragma once
 
 #include "ling32_model.hpp"
@@ -14,7 +14,7 @@
 
 #include <cstdint>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 using ling32::ExpertDesc;
 
@@ -52,4 +52,4 @@ bool bw_verify_moe(const uint8_t* sec4, const ExpertDesc* desc, int layer_base,
                    int device, cudaStream_t s,
                    unsigned dn_code_mask = 0u);
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

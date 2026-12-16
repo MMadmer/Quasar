@@ -4,18 +4,18 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/sycl_queue.hpp"
-#include "strata/core/expert_cache.hpp"
-#include "strata/core/uma.hpp"
-#if defined(STRATA_HAVE_Q4S)
-#include "strata/kernels/cpu/expert_layout.hpp"   // (the Q4S pack rule of fill_slot*)
+#include "quasar/sycl_queue.hpp"
+#include "quasar/core/expert_cache.hpp"
+#include "quasar/core/uma.hpp"
+#if defined(QUASAR_HAVE_Q4S)
+#include "quasar/kernels/cpu/expert_layout.hpp"   // (the Q4S pack rule of fill_slot*)
 #endif
 
 // #533's segmented cache uses CUDA's virtual memory management (cuMem*): not on HIP, neither the RDNA backend nor
-// the gfx906 compat build (PR #638), which compiles this file as HIP without STRATA_USE_HIP
-#define STRATA_EC_NO_VMM 1   // SYCL port: no driver virtual memory management on Level Zero (--vram-elastic is CUDA-only, #533)
+// the gfx906 compat build (PR #638), which compiles this file as HIP without QUASAR_USE_HIP
+#define QUASAR_EC_NO_VMM 1   // SYCL port: no driver virtual memory management on Level Zero (--vram-elastic is CUDA-only, #533)
 
-#if !defined(STRATA_EC_NO_VMM)
+#if !defined(QUASAR_EC_NO_VMM)
    // #533: the virtual memory management types (the functions come through the
    // runtime's entry points)
 #endif
@@ -35,7 +35,7 @@
 #include <windows.h>
 #endif
 
-namespace strata::core {
+namespace quasar::core {
 
 // Local (card) memory this process holds, from the DRM clients' fdinfo (i915: drm-total-local0, xe: drm-total-vram0).
 // Level Zero's free-memory query reads the constant total on an Arc A750 (i915): the engine then sized its caches
@@ -74,11 +74,11 @@ static unsigned long long own_drm_local_bytes() {
 }
 
 // #6448 / #4712: is the current device an integrated GPU (one pool of memory with the system)?  dpct's integrated flag (#3729),
-// per device: a box can mix an integrated GPU with a discrete one, and the answer is the CURRENT device's.  STRATA_UMA=1
+// per device: a box can mix an integrated GPU with a discrete one, and the answer is the CURRENT device's.  QUASAR_UMA=1
 // / =0 overrides it for every device.
 bool device_unified_memory() {
-#if !defined(STRATA_HIP_GFX906)   // (the gfx906 compat layer has no cudaDevAttrIntegrated; that GPU is discrete)
-    static const int forced = uma_override(std::getenv("STRATA_UMA"));   // -1: from the device, 0: a card, 1: integrated
+#if !defined(QUASAR_HIP_GFX906)   // (the gfx906 compat layer has no cudaDevAttrIntegrated; that GPU is discrete)
+    static const int forced = uma_override(std::getenv("QUASAR_UMA"));   // -1: from the device, 0: a card, 1: integrated
     if (forced >= 0) return forced == 1;
     static std::atomic<int> uma_cache[64];   // 0 unknown, 1 integrated (unified memory), 2 discrete
     int dev = 0, v = 0;
@@ -94,15 +94,15 @@ bool device_unified_memory() {
     return false;
 }
 
-// STRATA_UMA_HEADROOM_GIB: a whole number of GiB, 0..1024; anything else keeps the default 6 (said once)
+// QUASAR_UMA_HEADROOM_GIB: a whole number of GiB, 0..1024; anything else keeps the default 6 (said once)
 uint64_t uma_headroom_bytes() {
     static const long gib = [] {
-        const char* h = std::getenv("STRATA_UMA_HEADROOM_GIB");
+        const char* h = std::getenv("QUASAR_UMA_HEADROOM_GIB");
         if (h == nullptr) return 6L;
         char* end = nullptr;
         const long v = std::strtol(h, &end, 10);
         if (end != h && *end == '\0' && v >= 0 && v <= 1024) return v;
-        std::fprintf(stderr, "strata: STRATA_UMA_HEADROOM_GIB=%s is not a whole number of GiB (0-1024): using 6\n", h);
+        std::fprintf(stderr, "quasar: QUASAR_UMA_HEADROOM_GIB=%s is not a whole number of GiB (0-1024): using 6\n", h);
         return 6L;
     }();
     return (uint64_t) gib << 30;
@@ -135,10 +135,10 @@ bool uma_memory(uint64_t& available, uint64_t& pooled) {
 }
 
 // #6448 / #4712: what the model may take on an integrated GPU: the RAM the system can give (uma_memory) less the headroom kept
-// for everything else, and never more than the driver lets one context address (`total_b`, 0 = no cap).  STRATA_SYCL_FREE_MIB
+// for everything else, and never more than the driver lets one context address (`total_b`, 0 = no cap).  QUASAR_SYCL_FREE_MIB
 // overrides the computed figure when explicitly set (#2114).
 size_t uma_free_bytes(size_t total_b) {
-    if (const char* free_mib = std::getenv("STRATA_SYCL_FREE_MIB"); free_mib != nullptr && free_mib[0] != '\0') {
+    if (const char* free_mib = std::getenv("QUASAR_SYCL_FREE_MIB"); free_mib != nullptr && free_mib[0] != '\0') {
         const uint64_t forced = (uint64_t) std::strtoull(free_mib, nullptr, 10) << 20;
         return (size_t) (total_b > 0 && forced > total_b ? total_b : forced);
     }
@@ -151,8 +151,8 @@ size_t uma_free_bytes(size_t total_b) {
         char held[96] = "";
         if (pooled > 0)
             std::snprintf(held, sizeof held, " + %.2f GiB the GPU driver holds from an earlier load", (double) pooled / 1073741824.0);
-        std::fprintf(stderr, "strata: integrated GPU, one pool of memory with the system: %.2f GiB of RAM available%s, "
-                             "%.0f GiB kept free for the system (STRATA_UMA_HEADROOM_GIB) -> %.2f GiB for the model\n",
+        std::fprintf(stderr, "quasar: integrated GPU, one pool of memory with the system: %.2f GiB of RAM available%s, "
+                             "%.0f GiB kept free for the system (QUASAR_UMA_HEADROOM_GIB) -> %.2f GiB for the model\n",
                      (double) avail / 1073741824.0, held, (double) head / 1073741824.0, (double) room / 1073741824.0);
     }
     return (size_t) room;
@@ -181,7 +181,7 @@ size_t device_free_bytes() try {
         if (const unsigned long long own = own_drm_local_bytes(); own < total_b) {
             static std::atomic<bool> said{false};
             if (!said.exchange(true))
-                std::fprintf(stderr, "strata: the driver reports no free card memory (xe without ext_intel_free_memory); sizing from the DRM fdinfo (this process holds %.2f GiB)\n", (double) own / 1073741824.0);
+                std::fprintf(stderr, "quasar: the driver reports no free card memory (xe without ext_intel_free_memory); sizing from the DRM fdinfo (this process holds %.2f GiB)\n", (double) own / 1073741824.0);
             free_b = (size_t) (total_b - own);
         }
 #endif
@@ -193,7 +193,7 @@ size_t device_free_bytes() try {
         own > 0 && total_b > own && total_b - own < free_b) {
         static std::atomic<bool> said{false};
         if (free_b + (16ull << 20) >= total_b && !said.exchange(true))
-            std::fprintf(stderr, "strata: the driver reports the whole card as free although this process holds %.2f GiB of it (Arc A750/i915 does this); sizing from the DRM fdinfo instead\n", (double) own / 1073741824.0);
+            std::fprintf(stderr, "quasar: the driver reports the whole card as free although this process holds %.2f GiB of it (Arc A750/i915 does this); sizing from the DRM fdinfo instead\n", (double) own / 1073741824.0);
         free_b = (size_t) (total_b - own);
     }
     return free_b;
@@ -338,7 +338,7 @@ ExpertCache::~ExpertCache() { close(); }
 // ---- #533: the segmented arena (--vram-elastic).  The driver API's virtual memory functions, looked up through the
 // runtime (no link against the driver library): one address range for the whole arena, backed by physical segments,
 // and the tail's segments unmapped / mapped again later.  Nothing here runs unless a segment size was set.
-#if !defined(STRATA_EC_NO_VMM)
+#if !defined(QUASAR_EC_NO_VMM)
 namespace {
 struct Vmm {
     int(CUDAAPI *device_get)(int *, int) = nullptr;
@@ -442,7 +442,7 @@ bool map_segment(const Vmm &v, int dev, dpct::device_ptr va, size_t bytes,
 #endif
 
 bool ExpertCache::open_segmented(uint64_t want, std::string &err) try {
-#if defined(STRATA_EC_NO_VMM)
+#if defined(QUASAR_EC_NO_VMM)
     (void) want;
     err = "ExpertCache: --vram-elastic (a segmented expert cache) is CUDA-only for now";
     return false;
@@ -500,7 +500,7 @@ bool ExpertCache::open_segmented(uint64_t want, std::string &err) try {
     }
     // the reserved VA, so device_offset_end can place a borrowed prompt buffer or a resident expert inside it (the GEMM
     // stages an operand that lies more than 4 GiB in; oneMKL misreads such an operand's last partial tile)
-    strata::device_alloc_register(base_, (size_t) reserved_);
+    quasar::device_alloc_register(base_, (size_t) reserved_);
     return true;
 #endif
 }
@@ -511,7 +511,7 @@ catch (sycl::exception const &exc) {
 }
 
 void ExpertCache::release_segmented() {
-#if !defined(STRATA_EC_NO_VMM)
+#if !defined(QUASAR_EC_NO_VMM)
     const Vmm& v = vmm();
     if (base_ != nullptr) dpct::get_current_device().queues_wait_and_throw();
     const dpct::device_ptr va = reinterpret_cast<dpct::device_ptr>(base_);
@@ -527,7 +527,7 @@ void ExpertCache::release_segmented() {
     seg_size_.clear();
     mapped_segs_ = 0;
     reserved_ = 0;
-    strata::device_alloc_unregister(base_);
+    quasar::device_alloc_unregister(base_);
     base_ = nullptr;
 }
 
@@ -551,7 +551,7 @@ bool ExpertCache::shrink(int64_t keep_bytes, std::string &err) try {
         err = "the expert cache is not segmented (the engine needs --vram-elastic)";
         return false;
     }
-#if defined(STRATA_EC_NO_VMM)
+#if defined(QUASAR_EC_NO_VMM)
     (void) keep_bytes;
     return false;
 #else
@@ -604,7 +604,7 @@ bool ExpertCache::grow(int64_t want_bytes, std::string& err) {
         err = "the expert cache is not segmented (the engine needs --vram-elastic)";
         return false;
     }
-#if defined(STRATA_EC_NO_VMM)
+#if defined(QUASAR_EC_NO_VMM)
     (void) want_bytes;
     return false;
 #else
@@ -636,7 +636,7 @@ bool ExpertCache::grow(int64_t want_bytes, std::string& err) {
 #endif
 }
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
 bool ExpertCache::ensure_blocking_staging(std::size_t bytes, std::string& err) {
     if (bytes <= blocking_staging_bytes_) return true;
     void* next = nullptr;
@@ -715,7 +715,7 @@ bool ExpertCache::open(int64_t n_slots, int64_t n_layers, int64_t n_expert, int6
         base_ = r->base();
         vmm_ = std::move(r);
     } else if (DPCT_CHECK_ERROR(
-                   base_ = (uint8_t *)strata::malloc_device_guarded(
+                   base_ = (uint8_t *)quasar::malloc_device_guarded(
                        (size_t)want, dpct::get_in_order_queue(), "expert cache arena")) != 0 ||
                base_ == nullptr) {   // Level Zero answers a too-large allocation with null, not an exception
         // (an Arc A750 caps one allocation at 4 GiB unless UR_L0_ENABLE_RELAXED_ALLOCATION_LIMITS=1)
@@ -740,7 +740,7 @@ bool ExpertCache::open(int64_t n_slots, int64_t n_layers, int64_t n_expert, int6
     // Zeroed so a slot read before it is filled is a DETERMINISTIC wrong answer rather than whatever the
     // allocator handed back.  A stale block of a previous process's memory would still sum to finite floats.
     if (DPCT_CHECK_ERROR(
-            (strata::big_fill_zero(dpct::get_in_order_queue(), base_, (size_t)want), 0)) !=
+            (quasar::big_fill_zero(dpct::get_in_order_queue(), base_, (size_t)want), 0)) !=
         0) {
         err = "ExpertCache: cudaMemset of the slot arena failed";
         close();
@@ -753,7 +753,7 @@ bool ExpertCache::open(int64_t n_slots, int64_t n_layers, int64_t n_expert, int6
     n_layers_ = n_layers;
     n_expert_ = n_expert;
     blob_ = blob_bytes;
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (!ensure_blocking_staging((std::size_t) blob_, err)) {
         close();
         return false;
@@ -789,7 +789,7 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
     live_slots_ = slots_;
     blob_ = mx;
     off_ = std::move(off);
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (!ensure_blocking_staging((std::size_t) blob_, err)) {
         close();
         return false;
@@ -807,7 +807,7 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
 }
 
 void ExpertCache::close() {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     if (blocking_staging_) (void) cudaFreeHost(blocking_staging_);
     blocking_staging_ = nullptr;
     blocking_staging_bytes_ = 0;
@@ -817,10 +817,10 @@ void ExpertCache::close() {
         release_segmented();
     } else if (vmm_) {
         vmm_.reset();   // unmaps and frees every chunk it still holds
-        strata::device_alloc_unregister(base_);
+        quasar::device_alloc_unregister(base_);
         base_ = nullptr;
     } else if (base_ != nullptr) {
-        strata::device_alloc_unregister(base_);
+        quasar::device_alloc_unregister(base_);
         sycl::free(base_, dpct::get_in_order_queue());
         base_ = nullptr;
     }
@@ -884,7 +884,7 @@ const uint8_t* ExpertCache::device_slot(int32_t slot) const {
     return base_ + (size_t) slot * (size_t) blob_;
 }
 
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
 size_t ExpertCache::slot_capacity(int32_t slot) const {
     if (slot < 0 || slot >= slots_) return 0;
     return (size_t) slot_room(slot);
@@ -896,7 +896,7 @@ bool ExpertCache::scrub_loan_boundary(int32_t first_lent_slot, std::string& err,
     const size_t cap = slot_capacity(first_lent_slot);
     if (dst == nullptr || cap == 0) return true;
     const size_t pad = std::min<size_t>(512, cap);
-    const dpct::err0 e = DPCT_CHECK_ERROR(strata::q_of(stream)->memset(dst, 0, pad));
+    const dpct::err0 e = DPCT_CHECK_ERROR(quasar::q_of(stream)->memset(dst, 0, pad));
     if (e != 0) {
         err = std::string("ExpertCache::scrub_loan_boundary: ") + dpct::get_error_string_dummy(e);
         return false;
@@ -922,8 +922,8 @@ bool ExpertCache::fill_slot(int32_t slot, const uint8_t *host_blob,
               std::to_string(slots_ - 1);
         return false;
     }
-#if defined(STRATA_HAVE_Q4S)
-    const bool q4s_rule = strata::kernels::cpu::expert_layout().sk;   // Q4S: variable-size blobs, checked against the slot; any other pack: the rule without Q4S
+#if defined(QUASAR_HAVE_Q4S)
+    const bool q4s_rule = quasar::kernels::cpu::expert_layout().sk;   // Q4S: variable-size blobs, checked against the slot; any other pack: the rule without Q4S
     if (q4s_rule && bytes > 0 && (size_t) bytes > cap) {
         err = "ExpertCache::fill_slot: blob (" + std::to_string(bytes) + " B) exceeds slot " +
               std::to_string(slot) + " capacity (" + std::to_string(cap) + " B)";
@@ -942,7 +942,7 @@ bool ExpertCache::fill_slot(int32_t slot, const uint8_t *host_blob,
     ensure synchronization behavior.
     */
     const dpct::err0 e =
-        DPCT_CHECK_ERROR(strata::q_of(stream)->memcpy(dst, host_blob, n));
+        DPCT_CHECK_ERROR(quasar::q_of(stream)->memcpy(dst, host_blob, n));
     /*
     DPCT1000: Error handling if-stmt was detected but could not be
     rewritten.
@@ -971,7 +971,7 @@ catch (sycl::exception const &exc) {
 
 bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t *host_blob,
                                      std::string &err, int64_t bytes) try {
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
     const size_t cap = slot_capacity(slot);
 #else
     const size_t n = (size_t) (bytes > 0 && bytes <= blob_ ? bytes : blob_);
@@ -981,8 +981,8 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t *host_blob,
         err = "ExpertCache::fill_slot_blocking: slot outside the arena";
         return false;
     }
-#if defined(STRATA_HAVE_Q4S)
-    const bool q4s_rule = strata::kernels::cpu::expert_layout().sk;   // Q4S: variable-size blobs, checked against the slot; any other pack: the rule without Q4S
+#if defined(QUASAR_HAVE_Q4S)
+    const bool q4s_rule = quasar::kernels::cpu::expert_layout().sk;   // Q4S: variable-size blobs, checked against the slot; any other pack: the rule without Q4S
     if (q4s_rule && bytes > 0 && (size_t) bytes > cap) {
         err = "ExpertCache::fill_slot_blocking: blob (" + std::to_string(bytes) + " B) exceeds slot " +
               std::to_string(slot) + " capacity (" + std::to_string(cap) + " B)";
@@ -994,7 +994,7 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t *host_blob,
         err = "ExpertCache::fill_slot_blocking: the host blob is null";
         return false;
     }
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     // Bound HIP's pageable-source staging to one expert instead of repeatedly
     // registering regions of the mmap. The blocking copy completes before reuse.
     if (!blocking_staging_ || n > blocking_staging_bytes_) {
@@ -1041,7 +1041,7 @@ catch (sycl::exception const &exc) {
 
 bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t *host_blob,
                                    std::string &err, int64_t bytes) try {
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
     const size_t cap = slot_capacity(slot);
 #else
     const size_t n = (size_t) (bytes > 0 && bytes <= blob_ ? bytes : blob_);
@@ -1052,8 +1052,8 @@ bool ExpertCache::fill_slot_queued(int32_t slot, const uint8_t *host_blob,
                              : "ExpertCache::fill_slot_queued: the host blob is null";
         return false;
     }
-#if defined(STRATA_HAVE_Q4S)
-    const bool q4s_rule = strata::kernels::cpu::expert_layout().sk;   // Q4S: variable-size blobs, checked against the slot; any other pack: the rule without Q4S
+#if defined(QUASAR_HAVE_Q4S)
+    const bool q4s_rule = quasar::kernels::cpu::expert_layout().sk;   // Q4S: variable-size blobs, checked against the slot; any other pack: the rule without Q4S
     if (q4s_rule && bytes > 0 && (size_t) bytes > cap) {
         err = "ExpertCache::fill_slot_queued: blob (" + std::to_string(bytes) + " B) exceeds slot " +
               std::to_string(slot) + " capacity (" + std::to_string(cap) + " B)";
@@ -1093,7 +1093,7 @@ catch (sycl::exception const &exc) {
   std::cerr << exc.what() << "Exception caught at file:" << __FILE__
             << ", line:" << __LINE__ << std::endl;
   std::exit(1);
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
 }
 
 bool ExpertCache::fill_slot_queued_parts(int32_t slot, const BlobPart* parts, int n, std::string& err) try {
@@ -1141,7 +1141,7 @@ bool ExpertCache::fill_slot_parts(int32_t slot, const BlobPart* parts, int n, vo
             return false;
         }
     }
-    sycl::queue* q = strata::q_of(stream);
+    sycl::queue* q = quasar::q_of(stream);
     for (int i = 0; i < n; ++i) {
         if (parts[i].n == 0) continue;
         const dpct::err0 e = DPCT_CHECK_ERROR(q->memcpy(dst + parts[i].at, parts[i].p, (size_t) parts[i].n));
@@ -1239,4 +1239,4 @@ catch (sycl::exception const &exc) {
   std::exit(1);
 }
 
-}  // namespace strata::core
+}  // namespace quasar::core

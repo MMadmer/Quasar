@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""kv_bench.py - one engine launch (`strata --serve`), one KV format: decode / prefill speed at 4K and 32K, VRAM, and the 32K long-context check
+"""kv_bench.py - one engine launch (`quasar --serve`), one KV format: decode / prefill speed at 4K and 32K, VRAM, and the 32K long-context check
 (needle answer + teacher-forced logits of the needle answer for KL against our own fp16-KV run).  Lane Q4-KV.
 
 usage: kv_bench.py JOBS36.jsonl LONG.jsonl OUTDIR --exe PATH --smi-idx N [--decode-n 200] -- <engine args>
 Writes OUTDIR/bench.json, OUTDIR/long_L32k.tf.bin (int32 P,K; ids[P,K]; logits[P,K]; lse[P], the q4_drift layout) and prints BENCH-* lines.
-Protocol: `GEN n ids` -> `T id` lines -> `DONE ...`; per request the engine's own `strata serve: prompt ... tok/s` line; STRATA_LOGITS_DUMP records of the last row per step."""
+Protocol: `GEN n ids` -> `T id` lines -> `DONE ...`; per request the engine's own `quasar serve: prompt ... tok/s` line; QUASAR_LOGITS_DUMP records of the last row per step."""
 import json, os, re, signal, struct, subprocess, sys, time
 import numpy as np
 
-LINE = re.compile(r"strata serve: prompt (\d+) tokens = (\d+) reused \+ (\d+) read in (\d+) ms \(([\d.]+) tok/s\), (\d+) generated in (\d+) ms \(([\d.]+) tok/s\)(?:, drafts accepted (\d+) of (\d+))?")
+LINE = re.compile(r"quasar serve: prompt (\d+) tokens = (\d+) reused \+ (\d+) read in (\d+) ms \(([\d.]+) tok/s\), (\d+) generated in (\d+) ms \(([\d.]+) tok/s\)(?:, drafts accepted (\d+) of (\d+))?")
 K = 256
 
 
@@ -74,7 +74,7 @@ def main():
     if os.path.exists(dump):
         os.unlink(dump)
     env = dict(os.environ)
-    env["STRATA_LOGITS_DUMP"] = dump
+    env["QUASAR_LOGITS_DUMP"] = dump
     elog_path = os.path.join(outdir, "engine.log")
     elog = open(elog_path, "wb")
     p = subprocess.Popen([exe, "--serve"] + eng, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=elog, env=env, text=True, bufsize=1, start_new_session=True)

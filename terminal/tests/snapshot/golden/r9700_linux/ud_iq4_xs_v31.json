@@ -4,7 +4,7 @@
  "entries": {
   "setup": {
    "entry": "setup",
-   "command": "strata setup --family unsloth --model UD-IQ4_XS-v31 --yes --no-start",
+   "command": "quasar setup --family unsloth --model UD-IQ4_XS-v31 --yes --no-start",
    "inputs": {
     "family": "unsloth",
     "model": "UD-IQ4_XS-v31",
@@ -26,7 +26,7 @@
     "engine_version": "0.2.12"
    },
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/ud_iq4_xs_v31",
@@ -56,16 +56,16 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/ud_iq4_xs_v31/tokenizer",
     "model_name": "qwen3.8-flash-next-unsloth-ud-iq4_xs-v31",
-    "log": "<REPO>/strata-unsloth-ud-iq4_xs-v31.log",
+    "log": "<REPO>/quasar-unsloth-ud-iq4_xs-v31.log",
     "lib_dirs": [],
     "port": 8080,
     "env": {
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "backend": "hip"
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/ud_iq4_xs_v31",
@@ -95,7 +95,7 @@
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
      "MALLOC_ARENA_MAX": "2",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": []
    },
@@ -108,7 +108,7 @@
   },
   "launch": {
    "entry": "launch",
-   "command": "strata launch --model UD-IQ4_XS-v31 --yes --no-tui --context 131072",
+   "command": "quasar launch --model UD-IQ4_XS-v31 --yes --no-tui --context 131072",
    "fetches": [],
    "setup_args": [
     "--yes",
@@ -125,7 +125,7 @@
     "<ROOT>/data"
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/ud_iq4_xs_v31",
@@ -165,7 +165,7 @@
     "args_written": "=args"
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/ud_iq4_xs_v31",
@@ -194,7 +194,7 @@
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
      "MALLOC_ARENA_MAX": "2",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": []
    }
@@ -228,7 +228,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/ud_iq4_xs_v31",
@@ -257,7 +257,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/ud_iq4_xs_v31/tokenizer",
     "model_name": "qwen3.8-flash-next-unsloth-ud-iq4_xs-v31",
-    "log": "<ROOT>/install/strata-unsloth-ud-iq4_xs-v31.log",
+    "log": "<ROOT>/install/quasar-unsloth-ud-iq4_xs-v31.log",
     "lib_dirs": [],
     "port": 18500,
     "backend": "hip",
@@ -273,7 +273,7 @@
     "engine_ready_s": 946
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/ud_iq4_xs_v31",
@@ -302,7 +302,7 @@
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
      "MALLOC_ARENA_MAX": "2",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": []
    }
@@ -336,7 +336,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/ud_iq4_xs_v31",
@@ -365,7 +365,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/ud_iq4_xs_v31/tokenizer",
     "model_name": "qwen3.8-flash-next-unsloth-ud-iq4_xs-v31",
-    "log": "<ROOT>/install/strata-unsloth-ud-iq4_xs-v31.log",
+    "log": "<ROOT>/install/quasar-unsloth-ud-iq4_xs-v31.log",
     "lib_dirs": [],
     "port": 18500,
     "backend": "hip",
@@ -382,7 +382,7 @@
     "engine_ready_s": 946
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/ud_iq4_xs_v31",
@@ -411,7 +411,7 @@
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
      "MALLOC_ARENA_MAX": "2",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": []
    }

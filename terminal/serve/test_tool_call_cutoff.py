@@ -1,4 +1,4 @@
-"""serve/test_tool_call_cutoff.py - a reply cut by max tokens INSIDE a tool call carries strata_unread_tool_markup {"reason": "cut_off"}.
+"""serve/test_tool_call_cutoff.py - a reply cut by max tokens INSIDE a tool call carries quasar_unread_tool_markup {"reason": "cut_off"}.
 
     python -m unittest serve.test_tool_call_cutoff -v
 
@@ -59,12 +59,12 @@ class CutInsideACall(unittest.TestCase):
         self.assertEqual(c["finish_reason"], "length")
         self.assertFalse((c["message"].get("content") or "").strip())
         self.assertNotIn("tool_calls", c["message"])
-        self.assertEqual(b.get("strata_unread_tool_markup"), WANT)
+        self.assertEqual(b.get("quasar_unread_tool_markup"), WANT)
         self.assertEqual(len(self.engine.prompts), 1, "a cut by max tokens does not start the server's own retry")
         raw = self.post("/v1/chat/completions", {"model": "m", "max_tokens": 80, "tools": OPENAI_TOOLS, "stream": True,
                                                  "messages": [{"role": "user", "content": "write it"}]})
         chunks = self.events(raw)
-        self.assertEqual([x["strata_unread_tool_markup"] for x in chunks if "strata_unread_tool_markup" in x], [WANT])
+        self.assertEqual([x["quasar_unread_tool_markup"] for x in chunks if "quasar_unread_tool_markup" in x], [WANT])
         self.assertEqual([x["choices"][0]["finish_reason"] for x in chunks if x["choices"] and x["choices"][0].get("finish_reason")], ["length"])
         self.assertEqual(len(self.engine.prompts), 2, "one engine pass for each of the two requests")
 
@@ -73,10 +73,10 @@ class CutInsideACall(unittest.TestCase):
         body = {"model": "m", "max_tokens": 80, "messages": [{"role": "user", "content": "write it"}], "tools": ANTHROPIC_TOOLS}
         a = self.post("/v1/messages", body)
         self.assertEqual(a["stop_reason"], "max_tokens")
-        self.assertEqual(a.get("strata_unread_tool_markup"), WANT)
+        self.assertEqual(a.get("quasar_unread_tool_markup"), WANT)
         deltas = [x for x in self.events(self.post("/v1/messages", {**body, "stream": True})) if x.get("type") == "message_delta"]
         self.assertEqual(deltas[-1]["delta"]["stop_reason"], "max_tokens")
-        self.assertEqual(deltas[-1].get("strata_unread_tool_markup"), WANT)
+        self.assertEqual(deltas[-1].get("quasar_unread_tool_markup"), WANT)
         self.assertEqual(len(self.engine.prompts), 2)
 
     def test_responses(self):
@@ -84,11 +84,11 @@ class CutInsideACall(unittest.TestCase):
         body = {"model": "m", "max_output_tokens": 80, "input": "write it", "tools": RESPONSES_TOOLS}
         r = self.post("/v1/responses", body)
         self.assertEqual(r["status"], "incomplete")
-        self.assertEqual(r.get("strata_unread_tool_markup"), WANT)
+        self.assertEqual(r.get("quasar_unread_tool_markup"), WANT)
         final = [x["response"] for x in self.events(self.post("/v1/responses", {**body, "stream": True}))
                  if x.get("type") in ("response.completed", "response.incomplete")]
         self.assertEqual(final[-1]["status"], "incomplete")
-        self.assertEqual(final[-1].get("strata_unread_tool_markup"), WANT)
+        self.assertEqual(final[-1].get("quasar_unread_tool_markup"), WANT)
         self.assertEqual(len(self.engine.prompts), 2)
 
     def test_a_cut_at_the_opener_is_marked_too_and_not_retried(self):
@@ -97,7 +97,7 @@ class CutInsideACall(unittest.TestCase):
         b = self.post("/v1/chat/completions", {"model": "m", "max_tokens": 58, "tools": OPENAI_TOOLS,
                                                "messages": [{"role": "user", "content": "write it"}]})
         self.assertEqual(b["choices"][0]["finish_reason"], "length")
-        self.assertEqual(b["strata_unread_tool_markup"]["reason"], "cut_off")
+        self.assertEqual(b["quasar_unread_tool_markup"]["reason"], "cut_off")
         self.assertEqual(len(self.engine.prompts), 1, "no server retry for a cut by max tokens")
 
     def test_whole_calls_and_plain_answers_carry_no_marker(self):
@@ -105,15 +105,15 @@ class CutInsideACall(unittest.TestCase):
         b = self.post("/v1/chat/completions", {"model": "m", "max_tokens": 4000, "tools": OPENAI_TOOLS,
                                                "messages": [{"role": "user", "content": "read it"}]})
         self.assertEqual(b["choices"][0]["finish_reason"], "tool_calls")
-        self.assertNotIn("strata_unread_tool_markup", b)
+        self.assertNotIn("quasar_unread_tool_markup", b)
         self.start(["</think>\n\nNothing to call."])
         b = self.post("/v1/chat/completions", {"model": "m", "max_tokens": 4000, "tools": OPENAI_TOOLS,
                                                "messages": [{"role": "user", "content": "hi"}]})
-        self.assertNotIn("strata_unread_tool_markup", b)
+        self.assertNotIn("quasar_unread_tool_markup", b)
         # no tools in the request: no marker, whatever the text
         self.start(["</think>\n\n" + LONG_CALL])
         b = self.post("/v1/chat/completions", {"model": "m", "max_tokens": 80, "messages": [{"role": "user", "content": "hi"}]})
-        self.assertNotIn("strata_unread_tool_markup", b)
+        self.assertNotIn("quasar_unread_tool_markup", b)
 
 
 if __name__ == "__main__":

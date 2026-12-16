@@ -1,19 +1,19 @@
 // Gated MLA for hy4-flash.
-#include "strata/hy4flash_gguf/attention.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/hy4flash_gguf/window.hpp"
+#include "quasar/hy4flash_gguf/attention.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/window.hpp"
 
-#include "strata/hy4flash_gguf/mat.hpp"
-#include "strata/hy4flash_gguf/prefill_moe.hpp"
+#include "quasar/hy4flash_gguf/mat.hpp"
+#include "quasar/hy4flash_gguf/prefill_moe.hpp"
 
-#include "strata/kernels/elementwise.hpp"
-#include "strata/hy4flash_gguf/own.hpp"
-#include "strata/hy4flash_gguf/own_decode.hpp"
+#include "quasar/kernels/elementwise.hpp"
+#include "quasar/hy4flash_gguf/own.hpp"
+#include "quasar/hy4flash_gguf/own_decode.hpp"
 #include "own/device.hpp"
 #include "own/host_alloc.hpp"
-#include "strata/kernels/mla_latent_attn.hpp"
-#include "strata/kernels/pdl.hpp"
-#include "strata/kernels/verify_kernels.hpp"
+#include "quasar/kernels/mla_latent_attn.hpp"
+#include "quasar/kernels/pdl.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
 
 
 
@@ -28,7 +28,7 @@
 #include <vector>
 #include <string>
 
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
 #include <hip/hip_runtime.h>
 #include <hip/hip_fp16.h>
 #else
@@ -36,16 +36,16 @@
 #include <cuda_fp16.h>
 #endif
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 
 /// Portable popcount (MSVC has no __builtin_popcount).
 inline int popcount_u32(uint32_t v) { int n = 0; while (v) { v &= v - 1; ++n; } return n; }
 
 
-using strata::kernels::launch_pdl;
-using strata::kernels::pdl_trigger;
-using strata::kernels::pdl_wait;
+using quasar::kernels::launch_pdl;
+using quasar::kernels::pdl_trigger;
+using quasar::kernels::pdl_wait;
 
 constexpr int kBlock = 256;
 
@@ -111,9 +111,9 @@ __global__ __launch_bounds__(kBlock) void rope_norm_k(const float* x_, float* ou
                                                       const int32_t* positions_,
                                                       float theta_scale, int src_head_dim, int src_off,
                                                       int dst_head_dim, int dst_off, ImageRope image) {
-    const float* STRATA_PDL_RESTRICT x = x_;   // activations: no __restrict__ where PDL runs (pdl.hpp)
-    float* STRATA_PDL_RESTRICT out = out_;
-    const int32_t* STRATA_PDL_RESTRICT positions = positions_;
+    const float* QUASAR_PDL_RESTRICT x = x_;   // activations: no __restrict__ where PDL runs (pdl.hpp)
+    float* QUASAR_PDL_RESTRICT out = out_;
+    const int32_t* QUASAR_PDL_RESTRICT positions = positions_;
     pdl_trigger();
     pdl_wait();
     const long long pairs = (long long) (n_rot / 2) * n_head * n_tok;
@@ -256,8 +256,8 @@ constexpr int kMaxNcols = 8;
 __global__ __launch_bounds__(kBlock) void gather_slice_k(const float* src_, float* out_,
                                                          int src_head_dim, int off, int n, int n_head,
                                                          int n_tok) {
-    const float* STRATA_PDL_RESTRICT src = src_;
-    float* STRATA_PDL_RESTRICT out = out_;
+    const float* QUASAR_PDL_RESTRICT src = src_;
+    float* QUASAR_PDL_RESTRICT out = out_;
     pdl_trigger();
     pdl_wait();
     const long long total = (long long) n * n_head * n_tok;
@@ -275,8 +275,8 @@ __global__ __launch_bounds__(kBlock) void gather_slice_k(const float* src_, floa
 __global__ __launch_bounds__(kBlock) void gather_heads_k(const float* src_,
                                                          float* out_, int src_head_dim, int off,
                                                          int n, int n_head, int n_tok) {
-    const float* STRATA_PDL_RESTRICT src = src_;
-    float* STRATA_PDL_RESTRICT out = out_;
+    const float* QUASAR_PDL_RESTRICT src = src_;
+    float* QUASAR_PDL_RESTRICT out = out_;
     pdl_trigger();
     pdl_wait();
     const long long total = (long long) n * n_head * n_tok;
@@ -295,8 +295,8 @@ __global__ __launch_bounds__(kBlock) void gather_heads_k(const float* src_,
 __global__ __launch_bounds__(kBlock) void scatter_heads_k(const float* src_,
                                                           float* out_, int v_head, int n_head,
                                                           int n_tok) {
-    const float* STRATA_PDL_RESTRICT src = src_;
-    float* STRATA_PDL_RESTRICT out = out_;
+    const float* QUASAR_PDL_RESTRICT src = src_;
+    float* QUASAR_PDL_RESTRICT out = out_;
     pdl_trigger();
     pdl_wait();
     const long long total = (long long) v_head * n_tok * n_head;
@@ -413,12 +413,12 @@ __global__ void repeated_head_ids(int32_t* ids, int count, int tokens) {
     if(i<count)ids[i]=i/tokens;
 }
 bool verify_heads(int type,int nt) {
-    static const bool on=[] {const char* v=std::getenv("STRATA_HY4_FLASH_VERIFY_HEADS");return v&&std::atoi(v)!=0;}();
+    static const bool on=[] {const char* v=std::getenv("QUASAR_HY4_FLASH_VERIFY_HEADS");return v&&std::atoi(v)!=0;}();
     return on && nt>1 && nt<=8 && type==8;
 }
 /// Report the operation that invalidates stream capture when the capture probe is enabled.
 void capture_probe(void* stream, const char* where) {
-    static const bool on=[] {const char* v=std::getenv("STRATA_HY4_FLASH_CAPTURE_PROBE");return v&&std::atoi(v)!=0;}();
+    static const bool on=[] {const char* v=std::getenv("QUASAR_HY4_FLASH_CAPTURE_PROBE");return v&&std::atoi(v)!=0;}();
     if(!on) return;
     cudaStreamCaptureStatus st{};
     if(cudaStreamGetCaptureInfo(static_cast<cudaStream_t>(stream),&st,nullptr)!=cudaSuccess) {
@@ -436,7 +436,7 @@ void capture_probe(void* stream, const char* where) {
 /// Reuse each head matrix across the verify window. Disable to use one group per row.
 /// The mmvq_multi_parity test checks equivalence across window widths.
 bool verify_heads_multi() {
-    static const bool on=[] {const char* v=std::getenv("STRATA_HY4_FLASH_VERIFY_HEADS_MULTI");return !v||std::atoi(v)!=0;}();
+    static const bool on=[] {const char* v=std::getenv("QUASAR_HY4_FLASH_VERIFY_HEADS_MULTI");return !v||std::atoi(v)!=0;}();
     return on;
 }
 // Group queries that share a projection matrix while retaining their individual masks.
@@ -1030,14 +1030,14 @@ __global__ __launch_bounds__(kBlock) void mla_attend_group_k(
     }
 }
 
-/// The tensor-core path is Strata's own kernel: strata/kernels/mla_latent_attn.hpp, src/kernels/cuda/mla_latent_attn.cu.
+/// The tensor-core path is Quasar's own kernel: quasar/kernels/mla_latent_attn.hpp, src/kernels/cuda/mla_latent_attn.cu.
 constexpr int kMmaH = 32;       ///< head multiple the path serves
 constexpr int kMmaTile = 16;    ///< heads one kernel block takes
 constexpr int kMmaC = 64;       ///< slots of one split-chunk unit (split counts are sized with it)
 constexpr int kMmaV = 512;      ///< latent width the path serves
 constexpr int kMmaRot = 64;     ///< rope width the path serves
 
-#if !defined(__HIP_PLATFORM_AMD__) && !defined(STRATA_USE_HIP)
+#if !defined(__HIP_PLATFORM_AMD__) && !defined(QUASAR_USE_HIP)
 
 /// One bit a cache slot, rounded up to a 32-bit word, a query row.
 __host__ __device__ inline int sel_mask_words(int n_kv) { return (n_kv + 31) / 32; }
@@ -1046,11 +1046,11 @@ __host__ __device__ inline int sel_mask_words(int n_kv) { return (n_kv + 31) / 3
 __global__ void sel_scatter_k(const int32_t* sel_, const int32_t* kv_pos_, uint32_t* mask_, int n_sel,
                               int n_tok, int n_kv_max, int words, const int32_t* d_n_kv_,
                               const int32_t* d_n_kv_q_) {
-    const int32_t* STRATA_PDL_RESTRICT sel = sel_;
-    const int32_t* STRATA_PDL_RESTRICT kv_pos = kv_pos_;
-    uint32_t* STRATA_PDL_RESTRICT mask = mask_;
-    const int32_t* STRATA_PDL_RESTRICT d_n_kv = d_n_kv_;
-    const int32_t* STRATA_PDL_RESTRICT d_n_kv_q = d_n_kv_q_;   // MlaPerQuery::n_kv, or null
+    const int32_t* QUASAR_PDL_RESTRICT sel = sel_;
+    const int32_t* QUASAR_PDL_RESTRICT kv_pos = kv_pos_;
+    uint32_t* QUASAR_PDL_RESTRICT mask = mask_;
+    const int32_t* QUASAR_PDL_RESTRICT d_n_kv = d_n_kv_;
+    const int32_t* QUASAR_PDL_RESTRICT d_n_kv_q = d_n_kv_q_;   // MlaPerQuery::n_kv, or null
     pdl_trigger();
     pdl_wait();
     const int n_kv = d_n_kv_q != nullptr ? d_n_kv_q[blockIdx.x] : d_n_kv != nullptr ? *d_n_kv : n_kv_max;
@@ -1074,11 +1074,11 @@ __global__ void sel_scatter_k(const int32_t* sel_, const int32_t* kv_pos_, uint3
 /// Gather selected cache slots directly. A negative slot marks an invalid entry.
 __global__ void sel_slots_k(const int32_t* sel_, const int32_t* kv_pos_, int32_t* slots_, int n_sel,
                             int n_tok, int n_kv_max, const int32_t* d_n_kv_, const int32_t* d_n_kv_q_) {
-    const int32_t* STRATA_PDL_RESTRICT sel = sel_;
-    const int32_t* STRATA_PDL_RESTRICT kv_pos = kv_pos_;
-    int32_t* STRATA_PDL_RESTRICT slots = slots_;
-    const int32_t* STRATA_PDL_RESTRICT d_n_kv = d_n_kv_;
-    const int32_t* STRATA_PDL_RESTRICT d_n_kv_q = d_n_kv_q_;   // MlaPerQuery::n_kv, or null
+    const int32_t* QUASAR_PDL_RESTRICT sel = sel_;
+    const int32_t* QUASAR_PDL_RESTRICT kv_pos = kv_pos_;
+    int32_t* QUASAR_PDL_RESTRICT slots = slots_;
+    const int32_t* QUASAR_PDL_RESTRICT d_n_kv = d_n_kv_;
+    const int32_t* QUASAR_PDL_RESTRICT d_n_kv_q = d_n_kv_q_;   // MlaPerQuery::n_kv, or null
     pdl_trigger();
     pdl_wait();
     const int n_kv_all = d_n_kv != nullptr ? *d_n_kv : n_kv_max;
@@ -1127,10 +1127,10 @@ __global__ __launch_bounds__(kBlock) void mla_merge_k(const float* part_,
                                                       const float* sinks_, int kv_lora,
                                                       int n_head, int n_tok, int n_split,
                                                       float* latent_) {
-    const float* STRATA_PDL_RESTRICT part = part_;
-    const float* STRATA_PDL_RESTRICT pmd = pmd_;
-    const float* STRATA_PDL_RESTRICT sinks = sinks_;
-    float* STRATA_PDL_RESTRICT latent = latent_;
+    const float* QUASAR_PDL_RESTRICT part = part_;
+    const float* QUASAR_PDL_RESTRICT pmd = pmd_;
+    const float* QUASAR_PDL_RESTRICT sinks = sinks_;
+    float* QUASAR_PDL_RESTRICT latent = latent_;
     pdl_trigger();
     pdl_wait();
     const int hi = (int) blockIdx.x;
@@ -1222,7 +1222,7 @@ __global__ __launch_bounds__(kBlock) void mla_weighted_v_k(const float* __restri
 /// More heads per block share a latent read but reduce the number of independent blocks.
 int mla_head_group(int n_head) {
     static const int want = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ATTN_HEADS");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ATTN_HEADS");
         return v != nullptr ? std::atoi(v) : -1;
     }();
     const int g = want > 0 ? want : 1;   // MEASURED SLOWER at 2, 4 and 8; see the kernel comment
@@ -1234,11 +1234,11 @@ int mla_head_group(int n_head) {
 int mla_splits(int n_head, int n_tok, int n_kv_reserved, int head_group = 1) {
     if (mat_decode_equivalent() && n_tok <= 8) n_tok = 1;
     static const int override_to = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ATTN_SPLIT");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ATTN_SPLIT");
         return v != nullptr ? std::atoi(v) : -1;
     }();
     if (override_to >= 1) return override_to < kMaxSplit ? override_to : kMaxSplit;
-    const int sms = strata::hy4_flash::own::sm_count();
+    const int sms = quasar::hy4_flash::own::sm_count();
     const long long rows = (long long) ((n_head + head_group - 1) / head_group) * n_tok;
     if (rows <= 0) return 1;
     const long long want = 13ll * sms;
@@ -1251,14 +1251,14 @@ int mla_splits(int n_head, int n_tok, int n_kv_reserved, int head_group = 1) {
 }
 
 int mla_sm_count() {
-    const int sms = strata::hy4_flash::own::sm_count();
+    const int sms = quasar::hy4_flash::own::sm_count();
     return sms;
 }
 
 /// Decode planes: the device's per-block shared-memory limit decides, as it did for the replaced kernel (two planes need 121,344 bytes, which the 99 KB parts - Ada,
 /// consumer Blackwell, Ampere GA10x - do not have); cached per calling thread, refreshed when the thread changes device.
 int mla_decode_planes() {
-#if !defined(__HIP_PLATFORM_AMD__) && !defined(STRATA_USE_HIP)
+#if !defined(__HIP_PLATFORM_AMD__) && !defined(QUASAR_USE_HIP)
     static thread_local int cached_device = -1, planes = 2;
     int device = 0;
     if (cudaGetDevice(&device) == cudaSuccess && device != cached_device) {
@@ -1275,17 +1275,17 @@ int mla_decode_planes() {
 }
 
 /// Operand planes of the tensor-core kernel: 1 = every fp32 operand rounded to fp16, 2 = hi + lo split (about fp32 products).  Prompts (more than kGemmT tokens)
-/// take 1 plane, decode and verify windows mla_decode_planes().  STRATA_HY4_FLASH_ATTN_MMA_PREC forces both (1..3; 3 behaves as 2),
-/// STRATA_HY4_FLASH_ATTN_MMA_PREC_PREFILL sets the prompt value.
+/// take 1 plane, decode and verify windows mla_decode_planes().  QUASAR_HY4_FLASH_ATTN_MMA_PREC forces both (1..3; 3 behaves as 2),
+/// QUASAR_HY4_FLASH_ATTN_MMA_PREC_PREFILL sets the prompt value.
 int mla_mma_prec(int n_tok) {
     static const int want = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ATTN_MMA_PREC");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ATTN_MMA_PREC");
         const int n = v != nullptr ? std::atoi(v) : 0;
         return n >= 1 && n <= 3 ? n : 0;
     }();
     if (want != 0) return want;
     static const int prompt = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ATTN_MMA_PREC_PREFILL");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ATTN_MMA_PREC_PREFILL");
         const int n = v != nullptr ? std::atoi(v) : 0;
         return n >= 1 && n <= 3 ? n : 1;
     }();
@@ -1294,7 +1294,7 @@ int mla_mma_prec(int n_tok) {
 
 /// The tensor-core path serves the 512 + 64 geometry with a multiple of 32 heads.
 bool mla_mma_usable(int kv_lora, int n_rot, int n_head, bool kv_fp16) {
-#if defined(__HIP_PLATFORM_AMD__) || defined(STRATA_USE_HIP)
+#if defined(__HIP_PLATFORM_AMD__) || defined(QUASAR_USE_HIP)
     (void) kv_lora;
     (void) n_rot;
     (void) n_head;
@@ -1302,10 +1302,10 @@ bool mla_mma_usable(int kv_lora, int n_rot, int n_head, bool kv_fp16) {
     return false;
 #else
     static const bool want = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ATTN_MMA");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ATTN_MMA");
         return v == nullptr || std::atoi(v) != 0;
     }();
-    const bool sm80 = strata::hy4_flash::own::compute_major() >= 8;   // per device, not the first one asked
+    const bool sm80 = quasar::hy4_flash::own::compute_major() >= 8;   // per device, not the first one asked
     return want && sm80 && kv_fp16 && kv_lora == kMmaV && n_rot == kMmaRot && n_head % kMmaH == 0;
 #endif
 }
@@ -1315,26 +1315,26 @@ bool mla_mma_usable(int kv_lora, int n_rot, int n_head, bool kv_fp16) {
 int mla_mma_splits(int n_head, int n_tok, int n_kv_reserved, int sel_cap = 0) {
     if (mat_decode_equivalent() && n_tok <= 8) n_tok = 1;
     static const int override_to = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_ATTN_SPLIT");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_ATTN_SPLIT");
         return v != nullptr ? std::atoi(v) : -1;
     }();
     if (override_to >= 1) return override_to < kMaxSplit ? override_to : kMaxSplit;
-    // The planner of Strata's kernel (wave-aware, sized from the reserved length).  One assumption for sizing and for launching, whatever the cache format and plane
+    // The planner of Quasar's kernel (wave-aware, sized from the reserved length).  One assumption for sizing and for launching, whatever the cache format and plane
     // count of the call: the split count only has to be the same in mla_attention_scratch_bytes and in the launch (it is passed to the kernel explicitly).
-    return std::max(1, strata::kernels::mla_latent_suggest_splits(n_head, n_tok, sel_cap > 0 ? sel_cap : n_kv_reserved, strata::kernels::MlaCacheType::kF16,
-                                                                  strata::kernels::MlaPrecision::kTcFast, false));
+    return std::max(1, quasar::kernels::mla_latent_suggest_splits(n_head, n_tok, sel_cap > 0 ? sel_cap : n_kv_reserved, quasar::kernels::MlaCacheType::kF16,
+                                                                  quasar::kernels::MlaPrecision::kTcFast, false));
 }
 
-#if !defined(__HIP_PLATFORM_AMD__) && !defined(STRATA_USE_HIP)
+#if !defined(__HIP_PLATFORM_AMD__) && !defined(QUASAR_USE_HIP)
 
-/// One call of Strata's mla_latent_attn partial kernel: per (head, query, split) the unnormalised weighted latent sum and (max, denominator), in the
+/// One call of Quasar's mla_latent_attn partial kernel: per (head, query, split) the unnormalised weighted latent sum and (max, denominator), in the
 /// layout mla_merge_k reads.  The reserved length `max_kv` sizes the chunks, never the live length, so a captured graph keeps its grid.
 template <class KvT>
 void mma_launch(int prec, int max_kv, const float* q_absorbed, const float* q_pe, const KvT* kv_cmpr, const kv_pe_t<KvT>* k_pe, int kv_lora, int n_rot,
                 int n_head, int n_tok, int n_kv, int n_split, const int32_t* d_n_kv, const int32_t* q_pos, const int32_t* kv_pos,
                 int causal_window, float kq_scale, float* part, float* pmd, void* stream, const uint32_t* sel_mask, int mask_words,
                 const int32_t* sel_slots, int n_sel, bool per_query) {
-    namespace sk = strata::kernels;
+    namespace sk = quasar::kernels;
     sk::MlaLatentArgs a;
     a.n_head = n_head; a.n_tok = n_tok; a.R = kv_lora; a.P = n_rot; a.scale = kq_scale;
     a.q_abs = q_absorbed; a.qa_tok = kv_lora; a.qa_head = (int64_t) n_tok * kv_lora;
@@ -1373,28 +1373,28 @@ void mma_launch(int prec, int max_kv, const float* q_absorbed, const float* q_pe
 
 namespace {
 
-/// STRATA_HY4_FLASH_FUSED_ATTN: 0 takes the split path, which is what the fused kernel is compared against.
+/// QUASAR_HY4_FLASH_FUSED_ATTN: 0 takes the split path, which is what the fused kernel is compared against.
 inline bool attn_fused_on() {
     static const bool v = [] {
-        const char* e = std::getenv("STRATA_HY4_FLASH_FUSED_ATTN");
+        const char* e = std::getenv("QUASAR_HY4_FLASH_FUSED_ATTN");
         return e == nullptr || std::atoi(e) != 0;
     }();
     return v;
 }
 
-/// STRATA_HY4_FLASH_FUSED_CHECK=1: run the two-pass kernels beside the fused one and compare.
+/// QUASAR_HY4_FLASH_FUSED_CHECK=1: run the two-pass kernels beside the fused one and compare.
 inline bool attn_fused_check() {
     static const bool v = [] {
-        const char* e = std::getenv("STRATA_HY4_FLASH_FUSED_CHECK");
+        const char* e = std::getenv("QUASAR_HY4_FLASH_FUSED_CHECK");
         return e != nullptr && std::atoi(e) != 0;
     }();
     return v;
 }
 
-/// STRATA_HY4_FLASH_ATTN_GATHER selects gathered slots or a bitmask scan.
+/// QUASAR_HY4_FLASH_ATTN_GATHER selects gathered slots or a bitmask scan.
 inline int attn_gather() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_HY4_FLASH_ATTN_GATHER");
+        const char* e = std::getenv("QUASAR_HY4_FLASH_ATTN_GATHER");
         return e == nullptr || std::atoi(e) != 0 ? 1 : 0;
     }();
     return v;
@@ -1403,7 +1403,7 @@ inline int attn_gather() {
 /// Skip tiles invisible to all queries unless explicitly disabled.
 inline int attn_skip_empty() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_HY4_FLASH_ATTN_SKIP");
+        const char* e = std::getenv("QUASAR_HY4_FLASH_ATTN_SKIP");
         return e == nullptr || std::atoi(e) != 0 ? 1 : 0;
     }();
     return v;
@@ -1516,7 +1516,7 @@ void mla_attention_t(const float* q_absorbed, const float* q_pe, const KvT* kv_c
     // Log the selected attention implementation once.
     [[maybe_unused]] static const bool said = [&] {
         std::fprintf(stderr, "hy4_flash attention: %s\n",
-                     mma ? (mla_mma_prec(n_tok) <= 1 ? "tensor cores (Strata's mla_latent_attn, 16 heads a block, 1 FP16 plane)" : "tensor cores (Strata's mla_latent_attn, 16 heads a block, FP16 hi + lo planes)")
+                     mma ? (mla_mma_prec(n_tok) <= 1 ? "tensor cores (Quasar's mla_latent_attn, 16 heads a block, 1 FP16 plane)" : "tensor cores (Quasar's mla_latent_attn, 16 heads a block, FP16 hi + lo planes)")
                      : fused ? "the scalar split-KV kernel"
                              : "the two-pass scalar kernels");
         return true;
@@ -1527,8 +1527,8 @@ void mla_attention_t(const float* q_absorbed, const float* q_pe, const KvT* kv_c
         throw std::runtime_error(
             "mla_attention: this block is sparse (the compressed indexer selected its keys) but the "
             "tensor-core kernel was not chosen, and no other kernel here implements the selection - running "
-            "them would attend the WHOLE cache and look like a result. Leave STRATA_HY4_FLASH_FUSED_ATTN at its "
-            "default on an sm_80-or-later card, or set STRATA_HY4_FLASH_INDEXER=0 to accept dense sparse blocks.");
+            "them would attend the WHOLE cache and look like a result. Leave QUASAR_HY4_FLASH_FUSED_ATTN at its "
+            "default on an sm_80-or-later card, or set QUASAR_HY4_FLASH_INDEXER=0 to accept dense sparse blocks.");
 
     const std::size_t f = sizeof(float);
     // Fused attention does not materialize probabilities.
@@ -1569,7 +1569,7 @@ void mla_attention_t(const float* q_absorbed, const float* q_pe, const KvT* kv_c
             sel_slots(sel, n_sel, n_tok, kv_pos, n_kv, sel_list, stream, d_n_kv, d_n_kv_q);
             // Cross-check gathered slots against the bitmask for the same sparse selection.
             static const bool diag = [] {
-                const char* v = std::getenv("STRATA_HY4_FLASH_SEL_DIAG");
+                const char* v = std::getenv("QUASAR_HY4_FLASH_SEL_DIAG");
                 return v != nullptr && std::atoi(v) != 0;
             }();
             if (diag) {
@@ -1609,7 +1609,7 @@ void mla_attention_t(const float* q_absorbed, const float* q_pe, const KvT* kv_c
             sel_scatter(sel, n_sel, n_tok, kv_pos, n_kv, sel_mask, mask_words, stream, d_n_kv, d_n_kv_q);
             // Count the last query's selected slots when selection diagnostics are enabled.
             static const bool diag = [] {
-                const char* v = std::getenv("STRATA_HY4_FLASH_SEL_DIAG");
+                const char* v = std::getenv("QUASAR_HY4_FLASH_SEL_DIAG");
                 return v != nullptr && std::atoi(v) != 0;
             }();
             if (diag) {
@@ -1623,7 +1623,7 @@ void mla_attention_t(const float* q_absorbed, const float* q_pe, const KvT* kv_c
                              n_tok - 1, n_tok, n_kv, n_sel, set);
             }
         }
-#if !defined(__HIP_PLATFORM_AMD__) && !defined(STRATA_USE_HIP)
+#if !defined(__HIP_PLATFORM_AMD__) && !defined(QUASAR_USE_HIP)
         if (mma) {
             mma_launch<KvT>(mla_mma_prec(q_tok), kv_stride, q_absorbed, q_pe, kv_cmpr, k_pe, kv_lora, n_rot, n_head, n_tok, n_kv, n_split,
                             pq != nullptr ? d_n_kv_q : d_n_kv, q_pos, kv_pos, causal_window, kq_scale, part, pmd,
@@ -1656,11 +1656,11 @@ void mla_attention_t(const float* q_absorbed, const float* q_pe, const KvT* kv_c
         }
         launch_pdl(mla_merge_k, (unsigned) (n_head * n_tok), kBlock, 0, static_cast<cudaStream_t>(stream),
                    part, pmd, sinks, kv_lora, n_head, n_tok, n_split, latent);
-        // STRATA_HY4_FLASH_SPLIT_CHECK=1: run the one-block kernel over the same inputs and compare the latent.
+        // QUASAR_HY4_FLASH_SPLIT_CHECK=1: run the one-block kernel over the same inputs and compare the latent.
         // The only way to tell a summation-order difference from a wrong answer, and the tokens cannot do
         // it: this model's router amplifies 1e-6 into a different argmax within a few steps.
         static const bool scheck = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_SPLIT_CHECK");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_SPLIT_CHECK");
             return v != nullptr && std::atoi(v) != 0;
         }();
         if (scheck && pq == nullptr) {   // the one-block kernel has no per-query count
@@ -1805,8 +1805,8 @@ namespace {
 /// x *= sigmoid(g), elementwise over the whole [width, n_tok] block.
 __global__ __launch_bounds__(kBlock) void sigmoid_gate_k(float* x_, const float* g_,
                                                          long long n) {
-    float* STRATA_PDL_RESTRICT x = x_;
-    const float* STRATA_PDL_RESTRICT g = g_;
+    float* QUASAR_PDL_RESTRICT x = x_;
+    const float* QUASAR_PDL_RESTRICT g = g_;
     pdl_trigger();
     pdl_wait();
     for (long long i = blockIdx.x * (long long) blockDim.x + threadIdx.x; i < n;
@@ -1881,8 +1881,8 @@ namespace {
 /// is the unclamped one while its routed experts are not.
 __global__ __launch_bounds__(kBlock) void swiglu_plain_k(float* gate_,
                                                          const float* up_, long long n) {
-    float* STRATA_PDL_RESTRICT gate = gate_;
-    const float* STRATA_PDL_RESTRICT up = up_;
+    float* QUASAR_PDL_RESTRICT gate = gate_;
+    const float* QUASAR_PDL_RESTRICT up = up_;
     pdl_trigger();
     pdl_wait();
     for (long long i = blockIdx.x * (long long) blockDim.x + threadIdx.x; i < n;
@@ -2045,7 +2045,7 @@ __global__ void expert_publish_plan_warp_k(ExpertAsyncMailbox* m, const int32_t*
 __global__ void expert_wait_plan_k(ExpertAsyncMailbox* m, int32_t* hit, int32_t* miss) {
     if (threadIdx.x == 0) {
         const uint32_t e=m->request;
-        while (m->plan_ready < e && !m->error) STRATA_HY4_NAP(128);
+        while (m->plan_ready < e && !m->error) QUASAR_HY4_NAP(128);
         __threadfence_system();
     }
     __syncthreads();
@@ -2057,7 +2057,7 @@ __global__ void expert_wait_plan_k(ExpertAsyncMailbox* m, int32_t* hit, int32_t*
 __global__ void expert_wait_miss_k(ExpertAsyncMailbox* m, int32_t* miss) {
     if(threadIdx.x==0) {
         const uint32_t e=m->request;
-        while(m->miss_ready < e && !m->error) STRATA_HY4_NAP(128);
+        while(m->miss_ready < e && !m->error) QUASAR_HY4_NAP(128);
         __threadfence_system();
     }
     __syncthreads();
@@ -2069,7 +2069,7 @@ __global__ void expert_wait_plan_device_k(ExpertAsyncMailbox* m, int32_t* hit, i
     if (fast) return; // warp-uniform; indices were already published by the GPU.
     if (threadIdx.x == 0) {
         const uint32_t e=m->request;
-        while (m->plan_ready < e && !m->error) STRATA_HY4_NAP(128);
+        while (m->plan_ready < e && !m->error) QUASAR_HY4_NAP(128);
         __threadfence_system();
     }
     __syncthreads();
@@ -2084,7 +2084,7 @@ __global__ void expert_wait_miss_device_k(ExpertAsyncMailbox* m, int32_t* miss) 
     if (fast) return; // no DMA or CPU ready flag exists on this exact all-hit path.
     if(threadIdx.x==0) {
         const uint32_t e=m->request;
-        while(m->miss_ready < e && !m->error) STRATA_HY4_NAP(128);
+        while(m->miss_ready < e && !m->error) QUASAR_HY4_NAP(128);
         __threadfence_system();
     }
     __syncthreads();
@@ -2098,7 +2098,7 @@ __global__ void expert_wait_all_device_k(ExpertAsyncMailbox* m, int32_t* complet
     if(fast)return;
     if(threadIdx.x==0) {
         const uint32_t epoch=m->request;
-        while(m->miss_ready<epoch && !m->error)STRATA_HY4_NAP(128);
+        while(m->miss_ready<epoch && !m->error)QUASAR_HY4_NAP(128);
         __threadfence_system();
     }
     __syncthreads();
@@ -2132,7 +2132,7 @@ __global__ void expert_cpu_merge_k(ExpertAsyncMailbox* m, const float* cpu_parts
         // A fast epoch bypasses CPU planning. Its previous mask may be stale.
         mask = m->fast_epoch == epoch ? 0u : m->cpu_mask;
         if (mask) {
-            while (m->cpu_ready < epoch && !m->error) STRATA_HY4_NAP(128);
+            while (m->cpu_ready < epoch && !m->error) QUASAR_HY4_NAP(128);
             __threadfence_system();
         }
         if (m->error) mask = 0;
@@ -2151,7 +2151,7 @@ __global__ void expert_cpu_wait_results_k(ExpertAsyncMailbox* m) {
         const uint32_t epoch = m->request;
         mask = m->fast_epoch == epoch ? 0u : m->cpu_mask;
         if (mask) {
-            while (m->cpu_ready < epoch && !m->error) STRATA_HY4_NAP(128);
+            while (m->cpu_ready < epoch && !m->error) QUASAR_HY4_NAP(128);
             __threadfence_system();
         }
         if (m->error) mask = 0;
@@ -2211,7 +2211,7 @@ __global__ void expert_wait_plan_device_epoch_k(ExpertAsyncMailbox* m, int32_t* 
     if (fast) return; // warp-uniform; indices were already published by the GPU.
     if (threadIdx.x == 0) {
         const uint32_t e=shadow[0];
-        while (m->plan_ready < e && !m->error) STRATA_HY4_NAP(128);
+        while (m->plan_ready < e && !m->error) QUASAR_HY4_NAP(128);
         __threadfence_system();
     }
     __syncthreads();
@@ -2226,7 +2226,7 @@ __global__ void expert_wait_miss_device_epoch_k(ExpertAsyncMailbox* m, int32_t* 
     if (fast) return; // no DMA or CPU ready flag exists on this exact all-hit path.
     if(threadIdx.x==0) {
         const uint32_t e=shadow[0];
-        while(m->miss_ready < e && !m->error) STRATA_HY4_NAP(128);
+        while(m->miss_ready < e && !m->error) QUASAR_HY4_NAP(128);
         __threadfence_system();
     }
     __syncthreads();
@@ -2238,7 +2238,7 @@ __global__ void expert_wait_all_device_epoch_k(ExpertAsyncMailbox* m, int32_t* c
     if(fast)return;
     if(threadIdx.x==0) {
         const uint32_t epoch=shadow[0];
-        while(m->miss_ready<epoch && !m->error)STRATA_HY4_NAP(128);
+        while(m->miss_ready<epoch && !m->error)QUASAR_HY4_NAP(128);
         __threadfence_system();
     }
     __syncthreads();
@@ -2269,7 +2269,7 @@ __global__ void expert_cpu_merge_epoch_k(ExpertAsyncMailbox* m, const float* cpu
         // A fast epoch bypasses CPU planning. Its previous mask may be stale.
         mask = shadow[1] == epoch ? 0u : m->cpu_mask;
         if (mask) {
-            while (m->cpu_ready < epoch && !m->error) STRATA_HY4_NAP(128);
+            while (m->cpu_ready < epoch && !m->error) QUASAR_HY4_NAP(128);
             __threadfence_system();
         }
         if (m->error) mask = 0;
@@ -2285,7 +2285,7 @@ __global__ void expert_cpu_wait_results_epoch_k(ExpertAsyncMailbox* m, volatile 
         const uint32_t epoch = shadow[0];
         mask = shadow[1] == epoch ? 0u : m->cpu_mask;
         if (mask) {
-            while (m->cpu_ready < epoch && !m->error) STRATA_HY4_NAP(128);
+            while (m->cpu_ready < epoch && !m->error) QUASAR_HY4_NAP(128);
             __threadfence_system();
         }
         if (m->error) mask = 0;
@@ -2305,8 +2305,8 @@ __global__ void expert_trace_masked_k(const float* g,const float* u,float* tg,fl
 __global__ __launch_bounds__(kBlock) void swiglu_clamped_k(float* gate_,
                                                            const float* up_, float limit,
                                                            long long n) {
-    float* STRATA_PDL_RESTRICT gate = gate_;
-    const float* STRATA_PDL_RESTRICT up = up_;
+    float* QUASAR_PDL_RESTRICT gate = gate_;
+    const float* QUASAR_PDL_RESTRICT up = up_;
     pdl_trigger();
     pdl_wait();
     for (long long i = blockIdx.x * (long long) blockDim.x + threadIdx.x; i < n;
@@ -2321,8 +2321,8 @@ __global__ __launch_bounds__(kBlock) void swiglu_clamped_k(float* gate_,
 /// out += add, elementwise.
 __global__ __launch_bounds__(kBlock) void add_inplace_k(float* out_,
                                                         const float* add_, long long n) {
-    float* STRATA_PDL_RESTRICT out = out_;
-    const float* STRATA_PDL_RESTRICT add = add_;
+    float* QUASAR_PDL_RESTRICT out = out_;
+    const float* QUASAR_PDL_RESTRICT add = add_;
     pdl_trigger();
     pdl_wait();
     for (long long i = blockIdx.x * (long long) blockDim.x + threadIdx.x; i < n;
@@ -2335,8 +2335,8 @@ __global__ __launch_bounds__(kBlock) void f32_matvec_k(const float* __restrict__
                                                        const float* x_, float* y_,
                                                        int n_in, int n_out, int n_tok) {
     // `w` is a weight and may be loaded before the wait; `x` is the activation the kernel in front wrote.
-    const float* STRATA_PDL_RESTRICT x = x_;
-    float* STRATA_PDL_RESTRICT y = y_;
+    const float* QUASAR_PDL_RESTRICT x = x_;
+    float* QUASAR_PDL_RESTRICT y = y_;
     pdl_trigger();
     pdl_wait();
     const int ot = (int) blockIdx.x;
@@ -2380,8 +2380,8 @@ __global__ __launch_bounds__(kBlock) void take_token_k(const float* __restrict__
 __global__ __launch_bounds__(kBlock) void map_slots_k(const int32_t* ids_,
                                                       const int32_t* __restrict__ slot_of,
                                                       int32_t* out_, int n, int n_expert) {
-    const int32_t* STRATA_PDL_RESTRICT ids = ids_;   // written by the routing kernel in front of this one
-    int32_t* STRATA_PDL_RESTRICT out = out_;
+    const int32_t* QUASAR_PDL_RESTRICT ids = ids_;   // written by the routing kernel in front of this one
+    int32_t* QUASAR_PDL_RESTRICT out = out_;
     pdl_trigger();
     pdl_wait();
     for (int j = (int) (blockIdx.x * blockDim.x + threadIdx.x); j < n;
@@ -2398,7 +2398,7 @@ __global__ __launch_bounds__(kBlock) void map_slots_k(const int32_t* ids_,
 /// The diagnostic FP32 path dequantizes weights before the matvec.
 bool f32_dense_enabled() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_F32_DENSE");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_F32_DENSE");
         return v != nullptr && std::atoi(v) != 0;
     }();
     return on;
@@ -2443,7 +2443,7 @@ struct ShexpStream {
 
 bool shexp_stream_on() {
     static const bool on = [] {
-        const char* v = std::getenv("STRATA_HY4_FLASH_SHEXP_STREAM");
+        const char* v = std::getenv("QUASAR_HY4_FLASH_SHEXP_STREAM");
         return v == nullptr || *v != '0';
     }();
     return on;
@@ -2502,7 +2502,7 @@ void mat_f32(const float* w, const float* x, float* y, int n_in, int n_out, int 
 /// the mailbox and staging used by the partial-resident window.
 static int resident_stripe_groups() {
     static const int n = [] {
-        const char* e = std::getenv("STRATA_HY4_FLASH_RESIDENT_STRIPES");
+        const char* e = std::getenv("QUASAR_HY4_FLASH_RESIDENT_STRIPES");
         const int v = e != nullptr ? std::atoi(e) : 16;
         return v < 0 ? 0 : (v > 32 ? 32 : v);
     }();
@@ -2602,7 +2602,7 @@ void latent_moe(const float* cur, const LatentMoeWeights& w, int n_embd, int exp
     // The per-layer result allocation is now final mixed output: CPU DMA writes only
     // CPU ranks, indexed GPU down kernels write only their other ranks.
     static const bool direct_cpu_parts = [] {
-        const char* e = std::getenv("STRATA_HY4_FLASH_CPU_DIRECT_PARTS");
+        const char* e = std::getenv("QUASAR_HY4_FLASH_CPU_DIRECT_PARTS");
         return e != nullptr && std::atoi(e) != 0;
     }();
     const bool use_direct_cpu_parts = direct_cpu_parts && asynchronous &&
@@ -2709,13 +2709,13 @@ void latent_moe(const float* cur, const LatentMoeWeights& w, int n_embd, int exp
     // Fork only when the caller supplies a separate Q8 copy of cur. The routed path
     // overwrites the fallback buffer while the shared stream would still be reading it.
     // Run the shared expert on exactly one branch to avoid adding its output twice.
-    static const char* shared_stream_flag = std::getenv("STRATA_HY4_FLASH_ASYNC_SHARED_STREAM");
+    static const char* shared_stream_flag = std::getenv("QUASAR_HY4_FLASH_ASYNC_SHARED_STREAM");
     const bool fork_shared = asynchronous && cur_in.q8 != nullptr && shared_stream_flag &&
         std::atoi(shared_stream_flag) != 0 && w.async_group->shared_stream &&
         w.async_group->shared_fork_event && w.async_group->shared_join_event && w.async_group->shared_q8;
-    static const char* early_flag = std::getenv("STRATA_HY4_FLASH_ASYNC_SHARED_EARLY");
+    static const char* early_flag = std::getenv("QUASAR_HY4_FLASH_ASYNC_SHARED_EARLY");
     const bool early_shared = !fork_shared && asynchronous && early_flag && std::atoi(early_flag) != 0;
-    static const char* compact_flag = std::getenv("STRATA_HY4_FLASH_ASYNC_COMPACT_MISS");
+    static const char* compact_flag = std::getenv("QUASAR_HY4_FLASH_ASYNC_COMPACT_MISS");
     const bool compact_miss = asynchronous && compact_flag && std::atoi(compact_flag) != 0;
 
     // Keep GEMM on its bound stream when processing prompt chunks.
@@ -2881,7 +2881,7 @@ void latent_moe(const float* cur, const LatentMoeWeights& w, int n_embd, int exp
         if (rc == cudaSuccess) rc = cudaStreamSynchronize(static_cast<cudaStream_t>(stream));
         if (rc != cudaSuccess) {
             std::size_t mfree = 0, mtot = 0;
-            strata::hy4_flash::own::mem_info(&mfree, &mtot);
+            quasar::hy4_flash::own::mem_info(&mfree, &mtot);
             cudaGetLastError();
             throw std::runtime_error(std::string("latent_moe: reading the routed expert ids back: ") +
                                      cudaGetErrorString(rc) + " (" +
@@ -2957,7 +2957,7 @@ void latent_moe(const float* cur, const LatentMoeWeights& w, int n_embd, int exp
                 }
             }
             static const bool plan_on = [] {
-                const char* v = std::getenv("STRATA_HY4_FLASH_PREFILL_ROW_PLAN");
+                const char* v = std::getenv("QUASAR_HY4_FLASH_PREFILL_ROW_PLAN");
                 return v != nullptr && std::atoi(v) != 0;
             }();
             std::vector<MoeBatchPlan> row_plans;
@@ -3079,10 +3079,10 @@ void latent_moe(const float* cur, const LatentMoeWeights& w, int n_embd, int exp
     }
     const bool wide_ok = false;  // the token-major wide pair form is not part of the own decode kernels
     if (window || wide_ok) {
-        // STRATA_HY4_FLASH_DFLY_MOE_CHECK=1 (diagnostic; synchronises): the per-token resident calls the loop below
+        // QUASAR_HY4_FLASH_DFLY_MOE_CHECK=1 (diagnostic; synchronises): the per-token resident calls the loop below
         // makes, on the same inputs, into the window's own buffers, and every part compared byte for byte.
         static const bool check = [] {
-            const char* v = std::getenv("STRATA_HY4_FLASH_DFLY_MOE_CHECK");
+            const char* v = std::getenv("QUASAR_HY4_FLASH_DFLY_MOE_CHECK");
             return v != nullptr && std::atoi(v) != 0;
         }();
         if (check) {
@@ -3186,10 +3186,10 @@ void latent_moe(const float* cur, const LatentMoeWeights& w, int n_embd, int exp
         // w13: gate and up in one launch when they are the same type. Same activation, same shape, same
         // expert index - only the bank and the output differ.
         static const bool compact_pair_gu=[] {
-            const char* e=std::getenv("STRATA_HY4_FLASH_COMPACT_PAIR_GU");return e&&std::atoi(e)!=0;
+            const char* e=std::getenv("QUASAR_HY4_FLASH_COMPACT_PAIR_GU");return e&&std::atoi(e)!=0;
         }();
         static const bool resident_pair_gu=[] {
-            const char* e=std::getenv("STRATA_HY4_FLASH_RESIDENT_PAIR_GU");return e&&std::atoi(e)!=0;
+            const char* e=std::getenv("QUASAR_HY4_FLASH_RESIDENT_PAIR_GU");return e&&std::atoi(e)!=0;
         }();
         // Separate opt-in for the resident half of the two-phase partial-cache path.
         // Single-phase and fully resident paths retain their original PDL dispatch.
@@ -3312,4 +3312,4 @@ void latent_moe(const float* cur, const LatentMoeWeights& w, int n_embd, int exp
     if (e != cudaSuccess) throw std::runtime_error(std::string("latent_moe: ") + cudaGetErrorString(e));
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

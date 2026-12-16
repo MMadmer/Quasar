@@ -1,15 +1,15 @@
 #include "bmg_expert_window.hpp"
 #include "bmg_direct_experts.hpp"
-#include "strata/prefill/bmg_gate_up.hpp"
-#include "strata/prefill/esimd_moe.hpp"
-#include "strata/prefill/kernels.hpp"
-#include "strata/kernels/iq_dequant_expert.hpp"
-#include "strata/kernels/iq_kernels.hpp"
+#include "quasar/prefill/bmg_gate_up.hpp"
+#include "quasar/prefill/esimd_moe.hpp"
+#include "quasar/prefill/kernels.hpp"
+#include "quasar/kernels/iq_dequant_expert.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
 #include <algorithm>
 #include <array>
 #include <utility>
 
-namespace strata::prefill::bmg_window {
+namespace quasar::prefill::bmg_window {
 std::vector<Batch> plan_batches(const PairPiece (&pieces)[2], int chunk, int gu_type, int i8m, bool can8,
                                 double cross, bool use_direct) {
     std::vector<Batch> work;
@@ -108,7 +108,7 @@ bool project_group(const Batch& group, const kernels::cpu::NativeFmt& fmt, const
     const int cc = int(group.experts.size());
     const int64_t offset = group.experts.front().slices.front().target;
     if (group.kind == BatchKind::Int8) {
-        using namespace strata::prefill::i8;
+        using namespace quasar::prefill::i8;
         Layout lo;
         int32_t counts[16];
         for (int i = 0; i < cc; ++i)
@@ -152,7 +152,7 @@ bool project_group(const Batch& group, const kernels::cpu::NativeFmt& fmt, const
         bmg_direct::down(queue, direct, group.variant);
     } else {
         mark(Phase::Dequant);
-        strata::kernels::iq_dequant_gu_f16(fmt.gu_type, raw[0], raw[0] + fmt.up_off, kFF, N, dq_gu, &queue);
+        quasar::kernels::iq_dequant_gu_f16(fmt.gu_type, raw[0], raw[0] + fmt.up_off, kFF, N, dq_gu, &queue);
         for (int i = 0; i < cc; ++i) {
             auto& e = group.experts[i];
             const int first = e.slices[0].target;
@@ -184,14 +184,14 @@ bool project_group(const Batch& group, const kernels::cpu::NativeFmt& fmt, const
             run(false);
             mark(Phase::Dequant);
             if (i + 1 < cc)
-                strata::kernels::iq_dequant_expert_f16(fmt.gu_type, fmt.d_type, raw[i + 1], raw[i + 1] + fmt.up_off,
+                quasar::kernels::iq_dequant_expert_f16(fmt.gu_type, fmt.d_type, raw[i + 1], raw[i + 1] + fmt.up_off,
                                                        raw[i] + fmt.down_off, kFF, N, dq_gu, dq_down, &queue);
             else
-                strata::kernels::iq_dequant_f16(fmt.d_type, raw[i] + fmt.down_off, N * kFF, dq_down, &queue);
+                quasar::kernels::iq_dequant_f16(fmt.d_type, raw[i] + fmt.down_off, N * kFF, dq_down, &queue);
             mark(Phase::Down);
             run(true);
         }
     }
     return true;
 }
-} // namespace strata::prefill::bmg_window
+} // namespace quasar::prefill::bmg_window

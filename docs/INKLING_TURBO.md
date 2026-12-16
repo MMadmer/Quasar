@@ -11,11 +11,11 @@ cards that hold only part of the model and fetch the rest from RAM or the SSD (8
 
 | Where | Turbo | Turbo max |
 | --- | --- | --- |
-| Terminal | `strata launch --turbo` | `strata launch --turbo-max` |
-| Same, written by hand | `--set STRATA_INK_TAIL_SKIP=turbo` | `--set STRATA_INK_TAIL_SKIP=turbo-max` |
-| Engine | `strata-inkling --turbo ...` or `STRATA_INK_TAIL_SKIP=turbo` | `strata-inkling --turbo-max ...` or `STRATA_INK_TAIL_SKIP=turbo-max` |
+| Terminal | `quasar launch --turbo` | `quasar launch --turbo-max` |
+| Same, written by hand | `--set QUASAR_INK_TAIL_SKIP=turbo` | `--set QUASAR_INK_TAIL_SKIP=turbo-max` |
+| Engine | `quasar-inkling --turbo ...` or `QUASAR_INK_TAIL_SKIP=turbo` | `quasar-inkling --turbo-max ...` or `QUASAR_INK_TAIL_SKIP=turbo-max` |
 
-Take the flag away (or set `STRATA_INK_TAIL_SKIP=off`) and the answers are exact again. A value you set yourself in `STRATA_INK_TAIL_SKIP`
+Take the flag away (or set `QUASAR_INK_TAIL_SKIP=off`) and the answers are exact again. A value you set yourself in `QUASAR_INK_TAIL_SKIP`
 wins over the flag. The Terminal shows a warning when a preset is on. The app does not have a switch for it. Metal, CPU and SYCL builds on a card other than an Intel Arc Battlemage do
 not have it: the engine says so at the start and the answers stay exact there. On HIP it applies to the one-token and verify-window decode
 (the direct expert path). On an Intel Arc Battlemage card (Arc Pro B70), `--turbo` turns on the card's fast set instead (Q8 trunk, FP8 hybrid K/V, Quest
@@ -26,7 +26,7 @@ block selection, the tail skip); see [INTEL_ARC.md](INTEL_ARC.md).
 | | Turbo | Turbo max |
 | --- | --- | --- |
 | What is left out | the 7th and 8th expert when their weight is 8 percent or less, in the last pass only (visits 30 to 41), the rest are not renormalised | the 6th to 8th expert when their weight is 8 percent or less, in every visit, the rest renormalised |
-| `STRATA_INK_TAIL_SKIP` expands to | `thr=0.08,rank=7,visits=30-41,cap=0,renorm=0` | `thr=0.08,rank=6,visits=all,cap=0,renorm=1` |
+| `QUASAR_INK_TAIL_SKIP` expands to | `thr=0.08,rank=7,visits=30-41,cap=0,renorm=0` | `thr=0.08,rank=6,visits=all,cap=0,renorm=1` |
 | Expert reads skipped (measured) | about 3 percent | about 16 percent |
 | Difference from exact answers (KL, measured) | about 1e-3 (agent steps 1.0e-3, code 1.3e-3, maths 1.3e-3) | about 1.3e-2 to 2.6e-2 |
 | Next word the same as exact (measured, the model's own text) | 99.0 to 99.2 percent | 96.5 to 97.3 percent |
@@ -47,7 +47,7 @@ numbers differ by a few percent between runs on the hybrid cards.
 
 ## Other settings (advanced)
 
-`STRATA_INK_TAIL_SKIP` also takes a list of keys: `thr` (the weight limit, 0.08 is 8 percent), `rank` (the first rank that may be left out, 2
+`QUASAR_INK_TAIL_SKIP` also takes a list of keys: `thr` (the weight limit, 0.08 is 8 percent), `rank` (the first rank that may be left out, 2
 to 8), `visits` (`all`, or ranges such as `30-41` or `0-5+42-47`; visits 0 to 5 are the first layers, 6 to 17, 18 to 29 and 30 to 41 the three
 passes through the repeated layers, 42 to 47 the last layers), `cap` (the most weight left out per layer, 0 = no limit) `renorm`
 (1 = the remaining weights are renormalised) and `cold=1` (only experts that are not on the card are left out). Examples and measurements of other settings are in `phaseA-tests/rel0223/tailskip/RESULTS.md`:

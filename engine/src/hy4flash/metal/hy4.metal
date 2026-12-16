@@ -1,6 +1,6 @@
 // hy4.metal - Hy4-Flash (hy_v4_flash, .strata v1.0 SQ-64) kernels for Apple Silicon (MSL, compiled at run time by mtl_rt).
 //
-// Strata's own code (no llama.cpp). The math follows engine/src/hy4flash/run/*.hip.h of lane HY4-STRIX (the HIP reference), which already matches the python
+// Quasar's own code (no llama.cpp). The math follows engine/src/hy4flash/run/*.hip.h of lane HY4-STRIX (the HIP reference), which already matches the python
 // reference: residual stream x fp32 [T][4][3072]; GEMM activations fp16, GEMM outputs fp32, fp32 accumulation; S_K weights dequantised on the fly,
 // w = (q - H) * D * (u/255) per 64-weight sub-group (H = 1.5/3.5/7.5/15.5/31.5 for S2..S6, 0 for the signed-int8 S8).
 //

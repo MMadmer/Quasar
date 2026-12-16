@@ -1,4 +1,4 @@
-// Strata's own prompt GEMM for the Hy4-Flash GGUF engine (clean-room: written from FORMAT-SPEC.md, act_format.hpp
+// Quasar's own prompt GEMM for the Hy4-Flash GGUF engine (clean-room: written from FORMAT-SPEC.md, act_format.hpp
 // (rule E) and the call contracts of prompt_gemm.hpp; no third-party kernel source was read).
 //
 // Shape of the computation. For each weight matrix z (w_rows x w_cols, in GGUF Q4_K / Q6_K / Q8_0 blocks, read in
@@ -30,7 +30,7 @@
 
 #include "own/act_format.hpp"
 
-namespace strata::hy4_flash::pgemm {
+namespace quasar::hy4_flash::pgemm {
 
 namespace {
 
@@ -593,7 +593,7 @@ bool fits(int t, std::int64_t w_rows) { return type_ok(t) && w_rows > 0 && w_row
 
 static bool dense_force_int8() {
     static const bool v = [] {
-        const char* e = std::getenv("STRATA_PGEMM_DENSE_INT8");
+        const char* e = std::getenv("QUASAR_PGEMM_DENSE_INT8");
         return e != nullptr && *e != 0 && *e != 0x30;
     }();
     return v;
@@ -696,4 +696,4 @@ void Context::run(const Product& p, void* stream) {
     }
 }
 
-}  // namespace strata::hy4_flash::pgemm
+}  // namespace quasar::hy4_flash::pgemm

@@ -1,5 +1,5 @@
 #!/bin/bash
-# One KV format of strata-q4-lite (.strata tier) on one GPU: the 36 golden probes, then speed + needle + long teacher-forced rows at 4K and 32K.
+# One KV format of quasar-q4-lite (.strata tier) on one GPU: the 36 golden probes, then speed + needle + long teacher-forced rows at 4K and 32K.
 # usage: kvq4_run.sh <exe> <tier Compact|Ultra> <fmt> <gpu> <outdir>
 set -u
 EXE=$1; TIER=$2; FMT=$3; GPU=$4; OUT=$5

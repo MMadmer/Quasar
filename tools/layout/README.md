@@ -10,7 +10,7 @@ renames and path edits.
 |---|---|
 | `engine/` | the C++/CUDA/HIP/SYCL/Metal engine: `src`, `include`, `cmake`, `metal`, `sycl`, `spark`, `third_party`, `CMakeLists.txt`, `CMakePresets.json`, the C++ tests and benches |
 | `app/` | the desktop app and its host (was `apps/`) |
-| `terminal/` | the Terminal, in the same layout as the installed Terminal: `strata.py`, `setup.py`, `strata_cli`, `strata_control`, `serve`, `integrations`, `bin`, `data`, `ref`, `crates`, the Python tools (`terminal/tools`) and the Python tests |
+| `terminal/` | the Terminal, in the same layout as the installed Terminal: `quasar.py`, `setup.py`, `quasar_cli`, `quasar_control`, `serve`, `integrations`, `bin`, `data`, `ref`, `crates`, the Python tools (`terminal/tools`) and the Python tests |
 | `docs/` | the documentation, the translated READMEs (`docs/lang/`), `history/`, the benchmark results |
 | `tools/` | the repository's own checks (`tools/check` and the docs and binary checks), `packaging`, `docker`, `research`, `nix`, `BENCH.bat`, `bench.sh`, this folder |
 | `.github/` | CI, `CONTRIBUTING.md`, `SECURITY.md` |
@@ -62,7 +62,7 @@ Each check runs on a clean integration head (before) and on the same head with t
 | `tools/check` snapshot (that box has a real Intel card) | 25 of 64 fail | the same 25 fail |
 | the Windows test files that touch the start files and Windows paths, plus every Windows-only test file, one pytest process per file (`checks/win_start_tests.py`) | 614 passed, 1 failed, 12 skipped | the same: 614 passed, 1 failed, 12 skipped (the failure is in the integration head itself) |
 | the Terminal archive for Windows (`checks/archive_lists.py`, dry run of 11-16) | 557 members | 557 members, the same names; 7 members differ in content (the files the move edits) |
-| CUDA 13.0 (sm_75 / 86 / 120) and CUDA 12.9 (sm_60 / 70 / 75 / 86): `cmake -S engine`, `strata` and the picture readers | | built; `tools/check_no_mmq.py` clean on both engines |
+| CUDA 13.0 (sm_75 / 86 / 120) and CUDA 12.9 (sm_60 / 70 / 75 / 86): `cmake -S engine`, `quasar` and the picture readers | | built; `tools/check_no_mmq.py` clean on both engines |
 | BASE-05 on the CUDA 13 engine (RTX PRO 5000): 9 prompts, first-token logits | | identical to the baseline of the unmoved head, 9 of 9 |
 | HIP: `cmake -S engine`, gfx1200 and gfx1201, engine, both picture readers and the two programs in `terminal/tools/hip` | | built; the programs compile as they did before the move |
 | SYCL: `cmake -S engine/sycl` with icpx, engine compile | | passed (117 build steps) |

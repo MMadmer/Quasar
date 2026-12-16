@@ -1,7 +1,7 @@
-"""W1-14 (owner: "Load just loads"): both readers of a run config's context (strata_control/models.py `context_word`, tools/strata_mcp.py `describe_config`) read the Qwen4 .strata tiers' `--max-ctx`.
+"""W1-14 (owner: "Load just loads"): both readers of a run config's context (quasar_control/models.py `context_word`, tools/quasar_mcp.py `describe_config`) read the Qwen4 .strata tiers' `--max-ctx`.
 
 The app's Models page sends the `load` operation only when the context it shows equals the installed model's.  Control read a Qwen4-35B-A3B config's context as `--ctx` only, so a Compact written with
-`--max-ctx 131072` (every one: qwen4_family.STRATA_BUILD_FLAGS) had NO context in the app, the comparison was false, and every Load model of an installed tier ran the setup again (and fetched a newer engine).
+`--max-ctx 131072` (every one: qwen4_family.QUASAR_BUILD_FLAGS) had NO context in the app, the comparison was false, and every Load model of an installed tier ran the setup again (and fetched a newer engine).
 The config below is the one Control 0.1.78 (the 0.2.29 app) writes; the other families are as they always were."""
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from strata_control import models  # noqa: E402
-import strata_mcp  # noqa: E402
+from quasar_control import models  # noqa: E402
+import quasar_mcp  # noqa: E402
 
-FOLDER = "C:/Strata-data/models/qwen4-35b-a3b"
-COMPACT_V2 = {                                           # Control 0.1.78: `strata launch` / the app's install of the Compact tier
-    "exe": "component:strata-q4-lite/strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "port": 8080,
+FOLDER = "C:/Quasar-data/models/qwen4-35b-a3b"
+COMPACT_V2 = {                                           # Control 0.1.78: `quasar launch` / the app's install of the Compact tier
+    "exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "port": 8080,
     "args": ["--model", f"{FOLDER}/Qwen4-35B-A3B-Compact.strata", "--ple-gguf", f"{FOLDER}/Qwen4-35B-A3B-PLE-Q8_0.gguf", "--max-ctx", "131072", "--kv", "int8"],
     "state_epoch": 1}
 CASES = (
@@ -41,14 +41,14 @@ class Readers(unittest.TestCase):
         self.addCleanup(self.td.cleanup)
         self.root = Path(self.td.name) / "install"
         self.root.mkdir()
-        self.s = strata_mcp.Strata(self.root, ROOT)
+        self.s = quasar_mcp.Quasar(self.root, ROOT)
 
     def control_reads(self, cfg: dict):
         word = models.context_word(cfg, cfg["args"])
         return int(word) if isinstance(word, str) and word.isdecimal() else None
 
     def app_row_reads(self, cfg: dict):
-        path = self.root / "strata-x.json"
+        path = self.root / "quasar-x.json"
         path.write_text(json.dumps(cfg), encoding="utf-8")
         return self.s.describe_config(path)["context"]
 

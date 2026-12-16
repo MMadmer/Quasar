@@ -2,7 +2,7 @@
 # l32wd.sh: watchdog for OUR ling32-metal process on m1002.  Polls every 2 s; stops when logs/wd.stop exists.
 #   kills (SIGTERM, then SIGKILL after 60 s) our engine when its footprint exceeds FP_LIMIT_GB (default 95, decimal GB) or when swap used grows
 #   by more than SWAP_LIMIT_MB (default 4096) over the value at start.  The other user's Qwen server on port 8080 is only reported, never touched.
-B=$HOME/strata-mac/ling32
+B=$HOME/quasar-mac/ling32
 LOG=$B/logs/wd.log
 FP_LIMIT_GB=${FP_LIMIT_GB:-95}
 SWAP_LIMIT_MB=${SWAP_LIMIT_MB:-4096}

@@ -1,7 +1,7 @@
-// engine/src/inkling2/ink_serve.h - Continuous-Batching (1..64 slots) `--serve` Protocol Engine for strata-inkling
-// Speaks Strata's native line protocol (INFO / READY / GEN / BGEN / BCO / STOP / BSTOP / BYIELD / QUIT -> PP / T / DONE / BADM / BT / BDONE / BCOK / IMG / ERR)
+// engine/src/inkling2/ink_serve.h - Continuous-Batching (1..64 slots) `--serve` Protocol Engine for quasar-inkling
+// Speaks Quasar's native line protocol (INFO / READY / GEN / BGEN / BCO / STOP / BSTOP / BYIELD / QUIT -> PP / T / DONE / BADM / BT / BDONE / BCOK / IMG / ERR)
 // PLUS extended protocol commands (HELLO / GENERATE <req_id> / CANCEL <req_id> / STATS) on the same non-blocking stdin loop.
-// MIT License - Copyright (c) 2026 Strata contributors
+// MIT License - Copyright (c) 2026 Quasar contributors
 #pragma once
 
 #include <algorithm>
@@ -503,7 +503,7 @@ struct ActiveReq {
     bool cancelled = false;
     bool admitted = false;
     bool slot_read = false;
-    // STRATA_INK_SPEC=adapt governor state (measurement experiment, see run_serve_loop)
+    // QUASAR_INK_SPEC=adapt governor state (measurement experiment, see run_serve_loop)
     int gov_plain_left = 0;    // plain decode steps still to run before the next speculative probe
     int gov_fail = 0;          // consecutive failed windows (the pause grows with it, ink_gov.h)
     int gov_calib_left = 0;    // plain steps to run first to learn what one plain step costs
@@ -552,40 +552,40 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
     const int V = c.vocab_unpadded;
     const int P = std::max(1, std::min(kMaxParallelSlots, cfg.bopts.parallel));
     const int chunk_sz = std::max(1, backend.effective_chunk() > 0 ? backend.effective_chunk() : cfg.bopts.chunk);
-    // STRATA_INK_PREFILL_CAP=N: tokens of prompt read per step while another slot decodes (default 0 = no cap, as before).
+    // QUASAR_INK_PREFILL_CAP=N: tokens of prompt read per step while another slot decodes (default 0 = no cap, as before).
     // It only moves time between the request that reads and the ones that decode (measured on an RTX 5090, 4096-token prompt read
     // while another request decodes: cap 64 / 128 / 256 / none = decode 24 / 21 / 17 / 12.6 tok/s, prompt first token after
     // 2.75 / 1.63 / 1.05 / 0.88 s), so it is opt-in; answers are identical for every value.
     int prefill_cap = 0;
-    // STRATA_INK_NO_CAND=1: always copy the full logit rows to the host (the old way) instead of the backend's candidate rows.
-    bool cand_ok = !(std::getenv("STRATA_INK_NO_CAND") && std::getenv("STRATA_INK_NO_CAND")[0] == '1');
-    if (const char* e = std::getenv("STRATA_INK_PREFILL_CAP"); e && *e) prefill_cap = std::max(0, std::atoi(e));
+    // QUASAR_INK_NO_CAND=1: always copy the full logit rows to the host (the old way) instead of the backend's candidate rows.
+    bool cand_ok = !(std::getenv("QUASAR_INK_NO_CAND") && std::getenv("QUASAR_INK_NO_CAND")[0] == '1');
+    if (const char* e = std::getenv("QUASAR_INK_PREFILL_CAP"); e && *e) prefill_cap = std::max(0, std::atoi(e));
     else prefill_cap = backend.preferred_prefill_cap_with_decoders();   // 0 on every backend except one that opts in (HIP R9700 / Strix fast mode)
-    // STRATA_INK_PREFILL_MIN_SLOT=N: with many prompts queued at once, read at least N prompt tokens of a slot per step (oldest first) instead of
+    // QUASAR_INK_PREFILL_MIN_SLOT=N: with many prompts queued at once, read at least N prompt tokens of a slot per step (oldest first) instead of
     // splitting the step's budget over all of them (default: the backend's own number, 0 on every backend except CUDA; 0 = the old split).
     int min_slot_chunk = backend.min_prefill_tokens_per_slot();
-    if (const char* e = std::getenv("STRATA_INK_PREFILL_MIN_SLOT"); e && *e) min_slot_chunk = std::max(0, std::atoi(e));
-    // STRATA_INK_PIC_REUSE=0: a prompt with pictures is read whole every turn (before 0.2.25). Default on: the prefix of the last prompt, its prompt-end checkpoint and the
-    // encoded pictures are kept for a chat with pictures too, keyed by a SHA-256 of the exact pixels (ink_pic_reuse.h). STRATA_INK_PIC_CACHE_MB: cap of the encoded
+    if (const char* e = std::getenv("QUASAR_INK_PREFILL_MIN_SLOT"); e && *e) min_slot_chunk = std::max(0, std::atoi(e));
+    // QUASAR_INK_PIC_REUSE=0: a prompt with pictures is read whole every turn (before 0.2.25). Default on: the prefix of the last prompt, its prompt-end checkpoint and the
+    // encoded pictures are kept for a chat with pictures too, keyed by a SHA-256 of the exact pixels (ink_pic_reuse.h). QUASAR_INK_PIC_CACHE_MB: cap of the encoded
     // pictures kept (default 256; 0 = none kept, the prefix is still reused).
     // The default (owner / coordinator decision 12-02: ON, because a resumed picture turn differs from a cold one exactly where a resumed text turn already does, see
     // phaseA-tests/notes-ink-025.md): kPicReuseDefault is the one line that flips it to opt-in (the variable then needs 1).
     constexpr bool kPicReuseDefault = true;
-    const char* pic_reuse_env = std::getenv("STRATA_INK_PIC_REUSE");
+    const char* pic_reuse_env = std::getenv("QUASAR_INK_PIC_REUSE");
     const bool pic_reuse = (pic_reuse_env && *pic_reuse_env) ? (pic_reuse_env[0] != '0') : kPicReuseDefault;
     PicCache pic_cache(256ull << 20);
-    if (const char* e = std::getenv("STRATA_INK_PIC_CACHE_MB"); e && *e) pic_cache.set_cap(static_cast<size_t>(std::max(0, std::atoi(e))) << 20);
+    if (const char* e = std::getenv("QUASAR_INK_PIC_CACHE_MB"); e && *e) pic_cache.set_cap(static_cast<size_t>(std::max(0, std::atoi(e))) << 20);
     const bool use_dspark = (cfg.draft_mode != "off") && backend.dspark_ready();   // the backend says whether a drafter runs: DSpark from the model file, or the DFlash 2 sidecar beside it
-    // STRATA_INK_SPEC=block: measurement switch, greedy requests use the linear block-8 drafter + batch verify instead of the beam tree
-    const char* spec_env = std::getenv("STRATA_INK_SPEC");
+    // QUASAR_INK_SPEC=block: measurement switch, greedy requests use the linear block-8 drafter + batch verify instead of the beam tree
+    const char* spec_env = std::getenv("QUASAR_INK_SPEC");
     const bool spec_tree = !(spec_env && std::string(spec_env) == "block");
-    // STRATA_INK_SPEC=adapt: greedy drafting stays on only while one verify window is worth its cost. Per request, after every 12 speculative
+    // QUASAR_INK_SPEC=adapt: greedy drafting stays on only while one verify window is worth its cost. Per request, after every 12 speculative
     // steps: the smoothed tokens per step / (spec step ms / plain step ms) below 0.93 turns drafting off for 40 plain steps, then it probes again. The plain step
     // time is measured on the first 4 decode steps of the first request and refreshed by every plain step after that.
     const bool spec_adapt = (spec_env && std::string(spec_env) == "adapt") || cfg.bopts.spec_adapt;
     double gov_t_plain = 0.0, gov_t_spec = 0.0;
-    // STRATA_INK_GOV_BACKOFF=0: the pause after a failed window stays 40 plain steps (before 0.2.25); default: it grows with consecutive failures (ink_gov.h)
-    const bool gov_backoff = !(std::getenv("STRATA_INK_GOV_BACKOFF") && std::getenv("STRATA_INK_GOV_BACKOFF")[0] == '0');
+    // QUASAR_INK_GOV_BACKOFF=0: the pause after a failed window stays 40 plain steps (before 0.2.25); default: it grows with consecutive failures (ink_gov.h)
+    const bool gov_backoff = !(std::getenv("QUASAR_INK_GOV_BACKOFF") && std::getenv("QUASAR_INK_GOV_BACKOFF")[0] == '0');
     // one speculative step (the greedy tree step or the sampled block step) took `ms` and produced `n_emit` tokens
     auto gov_step = [&](ActiveReq& rq, int n_emit, double ms) {
         gov_t_spec = (gov_t_spec <= 0.0) ? ms : 0.8 * gov_t_spec + 0.2 * ms;
@@ -655,7 +655,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
         if (kd == KvDtype::K8V4)     return "k8v4";
         return "fp16";
     }();
-    proto("INFO engine=strata-inkling-%s arch=inkling2_loop backend=%s model=%s layers=%d visits=%d vocab=%d chunk=%d batch_slots=%d slot_read=1 shared_prefix=%d kv_dtype=%s drafter=%s drafting=%s images=%d image_pad=%d parallel=%d ckpt_key=1 vision_reader=%s slot_cache_mib=%d",
+    proto("INFO engine=quasar-inkling-%s arch=inkling2_loop backend=%s model=%s layers=%d visits=%d vocab=%d chunk=%d batch_slots=%d slot_read=1 shared_prefix=%d kv_dtype=%s drafter=%s drafting=%s images=%d image_pad=%d parallel=%d ckpt_key=1 vision_reader=%s slot_cache_mib=%d",
           cfg.version.c_str(), backend.backend_name(), base.c_str(), c.n_phys, c.n_visits, V, chunk_sz,
           P, backend.supports_shared_checkpoint() ? 1 : 0, kv_str,
           (mf.m.dspark.present || backend.dspark_ready()) ? "dspark" : "none",
@@ -709,7 +709,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
                 }
             }
             char idb[512];
-            std::snprintf(idb, sizeof idb, "strata-inkling-%s;model=%s;size=%llu;build=%s;fp=%016llx;", cfg.version.c_str(), base.c_str(), static_cast<unsigned long long>(fsz),
+            std::snprintf(idb, sizeof idb, "quasar-inkling-%s;model=%s;size=%llu;build=%s;fp=%016llx;", cfg.version.c_str(), base.c_str(), static_cast<unsigned long long>(fsz),
                           mf.m.build.c_str(), static_cast<unsigned long long>(fp));
             std::string derr;
             disk_on = conv_disk.open(cfg.conv_cache_dir, static_cast<uint64_t>(cfg.conv_cache_bytes), std::string(idb) + bid, derr);
@@ -896,7 +896,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
         // Prefix reuse check (#6627): prefer full cached_prefix match, else restore prompt-end checkpoint!
         // Because prompt_ckpt_prefix is saved at prompt_len - 1 before generation, BOTH multi-turn follow-ups
         // (even if hidden thinking or stop tokens differed) AND exact repeats reuse the full prior prompt!
-        // A prompt with pictures (STRATA_INK_PIC_REUSE, default on) takes the same test, plus: the pictures inside the resident prefix must be the same pictures
+        // A prompt with pictures (QUASAR_INK_PIC_REUSE, default on) takes the same test, plus: the pictures inside the resident prefix must be the same pictures
         // (a SHA-256 of the exact pixels and the pad run's position, ink_pic_reuse.h). The shared (pinned) prefix stays text only.
         int reuse = 0;
         if (pg.images.empty() || pic_reuse) {
@@ -1046,7 +1046,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
         if (line.empty()) return true;
         if (line == "QUIT") { quit_requested = true; return false; }
         if (line == "HELLO") {
-            proto("HELLO ok engine=strata-inkling-%s arch=inkling2_loop backend=%s max_ctx=%d parallel=%d",
+            proto("HELLO ok engine=quasar-inkling-%s arch=inkling2_loop backend=%s max_ctx=%d parallel=%d",
                   cfg.version.c_str(), backend.backend_name(), eff_max_ctx, P);
             return true;
         }
@@ -1151,7 +1151,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
     std::vector<int> logit_slots;
     std::vector<float> logits_buf;
 
-    const bool admit_prof = std::getenv("STRATA_INK_ADMIT_PROF") != nullptr;
+    const bool admit_prof = std::getenv("QUASAR_INK_ADMIT_PROF") != nullptr;
     long admit_step = 0;
     double admit_t_end_prev = now_s();
     double admit_ckpt_ms = 0.0;
@@ -1647,7 +1647,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
                 if (s_n % 64 == 0) fprintf(stderr, "[ink_serve PROF] %ld steps, %.1f logit rows avg: forward_batch %.2f ms, sampling+protocol %.2f ms per step\n",
                                            s_n, (double)s_rows / s_n, s_fwd / s_n, s_smp / s_n);
             }
-        } smp_prof{[] { const char* e = std::getenv("STRATA_INK_PROF"); return e != nullptr && (e[0] == '1' || e[0] == '2'); }(), now_s(), step_ms, n_want};
+        } smp_prof{[] { const char* e = std::getenv("QUASAR_INK_PROF"); return e != nullptr && (e[0] == '1' || e[0] == '2'); }(), now_s(), step_ms, n_want};
 
         // Sample next token for every slot that produced logits in this batch!
         for (int wi = 0; wi < n_want; ++wi) {
@@ -1699,7 +1699,7 @@ inline int run_serve_loop(const ServeConfig& cfg, InkModelFile& mf, InkBackend& 
                 if (stop || hit_loop) finish_req(rq, "stop");
                 else if (hit_len) finish_req(rq, "length");
             } else {
-                // Native Strata BGEN slot protocol: first token goes on control lines (T + DONE + BADM <slot> <cont>),
+                // Native Quasar BGEN slot protocol: first token goes on control lines (T + DONE + BADM <slot> <cont>),
                 // subsequent tokens stream asynchronously on slot lines (BT <slot> <id> ... BDONE <slot> ...)
                 if (!rq.admitted) {
                     rq.decode_t0 = now_s();

@@ -2,7 +2,7 @@
 //
 // WHY THE QWEN ENGINE'S HELPERS ARE NOT REUSED: `metal/src/engine/window.cpp` chooses its GEMV tiles from the
 // token count and from environment variables, has a half-activation / half-accumulation path
-// (STRATA_METAL_F16) and a timing path that produces WRONG results (STRATA_METAL_SKIP).  hy4-flash's numerics are
+// (QUASAR_METAL_F16) and a timing path that produces WRONG results (QUASAR_METAL_SKIP).  hy4-flash's numerics are
 // frozen on f32 activations and on T invariance - the same position must give bit-identical output for any
 // DECODE window size T = 1..8 - so the tile strategy here is fixed and those switches are REFUSED rather than
 // honoured.  (T invariance covers DECODE only: a chunk of more than 8 positions runs the fp32 MMA below, a
@@ -31,12 +31,12 @@
 #include <tuple>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// "" when the environment is one this engine may run in, else the variable that forbids it and why.
 ///
 /// The list itself lives in `mtl::deterministic_env_violation` (mtl_rt.h), because `Context::lock_safe_math`
-/// has to end the process on the same set at compile time: STRATA_METAL_MATH=fast is in it because `mtl_rt.mm`
+/// has to end the process on the same set at compile time: QUASAR_METAL_MATH=fast is in it because `mtl_rt.mm`
 /// lets that variable override the `fast_math=false` a caller passes to `Context::compile`, so passing the
 /// argument is not enough to get safe math.  This is the host-side face of the same check, run before the engine
 /// has a device.
@@ -196,17 +196,17 @@ public:
           // band NR 2 for the one geometry its guard admits.  Same tile for every T.  NOTE for anyone reading a
           // kernel timeline: this decides the PIPELINE NAME of the affected shape, so attn_k_b appears as
           // gemv_30_8_2_4_1 rather than gemv_30_8_1_4_1.
-          tile_(heads.any() ? strata_hy4_flash_metal::gemv_head_tile(gguf_type, n_in, n_out)
-                            : strata_hy4_flash_metal::gemv_tile(gguf_type, n_in, n_out)),
+          tile_(heads.any() ? quasar_hy4_flash_metal::gemv_head_tile(gguf_type, n_in, n_out)
+                            : quasar_hy4_flash_metal::gemv_tile(gguf_type, n_in, n_out)),
           n_in_(n_in), n_out_(n_out), row_bytes_(row_bytes), heads_(heads) {
         const bool h = heads.any();
-        if (h && !strata_hy4_flash_metal::gemv_f32_raw_x(gguf_type)) {
+        if (h && !quasar_hy4_flash_metal::gemv_f32_raw_x(gguf_type)) {
             // gemv.metal offsets the s16 plane like x, which is only right for formats that never read it
             std::fprintf(stderr, "hy4_flash dense gemv: per-head dispatch needs a raw-x format, got GGUF type %d\n",
                          gguf_type);
             std::abort();
         }
-        for (int t = 0; t < strata_hy4_flash_metal::kHy4FlashGemvMaxTok; ++t) {
+        for (int t = 0; t < quasar_hy4_flash_metal::kHy4FlashGemvMaxTok; ++t) {
             mtl::Constants c;
             c.i(0, t + 1);
             if (h) c.u(10, heads.w).u(11, heads.x).u(12, heads.y);
@@ -229,7 +229,7 @@ public:
         }
     }
 
-    const strata_hy4_flash_metal::GemvTile& tile() const { return tile_; }
+    const quasar_hy4_flash_metal::GemvTile& tile() const { return tile_; }
     std::string tile_name() const { return tile_.engine_name(type_); }
     uint32_t n_in() const { return n_in_; }
     uint32_t n_out() const { return n_out_; }
@@ -253,7 +253,7 @@ public:
             std::fprintf(stderr, "hy4_flash dense gemv: %u heads asked of a shape built without head strides\n", n_heads);
             std::abort();
         }
-        if (n_tok > (uint32_t) strata_hy4_flash_metal::kHy4FlashGemvMaxTok && mm_ok_ && prefill_mm_enabled()) {
+        if (n_tok > (uint32_t) quasar_hy4_flash_metal::kHy4FlashGemvMaxTok && mm_ok_ && prefill_mm_enabled()) {
             // a prefill chunk: ONE fp32 MMA dispatch for all n_tok rows (decode and MTP verify never get here -
             // their windows are at most kHy4FlashGemvMaxTok rows; MTP's own 1024-row cache rows do not either, because
             // Mtp's shapes are built without allow_mm)
@@ -277,8 +277,8 @@ public:
             return;
         }
         const size_t at = ds.size();
-        for (uint32_t done = 0; done < n_tok; done += strata_hy4_flash_metal::kHy4FlashGemvMaxTok) {
-            const uint32_t nt = std::min<uint32_t>(strata_hy4_flash_metal::kHy4FlashGemvMaxTok, n_tok - done);
+        for (uint32_t done = 0; done < n_tok; done += quasar_hy4_flash_metal::kHy4FlashGemvMaxTok) {
+            const uint32_t nt = std::min<uint32_t>(quasar_hy4_flash_metal::kHy4FlashGemvMaxTok, n_tok - done);
             const uint32_t t = t0 + done;
             mtl::Dispatch d;
             d.p = &p_[nt - 1];
@@ -289,7 +289,7 @@ public:
             d.args = {mtl::Arg::B(W, w_off), mtl::Arg::B(x, xo), mtl::Arg::B(x, xo), mtl::Arg::B(y, yo),
                       mtl::Arg::V(a)};
             // (the engine's thread group shape, GemvTile::engine_tile; tile_ is the logical tile the bits follow)
-            const strata_hy4_flash_metal::GemvTile run = tile_.engine_tile(type_);
+            const quasar_hy4_flash_metal::GemvTile run = tile_.engine_tile(type_);
             d.grid[0] = (n_out_ + run.rows_per_tg() - 1) / run.rows_per_tg();
             d.grid[1] = n_heads;
             d.tg[0] = run.sg * 32;
@@ -303,10 +303,10 @@ public:
 
 private:
     int type_ = 0;
-    strata_hy4_flash_metal::GemvTile tile_{1, 1, 2, 1};
+    quasar_hy4_flash_metal::GemvTile tile_{1, 1, 2, 1};
     uint32_t n_in_ = 0, n_out_ = 0, row_bytes_ = 0;
     GemvHeads heads_;
-    mtl::Pipeline p_[strata_hy4_flash_metal::kHy4FlashGemvMaxTok];
+    mtl::Pipeline p_[quasar_hy4_flash_metal::kHy4FlashGemvMaxTok];
     bool mm_ok_ = false;
     int mm_slot_ = -1;
     mtl::Pipeline pm_;
@@ -545,26 +545,26 @@ public:
     /// `down_tile` (tests only) runs the down with another instantiated tile in place of moe_down_tile's - the
     /// bitwise check of a tile change compares the two.
     MoeF32(mtl::Context& cx, int lib, int gu_type, int d_type, uint32_t n_latent, uint32_t n_ff,
-           const mtl::Constants& probe = {}, const strata_hy4_flash_metal::GemvTile* down_tile = nullptr)
+           const mtl::Constants& probe = {}, const quasar_hy4_flash_metal::GemvTile* down_tile = nullptr)
         : gu_type_(gu_type), d_type_(d_type), n_latent_(n_latent), n_ff_(n_ff),
-          tile_(strata_hy4_flash_metal::moe_tile(gu_type, n_latent)),
-          dn_tile_(down_tile ? *down_tile : strata_hy4_flash_metal::moe_down_tile(d_type, n_ff)) {
+          tile_(quasar_hy4_flash_metal::moe_tile(gu_type, n_latent)),
+          dn_tile_(down_tile ? *down_tile : quasar_hy4_flash_metal::moe_down_tile(d_type, n_ff)) {
         p_xprep_ = cx.pipeline(lib, "xprep");
-        p_gu_ = cx.pipeline(lib, strata_hy4_flash_metal::moe_gu_name(gu_type, n_latent), probe);
+        p_gu_ = cx.pipeline(lib, quasar_hy4_flash_metal::moe_gu_name(gu_type, n_latent), probe);
         p_dn_ = cx.pipeline(lib, down_name(), probe);
         p_comb_ = cx.pipeline(lib, "hy4_flash_moe_combine_latent");
     }
 
-    std::string gu_name() const { return strata_hy4_flash_metal::moe_gu_name(gu_type_, n_latent_); }
-    std::string down_name() const { return strata_hy4_flash_metal::moe_name("down", d_type_, dn_tile_); }
+    std::string gu_name() const { return quasar_hy4_flash_metal::moe_gu_name(gu_type_, n_latent_); }
+    std::string down_name() const { return quasar_hy4_flash_metal::moe_name("down", d_type_, dn_tile_); }
     int rows_per_tg() const { return tile_.rows_per_tg(); }        ///< the gate/up's
     int down_rows_per_tg() const { return dn_tile_.rows_per_tg(); }
-    bool gu_prep() const { return strata_hy4_flash_metal::xprep_needed(gu_type_); }
-    bool d_prep() const { return strata_hy4_flash_metal::xprep_needed(d_type_); }
+    bool gu_prep() const { return quasar_hy4_flash_metal::xprep_needed(gu_type_); }
+    bool d_prep() const { return quasar_hy4_flash_metal::xprep_needed(d_type_); }
 
     // Scratch sizes in floats, for a window of n_tok tokens with topk slots each.
-    size_t xp_floats(uint32_t n_tok) const { return strata_hy4_flash_metal::xprep_floats(n_latent_, n_tok); }
-    size_t hp_floats(uint32_t n_entry) const { return strata_hy4_flash_metal::xprep_floats(n_ff_, n_entry); }
+    size_t xp_floats(uint32_t n_tok) const { return quasar_hy4_flash_metal::xprep_floats(n_latent_, n_tok); }
+    size_t hp_floats(uint32_t n_entry) const { return quasar_hy4_flash_metal::xprep_floats(n_ff_, n_entry); }
 
     void append_xprep_x(std::vector<mtl::Dispatch>& ds, const mtl::Buffer& x, size_t x_off, const mtl::Buffer& xp,
                         uint32_t n_tok) const {
@@ -582,7 +582,7 @@ public:
         if (a.n_group == 0) return;
         const size_t plane = (size_t) a.n_tok * n_latent_;
         const mtl::Buffer& gb = gu_prep() ? xp : x;
-        const size_t gx = gu_prep() ? 4 * (size_t) strata_hy4_flash_metal::xprep_kind(gu_type_) * plane : x_off;
+        const size_t gx = gu_prep() ? 4 * (size_t) quasar_hy4_flash_metal::xprep_kind(gu_type_) * plane : x_off;
         const size_t gs = gu_prep() ? 4 * 4 * plane : x_off;   // S16 follows the four planes
         mtl::Dispatch d;
         d.p = &p_gu_;
@@ -601,7 +601,7 @@ public:
         const uint32_t ne = a.n_tok * a.topk;
         const size_t plane = (size_t) ne * n_ff_;
         const mtl::Buffer& db = d_prep() ? hp : h;
-        const size_t dx = d_prep() ? 4 * (size_t) strata_hy4_flash_metal::xprep_kind(d_type_) * plane : 0;
+        const size_t dx = d_prep() ? 4 * (size_t) quasar_hy4_flash_metal::xprep_kind(d_type_) * plane : 0;
         const size_t dsum = d_prep() ? 4 * 4 * plane : 0;
         mtl::Dispatch d;
         d.p = &p_dn_;
@@ -670,8 +670,8 @@ private:
 
     int gu_type_ = 0, d_type_ = 0;
     uint32_t n_latent_ = 0, n_ff_ = 0;
-    strata_hy4_flash_metal::GemvTile tile_{8, 1, 4, 1};      ///< gate/up
-    strata_hy4_flash_metal::GemvTile dn_tile_{8, 1, 4, 1};   ///< down (moe_down_tile)
+    quasar_hy4_flash_metal::GemvTile tile_{8, 1, 4, 1};      ///< gate/up
+    quasar_hy4_flash_metal::GemvTile dn_tile_{8, 1, 4, 1};   ///< down (moe_down_tile)
     mtl::Pipeline p_xprep_, p_gu_, p_dn_, p_comb_;
 };
 
@@ -791,4 +791,4 @@ private:
     mtl::Pipeline p_gu_, p_dn_;
 };
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

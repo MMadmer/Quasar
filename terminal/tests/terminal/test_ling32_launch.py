@@ -1,6 +1,6 @@
-"""`strata launch` for Ling-3.2-Air: its engine is the component strata-ling32 (shape "ling32"), the Flash-Next steps leave it alone, and the flags
+"""`quasar launch` for Ling-3.2-Air: its engine is the component quasar-ling32 (shape "ling32"), the Flash-Next steps leave it alone, and the flags
 --thinking / --tier / --turbo-ssd / --vram-budget-gib / --ram-budget-gib / --cpu-coexec reach the run config the way the engine and serve read them
-(strata_cli/launch/{cmd,runner,settings}.py, strata_control/ling32_family.py and ling32_fit.py)."""
+(quasar_cli/launch/{cmd,runner,settings}.py, quasar_control/ling32_family.py and ling32_fit.py)."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import cmd as C
-from strata_cli.launch import runner as R
-from strata_cli.launch import settings as S
-from strata_control import ling32_family, ling32_fit, tune_knobs
+from quasar_cli.launch import cmd as C
+from quasar_cli.launch import runner as R
+from quasar_cli.launch import settings as S
+from quasar_control import ling32_family, ling32_fit, tune_knobs
 
-BASE = {"exe": "component:strata-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8095, "drafting": "off", "thinking": "off",
+BASE = {"exe": "component:quasar-ling32", "arch": "ling32", "model_name": "ling-3.2-air-sq-96", "port": 8095, "drafting": "off", "thinking": "off",
         "args": ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata", "--ctx", "32768", "--chunk", "256", "--tc", "16", "--tc-moe", "128", "--graph", "--mla-kernel", "simt"]}
 
 
@@ -38,45 +38,45 @@ class Which(unittest.TestCase):
     def test_the_shape_is_ling32_only_for_ling(self):
         self.assertEqual(runner_for("ling-3.2-air").model_shape(), "ling32")
         self.assertTrue(runner_for("ling-3.2-air").is_ling32())
-        self.assertTrue(runner_for("ling-3.2-air").is_native_strata_family())
+        self.assertTrue(runner_for("ling-3.2-air").is_native_quasar_family())
         self.assertFalse(runner_for("qwen").is_ling32())
         self.assertFalse(runner_for("hy4-flash").is_ling32())
         with mock.patch.object(R.Runner, "catalog", create=True) as cat:
-            cat.strata.setup_module.return_value = mock.Mock(FAMILIES={"qwen": {}}, LING32_FAMILIES={"ling-3.2-air": {"title": "inclusionAI Ling-3.2-Air"}}, HY4_FAMILIES={}, INKLING_FAMILIES={})
+            cat.quasar.setup_module.return_value = mock.Mock(FAMILIES={"qwen": {}}, LING32_FAMILIES={"ling-3.2-air": {"title": "inclusionAI Ling-3.2-Air"}}, HY4_FAMILIES={}, INKLING_FAMILIES={})
             self.assertEqual(runner_for("ling-3.2-air").model_title(), "inclusionAI Ling-3.2-Air")
 
     def test_the_shape_engine_is_a_known_component(self):
-        from strata_control import shape_engine, updater
-        self.assertEqual(shape_engine.component_id("ling32"), "strata-ling32")
+        from quasar_control import shape_engine, updater
+        self.assertEqual(shape_engine.component_id("ling32"), "quasar-ling32")
         self.assertIn("ling32", shape_engine.CUSTOM_SHAPES)
-        self.assertEqual(shape_engine.exe_name("ling32", target="linux-x86_64"), "strata-ling32")
-        self.assertEqual(shape_engine.exe_name("ling32", target="windows-x86_64"), "strata-ling32.exe")
-        self.assertEqual(updater._config_component_id(BASE), "strata-ling32")
-        self.assertEqual(updater._config_component_id({"exe": "component:strata-engine", "arch": "ling32", "args": []}), "strata-ling32")
-        self.assertEqual(updater._config_component_id({"args": ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata"]}), "strata-ling32")
-        self.assertEqual(updater._config_component_id({"args": ["--native", "C:/m/Hy4-Flash-SQ-64.strata"]}), "strata-hy4")
+        self.assertEqual(shape_engine.exe_name("ling32", target="linux-x86_64"), "quasar-ling32")
+        self.assertEqual(shape_engine.exe_name("ling32", target="windows-x86_64"), "quasar-ling32.exe")
+        self.assertEqual(updater._config_component_id(BASE), "quasar-ling32")
+        self.assertEqual(updater._config_component_id({"exe": "component:quasar-engine", "arch": "ling32", "args": []}), "quasar-ling32")
+        self.assertEqual(updater._config_component_id({"args": ["--model", "C:/m/Ling-3.2-Air-SQ-96.strata"]}), "quasar-ling32")
+        self.assertEqual(updater._config_component_id({"args": ["--native", "C:/m/Hy4-Flash-SQ-64.strata"]}), "quasar-hy4")
 
 
 class EngineVersion(unittest.TestCase):
-    """Control installs the engine component only after `strata-ling32 --version` names itself (shape_engine._test_start; `strata-ling32 0.2.24` is what L32-SPEC's aa648c8b8 prints)."""
+    """Control installs the engine component only after `quasar-ling32 --version` names itself (shape_engine._test_start; `quasar-ling32 0.2.24` is what L32-SPEC's aa648c8b8 prints)."""
 
     def start(self, stdout: str, code: int = 0):
         import subprocess
-        from strata_control import shape_engine
+        from quasar_control import shape_engine
         done = mock.Mock(stdout=stdout, stderr="", returncode=code)
         with mock.patch.object(subprocess, "run", return_value=done) as run:
-            result = shape_engine._test_start(Path("/x/strata-ling32"), shape="ling32")
+            result = shape_engine._test_start(Path("/x/quasar-ling32"), shape="ling32")
         self.assertEqual(run.call_args[0][0][1:], ["--version"])
         return result
 
     def test_the_engine_that_names_itself_is_accepted(self):
-        self.assertEqual(self.start("strata-ling32 0.2.24\n"), (True, "strata-ling32 0.2.24"))
+        self.assertEqual(self.start("quasar-ling32 0.2.24\n"), (True, "quasar-ling32 0.2.24"))
 
     def test_another_program_or_a_failure_is_refused(self):
-        from strata_control import shape_engine
-        self.assertEqual(self.start("strata-hy4 0.2.24\n"), (False, shape_engine.NO_SHAPE_ANSWER))
-        self.assertEqual(self.start("strata 0.2.24\n"), (False, shape_engine.NO_SHAPE_ANSWER))
-        ok, why = self.start("strata-ling32: unknown option --version\n", code=2)           # an engine before --version (f-ling32-int-serve 8735db1ab)
+        from quasar_control import shape_engine
+        self.assertEqual(self.start("quasar-hy4 0.2.24\n"), (False, shape_engine.NO_SHAPE_ANSWER))
+        self.assertEqual(self.start("quasar 0.2.24\n"), (False, shape_engine.NO_SHAPE_ANSWER))
+        ok, why = self.start("quasar-ling32: unknown option --version\n", code=2)           # an engine before --version (f-ling32-int-serve 8735db1ab)
         self.assertFalse(ok)
         self.assertTrue(why)
 
@@ -108,7 +108,7 @@ class Steps(unittest.TestCase):
 class Config(unittest.TestCase):
     def test_derive_config_keeps_the_engine_and_its_arguments(self):
         cfg = derive()
-        self.assertEqual(cfg["exe"], "component:strata-ling32")
+        self.assertEqual(cfg["exe"], "component:quasar-ling32")
         self.assertEqual(cfg["arch"], "ling32")
         self.assertEqual(cfg["port"], 8123)
         for flag in ("--model", "--ctx", "--chunk", "--tc", "--tc-moe", "--graph", "--mla-kernel"):
@@ -156,7 +156,7 @@ class Config(unittest.TestCase):
         self.assertEqual(value(cfg["args"], "--tier"), "nvme")
 
     def test_other_families_ignore_the_ling_choices(self):
-        base = {"exe": "component:strata-hy4", "arch": "hy4flash", "model_name": "hy4-flash-sq-64", "port": 8095, "drafting": "off", "args": ["--native", "a.strata"]}
+        base = {"exe": "component:quasar-hy4", "arch": "hy4flash", "model_name": "hy4-flash-sq-64", "port": 8095, "drafting": "off", "args": ["--native", "a.strata"]}
         cfg = R.derive_config(base, S.LaunchSettings(family="hy4-flash", tier="C", thinking="on", turbo_ssd=True), bool_flags=tune_knobs.BOOL_FLAGS, log="x.log")
         self.assertNotIn("--tier", cfg["args"])
         self.assertNotIn("--turbo-ssd", cfg["args"])
@@ -210,7 +210,7 @@ class Pictures(unittest.TestCase):
         self.assertEqual(r2.resolved_vision(), "off")
 
     def test_the_catalog_says_pictures_work_for_ling(self):
-        from strata_cli.launch.catalog import Catalog
+        from quasar_cli.launch.catalog import Catalog
         with tempfile.TemporaryDirectory() as d:
             cat = Catalog(src=Path(__file__).resolve().parents[2], root=Path(d))
             self.assertEqual(cat.picture_default(True, "ling-3.2-air"), "on")
@@ -339,7 +339,7 @@ class WindowsChunkInTheTerminal(unittest.TestCase):
     def plan(self, vram, ram, pin_half):
         import tempfile
         from pathlib import Path
-        from strata_cli.launch import adopt
+        from quasar_cli.launch import adopt
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             model = root / "models"
@@ -470,12 +470,12 @@ class Notices(unittest.TestCase):
 
 class CatalogAndRows(unittest.TestCase):
     def setUp(self):
-        self._env = mock.patch.dict(os.environ, {"STRATA_LING32_SHOW": "1"})
+        self._env = mock.patch.dict(os.environ, {"QUASAR_LING32_SHOW": "1"})
         self._env.start()
         self.addCleanup(self._env.stop)
 
     def test_catalog_resolve_and_names_include_ling(self):
-        from strata_cli.launch.catalog import Catalog
+        from quasar_cli.launch.catalog import Catalog
         with tempfile.TemporaryDirectory() as d:
             cat = Catalog(src=Path(__file__).resolve().parents[2], root=Path(d))
             self.assertEqual(cat.resolve("SQ-96", "ling-3.2-air"), ("ling-3.2-air", "SQ-96"))
@@ -486,20 +486,20 @@ class CatalogAndRows(unittest.TestCase):
             self.assertAlmostEqual(cat.kv_gb(131072, family="ling-3.2-air"), 131072 * 16128 / 1e9)
 
     def test_the_model_list_has_the_one_ling_size(self):
-        from tools import strata_mcp  # noqa: F401  (the install tool the catalog reads)
-        from strata_cli.launch.catalog import Catalog
+        from tools import quasar_mcp  # noqa: F401  (the install tool the catalog reads)
+        from quasar_cli.launch.catalog import Catalog
         with tempfile.TemporaryDirectory() as d:
             cat = Catalog(src=Path(__file__).resolve().parents[2], root=Path(d))
             _models, families, _ctx, _src = cat.tables()
             self.assertIn("ling-3.2-air", families)
             self.assertTrue(families["ling-3.2-air"].get("ling32"))
-            size = cat.strata.own_size("ling-3.2-air", "SQ-96")
+            size = cat.quasar.own_size("ling-3.2-air", "SQ-96")
             self.assertEqual(size["download_gb"], 88.7)                # the model, the Vision shard and the MTP sidecar
             self.assertTrue(size["vision"])
-            row = cat.strata.ling32_fit_row("SQ-96", 16.0, [{"vram_gb": 8.0}])
+            row = cat.quasar.ling32_fit_row("SQ-96", 16.0, [{"vram_gb": 8.0}])
             self.assertEqual(row["tier"], "C")
             self.assertEqual(row["mode"], "cross_tier_ssd")
-            self.assertEqual(cat.strata.ling32_fit_row("SQ-96", 128.0, [{"vram_gb": 96.0}])["mode"], "ram_vram_zero_ssd")
+            self.assertEqual(cat.quasar.ling32_fit_row("SQ-96", 128.0, [{"vram_gb": 96.0}])["mode"], "ram_vram_zero_ssd")
 
 
 class FamilyData(unittest.TestCase):
@@ -536,7 +536,7 @@ class FamilyData(unittest.TestCase):
     def test_the_licence_of_a_file_that_cannot_be_read_is_the_family_words(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / ling32_family.MTP_FILE
-            f.write_bytes(b"not a strata file")
+            f.write_bytes(b"not a quasar file")
             self.assertEqual(ling32_family.mtp_license(f), ling32_family.mtp_license(None))
 
     def test_find_mtp_takes_only_the_pinned_size(self):
@@ -613,7 +613,7 @@ class FamilyData(unittest.TestCase):
         self.assertEqual(ling32_fit.plan(31.16, 64.0, backend="sycl")["chunk"], 2048)
         self.assertEqual(ling32_fit.plan(8.0, 32.0)["chunk"], 2048)          # the 8 GB class: 2048 since the loader-reserve fix (03006f62ed)
         self.assertEqual(ling32_fit.plan(5.9, 32.0)["chunk"], 256)
-        from strata_cli.launch import adopt
+        from quasar_cli.launch import adopt
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             td = Path(td)
             models = td / "models"
@@ -662,7 +662,7 @@ class FamilyData(unittest.TestCase):
         self.assertEqual(ling32_family.backend_of(sycl=True), "sycl")
 
     def test_128k_is_the_default_context_everywhere(self):
-        from strata_control import default_context
+        from quasar_control import default_context
         self.assertEqual(ling32_family.DEFAULT_CONTEXT, 131072)
         self.assertEqual(ling32_fit.DEFAULT_CONTEXT, default_context.DEFAULT_CONTEXT)
         self.assertEqual(default_context.pick(ling32_family.CONTEXTS), 131072)
@@ -709,7 +709,7 @@ class FamilyData(unittest.TestCase):
     def test_only_the_shipped_source_is_published_by_default(self):
         hf = "https://huggingface.co/strata-engine/Ling-3.2-Air-Strata/resolve/main"
         self.assertEqual([s["base"] for s in ling32_family.sources(env={})], [hf])        # released: the one prepared source, and nothing else
-        got = ling32_family.sources(env={"STRATA_LING32_SOURCE": "https://example.invalid/m/"})
+        got = ling32_family.sources(env={"QUASAR_LING32_SOURCE": "https://example.invalid/m/"})
         self.assertEqual([s["base"] for s in got], ["https://example.invalid/m", hf])          # a source set by hand comes first
         got = got[:1]
         self.assertEqual(got[0]["base"], "https://example.invalid/m")
@@ -731,10 +731,10 @@ class FamilyData(unittest.TestCase):
             self.assertEqual(ling32_family.local_files(d), {})
 
     def test_manifest_words_name_the_family_before_the_size_guess(self):
-        from strata_control import strata_manifest as M
+        from quasar_control import quasar_manifest as M
         self.assertEqual(M.family_from_hints("Ling-3.2-Air-SQ-96.strata", 86_845_456_384), "ling-3.2-air")       # not HY-4 Flash, whose size class it shares
         self.assertEqual(M.family_from_hints("Hy4-Flash-SQ-96.strata", 89_577_742_336), "hy4-flash")
-        self.assertEqual(M.family_of_manifest({"strata_family": "bailing_moe_v3", "config": {"model_type": "bailing_moe_v3_vl"}}), "ling-3.2-air")
+        self.assertEqual(M.family_of_manifest({"quasar_family": "bailing_moe_v3", "config": {"model_type": "bailing_moe_v3_vl"}}), "ling-3.2-air")
         self.assertEqual(M.family_of_manifest({"arch": "ling32"}), "ling-3.2-air")
 
 

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../app/host/public/brand/strata-lockup-dark.svg">
-    <img src="../../app/host/public/brand/strata-lockup-light.svg" alt="Strata" width="340">
+    <source media="(prefers-color-scheme: dark)" srcset="../../app/host/public/brand/quasar-lockup-dark.svg">
+    <img src="../../app/host/public/brand/quasar-lockup-light.svg" alt="Quasar" width="340">
   </picture>
 </p>
 
@@ -11,19 +11,19 @@
 <p align="center">
   <a href="#模型">模型</a> · <a href="#安装"><b>安装</b></a> ·
   <a href="#硬件">硬件</a> · <a href="#工具">工具</a> ·
-  <a href="#帮助">帮助</a> · <a href="#支持-strata">支持</a>
+  <a href="#帮助">帮助</a> · <a href="#支持-quasar">支持</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="下载 Strata"></a>
+  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="下载 Quasar"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/github/license/Niko1221/Strata" alt="MIT 许可证"></a>
-  <a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor-EA4AAA?logo=githubsponsors&logoColor=fff" alt="在 GitHub Sponsors 上支持 Strata"></a>
-  <a href="https://buymeacoffee.com/strataengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="在 Buy Me a Coffee 上支持 Strata"></a>
+  <a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor-EA4AAA?logo=githubsponsors&logoColor=fff" alt="在 GitHub Sponsors 上支持 Quasar"></a>
+  <a href="https://buymeacoffee.com/quasarengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="在 Buy Me a Coffee 上支持 Quasar"></a>
 </p>
 
 <p align="center"><sub><a href="../../README.md">English</a> · <b>简体中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.pl.md">Polski</a></sub></p>
 
-**免费、开源，由你自己运行。** 在桌面上使用 Strata，或搭配你喜欢的编程工具。无需账号。
+**免费、开源，由你自己运行。** 在桌面上使用 Quasar，或搭配你喜欢的编程工具。无需账号。
 
 ## 模型
 
@@ -34,15 +34,15 @@
 
 | 版本包 | 大小 | 适合 |
 | --- | --- | --- |
-| **Strata Compact** | 11.49 GB | 12 GiB 显卡 |
-| **Strata Balanced** | 22.64 GB | 24 GiB 显卡 |
-| **Strata Ultra** | 28.08 GB | 32 GiB 显卡 |
+| **Quasar Compact** | 11.49 GB | 12 GiB 显卡 |
+| **Quasar Balanced** | 22.64 GB | 24 GiB 显卡 |
+| **Quasar Ultra** | 28.08 GB | 32 GiB 显卡 |
 
 **Unsloth:** UD-Q4_K_XL, UD-IQ4_XS, UD-IQ3_XXS。
 
 每个版本包都能在 6 GiB 显卡或 16 GiB 内存的 Mac 上启动，内存越多运行越快。
 
-[Hugging Face 上的 Strata 版本包](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata)
+[Hugging Face 上的 Quasar 版本包](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata)
 
 </details>
 
@@ -91,13 +91,13 @@
 
 | 提供方 | 可选项 |
 | --- | --- |
-| **Strata** | SQ-20 (19.37 GB), SQ-15 (14.35 GB), SQ-10 (10.47 GB) |
+| **Quasar** | SQ-20 (19.37 GB), SQ-15 (14.35 GB), SQ-10 (10.47 GB) |
 | **GSQ-RCO** | IQ3\_S (11.43 GB) |
 | **Unsloth** | UD-Q4\_K\_XL (17.63 GB) |
 
 SQ-20 适合 24 GiB 显卡，SQ-15 适合 16 GiB，SQ-10 适合 12 GiB。最低 4 GiB 显卡即可起步。
 
-[Hugging Face 上的 Strata 版本包](https://huggingface.co/strata-engine/Inkling-2-Mini-Strata) · [Unsloth GGUF 文件](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF) · [GSQ-RCO IQ3_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF)
+[Hugging Face 上的 Quasar 版本包](https://huggingface.co/strata-engine/Inkling-2-Mini-Strata) · [Unsloth GGUF 文件](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF) · [GSQ-RCO IQ3_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF)
 
 </details>
 
@@ -107,18 +107,18 @@ SQ-20 适合 24 GiB 显卡，SQ-15 适合 16 GiB，SQ-10 适合 12 GiB。最低 
 
 ## 安装
 
-<a id="option-a-the-strata-app"></a>
+<a id="option-a-the-quasar-app"></a>
 
 ### 桌面应用
 
-**[下载适用于 Windows、Linux 或 Mac 的 Strata →](https://github.com/Niko1221/Strata/releases/latest)**
+**[下载适用于 Windows、Linux 或 Mac 的 Quasar →](https://github.com/Niko1221/Strata/releases/latest)**
 
 安装应用，选择模型，就可以开始聊天。每个系统只有一个安装程序。首次启动时，应用会下载适合你显卡的引擎。[安装程序帮助](../INSTALL.md#the-app)。
 
-<sub>文件: `Strata-0.2.32-windows-x64-setup.exe` · `Strata-0.2.32-linux-x86_64.AppImage` · `Strata-0.2.32-macos-arm64.dmg`</sub>
+<sub>文件: `Quasar-0.2.32-windows-x64-setup.exe` · `Quasar-0.2.32-linux-x86_64.AppImage` · `Quasar-0.2.32-macos-arm64.dmg`</sub>
 
 <p align="center">
-  <img src="../media/app-chat.png" width="900" alt="Strata 桌面应用，聊天和实时代码预览并排显示">
+  <img src="../media/app-chat.png" width="900" alt="Quasar 桌面应用，聊天和实时代码预览并排显示">
   <br><sub>聊天、文件和实时预览都在一个窗口里。</sub>
 </p>
 
@@ -126,7 +126,7 @@ SQ-20 适合 24 GiB 显卡，SQ-15 适合 16 GiB，SQ-10 适合 12 GiB。最低 
 
 ### 终端应用
 
-更喜欢终端？安装 Strata，然后运行 **`strata launch`**。
+更喜欢终端？安装 Quasar，然后运行 **`quasar launch`**。
 
 <details open>
 <summary><b>安装命令</b></summary>
@@ -146,7 +146,7 @@ irm -TimeoutSec 120 https://github.com/Niko1221/Strata/releases/latest/download/
 在 Windows 上，安装后请打开一个新的终端。然后运行：
 
 ```sh
-strata launch
+quasar launch
 ```
 
 按提示下载并启动模型。[终端指南](../TERMINAL_LAUNCH.md)。
@@ -154,7 +154,7 @@ strata launch
 </details>
 
 <p align="center">
-  <img src="../media/terminal-monitor.png" width="900" alt="Strata 终端应用，显示模型活动、速度、内存和最近的请求">
+  <img src="../media/terminal-monitor.png" width="900" alt="Quasar 终端应用，显示模型活动、速度、内存和最近的请求">
   <br><sub>模型运行时，随时查看模型和硬件状态。</sub>
 </p>
 
@@ -182,7 +182,7 @@ strata launch
 
 **Claude Code · Codex CLI · OpenCode · oh-my-pi · pi.dev · Hermes Agent · OpenClaw**，也可以通过兼容 OpenAI 和 Anthropic 的 API 使用更多工具。
 
-运行 **`strata connect`**，查看你所用工具的设置方法。[连接指南](../TERMINAL_LAUNCH.md#connect-your-apps-strata-connect)。
+运行 **`quasar connect`**，查看你所用工具的设置方法。[连接指南](../TERMINAL_LAUNCH.md#connect-your-apps-quasar-connect)。
 
 <a id="guides"></a>
 <a id="how-fast-is-it"></a>
@@ -194,7 +194,7 @@ strata launch
 [全部指南](..) · [故障排查](../TROUBLESHOOTING.md) · [报告问题](https://github.com/Niko1221/Strata/issues/new/choose) ·
 [基准测试](../COMMUNITY_BENCHMARKS.md) · [工作原理](../HOW_IT_WORKS.md) · [参与贡献](../../.github/CONTRIBUTING.md)
 
-## Strata 赞助商
+## Quasar 赞助商
 
 <!-- Sponsor logos: one centred row with room for five, each 130 px wide. Add the next sponsor after Olares, with &nbsp;&nbsp;&nbsp;&nbsp; between two logos. -->
 <p align="center">
@@ -203,16 +203,16 @@ strata launch
   <a href="https://www.olares.com/one"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/olares-logo-white.svg"><img src="../media/sponsors/olares-logo-color.svg" alt="Olares" title="Olares" width="130" align="middle"></picture></a>
 </p>
 
-## 支持 Strata
+## 支持 Quasar
 
 **帮助本地 AI 保持开放。** GitHub 赞助或一杯咖啡，都能帮助我们在更多硬件上开发和测试。
 
-<a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor_on_GitHub-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors：支持 Strata" height="48"></a>
-<a href="https://buymeacoffee.com/strataengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee：支持 Strata" height="48"></a>
+<a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor_on_GitHub-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors：支持 Quasar" height="48"></a>
+<a href="https://buymeacoffee.com/quasarengine"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee：支持 Quasar" height="48"></a>
 
 ### 忠实支持者
 
-感谢每一位支持 Strata 的人。
+感谢每一位支持 Quasar 的人。
 
 <!-- supporters:start (generated from the public GitHub sponsors: one row per level, the biggest supporters first and largest; private sponsors are not listed) -->
 <a href="https://github.com/codeconduit-official"><img src="https://images.weserv.nl/?url=github.com/codeconduit-official.png&w=240&h=240&fit=cover&mask=circle&output=png" width="120" height="120" alt="codeconduit-official" title="codeconduit-official"></a>
@@ -240,7 +240,7 @@ strata launch
 <a href="https://github.com/ProPatte"><img src="https://images.weserv.nl/?url=github.com/ProPatte.png&w=112&h=112&fit=cover&mask=circle&output=png" width="56" height="56" alt="ProPatte" title="ProPatte"></a>
 <!-- supporters:end -->
 
-所有支持者以及如何支持 Strata：[SUPPORTERS.md](../../SUPPORTERS.md)
+所有支持者以及如何支持 Quasar：[SUPPORTERS.md](../../SUPPORTERS.md)
 
 [MIT 许可证](../../LICENSE) · [致谢和模型许可证](../HOW_IT_WORKS.md#credits) · [隐私](../SAFETY.md)
 

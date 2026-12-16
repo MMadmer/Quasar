@@ -1,7 +1,7 @@
 /**
  * A scripted OpenAI-compatible chat-completions worker, for the agent-bridge tests.
  *
- * It stands in for the Strata API worker so that the Harness agent loop, the tool executor, the
+ * It stands in for the Quasar API worker so that the Harness agent loop, the tool executor, the
  * approval gate and the host bridge are all real while the model is scripted. A scripted model proves
  * the integration path, not model quality; the real-model run is a separate step.
  *
@@ -30,8 +30,8 @@
  *   SCRIPT:multi <json>             {"calls":[[tool,args],...],"say":"final text"}: all the calls in one reply, then the text once their results are in
  *   SCRIPT:searchloop               a model that never stops: every reply rewrites a numbered plan and calls web_search again with a new query
  *   SCRIPT:bloat <prompt tokens> [answer]   report the specified prompt usage and emit an answer or thinking only
- *   SCRIPT:badseq <steps> <file>    tool calls the Strata server could not run, as it marks them (strata_rejected_tool_calls /
- *                                   strata_unread_tool_markup), then a proper call: steps rej:NAME[>HINT], cut, junk, read, say (see below)
+ *   SCRIPT:badseq <steps> <file>    tool calls the Quasar server could not run, as it marks them (quasar_rejected_tool_calls /
+ *                                   quasar_unread_tool_markup), then a proper call: steps rej:NAME[>HINT], cut, junk, read, say (see below)
  *
  * A request whose last message is a tool result is answered with a text that quotes the result.
  */
@@ -178,10 +178,10 @@ export async function startScriptedWorker({ port = 0, chunkDelayMs = 40, model =
       return finish('tool_calls', 60);
     }
     if (directive?.[1] === 'badseq') {
-      // TOOLCALL-B: a model whose tool calls the Strata server could not run. The steps are taken in order, one per reply after the prompt:
-      //   rej:NAME / rej:NAME>HINT   a call to an undeclared tool, as text, with strata_rejected_tool_calls on the finish chunk (HINT = closest_declared)
-      //   cut                        a call cut off inside its markup, with strata_unread_tool_markup {reason: "cut_off"}
-      //   junk                       a closed block that reads as no call, with strata_unread_tool_markup {reason: "unreadable"}
+      // TOOLCALL-B: a model whose tool calls the Quasar server could not run. The steps are taken in order, one per reply after the prompt:
+      //   rej:NAME / rej:NAME>HINT   a call to an undeclared tool, as text, with quasar_rejected_tool_calls on the finish chunk (HINT = closest_declared)
+      //   cut                        a call cut off inside its markup, with quasar_unread_tool_markup {reason: "cut_off"}
+      //   junk                       a closed block that reads as no call, with quasar_unread_tool_markup {reason: "unreadable"}
       //   read                       a proper call of the declared `read` tool on <file>
       //   say                        a plain answer (also what comes after the last step)
       // a request without tools (the session title) is never marked by the server
@@ -193,10 +193,10 @@ export async function startScriptedWorker({ port = 0, chunkDelayMs = 40, model =
       if (step.startsWith('rej:')) {
         const [name, hint] = step.slice(4).split('>');
         return markup(`I will run it.\n<tool_call>\n<function=${name}>\n<parameter=command>\nls\n</parameter>\n</function>\n</tool_call>`,
-          { strata_rejected_tool_calls: [{ name, reason: 'undeclared', ...(hint ? { closest_declared: hint } : {}) }] });
+          { quasar_rejected_tool_calls: [{ name, reason: 'undeclared', ...(hint ? { closest_declared: hint } : {}) }] });
       }
-      if (step === 'cut') { const tail = '<tool_call>\n<function=read>\n<parameter=file_path>\n'; return markup(`Reading it.\n${tail}`, { strata_unread_tool_markup: { reason: 'cut_off', chars: tail.length } }); }
-      if (step === 'junk') { const tail = '<tool_call>\n<=true>\n</tool_call>'; return markup(`Reading it.\n${tail}`, { strata_unread_tool_markup: { reason: 'unreadable', chars: tail.length } }); }
+      if (step === 'cut') { const tail = '<tool_call>\n<function=read>\n<parameter=file_path>\n'; return markup(`Reading it.\n${tail}`, { quasar_unread_tool_markup: { reason: 'cut_off', chars: tail.length } }); }
+      if (step === 'junk') { const tail = '<tool_call>\n<=true>\n</tool_call>'; return markup(`Reading it.\n${tail}`, { quasar_unread_tool_markup: { reason: 'unreadable', chars: tail.length } }); }
       if (step === 'length') { send({ role: 'assistant', content: 'A partial answer.' }); return finish('length', 100); }
       if (step === 'read') return toolCall('read', { file_path: file });
       return say(['All done after the tool step.']);

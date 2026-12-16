@@ -1,11 +1,11 @@
-// per_device_flag (include/strata/core/per_device_flag.hpp, #4431): a per-card answer is asked once per card, and the first card's answer does not become the
+// per_device_flag (include/quasar/core/per_device_flag.hpp, #4431): a per-card answer is asked once per card, and the first card's answer does not become the
 // second card's.  `--legacy` is the old form, `static const bool` made by the first caller: with a gfx11 card first, the gfx12 card gets "yes" and must FAIL
 // (registered WILL_FAIL).  Host only: the probe is a fake architecture table.
 //   per_device_flag_test [--legacy]
 #include <cstdio>
 #include <cstring>
 
-#include "strata/core/per_device_flag.hpp"
+#include "quasar/core/per_device_flag.hpp"
 
 static int g_fail = 0;
 static void check(bool ok, const char* what) { std::printf("  %-100s %s\n", what, ok ? "ok" : "FAIL"); if (!ok) ++g_fail; }
@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
         std::printf("%s\n", g_fail ? "FAILED" : "all ok");
         return g_fail ? 1 : 0;
     }
-    strata::core::PerDeviceFlag<> f;
+    quasar::core::PerDeviceFlag<> f;
     int calls = 0;
     auto probe = [&](int dev) { ++calls; return is_gfx11(dev); };
     check(f.get(0, probe) == true, "device 0 (gfx1100) is asked and answers yes");
@@ -30,10 +30,10 @@ int main(int argc, char** argv) {
     check(calls == 2, "each device was asked once");
     check(f.get(0, probe) == true && f.get(1, probe) == false && calls == 2, "later calls read the stored answers, no new probe");
     // the reverse order: the gfx1201 card first
-    strata::core::PerDeviceFlag<> g;
+    quasar::core::PerDeviceFlag<> g;
     check(g.get(1, probe) == false && g.get(0, probe) == true, "the gfx1201 card first: the gfx1100 card still gets its own yes");
     // an ordinal outside the table is never stored
-    strata::core::PerDeviceFlag<4> h;
+    quasar::core::PerDeviceFlag<4> h;
     int n = 0;
     auto p2 = [&](int) { ++n; return true; };
     check(h.get(9, p2) && h.get(9, p2) && n == 2, "an ordinal past the table asks every time");

@@ -1,11 +1,11 @@
-// tests/program/prefill_yield_test.cpp - the rules of STRATA_PREFILL_YIELD_TOKENS (src/program/prefill_yield.hpp).
+// tests/program/prefill_yield_test.cpp - the rules of QUASAR_PREFILL_YIELD_TOKENS (src/program/prefill_yield.hpp).
 // Plain asserts-style checks; builds with MSVC and GCC, no other dependency.
 #include "../../src/program/prefill_yield.hpp"
 
 #include <cstdio>
 #include <vector>
 
-namespace py = strata::program::prefill_yield;
+namespace py = quasar::program::prefill_yield;
 
 static int fails = 0;
 #define CHECK(x)                                                              \
@@ -36,9 +36,9 @@ int main() {
     CHECK(py::tokens_setting(256, "512") == 256);
     CHECK(py::tokens_setting(-1, nullptr, nullptr) == 0);
     CHECK(py::tokens_setting(-1, nullptr, "0") == 0);
-    CHECK(py::tokens_setting(-1, nullptr, "1") == 512);   // STRATA_Q4_ARCH=1 defaults to 512
-    CHECK(py::tokens_setting(-1, "0", "1") == 0);         // explicit STRATA_PREFILL_YIELD_TOKENS=0 overrides STRATA_Q4_ARCH=1
-    CHECK(py::tokens_setting(0, nullptr, "1") == 0);      // explicit CLI 0 overrides STRATA_Q4_ARCH=1
+    CHECK(py::tokens_setting(-1, nullptr, "1") == 512);   // QUASAR_Q4_ARCH=1 defaults to 512
+    CHECK(py::tokens_setting(-1, "0", "1") == 0);         // explicit QUASAR_PREFILL_YIELD_TOKENS=0 overrides QUASAR_Q4_ARCH=1
+    CHECK(py::tokens_setting(0, nullptr, "1") == 0);      // explicit CLI 0 overrides QUASAR_Q4_ARCH=1
     CHECK(!py::exact_setting(nullptr));
     CHECK(!py::exact_setting("0"));
     CHECK(py::exact_setting("1"));
@@ -167,7 +167,7 @@ int main() {
         CHECK(pumps == py::PipedRound::kIdleLimit - 1);
     }
 
-    // strata-q4-lite: a pass never holds more than the chunk; off / no writer / exact keep the chunk
+    // quasar-q4-lite: a pass never holds more than the chunk; off / no writer / exact keep the chunk
     CHECK(py::q4_pass_tokens(2048, 0, false, true) == 2048);
     CHECK(py::q4_pass_tokens(2048, 512, false, false) == 2048);
     CHECK(py::q4_pass_tokens(2048, 512, true, true) == 2048);

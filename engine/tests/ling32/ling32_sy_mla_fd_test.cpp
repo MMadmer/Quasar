@@ -12,14 +12,14 @@
 #include <random>
 #include <vector>
 
-using namespace strata::ling32;
-using namespace strata::ling32::gpu;
+using namespace quasar::ling32;
+using namespace quasar::ling32::gpu;
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 void mla_attn_orig(const float* qabs, const float* q, const void* cache, const int* d_pos0, float* ctx, int N, int H, int nope, int rope, int kv_lora, float scale, bool cache_f32_b, cudaStream_t s);
 bool mla_attn_fd_supported(int N, int H, int rope, int kv_lora, bool cache_f32);
 void mla_attn_fd(const float* qabs, const float* q, const void* cache, const int* d_pos0, float* ctx, int N, int H, int nope, int rope, int kv_lora, float scale, cudaStream_t s, int stages);
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu
 
 namespace {
 template <class T> T* up(const std::vector<T>& h) {

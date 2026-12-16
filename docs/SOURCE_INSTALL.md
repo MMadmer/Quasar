@@ -1,7 +1,7 @@
 # Install and build from a source checkout
 
-Use this guide to work on Strata's code or maintain a source-based installation. It is for developers.
-To just use Strata (version 0.2.32), install the [desktop app or the Terminal](INSTALL.md). Installed apps do not use `START-HERE.bat`.
+Use this guide to work on Quasar's code or maintain a source-based installation. It is for developers.
+To just use Quasar (version 0.2.32), install the [desktop app or the Terminal](INSTALL.md). Installed apps do not use `START-HERE.bat`.
 
 The repository includes `START-HERE.bat`, `UPDATE.bat` and `setup.sh`. (`SETUP.bat` and `update.sh` went away with the 0.2.16 folder
 layout: `START-HERE.bat --setup` and `./setup.sh --setup` do what `SETUP.bat` did, `START-HERE.bat --update` and `./setup.sh --update` what `update.sh` did.)
@@ -41,7 +41,7 @@ When no ready-made engine fits the PC, setup compiles one. That needs the Visual
 Visual Studio 2019 is too old (the sources are C++20). With a CUDA toolkit, CUDA 13.0 to 13.2 accept Visual Studio 2022 only, and
 Visual Studio 2026 works from CUDA 13.3. The CPU image encoder alone (no CUDA toolkit on the PC) builds with MSVC and takes any
 Visual Studio that has the C++ tools. If setup cannot find an install it could use, name the file before running it, for example
-`set STRATA_VCVARS=C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat`. Setup uses that file
+`set QUASAR_VCVARS=C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat`. Setup uses that file
 only if it exists; a wrong path is answered as no build tools at all.
 
 ## From source: Linux
@@ -66,7 +66,7 @@ nix develop -c ./setup.sh
 
 ```bash
 git clone https://github.com/Niko1221/Strata.git
-cd Strata
+cd Quasar
 ./setup.sh --build --no-start
 ```
 
@@ -77,8 +77,8 @@ claiming to have tested a code change. A released engine cannot validate changes
 For a direct NVIDIA build, with the required compiler and CUDA toolkit installed:
 
 ```bash
-cmake -S engine -B build -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native
-cmake --build build --target strata -j8
+cmake -S engine -B build -DCMAKE_BUILD_TYPE=Release -DQUASAR_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native
+cmake --build build --target quasar -j8
 ```
 
 `native` builds for the GPUs in this PC. Name the card instead for another one: `75` (RTX 20), `86` (RTX 30), `89` (RTX 40),
@@ -92,7 +92,7 @@ For the Terminal monitor from a checkout:
 
 ```bash
 .venv/bin/pip install -r terminal/requirements-monitor.txt
-STRATA_PYTHON="$PWD/.venv/bin/python3" terminal/bin/strata monitor --url http://127.0.0.1:8080
+QUASAR_PYTHON="$PWD/.venv/bin/python3" terminal/bin/quasar monitor --url http://127.0.0.1:8080
 ```
 
 ## From source: Mac
@@ -125,7 +125,7 @@ Source setup uses `--gpus` to select multiple cards of the same supported backen
 ```
 
 Windows equivalent: `START-HERE.bat --gpus 0,1`. The installed Terminal instead uses
-`strata launch --gpu 0,1`. Main/Helper roles, memory limits and measurements are in [MULTI_GPU.md](MULTI_GPU.md).
+`quasar launch --gpu 0,1`. Main/Helper roles, memory limits and measurements are in [MULTI_GPU.md](MULTI_GPU.md).
 Several cards are not always faster than one; measure the workload you care about.
 
 ## Docker (Linux)
@@ -140,14 +140,14 @@ this does not make every model pack compatible. Q2_0's CPU requirements differ f
 See the [CPU and build notes](DETAILS.md) and [older GPU guide](OLDER_GPUS.md) for the relevant hardware.
 Record the actual CPU, compiler, model and validation results when reporting an experimental build.
 
-### Using an engine you built with `strata launch`
+### Using an engine you built with `quasar launch`
 
-`strata launch` and the app start the engine installed in Strata's component folder, not the one in your checkout. To use your own build,
-run `strata components add-build <folder>`, where the folder holds the engine program you built (`strata`, its libraries and `BUILD.json`).
-Strata first checks that the program runs on this computer (`strata --version`) and is for this computer's kind of graphics card. It then
-copies it in as a local engine, not signed by Strata, and uses it from then on. `strata components engines` and `strata doctor` show it as
-a local build. Strata never switches to a local build by itself, not even when it is newer than the released engines.
-`strata components use newest` goes back to the released engines, and `strata components remove <folder>` deletes the local build.
+`quasar launch` and the app start the engine installed in Quasar's component folder, not the one in your checkout. To use your own build,
+run `quasar components add-build <folder>`, where the folder holds the engine program you built (`quasar`, its libraries and `BUILD.json`).
+Quasar first checks that the program runs on this computer (`quasar --version`) and is for this computer's kind of graphics card. It then
+copies it in as a local engine, not signed by Quasar, and uses it from then on. `quasar components engines` and `quasar doctor` show it as
+a local build. Quasar never switches to a local build by itself, not even when it is newer than the released engines.
+`quasar components use newest` goes back to the released engines, and `quasar components remove <folder>` deletes the local build.
 
 ## Updating
 
@@ -167,8 +167,8 @@ separately in [INSTALL.md](INSTALL.md#updating).
 
 ## Where things are stored
 
-Source setup writes model run configs (`strata-<model>.json`), launch scripts (`run-<model>.bat` / `.sh`) and
-logs in the checkout. Models, packs and draft data normally go in `Strata-data` beside it, or the location selected
+Source setup writes model run configs (`quasar-<model>.json`), launch scripts (`run-<model>.bat` / `.sh`) and
+logs in the checkout. Models, packs and draft data normally go in `Quasar-data` beside it, or the location selected
 with `--data-dir`. Dependencies and build products stay in the source installation.
 
 These are source paths. The desktop app and installed Terminal use the [release data locations](INSTALL.md#where-things-are-stored).
@@ -184,7 +184,7 @@ Executable defaults may differ, so select the family explicitly when that choice
 ## Tuning for your PC
 
 Use source setup's `--calibrate` only where that backend supports it. Terminal tuning instead uses
-`strata launch --tune quick` or `--tune thorough`; those are separate interfaces. Tuning can take a substantial
+`quasar launch --tune quick` or `--tune thorough`; those are separate interfaces. Tuning can take a substantial
 amount of time and should use the same hardware and model configuration as the intended workload.
 
 ## Options without questions

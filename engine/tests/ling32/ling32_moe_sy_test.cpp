@@ -13,8 +13,8 @@
 #endif
 #include "ling32_kernels.hpp"
 
-#include "strata/ling32/ling32_sk.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/ling32/ling32_sk.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -27,10 +27,10 @@
 #include <string>
 #include <vector>
 
-using namespace strata::ling32;
-using namespace strata::ling32::gpu;
-using strata::quant::sk::BlockQ8_1_G64;
-using strata::quant::sk::SkCode;
+using namespace quasar::ling32;
+using namespace quasar::ling32::gpu;
+using quasar::quant::sk::BlockQ8_1_G64;
+using quasar::quant::sk::SkCode;
 
 namespace {
 int g_fail = 0;
@@ -147,7 +147,7 @@ BlockQ8_1_G64 to_g64(const Q8Blk& q) { BlockQ8_1_G64 b; std::memcpy(b.qs, q.qs, 
 Q8Blk from_g64(const BlockQ8_1_G64& b) { Q8Blk q; std::memcpy(q.qs, b.qs, 64); q.d = b.d; q.s = b.s; return q; }
 std::vector<Q8Blk> quant_cpu(const float* x, int n) {   // n % 64 == 0
     std::vector<BlockQ8_1_G64> t(n / 64);
-    strata::quant::sk::quantize_q8_1_g64(x, t.data(), n);
+    quasar::quant::sk::quantize_q8_1_g64(x, t.data(), n);
     std::vector<Q8Blk> r(t.size());
     for (size_t i = 0; i < t.size(); ++i) r[i] = from_g64(t[i]);
     return r;
@@ -277,7 +277,7 @@ void run_experts(const Slabs& S, int N, int top_k, bool null_some, bool use_tabl
                 e_f = std::fmax(e_f, std::fabs(hf[at] - ref) / (mag + 1e-30));
                 std::vector<BlockQ8_1_G64> g(D / 64);
                 for (int i = 0; i < D / 64; ++i) g[i] = to_g64(xq[size_t(p / top_k) * (D / 64) + i]);
-                if (d.gu_code >= 4) e_lib = std::fmax(e_lib, std::fabs(hq[at] - strata::quant::sk::dot_sk_q8_1_row(rowp, static_cast<SkCode>(d.gu_code), g.data(), D)) / (mag + 1e-30));
+                if (d.gu_code >= 4) e_lib = std::fmax(e_lib, std::fabs(hq[at] - quasar::quant::sk::dot_sk_q8_1_row(rowp, static_cast<SkCode>(d.gu_code), g.data(), D)) / (mag + 1e-30));
             }
         }
     }
@@ -370,7 +370,7 @@ void run_experts(const Slabs& S, int N, int top_k, bool null_some, bool use_tabl
                 d_dbl = std::fmax(d_dbl, std::fabs(yf[at] - ref) / (mag + 1e-30));
                 std::vector<BlockQ8_1_G64> g(I / 64);
                 for (int i = 0; i < I / 64; ++i) g[i] = to_g64(a2q[size_t(p) * (I / 64) + i]);
-                if (d.dn_code >= 4) d_lib = std::fmax(d_lib, std::fabs(yq[at] - strata::quant::sk::dot_sk_q8_1_row(rowp, static_cast<SkCode>(d.dn_code), g.data(), I)) / (mag + 1e-30));
+                if (d.dn_code >= 4) d_lib = std::fmax(d_lib, std::fabs(yq[at] - quasar::quant::sk::dot_sk_q8_1_row(rowp, static_cast<SkCode>(d.dn_code), g.data(), I)) / (mag + 1e-30));
             }
         }
     }
@@ -835,7 +835,7 @@ static void run_big_section(bool only_chunk) {
 }
 
 int main(int argc, char** argv) {
-    if (!std::getenv("L32MOE_BENCH")) setenv("STRATA_L32_TRUNK_XMX_TILES", "0", 0);   // the small trunk shapes of the test must reach the XMX kernel (the default needs 128 tiles)
+    if (!std::getenv("L32MOE_BENCH")) setenv("QUASAR_L32_TRUNK_XMX_TILES", "0", 0);   // the small trunk shapes of the test must reach the XMX kernel (the default needs 128 tiles)
     if (argc < 2) { std::printf("usage: ling32_moe_sy_test DATA_DIR\n"); return 2; }
     if (const char* e = std::getenv("L32MOE_FMA")) g_fmask = std::atoi(e);
     int ndev = 0;

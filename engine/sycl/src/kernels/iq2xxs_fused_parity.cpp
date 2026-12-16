@@ -1,7 +1,7 @@
 // Compare the fused expert dequantizer to the independent GU and down kernels.
-#include "strata/sycl_queue.hpp"
-#include "strata/kernels/iq_dequant_expert.hpp"
-#include "strata/kernels/iq_kernels.hpp"
+#include "quasar/sycl_queue.hpp"
+#include "quasar/kernels/iq_dequant_expert.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
 #include <dpct/dpct.hpp>
 #include <sycl/sycl.hpp>
 #include <algorithm>
@@ -48,9 +48,9 @@ int check_format(sycl::queue& q, int type, size_t block_bytes) {
     q.fill(fused, sentinel, total);
     q.fill(reference, sentinel, total);
     const size_t down = 2 * elements + 2 * guard;
-    strata::kernels::iq_dequant_gu_f16(type, blob, blob + gu_bytes, nf, ne, reference + guard, &q);
-    strata::kernels::iq_dequant_f16(42, blob + 2 * gu_bytes, elements, reference + down, &q);
-    strata::kernels::iq_dequant_expert_f16(type, 42, blob, blob + gu_bytes, blob + 2 * gu_bytes,
+    quasar::kernels::iq_dequant_gu_f16(type, blob, blob + gu_bytes, nf, ne, reference + guard, &q);
+    quasar::kernels::iq_dequant_f16(42, blob + 2 * gu_bytes, elements, reference + down, &q);
+    quasar::kernels::iq_dequant_expert_f16(type, 42, blob, blob + gu_bytes, blob + 2 * gu_bytes,
                                            nf, ne, fused + guard, fused + down, &q);
     std::vector<uint16_t> actual(total), expected(total);
     q.memcpy(actual.data(), fused, total * sizeof(uint16_t));
@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
     if (argc != 2 || std::strcmp(argv[1], "--native") != 0) return 2;
     const auto device = queue.get_device();
     if (queue.get_backend() != sycl::backend::ext_oneapi_level_zero ||
-        strata::intel_gpu_gen(device) != strata::IntelGpuGen::Battlemage) return 77;
+        quasar::intel_gpu_gen(device) != quasar::IntelGpuGen::Battlemage) return 77;
     if (check_format(queue, 22, 82) != 0) return 1;
     return check_format(queue, 29, 56);
 }

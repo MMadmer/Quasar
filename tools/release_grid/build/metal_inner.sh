@@ -1,24 +1,24 @@
 #!/bin/bash
 # metal_inner.sh SHA SRC_TGZ SRC_TGZ_SHA256 LABEL : the part of build_metal_feed.sh that runs ON the Mac (m1002), inside both Mac locks (lockrun.py + run_locked.sh).
-# Builds the Inkling-2-Mini Metal shape engine (strata-inkling) and the macOS arm64 Terminal archive from the sources in SRC_TGZ (a `git archive` of SHA),
-# then makes a TEST-SIGNED local feed in ~/strata-m5/grid0221/feeds/LABEL-metal that the grid's cell_runner.py can install from through install.sh.
+# Builds the Inkling-2-Mini Metal shape engine (quasar-inkling) and the macOS arm64 Terminal archive from the sources in SRC_TGZ (a `git archive` of SHA),
+# then makes a TEST-SIGNED local feed in ~/quasar-m5/grid0221/feeds/LABEL-metal that the grid's cell_runner.py can install from through install.sh.
 # Recipe: phaseA-tests/rel0220/build/mac/rel220_mac_engines.sh and rel220_mac_term.sh (the 0.2.20 release builds), with the commit and version taken from the arguments.
 # Optional: WITH_QWEN=1 also builds the Qwen Metal engine package (tools/packaging/mac/build_engine.sh) and puts it in the feed (about 10 more minutes).
-# Our folders only (~/strata-m5/grid0221, read-only use of the tool folders in ~/strata-mac); nothing outside them is touched. The test key stays in
-# ~/strata-m5/grid0221/feed-test-keys (made once, never printed, never in git).
+# Our folders only (~/quasar-m5/grid0221, read-only use of the tool folders in ~/quasar-mac); nothing outside them is touched. The test key stays in
+# ~/quasar-m5/grid0221/feed-test-keys (made once, never printed, never in git).
 set -eo pipefail
 SHA=${1:?SHA}; TGZ=${2:?SRC_TGZ}; TSHA=${3:?SRC_TGZ_SHA256}; LABEL=${4:?LABEL}
 ID12=${SHA:0:12}
-G=$HOME/strata-m5/grid0221
+G=$HOME/quasar-m5/grid0221
 W=$G/build-$ID12
-OLD=$HOME/strata-mac/rel029
+OLD=$HOME/quasar-mac/rel029
 FEED=$G/feeds/$LABEL-metal
 KEYS=$G/feed-test-keys
-export CMAKE=$HOME/strata-mac/t027/venv/bin/cmake
-export NINJA=$HOME/strata-mac/t027/venv/bin/ninja
-export METAL_CPP_DIR=$HOME/strata-mac/metal-cpp
-export PATH=$OLD/pbs/python/bin:$HOME/strata-mac/t027/venv/bin:$PATH
-export STRATA_COMMIT=$SHA
+export CMAKE=$HOME/quasar-mac/t027/venv/bin/cmake
+export NINJA=$HOME/quasar-mac/t027/venv/bin/ninja
+export METAL_CPP_DIR=$HOME/quasar-mac/metal-cpp
+export PATH=$OLD/pbs/python/bin:$HOME/quasar-mac/t027/venv/bin:$PATH
+export QUASAR_COMMIT=$SHA
 
 memgate() {
   local lv
@@ -46,9 +46,9 @@ TV=$EV                                    # package_terminal.py names the archiv
 echo "engine version $EV, terminal version $TV"
 [ -n "$EV" ] && [ -n "$TV" ] || { echo "ABORT: cannot read the versions"; exit 4; }
 
-# ---- 1. strata-inkling (Metal, embedded kernels), the same cmake call as the 0.2.20 release build ----
+# ---- 1. quasar-inkling (Metal, embedded kernels), the same cmake call as the 0.2.20 release build ----
 memgate inkling-engine
-echo "== strata-inkling $EV $(date)"
+echo "== quasar-inkling $EV $(date)"
 IB=$W/ink-build
 mkdir -p "$IB"
 "$CMAKE" -S "$W/src/engine/src/inkling2" -B "$IB" -G Ninja \
@@ -57,26 +57,26 @@ mkdir -p "$IB"
   -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
   -DCMAKE_CXX_FLAGS="-DINKLING_VERSION=\"\\\"$EV\\\"\" -DINK_VERSION=\"\\\"$EV\\\"\"" \
   -DCMAKE_OBJCXX_FLAGS="-DINKLING_VERSION=\"\\\"$EV\\\"\" -DINK_VERSION=\"\\\"$EV\\\"\"" > "$W/ink-cfg.log" 2>&1 || { tail -30 "$W/ink-cfg.log"; exit 5; }
-nice -n 19 "$CMAKE" --build "$IB" --target strata-inkling -j 6 > "$W/ink-build.log" 2>&1 || { tail -30 "$W/ink-build.log"; exit 5; }
+nice -n 19 "$CMAKE" --build "$IB" --target quasar-inkling -j 6 > "$W/ink-build.log" 2>&1 || { tail -30 "$W/ink-build.log"; exit 5; }
 tail -2 "$W/ink-build.log"
-cp "$IB/strata-inkling" "$W/ink-stage/strata-inkling"
-chmod 755 "$W/ink-stage/strata-inkling"
+cp "$IB/quasar-inkling" "$W/ink-stage/quasar-inkling"
+chmod 755 "$W/ink-stage/quasar-inkling"
 python3 -c "import json, pathlib; pathlib.Path('$W/ink-stage/BUILD.json').write_text(json.dumps({'version': '$EV', 'shape': 'inkling2', 'backend': 'metal', 'platform': 'macos-arm64', 'build_id': '${ID12}+metal', 'commit': '$SHA', 'kernels': 'embedded', 'macos_min': '15.0', 'portable': True}, indent=1) + '\n')"
 python3 tools/packaging/package_engine.py --src "$W/ink-stage" --shape inkling2 --backend metal --version "$EV" --platform macos-arm64 \
-  --entrypoint strata-inkling --arch apple-gpu --build-id "${ID12}+metal" --out "$W/ink-out"
+  --entrypoint quasar-inkling --arch apple-gpu --build-id "${ID12}+metal" --out "$W/ink-out"
 IPKG=$W/ink-out/$EV-macos-arm64-metal
 python3 tools/packaging/package_engine.py --verify "$IPKG"
 python3 tools/packaging/binary_deps.py "$IPKG"
 python3 tools/packaging/binary_deps.py --mac-min-os "$IPKG"
-IV=$("$IPKG/strata-inkling" --version)
-echo "strata-inkling --version: $IV"
-echo "$IV" | grep -q "$EV" || { echo "ABORT: strata-inkling --version does not say $EV"; exit 6; }
+IV=$("$IPKG/quasar-inkling" --version)
+echo "quasar-inkling --version: $IV"
+echo "$IV" | grep -q "$EV" || { echo "ABORT: quasar-inkling --version does not say $EV"; exit 6; }
 
 # ---- 2. optional Qwen Metal engine ----
 QARGS=""
 if [ "${WITH_QWEN:-0}" = 1 ]; then
   memgate qwen-engine
-  echo "== strata-engine (Qwen Metal) $EV $(date)"
+  echo "== quasar-engine (Qwen Metal) $EV $(date)"
   bash tools/packaging/mac/build_engine.sh --version "$EV" --build-id "$ID12" --jobs 6 --work "$W/qwen-work"
   QARGS="--engine $W/qwen-work/pkg-mac/$EV-macos-arm64-metal"
 fi
@@ -86,7 +86,7 @@ memgate terminal
 echo "== terminal $TV $(date)"
 cp -R "$OLD/term-cache/." "$W/term-cache/"
 nice -n 19 python3 tools/packaging/package_terminal.py --out "$W/term-out" --target darwin-arm64 --cache "$W/term-cache" --commit "$SHA" > "$W/term-build.log" 2>&1 || { tail -20 "$W/term-build.log"; exit 7; }
-TARCH=$W/term-out/strata-terminal-$TV-darwin-arm64.tar.gz
+TARCH=$W/term-out/quasar-terminal-$TV-darwin-arm64.tar.gz
 [ -f "$TARCH" ] || { echo "ABORT: no $TARCH"; ls -la "$W/term-out"; exit 7; }
 ls -la "$TARCH"
 

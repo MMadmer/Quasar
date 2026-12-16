@@ -18,12 +18,12 @@ stays in the session, so a question that starts from a checkpoint reads only wha
 Checkpoint RAM: +804 MiB resident after the first read (6 checkpoints); each later question adds at most 10 MiB. The
 K/V of 262K takes 3.06 GiB of pinned RAM, once per session (`--batch` slots each take their own).
 Identity (greedy, 64 tokens): questions 1 and 12 on a fresh engine give the same tokens as in the 20-question run.
-Caveat: IQ models are not byte-reproducible at temperature 0 between runs unless `STRATA_IQ_MT_MIN=1` (DETAILS.md);
+Caveat: IQ models are not byte-reproducible at temperature 0 between runs unless `QUASAR_IQ_MT_MIN=1` (DETAILS.md);
 some answers differ between two runs of the same prompt for that reason, with or without the field below.
 
-## `strata_prefix` (and the engine's `pin=N`)
+## `quasar_prefix` (and the engine's `pin=N`)
 
-`"strata_prefix": {"messages": 1}`, `{"message": 0, "chars": N}` or `{"tokens": N}` marks the start of the prompt as the
+`"quasar_prefix": {"messages": 1}`, `{"message": 0, "chars": N}` or `{"tokens": N}` marks the start of the prompt as the
 shared document. The checkpoint at its end is pinned: never evicted, kept in the parked-conversation budget, kept by
 `SAVE`, and a question that resumes from it does not park the branch it leaves.
 
@@ -42,11 +42,11 @@ at 1M), and admitting a branch copies the prefix K/V (3 s at 262K). The pinned p
 
 ### Inkling CUDA shared instructions (opt-in)
 
-The Inkling CUDA backend accepts `strata_prefix` and keeps one shared-boundary checkpoint per slot alongside the
-prompt-end checkpoint. Start the server with `STRATA_INKLING_SHARED_PREFIX=1` to pin leading `system`/`developer`
+The Inkling CUDA backend accepts `quasar_prefix` and keeps one shared-boundary checkpoint per slot alongside the
+prompt-end checkpoint. Start the server with `QUASAR_INKLING_SHARED_PREFIX=1` to pin leading `system`/`developer`
 messages (including rendered tools) automatically when the engine advertises `shared_prefix=1`. Automatic boundaries
 round down to whole prefill chunks so uncontended single-slot reads keep the same batch shapes; under concurrent
-multi-slot batching, `pin` still splits at the boundary so the slot can warm. Explicit `strata_prefix` boundaries are
+multi-slot batching, `pin` still splits at the boundary so the slot can warm. Explicit `quasar_prefix` boundaries are
 not rounded.
 
 Reuse is slot-local and requires identical tokens plus intact global KV in that slot. Resets, restarts, or another

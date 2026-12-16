@@ -16,7 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 namespace {
 
@@ -275,4 +275,4 @@ void spec_avx2_tu_dot_rows(int code, int sbb, float half, const uint8_t* wbase, 
     }
 }
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

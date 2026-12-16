@@ -21,7 +21,7 @@ its GGUF form:
                        With --base: the base (Q2_0) pack's dense.bin, hard-linked - the float tensors are
                        byte-identical in all three model files (checked) - plus extra.bin for tensors that are
                        float here but quantized in the base pack (blk.1.ple_key).
-  tokenizer/           exported from the GGUF (tools/strata_tokenizer.py), with the model's chat template.
+  tokenizer/           exported from the GGUF (tools/quasar_tokenizer.py), with the model's chat template.
 
 Split files: every shard of the model is read (<name>-0000N-of-0000M.gguf beside --gguf; a missing shard is an
 error), so the layers may be split anyhow (Swift 1.5's GGUFs put layers 13-47 in shard 2 and the PLE table in
@@ -64,7 +64,7 @@ FLOAT = {"BF16", "F32", "F16"}
 ROUTERS = ("ffn_gate_inp.weight", "ffn_gate_inp_shexp.weight")
 NOT_IN_PACK = {"per_layer_token_embd.weight"}      # the 28.8 GB PLE table: read from its GGUF by the engine
 
-# The float form the engine reads each pack tensor in (name without `blk.N.`; from eddoursul/Strata's FORM table).
+# The float form the engine reads each pack tensor in (name without `blk.N.`; from eddoursul/Quasar's FORM table).
 # The residual, router, GDN, QSA and PLE kernels read these small projections as BF16, the norms as F32 and the PLE
 # conv as F16.  GSQ-RCO files already store them that way; other files do not (Unsloth's UD-Q4_K_XL: the routers,
 # SSM gates and injections F32, the hyper-connection projections and the PLE value Q8_0, the PLE conv F32), so a
@@ -107,7 +107,7 @@ def needs_bf16(name: str, type_name: str) -> bool:
 
 
 def dequantize(raw: np.ndarray, type_name: str) -> np.ndarray:
-    """The tensor's values as float32 (float types exactly, quantized ones through tools/strata_quants.py)."""
+    """The tensor's values as float32 (float types exactly, quantized ones through tools/quasar_quants.py)."""
     if type_name == "F32":
         return raw.view(np.float32)
     if type_name == "F16":
@@ -177,7 +177,7 @@ class Model:
 
 
 def check_split(files) -> None:
-    """The split keys, as the engine checks them (strata::GgufModel): shard 1 carries the metadata, and every shard
+    """The split keys, as the engine checks them (quasar::GgufModel): shard 1 carries the metadata, and every shard
     declares split.count / split.no (and split.tensors.count) consistently - a shard of another model, or a shard
     renamed into the family, is refused rather than mixed in."""
     n = len(files)
@@ -548,7 +548,7 @@ HADAMARD_ROLE = re.compile(r"^blk\.(\d+)\.ffn_(gate|up|down)_exps\.weight$")
 
 def hadamard_spec(meta: dict, layout, n_embd: int, n_ff: int):
     """prism.hadamard.* (Agention's APR files: routed experts stored in a block-Hadamard-rotated basis; the runtime
-    must rotate their input activations, see include/strata/kernels/cpu/hadamard.hpp) -> the text of hadamard.txt,
+    must rotate their input activations, see include/quasar/kernels/cpu/hadamard.hpp) -> the text of hadamard.txt,
     None for a model without the metadata, or an error string.  Anything this engine cannot apply is refused: a
     folded weight it would run unrotated computes plausible garbage."""
     if "prism.hadamard.version" not in meta:
@@ -587,7 +587,7 @@ def hadamard_spec(meta: dict, layout, n_embd: int, n_ff: int):
             return "layer %d: prism.hadamard folds only one of gate/up (they share one input)" % l
         if r and 42 in (layout[l][1] if r & 3 else -1, layout[l][2] if r & 4 else -1):
             return "layer %d: a Hadamard-folded Q2_0 expert (the engine's Q2_0 rows cannot rotate)" % l
-    lines = ["# strata hadamard v1: prism.hadamard (normalized-sylvester-walsh-hadamard, input-last-dimension, "
+    lines = ["# quasar hadamard v1: prism.hadamard (normalized-sylvester-walsh-hadamard, input-last-dimension, "
              "sign_mode %s), written by tools/iq_pack.py" % mode, "block %d" % block]
     widths = {n_embd for r in roles if r & 3} | {n_ff for r in roles if r & 4}
     if any(w % block for w in widths):
@@ -661,7 +661,7 @@ def main() -> int:
     a = ap.parse_args()
     if a.compat_bf16 and a.base:
         ap.error("--compat-bf16 cannot reuse --base dense weights")
-    # setup.py runs this with STRATA_EXIT_WITH_PARENT=1: when setup is cancelled or killed (the app quit during "Prepare and load") the packer ends
+    # setup.py runs this with QUASAR_EXIT_WITH_PARENT=1: when setup is cancelled or killed (the app quit during "Prepare and load") the packer ends
     # with it instead of writing on for minutes. What it had written is the resumable part (experts.bin.tmp + its sidecar, dense.bin.tmp).
     from exit_with_parent import exit_with_parent
     exit_with_parent()
@@ -689,7 +689,7 @@ def main() -> int:
     # that cannot rotate refuses the pack (instead of running the folded experts on unrotated activations)
     t0 = layout[0][5]
     had = hadamard_spec(g.metadata, layout, int(t0[0].shape[0]), int(t0[2].shape[0]))
-    if isinstance(had, str) and not had.startswith("# strata hadamard"):
+    if isinstance(had, str) and not had.startswith("# quasar hadamard"):
         print("prism.hadamard: " + had)
         return 1
     if had is not None:
@@ -764,7 +764,7 @@ def main() -> int:
     if rc:
         return rc
     if not (out / "tokenizer" / "vocab.json").exists() or not (out / "tokenizer" / "chat_template.jinja").exists():
-        subprocess.run([sys.executable, str(HERE / "strata_tokenizer.py"), "--gguf", str(src), "--out", str(out)],
+        subprocess.run([sys.executable, str(HERE / "quasar_tokenizer.py"), "--gguf", str(src), "--out", str(out)],
                        check=True)   # writes <out>/tokenizer/
 
     # Store the Engram token remapping in the pack for runtime lookup.

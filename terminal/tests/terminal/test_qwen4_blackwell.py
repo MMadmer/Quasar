@@ -1,5 +1,5 @@
 """Blackwell cards (sm_100 / 103 / 120 / 121) run Qwen4-35B-A3B on the CUDA 13 engine only: a CUDA 12.8 build measured 28 tok/s on an RTX 5090 against 249 on CUDA 13.
-The engine-pick table says it, and the q4_lite shape engine's package choice never gives such a card the CUDA 12 package (the Strata engine's own choice is untouched).
+The engine-pick table says it, and the q4_lite shape engine's package choice never gives such a card the CUDA 12 package (the Quasar engine's own choice is untouched).
 
     python -m pytest tests/terminal/test_qwen4_blackwell.py
 """
@@ -15,8 +15,8 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import qwen4_fit as Q  # noqa: E402
-from strata_control import shape_engine as SE  # noqa: E402
+from quasar_control import qwen4_fit as Q  # noqa: E402
+from quasar_control import shape_engine as SE  # noqa: E402
 
 
 class EnginePick(unittest.TestCase):
@@ -51,7 +51,7 @@ class ShapeChoice(unittest.TestCase):
         def fake(packages, hardware):
             seen["variants"] = [p.variant for p in packages]
             return packages[0], []
-        with mock.patch("strata_control.feed.select_engine", side_effect=fake):
+        with mock.patch("quasar_control.feed.select_engine", side_effect=fake):
             return SE.choose(feed, shape, {"backend": "cuda", "cuda_archs": archs}), seen
 
     def test_blackwell_never_gets_the_cuda_12_package_of_q4_lite(self):

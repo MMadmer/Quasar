@@ -5,13 +5,13 @@
 #include <dpct/dpct.hpp>
 #include "sycl_port.hpp"
 #include "kernels.hpp"
-#include "strata/kprof.hpp"
+#include "quasar/kprof.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 #include <string>
 
-#include "qdot.dp.hpp"   // block layouts and codebook tables (strata-quant-common.h)
+#include "qdot.dp.hpp"   // block layouts and codebook tables (quasar-quant-common.h)
 
 namespace fnx {
 
@@ -47,7 +47,7 @@ void mma_launch(const MoeW &w, const BigJob *jobs, const int *njobs,
     {
         dpct::has_capability_or_fail(s->get_device(), {sycl::aspect::fp16});
 
-        strata::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
+        quasar::kprof::kp(s, __FILE__, __func__, __LINE__)->submit([&](sycl::handler &cgh) {
             sycl::local_accessor<uint8_t, 1> dpct_local_acc_ct1(
                 sycl::range<1>(sm), cgh);
             sycl::local_accessor<BigJob, 0> jb_acc_ct1(cgh);
@@ -102,7 +102,7 @@ void swiglu_h16(const float* gu, int ffs, int P, uint16_t* h16, void* st) {
             ((sycl::queue *)((dpct::queue_ptr)st))->get_device(),
             {sycl::aspect::fp16});
 
-        strata::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
+        quasar::kprof::kp((dpct::queue_ptr)st, __FILE__, __func__, __LINE__)->parallel_for(
                 sycl::nd_range<3>(
                     sycl::range<3>(1, 1,
                                    (unsigned)std::min<size_t>(

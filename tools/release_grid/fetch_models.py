@@ -12,7 +12,7 @@
     python3 fetch_models.py verify KEY --dest DIR [--quick]        (sizes only with --quick; else SHA-256 of every file)
 
 KEY is a pin key such as qwen/Q2_0, qwen/UD-Q4_K_XL, ink/SQ-10, ink/UD-Q2_K_XL (a GGUF key also lists its DSpark drafter), hy4/SQ-64.
-The pins are not typed in here: `pin` imports them from terminal/setup.py (Qwen), strata_control/inkling_family.py and hy4_family.py, so the grid
+The pins are not typed in here: `pin` imports them from terminal/setup.py (Qwen), quasar_control/inkling_family.py and hy4_family.py, so the grid
 checks the same bytes the product's own setup checks. A file whose size or SHA-256 differs is deleted and the fetch stops: nothing unverified is kept.
 Downloads come from Hugging Face over https with Range resume, 4 tries per file. No token is read or sent (the repositories are public).
 Disk: `fetch` refuses to start when the folder's disk would be left with less than --floor-gb free (default 25).
@@ -38,7 +38,7 @@ LOCK = HERE / "models.lock.json"
 def make_pins(repo_root: Path) -> dict:
     sys.path.insert(0, str(repo_root / "terminal"))
     import setup  # noqa: E402 (terminal/setup.py: the pins the product trusts)
-    from strata_control import hy4_family as hy4, inkling_family as ink  # noqa: E402
+    from quasar_control import hy4_family as hy4, inkling_family as ink  # noqa: E402
 
     out = {}
     rev = setup.HF_REVISIONS
@@ -52,7 +52,7 @@ def make_pins(repo_root: Path) -> dict:
     out["qwen/UD-Q4_K_XL"] = {"folder": "UD-Q4_K_XL", "files": [
         {"name": n, "bytes": v[0], "sha256": v[1], "url": "%sUD-Q4_K_XL/%s" % (uns, n)} for n, v in sorted(setup.UNSLOTH_SHARDS.items())]}
     # every offered build (the 0.2.23 lineup) with the sidecar the engine drafts with; the quants that are no longer offered keep their pin keys (the grid still tests them) at their own commit
-    strata_base = ink.pack_base()
+    quasar_base = ink.pack_base()
     # The drafter pin is the FIRST pin of dflash2.safetensors (the original checkpoint, DFLASH2_URL): size_of() answers with the size of our pre-quantized
     # copy (551,600,700 bytes) while sha256_of() names the original, so the 0.2.25 lock paired the wrong size with the original's hash.
     dbytes, dsha = ink.pins_for(ink.DFLASH2_FILE)[0]
@@ -76,7 +76,7 @@ def make_pins(repo_root: Path) -> dict:
         out["ink/DFlash2-mix"] = {"folder": "Inkling-2-Mini-DFlash2-mix", "files": [{"name": ink.DFLASH2_FILE, "bytes": qb, "sha256": qs, "url": ink.DFLASH2_Q_URL}]}
     # the picture reader: every build reads pictures with the Vision shard beside the model
     out["ink/Vision"] = {"folder": "Inkling-2-Mini-Vision", "files": [
-        {"name": ink.VISION_FILE, "bytes": ink.FILES[ink.VISION_FILE][0], "sha256": ink.FILES[ink.VISION_FILE][1], "url": "%s/%s" % (strata_base, ink.VISION_FILE)}]}
+        {"name": ink.VISION_FILE, "bytes": ink.FILES[ink.VISION_FILE][0], "sha256": ink.FILES[ink.VISION_FILE][1], "url": "%s/%s" % (quasar_base, ink.VISION_FILE)}]}
     out["ink/mmproj-BF16"] = {"folder": "Inkling-2-Mini-mmproj-BF16", "files": [
         {"name": ink.MMPROJ_BF16_FILE, "bytes": ink.LEGACY_FILES[ink.MMPROJ_BF16_FILE][0], "sha256": ink.LEGACY_FILES[ink.MMPROJ_BF16_FILE][1],
          "url": "%s/%s" % (ink.hf_base(ink.UNSLOTH_REPO, ink.UNSLOTH_OLD_COMMIT), ink.MMPROJ_BF16_FILE)}]}

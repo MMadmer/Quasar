@@ -2,7 +2,7 @@
 // what src/prefill/kernels.cu gives the header (constants, cp.async helpers), and the host function is gdn_rec_tc of kernels.cu without the fused-norm variants.
 #include "q4_gdn_tc.hpp"
 #include "q4_bw.hpp"
-#include "strata/core/q4_arch_switch.hpp"
+#include "quasar/core/q4_arch_switch.hpp"
 
 #include <cuda_runtime.h>
 
@@ -13,13 +13,13 @@
 #if !defined(__HIPCC__)
 #include <cuda_fp16.h>
 
-#include "strata/core/geometry.hpp"
+#include "quasar/core/geometry.hpp"
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 
-constexpr int S = strata::core::kCompiledGeometry.ssm_state_size, HK = strata::core::kCompiledGeometry.ssm_k_heads, HV = strata::core::kCompiledGeometry.ssm_v_heads,
-              C = strata::core::kCompiledGeometry.ssm_conv_channels;
+constexpr int S = quasar::core::kCompiledGeometry.ssm_state_size, HK = quasar::core::kCompiledGeometry.ssm_k_heads, HV = quasar::core::kCompiledGeometry.ssm_v_heads,
+              C = quasar::core::kCompiledGeometry.ssm_conv_channels;
 constexpr int VPK = HV / HK;
 constexpr int GCH = 32;       // tokens per chunk
 constexpr int GSB = 2048;     // tokens per super-block (the prep's scratch)
@@ -29,31 +29,31 @@ static_assert(GCH == 32, "a lane per token of the chunk");
 #define Q4_GDN_QH(vh) ((vh) / VPK)
 
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
-#define STRATA_GDN_CP_ASYNC 0
+#define QUASAR_GDN_CP_ASYNC 0
 #else
-#define STRATA_GDN_CP_ASYNC 1
+#define QUASAR_GDN_CP_ASYNC 1
 #endif
 __device__ __forceinline__ void gdn_cp4(float* smem, const float* gmem) {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.ca.shared.global [%0], [%1], 4;\n" ::"r"((unsigned) __cvta_generic_to_shared(smem)), "l"(gmem));
 #else
     *smem = *gmem;
 #endif
 }
 __device__ __forceinline__ void gdn_cp16(float* smem, const float* gmem) {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.cg.shared.global [%0], [%1], 16;\n" ::"r"((unsigned) __cvta_generic_to_shared(smem)), "l"(gmem));
 #else
     *reinterpret_cast<float4*>(smem) = *reinterpret_cast<const float4*>(gmem);
 #endif
 }
 __device__ __forceinline__ void gdn_cp_commit() {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.commit_group;\n" ::);
 #endif
 }
 __device__ __forceinline__ void gdn_cp_wait_all() {
-#if STRATA_GDN_CP_ASYNC
+#if QUASAR_GDN_CP_ASYNC
     asm volatile("cp.async.wait_all;\n" ::);
 #endif
 }
@@ -98,10 +98,10 @@ bool gdn_tc_scan(float* state, const float* h, const float* gate, const float* b
     }
     const int major = caps[dev].major, sms = caps[dev].sms, smem = caps[dev].smem;
     if (major < 8 || static_cast<size_t>(smem) < kTcScanSmemSplit) return false;   // the split plan (single-buffered v / T / P) runs on every sm_80+ card
-    static const int forced = [] { const char* v = std::getenv("STRATA_Q4_GDN_TC_TILES"); return v ? std::atoi(v) : 0; }();
-    static const bool norm_fuse_want = strata::core::q4_arch_env_set("STRATA_Q4_GDN_TC_NORM")
-        ? strata::core::q4_arch_env_on("STRATA_Q4_GDN_TC_NORM")
-        : strata::core::q4_arch_flag("STRATA_Q4_M_NORM_FUSE");
+    static const int forced = [] { const char* v = std::getenv("QUASAR_Q4_GDN_TC_TILES"); return v ? std::atoi(v) : 0; }();
+    static const bool norm_fuse_want = quasar::core::q4_arch_env_set("QUASAR_Q4_GDN_TC_NORM")
+        ? quasar::core::q4_arch_env_on("QUASAR_Q4_GDN_TC_NORM")
+        : quasar::core::q4_arch_flag("QUASAR_Q4_M_NORM_FUSE");
     const GtcScratch sc = gdn_tc_scratch();
     if (sc.ti == nullptr) return false;
     static bool attrs[64] = {};
@@ -123,7 +123,7 @@ bool gdn_tc_scan(float* state, const float* h, const float* gate, const float* b
     //   - Default NP=3 (EXACT & FAST): uses FULL double-buffered gdn_tc_scan_kernel<false, true, 3, NTL> with NTL=4
     //     (192 CTAs = 100% SM saturation on PRO 6000 188 SMs & 5090 170 SMs vs stock's NTL=2 96 CTAs!) and NTL=2 (96 CTAs)
     //     on 5080 / 5070 Ti — full k/q cp.async overlap + 0.0 ULP exact!
-    //   - Opt-in STRATA_BW_Q4_GDN_BF16=1 (NP=1) or forced NTL=8: uses compact-SMEM gdn_tc_scan_kernel_bw (27-48 KiB SMEM).
+    //   - Opt-in QUASAR_BW_Q4_GDN_BF16=1 (NP=1) or forced NTL=8: uses compact-SMEM gdn_tc_scan_kernel_bw (27-48 KiB SMEM).
     if (bw::gdn_wy_on(dev)) {
         const bool fast_1p = bw::gdn_bf16_on(dev);
         const int prof_ntl = bw::device_profile(dev).gdn_tc_ntl;
@@ -164,12 +164,12 @@ bool gdn_tc_scan(float* state, const float* h, const float* gate, const float* b
     return true;
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite
 #else   // HIP: the FP32 chunk scan stays
-namespace strata::q4lite {
+namespace quasar::q4lite {
 bool gdn_tc_scan(float*, const float*, const float*, const float*, float*, int64_t, cudaStream_t, const float*, const float*, float, float*, bool* norm_done) {
     if (norm_done) *norm_done = false;
     return false;
 }
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite
 #endif

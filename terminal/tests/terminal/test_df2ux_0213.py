@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_control import drafting, drafting_fetch
+from quasar_cli.launch import settings as S
+from quasar_control import drafting, drafting_fetch
 from tests.terminal.launch_support import HW_12, Home, catalog, run_cli
 
 STRIX = ("hip", ["gfx1151"])
@@ -81,14 +81,14 @@ class PlanNamesTheRealDrafter(unittest.TestCase):
 
 
 class TheLaunchPlan(unittest.TestCase):
-    """`strata launch --plan` for a model that is not installed yet: the number is the tuned drafter's."""
+    """`quasar launch --plan` for a model that is not installed yet: the number is the tuned drafter's."""
 
     def setUp(self):
         from tests.terminal.launch_support import not_intel
         not_intel(self)
 
     def test_the_download_list_and_the_plan_line_use_the_tuned_pack(self):
-        from strata_cli.launch.runner import Runner
+        from quasar_cli.launch.runner import Runner
         with Home():
             with serving(), hardware(STRIX):
                 runner = Runner(S.LaunchSettings(family="unsloth", model="UD-Q4_K_XL", context=32768, vision="off"), catalog=catalog(HW_12))
@@ -102,7 +102,7 @@ class TheLaunchPlan(unittest.TestCase):
                 self.assertNotIn("dflash2", [p["kind"] for p in mtp.download_plan()["parts"]])
 
     def test_a_stock_pack_already_here_still_lists_the_tuned_one(self):
-        from strata_cli.launch.runner import Runner
+        from quasar_cli.launch.runner import Runner
         with Home():
             with serving(), hardware(STRIX), mock.patch.object(drafting, "pack_ready", return_value=True):
                 runner = Runner(S.LaunchSettings(family="unsloth", model="UD-Q4_K_XL", context=32768, vision="off"), catalog=catalog(HW_12))
@@ -110,7 +110,7 @@ class TheLaunchPlan(unittest.TestCase):
 
 
 class AnAutomaticFetch(unittest.TestCase):
-    """`strata drafting fetch --if-needed --throttle`: what the app's plain load, restart and tuning run call."""
+    """`quasar drafting fetch --if-needed --throttle`: what the app's plain load, restart and tuning run call."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -161,11 +161,11 @@ class AnAutomaticFetch(unittest.TestCase):
 
 
 class ABareFetch(AnAutomaticFetch):
-    """`strata drafting fetch` with nothing named: the one installed model's run config decides (coordinator 11-07)."""
+    """`quasar drafting fetch` with nothing named: the one installed model's run config decides (coordinator 11-07)."""
 
     def installed(self, *names):
         rows = [{"path": str(self.cfg), "model_name": n} for n in names]
-        return mock.patch("strata_cli.launch.catalog.Catalog.installed_configs", return_value=rows)
+        return mock.patch("quasar_cli.launch.catalog.Catalog.installed_configs", return_value=rows)
 
     def bare(self):
         return run_cli(["drafting", "fetch", "--data-dir", str(self.data), "--output", "jsonl"])
@@ -191,9 +191,9 @@ class ABareFetch(AnAutomaticFetch):
         ensure.assert_not_called()
         said = json.loads(out.strip().splitlines()[-1])
         self.assertFalse(said["ok"])
-        self.assertEqual(said["error"]["message"], "Several models are set up here. Say which one: strata drafting fetch --model <name>, or --config <file>.")
+        self.assertEqual(said["error"]["message"], "Several models are set up here. Say which one: quasar drafting fetch --model <name>, or --config <file>.")
         self.assertEqual(code_text, 2)
-        self.assertIn("Several models are set up here. Say which one: strata drafting fetch --model <name>, or --config <file>.", err)
+        self.assertIn("Several models are set up here. Say which one: quasar drafting fetch --model <name>, or --config <file>.", err)
 
     def test_naming_the_model_still_fetches_with_several_set_up(self):
         with serving(), hardware(STRIX), self.installed(Q4, "qwen3.8-flash-next-iq3_s"), mock.patch.object(drafting_fetch, "ensure_for", return_value=self.data / "x") as ensure:

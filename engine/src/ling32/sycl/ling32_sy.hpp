@@ -12,7 +12,7 @@
 //   * NO double precision anywhere in a kernel (Alchemist has no fp64 units; the engine's double RoPE angles are computed on the host into a float table or in float pairs, see the launcher).
 //   * no 8-wide sub-groups (IGC ICE on bmg_g31); only 32 (default here) or 16.
 //   * same summation order as the CUDA kernel unless you also change the CPU reference: the fixture golden tests compare bit-for-bit where the CUDA kernels do.
-//   * `launch` takes the cudaStream_t that the launcher received (strata::sy::queue_of); never wait() inside a launcher, the engine synchronises.
+//   * `launch` takes the cudaStream_t that the launcher received (quasar::sy::queue_of); never wait() inside a launcher, the engine synchronises.
 //   * every launcher has the signature of its declaration in ling32_kernels.hpp / ling32_spec.hpp; delete its stub from ling32_sy_todo.cpp when you add the definition.
 #pragma once
 
@@ -21,7 +21,7 @@
 #include <sycl/sycl.hpp>
 
 #include <cstdint>
-#ifdef STRATA_SY_PROFILE
+#ifdef QUASAR_SY_PROFILE
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -32,7 +32,7 @@
 #include <vector>
 #endif
 
-namespace strata::ling32::gpu::sy {
+namespace quasar::ling32::gpu::sy {
 
 constexpr int kSg = 32;                       // warp width
 #define L32_SG32 [[sycl::reqd_sub_group_size(32)]]
@@ -62,8 +62,8 @@ struct Blk {
 };
 
 // Launches `f(Blk, char* smem)` on `grid` blocks of `block` threads (block % 32 == 0) with `smem` bytes of shared memory (dynamic, 16-byte aligned by the accessor).
-#ifdef STRATA_SY_PROFILE
-// per-kernel profile (profiling build only): every launch records its sycl::event under "caller:line"; the totals are printed at exit (STRATA_SY_PROF_TOP lines, default 40)
+#ifdef QUASAR_SY_PROFILE
+// per-kernel profile (profiling build only): every launch records its sycl::event under "caller:line"; the totals are printed at exit (QUASAR_SY_PROF_TOP lines, default 40)
 struct ProfLog {
     std::mutex m;
     std::vector<std::pair<std::string, sycl::event>> ev;
@@ -84,7 +84,7 @@ inline void prof_dump() {
     }
     std::vector<std::pair<std::string, std::pair<double, long>>> v(agg.begin(), agg.end());
     std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second.first > b.second.first; });
-    const char* t = std::getenv("STRATA_SY_PROF_TOP");
+    const char* t = std::getenv("QUASAR_SY_PROF_TOP");
     const size_t top = t ? static_cast<size_t>(std::atoi(t)) : 40;
     std::printf("SYPROF kernel time total %.1f ms over %zu launches\n", total / 1e6, L.ev.size());
     for (size_t i = 0; i < v.size() && i < top; ++i)
@@ -101,13 +101,13 @@ inline void prof_record(const char* fn, int line, sycl::event e) {
 #endif
 
 template <class F>
-#ifdef STRATA_SY_PROFILE
+#ifdef QUASAR_SY_PROFILE
 inline void launch(cudaStream_t s, int grid, int block, size_t smem, F f, const char* pfn = __builtin_FUNCTION(), int pline = __builtin_LINE()) {
 #else
 inline void launch(cudaStream_t s, int grid, int block, size_t smem, F f) {
 #endif
-    auto& q = strata::sy::queue_of(s);
-#ifdef STRATA_SY_PROFILE
+    auto& q = quasar::sy::queue_of(s);
+#ifdef QUASAR_SY_PROFILE
     prof_record(pfn, pline, q.submit([&](sycl::handler& h) {
 #else
     q.submit([&](sycl::handler& h) {
@@ -116,7 +116,7 @@ inline void launch(cudaStream_t s, int grid, int block, size_t smem, F f) {
         h.parallel_for(sycl::nd_range<1>(static_cast<size_t>(grid) * block, static_cast<size_t>(block)), [=](sycl::nd_item<1> it) L32_SG32 {
             f(Blk{it}, lm.get_multi_ptr<sycl::access::decorated::no>().get());
         });
-#ifdef STRATA_SY_PROFILE
+#ifdef QUASAR_SY_PROFILE
     }));
 #else
     });
@@ -280,4 +280,4 @@ inline float warp_sum_xor(const Blk& b, float v) {
     return v;
 }
 
-}  // namespace strata::ling32::gpu::sy
+}  // namespace quasar::ling32::gpu::sy

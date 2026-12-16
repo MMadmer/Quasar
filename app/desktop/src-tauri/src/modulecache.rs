@@ -25,7 +25,7 @@ pub const CACHES: &[Cache] = &[
     Cache { var: "GTK_IM_MODULE_FILE", modules: "immodules", copy: "gtk-immodules.cache" },
 ];
 
-/// `STRATA_MODULE_CACHES=off` leaves both variables as the AppImage set them.
+/// `QUASAR_MODULE_CACHES=off` leaves both variables as the AppImage set them.
 const OFF: &str = "off";
 
 /// A line that is exactly one quoted bare file name (`"im-wayland.so"`): the name, else None. Module description lines have more than one quoted
@@ -74,7 +74,7 @@ fn write_copy(dir: &Path, name: &str, text: &str) -> Option<PathBuf> {
 /// exist beside it. Empty outside an AppImage, when the person turned it off, or when nothing needs fixing.
 pub fn fixes(env: &dyn Fn(&str) -> Option<String>, dir: &Path) -> Vec<(&'static str, PathBuf)> {
     let mut out = Vec::new();
-    if env("STRATA_MODULE_CACHES").as_deref() == Some(OFF) {
+    if env("QUASAR_MODULE_CACHES").as_deref() == Some(OFF) {
         return out;
     }
     let Some(appdir) = env("APPDIR").filter(|a| !a.is_empty()) else { return out };
@@ -107,7 +107,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("strata-modulecache-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("quasar-modulecache-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -181,7 +181,7 @@ mod tests {
         assert!(fixes(&theirs, &copies).is_empty(), "their own cache stays theirs");
         let outside = env_from(&[("GDK_PIXBUF_MODULE_FILE", pix.to_str().unwrap())]);
         assert!(fixes(&outside, &copies).is_empty(), "not an AppImage");
-        let off = env_from(&[("APPDIR", app.to_str().unwrap()), ("GDK_PIXBUF_MODULE_FILE", pix.to_str().unwrap()), ("STRATA_MODULE_CACHES", "off")]);
+        let off = env_from(&[("APPDIR", app.to_str().unwrap()), ("GDK_PIXBUF_MODULE_FILE", pix.to_str().unwrap()), ("QUASAR_MODULE_CACHES", "off")]);
         assert!(fixes(&off, &copies).is_empty(), "turned off");
         assert!(!copies.exists(), "nothing was written");
     }

@@ -22,13 +22,13 @@ function fakeHarnessDir(root) {
 }
 
 async function rig(t) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-fanout-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-fanout-'));
   const ws = join(root, 'ws'); mkdirSync(ws, { recursive: true });
   const bridge = createAgentBridge({
     dataDir: join(root, 'data'),
     localInstances: () => [{ id: 'inst', label: 'Fake', baseUrl: 'http://127.0.0.1:9', modelId: 'fake-model', context: 32768 }],
     connections: () => [],
-    env: { ...process.env, STRATA_HARNESS_DIR: fakeHarnessDir(root), FAKE_HARNESS_SLOW_MS: '250' },
+    env: { ...process.env, QUASAR_HARNESS_DIR: fakeHarnessDir(root), FAKE_HARNESS_SLOW_MS: '250' },
     startTimeoutMs: 20_000,
   });
   t.after(async () => { await bridge.close(); try { rmSync(root, { recursive: true, force: true, maxRetries: 3 }); } catch { /* best effort */ } });

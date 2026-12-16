@@ -12,29 +12,29 @@ from pathlib import Path
 from unittest import mock
 
 from serve import qwen4_kind, server
-from strata_cli import drafting_cmd
-from strata_control import acquisition, drafting, drafting_fetch, qwen4_family
+from quasar_cli import drafting_cmd
+from quasar_control import acquisition, drafting, drafting_fetch, qwen4_family
 
 
 def _write_fake_q4lite_exe(folder: Path, *, with_dflash2: bool = True) -> Path:
-    """Create an executable script reporting `strata-q4-lite --features` (with or without `dflash2=1`)."""
+    """Create an executable script reporting `quasar-q4-lite --features` (with or without `dflash2=1`)."""
     folder.mkdir(parents=True, exist_ok=True)
     feat = "features vision=1 mtp=1 loop=1 parallel=1 serve=1" + (" dflash2=1" if with_dflash2 else "") + " version=0.1.76"
     if os.name == "nt":
-        exe = folder / "strata-q4-lite.cmd"
+        exe = folder / "quasar-q4-lite.cmd"
         exe.write_text(f"@echo off\r\nif \"%1\"==\"--features\" (\r\n  echo {feat}\r\n  exit /b 0\r\n)\r\nexit /b 2\r\n", encoding="utf-8")
     else:
-        exe = folder / "strata-q4-lite"
+        exe = folder / "quasar-q4-lite"
         exe.write_text(f"#!/bin/sh\nif [ \"$1\" = \"--features\" ]; then\n  echo \"{feat}\"\n  exit 0\nfi\nexit 2\n", encoding="utf-8")
         exe.chmod(0o755)
     return exe
 
 
 def _write_fake_gguf_exe(folder: Path, *, with_qwen4_df2: bool = True) -> Path:
-    """Create a stub `strata` binary carrying (or lacking) the Qwen4 DF2P geometry and `--draft-tap` markers."""
+    """Create a stub `quasar` binary carrying (or lacking) the Qwen4 DF2P geometry and `--draft-tap` markers."""
     folder.mkdir(parents=True, exist_ok=True)
-    exe = folder / ("strata.exe" if os.name == "nt" else "strata")
-    blob = bytearray(b"strata stub\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\nselector codebooks: Q4_0 rows\n")
+    exe = folder / ("quasar.exe" if os.name == "nt" else "quasar")
+    blob = bytearray(b"quasar stub\n--mtp-draft-vocab FILE (or --mtp DIR\n--draft-fallback\nselector codebooks: Q4_0 rows\n")
     if with_qwen4_df2:
         blob += b"--draft-tap\n512-wide GEMM tiles\n"
     exe.write_bytes(bytes(blob))
@@ -93,8 +93,8 @@ class Qwen4Dflash2PinAndOfferTests(unittest.TestCase):
             gguf_old = _write_fake_gguf_exe(root / "old_gguf", with_qwen4_df2=False)
 
             for arch in ("sm_75", "sm_86", "sm_89", "sm_90", "sm_120", "sm_121"):
-                sup_s = drafting.qwen4_hardware_support("cuda", [arch], "qwen4-35b-a3b-compact", engine=q4_new, strata_tier=True)
-                sup_g = drafting.qwen4_hardware_support("cuda", [arch], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_new, strata_tier=False)
+                sup_s = drafting.qwen4_hardware_support("cuda", [arch], "qwen4-35b-a3b-compact", engine=q4_new, quasar_tier=True)
+                sup_g = drafting.qwen4_hardware_support("cuda", [arch], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_new, quasar_tier=False)
                 self.assertTrue(sup_s.can_run, arch)
                 self.assertTrue(sup_g.can_run, arch)
                 expected_level = "tested" if arch in ("sm_86", "sm_89", "sm_120") else "untested"
@@ -103,23 +103,23 @@ class Qwen4Dflash2PinAndOfferTests(unittest.TestCase):
 
             # Intel Arc SYCL is offered when the installed SYCL engine carries Qwen4 DFlash2 capability
             for arch in ("bmg-g31", "acm-g10"):
-                sup_sy_s = drafting.qwen4_hardware_support("sycl", [arch], "qwen4-35b-a3b-compact", engine=q4_new, strata_tier=True)
-                sup_sy_g = drafting.qwen4_hardware_support("sycl", [arch], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_new, strata_tier=False)
+                sup_sy_s = drafting.qwen4_hardware_support("sycl", [arch], "qwen4-35b-a3b-compact", engine=q4_new, quasar_tier=True)
+                sup_sy_g = drafting.qwen4_hardware_support("sycl", [arch], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_new, quasar_tier=False)
                 self.assertTrue(sup_sy_s.can_run, arch)
                 self.assertTrue(sup_sy_g.can_run, arch)
-                self.assertFalse(drafting.qwen4_hardware_support("sycl", [arch], "qwen4-35b-a3b-compact", engine=q4_old, strata_tier=True).can_run, arch)
-                self.assertFalse(drafting.qwen4_hardware_support("sycl", [arch], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_old, strata_tier=False).can_run, arch)
+                self.assertFalse(drafting.qwen4_hardware_support("sycl", [arch], "qwen4-35b-a3b-compact", engine=q4_old, quasar_tier=True).can_run, arch)
+                self.assertFalse(drafting.qwen4_hardware_support("sycl", [arch], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_old, quasar_tier=False).can_run, arch)
 
             # Pre-Turing NVIDIA (V100 sm_70) and AMD/Metal backends are never offered
             for be, arch in (("cuda", "sm_70"), ("cuda", "sm_61"), ("hip", "gfx1100"), ("hip", "gfx1201"), ("hip", "gfx1151"), ("metal", "apple")):
-                self.assertFalse(drafting.qwen4_hardware_support(be, [arch], "qwen4-35b-a3b-compact", engine=q4_new, strata_tier=True).can_run, (be, arch))
-                self.assertFalse(drafting.qwen4_hardware_support(be, [arch], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_new, strata_tier=False).can_run, (be, arch))
+                self.assertFalse(drafting.qwen4_hardware_support(be, [arch], "qwen4-35b-a3b-compact", engine=q4_new, quasar_tier=True).can_run, (be, arch))
+                self.assertFalse(drafting.qwen4_hardware_support(be, [arch], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_new, quasar_tier=False).can_run, (be, arch))
                 self.assertFalse(qwen4_family.dflash2_ready("Compact", be, [arch]), (be, arch))
                 self.assertFalse(qwen4_family.dflash2_ready("UD-Q4_K_XL", be, [arch]), (be, arch))
 
             # Capable hardware with older binaries lacking Qwen4 DFlash2 capability -> not offered
-            self.assertFalse(drafting.qwen4_hardware_support("cuda", ["sm_120"], "qwen4-35b-a3b-compact", engine=q4_old, strata_tier=True).can_run)
-            self.assertFalse(drafting.qwen4_hardware_support("cuda", ["sm_120"], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_old, strata_tier=False).can_run)
+            self.assertFalse(drafting.qwen4_hardware_support("cuda", ["sm_120"], "qwen4-35b-a3b-compact", engine=q4_old, quasar_tier=True).can_run)
+            self.assertFalse(drafting.qwen4_hardware_support("cuda", ["sm_120"], "qwen4-35b-a3b-ud-q4_k_xl", engine=gguf_old, quasar_tier=False).can_run)
 
 
 class Qwen4Dflash2FetchTests(unittest.TestCase):
@@ -146,7 +146,7 @@ class Qwen4Dflash2FetchTests(unittest.TestCase):
                 convert_selector_q4=lambda src, out, **_kw: Path(out).write_bytes(b"DF2P-qwen4-selq4"),
             )
             with (
-                mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": ""}, clear=False),
+                mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": ""}, clear=False),
                 mock.patch.object(drafting_fetch, "online", return_value=True),
                 mock.patch.object(drafting_fetch.transfer, "download", side_effect=fake_download),
                 mock.patch.object(drafting_fetch, "_packer", return_value=fake_packer),
@@ -169,9 +169,9 @@ class Qwen4Dflash2FetchTests(unittest.TestCase):
             self.assertEqual(p["revision"], drafting.QWEN4_REVISION)
             self.assertAlmostEqual(p["gb"], drafting.QWEN4_DOWNLOAD_GB)
 
-            cfg_file = root / "strata-qwen4-35b-a3b-compact.json"
+            cfg_file = root / "quasar-qwen4-35b-a3b-compact.json"
             cfg_file.write_text(json.dumps({
-                "exe": "component:strata-q4-lite/strata-q4-lite",
+                "exe": "component:quasar-q4-lite/quasar-q4-lite",
                 "arch": qwen4_family.ARCH,
                 "model_name": "qwen4-35b-a3b-compact",
                 "args": ["--model", str(data_dir / "models" / "qwen4-35b-a3b" / "Qwen4-35B-A3B-Compact.strata")],
@@ -210,8 +210,8 @@ class Qwen4Dflash2ServerArgvTests(unittest.TestCase):
             for f in (model_s, ple_s, mtp_s):
                 f.write_bytes(b"stub")
 
-            cfg_strata = {
-                "exe": "component:strata-q4-lite/strata-q4-lite",
+            cfg_quasar = {
+                "exe": "component:quasar-q4-lite/quasar-q4-lite",
                 "arch": qwen4_family.ARCH,
                 "model_name": "qwen4-35b-a3b-compact",
                 "args": ["--model", str(model_s), "--ple-gguf", str(ple_s), "--max-ctx", "131072", "--kv", "int8"],
@@ -219,7 +219,7 @@ class Qwen4Dflash2ServerArgvTests(unittest.TestCase):
                 "qwen4_mtp_mode": "auto",
                 "drafting": "off",
             }
-            argv_s = qwen4_kind.strata_engine_args(cfg_strata, announce=False)
+            argv_s = qwen4_kind.quasar_engine_args(cfg_quasar, announce=False)
             self.assertNotIn("--draft", argv_s)
             self.assertIn("--mtp", argv_s)
             self.assertEqual(argv_s[argv_s.index("--mtp") + 1], str(mtp_s))
@@ -236,7 +236,7 @@ class Qwen4Dflash2ServerArgvTests(unittest.TestCase):
                 f.write_bytes(b"stub")
 
             cfg_gguf = {
-                "exe": "component:strata-q4-lite",
+                "exe": "component:quasar-q4-lite",
                 "arch": qwen4_family.ARCH,
                 "model_name": "qwen4-35b-a3b-ud-q4_k_xl",
                 "args": qwen4_family.gguf_engine_args(trunk, shard2, pack=pack_dir, profile=prof, ctx=131072, kv="int8", backend="cuda"),
@@ -266,7 +266,7 @@ class Qwen4Dflash2ServerArgvTests(unittest.TestCase):
             for f in (model_s, ple_s, mtp_s):
                 f.write_bytes(b"stub")
 
-            cfg_strata = {
+            cfg_quasar = {
                 "exe": str(q4_exe),
                 "arch": qwen4_family.ARCH,
                 "model_name": "qwen4-35b-a3b-compact",
@@ -280,7 +280,7 @@ class Qwen4Dflash2ServerArgvTests(unittest.TestCase):
                 mock.patch.object(qwen4_family, "card_vram_gib", return_value=24.0),
                 mock.patch.object(qwen4_family, "parallel_offered", return_value=True),
             ):
-                argv_s = qwen4_kind.strata_engine_args(cfg_strata, str(q4_exe), announce=False)
+                argv_s = qwen4_kind.quasar_engine_args(cfg_quasar, str(q4_exe), announce=False)
             self.assertNotIn("--mtp", argv_s)
             self.assertEqual(argv_s[argv_s.index("--draft") + 1], "dflash2")
             self.assertEqual(argv_s[argv_s.index("--draft-model") + 1], str(pack_df2))
@@ -291,25 +291,25 @@ class Qwen4Dflash2ServerArgvTests(unittest.TestCase):
             self.assertIn("--mtp-draft-vocab", argv_s)
             self.assertNotIn("--parallel", argv_s)
 
-            # Explicit parallel > 1 on strata-q4-lite (AMD: the only backend that still has it, owner 2026-12-14) falls back cleanly to MTP
+            # Explicit parallel > 1 on quasar-q4-lite (AMD: the only backend that still has it, owner 2026-12-14) falls back cleanly to MTP
             with (
                 mock.patch.object(drafting, "hardware_for", return_value=("cuda", ["sm_120"])),
                 mock.patch.object(qwen4_family, "card_vram_gib", return_value=24.0),
                 mock.patch.object(qwen4_family, "parallel_offered", return_value=True),
             ):
-                argv_s_par = qwen4_kind.strata_engine_args({**cfg_strata, "parallel": 4, "backend": "hip"}, str(q4_exe), announce=False)
+                argv_s_par = qwen4_kind.quasar_engine_args({**cfg_quasar, "parallel": 4, "backend": "hip"}, str(q4_exe), announce=False)
             self.assertNotIn("--draft", argv_s_par)
             self.assertIn("--mtp", argv_s_par)
             self.assertEqual(argv_s_par[argv_s_par.index("--parallel") + 1], "4")
 
-            # Older strata-q4-lite lacking dflash2=1 falls back cleanly to MTP without sending unknown flags
+            # Older quasar-q4-lite lacking dflash2=1 falls back cleanly to MTP without sending unknown flags
             q4_old = _write_fake_q4lite_exe(root / "old", with_dflash2=False) if (root / "old").mkdir() or True else q4_exe
             with mock.patch.object(drafting, "hardware_for", return_value=("cuda", ["sm_120"])):
-                argv_s_old = qwen4_kind.strata_engine_args({**cfg_strata, "exe": str(q4_old)}, str(q4_old), announce=False)
+                argv_s_old = qwen4_kind.quasar_engine_args({**cfg_quasar, "exe": str(q4_old)}, str(q4_old), announce=False)
             self.assertNotIn("--draft", argv_s_old)
             self.assertIn("--mtp", argv_s_old)
 
-            # GGUF strata engine with DFlash2 (including --parallel 4 per-slot drafting!)
+            # GGUF quasar engine with DFlash2 (including --parallel 4 per-slot drafting!)
             mtp_rt = m_dir / "mtp-rt"
             mtp_rt.mkdir(parents=True, exist_ok=True)
             (mtp_rt / "dense.bin").write_bytes(b"stub")
@@ -349,7 +349,7 @@ class Qwen4Dflash2ServerArgvTests(unittest.TestCase):
             pack_df2.unlink()
             pack_df2.with_name(pack_df2.name + ".ok").unlink(missing_ok=True)
             with mock.patch.object(drafting, "hardware_for", return_value=("cuda", ["sm_120"])):
-                argv_s_miss = qwen4_kind.strata_engine_args(cfg_strata, str(q4_exe), announce=False)
+                argv_s_miss = qwen4_kind.quasar_engine_args(cfg_quasar, str(q4_exe), announce=False)
                 argv_g_miss = server.engine_args({**cfg_gguf, "parallel": 1}, str(gguf_exe), announce=False)
             self.assertNotIn("--draft", argv_s_miss)
             self.assertIn("--mtp", argv_s_miss)

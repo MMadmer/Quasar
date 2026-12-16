@@ -1,4 +1,4 @@
-"""Static contract tests for STRATA_SHARED_KV_POOL lifecycle in engine/src/program/generate.cpp.
+"""Static contract tests for QUASAR_SHARED_KV_POOL lifecycle in engine/src/program/generate.cpp.
 
 Guards against the PR #9141 exhaustion bugs (RTX 4090 48 GB) and all audit/review findings:
   1. IDLE_SLOT_EVICTION_MISSING: idle cached batch slots (!sl.active && sl.cached) must be
@@ -28,7 +28,7 @@ Guards against the PR #9141 exhaustion bugs (RTX 4090 48 GB) and all audit/revie
  10. Both MTP paths accept one-row retries without reading a second residual.
  11. Only the blocked window provides victims. Compact rows keep their owners through the verdict.
 
-Pass STRATA_CONTRACT_ROOT=<worktree> to audit another checkout or branch worktree.
+Pass QUASAR_CONTRACT_ROOT=<worktree> to audit another checkout or branch worktree.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ import re
 import unittest
 from pathlib import Path
 
-ROOT = Path(os.environ.get("STRATA_CONTRACT_ROOT") or Path(__file__).resolve().parent.parent)
+ROOT = Path(os.environ.get("QUASAR_CONTRACT_ROOT") or Path(__file__).resolve().parent.parent)
 GENERATE_CPP = ROOT / "engine" / "src" / "program" / "generate.cpp"
 
 
@@ -72,7 +72,7 @@ def _has_release_or_deferred(snippet: str) -> bool:
 
 def audit_shared_kv_pool_sources(generate_src: str, *, require_all_sites: bool = False) -> list[str]:
     """Return a list of contract violation IDs (empty means PASS or feature absent)."""
-    if "STRATA_SHARED_KV_POOL" not in generate_src:
+    if "QUASAR_SHARED_KV_POOL" not in generate_src:
         return []
 
     errors: list[str] = []
@@ -391,7 +391,7 @@ class TestSharedKvPoolContract(unittest.TestCase):
         if not GENERATE_CPP.exists():
             self.skipTest(f"{GENERATE_CPP} not found")
         src = GENERATE_CPP.read_text(encoding="utf-8", errors="replace")
-        if "STRATA_SHARED_KV_POOL" not in src:
+        if "QUASAR_SHARED_KV_POOL" not in src:
             self.assertEqual(audit_shared_kv_pool_sources(src, require_all_sites=False), [])
             return
         self.assertEqual(audit_shared_kv_pool_sources(src, require_all_sites=True), [])
@@ -401,7 +401,7 @@ class TestSharedKvPoolContract(unittest.TestCase):
 
     def test_catches_synthetic_regressions(self) -> None:
         buggy = r'''
-        // STRATA_SHARED_KV_POOL
+        // QUASAR_SHARED_KV_POOL
         if (async_commit_active ? ver.commit_slot_prefixes_async(keep.data(), err) : ver.commit_slots(err)) {}
         if (fin != nullptr) {
             std::printf("BDONE %d %lld %s %.1f%s\n", b, (long long) sl.produced, fin, ms, "");
@@ -439,8 +439,8 @@ class TestSharedKvPoolContract(unittest.TestCase):
         if not GENERATE_CPP.exists():
             self.skipTest(f"{GENERATE_CPP} not found")
         src = GENERATE_CPP.read_text(encoding="utf-8", errors="replace")
-        if "STRATA_SHARED_KV_POOL" not in src:
-            self.skipTest("STRATA_SHARED_KV_POOL not present in this checkout")
+        if "QUASAR_SHARED_KV_POOL" not in src:
+            self.skipTest("QUASAR_SHARED_KV_POOL not present in this checkout")
 
         mutations: list[tuple[str, str, str, str]] = [
             ("leak_draft_page", "pipe_trim_optional(G);", "", "PIPE_DRAFT_PAGES_RETAINED"),
@@ -518,7 +518,7 @@ class TestSharedKvPoolContract(unittest.TestCase):
             ),
             (
                 "remove_pump_oom_recovery",
-                "if (strata::core::shared_kv_is_pool_oom_error(err) && cudaPeekAtLastError() == cudaSuccess) {\n                        // Atomic shared_kv_pool OOM before cudaGraphLaunch:",
+                "if (quasar::core::shared_kv_is_pool_oom_error(err) && cudaPeekAtLastError() == cudaSuccess) {\n                        // Atomic shared_kv_pool OOM before cudaGraphLaunch:",
                 "if (false) {\n                        // removed pump OOM check:",
                 "FATAL_EXIT_ON_ATOMIC_POOL_OOM:pump",
             ),

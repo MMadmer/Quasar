@@ -1,7 +1,7 @@
 [package]
-name = "strata-desktop"
+name = "quasar-desktop"
 version = "0.2.32"
-description = "Strata Desktop — local AI, tuned to one model."
+description = "Quasar Desktop — local AI, tuned to one model."
 edition = "2021"
 rust-version = "1.77"
 license = "MIT"
@@ -30,7 +30,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # The browser developer tools (#5408): compiled into release builds on Windows and Linux so a person who is asked for a console log can open them;
-# the window keeps them off unless STRATA_DEVTOOLS=1 (main.rs devtools_wanted). Not on macOS: there Tauri's devtools call private functions.
+# the window keeps them off unless QUASAR_DEVTOOLS=1 (main.rs devtools_wanted). Not on macOS: there Tauri's devtools call private functions.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 tauri = { version = "2", features = ["devtools"] }
 

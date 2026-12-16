@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const source = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('A14: a model whose settings an older Strata planned (settings_epoch.refresh) goes through Prepare, not straight to the engine, and the button says so', () => {
+test('A14: a model whose settings an older Quasar planned (settings_epoch.refresh) goes through Prepare, not straight to the engine, and the button says so', () => {
   const page = source('src/components/NativeModels.tsx'), types = source('src/lib/native.ts');
   assert.match(types, /settings_epoch\?:\{stale:boolean;refresh:boolean;why:string\|null\}/);
   const decision = source('src/lib/load-decision.ts');          // W1-14: the page's load-or-prepare condition lives here, unchanged
@@ -44,7 +44,7 @@ test('A19: a tuning measured on an older engine says so and offers the short che
   assert.match(tune, /olderEngine \? tr\("These settings were tuned on an older engine, so they are not used yet\./);
   assert.match(tune, /\(status\?\.state === 'soft' \|\| olderEngine\) \? <Btn[\s\S]{0,120}start\('recheck'\)/);
   // Control's own words are what the test matches against
-  const control = readFileSync(new URL('../../../terminal/strata_control/presets.py', import.meta.url), 'utf8');
+  const control = readFileSync(new URL('../../../terminal/quasar_control/presets.py', import.meta.url), 'utf8');
   assert.match(control, /OLDER_ENGINE_WORDS = "settings were tuned on an older engine /);
 });
 

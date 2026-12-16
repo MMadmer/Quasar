@@ -38,7 +38,7 @@ class VisionGateRuleTest(unittest.TestCase):
         self.assertFalse(self.g.gate_pass(0.985, 1.0, skip_cpu=True))
 
     def test_without_an_mtmd_reader_rule_one_alone(self):
-        # 0.2.16: strata-vision has no mtmd reader; the mtmd arms need an older program (--mtmd-helper), or none of them (rule 1 alone)
+        # 0.2.16: quasar-vision has no mtmd reader; the mtmd arms need an older program (--mtmd-helper), or none of them (rule 1 alone)
         self.assertTrue(self.g.gate_pass(0.99920, None))
         self.assertFalse(self.g.gate_pass(0.99880, None))
         self.assertIn("--mtmd-helper", GATE.read_text(encoding="utf-8"))
@@ -66,7 +66,7 @@ class VisionGateRuleTest(unittest.TestCase):
 
     def test_mtmd_is_information_only(self):
         src = GATE.read_text(encoding="utf-8")
-        self.assertIn('"STRATA_VIT_CPU": "ref"', src)            # the reference reader the gate starts where --ref-dir lacks a picture
+        self.assertIn('"QUASAR_VIT_CPU": "ref"', src)            # the reference reader the gate starts where --ref-dir lacks a picture
         self.assertIn("own/mtmdC", src)                          # mtmd's CPU path stays a printed column
 
 

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from strata_control import components
+from quasar_control import components
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT.parent / "tools" / "packaging"
@@ -18,7 +18,7 @@ import package_engine  # noqa: E402
 
 HERE = components.host_platform()
 WINDOWS = os.name == "nt"
-EXE = "strata.exe" if WINDOWS else "strata"
+EXE = "quasar.exe" if WINDOWS else "quasar"
 
 #: the bundled shared libraries of the 0.2.24 engine and Inkling packages (the 81 distinct names of C:\r0224rel3\FINAL\UPLOAD): every one must have a rule
 LIBS_0224 = """cublas64_12.dll cublas64_13.dll cublasLt64_12.dll cublasLt64_13.dll cudart64_12.dll libcublas.so.12 libcublas.so.13 libcublasLt.so.12 libcublasLt.so.13 libcudart.so.12 libcudart.so.13
@@ -72,7 +72,7 @@ class Rules(unittest.TestCase):
 
     def test_a_library_nobody_knows_has_no_rule(self):
         self.assertIsNone(lib_notices.rule_for("libmystery.so.1"))
-        self.assertEqual(lib_notices.rule_for("libstrata_kq.so"), ())          # the engine's own library: no third-party notice
+        self.assertEqual(lib_notices.rule_for("libquasar_kq.so"), ())          # the engine's own library: no third-party notice
 
 
 class Packaging(unittest.TestCase):
@@ -93,7 +93,7 @@ class Packaging(unittest.TestCase):
             names = {f["path"] for f in data["files"]}
             self.assertIn("licenses/nvidia-cuda-runtime.txt", names)
             self.assertIn("licenses/libz.txt", names)
-            self.assertIn("licenses/strata-static-components.txt", names)
+            self.assertIn("licenses/quasar-static-components.txt", names)
             self.assertEqual(lib_notices.missing(folder, EXE), [])              # and a finished package passes the read-only check
 
     def package_as(self, td, backend, program, extra_libs=()):
@@ -112,7 +112,7 @@ class Packaging(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             names = self.package_as(td, "cuda", b"engine-" * 40)                    # no CUDA DLL / .so bundled (CUDA 13 links the runtime statically)
             self.assertIn("licenses/nvidia-cuda-runtime.txt", names)
-            self.assertIn("licenses/strata-static-components.txt", names)
+            self.assertIn("licenses/quasar-static-components.txt", names)
 
     def test_a_program_with_a_cuda_marker_gets_it_whatever_the_backend_says(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:

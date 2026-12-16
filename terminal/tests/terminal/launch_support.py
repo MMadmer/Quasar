@@ -1,4 +1,4 @@
-"""Shared fixtures for the `strata launch` tests: an isolated home, a fake computer, and a text dump of a Textual screen."""
+"""Shared fixtures for the `quasar launch` tests: an isolated home, a fake computer, and a text dump of a Textual screen."""
 
 from __future__ import annotations
 
@@ -21,24 +21,24 @@ class Home:
     """A throw-away per-user home: profiles, presets, launch presets, state, components and install folder."""
 
     def __init__(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory(prefix="strata-launch-test-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="quasar-launch-test-")
         base = Path(self.tmp.name)
         self.base = base
         self.env = {
-            "STRATA_PROFILE_DIR": str(base / "config" / "profiles"),
-            "STRATA_PRESET_DIR": str(base / "config" / "presets"),
-            "STRATA_LAUNCH_PRESET_DIR": str(base / "config" / "launch-presets"),
-            "STRATA_COMPONENTS_DIR": str(base / "components"),
-            "STRATA_INSTALL_DIR": str(base / "install"),
-            "STRATA_RUNTIME_DIR": str(base / "runtime"),
+            "QUASAR_PROFILE_DIR": str(base / "config" / "profiles"),
+            "QUASAR_PRESET_DIR": str(base / "config" / "presets"),
+            "QUASAR_LAUNCH_PRESET_DIR": str(base / "config" / "launch-presets"),
+            "QUASAR_COMPONENTS_DIR": str(base / "components"),
+            "QUASAR_INSTALL_DIR": str(base / "install"),
+            "QUASAR_RUNTIME_DIR": str(base / "runtime"),
             "XDG_STATE_HOME": str(base / "state"),
             "LOCALAPPDATA": str(base / "local"),
-            "APPDATA": str(base / "roaming"),            # Windows: %APPDATA%\Strata\settings.json (remembered Strata folders), profiles, connections
-            "XDG_CONFIG_HOME": str(base / "xdg-config"),  # Linux/macOS: ~/.config/strata/settings.json
+            "APPDATA": str(base / "roaming"),            # Windows: %APPDATA%\Quasar\settings.json (remembered Quasar folders), profiles, connections
+            "XDG_CONFIG_HOME": str(base / "xdg-config"),  # Linux/macOS: ~/.config/quasar/settings.json
             "HOME": str(base / "home"),
             "USERPROFILE": str(base / "home"),
         }
-        self.env_clear = ("STRATA_SETTINGS_FILE", "STRATA_CONNECTION_DIR", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES")   # a developer's own variables must not leak into a test either
+        self.env_clear = ("QUASAR_SETTINGS_FILE", "QUASAR_CONNECTION_DIR", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES")   # a developer's own variables must not leak into a test either
         (base / "home").mkdir(parents=True, exist_ok=True)
         self.patch = mock.patch.dict(os.environ, self.env)
 
@@ -54,8 +54,8 @@ class Home:
 
 
 def catalog(hw: dict | None = None, root: Path | None = None):
-    from strata_cli.launch.catalog import Catalog
-    return Catalog(root=root or Path(os.environ["STRATA_INSTALL_DIR"]), hardware=hw or HW_12)
+    from quasar_cli.launch.catalog import Catalog
+    return Catalog(root=root or Path(os.environ["QUASAR_INSTALL_DIR"]), hardware=hw or HW_12)
 
 
 def text_of(app) -> str:
@@ -65,7 +65,7 @@ def text_of(app) -> str:
 
 
 def run_cli(argv: list[str]) -> tuple[int, str, str]:
-    from strata_cli.cli import main
+    from quasar_cli.cli import main
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
@@ -78,7 +78,7 @@ def run_cli(argv: list[str]) -> tuple[int, str, str]:
 def not_intel(testcase) -> None:
     """These fixtures describe an NVIDIA PC (catalog(HW_12)). Runner.intel_chosen asks the machine that runs the test, so on a box with an
     Intel Arc (p1006) the launch became an Intel one and the plan words changed. Patched for the length of the test."""
-    from strata_cli.launch.runner import Runner
+    from quasar_cli.launch.runner import Runner
     p = mock.patch.object(Runner, "intel_chosen", lambda self: False)
     p.start()
     testcase.addCleanup(p.stop)

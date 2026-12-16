@@ -7,7 +7,7 @@
 
 #include <cstdio>
 
-namespace strata::hy4_flash::pgemm {
+namespace quasar::hy4_flash::pgemm {
 
 namespace {
 
@@ -215,4 +215,4 @@ bool DenseGemm::native(const std::uint16_t* x16, int type, const void* w, float*
     return true;
 }
 
-}  // namespace strata::hy4_flash::pgemm
+}  // namespace quasar::hy4_flash::pgemm

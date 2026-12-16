@@ -8,7 +8,7 @@
 #include <fstream>
 #include <map>
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 namespace {
 
 constexpr int kThinkEnd = 248069;   // </think>
@@ -191,7 +191,7 @@ bool LoopAdapter::load(const std::string& path, const std::string& coda, int pas
     std::map<std::string, std::string> meta;
     uint64_t data0 = 0;
     if (!read_header(f, T, meta, data0, err)) return false;
-    if (meta.count("format") == 0 || meta["format"] != "strata_dual_coda_loop_v1") { err = "loop: " + path + " is not a strata_dual_coda_loop_v1 file"; return false; }
+    if (meta.count("format") == 0 || meta["format"] != "quasar_dual_coda_loop_v1") { err = "loop: " + path + " is not a quasar_dual_coda_loop_v1 file"; return false; }
     int c0 = 0, c1 = 0, d0 = 0, d1 = 0;
     if (std::sscanf(meta["core_layers"].c_str(), "%d..%d", &c0, &c1) != 2 || std::sscanf(meta["coda_layers"].c_str(), "%d..%d", &d0, &d1) != 2 || d0 != c1 + 1) {
         err = "loop: the file's core_layers / coda_layers are missing or not adjacent";
@@ -301,4 +301,4 @@ void LoopAdapter::lora_add(int kind, int pass, int il, const float* x, float* y,
     k_proj_b_add<<<dim3((l->out + 255) / 256, N), 256, 0, s>>>(d_tmp_, l->b, y, l->out, l->rank);
 }
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

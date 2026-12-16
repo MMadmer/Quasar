@@ -14,13 +14,13 @@
 //   2. THE SCALAR GATE.  `ffn_gate_inp_shexp` is (n_embd,) and yields ONE value per token; the two rival
 //      readings are a per-dimension elementwise gate and a per-expert gate.  The elementwise reading is
 //      checked the same way - it is computed and required to differ.
-#include "strata/kernels/bf16_bits.hpp"
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/native_mmvq.hpp"
-#include "strata/kernels/quantize_act.hpp"
-#include "strata/kernels/s_gemv.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/kernels/shared_expert.hpp"
+#include "quasar/kernels/bf16_bits.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
+#include "quasar/kernels/quantize_act.hpp"
+#include "quasar/kernels/s_gemv.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/kernels/shared_expert.hpp"
 
 #include <cuda_runtime.h>
 
@@ -48,8 +48,8 @@ void check(cudaError_t e, const char* what) {
 // an O(1) fixture, which is exactly what this file had.  Using the shared, oracle-validated pair means the
 // test and the kernel cannot disagree about the conversion itself.
 // using-declarations rather than renames at the call sites, so the body below is untouched by the swap.
-using strata::kernels::f16_from_f32;
-using strata::kernels::f32_from_f16;
+using quasar::kernels::f16_from_f32;
+using quasar::kernels::f32_from_f16;
 inline uint16_t f32_to_f16(float f) { return f16_from_f32(f); }
 inline float f16_to_f32(uint16_t h) { return f32_from_f16(h); }
 
@@ -73,7 +73,7 @@ double q8_0_host(const std::vector<uint8_t>& x, long long i) {
     uint16_t db;
     std::memcpy(&db, blk, 2);
     const int8_t q = ((const int8_t*) (blk + 2))[i % 32];
-    return (double) strata::kernels::f32_from_f16(db) * (double) q;
+    return (double) quasar::kernels::f32_from_f16(db) * (double) q;
 }
 
 float s2_weight(const std::vector<uint8_t>& codes, const std::vector<float>& scales, long long row,                long long n_in, long long i) {
@@ -140,8 +140,8 @@ int main(int argc, char** argv) {
     // in the gate and be blamed on the kernel.
     std::vector<uint16_t> hx_bf16((size_t) n_embd), hginp_bf16((size_t) n_embd);
     for (long long i = 0; i < n_embd; ++i) {
-        hx_bf16[(size_t) i] = strata::kernels::bf16_from_f32(fx[(size_t) i]);
-        hginp_bf16[(size_t) i] = strata::kernels::bf16_from_f32(ginp[(size_t) i]);
+        hx_bf16[(size_t) i] = quasar::kernels::bf16_from_f32(fx[(size_t) i]);
+        hginp_bf16[(size_t) i] = quasar::kernels::bf16_from_f32(ginp[(size_t) i]);
     }
 
     // ---- host reference, exactly as ref/moe.py writes it
@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
         }
         double dot = 0;
         for (long long i = 0; i < n_embd; ++i)
-            dot += (double) strata::kernels::f32_from_bf16(hx_bf16[(size_t) i]) * (double) strata::kernels::f32_from_bf16(hginp_bf16[(size_t) i]);
+            dot += (double) quasar::kernels::f32_from_bf16(hx_bf16[(size_t) i]) * (double) quasar::kernels::f32_from_bf16(hginp_bf16[(size_t) i]);
         const double sg = 1.0 / (1.0 + std::exp(-dot));
         for (long long o = 0; o < n_embd; ++o) {
             out[(size_t) o] = elementwise_gate ? (float) ((double) out[(size_t) o] * sg)
@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
     check(cudaMemcpy(d_ginpb, hginp_bf16.data(), hginp_bf16.size() * sizeof(uint16_t), cudaMemcpyHostToDevice),
           "c ginpb");
 
-    const strata::kernels::SForm f{2, -1, 64, strata::kernels::Codebook::Affine, false, /*act_kind=*/0};
+    const quasar::kernels::SForm f{2, -1, 64, quasar::kernels::Codebook::Affine, false, /*act_kind=*/0};
     // **THE ACTIVATION IS Q8_0, NOT FP16, AND THE FIXTURE HAS TO MATCH THE CONTRACT.**  The kernel used to take
     // an fp16 activation for all three projections, which was simply the wrong `vec_dot_type` - and the
     // reference here computed with the fp16 values, so the two agreed on a number the reference model would not
@@ -237,7 +237,7 @@ int main(int argc, char** argv) {
         check(cudaMalloc(&d_xf, (size_t) n_embd * 4), "xf");
         check(cudaMalloc(&d_x0, hx0.size()), "x0");
         check(cudaMemcpy(d_xf, fx.data(), (size_t) n_embd * 4, cudaMemcpyHostToDevice), "cxf");
-        strata::kernels::quantize_q8_0(d_xf, d_x0, n_embd, nullptr);
+        quasar::kernels::quantize_q8_0(d_xf, d_x0, n_embd, nullptr);
         check(cudaMemcpy(hx0.data(), d_x0, hx0.size(), cudaMemcpyDeviceToHost), "cx0");
         d_x_used = d_x0;
         cudaFree(d_xf);
@@ -246,8 +246,8 @@ int main(int argc, char** argv) {
     // stream capture AND a token-path allocation that P2.T10 forbids.  The fixture owns it here, exactly as the
     // layer does, so the test exercises the real contract instead of a private one.
     float* d_scratch = nullptr;
-    check(cudaMalloc(&d_scratch, strata::kernels::shared_expert_scratch_bytes(n_ff)), "m scratch");
-    strata::kernels::shared_expert(d_x_used, nullptr, d_xb, f, d_gc, d_gs, nullptr, f, d_uc, d_us, nullptr, f,
+    check(cudaMalloc(&d_scratch, quasar::kernels::shared_expert_scratch_bytes(n_ff)), "m scratch");
+    quasar::kernels::shared_expert(d_x_used, nullptr, d_xb, f, d_gc, d_gs, nullptr, f, d_uc, d_us, nullptr, f,
                                    d_dc, d_ds, nullptr, d_ginpb, d_scratch, d_out, n_embd, n_ff, tpr, nullptr);
     std::vector<float> got((size_t) n_embd);
     check(cudaMemcpy(got.data(), d_out, got.size() * sizeof(float), cudaMemcpyDeviceToHost), "c out");
@@ -338,7 +338,7 @@ int main(int argc, char** argv) {
     // Isolate the BF16 scalar gate: keep the quantized expert inputs fixed and vary only its F32/BF16
     // activation. A zero scalar weight first exposes half the ungated output without duplicating the GEMVs.
     {
-        using namespace strata::kernels;
+        using namespace quasar::kernels;
         std::vector<uint16_t> zeros((size_t) n_embd, 0), basis(zeros);
         basis[0] = bf16_from_f32(1.0f);
         std::vector<float> witness((size_t) n_embd, 0.0f);
@@ -491,7 +491,7 @@ int main(int argc, char** argv) {
         check(cudaMemcpy(d_p, parts.data(), parts.size() * 4, cudaMemcpyHostToDevice), "mc cp");
         check(cudaMemcpy(d_w, w.data(), w.size() * 4, cudaMemcpyHostToDevice), "mc cw");
         check(cudaMemcpy(d_s, shared.data(), shared.size() * 4, cudaMemcpyHostToDevice), "mc cs");
-        strata::kernels::moe_combine(d_p, d_w, d_s, d_y, n_embd2, k2, nullptr);
+        quasar::kernels::moe_combine(d_p, d_w, d_s, d_y, n_embd2, k2, nullptr);
         std::vector<float> got((size_t) n_embd2);
         check(cudaMemcpy(got.data(), d_y, got.size() * 4, cudaMemcpyDeviceToHost), "mc cy");
 
@@ -511,7 +511,7 @@ int main(int argc, char** argv) {
         if (!(rel_k <= 1e-6)) { std::printf("    *** over 1e-6 ***\n"); ++bad; }
 
         // a null `shared` must mean "no shared expert", not "add nothing but leave it undefined"
-        strata::kernels::moe_combine(d_p, d_w, nullptr, d_y, n_embd2, k2, nullptr);
+        quasar::kernels::moe_combine(d_p, d_w, nullptr, d_y, n_embd2, k2, nullptr);
         check(cudaMemcpy(got.data(), d_y, got.size() * 4, cudaMemcpyDeviceToHost), "mc cy2");
         const double rel_no_shared = rel_l1(want, got);
         const bool differs = rel_no_shared > 0.05;
@@ -521,12 +521,12 @@ int main(int argc, char** argv) {
         cudaFree(d_p); cudaFree(d_w); cudaFree(d_s); cudaFree(d_y);
     }
 
-#if !defined(STRATA_USE_HIP) && !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
+#if !defined(QUASAR_USE_HIP) && !defined(__HIPCC__) && (QUASAR_VERIFY_MAX_T > 8)
     // Wide-64 Q8_0 fused INT8 TC shared expert parity (both gate_deferred=true and fused native_bf16 gate+sigmoid)
     // + 5x CUDA Graph bitwise determinism + 40L microbench across T=9..64!
     {
         int maj = 0;
-        if (cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, 0) == cudaSuccess && strata::cc_major_of(maj) >= 8) {
+        if (cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, 0) == cudaSuccess && quasar::cc_major_of(maj) >= 8) {
             constexpr int64_t n_embd = 2048, n_ff = 512, max_t = 64;
             const size_t wg_bytes = (size_t) n_ff * (n_embd / 32) * 34;
             const size_t wd_bytes = (size_t) n_embd * (n_ff / 32) * 34;
@@ -584,23 +584,23 @@ int main(int argc, char** argv) {
             check(cudaMemcpy(d_x, h_x.data(), h_x.size() * 4, cudaMemcpyHostToDevice), "cx");
             cudaStream_t st = nullptr;
             check(cudaStreamCreate(&st), "st");
-            strata::kernels::native_quantize_q8_1(d_x, d_xq, (int) n_embd, (int) max_t, st);
+            quasar::kernels::native_quantize_q8_1(d_x, d_xq, (int) n_embd, (int) max_t, st);
             check(cudaStreamSynchronize(st), "qs");
 
-            strata::kernels::NativeSharedWeights nw;
+            quasar::kernels::NativeSharedWeights nw;
             nw.gate_type = 8; nw.up_type = 8; nw.down_type = 8;
             nw.gate_data = d_wg; nw.up_data = d_wu; nw.down_data = d_wd;
             nw.q8_1 = d_hq;
 
-            const bool prev_native_bf16 = strata::kernels::shared_expert_native_bf16_enabled();
-            strata::kernels::shared_expert_set_native_bf16(true);
-            const char* prev_env = std::getenv("STRATA_SH_W64_TC");
+            const bool prev_native_bf16 = quasar::kernels::shared_expert_native_bf16_enabled();
+            quasar::kernels::shared_expert_set_native_bf16(true);
+            const char* prev_env = std::getenv("QUASAR_SH_W64_TC");
             std::string saved_env = prev_env ? prev_env : "";
             auto set_sh_tc = [](const char* val) {
 #if defined(_WIN32)
-                _putenv_s("STRATA_SH_W64_TC", val ? val : "");
+                _putenv_s("QUASAR_SH_W64_TC", val ? val : "");
 #else
-                if (val) setenv("STRATA_SH_W64_TC", val, 1); else unsetenv("STRATA_SH_W64_TC");
+                if (val) setenv("QUASAR_SH_W64_TC", val, 1); else unsetenv("QUASAR_SH_W64_TC");
 #endif
             };
 
@@ -615,18 +615,18 @@ int main(int argc, char** argv) {
                     check(cudaMemsetAsync(d_sg1, 0, (size_t) tt * 4, st), "zsg1");
 
                     set_sh_tc("0");
-                    strata::kernels::shared_expert_multi(tt, d_x, nullptr, nw, d_sgi, d_g, d_u, d_sg0, d_o0, n_embd, n_ff, st, d_xq, lfuse_mode);
+                    quasar::kernels::shared_expert_multi(tt, d_x, nullptr, nw, d_sgi, d_g, d_u, d_sg0, d_o0, n_embd, n_ff, st, d_xq, lfuse_mode);
 
                     set_sh_tc(tt >= 24 ? "1" : "2");
                     cudaGraph_t gr = nullptr; cudaGraphExec_t ge = nullptr;
                     check(cudaStreamBeginCapture(st, cudaStreamCaptureModeThreadLocal), "c0");
-                    strata::kernels::shared_expert_multi(tt, d_x, nullptr, nw, d_sgi, d_g, d_u, d_sg1, d_o1, n_embd, n_ff, st, d_xq, lfuse_mode);
+                    quasar::kernels::shared_expert_multi(tt, d_x, nullptr, nw, d_sgi, d_g, d_u, d_sg1, d_o1, n_embd, n_ff, st, d_xq, lfuse_mode);
                     check(cudaStreamEndCapture(st, &gr), "c1");
                     check(cudaGraphInstantiate(&ge, gr, nullptr, nullptr, 0), "gi");
                     check(cudaGraphDestroy(gr), "gd");
                     for (int r = 0; r < 5; ++r) check(cudaGraphLaunch(ge, st), "gl");
                     check(cudaStreamSynchronize(st), "gs1");
-                    strata::kernels::shared_expert_multi(tt, d_x, nullptr, nw, d_sgi, d_g, d_u, d_sg1, d_o2, n_embd, n_ff, st, d_xq, lfuse_mode);
+                    quasar::kernels::shared_expert_multi(tt, d_x, nullptr, nw, d_sgi, d_g, d_u, d_sg1, d_o2, n_embd, n_ff, st, d_xq, lfuse_mode);
                     check(cudaStreamSynchronize(st), "gs2");
                     check(cudaGraphExecDestroy(ge), "ged");
 
@@ -661,7 +661,7 @@ int main(int argc, char** argv) {
                             cudaGraph_t bg = nullptr; cudaGraphExec_t bge = nullptr;
                             check(cudaStreamBeginCapture(st, cudaStreamCaptureModeThreadLocal), "bc0");
                             for (int l = 0; l < 40; ++l)
-                                strata::kernels::shared_expert_multi(tt, d_x, nullptr, nw, d_sgi, d_g, d_u, d_sg1, d_o1, n_embd, n_ff, st, d_xq, 0);
+                                quasar::kernels::shared_expert_multi(tt, d_x, nullptr, nw, d_sgi, d_g, d_u, d_sg1, d_o1, n_embd, n_ff, st, d_xq, 0);
                             check(cudaStreamEndCapture(st, &bg), "bc1");
                             check(cudaGraphInstantiate(&bge, bg, nullptr, nullptr, 0), "bi");
                             check(cudaGraphDestroy(bg), "bd");
@@ -689,22 +689,22 @@ int main(int argc, char** argv) {
                 check(cudaMemsetAsync(d_o1, 0, nel * 4, st), "nz1");
                 check(cudaMemsetAsync(d_sg0, 0, (size_t) tt * 4, st), "nzsg0");
                 check(cudaMemsetAsync(d_sg1, 0, (size_t) tt * 4, st), "nzsg1");
-                strata::kernels::NativeSharedWeights nw_a = nw;
+                quasar::kernels::NativeSharedWeights nw_a = nw;
                 const void* xq_arg = nullptr;
                 if (alias_mode == 1) {
                     // Mirror mtp.cpp:2601,2626: x_q8_1_ready == nw.q8_1!
-                    strata::kernels::native_quantize_q8_1(d_x, d_xq, (int) n_embd, tt, st);
+                    quasar::kernels::native_quantize_q8_1(d_x, d_xq, (int) n_embd, tt, st);
                     nw_a.q8_1 = d_xq;
                     xq_arg = d_xq;
                 }
                 set_sh_tc("0");
-                strata::kernels::shared_expert_multi(tt, d_x, nullptr, nw_a, d_sgi, d_g, d_u, d_sg0, d_o0, n_embd, n_ff, st, xq_arg, 0);
+                quasar::kernels::shared_expert_multi(tt, d_x, nullptr, nw_a, d_sgi, d_g, d_u, d_sg0, d_o0, n_embd, n_ff, st, xq_arg, 0);
                 if (alias_mode == 1) {
                     // Re-quantize d_xq since fallback overwrote nw_a.q8_1 (= d_xq) with SwiGLU hidden!
-                    strata::kernels::native_quantize_q8_1(d_x, d_xq, (int) n_embd, tt, st);
+                    quasar::kernels::native_quantize_q8_1(d_x, d_xq, (int) n_embd, tt, st);
                 }
                 set_sh_tc("1");
-                strata::kernels::shared_expert_multi(tt, d_x, nullptr, nw_a, d_sgi, d_g, d_u, d_sg1, d_o1, n_embd, n_ff, st, xq_arg, 0);
+                quasar::kernels::shared_expert_multi(tt, d_x, nullptr, nw_a, d_sgi, d_g, d_u, d_sg1, d_o1, n_embd, n_ff, st, xq_arg, 0);
                 check(cudaStreamSynchronize(st), "nsync");
                 std::vector<float> o0(nel), o1(nel), sg0((size_t) tt), sg1((size_t) tt);
                 check(cudaMemcpy(o0.data(), d_o0, nel * 4, cudaMemcpyDeviceToHost), "nr0");
@@ -725,7 +725,7 @@ int main(int argc, char** argv) {
                             alias_mode, tt, ok ? "pass" : "*** FAIL ***", ma, rel, sg_ma);
                 if (!ok) ++bad;
             }
-            strata::kernels::shared_expert_set_native_bf16(prev_native_bf16);
+            quasar::kernels::shared_expert_set_native_bf16(prev_native_bf16);
             set_sh_tc(prev_env ? saved_env.c_str() : nullptr);
             cudaStreamDestroy(st);
             cudaFree(d_wg); cudaFree(d_wu); cudaFree(d_wd); cudaFree(d_sgi); cudaFree(d_x); cudaFree(d_xq); cudaFree(d_hq);

@@ -1,10 +1,10 @@
 #include "bmg_direct_experts.hpp"
-#include "strata/kernels/iq_dequant_expert.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/prefill/bmg_gate_up.hpp"
-#include "strata/prefill/gemm.hpp"
-#include "strata/prefill/kernels.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/kernels/iq_dequant_expert.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/prefill/bmg_gate_up.hpp"
+#include "quasar/prefill/gemm.hpp"
+#include "quasar/prefill/kernels.hpp"
+#include "quasar/sycl_queue.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +14,7 @@
 #include <vector>
 
 namespace {
-namespace direct = strata::prefill::bmg_direct;
+namespace direct = quasar::prefill::bmg_direct;
 constexpr int width = 2560, hidden = 640, rows = 32, guard = 64;
 
 std::vector<uint8_t> packed_matrix(int type, size_t elements, std::mt19937& random) {
@@ -36,7 +36,7 @@ std::vector<uint8_t> packed_matrix(int type, size_t elements, std::mt19937& rand
     return bytes;
 }
 
-bool compare(sycl::queue& q, strata::prefill::Gemm& gemm, int type, std::mt19937& random) {
+bool compare(sycl::queue& q, quasar::prefill::Gemm& gemm, int type, std::mt19937& random) {
     constexpr int gu_elems = 2 * hidden * width, d_elems = hidden * width;
     constexpr int hidden_stride = rows * hidden + 2 * guard, output_stride = rows * width + 2 * guard;
     const std::array<int, 4> counts{1, 7, 16, 32};
@@ -71,9 +71,9 @@ bool compare(sycl::queue& q, strata::prefill::Gemm& gemm, int type, std::mt19937
         e = {x + i * rows * width, upload(type, d_elems), upload(type, d_elems), upload(42, d_elems),
              h + i * hidden_stride + guard, y + i * output_stride + guard, counts[i]};
         auto* hr = href + i * hidden_stride + guard;
-        strata::kernels::iq_dequant_expert_f16(type, 42, e.gate, e.up, e.down, hidden, width, weights_gu, weights_d, &q);
+        quasar::kernels::iq_dequant_expert_f16(type, 42, e.gate, e.up, e.down, hidden, width, weights_gu, weights_d, &q);
         gemm.f16(e.x, weights_gu, projected, e.rows, 2 * hidden, width);
-        strata::prefill::swiglu_interleaved(projected, hr, e.rows, &q);
+        quasar::prefill::swiglu_interleaved(projected, hr, e.rows, &q);
         gemm.f16(hr, weights_d, yref + i * output_stride + guard, e.rows, width, hidden);
     }
     std::vector<uint16_t> expected_h(count * hidden_stride), actual_h(expected_h.size());
@@ -102,8 +102,8 @@ bool compare(sycl::queue& q, strata::prefill::Gemm& gemm, int type, std::mt19937
 
 int main() {
     auto& q = dpct::get_in_order_queue();
-    if (!strata::prefill::bmg_gate_up::supported(q)) return 77;
-    strata::prefill::Gemm gemm;
+    if (!quasar::prefill::bmg_gate_up::supported(q)) return 77;
+    quasar::prefill::Gemm gemm;
     std::string error;
     if (!gemm.init(&q, 0, error)) return 1;
     std::mt19937 random(17);

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import runtime
+from quasar_control import runtime
 
 
 class Clock:
@@ -53,10 +53,10 @@ class FakeChild:
 @unittest.skipUnless(os.name in ("posix", "nt"), "no qualified owner transport on this platform")
 class TeardownBudget(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="strata-teardown-")
+        temp = tempfile.TemporaryDirectory(prefix="quasar-teardown-")
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
-        env = mock.patch.dict(os.environ, {"STRATA_RUNTIME_DIR": str(self.dir / "runtime")})
+        env = mock.patch.dict(os.environ, {"QUASAR_RUNTIME_DIR": str(self.dir / "runtime")})
         env.start()
         self.addCleanup(env.stop)
         self.clock = Clock()
@@ -167,7 +167,7 @@ class PlanReadersTakeTheNewFields(unittest.TestCase):
             "would_drain": False, "would_start": False}
 
     def test_bench_managed_match(self):
-        from strata_cli import bench
+        from quasar_cli import bench
         owner = {"ok": True, "state": "ready", "launch_attested": True, "api_identity_verified": True, "generation_ready": True,
                  "instance_id": "b" * 32, "profile_revision": "a" * 16, "api_url": "http://127.0.0.1:8080"}
         with mock.patch.object(runtime, "status", return_value=owner), mock.patch.object(runtime, "plan_restart", return_value=dict(self.PLAN)):
@@ -175,7 +175,7 @@ class PlanReadersTakeTheNewFields(unittest.TestCase):
         self.assertTrue(got["matched"], got)
 
     def test_recipes_plan_and_run_preconditions(self):
-        from strata_control import recipes
+        from quasar_control import recipes
         recipe = {"kind": "runtime.restart", "params": {"startup_wait_s": 60}}
         with mock.patch.object(recipes, "load", return_value=(recipe, "v" * 16)), \
                 mock.patch.object(recipes.profiles, "load", return_value=({}, "a" * 16)), \

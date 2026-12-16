@@ -1,5 +1,5 @@
 """Tests for tools/mgpu_identity.py without an engine: the hash, the comparison, the argument merge, the golden file, the command line against a fake runner,
-and EngineRunner against a fake serve.server.StrataEngine.
+and EngineRunner against a fake serve.server.QuasarEngine.
 
     python -m unittest tools.test_mgpu_identity
 """
@@ -151,8 +151,8 @@ class Pure(unittest.TestCase):
 
     def test_families(self):
         self.assertIn("--expert-cache", MI.FAMILIES["qfn"]["args"])
-        self.assertEqual(MI.FAMILIES["qfn"]["env"]["STRATA_PREFILL_CPU_SHARE"], "0")
-        self.assertEqual(MI.FAMILIES["qfn"]["env"]["STRATA_PF_FUSED"], "0")
+        self.assertEqual(MI.FAMILIES["qfn"]["env"]["QUASAR_PREFILL_CPU_SHARE"], "0")
+        self.assertEqual(MI.FAMILIES["qfn"]["env"]["QUASAR_PF_FUSED"], "0")
         for name, fam in MI.FAMILIES.items():
             self.assertTrue(fam["note"], name)
 
@@ -162,7 +162,7 @@ class CommandLine(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.cfg = Path(self.tmp.name) / "run.json"
-        self.cfg.write_text(json.dumps({"exe": "/e/strata", "args": ["--pack", "p", "--expert-cache", "2400", "--serve"], "tokenizer": "/t"}))
+        self.cfg.write_text(json.dumps({"exe": "/e/quasar", "args": ["--pack", "p", "--expert-cache", "2400", "--serve"], "tokenizer": "/t"}))
         self.names = [p["name"] for p in MI.GOLDEN_PROMPTS]
         self.same = [pr(n, [i, i + 1, i + 2]) for i, n in enumerate(self.names)]
 
@@ -188,7 +188,7 @@ class CommandLine(unittest.TestCase):
         self.assertNotIn("--peer-device", a1)
         self.assertEqual(a2[a2.index("--peer-device") + 1], "1")
         for e in (e1, e2):
-            self.assertEqual(e["STRATA_PREFILL_CPU_SHARE"], "0")
+            self.assertEqual(e["QUASAR_PREFILL_CPU_SHARE"], "0")
         self.assertEqual(e1["CUDA_VISIBLE_DEVICES"], "0")
         self.assertEqual(e2["CUDA_VISIBLE_DEVICES"], "0,1")
 
@@ -256,16 +256,16 @@ class CommandLine(unittest.TestCase):
 
     def test_environment_layers(self):
         r = FakeRunner(self.same, self.same)
-        run_main(self.argv("--family", "q36", "--base-env", "X=1", "--multi-env", "STRATA_Q36_PEER_VERIFY=0", "--single-env", "S=2"), r)
+        run_main(self.argv("--family", "q36", "--base-env", "X=1", "--multi-env", "QUASAR_Q36_PEER_VERIFY=0", "--single-env", "S=2"), r)
         e1, e2 = r.calls[0][2], r.calls[1][2]
         self.assertEqual((e1["X"], e2["X"]), ("1", "1"))
         self.assertEqual(e1["S"], "2")
         self.assertNotIn("S", e2)
-        self.assertNotIn("STRATA_Q36_PEER_VERIFY", e1, "the family's multi-only variable is not in the single arm")
-        self.assertEqual(e2["STRATA_Q36_PEER_VERIFY"], "0", "the person's --multi-env wins over the family's")
+        self.assertNotIn("QUASAR_Q36_PEER_VERIFY", e1, "the family's multi-only variable is not in the single arm")
+        self.assertEqual(e2["QUASAR_Q36_PEER_VERIFY"], "0", "the person's --multi-env wins over the family's")
         r = FakeRunner(self.same, self.same)
         run_main(self.argv("--family", "q36"), r)
-        self.assertEqual(r.calls[1][2]["STRATA_Q36_PEER_VERIFY"], "1")
+        self.assertEqual(r.calls[1][2]["QUASAR_Q36_PEER_VERIFY"], "1")
 
     def test_long_prompts_are_added(self):
         names = self.names + ["long-4096"]
@@ -285,7 +285,7 @@ class CommandLine(unittest.TestCase):
 
 
 class FakeEngine:
-    """Stands in for serve.server.StrataEngine: answers every prompt with ids derived from it, writes the residual dump when asked."""
+    """Stands in for serve.server.QuasarEngine: answers every prompt with ids derived from it, writes the residual dump when asked."""
     started: list = []
 
     def __init__(self, exe, args, cwd=None, log=None, env=None):
@@ -296,7 +296,7 @@ class FakeEngine:
 
     def generate(self, ids, max_new, sampling, cancel):
         assert sampling == {"temperature": 0}, "greedy"
-        dump = self.env.get("STRATA_PREFILL_DUMP_R")
+        dump = self.env.get("QUASAR_PREFILL_DUMP_R")
         if dump:
             Path(dump).write_bytes(bytes([len(ids) % 256]) * 16)
         for k in range(min(max_new, 5)):
@@ -310,7 +310,7 @@ class EngineRunnerTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         FakeEngine.started = []
         server = types.ModuleType("serve.server")
-        server.StrataEngine = FakeEngine
+        server.QuasarEngine = FakeEngine
         server.child_env = lambda cfg: {"BASE": "1"}
         serve = types.ModuleType("serve")
         serve.server = server
@@ -319,7 +319,7 @@ class EngineRunnerTest(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def runner(self, **kw):
-        return MI.EngineRunner({"exe": "/e/strata", "args": []}, kw.get("exe"), "qwen", Path(self.tmp.name), kw.get("dump_r", False), log=lambda *_: None)
+        return MI.EngineRunner({"exe": "/e/quasar", "args": []}, kw.get("exe"), "qwen", Path(self.tmp.name), kw.get("dump_r", False), log=lambda *_: None)
 
     def test_short_prompts_share_one_engine_and_long_ones_get_their_own(self):
         r = self.runner(dump_r=True)
@@ -338,8 +338,8 @@ class EngineRunnerTest(unittest.TestCase):
         self.assertEqual(FakeEngine.started[0].args, ["--serve"])
         self.assertEqual(FakeEngine.started[0].env["X"], "y")
         self.assertEqual(FakeEngine.started[0].env["BASE"], "1")
-        self.assertNotIn("STRATA_PREFILL_DUMP_R", FakeEngine.started[0].env)
-        self.assertIn("STRATA_PREFILL_DUMP_R", FakeEngine.started[1].env)
+        self.assertNotIn("QUASAR_PREFILL_DUMP_R", FakeEngine.started[0].env)
+        self.assertIn("QUASAR_PREFILL_DUMP_R", FakeEngine.started[1].env)
 
     def test_the_same_run_twice_gives_the_same_hashes(self):
         prompts = [{"name": "a", "ids": [1, 2, 3], "max_new": 4}]
@@ -352,7 +352,7 @@ class EngineRunnerTest(unittest.TestCase):
         class Boom(FakeEngine):
             def __init__(self, *a, **k):
                 raise RuntimeError("no GPU")
-        sys.modules["serve.server"].StrataEngine = Boom
+        sys.modules["serve.server"].QuasarEngine = Boom
         with self.assertRaises(MI.HarnessError) as cm:
             self.runner().run_arm("single", [], {}, [{"name": "a", "ids": [1], "max_new": 1}])
         self.assertIn("did not start", str(cm.exception))
@@ -362,7 +362,7 @@ class EngineRunnerTest(unittest.TestCase):
             def generate(self, ids, max_new, sampling, cancel):
                 raise RuntimeError("engine exited")
                 yield None
-        sys.modules["serve.server"].StrataEngine = Dies
+        sys.modules["serve.server"].QuasarEngine = Dies
         with self.assertRaises(MI.HarnessError) as cm:
             self.runner().run_arm("multi", [], {}, [{"name": "a", "ids": [1], "max_new": 1}, {"name": "b", "ids": [2], "max_new": 1}])
         self.assertIn("died on prompt 'a'", str(cm.exception))
@@ -371,8 +371,8 @@ class EngineRunnerTest(unittest.TestCase):
         with self.assertRaises(MI.HarnessError):
             MI.EngineRunner({"args": []}, None, "qwen", Path(self.tmp.name), False)
         with self.assertRaises(MI.HarnessError):
-            MI.EngineRunner({"exe": "component:strata-engine", "args": []}, None, "qwen", Path(self.tmp.name), False)
-        self.assertEqual(MI.EngineRunner({"exe": "component:strata-engine"}, "/real/strata", "qwen", Path(self.tmp.name), False).exe, "/real/strata")
+            MI.EngineRunner({"exe": "component:quasar-engine", "args": []}, None, "qwen", Path(self.tmp.name), False)
+        self.assertEqual(MI.EngineRunner({"exe": "component:quasar-engine"}, "/real/quasar", "qwen", Path(self.tmp.name), False).exe, "/real/quasar")
 
 
 if __name__ == "__main__":

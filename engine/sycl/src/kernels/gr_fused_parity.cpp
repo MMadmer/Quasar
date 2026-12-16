@@ -1,4 +1,4 @@
-// sycl/src/kernels/gr_fused_parity.cpp - STRATA_GR_FUSED=1 on SYCL: the two-kernel BF16 hyper-connection read against
+// sycl/src/kernels/gr_fused_parity.cpp - QUASAR_GR_FUSED=1 on SYCL: the two-kernel BF16 hyper-connection read against
 // the default read and a CPU FP64 reference.  Real geometry (n_embd 2560, hc 4, hc_lr 320), T = 1..8, with and
 // without the pending write and the inject rows (a layer read / the final mixer), direct and as a captured graph
 // replayed.  GPU, synthetic, no model.
@@ -13,9 +13,9 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/core/geometry.hpp"
-#include "strata/kernels/fused_gr.hpp"
-#include "strata/kernels/fused_gr_fused.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/kernels/fused_gr.hpp"
+#include "quasar/kernels/fused_gr_fused.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -27,11 +27,11 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
-constexpr int N = (int) strata::core::kCompiledGeometry.n_embd, HC = (int) strata::core::kCompiledGeometry.hc,
-              LR = (int) strata::core::kCompiledGeometry.hc_lr, D = N * HC, TM = k::kFusedGrMaxT;
+constexpr int N = (int) quasar::core::kCompiledGeometry.n_embd, HC = (int) quasar::core::kCompiledGeometry.hc,
+              LR = (int) quasar::core::kCompiledGeometry.hc_lr, D = N * HC, TM = k::kFusedGrMaxT;
 
 template <typename T>
 T* up(const std::vector<T>& h) {

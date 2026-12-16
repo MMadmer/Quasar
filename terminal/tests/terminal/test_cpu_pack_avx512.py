@@ -1,5 +1,5 @@
 """A CPU without AVX-512 (Ryzen 3000-5000, Intel Core 12th-14th generation) and the pack for AVX-512 CPUs: the Terminal says so
-plainly (strata doctor before the start, the launcher after an engine stop), and does not blame the CPU for a pack that is simply
+plainly (quasar doctor before the start, the launcher after an engine stop), and does not blame the CPU for a pack that is simply
 not the native one."""
 
 import json
@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import runner as R
-from strata_control import doctor
+from quasar_cli.launch import runner as R
+from quasar_control import doctor
 
 ZEN3 = {"fpu", "avx", "avx2", "fma", "bmi2"}
 ZEN4 = ZEN3 | doctor.AVX512_FULL
@@ -32,7 +32,7 @@ class CpuPackIssue(unittest.TestCase):
             issue = doctor._cpu_pack_issue(self.cfg(p), Path(d) / "run.json")
             self.assertEqual(issue["code"], "CPU_PACK_NEEDS_AVX512")
             self.assertIn("no native_experts.txt", issue["message"])
-            self.assertIn("strata setup", issue["message"])
+            self.assertIn("quasar setup", issue["message"])
             # a half-built pack (what stopped an Arc A750 on a Ryzen 5 5600X) reads the same way
             q = Path(d) / "half"
             q.mkdir()
@@ -68,13 +68,13 @@ class EngineStopIsExplained(unittest.TestCase):
     def test_the_engine_refusal_gets_a_plain_next_step(self):
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "engine.log"
-            log.write_text("strata: this CPU cannot run the expert kernel: missing AVX512F AVX512BW.\n"
+            log.write_text("quasar: this CPU cannot run the expert kernel: missing AVX512F AVX512BW.\n"
                            "        The pack in --pack is the AVX-512 Q2_0 pack\n", encoding="utf-8")
             cfg = Path(d) / "run.json"
             cfg.write_text(json.dumps({"log": str(log)}), encoding="utf-8")
             text, nxt = R.explain_engine_exit({"state": "failed", "error": "server_exited", "engine_exit_code": 1}, cfg)
             self.assertIn("cannot run the expert kernel", text)
-            self.assertIn("strata setup", nxt)
+            self.assertIn("quasar setup", nxt)
             self.assertIn("AVX2", nxt)
 
 

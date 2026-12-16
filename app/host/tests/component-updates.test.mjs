@@ -1,4 +1,4 @@
-import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Strata profile
+import './helpers/isolate-profile.mjs';   // a test run never writes the owner's real Quasar profile
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -15,27 +15,27 @@ const isWin = process.platform === 'win32';
 function controlDir(parent, name, version) {
   const dir = join(parent, name);
   mkdirSync(join(dir, 'python', ...(isWin ? [] : ['bin'])), { recursive: true });
-  mkdirSync(join(dir, 'strata_control'), { recursive: true });
+  mkdirSync(join(dir, 'quasar_control'), { recursive: true });
   writeFileSync(bundledPython(dir), 'x');
-  writeFileSync(join(dir, 'strata.py'), '# cli');
+  writeFileSync(join(dir, 'quasar.py'), '# cli');
   if (version) writeFileSync(join(dir, 'BUNDLE.json'), JSON.stringify({ version }));
   return dir;
 }
 
-test('only the update step may acquire: Control keeps STRATA_NO_ACQUIRE unless `acquire` is asked for', () => {
-  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/strata.py' };
-  assert.equal(controlEnvironment(control, { env: {}, components: '/k' }).STRATA_NO_ACQUIRE, '1');
+test('only the update step may acquire: Control keeps QUASAR_NO_ACQUIRE unless `acquire` is asked for', () => {
+  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/quasar.py' };
+  assert.equal(controlEnvironment(control, { env: {}, components: '/k' }).QUASAR_NO_ACQUIRE, '1');
   const env = controlEnvironment(control, { env: {}, components: '/k', acquire: true });
-  assert.equal('STRATA_NO_ACQUIRE' in env, false);
-  assert.equal('STRATA_NO_ACQUIRE' in controlEnvironment(control, { env: { STRATA_NO_ACQUIRE: '1' }, components: '/k', acquire: true }), false, 'the packaged host always has it set: the explicit step still downloads');
-  // a sandbox or offline QA run (STRATA_OFFLINE=1) keeps downloads off for the explicit steps too (0.2.25, INCIDENT-0224-owner-data)
-  assert.equal(controlEnvironment(control, { env: { STRATA_OFFLINE: '1' }, components: '/k', acquire: true }).STRATA_NO_ACQUIRE, '1');
-  assert.equal(env.STRATA_COMPONENTS_DIR, '/k');
+  assert.equal('QUASAR_NO_ACQUIRE' in env, false);
+  assert.equal('QUASAR_NO_ACQUIRE' in controlEnvironment(control, { env: { QUASAR_NO_ACQUIRE: '1' }, components: '/k', acquire: true }), false, 'the packaged host always has it set: the explicit step still downloads');
+  // a sandbox or offline QA run (QUASAR_OFFLINE=1) keeps downloads off for the explicit steps too (0.2.25, INCIDENT-0224-owner-data)
+  assert.equal(controlEnvironment(control, { env: { QUASAR_OFFLINE: '1' }, components: '/k', acquire: true }).QUASAR_NO_ACQUIRE, '1');
+  assert.equal(env.QUASAR_COMPONENTS_DIR, '/k');
   assert.equal(env.PYTHONNOUSERSITE, '1');
 });
 
 test('an updated Control wins only when it is newer than the bundled one, and only when whole', () => {
-  const root = mkdtempSync(join(tmpdir(), 'strata-update-control-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-update-control-'));
   try {
     const install = join(root, 'install');
     mkdirSync(join(install, 'host'), { recursive: true });
@@ -49,7 +49,7 @@ test('an updated Control wins only when it is newer than the bundled one, and on
     assert.equal(find().dir, bundled, 'an app update that ships a newer Control is not held back by an older updated one');
     writeFileSync(join(bundled, 'BUNDLE.json'), JSON.stringify({ version: '0.1.46' }));
     assert.equal(find().dir, bundled, 'a tie keeps the bundled one');
-    rmSync(join(updated, 'strata.py'));
+    rmSync(join(updated, 'quasar.py'));
     writeFileSync(join(bundled, 'BUNDLE.json'), JSON.stringify({ version: '0.1.45' }));
     assert.equal(find().dir, bundled, 'a half-installed updated Control is not used');
     writeFileSync(join(components, 'control', 'active.json'), JSON.stringify({ version: '0.1.46', folder: '../../etc' }));
@@ -74,34 +74,34 @@ function fakeSpawn(lines, code = 0, seen = []) {
 test('runCli streams JSON lines as events and returns the last record; `acquire` reaches the environment', async () => {
   const seen = [];
   const events = [];
-  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/strata.py' };
+  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/quasar.py' };
   const spawnProcess = fakeSpawn([{ event: 'phase', phase: 'feed', message: 'Reading' }, { event: 'progress', percent: 50, label: 'engine 0.1.46' }, { ok: true, results: [] }], 0, seen);
-  const result = await runCli(control, ['update', '--output', 'jsonl'], { spawnProcess, env: { STRATA_NO_ACQUIRE: '1' }, acquire: true, onLine: e => events.push(e) });
+  const result = await runCli(control, ['update', '--output', 'jsonl'], { spawnProcess, env: { QUASAR_NO_ACQUIRE: '1' }, acquire: true, onLine: e => events.push(e) });
   assert.equal(events.length, 3);
   assert.equal(events[1].percent, 50);
   assert.deepEqual(result.json, { ok: true, results: [] });
-  assert.equal('STRATA_NO_ACQUIRE' in seen[0].options.env, false);
+  assert.equal('QUASAR_NO_ACQUIRE' in seen[0].options.env, false);
   await runCli(control, ['models', 'list'], { spawnProcess: fakeSpawn([{ ok: true }], 0, seen), env: {} });
-  assert.equal(seen[1].options.env.STRATA_NO_ACQUIRE, '1', 'everything else keeps the switch on');
+  assert.equal(seen[1].options.env.QUASAR_NO_ACQUIRE, '1', 'everything else keeps the switch on');
 });
 
 test('createControl: the update calls ask the explicit commands; a failed step carries its message and exit code', async () => {
   const seen = [];
   const reply = { ok: true, results: [{ component: 'engine', status: 'updated' }] };
   const control = createControl({
-    control: { dir: '/c', python: '/p', cli: '/c/strata.py' }, env: { STRATA_UPDATE_FEED: 'http://127.0.0.1:1/strata-feed.json', STRATA_APP_VERSION: '0.1.0' },
+    control: { dir: '/c', python: '/p', cli: '/c/quasar.py' }, env: { QUASAR_UPDATE_FEED: 'http://127.0.0.1:1/quasar-feed.json', QUASAR_APP_VERSION: '0.1.0' },
     run: async (args, options) => { seen.push([args.join(' '), !!options.acquire]); return { code: 0, json: args.includes('--check') ? { ok: true, engine: {} } : args[0] === 'components' ? { ok: true, to: '0.1.45' } : reply, text: '', stderr: '' }; },
   });
   await control.updateCheck();
   await control.update({ engine: true, control: false });
   await control.rollbackEngine();
   assert.deepEqual(seen, [
-    ['update --check --output json --feed http://127.0.0.1:1/strata-feed.json --app-version 0.1.0', true],
-    ['update --output jsonl --feed http://127.0.0.1:1/strata-feed.json --no-control --app-version 0.1.0', true],
+    ['update --check --output json --feed http://127.0.0.1:1/quasar-feed.json --app-version 0.1.0', true],
+    ['update --output jsonl --feed http://127.0.0.1:1/quasar-feed.json --no-control --app-version 0.1.0', true],
     ['components rollback --output json', false],
   ], 'only the check and the update acquire; the rollback downloads nothing');
   const failing = createControl({
-    control: { dir: '/c', python: '/p', cli: '/c/strata.py' }, env: {},
+    control: { dir: '/c', python: '/p', cli: '/c/quasar.py' }, env: {},
     run: async () => ({ code: 7, json: { ok: false, results: [{ component: 'engine', status: 'failed', error: 'app-1 is serving.', exit_code: 7 }] }, text: '', stderr: '' }),
   });
   await assert.rejects(failing.update({}), err => err.code === 'engine_serving' && /serving/.test(err.message) && err.exitCode === 7);
@@ -112,16 +112,16 @@ test('the Settings check says so, in plain words, when the own update check of t
   const failing = { check: async () => { throw new Error('error decoding response body for url (http://127.0.0.1:19090/latest.json)'); } };
   const nothing = await checkComponentUpdates({ control: feed(), appUpdater: failing, appVersion: '0.2.5' });
   assert.equal(nothing.strata.status, 'error', 'it no longer says "up to date" when the app could not be checked');
-  assert.match(nothing.strata.message, /couldn't check for a new version of the app itself/);
-  assert.doesNotMatch(nothing.strata.message, /decoding|http|latest\.json/, 'no raw text in the main line');
-  assert.match(nothing.strata.details, /error decoding response body/);
+  assert.match(nothing.quasar.message, /couldn't check for a new version of the app itself/);
+  assert.doesNotMatch(nothing.quasar.message, /decoding|http|latest\.json/, 'no raw text in the main line');
+  assert.match(nothing.quasar.details, /error decoding response body/);
   const withControl = await checkComponentUpdates({ control: feed({ installed: '0.2.5', offered: '0.2.6', status: 'available' }), appUpdater: failing, appVersion: '0.2.5' });
   assert.equal(withControl.strata.status, 'available');
-  assert.match(withControl.strata.message, /new version of Strata is available.*couldn't check for a new version of the app itself/s);
-  assert.match(withControl.strata.details, /decoding/);
+  assert.match(withControl.quasar.message, /new version of Quasar is available.*couldn't check for a new version of the app itself/s);
+  assert.match(withControl.quasar.details, /decoding/);
   const fine = await checkComponentUpdates({ control: feed(), appUpdater: { check: async () => ({ available: false }) }, appVersion: '0.2.5' });
   assert.equal(fine.strata.status, 'current');
-  assert.equal(fine.strata.details, undefined);
+  assert.equal(fine.quasar.details, undefined);
 });
 
 test('a signed feed with no app for this platform leaves Control updates available', async () => {
@@ -132,12 +132,12 @@ test('a signed feed with no app for this platform leaves Control updates availab
   } });
   const held = await checkComponentUpdates({ control: make('current'), appUpdater, appVersion: '0.2.28' });
   assert.equal(held.strata.status, 'no-releases');
-  assert.equal(held.strata.canInstall, false);
-  assert.match(held.strata.message, /no Strata app update/i);
+  assert.equal(held.quasar.canInstall, false);
+  assert.match(held.quasar.message, /no Quasar app update/i);
   const withControl = await checkComponentUpdates({ control: make('available'), appUpdater, appVersion: '0.2.28' });
   assert.equal(withControl.strata.status, 'available');
-  assert.equal(withControl.strata.latestVersion, '0.1.77');
-  assert.equal(withControl.strata.canInstall, true);
+  assert.equal(withControl.quasar.latestVersion, '0.1.77');
+  assert.equal(withControl.quasar.canInstall, true);
   assert.equal(shellChecks, 0);
 });
 
@@ -175,14 +175,14 @@ test('the Settings update check maps the feed to the existing result shape', asy
   const appUpdater = { check: async () => ({ available: true, version: '0.2.0', notes: 'Faster starts.' }) };
   result = await checkComponentUpdates({ control: make(report()), appUpdater, appVersion: '0.1.0' });
   assert.equal(result.strata.status, 'available');
-  assert.equal(result.strata.latestVersion, '0.2.0');
-  assert.match(result.strata.message, /new version of Strata is available\. Faster starts/);
+  assert.equal(result.quasar.latestVersion, '0.2.0');
+  assert.match(result.quasar.message, /new version of Quasar is available\. Faster starts/);
 });
 
 test('Settings offers one engine update for the installed model engines Control can update', async () => {
-  const qwen = { shape: 'q4_lite', component: 'strata-q4-lite', title: 'Qwen4-35B-A3B', installed: '0.1.76', offered: '0.1.79', status: 'available', download_bytes: 551_668_020 };
-  const inkling = { shape: 'inkling2', component: 'strata-inkling', title: 'Inkling-2-Mini', installed: '0.1.78', offered: '0.1.79', status: 'available', download_bytes: 123_000_000 };
-  const hy4 = { shape: 'hy4', component: 'strata-hy4', title: 'HY4', installed: '0.1.79', offered: '0.1.79', status: 'current', download_bytes: 0 };
+  const qwen = { shape: 'q4_lite', component: 'quasar-q4-lite', title: 'Qwen4-35B-A3B', installed: '0.1.76', offered: '0.1.79', status: 'available', download_bytes: 551_668_020 };
+  const inkling = { shape: 'inkling2', component: 'quasar-inkling', title: 'Inkling-2-Mini', installed: '0.1.78', offered: '0.1.79', status: 'available', download_bytes: 123_000_000 };
+  const hy4 = { shape: 'hy4', component: 'quasar-hy4', title: 'HY4', installed: '0.1.79', offered: '0.1.79', status: 'current', download_bytes: 0 };
   const current = { installed: { version: '0.1.79' }, offered: { version: '0.1.79' }, status: 'current' };
   const check = async (engine, shape_engines) => (await checkComponentUpdates({ control: { async updateCheck() { return { engine, shape_engines }; } } })).engine;
   const result = await check(current, [qwen, inkling, hy4]);
@@ -217,7 +217,7 @@ test('packaged: Update engine reports the model engine Control updated and any r
     const note = 'Engine for Qwen4-35B-A3B updated from 0.1.76 to 0.1.79. Restart the model to use it: the one that is running keeps the old engine.';
     f.control.update = async ({ engine, control, force }) => {
       assert.deepEqual({ engine, control, force }, { engine: true, control: false, force: true });
-      return { ok: true, results: [{ component: 'engine', status: 'current' }, { component: 'strata-q4-lite', shape: 'q4_lite', status: 'updated', restart_needed: true, note }] };
+      return { ok: true, results: [{ component: 'engine', status: 'current' }, { component: 'quasar-q4-lite', shape: 'q4_lite', status: 'updated', restart_needed: true, note }] };
     };
     await f.native.refresh(true);
     const job = await finish(f.native, f.native.operation('update-engine', {}).id);
@@ -228,7 +228,7 @@ test('packaged: Update engine reports the model engine Control updated and any r
 
 test('the shell bridge client exists only inside the desktop app, speaks to loopback with the token, and polls to the end', async () => {
   assert.equal(createAppUpdater({ env: {} }), null);
-  assert.equal(createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://example.com:80', STRATA_SHELL_TOKEN: 'x' } }), null, 'not a loopback address');
+  assert.equal(createAppUpdater({ env: { QUASAR_SHELL_BRIDGE: 'http://example.com:80', QUASAR_SHELL_TOKEN: 'x' } }), null, 'not a loopback address');
   const calls = [];
   const states = [{ state: 'downloading', downloaded: 10, total: 100 }, { state: 'downloading', downloaded: 100, total: 100 }, { state: 'done' }];
   const fetcher = async (url, init) => {
@@ -236,14 +236,14 @@ test('the shell bridge client exists only inside the desktop app, speaks to loop
     if (url.endsWith('/app-update/status')) return Response.json(states.shift());
     return Response.json(url.endsWith('/check') ? { available: true, version: '0.2.0' } : { state: 'downloading' });
   };
-  const updater = createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:4000', STRATA_SHELL_TOKEN: 'tok' }, fetcher, sleep: async () => {} });
+  const updater = createAppUpdater({ env: { QUASAR_SHELL_BRIDGE: 'http://127.0.0.1:4000', QUASAR_SHELL_TOKEN: 'tok' }, fetcher, sleep: async () => {} });
   assert.equal((await updater.check()).version, '0.2.0');
   const progress = [];
   await updater.install({ onProgress: p => progress.push(p.downloaded ?? null) });
   assert.deepEqual(progress, [10, 100, null]);
   assert.ok(calls.every(c => c[2] === 'Bearer tok'));
   assert.deepEqual(calls.map(c => c[0] + ' ' + c[1].split('/').pop()), ['GET check', 'POST install', 'GET status', 'GET status', 'GET status']);
-  const failing = createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:4000', STRATA_SHELL_TOKEN: 'tok' }, sleep: async () => {},
+  const failing = createAppUpdater({ env: { QUASAR_SHELL_BRIDGE: 'http://127.0.0.1:4000', QUASAR_SHELL_TOKEN: 'tok' }, sleep: async () => {},
     fetcher: async url => Response.json(url.endsWith('/status') ? { state: 'error', error: 'signature mismatch' } : {}) });
   await assert.rejects(failing.install(), /signature mismatch/);
 });
@@ -251,12 +251,12 @@ test('the shell bridge client exists only inside the desktop app, speaks to loop
 // ---------------------------------------------------------------------------------- the Settings buttons in the packaged app
 
 function fixture({ withApp = false, update, appInstall, beforeUpdate } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'strata-update-ops-'));
+  const root = mkdtempSync(join(tmpdir(), 'quasar-update-ops-'));
   const install = join(root, 'install'), data = join(root, 'data');
   mkdirSync(install, { recursive: true });
-  process.env.STRATA_INSTALL_DIR = install;      // the app's own install folder: the host always names it to Control
-  const config = join(install, 'strata-iq2_xs.json');
-  writeFileSync(config, JSON.stringify({ exe: 'component:strata-engine', tokenizer: join(install, 'tok'), args: ['--max-context', '32768'], model_name: 'Qwen', port: 8080 }));
+  process.env.QUASAR_INSTALL_DIR = install;      // the app's own install folder: the host always names it to Control
+  const config = join(install, 'quasar-iq2_xs.json');
+  writeFileSync(config, JSON.stringify({ exe: 'component:quasar-engine', tokenizer: join(install, 'tok'), args: ['--max-context', '32768'], model_name: 'Qwen', port: 8080 }));
   const calls = [];
   let previous = null;
   const control = {
@@ -280,7 +280,7 @@ function fixture({ withApp = false, update, appInstall, beforeUpdate } = {}) {
     check: async () => ({ available: true, version: '0.2.0' }),
     install: appInstall ?? (async ({ onProgress }) => { calls.push(['app-install']); onProgress({ downloaded: 50, total: 100 }); return { state: 'done' }; }),
   } : null;
-  const native = createNativeControl({ control, appUpdater, beforeUpdate, directory: data, spawnProcess: (...args) => { if (!args[1]?.some(a => String(a).endsWith('strata_mcp.py'))) spawned.push(args); throw new Error('no process but the installer tool (Control strata_mcp.py, absent in this fixture) may be started by the host in packaged mode'); }, fetcher: async () => Response.json({}), requests: () => [] });
+  const native = createNativeControl({ control, appUpdater, beforeUpdate, directory: data, spawnProcess: (...args) => { if (!args[1]?.some(a => String(a).endsWith('quasar_mcp.py'))) spawned.push(args); throw new Error('no process but the installer tool (Control quasar_mcp.py, absent in this fixture) may be started by the host in packaged mode'); }, fetcher: async () => Response.json({}), requests: () => [] });
   return { native, calls, spawned, data, control, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 const finish = async (native, id) => { for (let i = 0; i < 400; i++) { const job = native.state().jobs.find(j => j.id === id); if (job.state !== 'running') return job; await new Promise(r => setTimeout(r, 10)); } throw new Error('job did not finish'); };
@@ -342,38 +342,38 @@ test('an unconfirmed pause blocks both the Control update and the app installer'
   const f = fixture({ withApp: true, beforeUpdate: async () => { throw new Error('Helper stop unconfirmed'); } });
   try {
     await f.native.refresh(true);
-    const job = await finish(f.native, f.native.operation('update-strata').id);
+    const job = await finish(f.native, f.native.operation('update-quasar').id);
     assert.equal(job.state, 'error');
     assert.match(job.error, /unconfirmed/);
     assert.deepEqual(f.calls, []);
   } finally { await f.native.close(); f.cleanup(); }
 });
 
-test('packaged: "Update Strata" updates Control through the feed, then the app through the shell', async () => {
+test('packaged: "Update Quasar" updates Control through the feed, then the app through the shell', async () => {
   const f = fixture({ withApp: true });
   try {
     await f.native.refresh(true);
-    const job = await finish(f.native, f.native.operation('update-strata', {}).id);
+    const job = await finish(f.native, f.native.operation('update-quasar', {}).id);
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.calls.map(c => c[0]), ['update', 'app-install']);
     assert.deepEqual(f.calls[0], ['update', false, true]);
-    assert.match(job.summary, /app update is installed\. Strata will restart/);
+    assert.match(job.summary, /app update is installed\. Quasar will restart/);
   } finally { await f.native.close(); f.cleanup(); }
 });
 
 test('packaged: an app update that ends the app is recorded as finished by the new version, not as an interrupted operation', async () => {
-  const before = process.env.STRATA_APP_VERSION;
-  process.env.STRATA_APP_VERSION = '0.2.2';
+  const before = process.env.QUASAR_APP_VERSION;
+  process.env.QUASAR_APP_VERSION = '0.2.2';
   const f = fixture({ withApp: true, appInstall: () => new Promise(() => {}) });      // the installer ends the app: install() never returns
   try {
     await f.native.refresh(true);
-    const started = f.native.operation('update-strata', {});
+    const started = f.native.operation('update-quasar', {});
     await new Promise(r => setTimeout(r, 60));
     assert.equal(f.native.state().jobs.find(j => j.id === started.id).state, 'running');
     const saved = JSON.parse(readFileSync(join(f.data, 'native-jobs.json'), 'utf8')).find(j => j.id === started.id);
     assert.equal(saved.appUpdateFrom, '0.2.2', 'the job was saved with the version it started from before the app was ended');
     // the app is gone; the installer starts the new one (0.2.3) on the same data
-    process.env.STRATA_APP_VERSION = '0.2.3';
+    process.env.QUASAR_APP_VERSION = '0.2.3';
     const again = createNativeControl({ control: f.control, directory: f.data, spawnProcess: () => { throw new Error('no process'); }, fetcher: async () => Response.json({}), requests: () => [] });
     const job = again.state().jobs.find(j => j.id === started.id);
     assert.equal(job.state, 'done');
@@ -381,22 +381,22 @@ test('packaged: an app update that ends the app is recorded as finished by the n
     assert.match(job.summary, /updated to 0\.2\.3/);
     await again.close();
     // the same record read by an app that did NOT change version stays an interruption
-    process.env.STRATA_APP_VERSION = '0.2.2';
+    process.env.QUASAR_APP_VERSION = '0.2.2';
     const same = createNativeControl({ control: f.control, directory: f.data, spawnProcess: () => { throw new Error('no process'); }, fetcher: async () => Response.json({}), requests: () => [] });
     const unfinished = same.state().jobs.find(j => j.id === started.id);
     assert.equal(unfinished.state, 'error');
     assert.match(unfinished.error, /update to 0\.2\.[0-9] did not finish.*releases/s, 'the app came back as the old version: the installer did not finish, and the alert says so');
     await same.close();
-  } finally { if (before === undefined) delete process.env.STRATA_APP_VERSION; else process.env.STRATA_APP_VERSION = before; await f.native.close(); f.cleanup(); }
+  } finally { if (before === undefined) delete process.env.QUASAR_APP_VERSION; else process.env.QUASAR_APP_VERSION = before; await f.native.close(); f.cleanup(); }
 });
 
 test('packaged: an update job an OLDER host left running is finished when the app program file is newer than the job', async () => {
-  // <install>/strata-desktop(.exe) as seen from <install>/host; native-control.mjs looks for the name of the platform it runs on
-  const exe = new URL(process.platform === 'win32' ? '../../strata-desktop.exe' : '../../strata-desktop', import.meta.url);
+  // <install>/quasar-desktop(.exe) as seen from <install>/host; native-control.mjs looks for the name of the platform it runs on
+  const exe = new URL(process.platform === 'win32' ? '../../quasar-desktop.exe' : '../../quasar-desktop', import.meta.url);
   const f = fixture({ withApp: true });
   try {
     const { fileURLToPath } = await import('node:url');
-    const old = { id: 'old-1', kind: 'update-strata', state: 'running', startedAt: new Date(Date.now() - 60_000).toISOString(), summary: 'Starting…', result: null, error: null };
+    const old = { id: 'old-1', kind: 'update-quasar', state: 'running', startedAt: new Date(Date.now() - 60_000).toISOString(), summary: 'Starting…', result: null, error: null };
     writeFileSync(join(f.data, 'native-jobs.json'), JSON.stringify([old]));
     const mk = () => createNativeControl({ control: f.control, directory: f.data, spawnProcess: () => { throw new Error('no process'); }, fetcher: async () => Response.json({}), requests: () => [] });
     const before = mk();
@@ -417,7 +417,7 @@ test('packaged: "Update engine" works in the first seconds, before the native sn
   const f = fixture();
   try {
     assert.equal(f.native.state().available, false, 'nothing has been read yet');
-    const started = f.native.operation('update-engine', {});      // used to throw "Connect the native Strata installation first."
+    const started = f.native.operation('update-engine', {});      // used to throw "Connect the native Quasar installation first."
     const job = await finish(f.native, started.id);
     assert.equal(job.state, 'done', job.error);
   } finally { await f.native.close(); f.cleanup(); }
@@ -428,7 +428,7 @@ test('packaged: a chosen engine file goes to Control; only a file in the own inc
   try {
     const incoming = join(f.data, 'incoming-engine');
     mkdirSync(incoming, { recursive: true });
-    const mine = join(incoming, 'strata-engine-x.tar.gz'), theirs = join(f.data, 'keep-me.tar.gz');
+    const mine = join(incoming, 'quasar-engine-x.tar.gz'), theirs = join(f.data, 'keep-me.tar.gz');
     writeFileSync(mine, 'x'); writeFileSync(theirs, 'y');
     const job = await finish(f.native, f.native.operation('install-engine-file', { path: mine }).id);
     assert.equal(job.state, 'done', job.error);
@@ -457,11 +457,11 @@ test('first-run card data: an offer with its size, nothing-fits with reasons, of
   assert.equal(offline.status, 'offline');
 });
 
-test('without the shell bridge "Update Strata" still updates Control and says nothing false about the app', async () => {
+test('without the shell bridge "Update Quasar" still updates Control and says nothing false about the app', async () => {
   const f = fixture();
   try {
     await f.native.refresh(true);
-    const job = await finish(f.native, f.native.operation('update-strata', {}).id);
+    const job = await finish(f.native, f.native.operation('update-quasar', {}).id);
     assert.equal(job.state, 'done', job.error);
     assert.doesNotMatch(job.summary, /app update is installed/);
   } finally { await f.native.close(); f.cleanup(); }
@@ -515,15 +515,15 @@ test('offline, the signed-feed check says there is no internet connection in pla
     const control = { version: '0.1.45', async updateCheck() { throw new Error(raw); } };
     const result = await checkComponentUpdates({ control, appVersion: '0.2.0' });
     assert.equal(result.strata.status, 'error', raw);
-    assert.equal(result.strata.message, "No internet connection. Try again when you're online.", raw);
+    assert.equal(result.quasar.message, "No internet connection. Try again when you're online.", raw);
     assert.equal(result.engine.message, "No internet connection. Try again when you're online.", raw);
-    assert.equal(result.strata.details, raw);
+    assert.equal(result.quasar.details, raw);
   }
 });
 
 test('the app updater and the host never reach the network by themselves: only check() does', async () => {
   const calls = [];
-  const updater = createAppUpdater({ env: { STRATA_SHELL_BRIDGE: 'http://127.0.0.1:4000', STRATA_SHELL_TOKEN: 'tok' }, fetcher: async url => { calls.push(url); return Response.json({ available: false }); } });
+  const updater = createAppUpdater({ env: { QUASAR_SHELL_BRIDGE: 'http://127.0.0.1:4000', QUASAR_SHELL_TOKEN: 'tok' }, fetcher: async url => { calls.push(url); return Response.json({ available: false }); } });
   assert.ok(updater);
   assert.equal(calls.length, 0, 'creating the updater makes no call');
   await updater.check();
@@ -531,9 +531,9 @@ test('the app updater and the host never reach the network by themselves: only c
 });
 
 test('rc1 fix #8: --want-engine goes to Control; an older Control that rejects it (argparse exit 2) is called again without it, once, for the check and for the update', async () => {
-  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/strata.py' };
+  const control = { dir: '/c', python: '/c/python/python3', cli: '/c/quasar.py' };
   const seen = [];
-  const refuse = args => ({ code: 2, json: null, text: '', stderr: 'strata.py update: error: unrecognized arguments: --want-engine' });
+  const refuse = args => ({ code: 2, json: null, text: '', stderr: 'quasar.py update: error: unrecognized arguments: --want-engine' });
   const old = createControl({ control, run: async args => { seen.push(args.slice()); return args.includes('--want-engine') ? refuse(args) : { code: 0, json: { ok: true, engine: { status: 'install' }, results: [{ component: 'engine', status: 'updated' }] }, text: '', stderr: '' }; } });
   const checked = await old.updateCheck({ feed: null, appVersion: null, wantEngine: true });
   assert.equal(checked.ok, true);

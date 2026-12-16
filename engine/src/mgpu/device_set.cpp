@@ -1,6 +1,6 @@
 // src/mgpu/device_set.cpp - the topology data model: lookups, the ranking rule, JSON in and out, the text table, synthetic builders.
 // No GPU header here; see device_set.hpp.
-#include "strata/mgpu/device_set.hpp"
+#include "quasar/mgpu/device_set.hpp"
 
 #include "json_lite.hpp"
 
@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <sstream>
 
-namespace strata::mgpu {
+namespace quasar::mgpu {
 
 const char* backend_name(Backend b) {
     switch (b) {
@@ -315,4 +315,4 @@ void set_host_link(DeviceSet& s, size_t i, int gen, int width, double h2d_gbps, 
     recompute_staged(s, i);
 }
 
-}  // namespace strata::mgpu
+}  // namespace quasar::mgpu

@@ -14,10 +14,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner, fit_parallel_for
-from strata_control import profiles
-from strata_control import qwen4_family as F
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner, fit_parallel_for
+from quasar_control import profiles
+from quasar_control import qwen4_family as F
 from tests.terminal.launch_support import HW_12, Home, catalog
 import serve.server  # noqa: F401
 
@@ -26,13 +26,13 @@ HW_NVIDIA = {**HW_12, "ram_gb": 64.0, "disk_free_gb": 900.0, "engine_vendor": "n
 HALO = {"name": "AMD Radeon 8060S", "vram_gb": 96.0, "usable": True, "vendor": "amd", "arch": "gfx1151", "index": 0}
 HW_HALO = {**HW_12, "ram_gb": 128.0, "disk_free_gb": 900.0, "engine_vendor": "amd", "gpus": [HALO]}
 
-CFG = {"exe": "component:strata-q4-lite/strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "port": 8080, "tokenizer": "/m/tok",
+CFG = {"exe": "component:quasar-q4-lite/quasar-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-compact", "port": 8080, "tokenizer": "/m/tok",
        "args": ["--model", "/m/Qwen4-35B-A3B-Compact.strata", "--ple-gguf", "/m/PLE-Q4.gguf", "--max-ctx", "32768"]}
 
 
 def ready():
     """The engine takes --parallel (0.1.75.1 and later)."""
-    return mock.patch.object(F, "strata_parallel_ready", lambda *a, **k: True)
+    return mock.patch.object(F, "quasar_parallel_ready", lambda *a, **k: True)
 
 
 class FitNumber(unittest.TestCase):
@@ -44,7 +44,7 @@ class FitNumber(unittest.TestCase):
         s = S.LaunchSettings(family="qwen4-35b-a3b", model=model, context=32768, loop=loop)
         return fit_parallel_for(catalog(HW_NVIDIA), s, vram, backend)
 
-    def test_cuda_asks_for_the_fitted_number_capped_at_the_main_route_window(self):          # one engine (owner 2026-12-14): every NVIDIA tier is on the main route, whose default is one request (the person asks for more); strata-q4-lite's fitted number is gone with the program
+    def test_cuda_asks_for_the_fitted_number_capped_at_the_main_route_window(self):          # one engine (owner 2026-12-14): every NVIDIA tier is on the main route, whose default is one request (the person asks for more); quasar-q4-lite's fitted number is gone with the program
         with ready():
             want = F.parallel_for("Compact", 24.0, 32768, False, backend="cuda")
             self.assertEqual(want, min(F.parallel_default("Compact", 24.0, 32768), F.MAIN_PARALLEL_MAX))          # the q4-lite rule's number, capped at the batch window (owner 2026-12-14, one engine; PAR measured main --batch >= q4-lite at N = 2..4)
@@ -83,7 +83,7 @@ class LaunchProfile(unittest.TestCase):
         cfgfile.write_text(json.dumps(cfg), encoding="utf-8")
         s = S.LaunchSettings(family="qwen4-35b-a3b", model="Compact", context=32768, tune="skip", parallel=parallel)
         r = Runner(s, catalog=catalog(hw))
-        with mock.patch("strata_cli.launch.runner.engine_backend", lambda: detected):
+        with mock.patch("quasar_cli.launch.runner.engine_backend", lambda: detected):
             r.ensure_profile(cfgfile)
         prof, _rev = profiles.load(r.profile)
         return dict(prof.get("overrides") or {})

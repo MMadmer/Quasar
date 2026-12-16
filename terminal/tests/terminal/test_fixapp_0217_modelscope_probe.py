@@ -50,7 +50,7 @@ class ModelScopeProbe(unittest.TestCase):
     def ask(self, plan):
         url = self.serve(plan)
         sleeps = []
-        with mock.patch.dict(os.environ, {"STRATA_NO_ACQUIRE": ""}), mock.patch.object(setup.acquisition, "require"):
+        with mock.patch.dict(os.environ, {"QUASAR_NO_ACQUIRE": ""}), mock.patch.object(setup.acquisition, "require"):
             answer = setup.ms_answers(url, timeout=3.0, sleep=sleeps.append)
         return answer, list(Cdn.seen), sleeps
 

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from serve import inkling_kind, runconfig  # noqa: E402
-from strata_control import inkling_family  # noqa: E402
+from quasar_control import inkling_family  # noqa: E402
 
 
 class ConversationCacheArgs(unittest.TestCase):
@@ -33,7 +33,7 @@ class ConversationCacheArgs(unittest.TestCase):
         os.rmdir(self.tmp)
 
     def exe(self, with_flag: bool) -> str:
-        p = self.tmp / "strata-inkling"
+        p = self.tmp / "quasar-inkling"
         p.write_bytes(b"\x7fELF ... --slot-cache-mib ... " + (b"--conversation-cache-dir --conversation-cache-gb " if with_flag else b"") + b"... end")
         return str(p)
 

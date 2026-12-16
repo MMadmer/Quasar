@@ -35,12 +35,12 @@
 #include <cstdint>
 
 #if defined(__CUDACC__) || defined(__HIPCC__)
-#define STRATA_OWN_HD __host__ __device__
+#define QUASAR_OWN_HD __host__ __device__
 #else
-#define STRATA_OWN_HD
+#define QUASAR_OWN_HD
 #endif
 
-namespace strata::hy4_flash::own {
+namespace quasar::hy4_flash::own {
 
 struct ActBlock {
     float d;
@@ -59,7 +59,7 @@ constexpr std::size_t act_row_bytes(std::int64_t k) { return static_cast<std::si
 constexpr std::size_t act_bytes(std::int64_t rows, std::int64_t k) { return static_cast<std::size_t>(rows) * act_row_bytes(k); }
 
 /// round half away from zero, the one rounding the rule names.
-STRATA_OWN_HD inline float round_half_away(float v) {
+QUASAR_OWN_HD inline float round_half_away(float v) {
     return v >= 0.0f ? std::floor(v + 0.5f) : -std::floor(-v + 0.5f);
 }
 
@@ -81,4 +81,4 @@ inline void quantize_act_block(const float* x, ActBlock* out) {
     out->s = out->d * static_cast<float>(sum_q);
 }
 
-}  // namespace strata::hy4_flash::own
+}  // namespace quasar::hy4_flash::own

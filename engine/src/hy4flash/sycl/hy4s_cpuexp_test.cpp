@@ -18,11 +18,11 @@
 #include <vector>
 
 #include "hy4s_cpuexp.h"
-#include "strata/artifact/strata_reader.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 using namespace hy4s;
-using namespace strata::quant::sk;
+using namespace quasar::quant::sk;
 
 static double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -177,7 +177,7 @@ static void cmd_bench(const std::vector<int>& threads, bool nocache, int only_co
 
 // --------------------------------------------------------------------------------------------------------------------------------- real
 struct Dir {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     int fd = -1;
     uint64_t sec4 = 0;
     std::vector<int> rank_of, id_of_rank;  // [41*512]

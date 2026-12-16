@@ -1,5 +1,5 @@
 """#8162: after an engine update the saved tuning is "tuned on an older engine ... re-check them (about 2 minutes)" (hard: not applied on its own),
-and `strata presets recheck` refused it as "this PC changed too much for a re-check". The re-check now runs for that reason alone and a kept
+and `quasar presets recheck` refused it as "this PC changed too much for a re-check". The re-check now runs for that reason alone and a kept
 preset applies again; a hard change of the PC itself (graphics card, model file, ...) is still refused. Doubles only."""
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import tune_commands as TC
-from strata_control import autotune, presets, tuning
+from quasar_cli import tune_commands as TC
+from quasar_control import autotune, presets, tuning
 from tests.tuning.test_autotune import make_ctx
 from tests.tuning.test_presets import CFG, RESULT, identity
 
@@ -29,7 +29,7 @@ class RecheckAfterEngineUpdate(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        patcher = mock.patch.dict(os.environ, {"STRATA_PRESET_DIR": str(Path(tmp.name) / "presets")})
+        patcher = mock.patch.dict(os.environ, {"QUASAR_PRESET_DIR": str(Path(tmp.name) / "presets")})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.preset = presets.create(RESULT, choices=presets.choices_from_config(CFG), identity=identity(), name="x")
@@ -40,11 +40,11 @@ class RecheckAfterEngineUpdate(unittest.TestCase):
                                boot_timeout=1.0, gpu_lock=None)
         out = io.StringIO()
         with mock.patch.object(TC, "_load_target", return_value=(Path("cfg.json"), CFG)), \
-             mock.patch.object(TC, "_engine_exe", return_value="strata"), \
+             mock.patch.object(TC, "_engine_exe", return_value="quasar"), \
              mock.patch.object(presets, "current_identity", return_value=now), \
              mock.patch.object(tuning, "engine_flag_inventory", return_value={}), \
              mock.patch.object(autotune, "context_from_config", return_value=make_ctx()), \
-             mock.patch("strata_control.tune_session.WorkerSession"), \
+             mock.patch("quasar_control.tune_session.WorkerSession"), \
              mock.patch.object(autotune, "recheck", return_value={"verdict": "keep", "reason": "", "notes": []}) as rc, \
              contextlib.redirect_stdout(out):
             code = TC._recheck(a, True)

@@ -15,7 +15,7 @@
 
 #include "q4_codec.hpp"
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 float half_to_float(uint16_t h);
 
@@ -54,4 +54,4 @@ void expert_gu(const ExpertSlab& e, int D, int I, const float* x_rot, bool q8, f
 void expert_act(const ExpertSlab& e, int I, const float* gu, float lim, bool post_silu, float* act);
 void expert_dn(const ExpertSlab& e, int D, int I, const float* act, bool q8, float* ye, const uint8_t* e8p = nullptr);
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

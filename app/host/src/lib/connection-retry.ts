@@ -1,6 +1,6 @@
 /**
  * The connection banner's Retry only asks the same address again. When Retry has failed this many times in a row the host process itself is most likely gone (it was
- * stopped or crashed; the Windows and macOS app does not start it again), and the banner says so with the one step that helps: close Strata and open it again.
+ * stopped or crashed; the Windows and macOS app does not start it again), and the banner says so with the one step that helps: close Quasar and open it again.
  */
 export const STOPPED_AFTER_FAILED_RETRIES = 2;
 

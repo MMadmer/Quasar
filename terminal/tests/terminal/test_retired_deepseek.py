@@ -1,4 +1,4 @@
-"""strata_control/retired.py: DeepSeek configs, names, folders and files are recognised locally and at once; the words name the folder
+"""quasar_control/retired.py: DeepSeek configs, names, folders and files are recognised locally and at once; the words name the folder
 and its size; a Qwen config never matches; nothing raises on unreadable input."""
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_control import retired  # noqa: E402
+from quasar_control import retired  # noqa: E402
 
 
 def gguf(path: Path, arch: str, extra_kv_first: bool = False) -> Path:
@@ -30,24 +30,24 @@ def gguf(path: Path, arch: str, extra_kv_first: bool = False) -> Path:
     return path
 
 
-QWEN = {"exe": "/x/components/engine/0.1.60-linux-x86_64-cuda/strata", "args": ["--model", "/m/q.gguf"], "arch": "qwen3next",
+QWEN = {"exe": "/x/components/engine/0.1.60-linux-x86_64-cuda/quasar", "args": ["--model", "/m/q.gguf"], "arch": "qwen3next",
         "model_name": "qwen3.8-flash-next-iq3_s"}
-DS = {"exe": "/x/engine-dsv41/0.1.59-linux-x86_64-cuda-cuda13/strata-dsv41", "args": ["--pack", "/nowhere/deepseek"],
+DS = {"exe": "/x/engine-dsv41/0.1.59-linux-x86_64-cuda-cuda13/quasar-dsv41", "args": ["--pack", "/nowhere/deepseek"],
       "arch": "deepseek41", "model_name": "deepseek-v4.1-flash"}
 
 
 class ConfigReason(unittest.TestCase):
     def test_each_reason(self):
         self.assertEqual(retired.config_reason(DS), "arch")
-        self.assertEqual(retired.config_reason({"exe": "C:\\S\\engine-dsv41\\v\\strata-dsv41.exe", "args": []}), "engine")
-        self.assertEqual(retired.config_reason({"exe": "/x/strata", "model_name": "deepseek-v4.1-flash-ist-das-2.00bpw"}), "name")
+        self.assertEqual(retired.config_reason({"exe": "C:\\S\\engine-dsv41\\v\\quasar-dsv41.exe", "args": []}), "engine")
+        self.assertEqual(retired.config_reason({"exe": "/x/quasar", "model_name": "deepseek-v4.1-flash-ist-das-2.00bpw"}), "name")
         with tempfile.TemporaryDirectory() as d:
             tok = Path(d) / "tokenizer"
             tok.mkdir()
             (tok / "tokenizer.json").write_text(json.dumps({"pre": "deepseek3"}), encoding="utf-8")
-            self.assertEqual(retired.config_reason({"exe": "/x/strata", "tokenizer": str(tok)}), "tokenizer")
+            self.assertEqual(retired.config_reason({"exe": "/x/quasar", "tokenizer": str(tok)}), "tokenizer")
             (tok / "tokenizer.json").write_text(json.dumps({"pre": "qwen35"}), encoding="utf-8")
-            self.assertIsNone(retired.config_reason({"exe": "/x/strata", "tokenizer": str(tok)}))
+            self.assertIsNone(retired.config_reason({"exe": "/x/quasar", "tokenizer": str(tok)}))
 
     def test_qwen_configs_never_match(self):
         self.assertIsNone(retired.config_reason(QWEN))
@@ -57,12 +57,12 @@ class ConfigReason(unittest.TestCase):
     def test_bad_input_never_raises(self):
         for bad in (None, 3, "x", [], {"exe": 5, "arch": 7, "args": None, "tokenizer": 9}):
             self.assertIsNone(retired.config_reason(bad))
-        self.assertIsNone(retired.config_file_reason("/no/such/strata-x.json"))
-        self.assertEqual(retired.config_file_reason("/no/such/strata-deepseek-v4.1-flash-ist-das-2.00bpw.json"), "name")
+        self.assertIsNone(retired.config_file_reason("/no/such/quasar-x.json"))
+        self.assertEqual(retired.config_file_reason("/no/such/quasar-deepseek-v4.1-flash-ist-das-2.00bpw.json"), "name")
 
     def test_config_file(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "strata-anything.json"
+            p = Path(d) / "quasar-anything.json"
             p.write_text(json.dumps(DS), encoding="utf-8")
             self.assertEqual(retired.config_file_reason(p), "arch")
             p.write_text(json.dumps(QWEN), encoding="utf-8")
@@ -142,7 +142,7 @@ class Words(unittest.TestCase):
             (pack / "ds4.txt").write_text(f"n_layer 43\nformat gguf\nmodel_dir {models}\n", encoding="utf-8")
             cfg = {**DS, "args": ["--pack", str(pack)]}
             text = retired.refusal(cfg, "DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw")
-            self.assertTrue(text.startswith("DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw is a DeepSeek model. This version of Strata no longer runs "
+            self.assertTrue(text.startswith("DeepSeek-V4.1-Flash ISTA-DAS 2.00 bpw is a DeepSeek model. This version of Quasar no longer runs "
                                             "DeepSeek models, so it was not started."), text)
             self.assertIn(f"Its files are still on this computer: 0.0 GB in {models} and {pack}. Nothing was changed or deleted.", text)
             self.assertTrue(text.endswith("Choose a Qwen model to run instead. If you no longer need the DeepSeek files, you can delete that "

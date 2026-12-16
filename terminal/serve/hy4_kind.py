@@ -1,7 +1,7 @@
-"""The Hy4-Flash engine as serve sees it: another engine program (`strata-hy4`) behind the same `--serve` line protocol, with its own short list of arguments.
+"""The Hy4-Flash engine as serve sees it: another engine program (`quasar-hy4`) behind the same `--serve` line protocol, with its own short list of arguments.
 
 Everything serve adds to a Flash-Next start (the drafter's flags, the card-fit rules, `--vram-reserve-mib`, `--resident-budget-gib`, `--pool-workers`, `--batch`, the expert profile,
-the saved tuning) is a flag of the Strata engine that strata-hy4 does not have, and it refuses a flag it does not know.  So for this engine `engine_args` returns the config's own
+the saved tuning) is a flag of the Quasar engine that quasar-hy4 does not have, and it refuses a flag it does not know.  So for this engine `engine_args` returns the config's own
 arguments plus the few it owns, and every step that would rewrite them is skipped by one test, `is_hy4(cfg)`: a config of any other engine takes exactly the path it took before.
 """
 from __future__ import annotations
@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 ARCH = "hy4flash"
-EXE_PREFIX = "strata-hy4"
-REFERENCE = "component:strata-hy4"
+EXE_PREFIX = "quasar-hy4"
+REFERENCE = "component:quasar-hy4"
 #: the ids that end a reply besides the tokenizer's eos: <hy_end:opensource> 120025 (config eos_token_id) and <hy_EOT> 120008
 END_TEXTS = ("<｜hy_end:opensource｜>", "<｜hy_EOT｜>")
 #: what the engine refuses to do for a request, with the reason a client reads (400 before anything is sent)
@@ -47,20 +47,20 @@ def is_hy4_model_path(path) -> bool:
 
 NO_DRAFTER_NOTE = "Hy4-Flash: this engine has no drafter (DFly2) yet, so it starts without it"
 NO_IMAGES_NOTE = "Hy4-Flash: this engine does not read images yet, so it starts without the image reader"
-NO_IMAGES_REPLY = ("this Hy4-Flash engine does not read images yet; send the text of the picture, or update Strata (an engine that reads images says images=1 at its start)")
+NO_IMAGES_REPLY = ("this Hy4-Flash engine does not read images yet; send the text of the picture, or update Quasar (an engine that reads images says images=1 at its start)")
 _PROBES: dict = {}
 
 
 def wants_drafter(cfg: dict) -> bool:
     """The drafter (DFly2) is on unless the person said off: the family's default is on (hy4_family.DEFAULT_DRAFTER, owner 2026-11-19); `mtp` / `dflash2` / `auto` are Qwen's
     words and mean "the default" here."""
-    from strata_control import hy4_family
+    from quasar_control import hy4_family
     choice = str(cfg.get("drafting") or hy4_family.DEFAULT_DRAFTER).lower()
     return choice != "off"
 
 
 def parse_info(text: str) -> dict:
-    """The key=value facts of `strata-hy4 --info`'s line (arch=hy4flash drafter=dfly2 images=1 ...); {} when there is none."""
+    """The key=value facts of `quasar-hy4 --info`'s line (arch=hy4flash drafter=dfly2 images=1 ...); {} when there is none."""
     for line in str(text or "").splitlines():
         if line.startswith("arch="):
             return dict(p.split("=", 1) for p in line.split() if "=" in p)
@@ -81,7 +81,7 @@ def probe(exe: str | None, args: list, cfg: dict | None = None, timeout: float =
         return None
     if key in _PROBES:
         return _PROBES[key]
-    from strata_control.childenv import quiet_crash_env
+    from quasar_control.childenv import quiet_crash_env
     env = quiet_crash_env(dict(os.environ))          # no debugger on a user's machine (the same rule every program of ours is started with)
     dirs = [d for d in ((cfg or {}).get("lib_dirs") or []) if Path(d).is_dir()]
     if dirs:
@@ -106,7 +106,7 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
     for multi-GPU expert parallelism (Main first, Helpers after, matching child_env's Helper..Main visibility order), the drafter (on by default, when the engine has it) and
     nothing else.  What the engine says it cannot do (`--info`) is left out with one line: no drafter yet, no image reader yet: a start never fails because of them."""
     from serve.server_parts.engines import gpu_list
-    from strata_control import user_args
+    from quasar_control import user_args
     args = list(cfg["args"])
     mine = user_args.capture(cfg)
     if mine:
@@ -131,7 +131,7 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
             args += ["--threads", pw_val]
     # child_env exposes Helper..Main in CUDA_VISIBLE_DEVICES / HIP_VISIBLE_DEVICES / ZE_AFFINITY_MASK,
     # so inside the child local device N-1 is Main and local devices 0..N-2 are Helpers.
-    # strata-hy4 --gpus <csv> takes primary_gpu FIRST and peer_devs after.
+    # quasar-hy4 --gpus <csv> takes primary_gpu FIRST and peer_devs after.
     n_gpus = len(gpu_list(cfg))
     if n_gpus >= 2 and "--gpus" not in args:
         local_order = [str(n_gpus - 1)] + [str(i) for i in range(n_gpus - 1)]
@@ -147,12 +147,12 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
         add = drafter_args(cfg, info)
         args += add
         if not add and announce:
-            print(f"[strata] {NO_DRAFTER_NOTE}", flush=True)
+            print(f"[quasar] {NO_DRAFTER_NOTE}", flush=True)
     if wants_images and (info or {}).get("images") != "1":
         at = args.index("--vision")
         del args[at:at + 2]                      # --vision <Vision shard>
         if announce:
-            print(f"[strata] {NO_IMAGES_NOTE}", flush=True)
+            print(f"[quasar] {NO_IMAGES_NOTE}", flush=True)
     return args
 
 
@@ -173,7 +173,7 @@ def write_images(sources, load, normalize, cancel=None, folder=None) -> list[str
     import hashlib
     import secrets
     import tempfile
-    base = Path(folder) if folder else Path(tempfile.gettempdir()) / "strata-hy4-images"
+    base = Path(folder) if folder else Path(tempfile.gettempdir()) / "quasar-hy4-images"
     base.mkdir(parents=True, exist_ok=True)
     nonce = secrets.token_hex(6)
     out: list[str] = []

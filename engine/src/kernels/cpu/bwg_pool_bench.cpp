@@ -6,10 +6,10 @@
 //                  [--nt1 0.78] [--seed 1] [--pin 1] [--sum 1]
 //   bwg_pool_bench --direct [--arena-mb N] [--calls N]      one thread, native_gu_rows + native_down_rows over whole experts (hot when the arena is small)
 // Prints ms per layer call (median, mean) and, with --sum, an FNV hash of the outputs of the first calls so two builds / switch settings can be compared bit for bit.
-#include "strata/kernels/cpu/expert.hpp"
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/native_expert.hpp"
-#include "strata/kernels/cpu/pool.hpp"
+#include "quasar/kernels/cpu/expert.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/native_expert.hpp"
+#include "quasar/kernels/cpu/pool.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -33,7 +33,7 @@
 #include <sys/mman.h>
 #endif
 
-namespace cpu = strata::kernels::cpu;
+namespace cpu = quasar::kernels::cpu;
 
 namespace {
 

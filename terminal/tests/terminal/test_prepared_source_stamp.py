@@ -18,7 +18,7 @@ TERMINAL = Path(__file__).resolve().parents[2]
 if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
-from strata_control import prepared_files as P  # noqa: E402
+from quasar_control import prepared_files as P  # noqa: E402
 
 MIB = 1 << 20
 
@@ -78,7 +78,7 @@ class Stamp(unittest.TestCase):
         self.assertFalse(P.current(self.trunk, self.shard, "qwen4_split_gguf"))
 
     def test_a_file_made_before_the_stamp_had_a_source_keeps_the_old_test_once(self):
-        P.stamp(self.trunk, "qwen4_split_gguf")                                            # a stamp without a source (an earlier Strata)
+        P.stamp(self.trunk, "qwen4_split_gguf")                                            # a stamp without a source (an earlier Quasar)
         self.set_times(trunk=1_700_000_100, shard=1_700_000_000)
         self.assertEqual(P.source_state(self.trunk, self.shard), "unknown")
         self.assertTrue(P.current(self.trunk, self.shard, "qwen4_split_gguf"))
@@ -124,7 +124,7 @@ class Stamp(unittest.TestCase):
         self.assertIn("args", P.source_identity(self.shard, ["--iq1s-as-iq1m"]))
 
     def test_a_file_with_no_source_in_its_stamp_is_made_again_when_arguments_are_asked_for(self):
-        P.stamp(self.trunk, "qwen4_split_gguf")                                            # an earlier Strata, which split without arguments
+        P.stamp(self.trunk, "qwen4_split_gguf")                                            # an earlier Quasar, which split without arguments
         self.set_times(trunk=1_700_000_100, shard=1_700_000_000)
         self.assertFalse(P.current(self.trunk, self.shard, "qwen4_split_gguf", args=["--iq1s-as-iq1m"]))
         self.assertTrue(P.current(self.trunk, self.shard, "qwen4_split_gguf", args=[]))

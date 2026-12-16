@@ -17,7 +17,7 @@ class EngineArgs(unittest.TestCase):
     def test_drops_prefill_head_alias(self):
         # A run config with MTP carries --prefill-head-alias --short-read 0; the yardstick replaces --short-read,
         # and the engine refuses --prefill-head-alias without --short-read 0, so it stopped before READY (#5553).
-        cfg = {"exe": "strata", "args": ["--pack", "P", "--prefill-head-alias", "--short-read", "0", "--kv", "int8"]}
+        cfg = {"exe": "quasar", "args": ["--pack", "P", "--prefill-head-alias", "--short-read", "0", "--kv", "int8"]}
         cmd = QQ.engine_args(cfg, None, 1000)
         self.assertNotIn("--prefill-head-alias", cmd)
         self.assertEqual(cmd.count("--short-read"), 1)

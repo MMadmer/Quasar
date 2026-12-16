@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace strata::prefill::bmg_window {
+namespace quasar::prefill::bmg_window {
 struct PairPiece {
     int rows = 0;
     float *res = nullptr, *shared = nullptr, *weight = nullptr, *inj = nullptr, *sg = nullptr;
@@ -50,4 +50,4 @@ constexpr MergeProducts merge_products(int left, int right) {
 
 std::vector<Batch> plan_batches(const PairPiece (&pieces)[2], int chunk, int gu_type, int i8m, bool can8,
                                 double cross, bool use_direct);
-} // namespace strata::prefill::bmg_window
+} // namespace quasar::prefill::bmg_window

@@ -1,10 +1,10 @@
-"""A pin Strata made itself (the automatic fallback after a failed first start) expires when a newer engine is on the computer; a pin the person made never does."""
+"""A pin Quasar made itself (the automatic fallback after a failed first start) expires when a newer engine is on the computer; a pin the person made never does."""
 from __future__ import annotations
 
 import unittest
 
-from strata_control import engine_component as ec
-from strata_control import updater
+from quasar_control import engine_component as ec
+from quasar_control import updater
 from tests.terminal.test_updater import UpdaterCase
 
 
@@ -53,7 +53,7 @@ class FallbackPin(UpdaterCase):
         self.assertEqual(self.resolved(), "0.1.45")
 
     def test_looking_is_free_for_a_computer_with_no_pin_of_ours(self):
-        """Every start asks: no update folder may be made, no lock taken and no hardware probed unless the file names a pin Strata made itself."""
+        """Every start asks: no update folder may be made, no lock taken and no hardware probed unless the file names a pin Quasar made itself."""
         from unittest import mock
         fresh = self.components / "never-updated"
         fresh.mkdir(parents=True)
@@ -72,7 +72,7 @@ class FallbackPin(UpdaterCase):
 
     def test_the_automatic_fallback_marks_its_pin_and_a_second_failure_is_not_tried_again(self):
         from unittest import mock
-        from strata_control import runtime
+        from quasar_control import runtime
         from tests.terminal import update_fixture as fx
         self.install_current()
         self.publish(("0.1.46", fx.GOOD_ENGINE))

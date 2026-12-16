@@ -49,7 +49,7 @@ rep("tools/packaging/package_terminal.py", 'shutil.copy2(source / "metal" / "too
 rep("tools/packaging/package_terminal.py", "        shutil.copytree(source / name, folder / name, ignore=shutil.ignore_patterns(\"__pycache__\", \"*.pyc\"))",
     "        shutil.copytree(engine_part(source) / name, folder / name, ignore=shutil.ignore_patterns(\"__pycache__\", \"*.pyc\"))")
 rep("tools/packaging/package_terminal.py", "def add_installer(folder: Path, source: Path = ROOT) -> dict:",
-    "def engine_part(source: Path) -> Path:\n    \"\"\"Where the engine-side installer files (metal/tools, third_party/strata-gguf-py) are: engine/ of the checkout, or a tree in the\n    archive's layout (a test's fake tree, a staged Terminal).\"\"\"\n    return REPO / \"engine\" if Path(source).resolve() == ROOT.resolve() else source\n\n\ndef source_of(item: str) -> Path:\n    \"\"\"The source of one PAYLOAD item: the archive keeps the Terminal's paths; docs/ is the repository's.\"\"\"\n    return (REPO if item.startswith(\"docs/\") else ROOT) / item\n\n\ndef add_installer(folder: Path, source: Path = ROOT) -> dict:")
+    "def engine_part(source: Path) -> Path:\n    \"\"\"Where the engine-side installer files (metal/tools, third_party/quasar-gguf-py) are: engine/ of the checkout, or a tree in the\n    archive's layout (a test's fake tree, a staged Terminal).\"\"\"\n    return REPO / \"engine\" if Path(source).resolve() == ROOT.resolve() else source\n\n\ndef source_of(item: str) -> Path:\n    \"\"\"The source of one PAYLOAD item: the archive keeps the Terminal's paths; docs/ is the repository's.\"\"\"\n    return (REPO if item.startswith(\"docs/\") else ROOT) / item\n\n\ndef add_installer(folder: Path, source: Path = ROOT) -> dict:")
 rep("tools/packaging/package_terminal.py", '"lock": {"file": lock.relative_to(ROOT).as_posix()', '"lock": {"file": lock.relative_to(REPO).as_posix()')
 rep("tools/packaging/package_terminal.py", 'text = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")',
     'text = (REPO / "engine" / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")')
@@ -91,34 +91,34 @@ SETUP_HEAD = '''
 def engine_src() -> Path:
     """The engine's sources: ../engine in a source checkout (0.2.16 layout); ROOT itself in a tree that has them there (an
     older checkout, a test's tree) or has none (an installed Terminal keeps its few engine-side files, metal/tools and
-    third_party/strata-gguf-py, in ROOT).  A function, like home(): ROOT is the one thing a caller can point elsewhere."""
+    third_party/quasar-gguf-py, in ROOT).  A function, like home(): ROOT is the one thing a caller can point elsewhere."""
     if (ROOT / "CMakeLists.txt").is_file() or not (ROOT.parent / "engine" / "CMakeLists.txt").is_file():
         return ROOT
     return ROOT.parent / "engine"
 
 
-def strata_folder() -> Path:
-    """The folder a person sees as "Strata" (the checkout, or the install): the data folder Strata-data sits next to it."""
+def quasar_folder() -> Path:
+    """The folder a person sees as "Quasar" (the checkout, or the install): the data folder Quasar-data sits next to it."""
     return ROOT.parent if engine_src() != ROOT else ROOT
 '''
 rep("terminal/setup.py", "ROOT = Path(__file__).resolve().parent\n", "ROOT = Path(__file__).resolve().parent\n" + SETUP_HEAD)
 rep("terminal/setup.py", '(ROOT / "metal" / "tools").resolve()', '(engine_src() / "metal" / "tools").resolve()')
-rep("terminal/setup.py", 'VENDORED_GGUF_PY = ROOT / "third_party" / "strata-gguf-py"', 'VENDORED_GGUF_PY = engine_src() / "third_party" / "strata-gguf-py"')
-rep("terminal/setup.py", 'VENDORED_LLAMA = ROOT / "third_party" / "strata-llama"', 'VENDORED_LLAMA = engine_src() / "third_party" / "strata-llama"')
-rep("terminal/setup.py", 'cmake_build(ROOT, ROOT / "build-hip", "strata",', 'cmake_build(engine_src(), ROOT / "build-hip", "strata",')
-rep("terminal/setup.py", 'cmake_build(ROOT, bdir, "strata",', 'cmake_build(engine_src(), bdir, "strata",')
-rep("terminal/setup.py", 'home().parent / "Strata-data"', '(strata_folder() if home() == ROOT else home()).parent / "Strata-data"', 4)
-rep("terminal/setup.py", "home().parent / 'Strata-data'", "(strata_folder() if home() == ROOT else home()).parent / 'Strata-data'")
+rep("terminal/setup.py", 'VENDORED_GGUF_PY = ROOT / "third_party" / "quasar-gguf-py"', 'VENDORED_GGUF_PY = engine_src() / "third_party" / "quasar-gguf-py"')
+rep("terminal/setup.py", 'VENDORED_LLAMA = ROOT / "third_party" / "quasar-llama"', 'VENDORED_LLAMA = engine_src() / "third_party" / "quasar-llama"')
+rep("terminal/setup.py", 'cmake_build(ROOT, ROOT / "build-hip", "quasar",', 'cmake_build(engine_src(), ROOT / "build-hip", "quasar",')
+rep("terminal/setup.py", 'cmake_build(ROOT, bdir, "quasar",', 'cmake_build(engine_src(), bdir, "quasar",')
+rep("terminal/setup.py", 'home().parent / "Quasar-data"', '(quasar_folder() if home() == ROOT else home()).parent / "Quasar-data"', 4)
+rep("terminal/setup.py", "home().parent / 'Quasar-data'", "(quasar_folder() if home() == ROOT else home()).parent / 'Quasar-data'")
 # the tools' GGUF library: the vendored gguf-py is in engine/third_party in a checkout
-rep("terminal/tools/_paths.py", 'VENDORED = ENGINE / "third_party" / "strata-gguf-py"',
-    'def _vendored() -> Path:\n    """ENGINE/third_party/strata-gguf-py (an installed Terminal, a test\'s tree), else the source checkout\'s engine/third_party (0.2.16 layout)."""\n'
-    '    own = ENGINE / "third_party" / "strata-gguf-py"\n    beside = ENGINE.parent / "engine" / "third_party" / "strata-gguf-py"\n'
+rep("terminal/tools/_paths.py", 'VENDORED = ENGINE / "third_party" / "quasar-gguf-py"',
+    'def _vendored() -> Path:\n    """ENGINE/third_party/quasar-gguf-py (an installed Terminal, a test\'s tree), else the source checkout\'s engine/third_party (0.2.16 layout)."""\n'
+    '    own = ENGINE / "third_party" / "quasar-gguf-py"\n    beside = ENGINE.parent / "engine" / "third_party" / "quasar-gguf-py"\n'
     '    return beside if not own.is_dir() and beside.is_dir() else own\n\n\nVENDORED = _vendored()')
-rep("terminal/tools/_paths.py", 'cands = [os.environ.get("STRATA_GGUF_PY"), ENGINE / "third_party" / "strata-gguf-py",',
-    'cands = [os.environ.get("STRATA_GGUF_PY"), _vendored(),')
-rep("terminal/tools/_paths.py", 'for c in (ENGINE / "third_party" / "strata-gguf-py" / "converter",', 'for c in (_vendored() / "converter",')
+rep("terminal/tools/_paths.py", 'cands = [os.environ.get("QUASAR_GGUF_PY"), ENGINE / "third_party" / "quasar-gguf-py",',
+    'cands = [os.environ.get("QUASAR_GGUF_PY"), _vendored(),')
+rep("terminal/tools/_paths.py", 'for c in (ENGINE / "third_party" / "quasar-gguf-py" / "converter",', 'for c in (_vendored() / "converter",')
 # the version of a source tree: engine/CMakeLists.txt
-rep("terminal/strata_cli/__init__.py", '(root / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")',
+rep("terminal/quasar_cli/__init__.py", '(root / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")',
     '(root / "CMakeLists.txt" if (root / "CMakeLists.txt").is_file() else root.parent / "engine" / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")')
 
 # CI: the presets live in engine/; the serve tests are terminal/serve; setup.py is imported from terminal/
@@ -138,8 +138,8 @@ rep("tools/bench_results_index.py", "[docs](../../docs/README.md) and the [READM
 # engine CMake: the checks it runs are in tools/, the HIP tuners, the vision sources and the i-quant fixture writer in terminal/tools/
 REGEX_EDITS.append(("engine/cmake/backends/*.cmake", r"\$\{CMAKE_CURRENT_SOURCE_DIR\}/tools/(check_isa_guard|check_no_mmq|check_cuda_spills)\.py", r"${CMAKE_CURRENT_SOURCE_DIR}/../tools/\1.py", 5))
 REGEX_EDITS.append(("engine/cmake/backends/hip.cmake", r"\$\{CMAKE_CURRENT_SOURCE_DIR\}/tools/vision/", r"${CMAKE_CURRENT_SOURCE_DIR}/../terminal/tools/vision/", 1))
-REGEX_EDITS.append(("engine/cmake/strata_gpu_engine.cmake", r"\$\{CMAKE_CURRENT_SOURCE_DIR\}/tools/iq_fixture\.py", r"${CMAKE_CURRENT_SOURCE_DIR}/../terminal/tools/iq_fixture.py", 1))
-REGEX_EDITS.append(("engine/cmake/strata_gpu_engine.cmake", r"add_executable\((tune_hipblaslt|tune_rocblas) tools/hip/", r"add_executable(\1 ../terminal/tools/hip/", 2))
+REGEX_EDITS.append(("engine/cmake/quasar_gpu_engine.cmake", r"\$\{CMAKE_CURRENT_SOURCE_DIR\}/tools/iq_fixture\.py", r"${CMAKE_CURRENT_SOURCE_DIR}/../terminal/tools/iq_fixture.py", 1))
+REGEX_EDITS.append(("engine/cmake/quasar_gpu_engine.cmake", r"add_executable\((tune_hipblaslt|tune_rocblas) tools/hip/", r"add_executable(\1 ../terminal/tools/hip/", 2))
 rep("engine/src/core/amd_community_test.cpp", "std::string(\"tools/hip/\")", "std::string(\"../terminal/tools/hip/\")")
 
 # app/host tests that build a repository root from several parts
@@ -149,7 +149,7 @@ rep("app/host/tests/own-path-fit.test.mjs", "const repo = resolve(root, '../..')
 rep("app/host/tests/staging-scripts-syntax.test.mjs", "resolve(import.meta.dirname, '..', '..', '..', 'packaging')", "resolve(import.meta.dirname, '..', '..', '..', 'tools', 'packaging')")
 rep("app/host/tests/timeskip-real.test.mjs", "const REPO = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');", "const REPO = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'terminal');")
 rep("app/host/tests/timeskip-real.test.mjs", "join(REPO, 'apps', 'host', 'server', 'timeskip-revise.mjs')", "join(REPO, '..', 'app', 'host', 'server', 'timeskip-revise.mjs')")
-# the snapshot driver gets the Terminal root (STRATA_SNAPSHOT_REPO = terminal/) and loads the app host beside it
+# the snapshot driver gets the Terminal root (QUASAR_SNAPSHOT_REPO = terminal/) and loads the app host beside it
 rep("terminal/tests/snapshot/app_driver.mjs", "join(repo, 'apps/host/server/", "join(repo, '../app/host/server/", 2)
 
 # tools/check: the Python steps run from terminal/ (the tests start tools by path and import tools.x, as from the old root)
@@ -162,7 +162,7 @@ rep("tools/check", 'step_pytest("snapshot", ["terminal/tests/snapshot"], need_no
 # the image build (tools/docker/build.sh + tools/docker/Dockerfile): the context keeps the repository layout of what it copies
 rep("tools/docker/build.sh", 'repo=$(CDPATH= cd -- "$here/.." && pwd -P)', 'repo=$(CDPATH= cd -- "$here/../.." && pwd -P)')
 rep("tools/docker/build.sh", '"$repo/CMakeLists.txt"', '"$repo/engine/CMakeLists.txt"')
-rep("tools/docker/build.sh", 'paths="packaging bin strata.py strata_control strata_cli serve requirements.txt requirements-monitor.txt docs/MANAGEMENT_PROTOCOL.md docs/TERMINAL_LAUNCH.md data bench/prompts/standard-v1 setup.py ref/load.py CMakeLists.txt metal/tools/metal_repack.py metal/tools/stream_experts.py"', 'paths="tools/packaging terminal/bin terminal/strata.py terminal/strata_control terminal/strata_cli terminal/serve terminal/requirements.txt terminal/requirements-monitor.txt docs/MANAGEMENT_PROTOCOL.md docs/TERMINAL_LAUNCH.md terminal/data terminal/bench/prompts/standard-v1 terminal/setup.py terminal/ref/load.py engine/CMakeLists.txt engine/metal/tools/metal_repack.py engine/metal/tools/stream_experts.py"')
+rep("tools/docker/build.sh", 'paths="packaging bin quasar.py quasar_control quasar_cli serve requirements.txt requirements-monitor.txt docs/MANAGEMENT_PROTOCOL.md docs/TERMINAL_LAUNCH.md data bench/prompts/standard-v1 setup.py ref/load.py CMakeLists.txt metal/tools/metal_repack.py metal/tools/stream_experts.py"', 'paths="tools/packaging terminal/bin terminal/quasar.py terminal/quasar_control terminal/quasar_cli terminal/serve terminal/requirements.txt terminal/requirements-monitor.txt docs/MANAGEMENT_PROTOCOL.md docs/TERMINAL_LAUNCH.md terminal/data terminal/bench/prompts/standard-v1 terminal/setup.py terminal/ref/load.py engine/CMakeLists.txt engine/metal/tools/metal_repack.py engine/metal/tools/stream_experts.py"')
 rep("tools/docker/build.sh", "':(glob)tools/**/*.py'", "':(glob)terminal/tools/**/*.py'")
 rep("tools/docker/build.sh", "tools_py=$(find tools -name '*.py')", "tools_py=$(find terminal/tools -name '*.py')")
 rep("tools/docker/Dockerfile", "RUN python3 /src/packaging/package_terminal.py", "RUN python3 /src/tools/packaging/package_terminal.py")
@@ -170,7 +170,7 @@ rep("tools/docker/Dockerfile", "COPY terminal-src/packaging/package_engine.py te
 
 # two shipped tools whose ROOT joins must work in both layouts (the installed Terminal has docs/ and bench/ inside ROOT)
 rep("terminal/tools/calibrate.py", 'sorted((ROOT.parent / "docs").glob("*.md"))', 'sorted((ROOT / "docs" if (ROOT / "docs").is_dir() else ROOT.parent / "docs").glob("*.md"))')
-rep("terminal/tools/strata_bench.py", 'ROOT.parent / "docs" / "bench-results"', '(ROOT.parent / "docs" / "bench-results" if (ROOT.parent / "docs" / "bench-results").is_dir() else ROOT / "bench" / "results")')
+rep("terminal/tools/quasar_bench.py", 'ROOT.parent / "docs" / "bench-results"', '(ROOT.parent / "docs" / "bench-results" if (ROOT.parent / "docs" / "bench-results").is_dir() else ROOT / "bench" / "results")')
 
 
 # ================================================================================ MAP-0216: found on the 0.2.16 integration tree
@@ -188,9 +188,9 @@ rep("terminal/setup.py", r"""    for part in parts:
         base = top / part
         for f in [base] if base.is_file() else sorted(x for x in base.rglob("*") if x.is_file()):
             h.update(f.relative_to(top).as_posix().encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n"))""")
-# the SYCL engine's CTest fixture writer and the Metal engine's data default: STRATA_ROOT is engine/ there
-rep("engine/sycl/CMakeLists.txt", "${STRATA_ROOT}/tools/iq_fixture.py", "${STRATA_ROOT}/../terminal/tools/iq_fixture.py")
-rep("engine/metal/CMakeLists.txt", 'STRATA_METAL_DATA_DEFAULT="${STRATA_ROOT}/data")', 'STRATA_METAL_DATA_DEFAULT="${STRATA_ROOT}/../terminal/data")')
+# the SYCL engine's CTest fixture writer and the Metal engine's data default: QUASAR_ROOT is engine/ there
+rep("engine/sycl/CMakeLists.txt", "${QUASAR_ROOT}/tools/iq_fixture.py", "${QUASAR_ROOT}/../terminal/tools/iq_fixture.py")
+rep("engine/metal/CMakeLists.txt", 'QUASAR_METAL_DATA_DEFAULT="${QUASAR_ROOT}/data")', 'QUASAR_METAL_DATA_DEFAULT="${QUASAR_ROOT}/../terminal/data")')
 
 # release build scripts one level deeper (MAP-0215 had the `cd "$(dirname "$0")/.."` form; these use `CDPATH= cd --`)
 for f in ["build_cuda_linux.sh", "build_cuda_linux_aarch64.sh", "build_sycl_linux.sh"]:
@@ -218,25 +218,25 @@ rep("terminal/tools/test_setup_amd.py", 'Path(setup.__file__).resolve().parent /
 rep("terminal/tests/terminal/test_bench_standard.py", '(self.ROOT / name).read_text(encoding="utf-8"))', '(self.ROOT.parent / "tools" / name).read_text(encoding="utf-8"))')
 rep("terminal/tests/terminal/test_packaging_pins.py", '        self.assertIn("START-HERE.bat", (ROOT / "SETUP.bat").read_text(encoding="utf-8"))\n        self.assertIn("START-HERE.bat", (ROOT / "UPDATE.bat").read_text(encoding="utf-8"))\n', "")
 rep("terminal/tests/terminal/test_packaging_pins.py", '        self.assertIn("setup.sh", (ROOT / "update.sh").read_text(encoding="utf-8"))\n', "")
-rep("terminal/tools/test_cyrillic_paths.py", 'for name in ("START-HERE.bat", "bin/strata.cmd", "bin/strata.ps1"):', 'for name in ("../START-HERE.bat", "bin/strata.cmd", "bin/strata.ps1"):')
+rep("terminal/tools/test_cyrillic_paths.py", 'for name in ("START-HERE.bat", "bin/quasar.cmd", "bin/quasar.ps1"):', 'for name in ("../START-HERE.bat", "bin/quasar.cmd", "bin/quasar.ps1"):')
 
 # ---- round 6 (p1006, tools/check on the round-4 tree: 27 py-tests, 40 py-tools and 2 host-test failures; each fixed here)
 PATH_SPANS = []      # (file, start text, end text, minimum count): quoted repository paths inside the span are mapped (move_0216.py)
 
 # shipped code that reads the engine's version or sources: both layouts (an installed Terminal has CMakeLists.txt in its own folder,
 # a 0.2.16 checkout has it in ../engine)
-rep("terminal/strata_control/updater.py", '(root / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")',
+rep("terminal/quasar_control/updater.py", '(root / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")',
     '(root / "CMakeLists.txt" if (root / "CMakeLists.txt").is_file() else root.parent / "engine" / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")')
-rep("terminal/tools/strata_bench.py", '(ROOT.parent / "engine" / "CMakeLists.txt").read_text(encoding="utf-8")',
+rep("terminal/tools/quasar_bench.py", '(ROOT.parent / "engine" / "CMakeLists.txt").read_text(encoding="utf-8")',
     '(ROOT / "CMakeLists.txt" if (ROOT / "CMakeLists.txt").is_file() else ROOT.parent / "engine" / "CMakeLists.txt").read_text(encoding="utf-8")')
 for f in ["terminal/tools/image/sdcpp_dit/apply.py", "terminal/tools/image/sdcpp_vae/apply.py"]:
     rep(f, "REPO = HERE.parents[2]\n",
         "REPO = HERE.parents[2] if (HERE.parents[2] / \"src\").is_dir() else HERE.parents[3] / \"engine\"   # the engine's sources (../engine in a 0.2.16 checkout)\n")
-rep("terminal/tools/gen_strata_quant_tables.py", 'HEADER = ROOT / "third_party" / "strata-ggml"',
-    'HEADER = (ROOT if (ROOT / "third_party").is_dir() else ROOT.parent / "engine") / "third_party" / "strata-ggml"')
+rep("terminal/tools/gen_quasar_quant_tables.py", 'HEADER = ROOT / "third_party" / "quasar-ggml"',
+    'HEADER = (ROOT if (ROOT / "third_party").is_dir() else ROOT.parent / "engine") / "third_party" / "quasar-ggml"')
 # the image build helper imports the Terminal's packages
 rep("tools/docker/fetch-engines.py", "sys.path.insert(0, str(REPO_ROOT))\n", "sys.path.insert(0, str(REPO_ROOT / \"terminal\"))\n")
-# the SYCL release build: its build folder is the engine's (engine/sycl/setup_intel.py and strata-sycl.sh take engine/ as their repo now)
+# the SYCL release build: its build folder is the engine's (engine/sycl/setup_intel.py and quasar-sycl.sh take engine/ as their repo now)
 rep("tools/packaging/build_sycl_linux.sh", "build=${BUILD:-$repo/build-sycl}", "build=${BUILD:-$repo/engine/build-sycl}")
 
 # tests that read engine sources by a table of engine-relative paths
@@ -245,11 +245,11 @@ rep("terminal/tests/terminal/test_shape_engine.py", "        src = (ROOT / rel).
     "        src = (ROOT.parent / \"engine\" / rel).read_text(encoding=\"utf-8\")\n        start = src.index('std::strcmp(argv[i], \"--version\") == 0')")
 rep("terminal/tests/split/test_split_engine.py", "text = (ROOT / self.HIP_PEER_FILE).read_text(", 'text = (ROOT.parent / "engine" / self.HIP_PEER_FILE).read_text(')
 rep("terminal/tests/split/test_split_engine.py", "p.relative_to(ROOT).as_posix()", 'p.relative_to(ROOT.parent / "engine").as_posix()', 2)
-rep("terminal/tests/sycl/test_setup_intel_prefill.py", 'ROOT / "build-sycl-aot" / "strata"', 'si.ROOT / "build-sycl-aot" / "strata"', 2)
+rep("terminal/tests/sycl/test_setup_intel_prefill.py", 'ROOT / "build-sycl-aot" / "quasar"', 'si.ROOT / "build-sycl-aot" / "quasar"', 2)
 # tests that read repository files by a table of repository paths
 PATH_SPANS.append(("terminal/tools/test_engine_targets.py", "SCRIPTS = {", "}\n", 2))
-rep("terminal/tools/test_engine_targets.py", "            text = (ROOT / rel).read_text(encoding=\"utf-8\")\n            self.assertNotIn(\"--target strata strata_kq\"",
-    "            text = (ROOT.parent / rel).read_text(encoding=\"utf-8\")\n            self.assertNotIn(\"--target strata strata_kq\"")
+rep("terminal/tools/test_engine_targets.py", "            text = (ROOT / rel).read_text(encoding=\"utf-8\")\n            self.assertNotIn(\"--target quasar quasar_kq\"",
+    "            text = (ROOT.parent / rel).read_text(encoding=\"utf-8\")\n            self.assertNotIn(\"--target quasar quasar_kq\"")
 PATH_SPANS.append(("terminal/tools/test_no_llama_download.py", "SCRIPTS = [", "]\n", 8))
 rep("terminal/tools/test_no_llama_download.py", 'text = (ROOT / rel).read_text(encoding="utf-8", errors="replace")', 'text = (ROOT.parent / rel).read_text(encoding="utf-8", errors="replace")')
 rep("terminal/tests/terminal/test_install_scripts_env.py", 'for name in ("README.md", "README.de.md", "docs/INSTALL.md", "docs/TERMINAL_LAUNCH.md"):\n            text = (ROOT / name)',
@@ -263,7 +263,7 @@ rep("terminal/tests/terminal/test_tui2_023_versions.py",
 rep("terminal/tests/terminal/test_tui_stress_launch.py", 'os.path.join(root, "docs", "TERMINAL_LAUNCH.md")', 'os.path.join(root, "..", "docs", "TERMINAL_LAUNCH.md")')
 rep("terminal/tests/terminal/test_speed_switches.py", "from './apps/host/server/native-settings.mjs'", "from '../app/host/server/native-settings.mjs'")
 rep("terminal/tests/terminal/test_terminal_commit.py", 'text.index("RUN python3 /src/packaging/package_terminal.py")', 'text.index("RUN python3 /src/tools/packaging/package_terminal.py")')
-rep("terminal/tools/test_quant_header_names.py", "'QUANT=include/strata/quant/strata-quant-common.h'", "'QUANT=engine/include/strata/quant/strata-quant-common.h'")
+rep("terminal/tools/test_quant_header_names.py", "'QUANT=include/quasar/quant/quasar-quant-common.h'", "'QUANT=engine/include/quasar/quant/quasar-quant-common.h'")
 # the image build's context keeps the repository layout of what it copies (tools/docker/build.sh)
 rep("terminal/tests/terminal/test_docker_files.py", '(ctx / "terminal-src" / "tools" / f"{name}.py")', '(ctx / "terminal-src" / "terminal" / "tools" / f"{name}.py")')
 rep("terminal/tests/terminal/test_docker_files.py", '(ctx / "terminal-src" / "metal" / "tools" / f"{name}.py")', '(ctx / "terminal-src" / "engine" / "metal" / "tools" / f"{name}.py")')
@@ -272,15 +272,15 @@ rep("terminal/tests/terminal/test_docker_files.py", "        for item in payload
 # the app's IME test reads the web page's copy of the rule
 rep("app/host/tests/ime-fields.test.mjs", "resolve(root, '../../serve/web/ime.js')", "resolve(root, '../../terminal/serve/web/ime.js')")
 
-# ---- round 7 (m1002: the Mac engine package build of round 6 stopped at strata-vision, "src/tools/tools/vision does not exist")
+# ---- round 7 (m1002: the Mac engine package build of round 6 stopped at quasar-vision, "src/tools/tools/vision does not exist")
 # scripts that find the checkout from their own folder, one level deeper now
 rep("tools/packaging/build_vision_mac.sh", 'cmake -S "$here/../tools/vision"', 'cmake -S "$here/../../terminal/tools/vision"')
 rep("tools/docker/publish.sh", 'repo=$(CDPATH= cd -- "$here/.." && pwd -P)', 'repo=$(CDPATH= cd -- "$here/../.." && pwd -P)')
 
-# ---- round 8 (m1002: strata-vision of round 7 stopped at 'stb_image.h' file not found; Windows per-file run of round 7: 1 failure)
+# ---- round 8 (m1002: quasar-vision of round 7 stopped at 'stb_image.h' file not found; Windows per-file run of round 7: 1 failure)
 # the picture reader's CMake files reach the engine's vendored sources by relative path; the reader is in terminal/tools/vision now
 rep("terminal/tools/vision/own/CMakeLists.txt", '"${CMAKE_CURRENT_SOURCE_DIR}/../../../third_party/stb"', '"${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine/third_party/stb"')
-rep("terminal/tools/vision/CMakeLists.txt", '"${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/strata-llama"', '"${CMAKE_CURRENT_SOURCE_DIR}/../../../engine/third_party/strata-llama"')
+rep("terminal/tools/vision/CMakeLists.txt", '"${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/quasar-llama"', '"${CMAKE_CURRENT_SOURCE_DIR}/../../../engine/third_party/quasar-llama"')
 # tests that read an engine source beside setup.py (the round-5 edit took the first one in test_setup_amd.py)
 REGEX_EDITS.append(("terminal/tools/test_*.py", r'Path\(setup\.__file__\)\.resolve\(\)\.parent / "(src|include)/', r'Path(setup.__file__).resolve().parent.parent / "engine" / "\1/', 1))
 
@@ -299,8 +299,8 @@ rep("app/host/tests/tune-and-timeskip-routes.test.mjs", "cwd: join(REPO, 'apps/h
 # ---- round 10 (l620, py-tools of round 9: 3 failures; the path tables now map only paths and files, not "cmake" as a word)
 rep("terminal/tools/test_qimage.py", "for f in (ROOT / mod.HIP_COMPAT).iterdir():", 'for f in (ROOT.parent / "engine" / mod.HIP_COMPAT).iterdir():')
 # the round-8 edit of the picture reader's CMake file: the test names its text
-rep("terminal/tools/test_no_llama_download.py", """'set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/strata-llama"'""",
-    """'set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../engine/third_party/strata-llama"'""")
+rep("terminal/tools/test_no_llama_download.py", """'set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/quasar-llama"'""",
+    """'set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../engine/third_party/quasar-llama"'""")
 
 # ---- round 11 (l620, round 10 on bb59dc86e: tests added since the first base read repository paths from the Terminal root)
 rep("terminal/tests/terminal/test_engine_deps.py", 'for cmake in ("metal/CMakeLists.txt", "tools/vision/CMakeLists.txt"):\n            self.assertIn(f\'CMAKE_OSX_DEPLOYMENT_TARGET "{floor}"\', (ROOT / cmake)',
@@ -310,10 +310,10 @@ rep("terminal/tests/terminal/test_engine_deps.py", 'for script, times in (("pack
 
 # ---- round 13 (p1006 host-test on 8e6b18397: the web locale tests added since read serve/web/locales by path segments)
 rep("app/host/tests/german-sie.test.mjs", "join(here, '..', '..', '..', 'serve', 'web', 'locales', 'de.json')", "join(here, '..', '..', '..', 'terminal', 'serve', 'web', 'locales', 'de.json')")
-# found by the Mac build of the rehearsal (m1002, 11-17 03:32): the Metal CMake file's parity test names the reference decoder by ${STRATA_ROOT}/ref/...; ref/ is the Terminal's now
-rep("engine/metal/CMakeLists.txt", "${STRATA_ROOT}/ref/tqp/tqp_ref_c.c", "${STRATA_ROOT}/../terminal/ref/tqp/tqp_ref_c.c", 2)
+# found by the Mac build of the rehearsal (m1002, 11-17 03:32): the Metal CMake file's parity test names the reference decoder by ${QUASAR_ROOT}/ref/...; ref/ is the Terminal's now
+rep("engine/metal/CMakeLists.txt", "${QUASAR_ROOT}/ref/tqp/tqp_ref_c.c", "${QUASAR_ROOT}/../terminal/ref/tqp/tqp_ref_c.c", 2)
 # found by checks/path_scan.py on 19f8643c1: two sources of the Terminal's tools include engine headers by a relative path (#5060 added the second)
-rep("terminal/tools/hip/tune_hipblaslt.cpp", '#include "../../include/strata/kernels/bf16_bits.hpp"', '#include "../../../engine/include/strata/kernels/bf16_bits.hpp"')
-rep("terminal/tools/vision/strata_vision.cpp", '#include "../../include/strata/core/kpack_path.hpp"', '#include "../../../engine/include/strata/core/kpack_path.hpp"')
+rep("terminal/tools/hip/tune_hipblaslt.cpp", '#include "../../include/quasar/kernels/bf16_bits.hpp"', '#include "../../../engine/include/quasar/kernels/bf16_bits.hpp"')
+rep("terminal/tools/vision/quasar_vision.cpp", '#include "../../include/quasar/core/kpack_path.hpp"', '#include "../../../engine/include/quasar/core/kpack_path.hpp"')
 for f in ["locale-complete", "locale-reviewed", "french-typography-all"]:
     rep("app/host/tests/" + f + ".test.mjs", "join(here, '..', '..', '..', 'serve', 'web', 'locales')", "join(here, '..', '..', '..', 'terminal', 'serve', 'web', 'locales')")

@@ -1,6 +1,6 @@
 // src/kernels/cpu/expert_layout.cpp - plan v0.3 P6: the per-layer expert table.  See the header.
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/hadamard.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/hadamard.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -16,7 +16,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace strata::kernels::cpu {
+namespace quasar::kernels::cpu {
 namespace {
 ExpertLayout g_layout;
 }
@@ -24,16 +24,16 @@ ExpertLayout g_layout;
 const ExpertLayout& expert_layout() { return g_layout; }
 
 int cpu_isa_cap() {
-    // STRATA_FORCE_ISA (tests, the experimental older-CPU builds): the engine's own dispatch acts as if this CPU
+    // QUASAR_FORCE_ISA (tests, the experimental older-CPU builds): the engine's own dispatch acts as if this CPU
     // stopped at that level.  ggml-cpu is not affected: it runs what the build compiled it for.
     static const int cap = [] {
-        const char* f = std::getenv("STRATA_FORCE_ISA");
+        const char* f = std::getenv("QUASAR_FORCE_ISA");
         if (f == nullptr || f[0] == '\0') return 3;
         const std::string v(f);
         if (v == "avx2") return 2;
         if (v == "avx") return 1;
         if (v == "sse" || v == "sse4.2" || v == "none") return 0;
-        std::fprintf(stderr, "strata: STRATA_FORCE_ISA=%s is not avx2, avx or sse; ignored\n", f);
+        std::fprintf(stderr, "quasar: QUASAR_FORCE_ISA=%s is not avx2, avx or sse; ignored\n", f);
         return 3;
     }();
     return cap;
@@ -72,8 +72,8 @@ std::string cpu_name() {
 #endif  // __APPLE__
 }
 #else
-bool cpu_isa_free() {                                    // STRATA_FORCE_AVX2 and the ISA cap, shared by the probes
-    if (const char* f = std::getenv("STRATA_FORCE_AVX2"); f != nullptr && f[0] == '1') return false;
+bool cpu_isa_free() {                                    // QUASAR_FORCE_AVX2 and the ISA cap, shared by the probes
+    if (const char* f = std::getenv("QUASAR_FORCE_AVX2"); f != nullptr && f[0] == '1') return false;
     return cpu_isa_cap() >= 3;
 }
 
@@ -113,7 +113,7 @@ bool cpu_avx512_ok() {
 
 bool cpu_avx512bw_ok() {
     static const bool ok = [] {
-        if (const char* f = std::getenv("STRATA_FORCE_AVX2"); f != nullptr && f[0] == '1') return false;
+        if (const char* f = std::getenv("QUASAR_FORCE_AVX2"); f != nullptr && f[0] == '1') return false;
         unsigned r[4] = {0, 0, 0, 0};
         auto cpuid = [&](unsigned leaf, unsigned sub) {
 #if defined(_MSC_VER)
@@ -174,8 +174,8 @@ static void isa_probe(unsigned& ebx, unsigned& ecx) {
 }
 
 bool cpu_vbmi_ok() {                                     // the byte-permute shuffles (VPERMB, VPMULTISHIFTQB)
-    // STRATA_NO_VBMI=1 answers no (a test knob: it runs the substitute q2 unpack on a CPU that has VBMI)
-    static const bool ok = cpu_isa_free() && std::getenv("STRATA_NO_VBMI") == nullptr && [] {
+    // QUASAR_NO_VBMI=1 answers no (a test knob: it runs the substitute q2 unpack on a CPU that has VBMI)
+    static const bool ok = cpu_isa_free() && std::getenv("QUASAR_NO_VBMI") == nullptr && [] {
         unsigned ebx = 0, ecx = 0;
         isa_probe(ebx, ecx);
         // AVX-512F + VL + VBMI (ECX bit 1).  Cascade Lake has F/BW/VL/VNNI but NOT VBMI: that is the
@@ -193,11 +193,11 @@ bool cpu_vnni_ok() {                                     // VNNI's dpbusd at all
         // because iq_avx512.cpp is compiled with it).
         const bool vnni = bool(((ebx >> 16) & 1u) && ((ebx >> 17) & 1u) && ((ebx >> 30) & 1u) && ((ebx >> 31) & 1u) && ((ecx >> 11) & 1u));
         if (!vnni) return false;
-        // The tier below VBMI is OPT-IN (STRATA_VNNI_TIER=1): on such a CPU the 512-bit i-quant and Q2_0 rows round differently from the
+        // The tier below VBMI is OPT-IN (QUASAR_VNNI_TIER=1): on such a CPU the 512-bit i-quant and Q2_0 rows round differently from the
         // AVX-2 rows it runs today (measured under SDE Cascade Lake: every multi-token gate/up line and the Q2_0 rows differ), so turning it on
         // changes that CPU's output.  Every CPU that has VBMI as well answers as before.
         if (cpu_avx512_ok()) return true;
-        const char* e = std::getenv("STRATA_VNNI_TIER");
+        const char* e = std::getenv("QUASAR_VNNI_TIER");
         return e != nullptr && e[0] == '1';
     }();
     return ok;
@@ -240,7 +240,7 @@ bool cpu_avx2_ok() {
 
 bool cpu_avx1_ok() {
     // AVX (Sandy Bridge, 2011): AVX + OSXSAVE with the OS saving the YMM state; FMA, F16C and AVX2 not needed.
-    // From the Strata_Dirigo fork (rwkeyes).
+    // From the Quasar_Dirigo fork (rwkeyes).
     static const bool ok = [] {
         if (cpu_isa_cap() < 1) return false;
         unsigned r[4] = {0, 0, 0, 0};
@@ -284,9 +284,9 @@ bool cpu_sse42_ok() {
 #endif  // x86 cpu probes
 
 const char* isa_floor_build() {
-#if defined(STRATA_ISA_FLOOR_AVX)
+#if defined(QUASAR_ISA_FLOOR_AVX)
     return "avx";
-#elif defined(STRATA_ISA_FLOOR_NONE)
+#elif defined(QUASAR_ISA_FLOOR_NONE)
     return "sse4.2";
 #else
     return "";
@@ -309,7 +309,7 @@ void cpuid_regs(unsigned leaf, unsigned sub, unsigned r[4]) {
 
 int iq256_gather_setting() {
     static const int s = [] {
-        const char* v = std::getenv("STRATA_IQ256_GATHER");
+        const char* v = std::getenv("QUASAR_IQ256_GATHER");
         if (v == nullptr || v[0] == '\0') return -1;
         return std::atoi(v) != 0 ? 1 : 0;
     }();
@@ -319,7 +319,7 @@ int iq256_gather_setting() {
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
 bool cpu_gather_fast() {
     static const bool ok = [] {
-        if (cpu_isa_cap() < 3) return false;   // STRATA_FORCE_ISA: as on a CPU that stops at AVX2
+        if (cpu_isa_cap() < 3) return false;   // QUASAR_FORCE_ISA: as on a CPU that stops at AVX2
         unsigned r[4];
         cpuid_regs(0, 0, r);
         const unsigned max_leaf = r[0];
@@ -360,7 +360,7 @@ bool cpu_gather_fast_here() {
 
 bool cpu_avxvnni_ok() {
     static const bool ok = [] {
-        if (const char* v = std::getenv("STRATA_NO_AVXVNNI"); v != nullptr && std::atoi(v) != 0) return false;
+        if (const char* v = std::getenv("QUASAR_NO_AVXVNNI"); v != nullptr && std::atoi(v) != 0) return false;
         if (isa_floor_build()[0] != '\0' || cpu_isa_cap() < 3 || !cpu_avx2_ok()) return false;
         unsigned r[4];
         cpuid_regs(0, 0, r);
@@ -452,7 +452,7 @@ void cpu_require_expert_support() {
     const CpuFeatures f = cpu_features();
     if (f.usable()) return;
     std::fprintf(stderr,
-                 "strata: this CPU cannot run the expert kernel: %s.\n"
+                 "quasar: this CPU cannot run the expert kernel: %s.\n"
                  "        The pack in --pack is the AVX-512 Q2_0 pack (its folder has no native_experts.txt): its CPU kernel needs\n"
                  "        AVX512-VNNI and AVX512-VBMI (Intel Ice Lake / AMD Zen 4 or newer).\n"
                  "        An i-quant (IQ3_XXS, IQ3_S, ...), NVFP4 or Unsloth pack has native_experts.txt in its folder and runs on an\n"
@@ -465,7 +465,7 @@ void cpu_require_expert_support() {
 void q2_rows_any(const uint8_t* w, size_t row_bytes, int nblocks, const ActQ* const* a, int nt, float* const* out,
                  int r0, int r1) {
     // VNNI-512 without VBMI: expert.cpp's zmm row dot has a substitute for the VBMI-only 2-bit unpack there
-    // (q2_rows_512_ok also leaves the STRATA_CPU_YMM=1 choice to the AVX-2 kernel, on this CPU on the rung below).
+    // (q2_rows_512_ok also leaves the QUASAR_CPU_YMM=1 choice to the AVX-2 kernel, on this CPU on the rung below).
     if (q2_rows_512_ok()) q2_0_gguf_rows_multi(w, row_bytes, nblocks, a, nt, out, r0, r1);
     else if (cpu_avx2_ok()) q2_0_gguf_rows_multi_avx2(w, row_bytes, nblocks, a, nt, out, r0, r1);
     else q2_0_gguf_rows_multi_avx1(w, row_bytes, nblocks, a, nt, out, r0, r1);   // issue #1699: the third rung
@@ -485,7 +485,7 @@ void act_quant_any(const float* x, int n, ActQ& a) {
     else act_quant_q8_1_avx1(x, n, a);   // issue #1699
 }
 
-#if !defined(STRATA_NATIVE_EXPERTS)
+#if !defined(QUASAR_NATIVE_EXPERTS)
 // Without ggml-cpu no native pack loads (expert_layout_load refuses), so these are never reached.
 bool native_experts_available() noexcept { return false; }
 bool native_fmt(int, int, int64_t, int64_t, NativeFmt&, std::string& err) { err = "built without native experts"; return false; }
@@ -496,9 +496,9 @@ void native_gu_rows(const NativeFmt&, const uint8_t*, const void* const*, int, f
 void native_down_rows(const NativeFmt&, const uint8_t*, const void* const*, int, float* const*, int, int) { std::abort(); }
 void native_gu_rows_invariant(const NativeFmt&, const uint8_t*, const void* const*, int, float* const*, int, int) { std::abort(); }
 void native_down_rows_invariant(const NativeFmt&, const uint8_t*, const void* const*, int, float* const*, int, int) { std::abort(); }
-#if defined(STRATA_HAVE_Q4S)
-void q4s_gu_rows(const NativeFmt&, const strata::core::Q4sBlobHeader&, const uint8_t*, const void* const*, int, float* const*, int, int) { std::abort(); }
-void q4s_down_rows(const NativeFmt&, const strata::core::Q4sBlobHeader&, const uint8_t*, const void* const*, int, float* const*, int, int) { std::abort(); }
+#if defined(QUASAR_HAVE_Q4S)
+void q4s_gu_rows(const NativeFmt&, const quasar::core::Q4sBlobHeader&, const uint8_t*, const void* const*, int, float* const*, int, int) { std::abort(); }
+void q4s_down_rows(const NativeFmt&, const quasar::core::Q4sBlobHeader&, const uint8_t*, const void* const*, int, float* const*, int, int) { std::abort(); }
 void q4s_rotate_act(const float*, float*, int64_t) { std::abort(); }
 const char* q4s_cpu_isa_name() { return "none (built without native experts)"; }
 #endif
@@ -515,8 +515,8 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
         g_layout = L;
         return true;
     }
-#if !defined(STRATA_NATIVE_EXPERTS)
-    err = "this pack has native (IQ) experts but the engine was built without STRATA_NATIVE_EXPERTS";
+#if !defined(QUASAR_NATIVE_EXPERTS)
+    err = "this pack has native (IQ) experts but the engine was built without QUASAR_NATIVE_EXPERTS";
     return false;
 #else
     L.native = true;
@@ -524,7 +524,7 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
     L.offset.assign((size_t) n_layers, ~0ull);
     L.bytes.assign((size_t) n_layers, 0);
     L.max_blob = 0;
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
     std::vector<uint8_t> sk_seen;
 #endif
     std::string line;
@@ -552,7 +552,7 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
             }
             continue;
         }
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
         if (line.size() >= 3 && line[0] == 's' && line[1] == 'k' && (line[2] == ' ' || line[2] == '\t')) {
             if (L.version < 6) {
                 err = "native_experts.txt: 'sk' per-expert lines require v6 header";
@@ -583,20 +583,20 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
                 return false;
             }
             const size_t idx = (size_t) l * (size_t) L.n_expert + (size_t) e;
-            strata::core::Q4sExpertMeta m{};
+            quasar::core::Q4sExpertMeta m{};
             m.gu_code = (uint8_t) gc;
             m.dn_code = (uint8_t) dc;
             m.dn_off = (uint32_t) dn_off;
             m.body_bytes = (uint32_t) body_bytes;
             m.sxd_off = (int32_t) sxd_off;
             if (sxd_off >= 0) {
-                m.flags = strata::core::kQ4sFlagHasSxd;
+                m.flags = quasar::core::kQ4sFlagHasSxd;
                 m.gu_off = (uint32_t) ((uint64_t) sxd_off + (uint64_t) (2 * FF));
             } else {
                 m.flags = 0;
                 m.gu_off = 0;
             }
-            const uint64_t total_blob = (uint64_t) strata::core::kQ4sHeaderBytes + body_bytes;
+            const uint64_t total_blob = (uint64_t) quasar::core::kQ4sHeaderBytes + body_bytes;
             L.q4s_meta[idx] = m;
             L.ebytes[idx] = total_blob;
             sk_seen[idx] = 1;
@@ -660,7 +660,7 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
         L.bytes[(size_t) l] = blob;
         if (blob > L.max_blob) L.max_blob = blob;
     }
-#if defined(STRATA_HAVE_Q4S)
+#if defined(QUASAR_HAVE_Q4S)
     if (L.version >= 6 && !L.sk) {   // v6 is the Q4S (sk) layout; any other v6 file is refused as a build without it refuses v6
         err = "native_experts.txt is v6 without any Q4S (sk) line; this engine reads up to v5 for such packs (the pack was written by a newer "
               "tools/iq_pack.py: update the engine, or repack with this one)";
@@ -668,7 +668,7 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
     }
     if (L.sk) {
         NativeFmt f_base;
-        if (!native_fmt(strata::core::kNativeTypeQ4s, strata::core::kNativeTypeQ4s, H, FF, f_base, err))
+        if (!native_fmt(quasar::core::kNativeTypeQ4s, quasar::core::kNativeTypeQ4s, H, FF, f_base, err))
             return false;
         uint64_t at = 0;
         for (int64_t l = 0; l < n_layers; ++l) {
@@ -747,7 +747,7 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
                       std::to_string(l) + "'s expert widths";
                 return false;
             }
-            // the Q2_0 rows quantize their activations with Strata's own act_quant_any, which does not rotate
+            // the Q2_0 rows quantize their activations with Quasar's own act_quant_any, which does not rotate
             if ((f.had_gu && f.gu_type == 42) || (f.had_d && f.d_type == 42)) {
                 err = "hadamard.txt: layer " + std::to_string(l) + " folds a Q2_0 expert, which this engine cannot rotate";
                 return false;
@@ -766,4 +766,4 @@ bool expert_layout_load(const std::string& pack_dir, int64_t n_layers, int64_t n
 #endif
 }
 
-}  // namespace strata::kernels::cpu
+}  // namespace quasar::kernels::cpu

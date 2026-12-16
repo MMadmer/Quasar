@@ -4,7 +4,7 @@
  "entries": {
   "setup": {
    "entry": "setup",
-   "command": "strata setup --family qwen --model IQ3_S --yes --no-start",
+   "command": "quasar setup --family qwen --model IQ3_S --yes --no-start",
    "inputs": {
     "family": "qwen",
     "model": "IQ3_S",
@@ -29,7 +29,7 @@
     "engine_version": "0.2.12"
    },
    "config_file": {
-    "exe": "<ROOT>/engine/strata.exe",
+    "exe": "<ROOT>/engine/quasar.exe",
     "args": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -61,13 +61,13 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/iq3_s/tokenizer",
     "model_name": "qwen3.8-flash-next-iq3_s",
-    "log": "<REPO>/strata-iq3_s.log",
+    "log": "<REPO>/quasar-iq3_s.log",
     "lib_dirs": [],
     "port": 8080,
     "backend": "hip"
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata.exe",
+    "exe": "<ROOT>/engine/quasar.exe",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -98,10 +98,10 @@
     ],
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    },
    "setup_says": [
@@ -111,7 +111,7 @@
   },
   "launch": {
    "entry": "launch",
-   "command": "strata launch --model IQ3_S --yes --no-tui --context 131072",
+   "command": "quasar launch --model IQ3_S --yes --no-tui --context 131072",
    "fetches": [],
    "setup_args": [
     "--yes",
@@ -132,7 +132,7 @@
     "<ROOT>/data"
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -172,7 +172,7 @@
     "args_written": "=args"
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -200,10 +200,10 @@
     ],
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   },
@@ -236,7 +236,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -265,7 +265,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/iq3_s/tokenizer",
     "model_name": "qwen3.8-flash-next-iq3_s",
-    "log": "<ROOT>/install/strata-iq3_s.log",
+    "log": "<ROOT>/install/quasar-iq3_s.log",
     "lib_dirs": [],
     "port": 18500,
     "backend": "hip",
@@ -281,7 +281,7 @@
     "engine_ready_s": 946
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -309,10 +309,10 @@
     ],
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   },
@@ -345,7 +345,7 @@
     }
    ],
    "config_file": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "args": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -374,7 +374,7 @@
     "cwd": "<REPO>",
     "tokenizer": "<ROOT>/data/packs/iq3_s/tokenizer",
     "model_name": "qwen3.8-flash-next-iq3_s",
-    "log": "<ROOT>/install/strata-iq3_s.log",
+    "log": "<ROOT>/install/quasar-iq3_s.log",
     "lib_dirs": [],
     "port": 18500,
     "backend": "hip",
@@ -391,7 +391,7 @@
     "engine_ready_s": 946
    },
    "engine": {
-    "exe": "<ROOT>/engine/strata",
+    "exe": "<ROOT>/engine/quasar",
     "argv": [
      "--pack",
      "<ROOT>/data/packs/iq3_s",
@@ -419,10 +419,10 @@
     ],
     "env_set": {
      "GGML_NO_BACKTRACE": "1",
-     "STRATA_ROUTE_TAIL_SKIP": "0"
+     "QUASAR_ROUTE_TAIL_SKIP": "0"
     },
     "notes": [
-     "[strata] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
+     "[quasar] Drafting: MTP (the DFlash2 drafter isn't downloaded yet)"
     ]
    }
   }

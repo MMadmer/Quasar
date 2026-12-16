@@ -63,7 +63,7 @@ class Arm(unittest.TestCase):
 
 CRASHER = """
 import os, signal, sys
-sys.path.insert(0, os.environ["STRATA_ROOT"])
+sys.path.insert(0, os.environ["QUASAR_ROOT"])
 import serve.server as server
 
 def the_line_that_dies():
@@ -79,7 +79,7 @@ class NativeDeath(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "SIGSEGV is the POSIX signal; the Windows path is tested by CPython itself")
     def test_a_native_death_names_the_python_line_that_died(self):
-        p = subprocess.run([sys.executable, "-c", CRASHER], cwd=ROOT, env={**os.environ, "STRATA_ROOT": ROOT},
+        p = subprocess.run([sys.executable, "-c", CRASHER], cwd=ROOT, env={**os.environ, "QUASAR_ROOT": ROOT},
                            capture_output=True, text=True, timeout=180)
         self.assertEqual(p.returncode, -signal.SIGSEGV)              # it died by the signal, as before
         self.assertIn("Fatal Python error", p.stderr)                # faulthandler spoke
@@ -92,7 +92,7 @@ class NativeDeath(unittest.TestCase):
                 "threading.Thread(target=lambda: threading.Event().wait(30), name='request-worker').start()\n" \
                 "def the_line_that_dies():"
         crasher = CRASHER.replace("def the_line_that_dies():", alive)
-        p = subprocess.run([sys.executable, "-c", crasher], cwd=ROOT, env={**os.environ, "STRATA_ROOT": ROOT},
+        p = subprocess.run([sys.executable, "-c", crasher], cwd=ROOT, env={**os.environ, "QUASAR_ROOT": ROOT},
                            capture_output=True, text=True, timeout=180)
         self.assertIn("Fatal Python error", p.stderr)
         self.assertIn("Thread 0x", p.stderr)                         # a live worker is in the report
@@ -104,13 +104,13 @@ class NativeDeath(unittest.TestCase):
         """A launcher that started the server with no error output (fd 2 closed): arming answers, the server goes on,
         and a native death still ends the process by the same signal (nothing is written, nothing hangs)."""
         crasher = ("import os, signal, sys\n"
-                   "sys.path.insert(0, os.environ['STRATA_ROOT'])\n"
+                   "sys.path.insert(0, os.environ['QUASAR_ROOT'])\n"
                    "import serve.server as server\n"
                    "os.close(2)\n"
                    "print('armed', server.arm_faulthandler(env={}), flush=True)\n"
                    "print('still serving', flush=True)\n"
                    "os.kill(os.getpid(), signal.SIGSEGV)\n")
-        p = subprocess.run([sys.executable, "-c", crasher], cwd=ROOT, env={**os.environ, "STRATA_ROOT": ROOT},
+        p = subprocess.run([sys.executable, "-c", crasher], cwd=ROOT, env={**os.environ, "QUASAR_ROOT": ROOT},
                            capture_output=True, text=True, timeout=180)
         self.assertRegex(p.stdout, r"armed (True|False)\nstill serving\n")
         self.assertEqual(p.returncode, -signal.SIGSEGV)
@@ -122,7 +122,7 @@ class NativeDeath(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             log = os.path.join(d, "server.log")
             with open(log, "w") as f:
-                p = subprocess.run([sys.executable, "-c", CRASHER], cwd=ROOT, env={**os.environ, "STRATA_ROOT": ROOT},
+                p = subprocess.run([sys.executable, "-c", CRASHER], cwd=ROOT, env={**os.environ, "QUASAR_ROOT": ROOT},
                                    stdout=f, stderr=subprocess.STDOUT, timeout=180)
             with open(log, encoding="utf-8", errors="replace") as f:
                 text = f.read()

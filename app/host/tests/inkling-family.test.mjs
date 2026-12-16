@@ -58,10 +58,10 @@ const FAMILIES = [
 
 test('inkling.mjs detects Inkling-2-Mini by arch or executable', () => {
   assert.equal(isInkling({ arch: INKLING_ARCH }), true);
-  assert.equal(isInkling({ exe: 'component:strata-inkling' }), true);
-  assert.equal(isInkling({ exe: '/opt/strata/strata-inkling' }), true);
-  assert.equal(isInkling({ exe: 'C:\\Strata\\strata-inkling.exe' }), true);
-  assert.equal(isInkling({ exe: 'component:strata-hy4', arch: 'hy4flash' }), false);
+  assert.equal(isInkling({ exe: 'component:quasar-inkling' }), true);
+  assert.equal(isInkling({ exe: '/opt/quasar/quasar-inkling' }), true);
+  assert.equal(isInkling({ exe: 'C:\\Quasar\\quasar-inkling.exe' }), true);
+  assert.equal(isInkling({ exe: 'component:quasar-hy4', arch: 'hy4flash' }), false);
   assert.equal(isInkling(null), false);
   assert.equal(isInklingFamily(INKLING_FAMILY), true);
   assert.equal(isInklingFamily('hy4-flash'), false);
@@ -91,7 +91,7 @@ test('versionFit honors inkling placement verdicts (full_vram / hybrid -> fits, 
 test('no Flash-Next resource flags or speed switches touch Inkling-2-Mini', () => {
   const config = {
     arch: 'inkling2_loop',
-    exe: 'component:strata-inkling',
+    exe: 'component:quasar-inkling',
     args: ['--native', 'Inkling-2-Mini-SQ-20.strata', '--max-context', '32768', '--parallel', '8'],
   };
   const out = resourceSettings(config, { cpu: { cores: 16 }, ram_gb: 64 }, 'work', { arenaGb: 20 }, {});
@@ -104,7 +104,7 @@ test('no Flash-Next resource flags or speed switches touch Inkling-2-Mini', () =
 
 test('run-config-check accepts Inkling-2-Mini drafting: dspark and rejects it for Qwen', () => {
   const cfg = {
-    exe: 'component:strata-inkling',
+    exe: 'component:quasar-inkling',
     arch: 'inkling2_loop',
     model_name: 'inkling-2-mini-sq-20',
     port: 8096,
@@ -113,21 +113,21 @@ test('run-config-check accepts Inkling-2-Mini drafting: dspark and rejects it fo
   };
   const checked = checkRunConfig(JSON.stringify(cfg, null, 2));
   assert.equal(checked.ok, true, JSON.stringify(checked.issues));
-  const qwen = checkRunConfig(JSON.stringify({ exe: 'component:strata-engine', drafting: 'dspark' }, null, 2));
+  const qwen = checkRunConfig(JSON.stringify({ exe: 'component:quasar-engine', drafting: 'dspark' }, null, 2));
   assert.equal(qwen.ok, false);
 });
 
 test('inklingVisionShard, withoutInklingVision, runtimeVision, and markPictures work cleanly', () => {
   const cfg = {
     arch: 'inkling2_loop',
-    exe: 'component:strata-inkling',
+    exe: 'component:quasar-inkling',
     args: ['--native', 'C:\\m\\Inkling-2-Mini-SQ-20.strata', '--vision', 'C:\\m\\Inkling-2-Mini-Vision.strata', '--max-context', '32768'],
   };
   assert.equal(inklingVisionShard(cfg), 'C:\\m\\Inkling-2-Mini-Vision.strata');
   assert.deepEqual(withoutInklingVision(cfg.args), ['--native', 'C:\\m\\Inkling-2-Mini-SQ-20.strata', '--max-context', '32768']);
   assert.equal(runtimeVision(cfg, 'yes'), undefined);
   assert.equal(runtimeVision(cfg, 'no'), undefined);
-  const noShard = { arch: 'inkling2_loop', exe: 'component:strata-inkling2', args: ['--native', 'C:\\m\\Inkling-2-Mini-SQ-20.strata'] };
+  const noShard = { arch: 'inkling2_loop', exe: 'component:quasar-inkling2', args: ['--native', 'C:\\m\\Inkling-2-Mini-SQ-20.strata'] };
   assert.equal(inklingVisionShard(noShard), null);
   assert.throws(() => runtimeVision(noShard, 'yes'), /Prepare this model/);
   const marked = markPictures({ families: FAMILIES }, false);
@@ -146,7 +146,7 @@ test('profile.mjs gives Inkling-2-Mini the local thinking menu (0.2.21) and run-
   assert.match(prof.patch, /"thinkingFormat": "chat-template"/);
   // Also verify run-config-check allows parallel up to 64 and rejects non-off reasoning_effort for Inkling-2-Mini
   const checked64 = checkRunConfig(JSON.stringify({
-    exe: 'component:strata-inkling',
+    exe: 'component:quasar-inkling',
     arch: 'inkling2_loop',
     parallel: 64,
     gpu: [0, 1],
@@ -155,13 +155,13 @@ test('profile.mjs gives Inkling-2-Mini the local thinking menu (0.2.21) and run-
   }));
   assert.equal(checked64.ok, true, JSON.stringify(checked64.issues));
   const checkedBadEffort = checkRunConfig(JSON.stringify({
-    exe: 'component:strata-inkling',
+    exe: 'component:quasar-inkling',
     arch: 'inkling2_loop',
     reasoning_effort: 'xhigh',
     args: ['--native', 'Inkling-2-Mini-SQ-20.strata'],
   }));
   assert.equal(checkedBadEffort.ok, false, 'an unknown reasoning_effort is still rejected');
-  assert.equal(checkRunConfig(JSON.stringify({ exe: 'component:strata-inkling', arch: 'inkling2_loop', reasoning_effort: 'high', args: ['--native', 'Inkling-2-Mini-SQ-20.strata'] })).ok, true, 'Inkling-2-Mini takes the thinking levels');
+  assert.equal(checkRunConfig(JSON.stringify({ exe: 'component:quasar-inkling', arch: 'inkling2_loop', reasoning_effort: 'high', args: ['--native', 'Inkling-2-Mini-SQ-20.strata'] })).ok, true, 'Inkling-2-Mini takes the thinking levels');
 });
 
 test('multi-GPU config keys and NativeModels UI omit layer_split for expert-parallel native families', async () => {
@@ -170,9 +170,9 @@ test('multi-GPU config keys and NativeModels UI omit layer_split for expert-para
   const nc = readFileSync(new URL('../server/native-control.mjs', import.meta.url), 'utf8');
   assert.match(models, /cardsGpus\.length > 1 && !isHy4Selected/);
   assert.match(models, /!isHy4Selected \? \{ layerSplit:/);
-  assert.match(nc, /isNativeStrata\(cfg\)/);
+  assert.match(nc, /isNativeQuasar\(cfg\)/);
   const checked = checkRunConfig(JSON.stringify({
-    exe: 'component:strata-inkling',
+    exe: 'component:quasar-inkling',
     arch: 'inkling2_loop',
     gpu: [1, 0],
     gpu_roles: { '0': 'main', '1': 'helper' },

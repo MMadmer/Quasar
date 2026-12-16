@@ -1,6 +1,6 @@
 """The Inkling-2-Mini lineup of 0.2.23 (owner decision 2026-11-26).
 
-Offered, in this order everywhere: the Strata packs SQ-20, SQ-15, SQ-10; GSQ-RCO IQ3_S (ISTA-DASLab); Unsloth UD-Q4_K_XL.
+Offered, in this order everywhere: the Quasar packs SQ-20, SQ-15, SQ-10; GSQ-RCO IQ3_S (ISTA-DASLab); Unsloth UD-Q4_K_XL.
 The other nine Unsloth quants are not offered any more, but an install that has one keeps working and shows it as installed, "no longer offered".
 DFlash 2 is the only drafter of every build: its file is fetched beside every model, no DSpark file is fetched, and without the file there is no drafter.
 
@@ -20,8 +20,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from strata_control import inkling_family as F  # noqa: E402
-from strata_control import inkling_fit as T  # noqa: E402
+from quasar_control import inkling_family as F  # noqa: E402
+from quasar_control import inkling_fit as T  # noqa: E402
 
 import setup  # noqa: E402
 
@@ -104,8 +104,8 @@ class Pins(unittest.TestCase):
         # a quant that is no longer offered keeps its own (0.2.22) commit, so a check of a file already there still goes to the bytes it was pinned to
         self.assertTrue(F.sources_for("Inkling-2-Mini-UD-IQ1_S.gguf", env={})[0]["base"].endswith(F.UNSLOTH_OLD_COMMIT))
 
-    def test_every_strata_pack_download_is_pinned_to_the_commit_of_the_sqv2_upload(self):
-        self.assertEqual(F.STRATA_PACK_COMMIT, "5623ceb47d7a01db827460ce1c23e7818a75661b")
+    def test_every_quasar_pack_download_is_pinned_to_the_commit_of_the_sqv2_upload(self):
+        self.assertEqual(F.QUASAR_PACK_COMMIT, "5623ceb47d7a01db827460ce1c23e7818a75661b")
         self.assertTrue(F.pack_commit_is_set())
         for name in (F.SQ20_FILE, F.VISION_FILE, "Inkling-2-Mini-SQ-15.strata", "Inkling-2-Mini-SQ-10.strata", F.SQ20_FILE_V1, F.TOKENIZER_FILE, F.CHAT_TEMPLATE_FILE):
             self.assertEqual(F.urls_for(name, F.sources_for(name, env={})[0]),
@@ -147,11 +147,11 @@ class Pins(unittest.TestCase):
 
 
 class Order(unittest.TestCase):
-    """Strata packs first (SQ-20, SQ-15, SQ-10), then GSQ-RCO IQ3_S, then Unsloth UD-Q4_K_XL: in setup, the launcher and the app."""
+    """Quasar packs first (SQ-20, SQ-15, SQ-10), then GSQ-RCO IQ3_S, then Unsloth UD-Q4_K_XL: in setup, the launcher and the app."""
 
     def test_the_planner_the_menu_and_the_family_table_agree(self):
         self.assertEqual(T.ORDER, OFFERED)
-        self.assertEqual(T.STRATA_ORDER, OFFERED[:3])
+        self.assertEqual(T.QUASAR_ORDER, OFFERED[:3])
         self.assertEqual(T.OFFERED_GGUF_ORDER, OFFERED[3:])
         self.assertEqual(tuple(setup.INKLING_FAMILIES[F.FAMILY]["models"]), OFFERED)
         self.assertEqual([r["build"] for r in T.rows(24, 64, False)], list(OFFERED))
@@ -172,7 +172,7 @@ class Order(unittest.TestCase):
 
     def test_nothing_recommends_or_menus_a_legacy_quant(self):
         for vram, ram in ((4, 16), (8, 32), (12, 64), (16, 32), (24, 64), (48, 128)):
-            self.assertIn(T.recommend(vram, ram, False)["build"], T.STRATA_ORDER)
+            self.assertIn(T.recommend(vram, ram, False)["build"], T.QUASAR_ORDER)
         self.assertEqual(len(setup.inkling_menu_lines(12.0, 32.0, False)), 5)
 
     def test_download_size_counts_the_model_the_vision_file_and_the_dflash2_file(self):
@@ -190,10 +190,10 @@ class Order(unittest.TestCase):
         self.assertEqual(F.files_of("UD-Q4_K_XL", True, drafter=True), [F.UNSLOTH_OFFERED_FILE, F.VISION_FILE, F.DFLASH2_FILE])
         self.assertEqual(F.files_of("UD-Q4_K_XL", True, dspark=True), [F.UNSLOTH_OFFERED_FILE, F.VISION_FILE])      # the old switch is ignored: no DSpark file
 
-    def _strata(self, installed=()):
-        from tools import strata_mcp as M
-        s = M.Strata(ROOT)
-        s.configs = lambda: [Path(f"strata-{t}.json") for t in installed]
+    def _quasar(self, installed=()):
+        from tools import quasar_mcp as M
+        s = M.Quasar(ROOT)
+        s.configs = lambda: [Path(f"quasar-{t}.json") for t in installed]
         return s
 
     def _ink_sizes(self, s, ram=64.0):
@@ -202,10 +202,10 @@ class Order(unittest.TestCase):
 
     def test_an_install_of_the_old_sq20_file_is_marked_update_available(self):
         with tempfile.TemporaryDirectory() as td:
-            cfg = Path(td) / "strata-inkling-2-mini-sq-20.json"
+            cfg = Path(td) / "quasar-inkling-2-mini-sq-20.json"
             for name, want in ((F.SQ20_FILE_V1, True), (F.SQ20_FILE, False)):
                 cfg.write_text(json.dumps({"args": ["--native", f"/m/{name}", "--max-context", "32768"]}), encoding="utf-8")
-                s = self._strata(["inkling-2-mini-sq-20"])
+                s = self._quasar(["inkling-2-mini-sq-20"])
                 s.configs = lambda cfg=cfg: [cfg]
                 sq20 = next(x for x in self._ink_sizes(s) if x["model"] == "SQ-20")
                 self.assertTrue(sq20["installed"])
@@ -215,16 +215,16 @@ class Order(unittest.TestCase):
 
     def test_an_install_of_the_old_vision_file_is_marked_update_available(self):
         with tempfile.TemporaryDirectory() as td:
-            cfg = Path(td) / "strata-inkling-2-mini-sq-15.json"
+            cfg = Path(td) / "quasar-inkling-2-mini-sq-15.json"
             for vision, want in ((F.VISION_FILE_V1, True), (F.VISION_FILE, False)):
                 cfg.write_text(json.dumps({"args": ["--native", "/m/Inkling-2-Mini-SQ-15.strata", "--vision", f"/m/{vision}"]}), encoding="utf-8")
-                s = self._strata(["inkling-2-mini-sq-15"])
+                s = self._quasar(["inkling-2-mini-sq-15"])
                 s.configs = lambda cfg=cfg: [cfg]
                 sq15 = next(x for x in self._ink_sizes(s) if x["model"] == "SQ-15")
                 self.assertEqual(sq15.get("update_available", False), want, vision)
 
     def test_the_model_table_lists_the_five_in_order_and_hides_the_rest(self):
-        sizes = self._ink_sizes(self._strata())
+        sizes = self._ink_sizes(self._quasar())
         self.assertEqual([x["model"] for x in sizes], list(OFFERED))
         self.assertTrue(all(x.get("offered", True) for x in sizes))
         by = {x["model"]: x for x in sizes}
@@ -236,7 +236,7 @@ class Order(unittest.TestCase):
             self.assertGreater(by[b]["download_gb"], T.BUILDS[b]["file_gb"], b)
 
     def test_an_installed_legacy_quant_is_listed_after_them_as_no_longer_offered(self):
-        sizes = self._ink_sizes(self._strata(["inkling-2-mini-ud-iq3_xxs", "inkling-2-mini-sq-10"]))
+        sizes = self._ink_sizes(self._quasar(["inkling-2-mini-ud-iq3_xxs", "inkling-2-mini-sq-10"]))
         self.assertEqual([x["model"] for x in sizes], [*OFFERED, "UD-IQ3_XXS"])
         legacy = sizes[-1]
         self.assertIs(legacy["offered"], False)
@@ -248,23 +248,23 @@ class Order(unittest.TestCase):
 
     def test_a_legacy_quant_that_is_not_installed_never_appears(self):
         for ram in (16.0, 64.0, 256.0):
-            self.assertEqual([x["model"] for x in self._ink_sizes(self._strata(), ram)], list(OFFERED))
+            self.assertEqual([x["model"] for x in self._ink_sizes(self._quasar(), ram)], list(OFFERED))
 
     def test_the_recommendation_is_never_a_legacy_quant(self):
-        s = self._strata(["inkling-2-mini-ud-q8_k_xl"])
+        s = self._quasar(["inkling-2-mini-ud-q8_k_xl"])
         for ram in (16.0, 64.0):
             sizes = self._ink_sizes(s, ram)
             self.assertFalse(any(x.get("inkling", {}).get("recommended") for x in sizes if x["model"] in LEGACY))
 
     def test_an_installed_choice_is_read_back_for_a_legacy_size(self):
         with tempfile.TemporaryDirectory() as td:
-            cfg = Path(td) / "strata-inkling-2-mini-ud-iq3_xxs.json"
+            cfg = Path(td) / "quasar-inkling-2-mini-ud-iq3_xxs.json"
             cfg.write_text(json.dumps({"arch": "inkling2_loop", "args": ["--native", "m.gguf", "--max-context", "32768", "--vision", "v.strata"]}), encoding="utf-8")
             got = setup.choices_from_config(cfg)
             self.assertEqual((got["family"], got["model"], got["context"]), (F.FAMILY, "UD-IQ3_XXS", 32768))
 
     def test_the_launcher_rows_carry_the_flags(self):
-        from strata_cli.launch import catalog
+        from quasar_cli.launch import catalog
         row = catalog.ModelRow(family="x", family_title="X", model="m", id="x-m", about="a", download_gb=1.0, need_vram_gb=0, need_ram_gb=0, spill_gb=0,
                                verdict="fits", words="fits", experimental=False, images=True, installed=True)
         self.assertTrue(row.offered)
@@ -273,7 +273,7 @@ class Order(unittest.TestCase):
         self.assertFalse(dataclasses.replace(row, offered=False).offered)
 
     def test_the_import_of_a_local_file_finds_the_build_by_name(self):
-        from strata_control import models
+        from quasar_control import models
         f = models._inkling_build_for_bytes
         self.assertEqual(f(19_374_768_128, "Inkling-2-Mini-SQv2-20.strata"), "SQ-20")
         self.assertEqual(f(19_346_685_952, "Inkling-2-Mini-SQ-20.strata"), "SQ-20")
@@ -417,7 +417,7 @@ class Dflash2ForEveryModel(unittest.TestCase):
         if own:
             ownd = self.root / "own"
             ownd.mkdir(exist_ok=True)
-            (ownd / T.BUILDS[model]["file"]).write_bytes(b"GGUF\x03\x00\x00\x00" if model not in T.STRATA_ORDER else b"STRATA01" + b"\0" * 24)
+            (ownd / T.BUILDS[model]["file"]).write_bytes(b"GGUF\x03\x00\x00\x00" if model not in T.QUASAR_ORDER else b"QUASAR01" + b"\0" * 24)
             (ownd / F.VISION_FILE).write_bytes(b"v")
             gguf_dir = str(ownd / T.BUILDS[model]["file"])
         a = argparse.Namespace(model=model, family=F.FAMILY, context=32768, vision="yes", yes=True, no_start=True, gguf_dir=gguf_dir, models_dir=str(data_dir / "models"),
@@ -429,15 +429,15 @@ class Dflash2ForEveryModel(unittest.TestCase):
                 mock.patch.object(setup, "data_folder_for", return_value=(data_dir, "explicit")), \
                 mock.patch.object(setup, "pip_install"), \
                 mock.patch.object(setup, "free_gb", return_value=1000.0), \
-                mock.patch.object(setup, "engine_step", return_value=(None, eng, {"component": "strata-inkling"}, [], gpu, "none")), \
-                mock.patch.object(setup, "engine_exe", return_value="component:strata-inkling"), \
+                mock.patch.object(setup, "engine_step", return_value=(None, eng, {"component": "quasar-inkling"}, [], gpu, "none")), \
+                mock.patch.object(setup, "engine_exe", return_value="component:quasar-inkling"), \
                 mock.patch.object(setup, "inkling_fetch", side_effect=fetch), \
                 mock.patch.object(setup, "inkling_fetch_dflash2", side_effect=fetch_df2), \
                 mock.patch.object(setup, "inkling_tokenizer_dir", return_value=self.root / "tok"), \
                 mock.patch.object(setup, "write_run_script", return_value=install_dir / "run.bat"):
             rc = setup.install_inkling2(a, F.FAMILY, gpu, False, False, None, False, 8080, 32.0, None)
         self.assertEqual(rc, 0)
-        cfg = json.loads((install_dir / f"strata-inkling-2-mini-{model.lower()}.json").read_text(encoding="utf-8"))
+        cfg = json.loads((install_dir / f"quasar-inkling-2-mini-{model.lower()}.json").read_text(encoding="utf-8"))
         return cfg, fetched, df2
 
     def test_every_offered_build_fetches_the_dflash2_file_and_never_a_dspark_file(self):
@@ -504,7 +504,7 @@ class Dflash2ForEveryModel(unittest.TestCase):
                 self.assertEqual(F.dflash2_sidecar(model, env={}), td / F.DFLASH2_FILE)
             other = td / "elsewhere.safetensors"
             other.write_bytes(b"y")
-            self.assertEqual(F.dflash2_sidecar(model, env={"STRATA_INK_DFLASH2": str(other)}), other)
+            self.assertEqual(F.dflash2_sidecar(model, env={"QUASAR_INK_DFLASH2": str(other)}), other)
             self.assertIsNone(F.dflash2_sidecar(None, env={}))
 
 
@@ -521,7 +521,7 @@ class DrafterFlags(unittest.TestCase):
         self.pin = mock.patch.object(F, "DRAFTER_FILES", {**F.DRAFTER_FILES, F.DFLASH2_FILE: (1, "0" * 64)})
         self.pin.start()
         self.addCleanup(self.pin.stop)
-        self.env = mock.patch.dict(os.environ, {"STRATA_INK_DFLASH2": ""})
+        self.env = mock.patch.dict(os.environ, {"QUASAR_INK_DFLASH2": ""})
         self.env.start()
         self.addCleanup(self.env.stop)
 
@@ -544,11 +544,11 @@ class DrafterFlags(unittest.TestCase):
     def test_engine_args_start_without_a_drafter_and_say_why(self):
         from serve import inkling_kind
         with mock.patch.object(inkling_kind, "probe", return_value={"arch": "x", "drafter": "dspark", "spec_opts": "1"}):
-            args = inkling_kind.engine_args(dict(self.cfg), "/e/strata-inkling", announce=False)
+            args = inkling_kind.engine_args(dict(self.cfg), "/e/quasar-inkling", announce=False)
         self.assertEqual(args[args.index("--draft") + 1], "off")
         (self.td / F.DFLASH2_FILE).write_bytes(b"x")
         with mock.patch.object(inkling_kind, "probe", return_value={"arch": "x", "drafter": "none", "spec_opts": "1"}):
-            args = inkling_kind.engine_args(dict(self.cfg), "/e/strata-inkling", announce=False)
+            args = inkling_kind.engine_args(dict(self.cfg), "/e/quasar-inkling", announce=False)
         self.assertEqual(args[args.index("--draft") + 1], "dflash2")
         self.assertNotIn("--dspark", args)
 
@@ -560,7 +560,7 @@ class DrafterFlags(unittest.TestCase):
         self.assertTrue(inkling_kind.needs_drafting_probe(auto))
 
     def test_a_probe_made_without_the_file_does_not_describe_a_run_with_it(self):
-        from strata_control import inkling_probe
+        from quasar_control import inkling_probe
         k0 = inkling_probe.placement_key(self.cfg)
         (self.td / F.DFLASH2_FILE).write_bytes(b"x")
         self.assertNotEqual(k0, inkling_probe.placement_key(self.cfg))
@@ -595,7 +595,7 @@ class Credits(unittest.TestCase):
         self.assertIn("UD-Q4\\_K\\_XL (17.63 GB)", section)
         for gone in LEGACY:
             self.assertNotIn(gone.replace("_", "\\_"), section, gone)
-        self.assertLess(section.index("**Strata**"), section.index("**GSQ-RCO**"))
+        self.assertLess(section.index("**Quasar**"), section.index("**GSQ-RCO**"))
         self.assertLess(section.index("**GSQ-RCO**"), section.index("**Unsloth**"))
         models = (ROOT.parent / "docs" / "MODELS.md").read_text(encoding="utf-8")
         self.assertIn("GSQ + RCO by IST Austria DASLab, Apache-2.0", models)

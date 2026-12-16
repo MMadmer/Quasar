@@ -1,7 +1,7 @@
 // FIX2-APP-0216 A9 (retest WIN owner-PC F2): the first-run "Checking what your computer can run..." line lasted 23 s.
-// Measured: the host's first read of the PC is the hardware probe (about 2 s of PowerShell and nvidia-smi calls), Control's own calls (about 1 s) and strata_status,
+// Measured: the host's first read of the PC is the hardware probe (about 2 s of PowerShell and nvidia-smi calls), Control's own calls (about 1 s) and quasar_status,
 // which waited the full 2 s HTTP timeout for EVERY port nobody listens on (the default port and one per prepared model; Windows never answers "refused" on a
-// closed loopback port). Fixed in Control (terminal/tools/strata_mcp.py: port_accepts, probe_many; terminal/tests/desktop/test_status_probe.py). Here: the host starts
+// closed loopback port). Fixed in Control (terminal/tools/quasar_mcp.py: port_accepts, probe_many; terminal/tests/desktop/test_status_probe.py). Here: the host starts
 // that read when the packaged app starts, and the line says it is still working after 12 s.
 import './helpers/isolate-profile.mjs';
 import test from 'node:test';
@@ -15,7 +15,7 @@ test('the packaged host starts its first read of the PC when it listens, not whe
   const index = read('../server/index.mjs');
   const listen = index.slice(index.indexOf('server.listen(PORT, HOST, () => {'));
   const body = listen.slice(0, listen.indexOf('\n});') + 4);
-  assert.match(body, /if \(control && process\.env\.STRATA_PACKAGED === '1'\) Promise\.resolve\(native\.refresh\(false\)\)\.catch\(/, 'a not-forced read, packaged app only, errors left to the page');
+  assert.match(body, /if \(control && process\.env\.QUASAR_PACKAGED === '1'\) Promise\.resolve\(native\.refresh\(false\)\)\.catch\(/, 'a not-forced read, packaged app only, errors left to the page');
   assert.ok(!/native\.refresh\(true\)/.test(body), 'not forced: a read already running is joined, not repeated');
 });
 
@@ -43,7 +43,7 @@ test('a read that has started is joined by the page, not repeated (the host answ
     async installedModels() { calls++; await new Promise(r => setTimeout(r, 80)); return { install_dir: '/none', models: [] }; },
     async engine() { return { usable: false }; },
   };
-  const native = createNativeControl({ control, directory: process.env.TEMP + '/strata-a9-' + process.pid, spawnProcess: () => { throw new Error('no process'); }, fetcher: async () => Response.json({}), requests: () => [] });
+  const native = createNativeControl({ control, directory: process.env.TEMP + '/quasar-a9-' + process.pid, spawnProcess: () => { throw new Error('no process'); }, fetcher: async () => Response.json({}), requests: () => [] });
   try {
     const first = native.refresh(false), second = native.refresh(false);
     await Promise.allSettled([first, second]);

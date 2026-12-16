@@ -2,7 +2,7 @@
 """Release gate: the desktop app's model install and load must work for every family, source and backend profile with the app's own settings.
 
 Why: 0.2.26 shipped with Qwen4 installs that stopped in the app only ("images are not available ... use vision=no"; "python.exe -I is missing or out of date": the app's install mode
-(setup.CONTROL, STRATA_CONTROL_INSTALL=1) lets setup.run() start one thing only, a bundled tool of tools/, and the draft-layer step passed `-I -B` first), and Qwen4 UD-IQ4_XS / UD-IQ3_XXS
+(setup.CONTROL, QUASAR_CONTROL_INSTALL=1) lets setup.run() start one thing only, a bundled tool of tools/, and the draft-layer step passed `-I -B` first), and Qwen4 UD-IQ4_XS / UD-IQ3_XXS
 installs could not be loaded ("refers to missing files").  Every one of those passed all unit tests, because the unit tests replace setup.run() and never run the app's guard.
 This gate runs the real code in CONTROL mode; nothing is downloaded, installed or started, and nothing outside a temporary folder is written.
 
@@ -14,7 +14,7 @@ Stages (each prints one line per finding, `ok` or `FAIL`):
                   with the reason it cannot run in the app (a new call that is neither fails the gate)
   recorder        the argv the REAL code builds (setup.run replaced by a recorder: every Qwen4 GGUF quant's draft-layer chain and trunk/pack preparation, the Mac tools in a Control-shaped
                   folder, the tokenizer export of every engine program) goes through the ORIGINAL setup.run() app guard
-  plans           strata_mcp install_plan for every family x size x backend profile (NVIDIA 24 / 8 GB, AMD, Mac) with the settings the app sends (pictures yes/no/gpu/cpu, every Context
+  plans           quasar_mcp install_plan for every family x size x backend profile (NVIDIA 24 / 8 GB, AMD, Mac) with the settings the app sends (pictures yes/no/gpu/cpu, every Context
                   memory word, drafting, Loop, effort, low-RAM mode, tier, context): the schema, the plan and setup's own argument parser (the plan's arguments are parsed by setup.main's parser)
   config-ready    a Qwen4 GGUF install's run config is "ready" for the app with only the files of ITS quant on disk
   own-folders     a folder of the person's own Unsloth files (each quant's own names) is accepted by setup
@@ -46,7 +46,7 @@ NOT_APP_RUN_SITES = {
     "install_build_tools": "compiler and package-manager installs of a source build; never reached in CONTROL mode",
     "cmake_build": "the engine's CMake build (`--build`), refused for CONTROL by setup",
     "build_shape_engine": "compiles a shape engine from source; the app fetches it as a component",
-    "pull_onto_new_history": "git steps of `strata update` in a source checkout",
+    "pull_onto_new_history": "git steps of `quasar update` in a source checkout",
 }
 #: refusals the install-tests stage may see that are test artefacts, not app paths: (error, first three words of the argv)
 ALLOWED_TEST_REFUSALS = {
@@ -69,10 +69,10 @@ LEGIT_PLAN_REFUSALS = {
     "mac-64gb": (r"does not fit this Mac",),
     "intel-arc-16gb": (r"Intel Arc", r"Arc card"),
 }
-#: families an Intel Arc plan must succeed for (the Arc engines of this release: strata_control/intel_app.py); a plan for each of them has to exist on the Arc profile
+#: families an Intel Arc plan must succeed for (the Arc engines of this release: quasar_control/intel_app.py); a plan for each of them has to exist on the Arc profile
 INTEL_ARC_FAMILIES = ("ling-3.2-air", "inkling-2-mini")
 
-#: machines: what strata_mcp's hardware probe answers (an RTX 4090 box, a small NVIDIA box, an RX 7800 XT box, a 64 GB Mac)
+#: machines: what quasar_mcp's hardware probe answers (an RTX 4090 box, a small NVIDIA box, an RX 7800 XT box, a 64 GB Mac)
 PROFILES = {
     "nvidia-24gb": {"ram_gb": 64.0, "gpus": [{"index": 0, "name": "RTX 4090", "vram_gb": 24.0, "usable": True, "vendor": "nvidia", "arch": "89"}], "cpu": {"avx2": True}},
     "nvidia-8gb": {"ram_gb": 32.0, "gpus": [{"index": 0, "name": "RTX 3060 Ti", "vram_gb": 8.0, "usable": True, "vendor": "nvidia", "arch": "86"}], "cpu": {"avx2": True}},
@@ -104,12 +104,12 @@ def pin_environment(scratch: Path) -> None:
     home = scratch / "home"
     for sub in ("", "AppData/Roaming", "AppData/Local", ".config", ".local/share", ".cache"):
         (home / sub).mkdir(parents=True, exist_ok=True)
-    env = {"HOME": home, "USERPROFILE": home, "APPDATA": home / "AppData/Roaming", "LOCALAPPDATA": home / "AppData/Local", "STRATA_HOME": home / "strata",
+    env = {"HOME": home, "USERPROFILE": home, "APPDATA": home / "AppData/Roaming", "LOCALAPPDATA": home / "AppData/Local", "QUASAR_HOME": home / "quasar",
            "XDG_CONFIG_HOME": home / ".config", "XDG_DATA_HOME": home / ".local/share", "XDG_CACHE_HOME": home / ".cache"}
     for k, v in env.items():
         os.environ[k] = str(v)
-    os.environ["STRATA_CONTROL_INSTALL"] = "1"            # the app's install mode: read by setup.py at import
-    os.environ.pop("STRATA_NO_ACQUIRE", None)
+    os.environ["QUASAR_CONTROL_INSTALL"] = "1"            # the app's install mode: read by setup.py at import
+    os.environ.pop("QUASAR_NO_ACQUIRE", None)
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     sys.dont_write_bytecode = True
 
@@ -190,7 +190,7 @@ class Guard:
 
 
 def stage_recorder(S) -> None:
-    from strata_control import qwen4_family
+    from quasar_control import qwen4_family
     guard = Guard(S)
     recorded: list = []
     quiet = contextlib.redirect_stdout(io.StringIO())
@@ -226,7 +226,7 @@ def stage_recorder(S) -> None:
         line("recorder", True, f"all {len(recorded)} recorded install steps pass the app guard")
     # the engine programs' --export-tokenizer: the guard names the three programs by file name; the families' own program names must be among them
     for fam_mod, label in (("hy4_family", "Hy4-Flash"), ("ling32_family", "Ling-3.2-Air"), ("inkling_family", "Inkling-2-Mini")):
-        mod = __import__("strata_control." + fam_mod, fromlist=["EXE"])
+        mod = __import__("quasar_control." + fam_mod, fromlist=["EXE"])
         guard.check([str(Path(tempfile.gettempdir()) / mod.EXE), "--export-tokenizer", "model.strata", "out"], "recorder", f" ({label} program {mod.EXE})")
     if not recorded_tokenizer:
         print("RECORD-NOTE: no tokenizer export was recorded from the real functions (the program names are checked above)", file=sys.stderr)
@@ -235,7 +235,7 @@ def stage_recorder(S) -> None:
 
 def _record_tokenizer_exports(S, tmp: Path, recorder) -> int:
     """Call the three *_tokenizer_dir helpers with an engine program and no companion files; whatever they run is recorded."""
-    from strata_control import hy4_family, inkling_family, ling32_family
+    from quasar_control import hy4_family, inkling_family, ling32_family
     got = 0
     for label, call in (
         ("hy4", lambda eng, model, out: S.hy4_tokenizer_dir(model, out, eng, a=None, folder=model.parent, own=True, data=model.parent)),
@@ -263,7 +263,7 @@ def _mac_tools_in_a_control_folder(S, guard: Guard) -> None:
         root = Path(tmp) / "Control"
         for sub in ("tools", "metal/tools"):
             (root / sub).mkdir(parents=True)
-        names = {"metal/tools": ("metal_repack.py", "stream_experts.py"), "tools": ("iq_pack.py", "mtp_fetch.py", "mtp_pack.py", "mtp_rt.py", "strata_tokenizer.py", "qwen4_split_gguf.py")}
+        names = {"metal/tools": ("metal_repack.py", "stream_experts.py"), "tools": ("iq_pack.py", "mtp_fetch.py", "mtp_pack.py", "mtp_rt.py", "quasar_tokenizer.py", "qwen4_split_gguf.py")}
         for sub, files in names.items():
             for f in files:
                 (root / sub / f).write_text("# stand-in", encoding="utf-8")
@@ -314,19 +314,19 @@ def setup_parses(S, args: list) -> str | None:
 
 
 def stage_plans(S, root: Path) -> None:
-    import strata_mcp as M
-    from strata_control import qwen4_family
+    import quasar_mcp as M
+    from quasar_control import qwen4_family
     refusals_seen: dict = {}
     planned: set = set()
     failed: dict = {}
     plans = parsed = 0
     for pname, hw in PROFILES.items():
         with tempfile.TemporaryDirectory(prefix="gate-plan-") as tmp:
-            s = M.Strata(Path(tmp), root)
+            s = M.Quasar(Path(tmp), root)
             t = M.Tools(s)
             with mock.patch.object(s, "hardware", return_value=hw), mock.patch.object(s, "disk_free", return_value=5000.0), contextlib.redirect_stdout(io.StringIO()):
                 models, families, contexts, _src = s.tables()
-                schema = next(d for d in t.defs() if d["name"] == "strata_install")["inputSchema"]
+                schema = next(d for d in t.defs() if d["name"] == "quasar_install")["inputSchema"]
                 for family in families:
                     for model in s.sizes_of(models, family):
                         md = s.own_size(family, model) or models.get(model) or {}
@@ -378,8 +378,8 @@ def stage_plans(S, root: Path) -> None:
 # ------------------------------------------------------------------------------------------------ stage: config-ready, own-folders
 
 def stage_config_ready(S, root: Path) -> None:
-    import strata_mcp as M
-    from strata_control import qwen4_family as Q
+    import quasar_mcp as M
+    from quasar_control import qwen4_family as Q
     for build in Q.GGUF_BUILDS:
         with tempfile.TemporaryDirectory(prefix="gate-cfg-") as tmp:
             tmp = Path(tmp)
@@ -396,8 +396,8 @@ def stage_config_ready(S, root: Path) -> None:
             pack.mkdir(parents=True)
             args = Q.gguf_engine_args(trunk, shard2, pack=pack, profile=profile, ctx=131072)
             cfg = {"exe": sys.executable, "args": args, "port": 8080, "model_name": Q.model_key(build), "arch": Q.ARCH}
-            (state / f"strata-{Q.model_key(build)}.json").write_text(json.dumps(cfg), encoding="utf-8")
-            s = M.Strata(state, root)
+            (state / f"quasar-{Q.model_key(build)}.json").write_text(json.dumps(cfg), encoding="utf-8")
+            s = M.Quasar(state, root)
             desc = s.describe_config(s.configs()[0])
             if desc["ready"]:
                 line("config-ready", True, f"{build}: the install's run config is ready with only its own files", quiet_ok=True)
@@ -408,7 +408,7 @@ def stage_config_ready(S, root: Path) -> None:
 
 
 def stage_own_folders(S) -> None:
-    from strata_control import qwen4_family as Q
+    from quasar_control import qwen4_family as Q
     quiet = dict(say=lambda *a, **k: None, ok=lambda *a, **k: None, warn=lambda *a, **k: None, verify_sha256=lambda *a, **k: None)
     for build in Q.GGUF_BUILDS:
         with tempfile.TemporaryDirectory(prefix="gate-own-") as tmp:
@@ -432,8 +432,8 @@ def stage_own_folders(S) -> None:
 
 def stage_install_tests(root: Path, scratch: Path) -> None:
     out = scratch / "guard-audit.json"
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(HERE), os.environ.get("PYTHONPATH", "")]), STRATA_GUARD_AUDIT_OUT=str(out), PYTHONDONTWRITEBYTECODE="1")
-    env.pop("STRATA_CONTROL_INSTALL", None)                      # the tests import setup in their own mode: the plugin switches CONTROL on around each guard check
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(HERE), os.environ.get("PYTHONPATH", "")]), QUASAR_GUARD_AUDIT_OUT=str(out), PYTHONDONTWRITEBYTECODE="1")
+    env.pop("QUASAR_CONTROL_INSTALL", None)                      # the tests import setup in their own mode: the plugin switches CONTROL on around each guard check
     tests = [t for t in INSTALL_TESTS if (root / t).exists()]
     cmd = [sys.executable, "-B", "-m", "pytest", "-p", "app_guard_plugin", "-p", "no:cacheprovider", "-q", "--no-header", *tests]
     r = subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True, errors="replace", timeout=1500)
@@ -456,12 +456,12 @@ def stage_install_tests(root: Path, scratch: Path) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--root", default=str(REPO / "terminal"), help="the folder that holds setup.py, tools/, strata_control/, data/ (the Control's root, or terminal/ of a checkout)")
+    ap.add_argument("--root", default=str(REPO / "terminal"), help="the folder that holds setup.py, tools/, quasar_control/, data/ (the Control's root, or terminal/ of a checkout)")
     ap.add_argument("--skip-tests", action="store_true", help="leave out the install-tests stage (about 2 minutes)")
     ap.add_argument("--json", help="write the findings to this file")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
-    with tempfile.TemporaryDirectory(prefix="strata-app-gate-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="quasar-app-gate-") as scratch:
         scratch = Path(scratch)
         pin_environment(scratch)
         sys.path.insert(0, str(root / "tools"))
@@ -471,7 +471,7 @@ def main(argv=None) -> int:
         except Exception as e:  # noqa: BLE001
             line("control-mode", False, f"setup.py cannot be imported from {root}: {type(e).__name__}: {e}")
             return report(a)
-        line("control-mode", S.CONTROL is True, "setup.CONTROL is true (STRATA_CONTROL_INSTALL=1): the app's install mode")
+        line("control-mode", S.CONTROL is True, "setup.CONTROL is true (QUASAR_CONTROL_INSTALL=1): the app's install mode")
         stages = [("run-sites", lambda: stage_run_sites(S)), ("recorder", lambda: stage_recorder(S)), ("plans", lambda: stage_plans(S, root)),
                   ("config-ready", lambda: stage_config_ready(S, root)), ("own-folders", lambda: stage_own_folders(S))]
         if not a.skip_tests:

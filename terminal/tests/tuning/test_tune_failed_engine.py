@@ -12,9 +12,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import tune_commands as TC
-from strata_control import autotune, tune_session
-from strata_control.tune_session import StartFailed, WorkerSession
+from quasar_cli import tune_commands as TC
+from quasar_control import autotune, tune_session
+from quasar_control.tune_session import StartFailed, WorkerSession
 from tests.tuning.stub_session import FakeClock, StubSession
 from tests.tuning.test_autotune import BASE, make_ctx, speed_with
 
@@ -50,14 +50,14 @@ class FailedLogIsKept(unittest.TestCase):
             log = Path(tmp) / "engine-2.log"
             log.write_text("loading\nggml-cuda: out of memory: cudaMalloc\n")
             session = mock.Mock(failed_log=log)
-            with mock.patch.dict(os.environ, {"STRATA_PRESET_DIR": presets_dir}):
+            with mock.patch.dict(os.environ, {"QUASAR_PRESET_DIR": presets_dir}):
                 kept = TC._keep_failed_log(session)
             self.assertEqual(kept, Path(presets_dir) / "last-failed-engine.log")
             self.assertIn("cudaMalloc", kept.read_text())
             if os.name != "nt":
                 self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
             else:
-                from strata_control import private_files
+                from quasar_control import private_files
                 self.assertTrue(private_files.is_private(kept))
 
     def test_no_failed_engine_keeps_nothing(self):

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mcpRows } from '../server/agent/profile.mjs';
 
-test('Format 1: server with timeoutSec (e.g. from Strata custom tools settings)', () => {
+test('Format 1: server with timeoutSec (e.g. from Quasar custom tools settings)', () => {
   const env = {};
   const servers = {
     'my-mcp': {
@@ -18,7 +18,7 @@ test('Format 1: server with timeoutSec (e.g. from Strata custom tools settings)'
   assert.equal(rows[0].config.toolCallTimeoutMs, 300000);
 });
 
-test('Format 2: server with timeout_s (e.g. from strata-<model>.json or mcp_servers.json)', () => {
+test('Format 2: server with timeout_s (e.g. from quasar-<model>.json or mcp_servers.json)', () => {
   const env = {};
   const servers = {
     'relay-mcp': {
@@ -78,10 +78,10 @@ test('Format 5: Streamable HTTP server with timeoutSec', () => {
   assert.equal(rows[0].config.toolCallTimeoutMs, 600000);
 });
 
-test('Format 6: environment variable STRATA_MCP_TIMEOUT_MS fallback', () => {
-  const originalEnv = process.env.STRATA_MCP_TIMEOUT_MS;
+test('Format 6: environment variable QUASAR_MCP_TIMEOUT_MS fallback', () => {
+  const originalEnv = process.env.QUASAR_MCP_TIMEOUT_MS;
   try {
-    process.env.STRATA_MCP_TIMEOUT_MS = '500000';
+    process.env.QUASAR_MCP_TIMEOUT_MS = '500000';
     const env = {};
     const servers = {
       'fallback-mcp': {
@@ -93,15 +93,15 @@ test('Format 6: environment variable STRATA_MCP_TIMEOUT_MS fallback', () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].config.toolCallTimeoutMs, 500000);
   } finally {
-    if (originalEnv === undefined) delete process.env.STRATA_MCP_TIMEOUT_MS;
-    else process.env.STRATA_MCP_TIMEOUT_MS = originalEnv;
+    if (originalEnv === undefined) delete process.env.QUASAR_MCP_TIMEOUT_MS;
+    else process.env.QUASAR_MCP_TIMEOUT_MS = originalEnv;
   }
 });
 
 test('Format 7: explicit server timeout overrides environment variable', () => {
-  const originalEnv = process.env.STRATA_MCP_TIMEOUT_MS;
+  const originalEnv = process.env.QUASAR_MCP_TIMEOUT_MS;
   try {
-    process.env.STRATA_MCP_TIMEOUT_MS = '500000';
+    process.env.QUASAR_MCP_TIMEOUT_MS = '500000';
     const env = {};
     const servers = {
       'override-mcp': {
@@ -114,8 +114,8 @@ test('Format 7: explicit server timeout overrides environment variable', () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].config.toolCallTimeoutMs, 120000);
   } finally {
-    if (originalEnv === undefined) delete process.env.STRATA_MCP_TIMEOUT_MS;
-    else process.env.STRATA_MCP_TIMEOUT_MS = originalEnv;
+    if (originalEnv === undefined) delete process.env.QUASAR_MCP_TIMEOUT_MS;
+    else process.env.QUASAR_MCP_TIMEOUT_MS = originalEnv;
   }
 });
 
@@ -133,8 +133,8 @@ test('Format 8: string numeric values are safely parsed', () => {
 });
 
 test('Format 9: omitted timeout preserves undefined (client schema default applies)', () => {
-  const originalEnv = process.env.STRATA_MCP_TIMEOUT_MS;
-  delete process.env.STRATA_MCP_TIMEOUT_MS;
+  const originalEnv = process.env.QUASAR_MCP_TIMEOUT_MS;
+  delete process.env.QUASAR_MCP_TIMEOUT_MS;
   try {
     const env = {};
     const servers = {
@@ -147,6 +147,6 @@ test('Format 9: omitted timeout preserves undefined (client schema default appli
     assert.equal(rows.length, 1);
     assert.equal(rows[0].config.toolCallTimeoutMs, undefined);
   } finally {
-    if (originalEnv !== undefined) process.env.STRATA_MCP_TIMEOUT_MS = originalEnv;
+    if (originalEnv !== undefined) process.env.QUASAR_MCP_TIMEOUT_MS = originalEnv;
   }
 });

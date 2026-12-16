@@ -1,5 +1,5 @@
 #include "bmg_gdn_tiles.hpp"
-#include "strata/prefill/kernels.hpp"
+#include "quasar/prefill/kernels.hpp"
 #include "bmg_gdn_test_timing.hpp"
 #include <cstring>
 #include <random>
@@ -33,7 +33,7 @@ bool equal(sycl::queue& q, const float* a, const float* b, size_t count) {
     return true;
 }
 bool projection(sycl::queue& q, int rows, std::mt19937& rng, bool timing) {
-    namespace det = strata::prefill::strata_bf16_det;
+    namespace det = quasar::prefill::quasar_bf16_det;
     constexpr int k = 2560, n = 48, stride = 96;
     auto* x = operand<uint16_t>(q, rows * k, rng);
     auto* w = operand<uint16_t>(q, n * k, rng);
@@ -53,7 +53,7 @@ bool projection(sycl::queue& q, int rows, std::mt19937& rng, bool timing) {
     sycl::free(reference, q);
     return ok;
 }
-using strata::prefill::GdnConvPath;
+using quasar::prefill::GdnConvPath;
 const char* path_name(GdnConvPath path) {
     switch (path) {
         case GdnConvPath::Serial: return "serial";
@@ -65,7 +65,7 @@ const char* path_name(GdnConvPath path) {
 }
 
 bool expect_path(const sycl::queue& q, int rows, GdnConvPath expected) {
-    const auto actual = strata::prefill::select_gdn_conv_path(q, rows);
+    const auto actual = quasar::prefill::select_gdn_conv_path(q, rows);
     if (actual == expected) return true;
     std::fprintf(stderr, "GDN convolution dispatch at %d rows: expected %s, selected %s\n",
                  rows, path_name(expected), path_name(actual));
@@ -84,12 +84,12 @@ bool convolution(sycl::queue& q, int rows, std::mt19937& rng, bool timing,
     auto* reference = sycl::malloc_device<float>(size_t(rows) * c, q);
     q.memcpy(hist, history, 3 * c * sizeof(float));
     auto previous = [&] {
-        strata::prefill::gdn_conv_impl(history, x, w, reference, rows, 1e-6f, &q,
+        quasar::prefill::gdn_conv_impl(history, x, w, reference, rows, 1e-6f, &q,
                                        reference_path);
     };
     auto tiled = [&] {
-        if (use_dispatch) strata::prefill::gdn_conv(hist, x, w, result, rows, 1e-6f, &q);
-        else strata::prefill::gdn_conv_impl(hist, x, w, result, rows, 1e-6f, &q, GdnConvPath::Battlemage);
+        if (use_dispatch) quasar::prefill::gdn_conv(hist, x, w, result, rows, 1e-6f, &q);
+        else quasar::prefill::gdn_conv_impl(hist, x, w, result, rows, 1e-6f, &q, GdnConvPath::Battlemage);
     };
     previous();
     tiled();
@@ -103,10 +103,10 @@ bool convolution(sycl::queue& q, int rows, std::mt19937& rng, bool timing,
 } // namespace
 int main(int argc, char** argv) {
     auto& q = dpct::get_in_order_queue();
-    if (!strata::prefill::use_bmg_gdn_tiles(q, 8192))
+    if (!quasar::prefill::use_bmg_gdn_tiles(q, 8192))
         return 77;
     const bool timing = argc == 2 && std::string_view(argv[1]) == "--timing";
-    if (strata::prefill::use_bmg_gdn_tiles(q, 511) || !strata::prefill::use_bmg_gdn_tiles(q, 512))
+    if (quasar::prefill::use_bmg_gdn_tiles(q, 511) || !quasar::prefill::use_bmg_gdn_tiles(q, 512))
         return 1;
     std::mt19937 rng(981);
     if (argc == 2 && !timing) {

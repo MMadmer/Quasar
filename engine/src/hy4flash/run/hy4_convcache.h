@@ -1,4 +1,4 @@
-// hy4_convcache.h - SSD conversation cache for `strata-hy4 --serve`: parks the resident sequence on disk when another prompt takes the GPU, restores it
+// hy4_convcache.h - SSD conversation cache for `quasar-hy4 --serve`: parks the resident sequence on disk when another prompt takes the GPU, restores it
 // when its conversation returns, and supports rewinding the resident sequence to a shorter common prefix (two SWA ring snapshots: live + prompt-end).
 // Portable across Linux and Windows (HIP and CUDA).
 #pragma once

@@ -16,20 +16,20 @@ cases.push({mode:'valid-identity-alias',kind:'link',conflict:false});
 cases.push({mode:'valid-canonical-alias',kind:'link',conflict:false});
 
 for (const {mode,kind,conflict} of cases) test(`native file identity: ${mode} / ${kind}`,t=>{
- const scratch=realpathSync(mkdtempSync(join(tmpdir(),'strata-file-identity-')));
+ const scratch=realpathSync(mkdtempSync(join(tmpdir(),'quasar-file-identity-')));
  t.after(()=>rmSync(scratch,{recursive:true,force:true}));
  const home=join(scratch,'home');mkdirSync(home);
- const env={...process.env,STRATA_HOME:home,STRATA_DOCUMENTS_DIR:join(scratch,'documents'),STRATA_ID_MODE:mode,STRATA_ID_KIND:kind,STRATA_ID_EXPECT_CONFLICT:String(conflict)};
- delete env.STRATA_MODELS_DIR;
+ const env={...process.env,QUASAR_HOME:home,QUASAR_DOCUMENTS_DIR:join(scratch,'documents'),QUASAR_ID_MODE:mode,QUASAR_ID_KIND:kind,QUASAR_ID_EXPECT_CONFLICT:String(conflict)};
+ delete env.QUASAR_MODELS_DIR;
  const result=spawnSync(process.execPath,['--input-type=module','-e',`
   import assert from 'node:assert/strict';
   import fs from 'node:fs';
   import {syncBuiltinESMExports} from 'node:module';
   import {join} from 'node:path';
   const {mkdirSync,writeFileSync,readFileSync,symlinkSync}=fs;
-  const home=process.env.STRATA_HOME,mode=process.env.STRATA_ID_MODE,kind=process.env.STRATA_ID_KIND;
-  const original=join(home,'models'),other=join(home,'other-library'),alias=join(home,'Strata-data','models');
-  mkdirSync(original);mkdirSync(other);mkdirSync(join(home,'Strata-data'));
+  const home=process.env.QUASAR_HOME,mode=process.env.QUASAR_ID_MODE,kind=process.env.QUASAR_ID_KIND;
+  const original=join(home,'models'),other=join(home,'other-library'),alias=join(home,'Quasar-data','models');
+  mkdirSync(original);mkdirSync(other);mkdirSync(join(home,'Quasar-data'));
   writeFileSync(join(original,'original.gguf'),'GGUForiginal');writeFileSync(join(other,'other.gguf'),'GGUFother');
   const valid=mode.startsWith('valid-');
   if(kind==='directory'){mkdirSync(alias);writeFileSync(join(alias,'other.gguf'),'GGUFconflict');}
@@ -63,13 +63,13 @@ for (const {mode,kind,conflict} of cases) test(`native file identity: ${mode} / 
   const before={original:readFileSync(join(original,'original.gguf'),'utf8'),other:readFileSync(join(other,'other.gguf'),'utf8')};
   let error=null,value;
   try{value=store.nativeDataDirectory(store.MODELS_DIR);}catch(e){error=e;}
-  const trace={mode,kind,expectedConflict:process.env.STRATA_ID_EXPECT_CONFLICT==='true',rootID,aliasID,observed,threw:!!error,error:error?.message??null,value:value??null};
+  const trace={mode,kind,expectedConflict:process.env.QUASAR_ID_EXPECT_CONFLICT==='true',rootID,aliasID,observed,threw:!!error,error:error?.message??null,value:value??null};
   const json=JSON.stringify(trace,(_k,v)=>typeof v==='bigint'?String(v):v);
   console.log(json);
-  if(process.env.STRATA_IDENTITY_TRACE_DIR)writeFileSync(join(process.env.STRATA_IDENTITY_TRACE_DIR,mode+'-'+kind+'.json'),json+'\\n');
+  if(process.env.QUASAR_IDENTITY_TRACE_DIR)writeFileSync(join(process.env.QUASAR_IDENTITY_TRACE_DIR,mode+'-'+kind+'.json'),json+'\\n');
   if(mode==='stat-failure')assert.match(error?.message??'',/EACCES/,'filesystem identity errors must propagate');
-  else if(process.env.STRATA_ID_EXPECT_CONFLICT==='true')assert.throws(()=>{if(error)throw error;},/conflicts with another library/);
-  else{assert.equal(error,null);assert.equal(value,join(home,'Strata-data'));}
+  else if(process.env.QUASAR_ID_EXPECT_CONFLICT==='true')assert.throws(()=>{if(error)throw error;},/conflicts with another library/);
+  else{assert.equal(error,null);assert.equal(value,join(home,'Quasar-data'));}
   assert.equal(readFileSync(join(original,'original.gguf'),'utf8'),before.original);
   assert.equal(readFileSync(join(other,'other.gguf'),'utf8'),before.other);
   if(kind==='directory')assert.equal(readFileSync(join(alias,'other.gguf'),'utf8'),'GGUFconflict');

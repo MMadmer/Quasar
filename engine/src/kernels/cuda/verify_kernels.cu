@@ -1,21 +1,21 @@
-// src/kernels/cuda/verify_kernels.cu - see include/strata/kernels/verify_kernels.hpp.
+// src/kernels/cuda/verify_kernels.cu - see include/quasar/kernels/verify_kernels.hpp.
 //
 // The per-token arithmetic of every kernel here is transcribed from its single-token original (fused_gdn.cu,
 // elementwise.cu) with the same operation order, so a verify window reproduces plain decode bit for bit.
-#include "strata/kernels/verify_kernels.hpp"
-#include "strata/kernels/gdn_pairing.hpp"
-#include "strata/core/bw_dense_defaults.hpp"
-#include "strata/core/geometry.hpp"
-#include "strata/core/q4_opt.hpp"
-#include "strata/core/emulate.hpp"
-#include "strata/core/sm120_series.hpp"
-#include "strata/core/nv8211.hpp"
-#define STRATA_Q81_FASTMATH_DIV 1   // #3948: the q8_1 stores divide as native_mmvq.cu (--use_fast_math) does, see q8_1_finite.hpp
-#include "strata/kernels/q8_1_finite.hpp"   // #606: q8_1_ds
-#include "strata/kernels/window_start.hpp"  // KVA: the draft layer's window floor
-#include "strata/kernels/dp4a.hpp"
-#include "strata/kernels/gfx_arch.hpp"   // #3264: the gfx12 test of the multi-block head ops
-#include "strata/kernels/pdl.hpp"
+#include "quasar/kernels/verify_kernels.hpp"
+#include "quasar/kernels/gdn_pairing.hpp"
+#include "quasar/core/bw_dense_defaults.hpp"
+#include "quasar/core/geometry.hpp"
+#include "quasar/core/q4_opt.hpp"
+#include "quasar/core/emulate.hpp"
+#include "quasar/core/sm120_series.hpp"
+#include "quasar/core/nv8211.hpp"
+#define QUASAR_Q81_FASTMATH_DIV 1   // #3948: the q8_1 stores divide as native_mmvq.cu (--use_fast_math) does, see q8_1_finite.hpp
+#include "quasar/kernels/q8_1_finite.hpp"   // #606: q8_1_ds
+#include "quasar/kernels/window_start.hpp"  // KVA: the draft layer's window floor
+#include "quasar/kernels/dp4a.hpp"
+#include "quasar/kernels/gfx_arch.hpp"   // #3264: the gfx12 test of the multi-block head ops
+#include "quasar/kernels/pdl.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -30,11 +30,11 @@
 #include <utility>
 #include <vector>
 
-namespace strata::kernels {
+namespace quasar::kernels {
 namespace {
 
 constexpr int S = 128;          // GDN state size
-static_assert(S == strata::core::kCompiledGeometry.ssm_state_size, "verify_kernels is compiled for core/geometry.hpp");
+static_assert(S == quasar::core::kCompiledGeometry.ssm_state_size, "verify_kernels is compiled for core/geometry.hpp");
 constexpr int RG = 4;
 constexpr int RPG = S / RG;
 
@@ -108,13 +108,13 @@ __global__ void gdn_conv_commit_kernel(float* __restrict__ hist, const float* __
     hist[c * 3 + 2] = seq[2];
 }
 
-// `fast` of gdn_ab_body: bit 0 = STRATA_SMALL_UNR bit 1 (gdn_ab_fast).  The q4_lite 2048-wide read (STRATA_Q4_OPT) takes it on CUDA, as before.  A
-// HIP q4_lite build compiles it only for the STRATA_RDNA23 cards: there it also needs bit 1 (2), which gdn_ab_fast sets when q4_opt_enabled(), so
+// `fast` of gdn_ab_body: bit 0 = QUASAR_SMALL_UNR bit 1 (gdn_ab_fast).  The q4_lite 2048-wide read (QUASAR_Q4_OPT) takes it on CUDA, as before.  A
+// HIP q4_lite build compiles it only for the QUASAR_RDNA23 cards: there it also needs bit 1 (2), which gdn_ab_fast sets when q4_opt_enabled(), so
 // every other AMD card reads a 2048-wide row as a build without the macro did.
-#if defined(__HIPCC__) || defined(STRATA_USE_HIP)
-#define STRATA_GDN_AB_Q4W(fast) (((fast) & 2) != 0)
+#if defined(__HIPCC__) || defined(QUASAR_USE_HIP)
+#define QUASAR_GDN_AB_Q4W(fast) (((fast) & 2) != 0)
 #else
-#define STRATA_GDN_AB_Q4W(fast) ((fast) != 0)
+#define QUASAR_GDN_AB_Q4W(fast) ((fast) != 0)
 #endif
 
 template <int MAX_T = kVerifyNarrowT, bool EXACT_T = false>
@@ -131,8 +131,8 @@ __device__ __forceinline__ void gdn_ab_body(const int bx, const float* __restric
     float acc[MAX_T];
 #pragma unroll
     for (int t = 0; t < MAX_T; ++t) acc[t] = 0.0f;
-#ifdef STRATA_Q4_OPT   // qwen4-opt: the q4_lite width (2048, eight passes), the same FMAs in the same order as the loop below
-    if (STRATA_GDN_AB_Q4W(fast) && n == 2048) {
+#ifdef QUASAR_Q4_OPT   // qwen4-opt: the q4_lite width (2048, eight passes), the same FMAs in the same order as the loop below
+    if (QUASAR_GDN_AB_Q4W(fast) && n == 2048) {
 #pragma unroll
         for (int jj = 0; jj < 8; ++jj) {
             const int j = lane + 32 * jj;
@@ -158,7 +158,7 @@ __device__ __forceinline__ void gdn_ab_body(const int bx, const float* __restric
     } else
 #endif
     if (fast != 0 && n == 2560) {
-        // BW-DENSE (STRATA_SMALL_UNR bit 1): the same ten passes (j = lane + 32 jj, all < n / 8 = 320) with a constant trip count, so the
+        // BW-DENSE (QUASAR_SMALL_UNR bit 1): the same ten passes (j = lane + 32 jj, all < n / 8 = 320) with a constant trip count, so the
         // compiler can issue the weight and activation loads of several passes before the first FMA chain; the same FMAs in the same
         // order (pass ascending, token inside): bitwise the loop below.
 #pragma unroll
@@ -348,7 +348,7 @@ __global__ void __launch_bounds__(256) gdn_ab_wide_kburst_kernel(
     }
 }
 
-// 143-amdk (STRATA_FUSE_CONVAB): the conv + L2 norm and the a/b projections in ONE launch.  They read different inputs (the qkv
+// 143-amdk (QUASAR_FUSE_CONVAB): the conv + L2 norm and the a/b projections in ONE launch.  They read different inputs (the qkv
 // projection and the layer input) and write different outputs, so they only share a node: blocks [0, conv) run the conv body,
 // the following blocks (token row 0 only) the a/b body, each exactly as its own kernel.
 template <int MAX_T, bool EXACT_T>
@@ -368,7 +368,7 @@ __global__ void __launch_bounds__(S) gdn_conv_ab_kernel(int conv_blocks, float* 
 
 // State-only commit kernel: each head's 128 independent state columns are split across 4 blocks of 32 columns
 // (48 * 4 = 192 blocks of 128 threads across all SMs, vs 48 blocks of 512 threads), with no sq/o/norm/z/y work.
-// DBG (STRATA_DBG_GDN=1, #937): a window count the launch never allowed (n_keep is read from device memory; n_max is the
+// DBG (QUASAR_DBG_GDN=1, #937): a window count the launch never allowed (n_keep is read from device memory; n_max is the
 // rows the window holds) is reported and the commit skipped, where the fault would be a memory-aperture violation
 __device__ __forceinline__ void gdn_step_commit_body(float* __restrict__ state, const float* __restrict__ hbuf, int C,
                                                      const float* __restrict__ gate, const float* __restrict__ beta,
@@ -385,7 +385,7 @@ __global__ void __launch_bounds__(32 * RG, 4) gdn_step_commit_kernel(float* __re
     if (n <= 0) return;
     if (DBG && n > n_max) {
         if (blockIdx.x == 0 && blockIdx.y == 0 && threadIdx.x == 0 && threadIdx.y == 0)
-            printf("strata DBG: gdn_step_commit: n_keep is past the window's rows: commit skipped (#937)\n");
+            printf("quasar DBG: gdn_step_commit: n_keep is past the window's rows: commit skipped (#937)\n");
         return;
     }
     gdn_step_commit_body(state, hbuf, C, gate, beta, h_k, h_v, n);
@@ -435,7 +435,7 @@ __device__ __forceinline__ void gdn_step_commit_body(float* __restrict__ state, 
     const int col = blockIdx.y * 32 + col_local;
     const int rg = threadIdx.y;
     const int tid = rg * 32 + col_local;    // 0 .. 127
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;
     float s[RPG];
     float* base = state + ((size_t) (rg * RPG) * h_v + head) * S + col;
@@ -465,7 +465,7 @@ __device__ __forceinline__ void gdn_step_commit_body(float* __restrict__ state, 
     for (int r = 0; r < RPG; ++r) base[r * row_stride] = s[r];
 }
 
-// S26 (STRATA_QFUSE=1): the q8_1 image of a 32-column block, written by the warp that holds those columns with
+// S26 (QUASAR_QFUSE=1): the q8_1 image of a 32-column block, written by the warp that holds those columns with
 // native_quantize_q8_1_kernel's quantizer (the same XOR-tree max and sum, d = amax / 127, roundf(x / d), ds = (d, sum)).
 struct GdnQ81 { half2 ds; int8_t qs[32]; };
 __device__ __forceinline__ void gdn_q8_1_store(GdnQ81* __restrict__ xq, size_t idx, float xi) {
@@ -514,7 +514,7 @@ __global__ void __launch_bounds__(S * RG) gdn_step_norm_multi_kernel(float* __re
     const int head = blockIdx.x;
     const int col = threadIdx.x;
     const int rg = threadIdx.y;
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;             // q at [0, qk), k at [qk, 2qk), v at [2qk, ...)
     const int value_dim = S * h_v;
     const int n = ALL_OUT ? T : (n_keep ? *n_keep : T);
@@ -591,14 +591,14 @@ __global__ void __launch_bounds__(S * RG) gdn_step_norm_multi_kernel(float* __re
 #if !defined(__HIPCC__)
 // Deferred recurrence is an experimental rank-one expansion: it preserves FP32 storage but changes rounding.
 // Each CTA owns one (slot, head), including its counter. No host-side phase decision enters graph capture.
-#if defined(__CUDACC_VER_MAJOR__) && __CUDACC_VER_MAJOR__ >= 13 && !defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(__CUDACC_VER_MAJOR__) && __CUDACC_VER_MAJOR__ >= 13 && !defined(QUASAR_EXPERIMENTAL_SM60)
 __global__ __maxnreg__(96)
 #else
 __global__ __launch_bounds__(S * RG)
 #endif
 void gdn_deferred_kernel(GdnDeferredGroups grp, const float* h, int C,
         const float* gate, const float* beta, const float* z, const float* gamma, float eps, float* y, int hk, int hv) {
-#if defined(__CUDACC_VER_MAJOR__) && __CUDACC_VER_MAJOR__ >= 13 && !defined(STRATA_EXPERIMENTAL_SM60)
+#if defined(__CUDACC_VER_MAJOR__) && __CUDACC_VER_MAJOR__ >= 13 && !defined(QUASAR_EXPERIMENTAL_SM60)
     asm volatile (".pragma \"enable_smem_spilling\";");
 #endif
     __shared__ float pk[kGdnDeferredR - 1][S], pd[kGdnDeferredR - 1][S], pg[kGdnDeferredR - 1];
@@ -611,7 +611,7 @@ void gdn_deferred_kernel(GdnDeferredGroups grp, const float* h, int C,
     const int cnt = d->count;
     if (cnt < 0 || cnt >= kGdnDeferredR) return;
     const float* ht = h + (size_t) row * C;
-    const int qh = STRATA_GDN_QH(head, hk, hv);
+    const int qh = QUASAR_GDN_QH(head, hk, hv);
     if (rg == 0) { curq[col] = ht[qh * S + col]; curk[col] = ht[qk + qh * S + col]; }
     for (int idx = tid; idx < cnt * S; idx += S * RG) {
         const int j = idx / S, c = idx % S;
@@ -707,7 +707,7 @@ __global__ void __launch_bounds__(S * RG) gdn_deferred_flush_kernel(float* state
 }
 #endif  // !__HIPCC__
 
-// S25 (STRATA_GDN_SPLIT=1): the same recurrence with each head's 128 state columns over 4 blocks of 32 columns
+// S25 (QUASAR_GDN_SPLIT=1): the same recurrence with each head's 128 state columns over 4 blocks of 32 columns
 // (128 threads: the same (column, row group) threads, each with the same 32 state rows), so 4x the blocks of
 // gdn_step_norm_multi_kernel - which ran one 512-thread block per head (32 blocks) and read the 2 MB state of a layer
 // at ~60 GB/s. Every column's arithmetic is the original's; the output norm, which needs all 128 columns of a head,
@@ -733,7 +733,7 @@ __global__ void __launch_bounds__(GS_COLS * RG) gdn_step_split_kernel(float* __r
     const int col = c0 + lc;
     const int rg = threadIdx.y;
     const int tid = rg * GS_COLS + lc;
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;
     const int value_dim = S * h_v;
     const int n = n_keep ? *n_keep : T;
@@ -794,7 +794,7 @@ __global__ void __launch_bounds__(GS_COLS * RG) gdn_state_replay_kernel(float* _
     const int col = c0 + lc;
     const int rg = threadIdx.y;
     const int tid = rg * GS_COLS + lc;
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;
     const int n = n_keep ? *n_keep : T;
     float gv[MAXT], bv[MAXT], vv[MAXT];
@@ -879,11 +879,11 @@ __global__ void __launch_bounds__(S * RG) gdn_out_norm_kernel(const float* __res
     }
 }
 
-#if !defined(__HIPCC__) && STRATA_VERIFY_MAX_T >= 8
+#if !defined(__HIPCC__) && QUASAR_VERIFY_MAX_T >= 8
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 900)
-#define STRATA_GDN_PDL_RESTRICT
+#define QUASAR_GDN_PDL_RESTRICT
 #else
-#define STRATA_GDN_PDL_RESTRICT __restrict__
+#define QUASAR_GDN_PDL_RESTRICT __restrict__
 #endif
 
 // Blackwell sm_120 1-warp BV=8 GDN recurrence (sglang#55370): GS_COLS = 8, RG = 4 -> 32 threads (1 warp/CTA),
@@ -902,7 +902,7 @@ __global__ void __launch_bounds__(32) gdn_step_split8_kernel(float* state_, cons
     const int lc = lane & 7;             // 0..7: local column
     const int rg = lane >> 3;            // 0..3: row group
     const int col = c0 + lc;
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;
     const int value_dim = S * h_v;
     const size_t row_stride = (size_t) h_v * S;
@@ -916,12 +916,12 @@ __global__ void __launch_bounds__(32) gdn_step_split8_kernel(float* state_, cons
     }
 
     pdl_wait();
-    float* STRATA_GDN_PDL_RESTRICT state = state_;
-    const float* STRATA_GDN_PDL_RESTRICT hbuf = hbuf_;
-    const float* STRATA_GDN_PDL_RESTRICT gate = gate_;
-    const float* STRATA_GDN_PDL_RESTRICT beta = beta_;
-    float* STRATA_GDN_PDL_RESTRICT y = y_;
-    const int32_t* STRATA_GDN_PDL_RESTRICT n_keep = n_keep_;
+    float* QUASAR_GDN_PDL_RESTRICT state = state_;
+    const float* QUASAR_GDN_PDL_RESTRICT hbuf = hbuf_;
+    const float* QUASAR_GDN_PDL_RESTRICT gate = gate_;
+    const float* QUASAR_GDN_PDL_RESTRICT beta = beta_;
+    float* QUASAR_GDN_PDL_RESTRICT y = y_;
+    const int32_t* QUASAR_GDN_PDL_RESTRICT n_keep = n_keep_;
 
     const int n = RO_STATE ? T : (n_keep ? *n_keep : T);
     float* base = state + ((size_t) (rg * RPG) * h_v + head) * S + col;
@@ -985,10 +985,10 @@ __global__ void __launch_bounds__(S * RG) gdn_out_norm_pdl_kernel(const float* z
     const int tid = rg * S + col;
     const float gval = gamma_[col];
     pdl_wait();
-    const float* STRATA_GDN_PDL_RESTRICT z = z_;
-    float* STRATA_GDN_PDL_RESTRICT y = y_;
-    const int32_t* STRATA_GDN_PDL_RESTRICT n_keep = n_keep_;
-    GdnQ81* STRATA_GDN_PDL_RESTRICT xq = xq_;
+    const float* QUASAR_GDN_PDL_RESTRICT z = z_;
+    float* QUASAR_GDN_PDL_RESTRICT y = y_;
+    const int32_t* QUASAR_GDN_PDL_RESTRICT n_keep = n_keep_;
+    GdnQ81* QUASAR_GDN_PDL_RESTRICT xq = xq_;
     const int n = n_keep ? *n_keep : T;
     if (t >= n) { pdl_trigger(); return; }
     const int value_dim = S * h_v;
@@ -1057,7 +1057,7 @@ __global__ void __launch_bounds__(WARPS * 32, WARPS == 1 ? 8 : (WARPS == 2 ? 4 :
     const int lc = lane & 7;
     const int rg = lane >> 3;
     const int col = ((int) blockIdx.y * WARPS + warp) * GS_COLS8 + lc;
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;
     const int value_dim = S * h_v;
     const size_t row_stride = (size_t) h_v * S;
@@ -1070,12 +1070,12 @@ __global__ void __launch_bounds__(WARPS * 32, WARPS == 1 ? 8 : (WARPS == 2 ? 4 :
     }
 
     pdl_wait();
-    float* STRATA_GDN_PDL_RESTRICT state = state_;
-    const float* STRATA_GDN_PDL_RESTRICT hbuf = hbuf_;
-    const float* STRATA_GDN_PDL_RESTRICT gate = gate_;
-    const float* STRATA_GDN_PDL_RESTRICT beta = beta_;
-    float* STRATA_GDN_PDL_RESTRICT y = y_;
-    const int32_t* STRATA_GDN_PDL_RESTRICT n_keep = n_keep_;
+    float* QUASAR_GDN_PDL_RESTRICT state = state_;
+    const float* QUASAR_GDN_PDL_RESTRICT hbuf = hbuf_;
+    const float* QUASAR_GDN_PDL_RESTRICT gate = gate_;
+    const float* QUASAR_GDN_PDL_RESTRICT beta = beta_;
+    float* QUASAR_GDN_PDL_RESTRICT y = y_;
+    const int32_t* QUASAR_GDN_PDL_RESTRICT n_keep = n_keep_;
 
     const int n = RO_STATE ? T : (n_keep ? *n_keep : T);
     float* base = state + ((size_t) (rg * RPG) * h_v + head) * S + col;
@@ -1210,10 +1210,10 @@ __global__ void __launch_bounds__(S) gdn_out_norm_pdl_128_kernel(
     const int col = (int) threadIdx.x;
     const float gval = gamma_[col];
     pdl_wait();
-    const float* STRATA_GDN_PDL_RESTRICT z = z_;
-    float* STRATA_GDN_PDL_RESTRICT y = y_;
-    const int32_t* STRATA_GDN_PDL_RESTRICT n_keep = n_keep_;
-    GdnQ81* STRATA_GDN_PDL_RESTRICT xq = xq_;
+    const float* QUASAR_GDN_PDL_RESTRICT z = z_;
+    float* QUASAR_GDN_PDL_RESTRICT y = y_;
+    const int32_t* QUASAR_GDN_PDL_RESTRICT n_keep = n_keep_;
+    GdnQ81* QUASAR_GDN_PDL_RESTRICT xq = xq_;
     const int n = n_keep ? *n_keep : T;
     if (t >= n) { pdl_trigger(); return; }
     const int value_dim = S * h_v;
@@ -1236,7 +1236,7 @@ __global__ void __launch_bounds__(S) gdn_out_norm_pdl_128_kernel(
 #endif
 
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 // R9700 (gfx1201, wave32): 2-way BF16 WMMA GDN alpha+beta gate projection (64 rows x 2048 K, T <= 16).
 __global__ void __launch_bounds__(256) gdn_ab_wmma_r97_kernel(
     const float* __restrict__ x, const uint16_t* __restrict__ wa, const uint16_t* __restrict__ wb,
@@ -1425,7 +1425,7 @@ __global__ void __launch_bounds__(32) gdn_step_split8_r97_kernel(
     const int lc = lane & 7;
     const int rg = lane >> 3;
     const int col = c0 + lc;
-    const int qh = STRATA_GDN_QH(head, h_k, h_v);
+    const int qh = QUASAR_GDN_QH(head, h_k, h_v);
     const int qk = S * h_k;
     const int value_dim = S * h_v;
     const size_t row_stride = (size_t) h_v * S;
@@ -1768,7 +1768,7 @@ void row_top_prob(const float* logits, int n_rows, int n_vocab, const int32_t* i
     check("row_top_prob");
 }
 
-#if !defined(STRATA_HIP_GFX906)   // wave32 kernels (CUDA and RDNA HIP; wave64 gfx906 keeps the one-block kernels)
+#if !defined(QUASAR_HIP_GFX906)   // wave32 kernels (CUDA and RDNA HIP; wave64 gfx906 keeps the one-block kernels)
 namespace {
 
 #if defined(__HIPCC__)
@@ -1999,11 +1999,11 @@ void or_u32_rows(uint32_t* dst, const uint32_t* src, int n, void* stream) {
 }
 
 bool multi_block_head_ops() {
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
     return false;
 #else
     static const int env = [] {
-        const char* v = std::getenv("STRATA_MULTI_BLOCK_ARGMAX");
+        const char* v = std::getenv("QUASAR_MULTI_BLOCK_ARGMAX");
         return v != nullptr ? (std::atoi(v) != 0 ? 1 : 0) : -1;
     }();
     if (env == 0) return false;
@@ -2013,7 +2013,7 @@ bool multi_block_head_ops() {
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
     if (arch[dev] == 0) {
         cudaDeviceProp p{};
-        arch[dev] = (cudaGetDeviceProperties(&p, dev) == cudaSuccess && strata::kernels::gfx_arch_is_gfx12(p.gcnArchName)) ? 1 : 2;
+        arch[dev] = (cudaGetDeviceProperties(&p, dev) == cudaSuccess && quasar::kernels::gfx_arch_is_gfx12(p.gcnArchName)) ? 1 : 2;
     }
     return arch[dev] == 1;
 #else
@@ -2023,11 +2023,11 @@ bool multi_block_head_ops() {
 }
 
 bool argmax_rows_wanted() {
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
     return false;
 #else
     static const int env = [] {
-        const char* v = std::getenv("STRATA_ARGMAX_ROWS");
+        const char* v = std::getenv("QUASAR_ARGMAX_ROWS");
         return v != nullptr ? (std::atoi(v) != 0 ? 1 : 0) : -1;
     }();
     if (env >= 0) return env != 0 && multi_block_head_ops();
@@ -2037,17 +2037,17 @@ bool argmax_rows_wanted() {
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
     if (arch[dev] == 0) {
         cudaDeviceProp p{};
-        arch[dev] = (cudaGetDeviceProperties(&p, dev) == cudaSuccess && strata::kernels::gfx_arch_is_gfx12(p.gcnArchName)) ? 1 : 2;
+        arch[dev] = (cudaGetDeviceProperties(&p, dev) == cudaSuccess && quasar::kernels::gfx_arch_is_gfx12(p.gcnArchName)) ? 1 : 2;
     }
     return arch[dev] == 1 && multi_block_head_ops();
 #else
-    // sm_80 to sm_89, and sm_7x with STRATA_ARGMAX_ROWS_SM70=1: sample_tokens' greedy pick there is the one-block kernel (sm_90+ has the cluster kernel)
+    // sm_80 to sm_89, and sm_7x with QUASAR_ARGMAX_ROWS_SM70=1: sample_tokens' greedy pick there is the one-block kernel (sm_90+ has the cluster kernel)
     static const bool want = [] {
         int dev = 0, major = 0;
         if (cudaGetDevice(&dev) != cudaSuccess || cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess)
             return false;
-        if (major == 7) {   // STRATA_ARGMAX_ROWS_SM70=1: opt-in on Volta (measured on sm_70 only)
-            const char* e = std::getenv("STRATA_ARGMAX_ROWS_SM70");
+        if (major == 7) {   // QUASAR_ARGMAX_ROWS_SM70=1: opt-in on Volta (measured on sm_70 only)
+            const char* e = std::getenv("QUASAR_ARGMAX_ROWS_SM70");
             return e != nullptr && std::atoi(e) != 0;
         }
         return major == 8;
@@ -2078,13 +2078,13 @@ void window_ids(int32_t* steps, int n, int window, int32_t* ids, int64_t ids_str
 
 namespace {
 // window_ids with a floor read from (mapped) memory when the kernel RUNS: the captured graph keeps the pointer, the
-// value changes between sessions.  A floor of 0 gives window_ids' selection exactly (strata::kernels::window_start).
+// value changes between sessions.  A floor of 0 gives window_ids' selection exactly (quasar::kernels::window_start).
 __global__ void window_ids_floor_kernel(int32_t* steps, int window, int32_t* ids, long long stride,
                                         const volatile int32_t* floor_cell) {
     const int q = blockIdx.y;
     int32_t* st = steps + q * 4;
     const int n_kv = st[1];
-    const int start = strata::kernels::window_start(n_kv, window, *floor_cell);
+    const int start = quasar::kernels::window_start(n_kv, window, *floor_cell);
     const int width = n_kv - start;
     for (int j = blockIdx.x * blockDim.x + threadIdx.x; j < width; j += gridDim.x * blockDim.x)
         ids[q * stride + j] = start + j;
@@ -2178,9 +2178,9 @@ bool gdn_commit_layers(float* state, int64_t state_stride, int64_t conv_off, con
                        int conv_channels, int h_k, int h_v, int n_max, int n_layers, const int32_t* n_keep, void* stream) {
     // the per-layer commit's kernel choice (gdn_step_norm_multi below): only its state-only kernel is batched here
     static const bool per_layer = [] {
-        const char* sp = std::getenv("STRATA_GDN_SPLIT");
-        const char* cs = std::getenv("STRATA_GDN_COMMIT_SPLIT");
-        const char* dbg = std::getenv("STRATA_DBG_GDN");
+        const char* sp = std::getenv("QUASAR_GDN_SPLIT");
+        const char* cs = std::getenv("QUASAR_GDN_COMMIT_SPLIT");
+        const char* dbg = std::getenv("QUASAR_DBG_GDN");
         return (sp && std::atoi(sp) == 1) || (cs && cs[0] == '0') || (dbg && dbg[0] == '1');
     }();
     // n_max: the window's rows (kVerifyLongT with --lookup-max-t; both kernels loop over the kept rows, no per-row arrays)
@@ -2197,14 +2197,14 @@ bool gdn_commit_layers(float* state, int64_t state_stride, int64_t conv_off, con
     return true;
 }
 
-// BW-DENSE STRATA_SMALL_UNR bit 1: see gdn_ab_body (bw_dense_defaults.hpp: on for a 12.0 card, else off; the variable wins)
+// BW-DENSE QUASAR_SMALL_UNR bit 1: see gdn_ab_body (bw_dense_defaults.hpp: on for a 12.0 card, else off; the variable wins)
 static int gdn_ab_fast() {
     static int per_dev[64];   // 0 unknown, else bit + 1
-    const char* e = std::getenv("STRATA_SMALL_UNR");
+    const char* e = std::getenv("QUASAR_SMALL_UNR");
 #if defined(__HIPCC__)
-    // HIP: bit 1 (STRATA_GDN_AB_Q4W) only with bit 0 and where q4_opt_enabled() (the STRATA_RDNA23 cards; a constant false without STRATA_Q4_OPT)
+    // HIP: bit 1 (QUASAR_GDN_AB_Q4W) only with bit 0 and where q4_opt_enabled() (the QUASAR_RDNA23 cards; a constant false without QUASAR_Q4_OPT)
     const int b = e != nullptr ? (std::atoi(e) >> 1) & 1 : 0;
-    return b != 0 && strata::core::q4_opt_enabled() ? 3 : b;
+    return b != 0 && quasar::core::q4_opt_enabled() ? 3 : b;
 #else
     if (e != nullptr) return (std::atoi(e) >> 1) & 1;
     int dev = 0;
@@ -2214,7 +2214,7 @@ static int gdn_ab_fast() {
         const bool ok = cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                         cudaDeviceGetAttribute(&mi, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
         if (!ok) cudaGetLastError();
-        per_dev[dev] = 1 + (ok ? ((strata::small_unr_default(ma, mi) >> 1) & 1) : 0);
+        per_dev[dev] = 1 + (ok ? ((quasar::small_unr_default(ma, mi) >> 1) & 1) : 0);
     }
     return per_dev[dev] - 1;
 #endif
@@ -2225,9 +2225,9 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
         std::fprintf(stderr, "gdn_ab_multi: invalid arguments\n");
         std::exit(1);
     }
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::r9700_q4_gdn_ab_wmma() &&
-        n_embd == 2048 && h_v == 32 && n_tok >= strata::core::r9700_q4_dense_wmma_min_t() && n_tok <= 64 &&
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::r9700_q4_gdn_ab_wmma() &&
+        n_embd == 2048 && h_v == 32 && n_tok >= quasar::core::r9700_q4_dense_wmma_min_t() && n_tok <= 64 &&
         (reinterpret_cast<uintptr_t>(x) & 15u) == 0 &&
         (reinterpret_cast<uintptr_t>(w_alpha) & 15u) == 0 && (reinterpret_cast<uintptr_t>(w_beta) & 15u) == 0) {
         if (n_tok <= 16) {
@@ -2352,23 +2352,23 @@ void gdn_step_norm_groups_q8(const GdnGroups& groups, const float* h, int conv_c
 void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const float* gate, const float* beta,
                          const float* z, const float* gamma, float eps, float* y, int h_k, int h_v, int n_tok,
                          const int32_t* n_keep, void* stream, int t_out_begin, void* xq_out) {
-    GdnQ81* const xq = static_cast<GdnQ81*>(xq_out);   // S26: non-null = also the outputs' q8_1 (STRATA_QFUSE)
+    GdnQ81* const xq = static_cast<GdnQ81*>(xq_out);   // S26: non-null = also the outputs' q8_1 (QUASAR_QFUSE)
     // n_tok: up to kVerifyLongT (a long window's second token group replays the state from its first token); the
-    // default kernels loop over the tokens, the STRATA_GDN_SPLIT ones hold kVerifyMaxT per thread
+    // default kernels loop over the tokens, the QUASAR_GDN_SPLIT ones hold kVerifyMaxT per thread
     static const int split_min_t = [] {
-        if (const char* v = std::getenv("STRATA_GDN_SPLIT")) {
+        if (const char* v = std::getenv("QUASAR_GDN_SPLIT")) {
             if (v[0] == '\0' || v[0] == '0') return 0;
             const int n = std::atoi(v);
             return n > 1 ? n : 2;
         }
 #if !defined(__HIPCC__)
         if constexpr (kVerifyMaxT >= 16) {
-            if (!strata::qwen_defaults_026()) {
+            if (!quasar::qwen_defaults_026()) {
                 int dev = 0, maj = 0, mnr = 0;
                 if (cudaGetDevice(&dev) == cudaSuccess &&
                     cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                     cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess &&
-                    (strata::sm120_default(maj, mnr) || (strata::cc_of(maj, mnr) == 86 && strata::sm86_series())) && strata::nv8211_device(dev)) {
+                    (quasar::sm120_default(maj, mnr) || (quasar::cc_of(maj, mnr) == 86 && quasar::sm86_series())) && quasar::nv8211_device(dev)) {
                     return 16;
                 }
                 (void) cudaGetLastError();
@@ -2383,8 +2383,8 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         std::fprintf(stderr, "gdn_step_norm_multi: invalid arguments\n");
         std::exit(1);
     }
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (strata::core::r9700_q4_active() && strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_GDN_SPLIT8", false) &&
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (quasar::core::r9700_q4_active() && quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_GDN_SPLIT8", false) &&
         n_tok <= kVerifyMaxT && (((uintptr_t) h & 15u) == 0) && ((conv_channels & 3) == 0)) {
         cudaStream_t st = (cudaStream_t) stream;
         const bool want_out = (t_out_begin < n_tok);
@@ -2413,17 +2413,17 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         return;
     }
 #endif
-#if !defined(__HIPCC__) && STRATA_VERIFY_MAX_T >= 8
+#if !defined(__HIPCC__) && QUASAR_VERIFY_MAX_T >= 8
     {
-        // STRATA_GDN_PIPE_T8=1 (opt-in, CUDA sm_80+): 0-ULP bit-exact 2-warp double-buffered cp.async.cg GDN
+        // QUASAR_GDN_PIPE_T8=1 (opt-in, CUDA sm_80+): 0-ULP bit-exact 2-warp double-buffered cp.async.cg GDN
         // recurrence (256 CTAs x 64t, CH=4) + 128-thread PDL output norm for T>=2 (mode 14).
-        // STRATA_GDN_W64_PIPE: =0 disables; =1/2/4 (WARPS=1/2/4) for T>=16; =8/14 (WARPS=1/2) for T>=2; =9/10/12 (WARPS=1/2/4) for T>=1.
+        // QUASAR_GDN_W64_PIPE: =0 disables; =1/2/4 (WARPS=1/2/4) for T>=16; =8/14 (WARPS=1/2) for T>=2; =9/10/12 (WARPS=1/2/4) for T>=1.
         const int w64_pipe_mode = [] {
             static const int env_mode = [] {
-                if (const char* t8 = std::getenv("STRATA_GDN_PIPE_T8")) {
+                if (const char* t8 = std::getenv("QUASAR_GDN_PIPE_T8")) {
                     if (t8[0] == '1' && t8[1] == '\0') return 14;
                 }
-                const char* v = std::getenv("STRATA_GDN_W64_PIPE");
+                const char* v = std::getenv("QUASAR_GDN_W64_PIPE");
                 if (v == nullptr) return -1;
                 if (v[0] == '\0' || v[0] == '0') return 0;
                 const int m = std::atoi(v);
@@ -2452,12 +2452,12 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 } else if (env_mode > 0) {
                     resolved = env_mode;
                 } else if constexpr (kVerifyMaxT >= 16) {
-                    if (!strata::qwen_defaults_026() && strata::sm120_series() &&
+                    if (!quasar::qwen_defaults_026() && quasar::sm120_series() &&
                         fa.binaryVersion >= 90 && fa.ptxVersion >= 90) {
                         int maj = 0, mnr = 0;
                         if (cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                             cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess) {
-                            if (strata::is_sm120(maj, mnr) && strata::nv8211_device(dev)) resolved = 1;
+                            if (quasar::is_sm120(maj, mnr) && quasar::nv8211_device(dev)) resolved = 1;
                         } else {
                             (void) cudaGetLastError();
                         }
@@ -2506,7 +2506,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         }
         const int bv8_min_t = [] {
             static const int env_min_t = [] {
-                const char* v = std::getenv("STRATA_GDN_BV8");
+                const char* v = std::getenv("QUASAR_GDN_BV8");
                 if (v == nullptr) return -1;
                 if (v[0] == '\0' || v[0] == '0') return 0;
                 const int n = std::atoi(v);
@@ -2534,12 +2534,12 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 } else if (env_min_t > 0) {
                     resolved = env_min_t;
                 } else if constexpr (kVerifyMaxT >= 16) {
-                    if (!strata::qwen_defaults_026() && strata::sm120_series() &&
+                    if (!quasar::qwen_defaults_026() && quasar::sm120_series() &&
                         fa.binaryVersion >= 90 && fa.ptxVersion >= 90) {
                         int maj = 0, mnr = 0;
                         if (cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                             cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess) {
-                            if (strata::is_sm120(maj, mnr) && strata::nv8211_device(dev)) resolved = 2;
+                            if (quasar::is_sm120(maj, mnr) && quasar::nv8211_device(dev)) resolved = 2;
                         } else {
                             (void) cudaGetLastError();
                         }
@@ -2571,7 +2571,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         }
     }
 #endif
-    // S26: the split runs where it is faster (n_tok >= split_min_t; STRATA_GDN_SPLIT=16 keeps T<=15 on single-kernel
+    // S26: the split runs where it is faster (n_tok >= split_min_t; QUASAR_GDN_SPLIT=16 keeps T<=15 on single-kernel
     // fused path for fresh decode while saturating all 82 SMs with 128 blocks at T=16..64!)
     if (split && (t_out_begin >= n_tok ? (n_tok >= split_min_t) : (n_tok - t_out_begin >= split_min_t))) {
         const dim3 grid((unsigned) h_v, S / GS_COLS), block(GS_COLS, RG);
@@ -2602,11 +2602,11 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         return;
     }
     static const bool commit_split = [] {
-        const char* e = std::getenv("STRATA_GDN_COMMIT_SPLIT");
+        const char* e = std::getenv("QUASAR_GDN_COMMIT_SPLIT");
         return !e || e[0] != '0';
     }();
     if (commit_split && n_keep != nullptr && t_out_begin >= n_tok) {
-        static const bool dbg = [] { const char* e = std::getenv("STRATA_DBG_GDN"); return e && e[0] == '1'; }();
+        static const bool dbg = [] { const char* e = std::getenv("QUASAR_DBG_GDN"); return e && e[0] == '1'; }();
         if (dbg) gdn_step_commit_kernel<true><<<dim3((unsigned) h_v, 4u), dim3(32, RG), 0, (cudaStream_t) stream>>>(
             state, h, conv_channels, gate, beta, h_k, h_v, n_keep, n_tok);
         else gdn_step_commit_kernel<false><<<dim3((unsigned) h_v, 4u), dim3(32, RG), 0, (cudaStream_t) stream>>>(
@@ -2633,9 +2633,9 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
 
 namespace {
 // the GPU's clock in ns (the same sources as gpu_stamp_kernel)
-__device__ __forceinline__ unsigned long long strata_now_ns() {
+__device__ __forceinline__ unsigned long long quasar_now_ns() {
     unsigned long long t;
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
     t = wall_clock64() * 40ull;
 #elif defined(__HIPCC__)
     t = wall_clock64() * 10ull;
@@ -2650,14 +2650,14 @@ __global__ void wait_flag_ge_kernel(const volatile uint32_t* flag, uint32_t valu
     // Windows WDDM enforces a strict 2,000 ms TdrDelay; cap a single spin to 1,200 ms so an extreme
     // host/NVMe stall never resets the display driver.
     constexpr unsigned long long kWddmTdrEscapeNs = 1'200'000'000ull;
-    const unsigned long long t0 = strata_now_ns();
+    const unsigned long long t0 = quasar_now_ns();
     uint32_t iter = 0;
     while (*flag < value) {
-        strata_spin_pause();
-        if ((++iter & 255u) == 0u && strata_now_ns() - t0 > kWddmTdrEscapeNs) break;
+        quasar_spin_pause();
+        if ((++iter & 255u) == 0u && quasar_now_ns() - t0 > kWddmTdrEscapeNs) break;
     }
 #else
-    while (*flag < value) strata_spin_pause();
+    while (*flag < value) quasar_spin_pause();
 #endif
     __threadfence_system();
 }
@@ -2671,10 +2671,10 @@ __global__ void wait_handoff_kernel(const volatile uint32_t* flag, uint32_t valu
     constexpr unsigned long long kWddmCapNs = 1'200'000'000ull;
     if (timeout_ns == 0ull || timeout_ns > kWddmCapNs) timeout_ns = kWddmCapNs;
 #endif
-    const unsigned long long t0 = timeout_ns ? strata_now_ns() : 0ull;
+    const unsigned long long t0 = timeout_ns ? quasar_now_ns() : 0ull;
     while (*flag < value) {
-        strata_spin_pause();
-        if (timeout_ns && strata_now_ns() - t0 > timeout_ns) {
+        quasar_spin_pause();
+        if (timeout_ns && quasar_now_ns() - t0 > timeout_ns) {
             *(volatile uint32_t*) err = 1u;
             __threadfence_system();
             return;
@@ -2697,7 +2697,7 @@ __global__ void handoff_publish_kernel(float* dst, const float* __restrict__ a, 
         if (prev == gridDim.x - 1) {   // every block's payload is out: raise the next stage's flag
             *(volatile uint32_t*) counter = 0u;
             __threadfence_system();
-            if (drop == nullptr || *drop == 0u) {   // test hook (STRATA_TEST_HANDOFF_DROP): a lost publish
+            if (drop == nullptr || *drop == 0u) {   // test hook (QUASAR_TEST_HANDOFF_DROP): a lost publish
                 *(volatile uint32_t*) flag = 1u;
                 __threadfence_system();
             }
@@ -2708,10 +2708,10 @@ __global__ void handoff_publish_kernel(float* dst, const float* __restrict__ a, 
 // wait_flag_ge, with the GPU's clock as it arrives (t_in) and as it leaves (t_out), either may be null
 __global__ void wait_flag_ge_stamped_kernel(const volatile uint32_t* flag, uint32_t value, volatile unsigned long long* t_in,
                                             volatile unsigned long long* t_out) {
-    if (t_in != nullptr) *t_in = strata_now_ns();
-    while (*flag < value) strata_spin_pause();
+    if (t_in != nullptr) *t_in = quasar_now_ns();
+    while (*flag < value) quasar_spin_pause();
     __threadfence_system();
-    if (t_out != nullptr) *t_out = strata_now_ns();
+    if (t_out != nullptr) *t_out = quasar_now_ns();
 }
 }  // namespace
 
@@ -2739,10 +2739,10 @@ namespace {
 // one block size per window class, so a narrow window launches exactly the 128-thread kernel it always did.
 constexpr int kResidentPlanNarrow = 128;
 constexpr int kResidentPlanMax =
-    (kVerifyMaxT * (int) strata::core::kCompiledGeometry.n_expert_used > 512) ? 1024
+    (kVerifyMaxT * (int) quasar::core::kCompiledGeometry.n_expert_used > 512) ? 1024
     : (kVerifyMaxT > 16 ? 512 : (kVerifyMaxT > kVerifyNarrowT ? 256 : kResidentPlanNarrow));
 static_assert(kVerifyNarrowT * 10 <= kResidentPlanNarrow, "resident_plan: one thread per entry");
-static_assert(kVerifyMaxT * (int) strata::core::kCompiledGeometry.n_expert_used <= kResidentPlanMax, "resident_plan: one thread per entry");
+static_assert(kVerifyMaxT * (int) quasar::core::kCompiledGeometry.n_expert_used <= kResidentPlanMax, "resident_plan: one thread per entry");
 // the parallel scan keeps one partial sum per warp in s_wsum[NT / 32] and packs (entries << 16 | groups) in an int
 static_assert(kResidentPlanMax <= 1024 && kResidentPlanMax % 32 == 0, "resident_plan: at most 32 warps");
 static_assert(kResidentPlanMax < 32768, "resident_plan: the packed entry count must stay below 2^15");
@@ -2827,7 +2827,7 @@ __global__ void __launch_bounds__(256) resident_plan_indexed_kernel(
 }
 
 inline int resident_plan_fast_mode() {
-    const char* value = std::getenv("STRATA_RESIDENT_PLAN_FAST");
+    const char* value = std::getenv("QUASAR_RESIDENT_PLAN_FAST");
     return value && value[0] == '1' && !value[1] ? 1 : value && value[0] == '2' && !value[1] ? 2 : 0;
 }
 #endif
@@ -2946,12 +2946,12 @@ __global__ void __launch_bounds__(NT) resident_plan_kernel(const int32_t* __rest
     }
 }
 
-#if defined(STRATA_Q4_OPT)
-// ---- qwen4-opt (alesha-pro/Strata 0d42d69f1a): the 256 x 8 router fused with the all-resident expert plan.
+#if defined(QUASAR_Q4_OPT)
+// ---- qwen4-opt (alesha-pro/Quasar 0d42d69f1a): the 256 x 8 router fused with the all-resident expert plan.
 // t1 and w64 kernels use zero __match_any_sync and work identically (0-ULP) on HIP gfx1201 (R9700)!
-__device__ __forceinline__ int32_t topk_256x8_warp(const float* STRATA_PDL_RESTRICT logits,
-                                                    int32_t* STRATA_PDL_RESTRICT ids,
-                                                    float* STRATA_PDL_RESTRICT weights) {
+__device__ __forceinline__ int32_t topk_256x8_warp(const float* QUASAR_PDL_RESTRICT logits,
+                                                    int32_t* QUASAR_PDL_RESTRICT ids,
+                                                    float* QUASAR_PDL_RESTRICT weights) {
     const int lane = threadIdx.x;
     float values[8];
 #pragma unroll
@@ -3004,11 +3004,11 @@ __global__ void __launch_bounds__(32) route_and_plan_256x8_t1_kernel(
     int32_t* pl_, long long capx, volatile uint32_t* plan_err) {
     pdl_wait();
     pdl_trigger();   // after the wait (REVIEW-NV S4): a successor's pre-wait part never overlaps the GEMV two launches back
-    const float* STRATA_PDL_RESTRICT logits = logits_;
-    int32_t* STRATA_PDL_RESTRICT ids = ids_;
-    float* STRATA_PDL_RESTRICT weights = weights_;
-    const int32_t* STRATA_PDL_RESTRICT res = res_;
-    int32_t* STRATA_PDL_RESTRICT pl = pl_;
+    const float* QUASAR_PDL_RESTRICT logits = logits_;
+    int32_t* QUASAR_PDL_RESTRICT ids = ids_;
+    float* QUASAR_PDL_RESTRICT weights = weights_;
+    const int32_t* QUASAR_PDL_RESTRICT res = res_;
+    int32_t* QUASAR_PDL_RESTRICT pl = pl_;
     const int lane = threadIdx.x;
     const int32_t eid = topk_256x8_warp(logits, ids, weights);
     const int32_t slot = (lane < 8 && eid >= 0 && eid < 256) ? res[eid] : -1;
@@ -3054,11 +3054,11 @@ __global__ void __launch_bounds__(128) route_and_plan_256x8_m4_kernel(
     int32_t* pl_, long long capx, volatile uint32_t* plan_err) {
     pdl_wait();
     pdl_trigger();   // after the wait (REVIEW-NV S4): a successor's pre-wait part never overlaps the GEMV two launches back
-    const float* STRATA_PDL_RESTRICT logits = logits_;
-    int32_t* STRATA_PDL_RESTRICT ids = ids_;
-    float* STRATA_PDL_RESTRICT weights = weights_;
-    const int32_t* STRATA_PDL_RESTRICT res = res_;
-    int32_t* STRATA_PDL_RESTRICT pl = pl_;
+    const float* QUASAR_PDL_RESTRICT logits = logits_;
+    int32_t* QUASAR_PDL_RESTRICT ids = ids_;
+    float* QUASAR_PDL_RESTRICT weights = weights_;
+    const int32_t* QUASAR_PDL_RESTRICT res = res_;
+    int32_t* QUASAR_PDL_RESTRICT pl = pl_;
     __shared__ int32_t s_ids[32];
     const int lane = threadIdx.x;
     const int tk = threadIdx.y;
@@ -3135,11 +3135,11 @@ __global__ void __launch_bounds__(256) route_and_plan_256x8_m8_kernel(
     int32_t* pl_, long long capx, volatile uint32_t* plan_err) {
     pdl_wait();
     pdl_trigger();   // after the wait (REVIEW-NV S4): a successor's pre-wait part never overlaps the GEMV two launches back
-    const float* STRATA_PDL_RESTRICT logits = logits_;
-    int32_t* STRATA_PDL_RESTRICT ids = ids_;
-    float* STRATA_PDL_RESTRICT weights = weights_;
-    const int32_t* STRATA_PDL_RESTRICT res = res_;
-    int32_t* STRATA_PDL_RESTRICT pl = pl_;
+    const float* QUASAR_PDL_RESTRICT logits = logits_;
+    int32_t* QUASAR_PDL_RESTRICT ids = ids_;
+    float* QUASAR_PDL_RESTRICT weights = weights_;
+    const int32_t* QUASAR_PDL_RESTRICT res = res_;
+    int32_t* QUASAR_PDL_RESTRICT pl = pl_;
     __shared__ int32_t s_ids[64];
     __shared__ int32_t s_first[256];
     __shared__ int32_t s_cnt[64];
@@ -3237,7 +3237,7 @@ __global__ void __launch_bounds__(256) route_and_plan_256x8_m8_kernel(
 }
 
 #endif  // !defined(__HIPCC__) for m4/m8
-#if STRATA_VERIFY_MAX_T >= 16
+#if QUASAR_VERIFY_MAX_T >= 16
 // Wide-64 fused router top-8 (256 experts) + exact 64-bin O(n) descending-count LPT all-resident plan
 // (n_tok in 9..64). Launched with dim3(32, 16) so threadIdx.x is always lane (0..31) matching topk_256x8_warp.
 // Ordering active expert groups by descending token count schedules heavy experts in wave 0 of MoE instead of
@@ -3249,11 +3249,11 @@ __global__ void __launch_bounds__(512) route_and_plan_256x8_w64_kernel(
     int32_t* pl_, long long capx, volatile uint32_t* plan_err) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 700
     pdl_wait();
-    const float* STRATA_PDL_RESTRICT logits = logits_;
-    int32_t* STRATA_PDL_RESTRICT ids = ids_;
-    float* STRATA_PDL_RESTRICT weights = weights_;
-    const int32_t* STRATA_PDL_RESTRICT res = res_;
-    int32_t* STRATA_PDL_RESTRICT pl = pl_;
+    const float* QUASAR_PDL_RESTRICT logits = logits_;
+    int32_t* QUASAR_PDL_RESTRICT ids = ids_;
+    float* QUASAR_PDL_RESTRICT weights = weights_;
+    const int32_t* QUASAR_PDL_RESTRICT res = res_;
+    int32_t* QUASAR_PDL_RESTRICT pl = pl_;
     __shared__ int32_t s_ids[512];
     __shared__ int32_t s_cnt[256];
     __shared__ int32_t s_grp_start[256];
@@ -3371,9 +3371,9 @@ __global__ void __launch_bounds__(512) route_and_plan_256x8_w64_kernel(
     (void) slot_off; (void) blob; (void) pl_; (void) capx; (void) plan_err;
 #endif
 }
-#endif  // STRATA_VERIFY_MAX_T >= 16
+#endif  // QUASAR_VERIFY_MAX_T >= 16
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906) && (STRATA_VERIFY_MAX_T >= 16)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906) && (QUASAR_VERIFY_MAX_T >= 16)
 // R9700 (gfx1201): 0-ULP bit-exact route_and_plan_256x8 with Physical-VRAM-Address-Sorted active expert worklist!
 // vsort_mode: 1 = ascending physical VRAM slot, 2 = heavy(cnt>=4)-first then ascending slot.
 __global__ void __launch_bounds__(512) route_and_plan_256x8_vsort_r97_kernel(
@@ -3612,7 +3612,7 @@ __global__ void __launch_bounds__(32) resident_plan_warp_kernel(const int32_t* _
 #endif
 
 // Opt-in single-launch 65-CTA 0-ULP fused router GEMV (+ aux CTA) + top-8 (+ optional all-resident plan)
-// for q4_lite (N=2048, NE=256, K=8, NT in {1, 5, 6, 7, 8}; STRATA_ROUTER_FUSED=1).
+// for q4_lite (N=2048, NE=256, K=8, NT in {1, 5, 6, 7, 8}; QUASAR_ROUTER_FUSED=1).
 // - R=4 rows/CTA -> 64 router CTAs + 1 aux CTA = 65 CTAs (64 if w_aux == nullptr); 4x less X L2 traffic.
 // - Per-group device counter `ctr_` is zero-initialized once and reset to 0 by the last CTA before Phase 2.
 // - Last CTA reads logits with __ldcg (coherent L2 bypass of SM L1) for 100% CUDA-graph replay safety.
@@ -3629,9 +3629,9 @@ __device__ __forceinline__ float rf_warp_sum(float v) {
 }
 
 template <bool FAST_MATH>
-__device__ __forceinline__ int32_t topk_256x8_warp_cg(const float* STRATA_PDL_RESTRICT logits,
-                                                      int32_t* STRATA_PDL_RESTRICT ids,
-                                                      float* STRATA_PDL_RESTRICT weights,
+__device__ __forceinline__ int32_t topk_256x8_warp_cg(const float* QUASAR_PDL_RESTRICT logits,
+                                                      int32_t* QUASAR_PDL_RESTRICT ids,
+                                                      float* QUASAR_PDL_RESTRICT weights,
                                                       int lane) {
     float values[8];
 #pragma unroll
@@ -3693,11 +3693,11 @@ __global__ void __launch_bounds__(256) router_gemv_and_plan_256x8_kernel(
     static_assert(NT == 1 || (NT >= 5 && NT <= 8), "router_gemv_and_plan_256x8_kernel: NT in {1, 5..8}");
     static_assert(R == 4, "router_gemv_and_plan_256x8_kernel: R=4 (65 CTAs)");
 
-    const float* STRATA_PDL_RESTRICT x = x_;
+    const float* QUASAR_PDL_RESTRICT x = x_;
     const uint16_t* __restrict__ w = w_;
-    float* STRATA_PDL_RESTRICT y = y_;
+    float* QUASAR_PDL_RESTRICT y = y_;
     const uint16_t* __restrict__ w_aux = w_aux_;
-    float* STRATA_PDL_RESTRICT y_aux = y_aux_;
+    float* QUASAR_PDL_RESTRICT y_aux = y_aux_;
 
     struct PlanSmem {
         int32_t s_ids[64];
@@ -3819,8 +3819,8 @@ __global__ void __launch_bounds__(256) router_gemv_and_plan_256x8_kernel(
     pdl_trigger();   // REVIEW-NV S4: pdl_wait() already executed; dependent MoE waits at pdl_wait() before reading pl/ids
 
     // Phase 2: Last CTA executes exact top-8 (+ optional deterministic all-resident plan) via coherent __ldcg
-    int32_t* STRATA_PDL_RESTRICT ids = ids_;
-    float* STRATA_PDL_RESTRICT weights = weights_;
+    int32_t* QUASAR_PDL_RESTRICT ids = ids_;
+    float* QUASAR_PDL_RESTRICT weights = weights_;
 
     if constexpr (!PLAN) {
         (void) res_; (void) cache_base; (void) slot_off; (void) blob;
@@ -3831,8 +3831,8 @@ __global__ void __launch_bounds__(256) router_gemv_and_plan_256x8_kernel(
         }
         return;
     } else {
-        const int32_t* STRATA_PDL_RESTRICT res = res_;
-        int32_t* STRATA_PDL_RESTRICT pl = pl_;
+        const int32_t* QUASAR_PDL_RESTRICT res = res_;
+        int32_t* QUASAR_PDL_RESTRICT pl = pl_;
         int32_t* counts = pl;
         int32_t* start = pl + 4;
         int32_t* dst = start + capx + 1;
@@ -3963,7 +3963,7 @@ __global__ void __launch_bounds__(256) router_gemv_and_plan_256x8_kernel(
 #endif
 }
 #endif   // !__HIPCC__ for resident_plan_warp_kernel and router_gemv_and_plan_256x8_kernel
-#endif   // STRATA_Q4_OPT
+#endif   // QUASAR_Q4_OPT
 
 template <int NT>
 __global__ void __launch_bounds__(NT) resident_hits_plan_kernel(const int32_t* __restrict__ ids, int n, int k,
@@ -4175,7 +4175,7 @@ __global__ void resident_plan_par_kernel(const int32_t* __restrict__ ids, int n,
 }
 __global__ void wait_flag_ge_or_kernel(const volatile uint32_t* flag, uint32_t value, const volatile uint32_t* skip) {
     if (*skip == value) return;
-    while (*flag < value) strata_spin_pause();
+    while (*flag < value) quasar_spin_pause();
     __threadfence_system();
 }
 __global__ void copy_i32_unless_kernel(int32_t* __restrict__ dst, const volatile int32_t* src, int n,
@@ -4198,7 +4198,7 @@ void resident_plan(const int32_t* ids, int n_entries, int k, const int32_t* res_
 #if !defined(__HIPCC__)
     const int fast_mode = resident_plan_fast_mode();
     // Preserve Q4 T=1 warp path contract on duplicate synthetic inputs in mode 1.
-#if defined(STRATA_Q4_OPT)
+#if defined(QUASAR_Q4_OPT)
     const bool legacy_t1 = fast_mode == 1 && !allow_partial && n_entries == k &&
                            n_entries <= 32 && route_and_plan_256x8_supported();
 #else
@@ -4226,7 +4226,7 @@ void resident_plan(const int32_t* ids, int n_entries, int k, const int32_t* res_
                                                                   blob, plan, capx, skip, ring, plan_err);
         }
     } else {
-#if defined(STRATA_Q4_OPT) && !defined(__HIPCC__)
+#if defined(QUASAR_Q4_OPT) && !defined(__HIPCC__)
         if (n_entries <= 32 && route_and_plan_256x8_supported()) {   // qwen4-opt: one warp, no shared memory, no barriers (sm_70+, q4_lite)
             resident_plan_warp_kernel<<<1, 32, 0, (cudaStream_t) stream>>>(
                 ids, n_entries, k, res_layer, n_expert, cache_base, slot_off, blob, plan, capx, skip, ring, plan_err);
@@ -4247,16 +4247,16 @@ void resident_plan(const int32_t* ids, int n_entries, int k, const int32_t* res_
     }
     check("resident_plan");
 }
-#if defined(STRATA_Q4_OPT) && !defined(__HIPCC__)
+#if defined(QUASAR_Q4_OPT) && !defined(__HIPCC__)
 namespace {
 constexpr int kMtpPickBlocks = 32;
 constexpr int kMtpPickThreads = 256;
 constexpr int kMtpPickCtas = 8;
 constexpr int kMtpPickClusterThreads = 1024;
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
-#define STRATA_MTP_PICK_CLUSTER 1
+#define QUASAR_MTP_PICK_CLUSTER 1
 #else
-#define STRATA_MTP_PICK_CLUSTER 0
+#define QUASAR_MTP_PICK_CLUSTER 0
 #endif
 
 struct MtpPickScratch {
@@ -4338,7 +4338,7 @@ mtp_greedy_select_prob_cluster_kernel(const float* __restrict__ logits, int n_vo
                                       int32_t* __restrict__ out_ids, float* __restrict__ out_probs,
                                       int32_t* __restrict__ tok_dst, int32_t* __restrict__ m_out,
                                       int j, float* __restrict__ m_prob) {
-#if STRATA_MTP_PICK_CLUSTER
+#if QUASAR_MTP_PICK_CLUSTER
     __shared__ float sv[32];
     __shared__ int si[32];
     __shared__ float ss[32];
@@ -4517,7 +4517,7 @@ bool mtp_pick_cluster_ok(cudaStream_t stream, cudaLaunchConfig_t& cfg, cudaLaunc
         int major = 0, clusters = 0;
         cudaFuncAttributes fa{};
         const bool runs = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-                          strata::cc_major_of(major) >= 9 &&
+                          quasar::cc_major_of(major) >= 9 &&
                           cudaFuncGetAttributes(&fa, mtp_greedy_select_prob_cluster_kernel) == cudaSuccess &&
                           fa.ptxVersion >= 90 && fa.binaryVersion >= 90 &&
                           cudaOccupancyMaxActiveClusters(&clusters, mtp_greedy_select_prob_cluster_kernel, &cfg) ==
@@ -4557,17 +4557,17 @@ void mtp_greedy_select_prob(const float* logits, int n_vocab, const int32_t* dvo
 }
 
 bool route_and_plan_256x8_supported() {
-    if (!strata::core::q4_opt_enabled()) return false;
+    if (!quasar::core::q4_opt_enabled()) return false;
     int dev = 0, major = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) return false;
     if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess) return false;
     return major >= 7;   // __match_any_sync: Volta and newer (Pascal and HIP keep the two-launch path)
 }
-// #8211 launches the fused router/plan kernels with the PDL attribute; a card outside the #8211 table (strata/core/nv8211.hpp: STRATA_NV8211=0, the
+// #8211 launches the fused router/plan kernels with the PDL attribute; a card outside the #8211 table (quasar/core/nv8211.hpp: QUASAR_NV8211=0, the
 // architecture's off switch, an unmeasured sm_120 SKU) keeps the released plain launch (REVIEW-NV M4)
 template <class Kern, class... Args>
 static void launch_router_plan(Kern kernel, dim3 grid, dim3 block, cudaStream_t st, Args... args) {
-    if (strata::nv8211_current()) launch_pdl(kernel, grid, block, 0, st, args...);
+    if (quasar::nv8211_current()) launch_pdl(kernel, grid, block, 0, st, args...);
     else kernel<<<grid, block, 0, st>>>(args...);
 }
 void route_and_plan_256x8(const float* logits, int32_t* ids, float* weights, int n_tok,
@@ -4584,7 +4584,7 @@ void route_and_plan_256x8(const float* logits, int32_t* ids, float* weights, int
     } else if (n_tok <= 8) {
         launch_router_plan(route_and_plan_256x8_m8_kernel, dim3(1), dim3(32, n_tok), st,
                    logits, ids, weights, n_tok, res_layer, cache_base, slot_off, blob, plan, capx, (volatile uint32_t*) plan_err);
-#if STRATA_VERIFY_MAX_T >= 16
+#if QUASAR_VERIFY_MAX_T >= 16
     } else {
         launch_router_plan(route_and_plan_256x8_w64_kernel, dim3(1), dim3(32, 16), st,
                    logits, ids, weights, n_tok, res_layer, cache_base, slot_off, blob, plan, capx, (volatile uint32_t*) plan_err);
@@ -4594,7 +4594,7 @@ void route_and_plan_256x8(const float* logits, int32_t* ids, float* weights, int
 }
 
 static bool router_gemv_and_plan_256x8_arch_ok() {
-    if (!strata::core::q4_opt_enabled()) return false;
+    if (!quasar::core::q4_opt_enabled()) return false;
     static std::atomic<int> per_dev[64]{};
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) {
@@ -4609,7 +4609,7 @@ static bool router_gemv_and_plan_256x8_arch_ok() {
         cudaFuncAttributes fa{};
         const bool ok =
             cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-            strata::cc_major_of(major) >= 7 &&
+            quasar::cc_major_of(major) >= 7 &&
             cudaFuncGetAttributes(&fa, router_gemv_and_plan_256x8_kernel<1, 4, true>) == cudaSuccess &&
             fa.ptxVersion >= 70 && fa.binaryVersion >= 70;
         if (!ok) (void) cudaGetLastError();
@@ -4621,7 +4621,7 @@ static bool router_gemv_and_plan_256x8_arch_ok() {
 }
 
 bool router_gemv_and_plan_256x8_enabled() {
-    const char* v = std::getenv("STRATA_ROUTER_FUSED");
+    const char* v = std::getenv("QUASAR_ROUTER_FUSED");
     if (v == nullptr || v[0] == '\0' || std::atoi(v) == 0) return false;
     return router_gemv_and_plan_256x8_arch_ok();
 }
@@ -4669,13 +4669,13 @@ bool router_gemv_and_plan_256x8(const float* x, int64_t ldx, const uint16_t* w, 
     check("router_gemv_and_plan_256x8");
     return true;
 }
-#elif defined(STRATA_Q4_OPT)   // HIP: fused route_and_plan_256x8 (t1 + w64 LPT) on R9700 only; the router_gemv kernels are CUDA-only
+#elif defined(QUASAR_Q4_OPT)   // HIP: fused route_and_plan_256x8 (t1 + w64 LPT) on R9700 only; the router_gemv kernels are CUDA-only
 void mtp_greedy_select_prob(const float*, int, const int32_t*, const float*, int64_t, const int32_t*,
                             float*, int32_t*, float*, int32_t*, int32_t*, int, float*, void*, void*) {}
 bool route_and_plan_256x8_supported() {
-#if !defined(STRATA_HIP_GFX906) && (STRATA_VERIFY_MAX_T >= 16)
-    return strata::core::r9700_q4_active() &&
-           strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_ROUTE_PLAN", true);
+#if !defined(QUASAR_HIP_GFX906) && (QUASAR_VERIFY_MAX_T >= 16)
+    return quasar::core::r9700_q4_active() &&
+           quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_ROUTE_PLAN", true);
 #else
     return false;
 #endif
@@ -4684,13 +4684,13 @@ void route_and_plan_256x8(const float* logits, int32_t* ids, float* weights, int
                           const int32_t* res_layer, const uint8_t* cache_base,
                           const unsigned long long* slot_off, long long blob, int32_t* plan,
                           long long capx, void* stream, uint32_t* plan_err) {
-#if !defined(STRATA_HIP_GFX906) && (STRATA_VERIFY_MAX_T >= 16)
+#if !defined(QUASAR_HIP_GFX906) && (QUASAR_VERIFY_MAX_T >= 16)
     cudaStream_t st = (cudaStream_t) stream;
     if (n_tok == 1) {
         route_and_plan_256x8_t1_kernel<<<dim3(1), dim3(32), 0, st>>>(
             logits, ids, weights, res_layer, cache_base, slot_off, blob, plan, capx, (volatile uint32_t*) plan_err);
     } else {
-        static const int vsort_mode = strata::core::r9700_q4_env_int("STRATA_R9700_Q4_MOE_VSORT", 2);
+        static const int vsort_mode = quasar::core::r9700_q4_env_int("QUASAR_R9700_Q4_MOE_VSORT", 2);
         if (vsort_mode > 0 && n_tok <= 64) {
             route_and_plan_256x8_vsort_r97_kernel<<<dim3(1), dim3(32, 16), 0, st>>>(
                 logits, ids, weights, n_tok, res_layer, cache_base, slot_off, blob, plan, capx, (volatile uint32_t*) plan_err, vsort_mode);
@@ -4776,7 +4776,7 @@ namespace {
 __global__ void wait_copy_i32_kernel(const volatile uint32_t* flag, uint32_t value, int32_t* __restrict__ dst,
                                      const volatile int32_t* src, int n) {
     if (threadIdx.x == 0) {
-        while (*flag < value) strata_spin_pause();
+        while (*flag < value) quasar_spin_pause();
         __threadfence_system();
     }
     __syncthreads();
@@ -4828,7 +4828,7 @@ void l2_prefetch_ranges(const L2PrefetchSet& set, void* stream) {
     }
     s.first_chunk[s.n] = total;
     if (total == 0) return;
-    static const int blocks_env = [] { const char* e = std::getenv("STRATA_L2_PF_BLOCKS"); return e != nullptr ? std::atoi(e) : 8; }();
+    static const int blocks_env = [] { const char* e = std::getenv("QUASAR_L2_PF_BLOCKS"); return e != nullptr ? std::atoi(e) : 8; }();
     const unsigned blocks = (unsigned) std::max(1, std::min(blocks_env, 64));
     l2_prefetch_kernel<<<blocks, 128, 0, (cudaStream_t) stream>>>(s, total);
     check("l2_prefetch_ranges");
@@ -4881,7 +4881,7 @@ __global__ void gpu_stamp_kernel(unsigned long long* buf, int i) {
         pdl_wait();
     }
     unsigned long long t;
-#if defined(STRATA_HIP_GFX906)
+#if defined(QUASAR_HIP_GFX906)
     t = wall_clock64() * 40ull;   // gfx906: the wall clock runs at 25 MHz (hipDeviceAttributeWallClockRate) -> ns
 #elif defined(__HIPCC__)
     t = wall_clock64() * 10ull;   // gfx10.3 / gfx11 / gfx12: a constant 100 MHz counter, in ns
@@ -4935,24 +4935,24 @@ bool pdl_supported() {
 #if defined(__HIPCC__) || !defined(CUDART_VERSION) || CUDART_VERSION < 12030
     return false;   // HIP; or a CUDA runtime without the capture-dependency query pdl_launch_ok needs
 #else
-    // per device (a layer split runs on several): 1 = runs, 2 = does not.  sm_90+ (the card's, or STRATA_EMULATE_CC's),
+    // per device (a layer split runs on several): 1 = runs, 2 = does not.  sm_90+ (the card's, or QUASAR_EMULATE_CC's),
     // and code built for it: on a build with only older code the driver JIT-compiles PTX without griddepcontrol.
     static std::atomic<int> state[64];
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) { cudaGetLastError(); return false; }
     int s = state[dev].load(std::memory_order_relaxed);
     if (s == 0) {
-        // STRATA_DF_PDL: 1 / 2 = on for every window graph, 0 = off; unset = on for a compute capability 12.0 card (STRATA_SM120_PERF=0 turns
+        // QUASAR_DF_PDL: 1 / 2 = on for every window graph, 0 = off; unset = on for a compute capability 12.0 card (QUASAR_SM120_PERF=0 turns
         // that off), where the verifier asks for it for the all-resident graph only (BW-MEASURE, E21: +0.3..+0.5% decode there, bit-identical;
         // -1.6% .. -4.5% in the doorbell graph of a partly resident cache)
-        static const int env_mode = [] { const char* v = std::getenv("STRATA_DF_PDL"); return v == nullptr ? -1 : (std::atoi(v) != 0 ? 1 : 0); }();
+        static const int env_mode = [] { const char* v = std::getenv("QUASAR_DF_PDL"); return v == nullptr ? -1 : (std::atoi(v) != 0 ? 1 : 0); }();
         int major = 0, minor = 0;
         cudaFuncAttributes fa{};
         const bool on_attr = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                              cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess;
-        const bool env_on = env_mode == 1 || (env_mode < 0 && on_attr && strata::sm12x_default(major, minor, strata::kGb10DfPdl));
+        const bool env_on = env_mode == 1 || (env_mode < 0 && on_attr && quasar::sm12x_default(major, minor, quasar::kGb10DfPdl));
         const bool on = env_on && on_attr &&
-                        strata::cc_major_of(major) >= 9 &&
+                        quasar::cc_major_of(major) >= 9 &&
                         cudaFuncGetAttributes(&fa, gpu_stamp_kernel<true>) == cudaSuccess && fa.ptxVersion >= 90 &&
                         fa.binaryVersion >= 90;
         cudaGetLastError();
@@ -4989,8 +4989,8 @@ bool pdl_launch_ok(const void* kernel, cudaStream_t stream) {
     }
     // every node the next captured node will depend on is a kernel (CUDA allows a programmatic edge only between two
     // kernel nodes): never after a memcpy, memset, host or event node.  A join of branches gives several kernels, a
-    // programmatic edge from each; STRATA_DF_PDL=2 allows a single predecessor only.
-    static const int mode = [] { const char* v = std::getenv("STRATA_DF_PDL"); return v ? std::atoi(v) : 1; }();
+    // programmatic edge from each; QUASAR_DF_PDL=2 allows a single predecessor only.
+    static const int mode = [] { const char* v = std::getenv("QUASAR_DF_PDL"); return v ? std::atoi(v) : 1; }();
     cudaStreamCaptureStatus status = cudaStreamCaptureStatusNone;
     const cudaGraphNode_t* deps = nullptr;
     const cudaGraphEdgeData* edges = nullptr;
@@ -5017,7 +5017,7 @@ bool pdl_launch_ok(const void* kernel, cudaStream_t stream) {
 #endif
 
 
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
 namespace {
 
 struct GdnCoopScratchR97 {
@@ -5275,7 +5275,7 @@ __global__ void __launch_bounds__(EXACT ? 256 : 512, 1) gdn_mixer_coop_r97_kerne
     // ==================== PHASE 1: Zero-Barrier 64-CU GDN Recurrence (32 heads x 2 V-halves; 16w/RPG=16 FAST, 8w/RPG=32 EXACT) ====================
     const int head = cid >> 1;    // 0..31
     const int half = cid & 1;     // 0..1 -> cols [half*64 .. half*64+63]
-    const int qh = STRATA_GDN_QH(head, HK, HV);
+    const int qh = QUASAR_GDN_QH(head, HK, HV);
     {
         // Phase 1a: Reduce 16 K-splits of alpha/beta (or load exact) + bulk pre-stage sk/sq/sv for ALL n_tok ONCE!
         if constexpr (EXACT) {
@@ -5463,8 +5463,8 @@ __global__ void __launch_bounds__(EXACT ? 256 : 512, 1) gdn_mixer_coop_r97_kerne
 #endif
 
 void gdn_mixer_coop_init_r97() {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (!strata::core::r9700_q4_active()) return;
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (!quasar::core::r9700_q4_active()) return;
     int dev = 0;
     if (cudaGetDevice(&dev) == cudaSuccess && dev >= 0 && dev < 64) {
         gdn_coop_ensure_scratch(dev);
@@ -5477,11 +5477,11 @@ bool gdn_mixer_coop_r97(float* state, const float* conv_hist, const float* qkv, 
                         const float* dt, const float* ssm_a, float* gate_out, float* beta_out,
                         const float* z, const float* gamma, float eps, float* y_out,
                         int conv_channels, int h_k, int h_v, int n_tok, void* xq_out, void* stream) {
-#if defined(__HIPCC__) && !defined(STRATA_HIP_GFX906)
-    if (!strata::core::r9700_q4_active()) return false;
-    const bool is_exact = strata::core::r9700_q4_exact();
-    static const bool on = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_GDN_COOP", true);
-    static const bool ex_on = strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_GDN_COOP_EXACT", true);
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (!quasar::core::r9700_q4_active()) return false;
+    const bool is_exact = quasar::core::r9700_q4_exact();
+    static const bool on = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_GDN_COOP", true);
+    static const bool ex_on = quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_GDN_COOP_EXACT", true);
     if (!on || (is_exact && !ex_on)) return false;
     if (conv_channels != 8192 || h_k != 16 || h_v != 32 || n_tok < 2 || n_tok > 32) return false;
     if ((((uintptr_t) h_out & 15u) != 0) || (((uintptr_t) qkv & 15u) != 0)) return false;
@@ -5537,4 +5537,4 @@ bool gdn_mixer_coop_r97(float* state, const float* conv_hist, const float* qkv, 
 #endif
 }
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

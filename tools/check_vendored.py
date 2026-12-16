@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Verify engine/third_party/strata-ggml, strata-gguf-py and stb against their manifests (UPSTREAM.md).   python tools/check_vendored.py [--upstream <llama.cpp dir>]
+"""Verify engine/third_party/quasar-ggml, quasar-gguf-py and stb against their manifests (UPSTREAM.md).   python tools/check_vendored.py [--upstream <llama.cpp dir>]
 
 The vendored ggml / ggml-cuda sources are frozen at the llama.cpp commit named in UPSTREAM.md.  The manifest lists every file with its
 kind and sha256 (text files are hashed with LF line ends, so a Windows checkout agrees with a Linux one):
 
   upstream   identical to the file at the pinned commit
-  edited     a Strata edit of an upstream file (the edit is described in UPSTREAM.md); the row also holds the upstream sha256
-  added      a file that is Strata's own (not in llama.cpp)
+  edited     a Quasar edit of an upstream file (the edit is described in UPSTREAM.md); the row also holds the upstream sha256
+  added      a file that is Quasar's own (not in llama.cpp)
   copy       ggml/src/ggml-cuda-tq/X: a verbatim copy of its pristine counterpart (ggml-cuda/X; ggml-cuda-tq/include/X is include/X); the row holds the
-             counterpart's hash.  The trellis (Gyro) MMQ build compiles its headers from this folder, which is first on strata_mmq's include path,
+             counterpart's hash.  The trellis (Gyro) MMQ build compiles its headers from this folder, which is first on quasar_mmq's include path,
              so a header that includes mmq.cuh by name has to sit beside the patched mmq.cuh
   patched    the same, with additions (checked here: every line of the counterpart is still there, in order; only lines were added)
 
@@ -24,8 +24,8 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-TREE = os.path.join("engine", "third_party", "strata-ggml")
-GGML_RENAMED = {}   # (no file of engine/third_party/strata-ggml has another name upstream: the quant header is ours since 0.2.16, engine/include/strata/quant)
+TREE = os.path.join("engine", "third_party", "quasar-ggml")
+GGML_RENAMED = {}   # (no file of engine/third_party/quasar-ggml has another name upstream: the quant header is ours since 0.2.16, engine/include/quasar/quant)
 # every vendored tree: (folder, maps a path in the tree to the path in the llama.cpp checkout at the pin)
 GGUF_PY_MAP = (("gguf/", "gguf-py/gguf/"), ("converter/conversion/", "conversion/"), ("converter/convert_hf_to_gguf.py", "convert_hf_to_gguf.py"),
                ("converter/LICENSE", "LICENSE"), ("LICENSE", "gguf-py/LICENSE"), ("pyproject.toml", "gguf-py/pyproject.toml"))
@@ -158,12 +158,12 @@ def check_tree(root, tree_rel, upmap, upstream, problems):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--upstream", help="a llama.cpp tree at the pinned commit (file paths as in llama.cpp; engine/third_party/strata-gguf-py maps as in its UPSTREAM.md)")
+    ap.add_argument("--upstream", help="a llama.cpp tree at the pinned commit (file paths as in llama.cpp; engine/third_party/quasar-gguf-py maps as in its UPSTREAM.md)")
     ap.add_argument("--root", default=ROOT)
     a = ap.parse_args(argv)
     problems = []
     summary = [check_tree(a.root, TREE, None, a.upstream, problems),
-               check_tree(a.root, os.path.join("engine", "third_party", "strata-gguf-py"), GGUF_PY_MAP, a.upstream, problems),
+               check_tree(a.root, os.path.join("engine", "third_party", "quasar-gguf-py"), GGUF_PY_MAP, a.upstream, problems),
                check_tree(a.root, os.path.join("engine", "third_party", "stb"), STB_MAP, a.upstream, problems)]
     for p in problems:
         print("check_vendored: " + p)

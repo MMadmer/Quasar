@@ -1,6 +1,6 @@
 # Unsloth UD-Q4_K_XL
 
-This page is for people who want to run Unsloth's 4-bit Qwen3.8-Flash-Next file (UD-Q4_K_XL) with Strata, and for
+This page is for people who want to run Unsloth's 4-bit Qwen3.8-Flash-Next file (UD-Q4_K_XL) with Quasar, and for
 people who pack it by hand. It also covers UD-IQ4_XS and plain Q4_0 files. For UD-Q5_K_XL, UD-Q6_K_XL and Q8_0, see
 [UNSLOTH_Q6.md](UNSLOTH_Q6.md). Quality, speed and images across the Unsloth sizes are in [QUANTS.md](QUANTS.md).
 
@@ -15,10 +15,10 @@ The target is Unsloth's 4-bit quantization of the same model the other packs use
 
 ## Quick start
 
-Run `strata launch` and choose **Qwen3.8-Flash-Next (Unsloth)**, or:
+Run `quasar launch` and choose **Qwen3.8-Flash-Next (Unsloth)**, or:
 
 ```sh
-strata launch --family unsloth --model UD-Q4_K_XL
+quasar launch --family unsloth --model UD-Q4_K_XL
 ```
 
 ## What setup does
@@ -31,26 +31,26 @@ strata launch --family unsloth --model UD-Q4_K_XL
   a 64K context up, where the KV cache moves to RAM, its size comes out of the budget. `--resident-budget-gib N` at
   setup sets another one; a bigger one is kept, with a note on what it risks. The reading is rounded up to the size the PC is sold with where it
   is within 3% under it (a "64 GB" Windows PC reads 63.1 GiB, Linux 62.5 to 63.7: both give 47; a PC with 60 GB gives 43).
-- **Which mode gets which number (0.2.17).** `--resident-budget-gib` in the run config is the RAM less 17 GB (47 on 64 GB): the Terminal (`strata launch`,
-  `strata serve`, Docker) and the app's "Full performance" run with it. The app's "Leave 20% for my work" runs with the number of the earlier rule, the RAM
+- **Which mode gets which number (0.2.17).** `--resident-budget-gib` in the run config is the RAM less 17 GB (47 on 64 GB): the Terminal (`quasar launch`,
+  `quasar serve`, Docker) and the app's "Full performance" run with it. The app's "Leave 20% for my work" runs with the number of the earlier rule, the RAM
   less 24 GB (40 on 64 GB; 24 on 48 GB, 8 on 32 GB), which setup writes beside it as `"ui_budget_work_gib"`; the app starts the engine with it in that mode, on the started copy only (the saved run config keeps the first number, so a Terminal start of the same file reads it)
   and "Full performance" starts with the first. The key is left out where the two numbers are the same (a unified-memory GPU keeps 24 in both; 96 GB and up keep every expert in RAM) and when
   you asked setup for a budget (`--resident-budget-gib N`, or one in the config's `user_args`, or an edit of `args`): yours is used in both modes, as is a `--ram-keep-gib`,
-  `STRATA_RAM_KEEP_GIB` or `STRATA_RESIDENT_HEADROOM_GIB` of yours. A run config of 0.2.16 (setup's 40, no second number) is moved once, at the first
+  `QUASAR_RAM_KEEP_GIB` or `QUASAR_RESIDENT_HEADROOM_GIB` of yours. A run config of 0.2.16 (setup's 40, no second number) is moved once, at the first
   command of the new Control after the update: 40 becomes 47 and `"ui_budget_work_gib": 40` is added, so "Leave 20% for my work" keeps 40
   (32 GB: 8 -> 15 and 8; 48 GB: 24 -> 31 and 24). A number you set, a unified-memory PC and a layer split are not touched; the earlier file is kept as `.bak`.
 - **Download.** The four shards below from the pinned revision `38bb39e`, resumable. Setup checks each one's size and
   SHA-256 against the table below once and remembers it in the file's finish mark. A file with the wrong hash is
   deleted, so the next run downloads it again.
 - **Packing.** `--compat-bf16`, and never an `experts.bin` (`--low-ram` does not apply).
-- **Defaults it writes** into the run config's `env`: `STRATA_ROUTE_TAIL_SKIP=0` (the tail skip off) in every mode since
+- **Defaults it writes** into the run config's `env`: `QUASAR_ROUTE_TAIL_SKIP=0` (the tail skip off) in every mode since
   0.2.17. Before that it wrote it only where every expert is in RAM, and not on Linux AMD gfx12 (R9700, RX 9000), where the
   engine's own default (the skip on, rank 7) ran: UD-Q4_K_XL decoded 6-16% faster there at an unchanged 61-task suite.
-  `STRATA_ROUTE_TAIL_SKIP=7` turns it on (KL and speed numbers: [DETAILS.md](DETAILS.md#route-tail-skip-strata_route_tail_skip-off-by-default-since-0217)).
-  UD-Q4_K_XL keeps `STRATA_MMQ_KQ`
-  opt-in in the config (the Linux gfx12 engine takes it by itself since 0.2.10.1). Setup no longer writes `STRATA_HC_Q8`:
+  `QUASAR_ROUTE_TAIL_SKIP=7` turns it on (KL and speed numbers: [DETAILS.md](DETAILS.md#route-tail-skip-quasar_route_tail_skip-off-by-default-since-0217)).
+  UD-Q4_K_XL keeps `QUASAR_MMQ_KQ`
+  opt-in in the config (the Linux gfx12 engine takes it by itself since 0.2.10.1). Setup no longer writes `QUASAR_HC_Q8`:
   on NVIDIA the engine itself reads the file's own Q8_0 hyper-connection projections (closer to the file and faster) for
-  files that carry them as Q8_0, and `STRATA_HC_Q8=0` restores the BF16 read.
+  files that carry them as Q8_0, and `QUASAR_HC_Q8=0` restores the BF16 read.
 - **Context.** It recommends 8K on a GPU under 14 GB, because every GB of KV cache is a GB less of cached experts.
 - **GPUs.** NVIDIA or AMD. One GPU is the default in the budget mode. With several GPUs, each card caches the experts of
   its own layers and the budget holds the hottest of the rest by the whole expert profile. Setup asks; `--gpus 0,1`
@@ -84,7 +84,7 @@ Windows). Hugging Face snapshot symlinks work if you pass the snapshot's file na
 
 ## The pack (by hand)
 
-Build Strata, then from the repository root (the pack tools carry their own GGUF reader and writer):
+Build Quasar, then from the repository root (the pack tools carry their own GGUF reader and writer):
 
 ```sh
 terminal/.venv/bin/python terminal/tools/iq_pack.py \
@@ -116,20 +116,20 @@ the same file ([Quality](#quality-against-llamacpp-on-the-same-file)).
 
 ## The MTP draft layer
 
-The draft layer is the base model's, the same one the other packs use. If setup installed Strata, you have it (`mtp/rt`
-in `Strata-data`). Otherwise build it as [ORCA.md](ORCA.md#preparation) shows (`terminal/tools/mtp_fetch.py`,
+The draft layer is the base model's, the same one the other packs use. If setup installed Quasar, you have it (`mtp/rt`
+in `Quasar-data`). Otherwise build it as [ORCA.md](ORCA.md#preparation) shows (`terminal/tools/mtp_fetch.py`,
 `terminal/tools/mtp_pack.py`, `terminal/tools/mtp_rt.py`, then copy `terminal/data/draft_vocab.bin` to `mtp/rt/`).
 
 ## The server
 
-Save as `strata-ud-q4_k_xl.json` at the repository root (or next to setup's other `strata-*.json`), with `/path/to/`
+Save as `quasar-ud-q4_k_xl.json` at the repository root (or next to setup's other `quasar-*.json`), with `/path/to/`
 pointing at **shard 1**. `--ple-gguf` is not needed: the engine finds the shard that holds the PLE table
 (`per_layer_token_embd.weight`, shard 2) by name. `--resident-budget-gib` turns on the mapped mode with a RAM budget (it
 implies `--mmap-experts`).
 
 ```json
 {
-  "exe": "engine/strata.exe",
+  "exe": "engine/quasar.exe",
   "args": [
     "--pack", "packs/ud-q4_k_xl",
     "--native", "/path/to/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
@@ -141,17 +141,17 @@ implies `--mmap-experts`).
   "cwd": ".",
   "tokenizer": "packs/ud-q4_k_xl/tokenizer",
   "model_name": "qwen3.8-flash-next-ud-q4_k_xl",
-  "log": "strata-ud-q4_k_xl.log",
+  "log": "quasar-ud-q4_k_xl.log",
   "host": "127.0.0.1",
   "port": 8080
 }
 ```
 
 ```sh
-terminal/.venv/bin/python terminal/serve/server.py --engine strata --config strata-ud-q4_k_xl.json --port 8080
+terminal/.venv/bin/python terminal/serve/server.py --engine quasar --config quasar-ud-q4_k_xl.json --port 8080
 ```
 
-`engine/strata.exe` is setup's engine on Windows; a self-built one is `build/strata`. The expert profile is the base
+`engine/quasar.exe` is setup's engine on Windows; a self-built one is `build/quasar`. The expert profile is the base
 model's (`terminal/data/expert-profile.bin`). It ranks the same 48 x 512 experts and decides which ones the GPU cache and the RAM
 budget take first.
 
@@ -175,13 +175,13 @@ So "Full performance" and the Terminal read 9.3 GiB free of 64 with N 47, and "L
 A program that took 8 GiB after the engine had started: N 47 and 40 ran on, N 52 was killed by the kernel (the engine reads
 the free RAM at its start and lowers an N that does not fit then, not later). On Windows the engine takes the smaller of
 available RAM and available commit; for `--resident-budget-gib` its headroom is 4 GiB and the margin 256 MiB, so a PC
-with A GiB available at the start runs N at most A - 4.25 (setup writes no `STRATA_RESIDENT_HEADROOM_GIB`): on a 64 GB Windows PC (reads 63.1) with 55 GiB
+with A GiB available at the start runs N at most A - 4.25 (setup writes no `QUASAR_RESIDENT_HEADROOM_GIB`): on a 64 GB Windows PC (reads 63.1) with 55 GiB
 available N 47 holds (room 50.75), with 50 GiB available it is 45.75, and N 40 ("Leave 20% for my work") holds from 44.25 GiB available.
 Setup does not count the experts of the card's own cache: the rule is the same for every card, and N above the experts
 outside the cache is not used (47.9 GiB on that card, about 63 GiB on a 12 GB card).
 
 When the driver page-locks the whole budget, the GPU also computes a share of the misses over PCIe, as in the resident
-low-RAM mode. `STRATA_RESIDENT_PIN=0` uses ordinary pageable memory instead, and the CPU then computes every miss. On
+low-RAM mode. `QUASAR_RESIDENT_PIN=0` uses ordinary pageable memory instead, and the CPU then computes every miss. On
 Windows the allocation log reports available physical RAM and commit capacity before allocation and after a failure,
 because free RAM alone does not guarantee that Windows can commit the requested memory.
 
@@ -190,37 +190,37 @@ start on 12 GB. `--kv int8` halves the KV cache's VRAM.
 
 ## Quality: against llama.cpp on the same file
 
-> **Measured on:** Strata 0.1.32 era engine against llama.cpp pinned commit `3cf0325` (CPU build, GGUF memory-mapped).
-> Strata ran with RAM budget 40 GiB, the MTP draft layer on, greedy and `--adapt-every 100000`. Hardware is not recorded
+> **Measured on:** Quasar 0.1.32 era engine against llama.cpp pinned commit `3cf0325` (CPU build, GGUF memory-mapped).
+> Quasar ran with RAM budget 40 GiB, the MTP draft layer on, greedy and `--adapt-every 100000`. Hardware is not recorded
 > on this page.
 
 Both were given the same token sequences, and at every position each wrote its 20 most likely next tokens with their
-log-probabilities. Strata used its verify windows (`STRATA_LOGPOS` with `STRATA_LOGPOS_TOPK=20`), llama.cpp used
+log-probabilities. Quasar used its verify windows (`QUASAR_LOGPOS` with `QUASAR_LOGPOS_TOPK=20`), llama.cpp used
 `llama_get_logits_ith` over one batch. Per position: whether the most likely token is the same (argmax agreement), how
-many of the 5 and 10 most likely tokens both have, the KL divergence (llama.cpp's distribution against Strata's, over
+many of the 5 and 10 most likely tokens both have, the KL divergence (llama.cpp's distribution against Quasar's, over
 llama.cpp's top 20 plus one bucket for the rest), and the perplexity of the sequence under each.
 
-| Token set | Positions | Argmax agreement | Top-5 / top-10 overlap | KL | Perplexity Strata / llama.cpp |
+| Token set | Positions | Argmax agreement | Top-5 / top-10 overlap | KL | Perplexity Quasar / llama.cpp |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Code: Strata's greedy answer to a coding prompt (an LRU cache in Python, 56-token prompt) | 400 | **99.0%** | 95.6% / 95.3% | 0.0008 | 1.067 / 1.070 |
-| Thinking: Strata's greedy answer to a reasoning puzzle (with thinking, 55-token prompt) | 324 | **97.5%** | 96.2% / 96.4% | 0.0016 | 1.107 / 1.106 |
-| After a 16K prompt: Strata's greedy continuation (256 tokens) of the 16,384 real-text tokens below | 256 | 90.2% | 88.1% / 89.3% | 0.039 | 1.619 / 1.623 |
+| Code: Quasar's greedy answer to a coding prompt (an LRU cache in Python, 56-token prompt) | 400 | **99.0%** | 95.6% / 95.3% | 0.0008 | 1.067 / 1.070 |
+| Thinking: Quasar's greedy answer to a reasoning puzzle (with thinking, 55-token prompt) | 324 | **97.5%** | 96.2% / 96.4% | 0.0016 | 1.107 / 1.106 |
+| After a 16K prompt: Quasar's greedy continuation (256 tokens) of the 16,384 real-text tokens below | 256 | 90.2% | 88.1% / 89.3% | 0.039 | 1.619 / 1.623 |
 | Real text after a 16K prompt: the last 510 tokens of 16,384 tokens of this repository's docs and code | 510 | 91.2% | 88.3% / 89.9% | 0.035 | 4.27 / 4.29 |
 | The same 511 positions with only 512 tokens before them | 511 | 89.2% | 86.0% / 86.3% | 0.061 | 8.99 / 8.87 |
 
-For comparison, [eddoursul/Strata](https://github.com/eddoursul/Strata) reported 98.2 to 99.3% (code), 95.6 to 95.8%
+For comparison, [eddoursul/Quasar](https://github.com/eddoursul/Strata) reported 98.2 to 99.3% (code), 95.6 to 95.8%
 (thinking) and 97.7% (after a 16K prompt) for the same file against llama.cpp on an RTX 3090.
 
-The two differ at near-ties. Where llama.cpp's own gap between its two most likely tokens is 0.2 or more, Strata picks
+The two differ at near-ties. Where llama.cpp's own gap between its two most likely tokens is 0.2 or more, Quasar picks
 the same token at every position of the code and thinking answers (695 of 695). After the 16K prompt it does so at every
 position where the gap is 0.5 or more (144 of 144 in the continuation, 254 of 254 in the real text). Text after a long
 document has many more near-ties than a short answer (58 of the continuation's 256 positions and 135 of the real text's
 510 have a gap under 0.2, against 13 of the code answer's 400), which is why its agreement is lower. The perplexities
-match within 3% in every set. The 16K prompts were read by Strata's batched prompt path (15,872 tokens), the rest
-through the verify windows. These numbers are the FP16 prompt path's. With the MMQ prompt path (`STRATA_MMQ_KQ=1`) the
+match within 3% in every set. The 16K prompts were read by Quasar's batched prompt path (15,872 tokens), the rest
+through the verify windows. These numbers are the FP16 prompt path's. With the MMQ prompt path (`QUASAR_MMQ_KQ=1`) the
 continuation after the 16K prompt agrees at 92.2% (KL 0.029, three runs, identical).
 
-To repeat it, set `STRATA_LOGPOS=<file>` with `STRATA_LOGPOS_TOPK=20` on a serve engine with `--short-read` covering the
+To repeat it, set `QUASAR_LOGPOS=<file>` with `QUASAR_LOGPOS_TOPK=20` on a serve engine with `--short-read` covering the
 positions to compare. llama.cpp's side was a short program over `llama_decode` and `llama_get_logits_ith` writing the
 same top 20 per position.
 
@@ -228,18 +228,18 @@ same top 20 per position.
 
 | Variable | Effect |
 | --- | --- |
-| `STRATA_LOOKAHEAD=0` | Turns off the routing-aware prefetch (on by default in this mode). While the CPU works on a layer, a thread applies the next layer's router to this layer's input and asks the OS to read the predicted experts' pages. Pages only; the answers are the same. `STRATA_LOOKAHEAD_K` sets the experts per token (default 10). |
-| `STRATA_KQ256=1` | Multi-token AVX2 kernels for the Q4_K / Q5_1 / Q8_0 experts. Bit-exact with ggml's, but measured no faster, so off. |
-| `STRATA_PARTIAL_PIN=1` | Registers the hottest part of the RAM budget (up to `STRATA_PARTIAL_PIN_GIB`, default 24) with the GPU driver, so the GPU computes a share of the misses over PCIe (`--pcie-frac`). Measured no faster, and it changes the numerics of those experts, so off. |
-| `STRATA_FETCH_THREADS=N` | Threads that read the experts from the GGUF while it answers (default 8). The prompt path has its own: `STRATA_STAGER_THREADS` (default 32 here) and `STRATA_STAGER_RING` (128). |
-| `STRATA_RESIDENT_PIN=0` | Ordinary pageable memory for the RAM budget, also for the RAM copy the engine makes on its own (see above). |
+| `QUASAR_LOOKAHEAD=0` | Turns off the routing-aware prefetch (on by default in this mode). While the CPU works on a layer, a thread applies the next layer's router to this layer's input and asks the OS to read the predicted experts' pages. Pages only; the answers are the same. `QUASAR_LOOKAHEAD_K` sets the experts per token (default 10). |
+| `QUASAR_KQ256=1` | Multi-token AVX2 kernels for the Q4_K / Q5_1 / Q8_0 experts. Bit-exact with ggml's, but measured no faster, so off. |
+| `QUASAR_PARTIAL_PIN=1` | Registers the hottest part of the RAM budget (up to `QUASAR_PARTIAL_PIN_GIB`, default 24) with the GPU driver, so the GPU computes a share of the misses over PCIe (`--pcie-frac`). Measured no faster, and it changes the numerics of those experts, so off. |
+| `QUASAR_FETCH_THREADS=N` | Threads that read the experts from the GGUF while it answers (default 8). The prompt path has its own: `QUASAR_STAGER_THREADS` (default 32 here) and `QUASAR_STAGER_RING` (128). |
+| `QUASAR_RESIDENT_PIN=0` | Ordinary pageable memory for the RAM budget, also for the RAM copy the engine makes on its own (see above). |
 
 ## UD-IQ4_XS
 
 Unsloth's `UD-IQ4_XS` at the same revision is in setup as a regular choice, the Unsloth family's first size:
 
 ```sh
-strata launch --family unsloth --model UD-IQ4_XS
+quasar launch --family unsloth --model UD-IQ4_XS
 ```
 
 It sits between IQ3_S and UD-Q4_K_XL. Its routed experts are IQ3_S gate/up (IQ4_XS in one layer) with IQ4_NL downs (Q8_0
@@ -281,7 +281,7 @@ gives a relative error against the float product of 1.1 to 1.3e-2 on the CPU and
 
 > **Measured on:** one RTX 3060 12 GB (PCIe 3.0 x16), Xeon E5-2696 v4, 121 GiB DDR4-2400, Linux, CUDA 12.4. Every
 > expert in RAM, `--max-context 131072 --kv int8 --kv-resident 20480`, expert cache `auto` (1,960 slots, 5.06 GiB),
-> prompt chunk `auto` (6,144 tokens), greedy, `reasoning_effort` medium, one request at a time. Strata version not
+> prompt chunk `auto` (6,144 tokens), greedy, `reasoning_effort` medium, one request at a time. Quasar version not
 > recorded.
 
 | Prompt | Prompt read | Output |
@@ -308,7 +308,7 @@ bartowski's Swift-1.5 Q4_0, whose header shows the same formats.
 ## Credits
 
 The split-artifact loader, the expert formats' GPU kernels and the packing of Unsloth's files follow
-[eddoursul/Strata](https://github.com/eddoursul/Strata) (PR #245), which ran these files first. The Q8_0 kernels, the
+[eddoursul/Quasar](https://github.com/eddoursul/Strata) (PR #245), which ran these files first. The Q8_0 kernels, the
 per-role shard column and the PLE convolution's F32 to F16 fix come from @gopinath87607's PR #255. Per-role shard names
 were also proposed by @jagsan-cyber in PR #247. The quantization is [Unsloth](https://huggingface.co/unsloth)'s; the
 model is Qwen's ([license](https://huggingface.co/Qwen/Qwen3.8-Flash-Next)).
@@ -330,7 +330,7 @@ model is Qwen's ([license](https://huggingface.co/Qwen/Qwen3.8-Flash-Next)).
 - A 16K prompt was read at 160 tokens/s (15,873 tokens in 99 s) on engine 0.1.32, up from 57 tokens/s (273 to 282 s) on
   0.1.31, after the prompt path began reading experts with 32 threads and up to 128 blobs in flight.
 - The routing-aware prefetch added a mean of +14% (6.9 to 7.9 tok/s); about half of the SSD reads were predicted.
-- With `STRATA_MMQ_KQ=1` the products took 4x less GPU time, but on this PC the prompt waited for the SSD either way (29 s
+- With `QUASAR_MMQ_KQ=1` the products took 4x less GPU time, but on this PC the prompt waited for the SSD either way (29 s
   per 4K chunk).
 - Where the time goes at 40 GiB (`--stats`): about 550 to 750 ms of each verify round (3.5 tokens) reading experts from
   the SSD, about 75 ms the CPU's expert kernels, about 13 ms the GPU.

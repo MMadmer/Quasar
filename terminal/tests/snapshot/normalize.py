@@ -9,12 +9,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-# The app's host gives the engine the first FREE port from 18500 up (native-control.mjs, #6475), so on a computer where a real Strata server already listens on 18500 the run
+# The app's host gives the engine the first FREE port from 18500 up (native-control.mjs, #6475), so on a computer where a real Quasar server already listens on 18500 the run
 # records 18501 (or more) and every app entry fails against a golden that says 18500. The port of that range is a fact about the computer the test runs on, not about the
 # configuration, so it is written as the range's first port; any port outside the range (the Terminal's 8080, an explicit --port) stays as it is and a change of the range still shows.
 APP_PORT_FIRST, APP_PORT_LAST = 18500, 18599
 
-KEY = re.compile(r"\b(sk-[A-Za-z0-9_-]{8,}|strata-[A-Za-z0-9]{24,})\b")
+KEY = re.compile(r"\b(sk-[A-Za-z0-9_-]{8,}|quasar-[A-Za-z0-9]{24,})\b")
 
 
 def _roots(world) -> list[tuple[str, str]]:
@@ -36,9 +36,9 @@ def normalize(value, world):
             s = s.replace(form.replace("/", "\\"), word)
         if "<" in s or "\\" in s:
             s = re.sub(r"(<ROOT>|<REPO>)([^\s\"',;]*)", lambda m: m.group(1) + m.group(2).replace("\\", "/"), s)
-        s = re.sub(r"<ROOT>/(local/Strata|state/strata)/", "<ROOT>/<STATE>/", s)   # the per-user state folder is named by the host OS
+        s = re.sub(r"<ROOT>/(local/Quasar|state/quasar)/", "<ROOT>/<STATE>/", s)   # the per-user state folder is named by the host OS
         s = KEY.sub("<KEY>", s)
-        s = re.sub(r"/strata-engine\.exe\b", "/strata-engine", s)
+        s = re.sub(r"/quasar-engine\.exe\b", "/quasar-engine", s)
         return s
 
     def walk(v, key=None):

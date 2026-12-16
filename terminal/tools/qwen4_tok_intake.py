@@ -7,16 +7,16 @@ HF_DIR is a local copy of the repo's small files: tiktoken.model, tokenizer_conf
 encoding_qwen4.py, tokenizer-compat/{tokenizer.json, chat_template.jinja, ...}.  It answers four questions, each with numbers:
 
   1. VOCABULARY: tiktoken.model has 248,044 base ranks + 276 special slots = 248,320 ids.  Are they the ids of the vocabulary
-     Strata's `Tokenizer` builds from tokenizer-compat/tokenizer.json, and does the pre-tokenizer pattern equal Strata's `qwen35` rule?
-     (Strata's encoder is run against tiktoken on a corpus; the report counts the strings whose ids differ.)
+     Quasar's `Tokenizer` builds from tokenizer-compat/tokenizer.json, and does the pre-tokenizer pattern equal Quasar's `qwen35` rule?
+     (Quasar's encoder is run against tiktoken on a corpus; the report counts the strings whose ids differ.)
   2. CONTROL TOKENS: the ids of <think>, </think>, <tool_call>, <|im_start|>, <|im_end|> and the stop ids (generation_config.json).
-  3. TEMPLATE: the Jinja template in tokenizer-compat, rendered by Strata's serve.frontend.ChatTemplate (the same Jinja settings as
+  3. TEMPLATE: the Jinja template in tokenizer-compat, rendered by Quasar's serve.frontend.ChatTemplate (the same Jinja settings as
      transformers), against the reference encoder's string (encoding_qwen4.py, the protocol of record) on a case suite
      (efforts, tools, tool results, reasoning history, preserve_thinking, images).
-  4. TOOL CALLS AND THINK TAGS: model-shaped output through Strata's OutputParser against `parse_assistant_response_ids`.
+  4. TOOL CALLS AND THINK TAGS: model-shaped output through Quasar's OutputParser against `parse_assistant_response_ids`.
 
 The reference encoder tokenizes message DATA with allow_special=False (a typed `<think>` is plain text) and only the protocol
-delimiters as control tokens.  Strata marks such literals with private-use characters before rendering and encodes the marked
+delimiters as control tokens.  Quasar marks such literals with private-use characters before rendering and encodes the marked
 spans as plain text (serve.frontend.mark_think_literals); section 3b checks that route gives the reference's ids.
 
 No weights are read.  `--golden` writes the reference strings and ids of the case suite (what test_qwen4_tok_intake.py compares).
@@ -40,7 +40,7 @@ CONTROL_STRINGS = ("<think>", "</think>", "<tool_call>", "</tool_call>", "<tool_
                    "<|im_start|>", "<|im_end|>", "<|endoftext|>", "<|vision_start|>", "<|vision_end|>", "<|image_pad|>",
                    "<|video_pad|>")
 
-#: Strata's `qwen35` rule is the same pattern as Qwen4's `pat_str`: this is the spelling check (`(?i:...)` against the explicit classes).
+#: Quasar's `qwen35` rule is the same pattern as Qwen4's `pat_str`: this is the spelling check (`(?i:...)` against the explicit classes).
 QWEN4_PAT = (r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+")
 
 NUM_BASE_TOKENS = 248044
@@ -126,16 +126,16 @@ class RefTokenizer:
 
 
 def vocabulary_report(hf: pathlib.Path, ref: RefTokenizer) -> tuple[dict, object]:
-    import strata_tokenizer as ST
+    import quasar_tokenizer as ST
     compat = hf / "tokenizer-compat"
     rep: dict = {"n_base": ref.n_base, "n_special_slots": len(ref.special), "n_vocab": ref.enc.n_vocab, "expected_vocab": VOCAB,
                  "vocab_ok": ref.enc.n_vocab == VOCAB and ref.n_base == NUM_BASE_TOKENS}
-    rep["pattern_equal_to_strata_qwen35"] = ST.QWEN35_PATTERN.replace("(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])", "(?i:'s|'t|'re|'ve|'m|'ll|'d)") == QWEN4_PAT
+    rep["pattern_equal_to_quasar_qwen35"] = ST.QWEN35_PATTERN.replace("(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])", "(?i:'s|'t|'re|'ve|'m|'ll|'d)") == QWEN4_PAT
     rep["config_pretokenize_regex_equal"] = ref.cfg.get("pretokenize_regex") == QWEN4_PAT
     tok = ST.Tokenizer.from_hf(compat, pre="qwen35")
-    rep["strata_builds"] = True
-    rep["strata_n_vocab"] = len(tok.tokens) if hasattr(tok, "tokens") else None
-    # every id: same bytes in both tokenizers (tiktoken ranks are bytes; Strata's table is GPT-2 byte-mapped unicode)
+    rep["quasar_builds"] = True
+    rep["quasar_n_vocab"] = len(tok.tokens) if hasattr(tok, "tokens") else None
+    # every id: same bytes in both tokenizers (tiktoken ranks are bytes; Quasar's table is GPT-2 byte-mapped unicode)
     bad = 0
     first_bad = None
     for tid in range(min(ref.n_base, len(tok.tokens))):
@@ -147,16 +147,16 @@ def vocabulary_report(hf: pathlib.Path, ref: RefTokenizer) -> tuple[dict, object
     # control-token ids
     specials = {}
     for s in CONTROL_STRINGS:
-        specials[s] = {"tiktoken": ref.special.get(s), "strata": next((i for i, t in enumerate(tok.tokens) if t == s), None)}
+        specials[s] = {"tiktoken": ref.special.get(s), "quasar": next((i for i, t in enumerate(tok.tokens) if t == s), None)}
     rep["control_ids"] = specials
-    rep["control_ids_agree"] = all(v["tiktoken"] == v["strata"] for v in specials.values() if v["tiktoken"] is not None)
+    rep["control_ids_agree"] = all(v["tiktoken"] == v["quasar"] for v in specials.values() if v["tiktoken"] is not None)
     # encode corpus, ids with no special parsing
     diffs = []
     for text in CORPUS:
         a = ref.enc.encode(text, disallowed_special=())
         b = tok.encode(text, parse_special=False)
         if a != b:
-            diffs.append({"text": text[:60], "ref_len": len(a), "strata_len": len(b)})
+            diffs.append({"text": text[:60], "ref_len": len(a), "quasar_len": len(b)})
     rep["corpus_strings"] = len(CORPUS)
     rep["corpus_id_differences"] = len(diffs)
     rep["corpus_id_difference_samples"] = diffs[:5]
@@ -201,14 +201,14 @@ def template_report(hf: pathlib.Path, ref: RefTokenizer, tok) -> tuple[dict, dic
             want, row["ref_ok"], row["ref_error"] = None, False, f"{type(e).__name__}: {e}"[:200]
         try:
             got = ct.render(copy.deepcopy(msgs), copy.deepcopy(tools), add_generation_prompt=True, **kw)
-            row["strata_ok"] = True
+            row["quasar_ok"] = True
         except Exception as e:  # noqa: BLE001
-            got, row["strata_ok"], row["strata_error"] = None, False, f"{type(e).__name__}: {e}"[:200]
+            got, row["quasar_ok"], row["quasar_error"] = None, False, f"{type(e).__name__}: {e}"[:200]
         row["equal"] = want is not None and want == got
         if want is not None and got is not None and want != got:
             n = next((i for i in range(min(len(want), len(got))) if want[i] != got[i]), min(len(want), len(got)))
             row["first_diff_at"] = n
-            row["ref_around"], row["strata_around"] = want[max(0, n - 30):n + 40], got[max(0, n - 30):n + 40]
+            row["ref_around"], row["quasar_around"] = want[max(0, n - 30):n + 40], got[max(0, n - 30):n + 40]
         rows.append(row)
         if want is not None:
             ids = encoder.render_tokens(copy.deepcopy(msgs), copy.deepcopy(tools), add_generation_prompt=True, **kw)
@@ -258,7 +258,7 @@ def parse_report(hf: pathlib.Path, ref: RefTokenizer) -> dict:
         reasoning = "".join(e.text for e in ev if e.kind == "reasoning")
         content = "".join(e.text for e in ev if e.kind == "content")
         calls = [(e.call.name, e.call.arguments) for e in ev if e.kind == "tool_call"]
-        row["strata"] = {"reasoning": reasoning, "content": content, "calls": calls}
+        row["quasar"] = {"reasoning": reasoning, "content": content, "calls": calls}
         if "ref" in row:
             r = row["ref"]
             row["equal"] = (r["reasoning"] or "") == reasoning and (r["content"] or "").strip() == content.strip() and \
@@ -304,7 +304,7 @@ def main(argv=None) -> int:
         with open(a.golden, "w", encoding="utf-8", newline="\n") as f:
             json.dump(golden, f, indent=1, ensure_ascii=False)
     v, t, p = rep["vocabulary"], rep["template"], rep["parse"]
-    print(f"vocab {v['n_vocab']} ok={v['vocab_ok']}  pattern==qwen35 {v['pattern_equal_to_strata_qwen35']}  id bytes mismatch {v['id_bytes_mismatch']}  "
+    print(f"vocab {v['n_vocab']} ok={v['vocab_ok']}  pattern==qwen35 {v['pattern_equal_to_quasar_qwen35']}  id bytes mismatch {v['id_bytes_mismatch']}  "
           f"corpus diffs {v['corpus_id_differences']}/{v['corpus_strings']}  control ids agree {v['control_ids_agree']}")
     print(f"template string == reference: {sum(r['equal'] for r in t['cases'])}/{len(t['cases'])}   token route == reference ids: "
           f"{sum(bool(r.get('ids_equal_reference')) for r in t['token_route'])}/{len(t['token_route'])}")

@@ -24,14 +24,14 @@ sys.path.insert(0, str(ROOT / "tools"))
 import setup  # noqa: E402
 import test_setup_download as base  # noqa: E402
 import download_source as DS  # noqa: E402
-from strata_control import qwen4_family  # noqa: E402
+from quasar_control import qwen4_family  # noqa: E402
 
 MB = 1_000_000
 HF_HOST = "https://huggingface.co"
 
 
 def clean_env(**extra):
-    env = {k: v for k, v in os.environ.items() if k not in ("STRATA_SOURCE", "HF_ENDPOINT", "MODELSCOPE_ENDPOINT")}
+    env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_SOURCE", "HF_ENDPOINT", "MODELSCOPE_ENDPOINT")}
     env.update(extra)
     return mock.patch.dict(os.environ, env, clear=True)
 
@@ -72,7 +72,7 @@ class Setting(unittest.TestCase):
             with clean_env():
                 self.assertEqual(setup.source_setting(), ("modelscope", "the Download source setting"))
                 self.assertEqual(setup.model_source(), "modelscope")
-            with clean_env(STRATA_SOURCE="huggingface"):
+            with clean_env(QUASAR_SOURCE="huggingface"):
                 self.assertEqual(setup.source_setting()[0], "huggingface")
                 self.assertEqual(setup.model_source(), "huggingface")
             DS.save(d, "auto")
@@ -81,7 +81,7 @@ class Setting(unittest.TestCase):
                 self.assertEqual(setup.model_source(), "huggingface")                       # auto is Hugging Face for everything that has no second source
 
     def run_set_source(self, word, **env_extra):
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_SOURCE", "STRATA_SETTINGS_FILE", "XDG_CONFIG_HOME", "APPDATA")}
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_SOURCE", "QUASAR_SETTINGS_FILE", "XDG_CONFIG_HOME", "APPDATA")}
         env.update(env_extra)
         r = subprocess.run([sys.executable, "-B", str(ROOT / "setup.py"), "--set-source", word], env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -89,15 +89,15 @@ class Setting(unittest.TestCase):
         return r
 
     def test_the_app_keeps_the_setting_beside_its_settings_not_in_the_control_folder(self):
-        # app mode: the Control folder is STRATA_INSTALL_DIR (an app update replaces it; on a machine-wide install it is not writable); the user's
-        # settings live in the app's data folder (STRATA_SETTINGS_FILE)
+        # app mode: the Control folder is QUASAR_INSTALL_DIR (an app update replaces it; on a machine-wide install it is not writable); the user's
+        # settings live in the app's data folder (QUASAR_SETTINGS_FILE)
         with tempfile.TemporaryDirectory() as control, tempfile.TemporaryDirectory() as data:
             settings = Path(data) / "settings.json"
-            self.run_set_source("modelscope", STRATA_CONTROL_INSTALL="1", STRATA_INSTALL_DIR=control, STRATA_SETTINGS_FILE=str(settings), HOME=data, USERPROFILE=data)
+            self.run_set_source("modelscope", QUASAR_CONTROL_INSTALL="1", QUASAR_INSTALL_DIR=control, QUASAR_SETTINGS_FILE=str(settings), HOME=data, USERPROFILE=data)
             self.assertEqual(DS.saved(Path(data)), "modelscope")                              # beside settings.json
             self.assertEqual(sorted(p.name for p in Path(control).iterdir()), [])             # nothing in the Control folder (an update would have dropped it)
             self.assertFalse((ROOT / "download-source.json").exists())                        # nor in the Terminal's own folder
-            with clean_env(STRATA_SETTINGS_FILE=str(settings)):
+            with clean_env(QUASAR_SETTINGS_FILE=str(settings)):
                 self.assertEqual(setup.source_home(), Path(data))
                 self.assertEqual(setup.source_setting(), ("modelscope", "the Download source setting"))
                 # an update replaces the Control folder: the setting is still there
@@ -109,7 +109,7 @@ class Setting(unittest.TestCase):
     def test_the_terminal_and_docker_keep_it_in_the_users_config_folder(self):
         with tempfile.TemporaryDirectory() as d:
             self.run_set_source("huggingface", APPDATA=d, XDG_CONFIG_HOME=d, HOME=d, USERPROFILE=d)
-            folder = Path(d) / ("Strata" if os.name == "nt" else "strata")                    # the folder of settings.json (setup.settings_path)
+            folder = Path(d) / ("Quasar" if os.name == "nt" else "quasar")                    # the folder of settings.json (setup.settings_path)
             self.assertEqual(DS.saved(folder), "huggingface")
             self.assertFalse((ROOT / "download-source.json").exists())
             self.run_set_source("auto", APPDATA=d, XDG_CONFIG_HOME=d, HOME=d, USERPROFILE=d)
@@ -264,13 +264,13 @@ class Plan(unittest.TestCase):
         urls = self.urls()
         boom = mock.Mock(side_effect=AssertionError("no measurement outside Automatic"))
         with fresh_choice() as home, mock.patch.object(DS, "measure", boom):
-            with clean_env(STRATA_SOURCE="huggingface"):
+            with clean_env(QUASAR_SOURCE="huggingface"):
                 self.assertEqual(setup.qwen4_auto_plan(urls, "shard1", "UD-Q4_K_XL", 1), (urls, (), None))
                 self.assertTrue(all(u.startswith("https://huggingface.co/") for u in urls))     # and never a ModelScope address
             DS.save(home, "huggingface")
             with clean_env():
                 self.assertEqual(setup.qwen4_auto_plan(urls, "shard1", "UD-Q4_K_XL", 1), (urls, (), None))
-            with clean_env(STRATA_SOURCE="modelscope"):
+            with clean_env(QUASAR_SOURCE="modelscope"):
                 ms_first = setup.qwen4_gguf_urls("shard1", "UD-Q4_K_XL")
                 self.assertTrue(ms_first[0].startswith("https://www.modelscope.cn/"))
                 self.assertEqual(setup.qwen4_auto_plan(ms_first, "shard1", "UD-Q4_K_XL", 1), (ms_first, (), None))
@@ -286,9 +286,9 @@ class Plan(unittest.TestCase):
             self.assertEqual(setup.qwen4_mtp_repos(), [ms, hf])
         with clean_env(), fresh_choice(), mock.patch.object(DS, "measure", lambda url, size, opener, **kw: 90 * MB if "huggingface" in url else 80 * MB):
             self.assertEqual(setup.qwen4_mtp_repos(), [hf, ms])
-        with clean_env(STRATA_SOURCE="huggingface"), fresh_choice():
+        with clean_env(QUASAR_SOURCE="huggingface"), fresh_choice():
             self.assertEqual(setup.qwen4_mtp_repos(), [hf])
-        with clean_env(STRATA_SOURCE="modelscope"), fresh_choice():
+        with clean_env(QUASAR_SOURCE="modelscope"), fresh_choice():
             self.assertEqual(setup.qwen4_mtp_repos(), [ms, hf])
 
 
@@ -306,7 +306,7 @@ class Fetch(unittest.TestCase):
                 raise out
             dst.write_bytes(b"x")
 
-        with tempfile.TemporaryDirectory() as d, clean_env(**({"STRATA_SOURCE": setting} if setting else {})), fresh_choice(), \
+        with tempfile.TemporaryDirectory() as d, clean_env(**({"QUASAR_SOURCE": setting} if setting else {})), fresh_choice(), \
                 mock.patch.object(DS, "measure", lambda url, size, opener, **kw: rates[0] if "huggingface" in url else rates[1]), \
                 mock.patch.object(setup, "download", fake_download), mock.patch.object(setup, "verify_sha256", lambda *a, **k: None), \
                 mock.patch.object(setup, "warn", warned.append), mock.patch.object(qwen4_family, "sources", lambda: []):

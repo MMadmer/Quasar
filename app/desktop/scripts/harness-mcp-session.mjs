@@ -1,5 +1,5 @@
 /**
- * Strata's correction for the staged Harness MCP client (#6014): an MCP server at an address that was restarted (the UE5 editor) no
+ * Quasar's correction for the staged Harness MCP client (#6014): an MCP server at an address that was restarted (the UE5 editor) no
  * longer knows the client's session, and every later tool call failed ("-32600 Unknown session id ...; client should reinitialize")
  * until the model was unloaded and loaded again.
  *
@@ -14,7 +14,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 export const HARNESS_MCP_SESSION_PATCH = Object.freeze({
-  id: 'strata-mcp-session-reconnect-v1',
+  id: 'quasar-mcp-session-reconnect-v1',
   package: '@deepseek-ai/dsh-mcp-client',
   version: '0.2.1-alpha.3',
   file: 'node_modules/@deepseek-ai/dsh-mcp-client/lib/index.js',
@@ -25,18 +25,18 @@ export const HARNESS_MCP_SESSION_PATCH = Object.freeze({
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 const HELPERS = `/**
-* Strata patch ${HARNESS_MCP_SESSION_PATCH.id} (#6014): a server that was restarted no longer knows the session and answers every call
+* Quasar patch ${HARNESS_MCP_SESSION_PATCH.id} (#6014): a server that was restarted no longer knows the session and answers every call
 * with an error instead of closing the transport. Such a call closes its connection, so the reconnect below starts a new session.
 */
-const strataSessionGone = new WeakMap();
-function strataIsSessionGone(error) {
+const quasarSessionGone = new WeakMap();
+function quasarIsSessionGone(error) {
 	if (error?.code === 404) return true;
 	const text = String(error?.message ?? error ?? "");
 	return /\\bsession\\b/i.test(text) && /unknown|invalid|expired|not found|no valid|missing|terminated|reinitiali[sz]e/i.test(text);
 }
-function strataCallTool(client, request, options) {
+function quasarCallTool(client, request, options) {
 	return client.callTool(request, options).catch((error) => {
-		if (strataIsSessionGone(error)) strataSessionGone.get(client)?.();
+		if (quasarIsSessionGone(error)) quasarSessionGone.get(client)?.();
 		throw error;
 	});
 }
@@ -44,9 +44,9 @@ function strataCallTool(client, request, options) {
 
 const EDITS = [
   ['async function syncTools(client, ctx, opts, previous) {\n', `${HELPERS}async function syncTools(client, ctx, opts, previous) {\n`],
-  ['\t\t\tcall: (args, execution) => client.callTool({\n', '\t\t\tcall: (args, execution) => strataCallTool(client, {\n'],
+  ['\t\t\tcall: (args, execution) => client.callTool({\n', '\t\t\tcall: (args, execution) => quasarCallTool(client, {\n'],
   ['\t\tclient = generation;\n\t\tcloseClient = closeGeneration;\n',
-   '\t\tclient = generation;\n\t\tcloseClient = closeGeneration;\n\t\tstrataSessionGone.set(generation, () => {\n\t\t\tif (!isCurrent(generation) || connectedAt === void 0) return;\n\t\t\tctx.logger.warn(`${label}: the server no longer knows this session (was it restarted?); reconnecting`);\n\t\t\tvoid closeGeneration();\n\t\t});\n'],
+   '\t\tclient = generation;\n\t\tcloseClient = closeGeneration;\n\t\tquasarSessionGone.set(generation, () => {\n\t\t\tif (!isCurrent(generation) || connectedAt === void 0) return;\n\t\t\tctx.logger.warn(`${label}: the server no longer knows this session (was it restarted?); reconnecting`);\n\t\t\tvoid closeGeneration();\n\t\t});\n'],
 ];
 
 /** The patched text of the pinned source (exported for the tests). Throws when an edit does not find its text exactly once. */

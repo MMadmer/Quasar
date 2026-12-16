@@ -13,7 +13,7 @@ import {
 import { findBrowser } from '../server/agent/browser-probe.mjs';
 
 test('a browser that hands its start to a new process (pending update) is found through DevToolsActivePort', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-vb-port-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-vb-port-'));
   try {
     assert.equal(readDevToolsPortFile(dir), null, 'no file yet');
     writeFileSync(join(dir, 'DevToolsActivePort'), '60517\n/devtools/browser/40d82284-de39-4693-98e5-5cd3e4a0622d', 'utf8');
@@ -27,14 +27,14 @@ test('a browser that hands its start to a new process (pending update) is found 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('validateBrowserTarget blocks cloud metadata, internal Strata ports, and outside-workspace file:// URLs', () => {
-  const ws = mkdtempSync(join(tmpdir(), 'strata-vb-ws-'));
+test('validateBrowserTarget blocks cloud metadata, internal Quasar ports, and outside-workspace file:// URLs', () => {
+  const ws = mkdtempSync(join(tmpdir(), 'quasar-vb-ws-'));
   const insideHtml = join(ws, 'index.html');
   writeFileSync(insideHtml, '<!doctype html><html><body>ok</body></html>', 'utf8');
   try {
     assert.throws(() => validateBrowserTarget('http://169.254.169.254/latest/meta-data'), /metadata/);
     assert.throws(() => validateBrowserTarget('http://127.0.0.1:18791/api/chats', { hostPort: 18791 }), /internal API/);
-    assert.throws(() => validateBrowserTarget('http://127.0.0.1:18500/v1/models', { hostPort: 18791, forbiddenPorts: [18500] }), /internal Strata engine/);
+    assert.throws(() => validateBrowserTarget('http://127.0.0.1:18500/v1/models', { hostPort: 18791, forbiddenPorts: [18500] }), /internal Quasar engine/);
     assert.throws(() => validateBrowserTarget('javascript:alert(1)'), /Unsupported browser protocol/);
     assert.throws(() => validateBrowserTarget('file:///C:/Windows/win.ini', { workspacePath: ws }), /outside|not exist/i);
 

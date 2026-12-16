@@ -1,4 +1,4 @@
-"""0.2.10: for an Intel Arc card Strata builds the pack itself (setup.py --prepare-pack)."""
+"""0.2.10: for an Intel Arc card Quasar builds the pack itself (setup.py --prepare-pack)."""
 
 from __future__ import annotations
 
@@ -30,10 +30,10 @@ class IntelPack(unittest.TestCase):
             with mock.patch.object(setup, "get_llama_cpp", lambda: fetched.append(1)), mock.patch.object(setup, "run", fake_run), \
                     mock.patch.object(setup, "ok", said.append), \
                     mock.patch.object(setup, "gguf_dir_problem", lambda *a: None), \
-                    mock.patch.dict("os.environ", {k: v for k, v in __import__("os").environ.items() if k != "STRATA_GGUF_PY"}, clear=True):
+                    mock.patch.dict("os.environ", {k: v for k, v in __import__("os").environ.items() if k != "QUASAR_GGUF_PY"}, clear=True):
                 self.assertEqual(setup.prepare_pack_only(args), 0)
         self.assertIn("iq_pack.py", " ".join(map(str, calls["cmd"])))
-        self.assertNotIn("STRATA_GGUF_PY", calls["env"], "the tool uses tools/strata_gguf.py unless the user named a gguf-py")
+        self.assertNotIn("QUASAR_GGUF_PY", calls["env"], "the tool uses tools/quasar_gguf.py unless the user named a gguf-py")
         self.assertEqual(fetched, [], "nothing is downloaded")
         self.assertIn("model file reader ready", said)             # the step line (owner-approved 11-16): no llama.cpp / gguf-py named
         self.assertFalse([line for line in said if "llama.cpp" in line or "gguf-py" in line])

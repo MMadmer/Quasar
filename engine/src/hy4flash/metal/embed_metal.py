@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# embed_metal.py OUT.inc FILE.metal... : writes a C++ include with the MSL sources as byte arrays, so strata-hy4-metal needs no kernel files next to it
+# embed_metal.py OUT.inc FILE.metal... : writes a C++ include with the MSL sources as byte arrays, so quasar-hy4-metal needs no kernel files next to it
 # (the Command Line Tools have no offline `metal` compiler: the kernels are compiled at run time from these embedded sources).
 import os
 import sys

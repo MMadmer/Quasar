@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""End-to-end gate for the clean Hy4-Flash GGUF engine: Strata's logits against llama.cpp's logit dumps.
+"""End-to-end gate for the clean Hy4-Flash GGUF engine: Quasar's logits against llama.cpp's logit dumps.
 
 llama.cpp is never linked, loaded or built here. It is run once, as a separate program, to write one dump per case
 (tools/hy4_flash/parity_reference.cpp does that: `<case>.f32`, a little-endian float32 matrix [rows, 120832]). This script
 
-  clean_gate.py run     --strata BIN --model GGUF --pack DIR --out DIR [--cases tsv] [--only a,b] [--extra "ARGS"]
-                        runs the engine once per case with --dump-logits (its production profile: no STRATA_* variable is
+  clean_gate.py run     --quasar BIN --model GGUF --pack DIR --out DIR [--cases tsv] [--only a,b] [--extra "ARGS"]
+                        runs the engine once per case with --dump-logits (its production profile: no QUASAR_* variable is
                         set here, whatever the caller exports stays) and leaves <case>.f32 in --out;
   clean_gate.py compare --ref DIR --got DIR [--cases tsv] [--noise DIR]
                         compares two directories of dumps.
@@ -124,7 +124,7 @@ def cmd_run(a):
         ids.write_text(c["token_ids"])
         dump = out / (name + ".f32")
         dump.unlink(missing_ok=True)
-        cmd = [a.strata, "--native", a.model, "--pack", a.pack, "--tokens-file", str(ids),
+        cmd = [a.quasar, "--native", a.model, "--pack", a.pack, "--tokens-file", str(ids),
                "--prefix-tokens", c["prefix"], "--dump-logits", str(dump)] + (a.extra.split() if a.extra else [])
         log = out / (name + ".log")
         with open(log, "w") as lf:
@@ -140,7 +140,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--strata", required=True)
+    r.add_argument("--quasar", required=True)
     r.add_argument("--model", required=True)
     r.add_argument("--pack", required=True)
     r.add_argument("--out", required=True)

@@ -1,4 +1,4 @@
-"""0.2.16 first-impression fixes of the Terminal's `strata launch` screens (lane FIX-TUI-0216, T1 to T22 of FIXLIST-0216)."""
+"""0.2.16 first-impression fixes of the Terminal's `quasar launch` screens (lane FIX-TUI-0216, T1 to T22 of FIXLIST-0216)."""
 
 from __future__ import annotations
 
@@ -12,12 +12,12 @@ from unittest import mock
 
 from rich.console import Console
 
-from strata_cli import overview
-from strata_cli.launch import catalog as catalog_mod, cmd, modelstate, runner, screens, settings as S
-from strata_cli.launch.app import Ctx, LaunchApp
-from strata_cli.launch.runner import DownloadPace, LaunchError, Result
-from strata_cli.launch.widgets import Glyphs, Item, Menu
-from strata_control import engine_update, runtime
+from quasar_cli import overview
+from quasar_cli.launch import catalog as catalog_mod, cmd, modelstate, runner, screens, settings as S
+from quasar_cli.launch.app import Ctx, LaunchApp
+from quasar_cli.launch.runner import DownloadPace, LaunchError, Result
+from quasar_cli.launch.widgets import Glyphs, Item, Menu
+from quasar_control import engine_update, runtime
 from tests.terminal.launch_support import HW_12, HW_2X16, Home, catalog, text_of
 from tests.terminal.test_launch_tui import Base, FakeRunner, flat, make_ctx, press
 from tests.terminal.test_overview import draw, metrics
@@ -86,7 +86,7 @@ class T7StepCounter(Base):
     """T7 first took the total off the Model step ("Step 1: Model"); S1 (round 2) puts it back, counted for the model under the cursor (test_fix2_tui_0216.py)."""
 
     def test_the_total_stays_where_nothing_changes_it(self):
-        with mock.patch("strata_control.drafting.ENGINE_SERVES_DFLASH2", False):
+        with mock.patch("quasar_control.drafting.ENGINE_SERVES_DFLASH2", False):
             async def case(app, pilot, ctx):
                 await press(pilot, "enter")
                 self.assertIn("Step 1 of 9: Model", text_of(app))
@@ -236,7 +236,7 @@ class T11Port(Base):
             self.assertEqual(calls, [8080, 8081])
             self.assertEqual(ctx.settings.port, 8081)
             self.assertIsNotNone(app.result)
-        with mock.patch("strata_cli.launch.app.Runner", Busy):
+        with mock.patch("quasar_cli.launch.app.Runner", Busy):
             self.run_app(case)
 
 
@@ -333,7 +333,7 @@ class T16NotNow(Base):
             await pilot.pause(0.8)
             self.assertEqual(ctx.settings.mtp, "off")
             self.assertIsNotNone(app.result)                                  # it launched: it did not go back to the Save screen
-        with mock.patch("strata_cli.launch.app.Runner", Asks):
+        with mock.patch("quasar_cli.launch.app.Runner", Asks):
             self.run_app(case)
 
     def test_a_whole_model_download_keeps_not_now_and_goes_back(self):
@@ -357,7 +357,7 @@ class T16NotNow(Base):
             await pilot.pause(0.3)
             self.assertIsNone(app.result)
             self.assertIn("Save as preset, then launch", text_of(app))
-        with mock.patch("strata_cli.launch.app.Runner", Asks):
+        with mock.patch("quasar_cli.launch.app.Runner", Asks):
             self.run_app(case)
 
 
@@ -401,8 +401,8 @@ class T21HelperGone(unittest.TestCase):
         with Home():
             r = runner.Runner(S.LaunchSettings(name="x"), catalog=catalog())
             nxt = r.helper_gone_next(runtime.ProfileError(runtime.HELPER_GONE, 3))
-            self.assertIn("strata launch", nxt)
-            self.assertIn("strata doctor", nxt)
+            self.assertIn("quasar launch", nxt)
+            self.assertIn("quasar doctor", nxt)
             self.assertIn(".host.log", nxt)
             self.assertIsNone(r.helper_gone_next(ValueError("something else")))
 
@@ -416,7 +416,7 @@ class T21HelperGone(unittest.TestCase):
                 runtime._note_host_gone("demo", runtime.ProfileError("something else", 3))     # not ours: no line
             text = log.read_text(encoding="utf-8")
             self.assertEqual(text.count("the launcher lost the host"), 1)
-            self.assertIn("[strata runtime] profile demo", text)
+            self.assertIn("[quasar runtime] profile demo", text)
 
 
 class T22MacFirstStart(unittest.TestCase):

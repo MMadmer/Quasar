@@ -4,7 +4,7 @@
 # Prints "RESULT <tag> | <bench line>" and "PROF <tag> | <profiler line>"; a failed run prints "RESULT <tag> | FAILED" and its last stderr lines.
 set -uo pipefail
 REPO=$1; BASE=$2; W=$3
-HF_STRATA=https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/main
+HF_QUASAR=https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/main
 HF_UNSLOTH=https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/main
 mkdir -p "$W/base-src" "$W/models" "$W/logs"
 set +u; source /opt/intel/oneapi/setvars.sh --force >/dev/null 2>&1 || true; set -u
@@ -18,16 +18,16 @@ build_tree() {  # <src-root> <out-dir>
   local SRC=$1 OUT=$2
   mkdir -p "$OUT"
   cmake -S "$SRC/engine/src/inkling2" -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx \
-    -DSTRATA_ENABLE_SYCL=ON -DSTRATA_SYCL_TARGETS=spir64,intel_gpu_bmg_g31 > "$OUT/cmake.log" 2>&1 || { tail -40 "$OUT/cmake.log"; return 1; }
-  cmake --build "$OUT" --target strata-inkling -j "$(nproc)" > "$OUT/build.log" 2>&1 || { tail -60 "$OUT/build.log"; return 1; }
-  ls -la "$OUT/strata-inkling" && "$OUT/strata-inkling" --version
+    -DQUASAR_ENABLE_SYCL=ON -DQUASAR_SYCL_TARGETS=spir64,intel_gpu_bmg_g31 > "$OUT/cmake.log" 2>&1 || { tail -40 "$OUT/cmake.log"; return 1; }
+  cmake --build "$OUT" --target quasar-inkling -j "$(nproc)" > "$OUT/build.log" 2>&1 || { tail -60 "$OUT/build.log"; return 1; }
+  ls -la "$OUT/quasar-inkling" && "$OUT/quasar-inkling" --version
 }
 echo "== build branch ($(git -C "$REPO" rev-parse --short HEAD))"
 build_tree "$REPO" "$W/opt" || exit 11
 echo "== build base ($BASE)"
 git -C "$REPO" archive "$BASE" | tar -x -C "$W/base-src"
 build_tree "$W/base-src" "$W/base" || exit 12
-OPT=$W/opt/strata-inkling; BASEX=$W/base/strata-inkling; ident_n=0
+OPT=$W/opt/quasar-inkling; BASEX=$W/base/quasar-inkling; ident_n=0
 
 export ONEAPI_DEVICE_SELECTOR=level_zero:gpu SYCL_CACHE_PERSISTENT=0
 bench() {  # <tag> <exe> <model> <env "K=V K=V" or -> <bench args...>
@@ -78,6 +78,6 @@ run_model() {  # <label> <url> <file>
 }
 
 run_model q4kxl "$HF_UNSLOTH/Inkling-2-Mini-UD-Q4_K_XL.gguf" Inkling-2-Mini-UD-Q4_K_XL.gguf
-run_model sq20  "$HF_STRATA/Inkling-2-Mini-SQ-20.strata"      Inkling-2-Mini-SQ-20.strata
+run_model sq20  "$HF_QUASAR/Inkling-2-Mini-SQ-20.strata"      Inkling-2-Mini-SQ-20.strata
 echo "dmesg gpu hang/fault count after: $( (dmesg 2>/dev/null | grep -ciE 'GPU HANG|xe.*(reset|timeout)|i915.*hang') || echo n/a)"
 echo "B70_INKSPEED_DONE"

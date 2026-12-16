@@ -19,7 +19,7 @@ const built = await build({
   loader: { '.json': 'json', '.tsx': 'tsx', '.css': 'empty', '.woff2': 'empty', '.woff': 'empty', '.ttf': 'empty' },
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
 });
-const tmp = mkdtempSync(join(tmpdir(), 'strata-archive-expiry-'));
+const tmp = mkdtempSync(join(tmpdir(), 'quasar-archive-expiry-'));
 writeFileSync(join(tmp, 'mod.mjs'), built.outputFiles[0].text);
 const { splitExpiredArchivedSessions, stampLegacyArchivedSessions, pruneExpiredArchivedSessions, toggleArchive, newSession, getState, ARCHIVED_CHAT_RETENTION_MS } =
   await import(pathToFileURL(join(tmp, 'mod.mjs')).href);

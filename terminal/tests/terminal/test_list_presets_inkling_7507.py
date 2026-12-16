@@ -1,10 +1,10 @@
-"""#7507: `strata launch --list-presets` and `--plan` read Inkling-2-Mini presets as native builds, as the guided TUI row does."""
+"""#7507: `quasar launch --list-presets` and `--plan` read Inkling-2-Mini presets as native builds, as the guided TUI row does."""
 
 from __future__ import annotations
 
 import unittest
 
-from strata_cli.launch import settings as S, store
+from quasar_cli.launch import settings as S, store
 from tests.terminal.launch_support import Home, run_cli
 
 

@@ -134,7 +134,7 @@ class GgufDirShards(unittest.TestCase):
 
 
 class GgufDirUnsupported(unittest.TestCase):
-    """#444: --gguf-dir with GGUFs Strata cannot run (Unsloth's UD-IQ3_XXS, UD-Q2_K_XL) says so, names the files it
+    """#444: --gguf-dir with GGUFs Quasar cannot run (Unsloth's UD-IQ3_XXS, UD-Q2_K_XL) says so, names the files it
     runs (ISTA-DASLab's GSQ-RCO, the Coder's, Unsloth's UD-Q4_K_XL) and the --family/--model of the usable ones."""
     UD = ["Qwen3.8-Flash-Next-UD-IQ1_S-%05d-of-00003.gguf" % i for i in range(1, 4)] + \
          ["Qwen3.8-Flash-Next-BF16-%05d-of-00008.gguf" % i for i in range(1, 4)]   # round 0214: UD-IQ3_XXS and UD-Q2_K_XL run now; UD-IQ1_S and BF16 do not
@@ -187,7 +187,7 @@ class GgufDirUnsupported(unittest.TestCase):
         self.assertIn("has no IQ3_XXS model file", out)
         self.assertIn("choose one of: UD-IQ4_XS, UD-Q4_K_XL, UD-Q5_K_XL, UD-Q6_K_XL, Q8_0, UD-IQ1_M, UD-Q2_0, UD-IQ2_XS, UD-Q2_K_XL, UD-IQ3_XXS, UD-Q3_K_XL, "
                       "UD-IQ4_XS-v31 (or IQ3_XXS: --family qwen --model IQ3_XXS, --family swift --model IQ3_XXS)", out)
-        self.assertIn("Strata runs ISTA-DASLab's GSQ-RCO files", out)
+        self.assertIn("Quasar runs ISTA-DASLab's GSQ-RCO files", out)
 
 
 class ReadOnlyGgufDir(unittest.TestCase):
@@ -225,19 +225,19 @@ class ReadOnlyGgufDir(unittest.TestCase):
 
 
 class ReadOnlyModelFolderMark(unittest.TestCase):
-    """0.2.10: a model folder Strata cannot write to (a read-only disk) keeps its finish marks under Strata's own folder, so the
+    """0.2.10: a model folder Quasar cannot write to (a read-only disk) keeps its finish marks under Quasar's own folder, so the
     SHA-256 of the 110 GB Engram is not computed again on every launch."""
 
     def test_the_mark_is_kept_elsewhere_and_the_hash_is_not_repeated(self):
         real_write = Path.write_text
 
         def write(self, *a, **k):
-            if self.name.endswith(".done") and "strata_marks" not in str(self):
+            if self.name.endswith(".done") and "quasar_marks" not in str(self):
                 raise PermissionError(13, "read-only")
             return real_write(self, *a, **k)
 
         with tempfile.TemporaryDirectory() as tmp:
-            root, share = Path(tmp) / "strata_marks", Path(tmp) / "share"
+            root, share = Path(tmp) / "quasar_marks", Path(tmp) / "share"
             share.mkdir()
             f = share / "engram.gguf"
             f.write_bytes(b"abc" * 10)
@@ -263,13 +263,13 @@ class OfflineStart(unittest.TestCase):
     """0.2.10: a PC with every file and no internet starts a model that is already prepared."""
 
     def test_preparing_a_model_never_fetches_llama_cpp(self):
-        """OWN-1B/2B: the preparation tools have their own GGUF code (tools/strata_gguf.py), so neither starting a prepared model nor running a
+        """OWN-1B/2B: the preparation tools have their own GGUF code (tools/quasar_gguf.py), so neither starting a prepared model nor running a
         preparation tool reaches github.com, and the tools are never told to use gguf-py."""
         fetched = []
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_GGUF_PY", "STRATA_GGML_DIR")}
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_GGUF_PY", "QUASAR_GGML_DIR")}
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(setup, "get_llama_cpp", lambda: fetched.append(1)):
             self.assertIsNone(setup.llama_cpp_if_here(), "no override tree by default")
-            self.assertEqual(setup.gguf_py_dir(), setup.ROOT.parent / "engine" / "third_party" / "strata-gguf-py")
+            self.assertEqual(setup.gguf_py_dir(), setup.ROOT.parent / "engine" / "third_party" / "quasar-gguf-py")
             self.assertTrue((setup.gguf_py_dir() / "gguf").is_dir())
             with mock.patch.object(setup.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0)), \
                     mock.patch.object(setup.acquisition, "require", lambda *a, **k: None), mock.patch.object(setup, "CONTROL", False):
@@ -277,13 +277,13 @@ class OfflineStart(unittest.TestCase):
             self.assertEqual(fetched, [], "nothing is downloaded")
 
     def test_the_overrides_are_gone(self):
-        """STRATA_GGUF_PY and STRATA_GGML_DIR no longer name another copy (the two-release overrides were removed)."""
+        """QUASAR_GGUF_PY and QUASAR_GGML_DIR no longer name another copy (the two-release overrides were removed)."""
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "gguf").mkdir()
             (Path(tmp) / "ggml").mkdir()
             (Path(tmp) / "ggml" / "CMakeLists.txt").write_text("", encoding="utf-8")
-            with mock.patch.dict(os.environ, {"STRATA_GGUF_PY": tmp, "STRATA_GGML_DIR": tmp}):
-                self.assertEqual(setup.gguf_py_dir(), setup.ROOT.parent / "engine" / "third_party" / "strata-gguf-py")
+            with mock.patch.dict(os.environ, {"QUASAR_GGUF_PY": tmp, "QUASAR_GGML_DIR": tmp}):
+                self.assertEqual(setup.gguf_py_dir(), setup.ROOT.parent / "engine" / "third_party" / "quasar-gguf-py")
                 self.assertIsNone(setup.llama_override())
                 self.assertFalse(hasattr(setup, "gguf_py_env"))
                 self.assertFalse(hasattr(setup, "ggml_defs"))
@@ -318,40 +318,40 @@ class VsRange(unittest.TestCase):
 
 
     def test_vcvars_by_hand(self):
-        """#881: STRATA_VCVARS names a vcvars64.bat directly, for an install vswhere cannot use."""
+        """#881: QUASAR_VCVARS names a vcvars64.bat directly, for an install vswhere cannot use."""
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             bat = Path(d) / "vcvars64.bat"
             bat.write_text("rem")
-            with mock.patch.dict(os.environ, {"STRATA_VCVARS": str(bat)}):
+            with mock.patch.dict(os.environ, {"QUASAR_VCVARS": str(bat)}):
                 self.assertEqual(setup.find_vcvars(), bat)
-            with mock.patch.dict(os.environ, {"STRATA_VCVARS": str(Path(d) / "missing.bat")}):
+            with mock.patch.dict(os.environ, {"QUASAR_VCVARS": str(Path(d) / "missing.bat")}):
                 self.assertIsNone(setup.find_vcvars())
 
 class ExperimentalSm60(unittest.TestCase):
-    """#295: Pascal (6.x) and Volta (7.0) only with STRATA_EXPERIMENTAL_SM60=1, built with -DSTRATA_EXPERIMENTAL_SM60=ON
+    """#295: Pascal (6.x) and Volta (7.0) only with QUASAR_EXPERIMENTAL_SM60=1, built with -DQUASAR_EXPERIMENTAL_SM60=ON
     and a CUDA 12.x toolkit; nothing changes without the variable."""
 
     def card(self, arch):
         return {"arch": arch, "vram_gb": 11.0, "index": 0, "name": "card"}
 
     def test_the_gate(self):
-        with mock.patch.dict(os.environ, {"STRATA_EXPERIMENTAL_SM60": ""}):
+        with mock.patch.dict(os.environ, {"QUASAR_EXPERIMENTAL_SM60": ""}):
             for arch in ("60", "61", "70"):
                 p = setup.gpu_problem(self.card(arch))
                 self.assertIn("not supported", p)
                 self.assertIn("choose it with --gpu 0", p)              # the CUDA 12 engine (docs/OLDER_GPUS.md)
             self.assertNotIn("--gpu", setup.gpu_problem(self.card("52")))
             self.assertIsNone(setup.gpu_problem(self.card("75")))
-        with mock.patch.dict(os.environ, {"STRATA_EXPERIMENTAL_SM60": "1"}):
+        with mock.patch.dict(os.environ, {"QUASAR_EXPERIMENTAL_SM60": "1"}):
             for arch in ("60", "61", "70", "75", "120"):
                 self.assertIsNone(setup.gpu_problem(self.card(arch)), arch)
             for arch in ("52", "72"):
                 self.assertIsNotNone(setup.gpu_problem(self.card(arch)), arch)
 
     def test_the_build_flag(self):
-        self.assertEqual(setup.engine_defs([61]), ["-DSTRATA_EXPERIMENTAL_SM60=ON"])
-        self.assertEqual(setup.engine_defs([70, 86]), ["-DSTRATA_EXPERIMENTAL_SM60=ON"])
+        self.assertEqual(setup.engine_defs([61]), ["-DQUASAR_EXPERIMENTAL_SM60=ON"])
+        self.assertEqual(setup.engine_defs([70, 86]), ["-DQUASAR_EXPERIMENTAL_SM60=ON"])
         self.assertEqual(setup.engine_defs([75, 86, 120]), [])
 
     def test_find_nvcc_below(self):
@@ -367,14 +367,14 @@ class ExperimentalSm60(unittest.TestCase):
                     mock.patch.object(setup, "out", lambda cmd: versions.get(cmd[0], "")):  # #414
                 self.assertEqual(setup.find_nvcc(), (str(new), (13, 0)))
                 self.assertEqual(setup.find_nvcc(below=(13, 0)), (str(old), (12, 9)))
-                # #601: STRATA_NVCC is the only one considered; CUDA_HOME is a candidate like CUDA_PATH
-                with mock.patch.dict(os.environ, {"STRATA_NVCC": str(old)}):
+                # #601: QUASAR_NVCC is the only one considered; CUDA_HOME is a candidate like CUDA_PATH
+                with mock.patch.dict(os.environ, {"QUASAR_NVCC": str(old)}):
                     self.assertEqual(setup.find_nvcc(), (str(old), (12, 9)))
-                with mock.patch.dict(os.environ, {"STRATA_NVCC": str(new)}):
+                with mock.patch.dict(os.environ, {"QUASAR_NVCC": str(new)}):
                     got, text = quiet(setup.find_nvcc, below=(13, 0))
                     self.assertEqual(got, (None, None))
                     self.assertIn("needs one older than 13.0", text)
-                with mock.patch.dict(os.environ, {"STRATA_NVCC": str(Path(d) / "missing")}):
+                with mock.patch.dict(os.environ, {"QUASAR_NVCC": str(Path(d) / "missing")}):
                     got, text = quiet(setup.find_nvcc)
                     self.assertEqual(got, (str(new), (13, 0)))
                     self.assertIn("no such file", text)
@@ -413,7 +413,7 @@ class ExperimentalSm60(unittest.TestCase):
         got, seen = self.tools([120], nvcc)
         self.assertEqual(got[0], "nvcc130")
         self.assertEqual(seen, [None, (13, 2)])
-        with mock.patch.dict(os.environ, {"STRATA_NVCC": "x"}):          # the user's own pick is kept
+        with mock.patch.dict(os.environ, {"QUASAR_NVCC": "x"}):          # the user's own pick is kept
             got, seen = self.tools([120], nvcc)
             self.assertEqual((got[0], seen), ("nvcc132", [None]))
         only132 = lambda below: (None, None) if below == (13, 2) else ("nvcc132", (13, 2))
@@ -470,14 +470,14 @@ class HipVision(unittest.TestCase):
 
     def test_the_cpu_encoder_is_built_once(self):
         built, meta, have = self.build({}, "cpu")
-        self.assertEqual([t for t, _ in built], ["strata-vision"])
-        self.assertIn("-DSTRATA_VISION_CUDA=OFF", built[0][1])
-        self.assertIn("-DSTRATA_PORTABLE=OFF", built[0][1])            # built for this PC (#411: portable is the default)
+        self.assertEqual([t for t, _ in built], ["quasar-vision"])
+        self.assertIn("-DQUASAR_VISION_CUDA=OFF", built[0][1])
+        self.assertIn("-DQUASAR_PORTABLE=OFF", built[0][1])            # built for this PC (#411: portable is the default)
         self.assertEqual((meta["vision"], meta["vision_src"], have), ("cpu", "V", True))
         built, meta, _ = self.build({"vision": "cpu", "vision_src": "V"}, "cpu", vexe=True)
         self.assertEqual(built, [])                                    # built and unchanged: nothing to do
         built, meta, _ = self.build({"vision": "cpu", "vision_src": "old"}, "cpu", vexe=True)
-        self.assertEqual([t for t, _ in built], ["strata-vision"])     # its source changed: again
+        self.assertEqual([t for t, _ in built], ["quasar-vision"])     # its source changed: again
 
     def test_without_images_nothing_changes(self):
         built, meta, have = self.build({}, "none")
@@ -584,7 +584,7 @@ class VramReserve(unittest.TestCase):
 
     def test_kept_from_an_earlier_install(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "strata-q2_0.json"
+            p = Path(d) / "quasar-q2_0.json"
             p.write_text(json.dumps({"args": ["--max-context", "8192", "--vram-reserve-mib", "2048"]}))
             self.assertEqual(setup.choices_from_config(p)["vram_reserve_mib"], 2048)
             p.write_text(json.dumps({"args": ["--vision", "--vram-reserve-mib", "700"], "vision": {"gpu": True}}))
@@ -594,9 +594,9 @@ class VramReserve(unittest.TestCase):
 
     def test_given_on_a_start(self):
         with tempfile.TemporaryDirectory() as d:
-            exe = Path(d) / "strata.exe"
+            exe = Path(d) / "quasar.exe"
             exe.write_bytes(b"")
-            p = Path(d) / "strata-q2_0.json"
+            p = Path(d) / "quasar-q2_0.json"
             p.write_text(json.dumps({"exe": str(exe), "args": ["--kv", "int8"], "gpu": 0, "gpus_asked": True}))
             call = mock.Mock(return_value=0)
             with mock.patch.object(setup, "gpus", lambda: self.found), \
@@ -691,9 +691,9 @@ class CudaVision(unittest.TestCase):
                         mock.patch.object(setup, "cpu_info", lambda: ("Test CPU", True, False)), \
                         mock.patch.object(setup, "source_version", lambda: "test"):      # no real card of the box (#4662), an AVX2 CPU
                     quiet(setup.build_engine, {"arch": "86"}, vision, True, "llama")
-                self.assertEqual([t for t, _ in built], ["strata-vision"])
-                self.assertIn("-DSTRATA_PORTABLE=OFF", built[0][1])
-                self.assertIn(f"-DSTRATA_VISION_CUDA={'ON' if vision == 'gpu' else 'OFF'}", built[0][1])
+                self.assertEqual([t for t, _ in built], ["quasar-vision"])
+                self.assertIn("-DQUASAR_PORTABLE=OFF", built[0][1])
+                self.assertIn(f"-DQUASAR_VISION_CUDA={'ON' if vision == 'gpu' else 'OFF'}", built[0][1])
 
 
 class ProxyHint(unittest.TestCase):
@@ -787,7 +787,7 @@ class CalibrateWithModel(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         cfgs = []
         for tag in installed:
-            p = Path(tmp.name) / f"strata-{tag}.json"
+            p = Path(tmp.name) / f"quasar-{tag}.json"
             p.write_text(json.dumps({"exe": "x", "args": ["--max-context", "8192"], "model_name": tag}))
             cfgs.append(p)
         tuned = []
@@ -806,7 +806,7 @@ class CalibrateWithModel(unittest.TestCase):
 
     def test_model_is_the_target(self):
         code, tuned = self.run_main("--calibrate", "--model", "IQ3_XXS", "--yes", "--no-start")
-        self.assertEqual((code, tuned), (0, ["strata-iq3_xxs.json"]))
+        self.assertEqual((code, tuned), (0, ["quasar-iq3_xxs.json"]))
 
     def test_a_model_not_installed_is_an_error(self):
         code, tuned = self.run_main("--calibrate", "--model", "IQ3_S", "--yes", "--no-start")
@@ -816,7 +816,7 @@ class CalibrateWithModel(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ps = []
             for tag in ("iq3_xxs", "q2_0"):
-                p = Path(d) / f"strata-{tag}.json"
+                p = Path(d) / f"quasar-{tag}.json"
                 p.write_text(json.dumps({"args": []}))
                 ps.append(p)
             self.assertEqual(setup.calibration_targets(ps, None, None), ps)
@@ -832,7 +832,7 @@ class StartIgnoresSetupFlags(unittest.TestCase):
     def run_main(self, *argv):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        cfg = Path(tmp.name) / "strata-iq3_xxs.json"
+        cfg = Path(tmp.name) / "quasar-iq3_xxs.json"
         cfg.write_text(json.dumps({"exe": "x", "args": ["--max-context", "8192", "--kv", "int8"],
                                    "model_name": "iq3_xxs"}))
         started = []
@@ -846,11 +846,11 @@ class StartIgnoresSetupFlags(unittest.TestCase):
 
     def test_said_on_a_plain_start(self):
         code, out, started = self.run_main("--kv", "q4_0", "--context", "65536", "--vision", "no", "--yes")
-        self.assertEqual((code, started), (0, ["strata-iq3_xxs.json"]))
+        self.assertEqual((code, started), (0, ["quasar-iq3_xxs.json"]))
         self.assertIn("--kv, --context, --vision", out)
         self.assertIn("--setup", out)
 
     def test_silent_without_them(self):
         code, out, started = self.run_main("--yes")
-        self.assertEqual((code, started), (0, ["strata-iq3_xxs.json"]))
+        self.assertEqual((code, started), (0, ["quasar-iq3_xxs.json"]))
         self.assertNotIn("keeps its saved", out)

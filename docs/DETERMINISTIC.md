@@ -10,11 +10,11 @@ follow timing:
 - **How many words are checked at once.** The speculative-decoding policy picks the size of each verify window from the round times it
   measures, and a different window is a different batch for the verifier.
 
-`--deterministic` (engine), `STRATA_DETERMINISTIC=1` (any launcher) or `strata launch --deterministic` takes both out:
+`--deterministic` (engine), `QUASAR_DETERMINISTIC=1` (any launcher) or `quasar launch --deterministic` takes both out:
 
 - every expert that is not already on the graphics card is computed on the graphics card (`--pcie-frac 1`, unless you give your own `--pcie-frac`);
-- the prompt does not use CPU experts (`STRATA_PREFILL_CPU_SHARE=0`, unless you set it yourself);
-- the window sizes follow a fixed cost table, not the round times (`STRATA_SPEC_FIXED=1`, unless you set it yourself).
+- the prompt does not use CPU experts (`QUASAR_PREFILL_CPU_SHARE=0`, unless you set it yourself);
+- the window sizes follow a fixed cost table, not the round times (`QUASAR_SPEC_FIXED=1`, unless you set it yourself).
 
 The engine prints one line at the start when it is on. **It is off unless you ask for it**, and with it off nothing changes (checked: the
 logits of the old and the new build are byte-identical).
@@ -28,7 +28,7 @@ cache for every run. "Same" means the same 300 token ids.
 |---|---|---|---|
 | default flags | 2 | different (20c9637c, 3c2dc1ff) | 50.4, 51.3 |
 | `--deterministic` | 4 | same (09984247) | 49.3, 50.1, 48.8, 49.2 |
-| `--deterministic` and `STRATA_LOGITS_DUMP` | 2 | same tokens, and the logits dumps are byte-identical | 47.7, 48.4 |
+| `--deterministic` and `QUASAR_LOGITS_DUMP` | 2 | same tokens, and the logits dumps are byte-identical | 47.7, 48.4 |
 
 Prompt speed is the same within noise (4,096-token prompt 2,528 tokens per second with the switch against 2,488 without, 16,384-token
 prompt 2,905 against 2,909; medians of the two warm repeats and of three repeats, one start each).

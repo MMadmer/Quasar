@@ -1,18 +1,18 @@
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/cuda/rdna_mmvq.cu - RDNA3/RDNA3.5 (gfx1100..gfx1151) Wave32 multi-column decode GEMV & T=8..16 WMMA verify:
 //   - rdna_q6k_kernel<NC>: Q6_K x q8_1 decode GEMV (one Wave32 per row, DPP reduction, NC=1..8, sliced for 9..16)
-//   - rdna_kq_kernel<FMT, NC>: Q4_K (12), Q5_K (13), IQ4_XS (23), IQ3_S (21) using strata-quant-common.h iq3s_grid
+//   - rdna_kq_kernel<FMT, NC>: Q4_K (12), Q5_K (13), IQ4_XS (23), IQ3_S (21) using quasar-quant-common.h iq3s_grid
 //   - rdna_q80_wmma_t8_kernel: T=8..16 Q8_0 x q8_1 direct Wave32 INT8 WMMA (__builtin_amdgcn_wmma_i32_16x16x16_iu8_w32)
-// Enabled via STRATA_RDNA_Q6K=1 or STRATA_HIP_FAST_DEC=1 on gfx1100..gfx1151 (zero rocWMMA dependency).
-#include "strata/kernels/gfx_arch.hpp"
-#include "strata/core/rdna23_opt.hpp"
-#include "strata/core/halo_q4.hpp"
-#include "strata/core/r9700_q4.hpp"
+// Enabled via QUASAR_RDNA_Q6K=1 or QUASAR_HIP_FAST_DEC=1 on gfx1100..gfx1151 (zero rocWMMA dependency).
+#include "quasar/kernels/gfx_arch.hpp"
+#include "quasar/core/rdna23_opt.hpp"
+#include "quasar/core/halo_q4.hpp"
+#include "quasar/core/r9700_q4.hpp"
 #define GGML_COMMON_DECL_CUDA
 #define GGML_COMMON_IMPL_CUDA
-#include "strata/quant/strata-quant-common.h"
+#include "quasar/quant/quasar-quant-common.h"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -20,12 +20,12 @@
 #include <cstdio>
 #include <cstdlib>
 
-#if defined(__HIP_PLATFORM_AMD__) && !defined(STRATA_HIP_GFX906)
-#include "strata/kernels/hip_unsloth_wmma.hpp"
-#include "strata/kernels/hip_unsloth_dp4a.hpp"
+#if defined(__HIP_PLATFORM_AMD__) && !defined(QUASAR_HIP_GFX906)
+#include "quasar/kernels/hip_unsloth_wmma.hpp"
+#include "quasar/kernels/hip_unsloth_dp4a.hpp"
 #endif
 
-namespace strata::kernels {
+namespace quasar::kernels {
 
 bool rdna_q6k_enabled();
 bool rdna_q6k_mmvq(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream);
@@ -37,7 +37,7 @@ bool rdna_kq_mmvq2(int type, const void* w, const void* xq, float* y, int n_in, 
 bool rdna_q80_wmma_mmvq(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream);
 bool rdna_q80_dpp_mmvq(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream);
 
-#if defined(__HIP_PLATFORM_AMD__) && !defined(STRATA_HIP_GFX906)
+#if defined(__HIP_PLATFORM_AMD__) && !defined(QUASAR_HIP_GFX906)
 namespace {
 
 struct Q81 {
@@ -54,13 +54,13 @@ constexpr int QK = 256;
 constexpr int BB_Q6K = 210;
 
 __device__ __forceinline__ float wsum32(float v) {
-#define STRATA_DPP6(val, c) __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(val), c, 0xf, 0xf, false))
-    v += STRATA_DPP6(v, 0x161);
-    v += STRATA_DPP6(v, 0x162);
-    v += STRATA_DPP6(v, 0x164);
-    v += STRATA_DPP6(v, 0x168);
+#define QUASAR_DPP6(val, c) __int_as_float(__builtin_amdgcn_update_dpp(0, __float_as_int(val), c, 0xf, 0xf, false))
+    v += QUASAR_DPP6(v, 0x161);
+    v += QUASAR_DPP6(v, 0x162);
+    v += QUASAR_DPP6(v, 0x164);
+    v += QUASAR_DPP6(v, 0x168);
     v += __int_as_float(__builtin_amdgcn_permlanex16(0, __float_as_int(v), 0x76543210, 0xfedcba98, false, false));
-#undef STRATA_DPP6
+#undef QUASAR_DPP6
     return v;
 }
 
@@ -271,9 +271,9 @@ void kq_launch_slice(const uint8_t* wb, const Q81* x, float* y, int n_in, int n_
 // ---- T=8..16 Wave32 INT8 WMMA target-verify GEMM for Q8_0 x Q8_1 (direct __builtin_amdgcn_wmma_i32_16x16x16_iu8_w32) ----
 #if defined(__gfx1100__) || defined(__gfx1101__) || defined(__gfx1102__) || defined(__gfx1103__) || \
     defined(__gfx1150__) || defined(__gfx1151__)
-#define STRATA_RDNA_WMMA_I8 1
+#define QUASAR_RDNA_WMMA_I8 1
 #else
-#define STRATA_RDNA_WMMA_I8 0
+#define QUASAR_RDNA_WMMA_I8 0
 #endif
 
 using v4i = __attribute__((__vector_size__(4 * sizeof(int)))) int;
@@ -283,7 +283,7 @@ using v8i = __attribute__((__vector_size__(8 * sizeof(int)))) int;
 // Each K step processes one 32-element Q8_0/Q8_1 block via two 16x16x16 INT8 WMMA ops, scaling per-block in FP32.
 __global__ void __launch_bounds__(128) rdna_q80_wmma_t8_kernel(const Q80* __restrict__ w, const Q81* __restrict__ x,
                                                                float* __restrict__ y, int n_in, int n_out, int ncols) {
-#if STRATA_RDNA_WMMA_I8
+#if QUASAR_RDNA_WMMA_I8
     const int tid = threadIdx.x;
     const int wv = tid >> 5;
     const int lane = tid & 31;
@@ -359,7 +359,7 @@ __device__ __forceinline__ uint32_t ld32_a2(const void* p) {
     return *reinterpret_cast<const u32_a2_t*>(p);
 }
 
-// Strix Halo (gfx1151, STRATA_HALO_Q4=1 fast mode): Wave32 DPP Q8_0 x Q8_1 decode GEMV (8 rows/CTA, 0 LDS, 0 extra VRAM).
+// Strix Halo (gfx1151, QUASAR_HALO_Q4=1 fast mode): Wave32 DPP Q8_0 x Q8_1 decode GEMV (8 rows/CTA, 0 LDS, 0 extra VRAM).
 // Replaces 248,320 separate 4-warp LDS CTAs on UD-Q8_K_XL lm_head with 31,040 single-wave-per-row CTAs.
 template <int NC>
 __global__ void __launch_bounds__(256) rdna_q80_dpp_kernel(const Q80* __restrict__ w, const Q81* __restrict__ x,
@@ -425,15 +425,15 @@ bool arch_is_gfx11_wmma() {
 
 bool rdna_q6k_enabled() {
     static const int env = [] {
-        if (const char* v = std::getenv("STRATA_RDNA_Q6K"); v != nullptr && v[0] != '\0') return v[0] == '1' ? 1 : 0;
-        if (const char* f = std::getenv("STRATA_HIP_FAST_DEC"); f != nullptr && f[0] != '\0') return f[0] == '1' ? 2 : 0;
+        if (const char* v = std::getenv("QUASAR_RDNA_Q6K"); v != nullptr && v[0] != '\0') return v[0] == '1' ? 1 : 0;
+        if (const char* f = std::getenv("QUASAR_HIP_FAST_DEC"); f != nullptr && f[0] != '\0') return f[0] == '1' ? 2 : 0;
         return -1;
     }();
     if (env == 0) return false;
     if (env == 1) return true;
     if (env == 2) return arch_is_rdna3_or_4();
-    if (strata::core::r9700_q4_active() && !strata::core::r9700_q4_exact() && strata::core::r9700_q4_env_sub("STRATA_R9700_Q4_RDNA_MMVQ", false)) return true;
-    return strata::core::rdna23_active() && !strata::core::rdna23_exact();
+    if (quasar::core::r9700_q4_active() && !quasar::core::r9700_q4_exact() && quasar::core::r9700_q4_env_sub("QUASAR_R9700_Q4_RDNA_MMVQ", false)) return true;
+    return quasar::core::rdna23_active() && !quasar::core::rdna23_exact();
 }
 
 bool rdna_kq_mmvq(int type, const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream) {
@@ -456,13 +456,13 @@ bool rdna_kq_mmvq2(int type, const void* w, const void* xq, float* y, int n_in, 
         float* y2c = y2 ? (y2 + (size_t) c0 * n_out2) : nullptr;
         switch (type) {
             case 12:
-                if (ncols < 4 && std::getenv("STRATA_RDNA_KQ_ALL") == nullptr &&
-                    !(strata::core::rdna23_active() && !strata::core::rdna23_exact()) && !strata::core::halo_q4_fast()) return false;   // RDNA23 (not exact) or the Strix Halo fast form
+                if (ncols < 4 && std::getenv("QUASAR_RDNA_KQ_ALL") == nullptr &&
+                    !(quasar::core::rdna23_active() && !quasar::core::rdna23_exact()) && !quasar::core::halo_q4_fast()) return false;   // RDNA23 (not exact) or the Strix Halo fast form
                 kq_launch_slice<12>(wb, xc, yc, n_in, n_out, nc, s, w2, y2c, n_out2);
                 break;
             case 13:
-                if (ncols < 4 && std::getenv("STRATA_RDNA_KQ_ALL") == nullptr &&
-                    !(strata::core::rdna23_active() && !strata::core::rdna23_exact()) && !strata::core::halo_q4_fast()) return false;
+                if (ncols < 4 && std::getenv("QUASAR_RDNA_KQ_ALL") == nullptr &&
+                    !(quasar::core::rdna23_active() && !quasar::core::rdna23_exact()) && !quasar::core::halo_q4_fast()) return false;
                 kq_launch_slice<13>(wb, xc, yc, n_in, n_out, nc, s, w2, y2c, n_out2);
                 break;
             case 23:
@@ -474,7 +474,7 @@ bool rdna_kq_mmvq2(int type, const void* w, const void* xq, float* y, int n_in, 
             case 8:
             case 18:
                 if (w2 != nullptr) return false;
-                if (!strata::kernels::hip_unsloth::hip_unsloth_dp4a_mmvq(type, wb, xc, yc, n_in, n_out, nc, 1.0f, s)) {
+                if (!quasar::kernels::hip_unsloth::hip_unsloth_dp4a_mmvq(type, wb, xc, yc, n_in, n_out, nc, 1.0f, s)) {
                     return false;
                 }
                 break;
@@ -521,13 +521,13 @@ bool rdna_q6k_mmvq2(const void* w, const void* xq, float* y, int n_in, int n_out
 bool rdna_q80_wmma_mmvq(const void* w, const void* xq, float* y, int n_in, int n_out, int ncols, void* stream) {
     if (!rdna_q6k_enabled()) return false;
     static const bool wmma_dec_off = [] {
-        const char* v = std::getenv("STRATA_RDNA_Q80_WMMA");
+        const char* v = std::getenv("QUASAR_RDNA_Q80_WMMA");
         return v != nullptr && v[0] == '0';
     }();
     if (wmma_dec_off) return false;
     if (ncols < 8 || ncols > 16 || (n_in % 32) != 0 || n_out < 64) return false;
     if (!arch_is_gfx11_wmma()) {
-        return strata::kernels::hip_unsloth::hip_unsloth_wmma_q80_mmvq(w, xq, y, n_in, n_out, ncols, stream);
+        return quasar::kernels::hip_unsloth::hip_unsloth_wmma_q80_mmvq(w, xq, y, n_in, n_out, ncols, stream);
     }
     const unsigned blocks = (unsigned) ((n_out + 63) / 64);
     rdna_q80_wmma_t8_kernel<<<blocks, 128, 0, (cudaStream_t) stream>>>(
@@ -565,4 +565,4 @@ bool rdna_q80_dpp_mmvq(const void*, const void*, float*, int, int, int, void*) {
 
 #endif
 
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

@@ -1,19 +1,19 @@
-"""Settings > Engine and `strata components engines | use | remove`: the engines installed on this computer, listed, switched and deleted.
+"""Settings > Engine and `quasar components engines | use | remove`: the engines installed on this computer, listed, switched and deleted.
 
 The same stub packages the updater tests use (real schema-2 packages, a real test start). Proves: an update keeps every older engine; the list shows
 size, the engine in use and the newest; a switch to an older engine and back to the newest holds across a fresh read (a restart); the newest is
 selected without a pin; the engine in use and an engine a program uses cannot be deleted; a running model stops a switch with one plain answer;
-a package this computer cannot run is shown with its reason and cannot be switched to; a DeepSeek engine folder of Strata 0.2.13 is neither listed nor
-touched, and the deepseek family is answered in plain words (strata_control/retired.py)."""
+a package this computer cannot run is shown with its reason and cannot be switched to; a DeepSeek engine folder of Quasar 0.2.13 is neither listed nor
+touched, and the deepseek family is answered in plain words (quasar_control/retired.py)."""
 import json
 import os
 import shutil
 import unittest
 from unittest import mock
 
-from strata_control import engine_component as ec, engine_library as lib, preset_marks, retired, updater
+from quasar_control import engine_component as ec, engine_library as lib, preset_marks, retired, updater
 from tests.terminal import update_fixture as fx
-from strata_control.targets import host_platform
+from quasar_control.targets import host_platform
 from tests.terminal.test_updater import PLATFORM, UpdaterCase
 
 
@@ -199,7 +199,7 @@ class Cli(UpdaterCase):
     def cli(self, *args):
         import io
         from contextlib import redirect_stderr, redirect_stdout
-        from strata_cli.cli import main
+        from quasar_cli.cli import main
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = main(list(args))
@@ -232,7 +232,7 @@ class Cli(UpdaterCase):
 
 
 class DeepSeekFolder(UpdaterCase):
-    """Strata 0.2.13 and earlier put the DeepSeek engine in engine-dsv41/; this Strata runs no DeepSeek model."""
+    """Quasar 0.2.13 and earlier put the DeepSeek engine in engine-dsv41/; this Quasar runs no DeepSeek model."""
 
     def setUp(self):
         super().setUp()
@@ -240,8 +240,8 @@ class DeepSeekFolder(UpdaterCase):
         self.dest = self.components.parent / "engine-dsv41"
         folder = self.dest / f"0.1.56-{PLATFORM}-cuda-cuda13"
         folder.mkdir(parents=True)
-        self.exe = folder / "strata-dsv41"
-        self.exe.write_text("#!/bin/sh\necho 'strata-dsv41 0.1.56'\n")
+        self.exe = folder / "quasar-dsv41"
+        self.exe.write_text("#!/bin/sh\necho 'quasar-dsv41 0.1.56'\n")
         (self.dest / ".chosen").write_text(folder.name + "\n")
         patch = mock.patch.object(lib, "_process_uses", return_value=False)
         patch.start()

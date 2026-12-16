@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(1, str(HERE))
 import setup  # noqa: E402
-from strata_control import qwen4_family  # noqa: E402
+from quasar_control import qwen4_family  # noqa: E402
 
 BLOB = b"STRATA\x00\x01" + b"q4" * 40
 
@@ -58,9 +58,9 @@ class OwnFolderShardNames(unittest.TestCase):
                 self.assertEqual(setup.qwen4_gguf_fetch(a, "shard2", folder, True, "UD-IQ4_XS"), default)
                 default.unlink()
                 other.unlink()
-            # no table in the person's folder at all: since 12-15 (the coordinator) it is downloaded from its pinned public repo into Strata's family folder, never into theirs (it used to stop)
-            strata = folder / "strata-models"
-            a = ns(gguf_dir=str(folder), models_dir=str(strata))
+            # no table in the person's folder at all: since 12-15 (the coordinator) it is downloaded from its pinned public repo into Quasar's family folder, never into theirs (it used to stop)
+            quasar = folder / "quasar-models"
+            a = ns(gguf_dir=str(folder), models_dir=str(quasar))
             got = []
 
             def download(url, dst, base, **kw):
@@ -68,7 +68,7 @@ class OwnFolderShardNames(unittest.TestCase):
                 Path(dst).write_bytes(BLOB)
             with mock.patch.multiple(setup, download=download, **QUIET), mock.patch.object(setup, "qwen4_auto_plan", lambda urls, role, build, size: (urls, (), None)):
                 path = setup.qwen4_gguf_fetch(a, "shard2", folder, True, "UD-IQ4_XS")
-            self.assertEqual(path, strata / qwen4_family.FAMILY / qwen4_family.GGUF_FILES["shard2"][0])
+            self.assertEqual(path, quasar / qwen4_family.FAMILY / qwen4_family.GGUF_FILES["shard2"][0])
             self.assertEqual(got, [path])
             self.assertFalse(any(p.name.endswith("-00002-of-00002.gguf") for p in folder.iterdir()))
 

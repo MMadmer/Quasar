@@ -1,7 +1,7 @@
 /**
  * Unit tests for packaged Desktop GUI behavior when only a shape engine
- * (`strata-inkling` or `strata-hy4`) is installed without the main Qwen `strata-engine`:
- *  1. `engineNeededFromStatus()` suppresses the 490 MB Qwen `Welcome to Strata` first-run modal.
+ * (`quasar-inkling` or `quasar-hy4`) is installed without the main Qwen `quasar-engine`:
+ *  1. `engineNeededFromStatus()` suppresses the 490 MB Qwen `Welcome to Quasar` first-run modal.
  *  2. `engineMissing(native, family)` hides the yellow `"didn't recognise an engine"` banner for
  *     the installed shape engine's family while keeping it visible for Qwen/Swift/Coder families.
  *  3. Host routes (`/api/control/status`, `/api/native/local/preview`) and `native-control.mjs`
@@ -56,18 +56,18 @@ test('engineNeededFromStatus suppresses first-run modal when a shape engine is u
     engineSetup: true,
   }), null);
 
-  // Only strata-inkling installed -> DO NOT show 490 MB Qwen modal
+  // Only quasar-inkling installed -> DO NOT show 490 MB Qwen modal
   assert.equal(firstRun.engineNeededFromStatus({
     engine: { usable: false, notice: 'No Qwen engine', shapes: [{ shape: 'inkling2', usable: true }] },
-    shapeEngines: [{ shape: 'inkling2', component: 'strata-inkling', usable: true }],
+    shapeEngines: [{ shape: 'inkling2', component: 'quasar-inkling', usable: true }],
     anyUsableEngine: true,
     engineSetup: false,
   }), false);
 
-  // Only strata-hy4 installed -> DO NOT show 490 MB Qwen modal
+  // Only quasar-hy4 installed -> DO NOT show 490 MB Qwen modal
   assert.equal(firstRun.engineNeededFromStatus({
     engine: { usable: false, shapes: [{ shape: 'hy4', usable: true }] },
-    shapeEngines: [{ shape: 'hy4', component: 'strata-hy4', usable: true }],
+    shapeEngines: [{ shape: 'hy4', component: 'quasar-hy4', usable: true }],
     anyUsableEngine: true,
     engineSetup: false,
   }), false);
@@ -92,7 +92,7 @@ test('engineMissing hides yellow banner for installed shape engine family and ke
     engine: {
       usable: false,
       notice: 'No Qwen engine installed',
-      shapes: [{ shape: 'inkling2', component: 'strata-inkling', usable: true, version: '0.1.65', backend: 'cuda' }],
+      shapes: [{ shape: 'inkling2', component: 'quasar-inkling', usable: true, version: '0.1.65', backend: 'cuda' }],
     },
     installed: { models: [] },
   };
@@ -107,7 +107,7 @@ test('engineMissing hides yellow banner for installed shape engine family and ke
   const hy4Only = {
     engine: {
       usable: false,
-      shapes: [{ shape: 'hy4', component: 'strata-hy4', usable: true, version: '0.1.65', backend: 'cuda' }],
+      shapes: [{ shape: 'hy4', component: 'quasar-hy4', usable: true, version: '0.1.65', backend: 'cuda' }],
     },
     installed: { models: [] },
   };
@@ -131,11 +131,11 @@ test('engineMissing hides yellow banner for installed shape engine family and ke
 
 test('host server wires shapeEngines, allows .strata local preview, and skips Qwen engineStep for Inkling', () => {
   const indexSrc = readFileSync(new URL('../server/index.mjs', import.meta.url), 'utf8');
-  assert.match(indexSrc, /fileType:\/\\\.\(gguf\|strata\)\$\/i/, '/api/native/local/preview accepts .gguf and .strata');
+  assert.match(indexSrc, /fileType:\/\\\.\(gguf\|quasar\)\$\/i/, '/api/native/local/preview accepts .gguf and .strata');
   assert.match(indexSrc, /anyUsableEngine/, '/api/control/status exposes anyUsableEngine');
   assert.match(indexSrc, /shapeEngines/, '/api/control/status exposes shapeEngines');
 
   const nativeSrc = readFileSync(new URL('../server/native-control.mjs', import.meta.url), 'utf8');
   assert.match(nativeSrc, /\(!isHy4Family\(args\.family\)\|\|isHy4GgufModel\(args\.model\)\)&&!isInklingFamily\(args\.family\)&&!isLing32Family\(args\.family\)/, 'Inkling install skips Qwen engineStep and keeps default vision');
-  assert.match(nativeSrc, /shapes:Array\.isArray\(engine\.shapes\)/, 'strata_status forwards shape engines to UI');
+  assert.match(nativeSrc, /shapes:Array\.isArray\(engine\.shapes\)/, 'quasar_status forwards shape engines to UI');
 });

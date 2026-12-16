@@ -16,10 +16,10 @@ Qwen3.8-Flash-Next (and its variants), Qwen3.6-35B-A3B, Ornith-1.5-35B-A3B, Tenc
 2. Print the plan. Nothing is downloaded or changed:
 
    ```sh
-   strata launch --plan --family qwen --model iq2_xs
+   quasar launch --plan --family qwen --model iq2_xs
    ```
 
-3. Start it with `strata launch` (guided), or run the same command without `--plan` and add `--yes --no-tui`.
+3. Start it with `quasar launch` (guided), or run the same command without `--plan` and add `--yes --no-tui`.
 
 **Provider order:** ISTA-DASLab, then Unsloth, then Gyro, then others, using the first compatible pack that fits the
 model and your hardware. ISTA-DASLab is the default recommendation. Gyro saves memory and is slower. Swift 1.5, NVFP4
@@ -82,7 +82,7 @@ card makes it faster and does not lower the RAM needed, except in low-RAM mode.
 files and keeps in RAM only what the card does not hold. A 32 GB PC with a 24 GB GPU runs Q2_0, IQ2_XS and the Coder
 this way, and a 32 GB PC with a 12 to 16 GB GPU runs the Coder. With a small card most experts come from the SSD and it
 is much slower; setup says so. A source checkout can force the mode with `--low-ram on|off`
-([SOURCE_INSTALL.md](SOURCE_INSTALL.md)). `strata launch` has no `--low-ram` flag.
+([SOURCE_INSTALL.md](SOURCE_INSTALL.md)). `quasar launch` has no `--low-ram` flag.
 
 The download is 66 to 76 GB for the three smaller sizes ([details](DETAILS.md#which-model)). The first start also
 fetches the MTP draft layer (about 6 GB, 1 GB more with pictures).
@@ -95,10 +95,10 @@ picture). The rule is the same on NVIDIA and AMD.
 
 | Setting | Effect |
 | --- | --- |
-| `--vision off` | no pictures (also "No" in the app and in `strata launch`) |
+| `--vision off` | no pictures (also "No" in the app and in `quasar launch`) |
 | `--vision cpu` / `--vision gpu` | choose the reader |
 
-- **AMD:** `strata-vision-hip` is the card's reader. If it cannot start, Strata uses the CPU reader ([AMD_HIP.md](AMD_HIP.md)).
+- **AMD:** `quasar-vision-hip` is the card's reader. If it cannot start, Quasar uses the CPU reader ([AMD_HIP.md](AMD_HIP.md)).
 - **Mac:** pictures run on the GPU ([MAC.md](MAC.md)).
 - **Intel Arc:** an Arc with 24 GB or more keeps the CPU reader unless you pass `--vision gpu`. A Battlemage card (B580, B70) has pictures off until you pass `--vision on` ([INTEL.md](INTEL.md)).
 
@@ -116,7 +116,7 @@ It is weaker outside code and in languages other than English, Chinese and other
 or whenever RAM allows, take a size that keeps every expert. More: [details](DETAILS.md#or-the-coder-half-the-experts-for-code).
 
 ```sh
-strata launch --family coder --model IQ1_M
+quasar launch --family coder --model IQ1_M
 ```
 
 ### Swift 1.5
@@ -126,7 +126,7 @@ thinks much shorter before answering, with about the same quality. Speed per tok
 original. Its own license applies. More: [details](DETAILS.md#or-swift-15-a-fine-tune-that-thinks-shorter).
 
 ```sh
-strata launch --family swift --model IQ2_XS
+quasar launch --family swift --model IQ2_XS
 ```
 
 <a id="unsloth-ud-iq4_xs"></a><a id="unsloth-ud-q4_k_xl-experimental"></a>
@@ -150,7 +150,7 @@ NVIDIA, AMD and Intel details are in [QUANTS.md](QUANTS.md); the files are descr
 [UD-Q6_K_XL](UNSLOTH_Q6.md). Older AMD speeds are in [History](#history--older-measurements).
 
 ```sh
-strata launch --family unsloth --model UD-Q5_K_XL
+quasar launch --family unsloth --model UD-Q5_K_XL
 ```
 
 <a id="gyro"></a>
@@ -169,7 +169,7 @@ The **fits** label compares the model files (excluding the n-gram table) with
 the available RAM and VRAM together. Setup makes a separate decision about
 keeping experts in memory. It can select low-RAM mode when system RAM cannot
 hold the experts with about 10 GiB left for the OS and other buffers. In that
-mode, Strata keeps experts in RAM only if the experts outside the GPU cache
+mode, Quasar keeps experts in RAM only if the experts outside the GPU cache
 still fit with that headroom. Otherwise it reads them through the OS file cache,
 which can mean repeated SSD reads. A model can show **fits** and still stream
 experts from disk.
@@ -179,7 +179,7 @@ On an RTX 3060 12 GB and an R9700, Gyro-M decodes 16 to 21% slower than Q2_0. De
 [GYRO.md](GYRO.md). Intel Arc: [INTEL_ARC.md](INTEL_ARC.md). Mac: [MAC.md](MAC.md#gyro-s-and-gyro-m-agentionais-trellis-experts).
 
 ```sh
-strata launch --family gyro --model Gyro-S
+quasar launch --family gyro --model Gyro-S
 ```
 
 <a id="nvfp4"></a><a id="nvfp4-qad"></a>
@@ -190,8 +190,8 @@ strata launch --family gyro --model Gyro-S
 
 | App name | `--model` | What it is | Download |
 | --- | --- | --- | ---: |
-| **NVFP4 (Strata's version)** | `NVFP4` | Strata's own conversion (GPTQ; the ready pack is sergqwer's strata-nvfp4). Best quality of the three | 128 GB |
-| **NVFP4 (NVIDIA's version)** | `NVFP4-NVIDIA` | NVIDIA's own checkpoint (plain rounding), converted for Strata. Same size and speed as the first | 128 GB |
+| **NVFP4 (Quasar's version)** | `NVFP4` | Quasar's own conversion (GPTQ; the ready pack is sergqwer's quasar-nvfp4). Best quality of the three | 128 GB |
+| **NVFP4 (NVIDIA's version)** | `NVFP4-NVIDIA` | NVIDIA's own checkpoint (plain rounding), converted for Quasar. Same size and speed as the first | 128 GB |
 | **NVFP4 (NVIDIA, trained for FP4)** | `NVFP4-QAD` | NVIDIA's retrained model, slightly faster on short prompts | 102 GB (+110 GB of disk to prepare) |
 
 All three need about 80 GB of RAM to keep every expert in RAM, run on NVIDIA cards only and read pictures. RTX 50 cards
@@ -199,13 +199,13 @@ have FP4 tensor cores; other NVIDIA cards run NVFP4 at 8-bit precision. Details 
 
 **NVFP4-QAD** is NVIDIA's [Qwen3.8-Flash-Next-FP4-Local](https://huggingface.co/nvidia/Qwen3.8-Flash-Next-FP4-Local),
 retrained for 4-bit experts (quantization-aware distillation). Setup downloads NVIDIA's files as they are (102 GB) and
-turns them into a Strata pack on your PC once (20 to 40 minutes, about 110 GB more disk while it runs; the 102 GB can be
-deleted afterwards). Strata does not redistribute NVIDIA's weights. Pictures use the original model's reader file, which
+turns them into a Quasar pack on your PC once (20 to 40 minutes, about 110 GB more disk while it runs; the 102 GB can be
+deleted afterwards). Quasar does not redistribute NVIDIA's weights. Pictures use the original model's reader file, which
 setup downloads with it. Licenses: NVIDIA Open Model Agreement and Qwen's Community License.
 More: [NVFP4.md](NVFP4.md#nvidias-fp4-local-checkpoint).
 
 ```sh
-strata launch --family nvfp4 --model NVFP4
+quasar launch --family nvfp4 --model NVFP4
 ```
 
 ### OrcaRouter Uncensored IQ3_XXS
@@ -216,7 +216,7 @@ packing conversion and is not an installer menu option.
 ## Qwen3.6-35B-A3B
 
 A smaller model from the same maker: [Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) (35 billion
-parameters, 3 billion active per token, 256 experts, Apache 2.0). Strata runs
+parameters, 3 billion active per token, 256 experts, Apache 2.0). Quasar runs
 [Unsloth's GGUFs with the MTP draft layer](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF) on its own engine
 path, chosen by the file. It is in the app's model list and in setup (`--family qwen36`). It runs on NVIDIA and AMD
 cards; the Intel Arc engine and the Mac engine do not run it. It reads pictures and serves several requests at once.
@@ -246,14 +246,14 @@ do not describe a 16 GB card sharing 32 GB of system RAM with other large proces
 Pictures, parallel requests, full measurements and limits: [QWEN36.md](QWEN36.md).
 
 ```sh
-strata launch --family qwen36 --model UD-Q4_K_XL
+quasar launch --family qwen36 --model UD-Q4_K_XL
 ```
 
 ## Ornith-1.5-35B-A3B
 
 [Ornith-1.5-35B-A3B](https://huggingface.co/ornith-ai/Ornith-1.5-35B-A3B) by Ornith AI (MIT) has the same architecture
 as Qwen3.6-35B-A3B (`qwen35moe`: 35 billion parameters, 3 billion active, 256 experts, the same tokenizer and MTP
-block), so it runs on the same engine path, with the same flags, pictures and parallel requests. Strata lists the
+block), so it runs on the same engine path, with the same flags, pictures and parallel requests. Quasar lists the
 plain quantizations of [the publisher's GGUFs](https://huggingface.co/ornith-ai/Ornith-1.5-35B-A3B-GGUF), pinned to
 one revision and SHA-256 checked. It is in the app's model list and in setup (`--family ornith`).
 
@@ -265,23 +265,23 @@ one revision and SHA-256 checked. It is in the app's model list and in setup (`-
 | **Q8_0** | 37.8 GB | 37.8 GB |
 
 The picture reader (`mmproj-Ornith-1.5-35B-BF16.gguf`, 0.9 GB) is downloaded with the model. The 122B Ornith models
-are a different size and are not part of this entry. Strata loaded and answered with all four sizes on an RTX 3090
+are a different size and are not part of this entry. Quasar loaded and answered with all four sizes on an RTX 3090
 (24 GB, engine 0.1.69, 2026-11-27); the weights that stay on the card were 1.65 GiB (Q4_K_M), 1.85 GiB (Q5_K_M),
 2.06 GiB (Q6_K) and 4.40 GiB (Q8_0), and the context advice uses those. The other graphics-memory figures are the
 Qwen3.6 ones and were not measured on a small card: there the engine says what it really fits when it starts.
 The catalog entry, its tests and the file sizes and hashes are from eSPiYa's patch (PR #7140).
 
 ```sh
-strata launch --family ornith --model Q4_K_M
+quasar launch --family ornith --model Q4_K_M
 ```
 
-If you already have one of these files, `strata models import PATH --plan` reads an Ornith file as `--family ornith`
+If you already have one of these files, `quasar models import PATH --plan` reads an Ornith file as `--family ornith`
 (a file under another name is read as the Qwen3.6 family, which is the same architecture).
 
 ## Tencent Hy4-Flash
 
-[Tencent Hy4-Flash](https://huggingface.co/tencent/Hy4-flash) runs on its dedicated Strata shape engine (`strata-hy4`) using
-[Strata's native `.strata` quantizations](https://huggingface.co/strata-engine/Hy4-Flash-Strata). It includes the built-in DFly2
+[Tencent Hy4-Flash](https://huggingface.co/tencent/Hy4-flash) runs on its dedicated Quasar shape engine (`quasar-hy4`) using
+[Quasar's native `.strata` quantizations](https://huggingface.co/strata-engine/Hy4-Flash-Strata). It includes the built-in DFly2
 drafter, reads pictures (`Hy4-Flash-Vision.strata`, 0.93 GB), and streams its 67.6 GB Engram lookup shard (`Hy4-Flash-Engram-Q8.strata`)
 directly from the SSD.
 
@@ -292,14 +292,14 @@ directly from the SSD.
 | **SQ-128** | 113.7 GB | 67.6 GB | 128 GB RAM or 128 GB unified | highest precision native build |
 
 ```sh
-strata launch --family hy4-flash --model SQ-64
+quasar launch --family hy4-flash --model SQ-64
 ```
 
 ## Inkling-2-Mini
 
-[Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) from Thinking Machines runs on its dedicated Strata shape
-engine (`strata-inkling`). Strata offers five builds, in this order everywhere (Terminal, `strata launch` and the app): the three
-[Strata native `.strata` v1.1 packs](https://huggingface.co/strata-engine/Inkling-2-Mini-Strata) (SQ-20, SQ-15, SQ-10), then one
+[Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) from Thinking Machines runs on its dedicated Quasar shape
+engine (`quasar-inkling`). Quasar offers five builds, in this order everywhere (Terminal, `quasar launch` and the app): the three
+[Quasar native `.strata` v1.1 packs](https://huggingface.co/strata-engine/Inkling-2-Mini-Strata) (SQ-20, SQ-15, SQ-10), then one
 [GSQ-RCO](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF) GGUF (IQ3_S), then one
 [Unsloth](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF) GGUF (UD-Q4_K_XL). The biggest focus is SQ-20: its quality and its speed. The GGUFs are
 supported on the same engine. Every build reads pictures with the Vision shard (`Inkling-2-Mini-Vision-v2.strata`, 0.64 GB) and drafts with DFlash 2
@@ -309,9 +309,9 @@ Pictures follow the same rule as Qwen3.8-Flash-Next ([Images (vision)](DETAILS.m
 engine reads them on the CPU (a few seconds each) so the experts keep the card; from 24 GB it reads them on the card (about
 0.1-0.5 s each, about 1.1 GB of VRAM that the engine sets aside at start; on NVIDIA with one card the reader is put on the card
 by the first picture and taken off after 120 s without one); a Mac always uses its GPU; an Intel Arc uses the CPU unless you ask.
-`--vision gpu` or `--vision cpu` (Terminal, `strata launch`, the app) picks the reader and is kept, `--vision no` leaves pictures off.
+`--vision gpu` or `--vision cpu` (Terminal, `quasar launch`, the app) picks the reader and is kept, `--vision no` leaves pictures off.
 
-**Strata native `.strata` builds**
+**Quasar native `.strata` builds**
 
 | Build | File size | Typical hardware | In plain words |
 | --- | ---: | --- | --- |
@@ -327,8 +327,8 @@ by the first picture and taken off after 120 s without one); a Mac always uses i
 
 GSQ and RCO are the quantization methods of the Institute of Science and Technology Austria's DASLab: GSQ rounds each tensor to a given
 low-bit type, RCO chooses the type of every tensor under a size budget. The file keeps the 0.93 GB BF16 token embedding, which the engine holds in
-system memory. Strata downloads exactly the file of one pinned repository commit, checked by size and SHA-256. We tune this build for speed; the
-card's numbers are the authors' own and have not been re-measured by Strata. Licence: Apache-2.0, inherited from the base model, whose Model Acceptable Use Policy applies as well (the model card, checked 2026-11-26). Credit: *GSQ + RCO by IST Austria DASLab, Apache-2.0.*
+system memory. Quasar downloads exactly the file of one pinned repository commit, checked by size and SHA-256. We tune this build for speed; the
+card's numbers are the authors' own and have not been re-measured by Quasar. Licence: Apache-2.0, inherited from the base model, whose Model Acceptable Use Policy applies as well (the model card, checked 2026-11-26). Credit: *GSQ + RCO by IST Austria DASLab, Apache-2.0.*
 
 **Unsloth Dynamic GGUF** ([unsloth/Inkling-2-Mini-GGUF](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF), Apache-2.0)
 
@@ -336,33 +336,33 @@ card's numbers are the authors' own and have not been re-measured by Strata. Lic
 | --- | ---: | --- |
 | **UD-Q4\_K\_XL** | 17.6 GB | 16–24 GB GPUs or hybrid RAM |
 
-Basic support: Strata offers this one quant, from the refreshed upload of 2026-11-23 (the file named in the pin of
-`strata_control/inkling_family.py`). The other nine Unsloth quants that Strata 0.2.22 offered (UD-Q8\_K\_XL, UD-Q4\_K\_M, UD-IQ4\_XS, UD-Q3\_K\_XL, UD-IQ3\_XXS,
+Basic support: Quasar offers this one quant, from the refreshed upload of 2026-11-23 (the file named in the pin of
+`quasar_control/inkling_family.py`). The other nine Unsloth quants that Quasar 0.2.22 offered (UD-Q8\_K\_XL, UD-Q4\_K\_M, UD-IQ4\_XS, UD-Q3\_K\_XL, UD-IQ3\_XXS,
 UD-Q2\_K\_XL, UD-IQ2\_XXS, UD-IQ1\_M, UD-IQ1\_S) are no longer offered for download. A file you already have keeps working: the model stays in the list, marked
-as installed and *no longer offered*, and Strata never deletes it. Download size for any build: the model file, the Vision shard (0.64 GB) and the DFlash 2 file (0.55 GB).
+as installed and *no longer offered*, and Quasar never deletes it. Download size for any build: the model file, the Vision shard (0.64 GB) and the DFlash 2 file (0.55 GB).
 
 ```sh
-strata launch --family inkling-2-mini --model SQ-15
+quasar launch --family inkling-2-mini --model SQ-15
 ```
 
-Inkling-2-Mini has its own engine package (`strata-inkling`), which Strata downloads the first time you choose the model. If you unpack a package by hand instead (for example after downloading it with a download manager), the right folder is `components\shapes\inkling2\engine\<package>\` (Windows: `%LOCALAPPDATA%\Strata\components\...`; Linux and Mac: `~/.local/share/strata/components/shapes/inkling2/engine/<package>/`), with `engine-component.json` directly inside the package folder; not in the Qwen engine's `engine` folder and not one folder deeper. When the install fails, the message now says why and names a wrongly placed package.
+Inkling-2-Mini has its own engine package (`quasar-inkling`), which Quasar downloads the first time you choose the model. If you unpack a package by hand instead (for example after downloading it with a download manager), the right folder is `components\shapes\inkling2\engine\<package>\` (Windows: `%LOCALAPPDATA%\Quasar\components\...`; Linux and Mac: `~/.local/share/quasar/components/shapes/inkling2/engine/<package>/`), with `engine-component.json` directly inside the package folder; not in the Qwen engine's `engine` folder and not one folder deeper. When the install fails, the message now says why and names a wrongly placed package.
 
 **The drafter: DFlash 2, on every device.** Every Inkling-2-Mini build drafts with DFlash 2 and nothing else; DSpark is not offered and nothing for it is downloaded.
 DFlash 2 is a block-diffusion drafter, one file (`dflash2.safetensors`, 0.55 GB, pinned by commit and checksum) that setup and `setup --update` download beside the model
-(for the packs and for the GGUFs; a folder you pointed Strata at is never written to: put the file beside your model). Without the file the model runs with no
-drafter. Whether drafting is on is still decided by a measurement on your computer: at the first start of a placement Strata runs a short speed test with and
-without it and keeps it on only where it is at least 10 percent faster on a mix of code and chat (`strata launch ... --drafting dflash2` always turns it on,
+(for the packs and for the GGUFs; a folder you pointed Quasar at is never written to: put the file beside your model). Without the file the model runs with no
+drafter. Whether drafting is on is still decided by a measurement on your computer: at the first start of a placement Quasar runs a short speed test with and
+without it and keeps it on only where it is at least 10 percent faster on a mix of code and chat (`quasar launch ... --drafting dflash2` always turns it on,
 `--drafting off` always off). Credit for DFlash 2 goes to tjm8874 (the DFlash 2 port, MIT).
-The file is Strata's converted copy of the original DFlash 2 weights (Apache-2.0): the large matrices are stored pre-quantized (Q8 and SF4), 551,600,700 bytes, hosted at `strata-engine/Inkling-2-Mini-DFlash2` and pinned by commit and SHA-256; the original file is still accepted and is the last-resort source. The notice with the original publisher's credit and the statement of changes is `notices/INKLING-2-MINI-DFLASH2-APACHE-2.0.txt`; it does not change the licence of Strata (MIT).
+The file is Quasar's converted copy of the original DFlash 2 weights (Apache-2.0): the large matrices are stored pre-quantized (Q8 and SF4), 551,600,700 bytes, hosted at `strata-engine/Inkling-2-Mini-DFlash2` and pinned by commit and SHA-256; the original file is still accepted and is the last-resort source. The notice with the original publisher's credit and the statement of changes is `notices/INKLING-2-MINI-DFLASH2-APACHE-2.0.txt`; it does not change the licence of Quasar (MIT).
 The engine also leaves DFlash 2 out by itself where loading it would move part of the model off the card (a model that fits whole would run in the slower hybrid mode, or lose a
 noticeable part of the experts' room). It then prints one line, `DFlash 2 not loaded: it would move part of the model off the card (...)`, which the Terminal start and the app's
-start log show as it is, and the Monitor's drafting note repeats. `strata launch --draft on` (or `--set draft=on`; for a start by hand `STRATA_INK_DFLASH2_FORCE=1`) asks for it by name and loads it anyway.
+start log show as it is, and the Monitor's drafting note repeats. `quasar launch --draft on` (or `--set draft=on`; for a start by hand `QUASAR_INK_DFLASH2_FORCE=1`) asks for it by name and loads it anyway.
 The first measurements (RTX 5090 and RTX 5060 Ti, the DFlash 2 lane's results of 11-26): faster in 24 of 36 cells, level in 5, slower in 7.
 Its answers can differ from plain decoding after a few dozen tokens (the checking pass uses different arithmetic).
 
 ### Inkling-2-Mini: the 0.2.23 pins
 
-Every `.strata` download is pinned to commit `5623ceb47d7a01db827460ce1c23e7818a75661b` of `strata-engine/Inkling-2-Mini-Strata` (`STRATA_PACK_COMMIT` in `terminal/strata_control/inkling_family.py`), which holds
+Every `.strata` download is pinned to commit `5623ceb47d7a01db827460ce1c23e7818a75661b` of `strata-engine/Inkling-2-Mini-Strata` (`QUASAR_PACK_COMMIT` in `terminal/quasar_control/inkling_family.py`), which holds
 `Inkling-2-Mini-SQv2-20.strata` (19,374,768,128 bytes, SHA-256 `429671f8eb5b50e593856e6eb82ebb7da9d1f07e99b553438b196f72cc86a6d6`), `Inkling-2-Mini-Vision-v2.strata` (636,551,168 bytes,
 `34a176505276729b58744fc9ee40a5005bbff9a590d8e1f7dbe82baf33ef07d5`; every pack uses it) and still the 0.2.22 files. SQ-20 is shown under the same name and model id as before; only the file changed.
 An install that has the old `Inkling-2-Mini-SQ-20.strata` or the old `Inkling-2-Mini-Vision.strata` keeps running them, is told that a newer file is available, and gets it only when the person
@@ -375,13 +375,13 @@ to choose another; the run config's `sampling` block and the Chat settings also 
 ### Inkling-2-Mini: thinking levels
 
 Inkling-2-Mini is trained with a **number** for how much it should think: the chat template writes `Thinking effort level: <n>` ahead of
-the conversation, `0` meaning no thinking. Strata sends the number the model was trained with and keeps names for convenience:
+the conversation, `0` meaning no thinking. Quasar sends the number the model was trained with and keeps names for convenience:
 
 | You send | Level written | Notes |
 | --- | --- | --- |
 | `"none"`, `"off"`, `0`, `"chat_template_kwargs": {"enable_thinking": false}`, Anthropic `"thinking": {"type": "disabled"}` | `0` | No thinking pass; the answer starts at once. |
 | `"minimal"` | `0.1` | |
-| `"low"` | `0.2` | **The default** when nothing names a level: a request's own level wins, then the level set in the Chat settings shared with other apps, then `reasoning_effort` in the run config (`none`, `low`, `medium` or `high`); only when none of them is set does `low` apply (`STRATA_INKLING_EFFORT` changes that last fallback). |
+| `"low"` | `0.2` | **The default** when nothing names a level: a request's own level wins, then the level set in the Chat settings shared with other apps, then `reasoning_effort` in the run config (`none`, `low`, `medium` or `high`); only when none of them is set does `low` apply (`QUASAR_INKLING_EFFORT` changes that last fallback). |
 | `"medium"` | `0.7` | Anthropic `budget_tokens` 2K to 8K. |
 | `"high"` | `0.9` | |
 | `"xhigh"`, `"max"` | `0.99` | |
@@ -394,12 +394,12 @@ Responses API a `reasoning` output item with `reasoning_text` content. The think
 
 **The thinking cannot run away.** A request's own `reasoning_budget_tokens` (or Anthropic `budget_tokens`) is the limit; without one
 the default of its level applies: 1,024 tokens at `none` and `minimal`, 2,048 at `low`, 4,096 at `medium`, 8,192 at `high`, 16,384 at
-`xhigh` and `max`. `STRATA_INKLING_THINKING_BUDGET=<tokens>` (config `inkling_thinking_budget`) sets one number for every level, `0`
+`xhigh` and `max`. `QUASAR_INKLING_THINKING_BUDGET=<tokens>` (config `inkling_thinking_budget`) sets one number for every level, `0`
 none; a request's `reasoning_budget_tokens: 0` turns the default off for that request. Claude Code's own default request
 (`thinking.budget_tokens` of exactly 31,999 on `/v1/messages`, level high) is held to the default of its level, 8,192 tokens, so a step
 does not think for minutes. Every other budget a client sends (any other `budget_tokens`, `reasoning_budget_tokens`, a budget with
 `reasoning_effort` and `max_completion_tokens`) is used as it is. `"inkling_budget_cap": false` in the run config (or
-`STRATA_INKLING_BUDGET_CAP=0`) lets Claude Code's default use the full 31,999 as well. When the budget is spent the server ends the
+`QUASAR_INKLING_BUDGET_CAP=0`) lets Claude Code's default use the full 31,999 as well. When the budget is spent the server ends the
 thinking with a short wrap-up and the model answers. Whatever `max_tokens` is, a quarter of it (at least 512 tokens, but never more
 than half of it) stays for the answer. A reply that still ends with no text and no tool call is retried once with the answer
 opened, and if nothing visible can be produced the reply says so (`[No answer: ...]`) with `finish_reason` left as it was: never an
@@ -408,12 +408,12 @@ empty string. See [DETAILS.md](DETAILS.md) for the settings.
 ## Adding or switching models
 
 - **In the app:** the Models page lists every model with its size and whether it fits your computer. Pick one and press the install button.
-- **In the Terminal:** `strata launch` has a Model step with the same list and "Use model files I already have".
-  `strata models list` shows what is installed. `strata models import <folder or .gguf> --plan` shows what a set of
+- **In the Terminal:** `quasar launch` has a Model step with the same list and "Use model files I already have".
+  `quasar models list` shows what is installed. `quasar models import <folder or .gguf> --plan` shows what a set of
   files you already have would become, without changing anything.
 - **From a source checkout only:** `SETUP.bat` or `./setup.sh --setup` adds another model ([SOURCE_INSTALL.md](SOURCE_INSTALL.md)).
 
-Shared files are reused. In the Terminal, choose a model in `strata launch`, pass an explicit family and model, or use a
+Shared files are reused. In the Terminal, choose a model in `quasar launch`, pass an explicit family and model, or use a
 saved `--preset`. Add `--restart` when replacing a running launch. Generated `run-<model>` scripts belong to a source
 checkout, not to the installed app.
 
@@ -422,7 +422,7 @@ checkout, not to the installed app.
 `--tune quick` and `--tune thorough` measure settings for the selected model, and the app offers tuning too. Results
 depend on the backend and machine. All speed measurements, long-context numbers and estimates for other cards are in
 [DETAILS.md](DETAILS.md#speed-measured). AMD measurements per card are in [AMD_HIP.md](AMD_HIP.md#rdna4-gfx1201).
-Measured Strata on your own PC? See [Community benchmark results](COMMUNITY_BENCHMARKS.md).
+Measured Quasar on your own PC? See [Community benchmark results](COMMUNITY_BENCHMARKS.md).
 
 <a id="how-fast-is-each-size"></a>
 

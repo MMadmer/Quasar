@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// One picture's placeholder run in the prompt. `gh`, `gw` are the PATCH grid sides (pixels / patch), not
 /// the merged ones; `count` is what the run must be and is derived, never supplied.
@@ -43,4 +43,4 @@ std::string build_image_spans(std::vector<ImageSpan>& out, const int32_t* ids, i
 std::string build_mrope_positions(std::vector<int32_t>& pos, int64_t n, const std::vector<ImageSpan>& spans,
                                   int32_t merge);
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

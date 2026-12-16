@@ -2,9 +2,9 @@
 #include <cstdio>
 #include <string>
 
-#include "strata/prefill/share_rules.hpp"
+#include "quasar/prefill/share_rules.hpp"
 
-using strata::prefill::share_rules::default_share_has_work;
+using quasar::prefill::share_rules::default_share_has_work;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)
@@ -20,16 +20,16 @@ int main() {
     static_assert(!default_share_has_work(10, 10), "constexpr");
 
     // BW-MEASURE E25: the default limit is 3,072 tokens, 1,024 for a class that keeps the old one
-    CHECK(strata::prefill::share_rules::default_share_limit() == 3072);
-    CHECK(strata::prefill::share_rules::default_share_limit(true) == strata::prefill::share_rules::kShareLimitNew);
-    CHECK(strata::prefill::share_rules::default_share_limit(false) == 1024);
-    CHECK(strata::prefill::share_rules::gfx12_share_limit(true) == 2304 && strata::prefill::share_rules::gfx12_share_limit(false) == 3072);   // AMD-Q
-    static_assert(strata::prefill::share_rules::kShareLimitOld == 1024, "the old limit (the way back is STRATA_PREFILL_CPU_SHARE_MAX=1024)");
+    CHECK(quasar::prefill::share_rules::default_share_limit() == 3072);
+    CHECK(quasar::prefill::share_rules::default_share_limit(true) == quasar::prefill::share_rules::kShareLimitNew);
+    CHECK(quasar::prefill::share_rules::default_share_limit(false) == 1024);
+    CHECK(quasar::prefill::share_rules::gfx12_share_limit(true) == 2304 && quasar::prefill::share_rules::gfx12_share_limit(false) == 3072);   // AMD-Q
+    static_assert(quasar::prefill::share_rules::kShareLimitOld == 1024, "the old limit (the way back is QUASAR_PREFILL_CPU_SHARE_MAX=1024)");
 
     // BW-F: the card layouts that arm the default share: one card as before, two cards (one later stage) by the switch's default, nothing else
     {
-        using namespace strata::prefill::share_rules;
-        CHECK(default_share_layout(0, false, -1) && default_share_layout(0, false, 0) && default_share_layout(0, false, 1));   // one card: STRATA_SPLIT_CPU_SHARE is not read
+        using namespace quasar::prefill::share_rules;
+        CHECK(default_share_layout(0, false, -1) && default_share_layout(0, false, 0) && default_share_layout(0, false, 1));   // one card: QUASAR_SPLIT_CPU_SHARE is not read
         CHECK(default_share_layout(1, true, -1) == kSplitShareDefault);                                                       // two cards, the switch unset
         CHECK(!default_share_layout(1, true, 0) && default_share_layout(1, true, 1));                                          // the switch both ways
         CHECK(!default_share_layout(2, true, -1) && !default_share_layout(2, true, 1) && !default_share_layout(3, true, 1));  // three and four cards: not measured, never armed by default
@@ -39,7 +39,7 @@ int main() {
         static_assert(default_share_layout(0, false, -1), "constexpr");
     }
     // H11: memory verdicts
-    using namespace strata::prefill::share_rules;
+    using namespace quasar::prefill::share_rules;
     const uint64_t G = 1ull << 30;
     ShareMemory m;
     m.buffer_bytes = G / 3;

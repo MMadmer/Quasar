@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 float half_to_float(uint16_t h) {
     const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;
@@ -218,4 +218,4 @@ void expert_forward(const ExpertSlab& e, int D, int I, const float* x_rot, float
     expert_dn(e, D, I, act.data(), q8, ye, e8p);
 }
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

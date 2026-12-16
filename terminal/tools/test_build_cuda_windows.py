@@ -24,25 +24,25 @@ CUDA12 = Path("C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.9")
 
 class ConfigureLine(unittest.TestCase):
     def setUp(self):
-        # the release line keeps symbols unless STRATA_KEEP_SYMBOLS=0 is set in the environment of the run
-        saved = os.environ.pop("STRATA_KEEP_SYMBOLS", None)
+        # the release line keeps symbols unless QUASAR_KEEP_SYMBOLS=0 is set in the environment of the run
+        saved = os.environ.pop("QUASAR_KEEP_SYMBOLS", None)
         if saved is not None:
-            self.addCleanup(os.environ.__setitem__, "STRATA_KEEP_SYMBOLS", saved)
+            self.addCleanup(os.environ.__setitem__, "QUASAR_KEEP_SYMBOLS", saved)
 
     def test_cuda13_is_the_release_line(self):
         # the 0.1.59 zips' line: 75;86;89;120 real + 120 PTX, portable, native experts, no tests (the K-quant and Q6_K options at their defaults)
         got = B.configure_args(Path("S"), Path("Bd"), "cuda13", CUDA13, [])
-        self.assertEqual(got, ["-G", "Ninja", "-S", "S", "-B", "Bd", "-DCMAKE_BUILD_TYPE=Release", "-DSTRATA_ENABLE_CUDA=ON", "-DSTRATA_BUILD_TESTS=OFF",
-                               "-DSTRATA_NATIVE_EXPERTS=ON", "-DSTRATA_PORTABLE=ON",
-                               "-DSTRATA_BUILD_HY4_FLASH=ON",     # 0.2.24: the NVIDIA release builds carry the Hy4-Flash GGUF engine
+        self.assertEqual(got, ["-G", "Ninja", "-S", "S", "-B", "Bd", "-DCMAKE_BUILD_TYPE=Release", "-DQUASAR_ENABLE_CUDA=ON", "-DQUASAR_BUILD_TESTS=OFF",
+                               "-DQUASAR_NATIVE_EXPERTS=ON", "-DQUASAR_PORTABLE=ON",
+                               "-DQUASAR_BUILD_HY4_FLASH=ON",     # 0.2.24: the NVIDIA release builds carry the Hy4-Flash GGUF engine
                                "-DCMAKE_CUDA_ARCHITECTURES=75-real;86-real;89-real;120-real;120-virtual",
                                "-DCMAKE_CUDA_COMPILER=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0/bin/nvcc.exe",
                                "-DCUDAToolkit_ROOT=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0",
-                               "-DSTRATA_KEEP_SYMBOLS=ON"])       # 0.2.22: every release build keeps its PDB (host debug information only, same machine code)
+                               "-DQUASAR_KEEP_SYMBOLS=ON"])       # 0.2.22: every release build keeps its PDB (host debug information only, same machine code)
 
     def test_cuda12_is_the_pascal_and_volta_build(self):
         got = B.configure_args(Path("S"), Path("Bd"), "cuda12", CUDA12, [])
-        self.assertIn("-DSTRATA_EXPERIMENTAL_SM60=ON", got)
+        self.assertIn("-DQUASAR_EXPERIMENTAL_SM60=ON", got)
         # #5784: machine code for sm_120 too (a Blackwell card beside a Pascal / Volta one, or on a driver under 580.65, runs this package
         # and compiled its compute_89 PTX for minutes at every start); the PTX stays compute_89, the one sm_90 and other cards between use
         self.assertIn("-DCMAKE_CUDA_ARCHITECTURES=60-real;61-real;70-real;75-real;80-real;86-real;120-real;89-real;89-virtual", got)
@@ -59,8 +59,8 @@ class ConfigureLine(unittest.TestCase):
         self.assertIn('set "ARCHS=%s"' % want, bat)
 
     def test_extra_arguments_come_last(self):
-        got = B.configure_args(Path("S"), Path("Bd"), "cuda13", CUDA13, ["-DSTRATA_WINDOW_MAX_T=16"])
-        self.assertEqual(got[-2:], ["-DSTRATA_KEEP_SYMBOLS=ON", "-DSTRATA_WINDOW_MAX_T=16"])
+        got = B.configure_args(Path("S"), Path("Bd"), "cuda13", CUDA13, ["-DQUASAR_WINDOW_MAX_T=16"])
+        self.assertEqual(got[-2:], ["-DQUASAR_KEEP_SYMBOLS=ON", "-DQUASAR_WINDOW_MAX_T=16"])
         self.assertEqual([a for a in got if "GGML" in a], [])   # no ggml option reaches a release configure line
         self.assertEqual([a for a in got if "MMQ" in a], [])   # 0.2.16: no MMQ option exists any more
 
@@ -110,7 +110,7 @@ class SourcePaths(unittest.TestCase):
 FAKE_CMAKE = """#!/bin/sh
 case "$FAKE_MODE" in
   kq) exit 0 ;;
-  nokq) echo "ninja: error: unknown target 'strata_kq'" >&2; exit 1 ;;
+  nokq) echo "ninja: error: unknown target 'quasar_kq'" >&2; exit 1 ;;
   *) echo "ninja: error: loading 'build.ninja': No such file or directory" >&2; exit 1 ;;
 esac
 """
@@ -130,9 +130,9 @@ class Targets(unittest.TestCase):
     def call(self, mode):
         return B.engine_targets(str(self.cmake), self.tmp, env=dict(os.environ, FAKE_MODE=mode))
 
-    def test_with_and_without_strata_kq(self):
-        self.assertEqual(self.call("kq"), ["strata", "strata_kq"])
-        self.assertEqual(self.call("nokq"), ["strata"])
+    def test_with_and_without_quasar_kq(self):
+        self.assertEqual(self.call("kq"), ["quasar", "quasar_kq"])
+        self.assertEqual(self.call("nokq"), ["quasar"])
 
     def test_any_other_failure_stops(self):
         with self.assertRaises(SystemExit):
@@ -143,10 +143,10 @@ class Targets(unittest.TestCase):
         for with_kq in (True, False):
             src, build = self.tmp / ("s%d" % with_kq), self.tmp / ("b%d" % with_kq)
             src.mkdir()
-            text = "cmake_minimum_required(VERSION 3.16)\nproject(t NONE)\nadd_custom_target(strata)\n" + ("add_custom_target(strata_kq)\n" if with_kq else "")
+            text = "cmake_minimum_required(VERSION 3.16)\nproject(t NONE)\nadd_custom_target(quasar)\n" + ("add_custom_target(quasar_kq)\n" if with_kq else "")
             (src / "CMakeLists.txt").write_text(text, encoding="utf-8")
             subprocess.run(["cmake", "-G", "Ninja", "-S", str(src), "-B", str(build)], check=True, capture_output=True, timeout=600)
-            self.assertEqual(B.engine_targets("cmake", build), ["strata", "strata_kq"] if with_kq else ["strata"])
+            self.assertEqual(B.engine_targets("cmake", build), ["quasar", "quasar_kq"] if with_kq else ["quasar"])
 
 
 if __name__ == "__main__":

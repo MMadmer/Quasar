@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT / "tests" / "terminal"))
 import setup  # noqa: E402
 import test_setup_download as base  # noqa: E402
 import download_source as DS  # noqa: E402
-from strata_control import qwen4_family as F  # noqa: E402
+from quasar_control import qwen4_family as F  # noqa: E402
 
 MB = 1_000_000
 NAME = F.VISION_FILE
@@ -61,7 +61,7 @@ class Fake(unittest.TestCase):
         self.stack.enter_context(contextlib.redirect_stdout(self.out))
         self.stack.enter_context(mock.patch.object(setup, "_REPO_RATES", {}))
         self.stack.enter_context(mock.patch.object(setup, "_REPO_SAID", set()))
-        env = {k: v for k, v in os.environ.items() if k not in ("STRATA_SOURCE", "HF_ENDPOINT", "MODELSCOPE_ENDPOINT", "STRATA_QWEN4_SOURCE", "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN")}
+        env = {k: v for k, v in os.environ.items() if k not in ("QUASAR_SOURCE", "HF_ENDPOINT", "MODELSCOPE_ENDPOINT", "QUASAR_QWEN4_SOURCE", "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN")}
         self.stack.enter_context(mock.patch.dict(os.environ, env, clear=True))
         self.measured = []                             # the URLs the measurement asked for, in order
         self.paces = {}                                # port -> bytes/s (None: did not answer)
@@ -99,7 +99,7 @@ class Shipped(unittest.TestCase):
             ("modelscope.ai", "https://www.modelscope.ai/models/strata-engine/Qwen4-35B-A3B-Strata/resolve/master")])
         text = json.dumps(data["sources"]).lower()
         for word in ("token", "authorization", "api_key", "apikey", "secret", "password", "r2", "bearer", "?"):
-            self.assertNotIn(word, text.replace("strata-engine", ""))           # public repos: no key, no credential, no signed link, never the internal bucket
+            self.assertNotIn(word, text.replace("quasar-engine", ""))           # public repos: no key, no credential, no signed link, never the internal bucket
         self.assertEqual([s["site"] for s in F.sources(env={}, cfg={})], list(SHIPPED))        # the tag survives normalisation
 
     def test_nothing_measured_the_shipped_order_is_huggingface_then_cn_then_ai(self):
@@ -418,7 +418,7 @@ class FreshInstallAndUpdate(Fake):
             path.write_bytes(T.V2_BYTES)
             path.with_name(T.COMPACT + ".done").write_text(f"sha256 {T.V2_SHA}", encoding="utf-8")
             (self.folder / F.PLE_FILES["Q4"]).write_bytes(b"ple")
-            cfg = Path(self.td.name) / "strata-qwen4-35b-a3b-compact.json"
+            cfg = Path(self.td.name) / "quasar-qwen4-35b-a3b-compact.json"
             cfg.write_text(json.dumps(T._config(self.folder)), encoding="utf-8")
             res = setup.qwen4_update_tier(cfg, free_bytes=10 ** 12, running=lambda p: False)       # no `fetch`: the real download, from the fake hosts
         return res, path, T

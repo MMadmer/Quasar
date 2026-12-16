@@ -14,7 +14,7 @@ export function nativeModelEntries(instances) {
     const entry = {
       id: i.apiModelId,
       object: 'model',
-      owned_by: 'strata',
+      owned_by: 'quasar',
       status: { value: 'loaded' },
       architecture: { input_modalities: i.vision ? ['text', 'image'] : ['text'], output_modalities: ['text'] },
       ...(n_ctx ? { context_length: n_ctx } : {}),

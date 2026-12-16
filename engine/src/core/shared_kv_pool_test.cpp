@@ -1,13 +1,13 @@
 // src/core/shared_kv_pool_test.cpp - SharedKvPageCore refcounting, CoW boundary split & atomic OOM rollback (CPU).
-#include "strata/core/shared_kv_plan.hpp"
-#include "strata/core/batch_rows.hpp"
-#include "strata/core/co_read.hpp"
+#include "quasar/core/shared_kv_plan.hpp"
+#include "quasar/core/batch_rows.hpp"
+#include "quasar/core/co_read.hpp"
 
 #include <cstdio>
 #include <string>
 #include <vector>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 namespace {
 int g_fail = 0;
@@ -260,7 +260,7 @@ int main() {
           "releasing all slots returns 100% of physical pages (0 leaks)");
 
     // 10. PR #9141 regression: two sequential >50%-pool distinct prompts with 0 active slots
-    //     Reproduces RTX 4090 48 GB Run 3 (STRATA_SHARED_KV_CELLS=1048576 -> 262144 pages,
+    //     Reproduces RTX 4090 48 GB Run 3 (QUASAR_SHARED_KV_CELLS=1048576 -> 262144 pages,
     //     req0 = 548329 prompt + 13 decode -> 137086 pages pinned by idle cached slot 0).
     {
         constexpr int64_t kPoolPages = 262144;
@@ -334,7 +334,7 @@ int main() {
         };
         check(shared_kv_pick_active_victim(active_only) == 2,
               "active victim picks newest admitted (tick 20) with largest held pages (slot 2)");
-        check(shared_kv_is_pool_oom_error("shared_kv_pool: out of physical pages (10/10 used, need 1; increase STRATA_SHARED_KV_CELLS)") &&
+        check(shared_kv_is_pool_oom_error("shared_kv_pool: out of physical pages (10/10 used, need 1; increase QUASAR_SHARED_KV_CELLS)") &&
               shared_kv_is_pool_oom_error("shared_kv_pool: clone_prefix out of physical pages (10/10, need 5)") &&
               !shared_kv_is_pool_oom_error("shared_kv_pool: page_table H2D failed: illegal memory access"),
               "shared_kv_is_pool_oom_error classifies atomic OOM cleanly and excludes CUDA faults");

@@ -6,7 +6,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from strata_control import procs
+from quasar_control import procs
 
 
 class Err(Exception):

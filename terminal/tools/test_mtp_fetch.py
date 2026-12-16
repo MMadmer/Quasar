@@ -125,7 +125,7 @@ class FamilyFetch(FetchCase):
             M.main()
 
     def test_custom_modelscope_verifies_both_families_on_reuse(self):
-        env = {"STRATA_SOURCE": "ms", "MODELSCOPE_ENDPOINT": "https://mirror.invalid/prefix/"}
+        env = {"QUASAR_SOURCE": "ms", "MODELSCOPE_ENDPOINT": "https://mirror.invalid/prefix/"}
         tensors = self.out / "tensors"
         tensors.mkdir()
         with mock.patch.dict(os.environ, env), mock.patch.object(M, "SHA256_QWEN4", HASHES), \
@@ -146,7 +146,7 @@ class FamilyFetch(FetchCase):
 
     def test_explicit_qwen4_modelscope_fallback_and_unpinned_overrides(self):
         (self.out / "tensors").mkdir()
-        env = {"STRATA_SOURCE": "", "MODELSCOPE_ENDPOINT": "https://mirror.invalid", "STRATA_MTP_REVISION": "main"}
+        env = {"QUASAR_SOURCE": "", "MODELSCOPE_ENDPOINT": "https://mirror.invalid", "QUASAR_MTP_REVISION": "main"}
         with mock.patch.dict(os.environ, env):
             repo = f"https://mirror.invalid/models/{M.QWEN4_REPO}/resolve/master"
             self.assertEqual(self.run_cli("verify", "--family", "flash-next")[0], 0)
@@ -168,7 +168,7 @@ class FallbackFetch(FetchCase):
         argv = ["mtp_fetch.py", "fetch", "--out", str(self.out), *args]
         pinned = "https://mirror.invalid/Qwen/Flash-Next/resolve/" + M.PINNED_REVISION + "/"
         with mock.patch.object(M, "REVISION", M.PINNED_REVISION), mock.patch.object(M, "PINNED", pinned), \
-             mock.patch.object(M, "REPO", pinned), mock.patch.dict(os.environ, {"STRATA_ALLOW_UNPINNED": "1"}), \
+             mock.patch.object(M, "REPO", pinned), mock.patch.dict(os.environ, {"QUASAR_ALLOW_UNPINNED": "1"}), \
              mock.patch.object(sys, "argv", argv), \
                 mock.patch.object(M, "exit_with_parent"), mock.patch.object(M, "lock_folder", return_value=None), \
                 mock.patch.object(M, "Watchdog"), mock.patch.object(M.netpolicy, "urlopen", serve), \
@@ -220,9 +220,9 @@ class Ranges(FetchCase):
                 got = b"".join(M.ranged("u", 100, len(data) - 1, 1000, workers))
             self.assertEqual(got, data[100:])
             self.assertEqual(sorted(seen)[0], (100, 1099))
-        with mock.patch.dict(M.os.environ, {"STRATA_DL_CONNECTIONS": "1"}):
+        with mock.patch.dict(M.os.environ, {"QUASAR_DL_CONNECTIONS": "1"}):
             self.assertEqual(M.connections(), 1)
-        with mock.patch.dict(M.os.environ, {"STRATA_DL_CONNECTIONS": ""}):
+        with mock.patch.dict(M.os.environ, {"QUASAR_DL_CONNECTIONS": ""}):
             self.assertEqual(M.connections(), 16)
 
     def test_the_cdn_address_is_reused_and_forgotten_after_an_error(self):
@@ -328,7 +328,7 @@ class Ranges(FetchCase):
             self.assertEqual(M.verify(str(self.out)), [])
         with mock.patch.object(M, "REPO", "https://huggingface.co/Qwen/Qwen3.8-Flash-Next/resolve/main/"):
             (self.out / "tensors" / "mtp.a.bin").write_bytes(b"x")
-            self.assertEqual(M.verify(str(self.out)), [])          # STRATA_MTP_REVISION: other hashes
+            self.assertEqual(M.verify(str(self.out)), [])          # QUASAR_MTP_REVISION: other hashes
         self.assertEqual(M.verify(str(self.out)), ["mtp.a"])
         self.assertEqual(M.verify(str(self.out / "nothing")), [])
 
@@ -369,7 +369,7 @@ class Progress(FetchCase):
         self.assertIn("/ %.2f GB" % (total / 1e9), lines[-1])
         self.assertIn("(100%)", lines[-1])
         import re
-        for x in lines:                                  # the shape tools/strata_mcp.py install_progress reads
+        for x in lines:                                  # the shape tools/quasar_mcp.py install_progress reads
             self.assertTrue(re.match(r"\s*(\S.*?): +([\d.]+) / ([\d.]+) GB \((\d+)%\)", x), x)
 
     def test_a_resumed_fetch_starts_from_what_is_already_there(self):
@@ -377,9 +377,9 @@ class Progress(FetchCase):
         err = self.fetch(Mirror())
         self.assertIn("(100%)", [x for x in err.splitlines() if "MTP draft layer:" in x][0])
 
-    def test_the_progress_figure_follows_the_job_in_strata_mcp(self):
-        import strata_mcp as MCP
-        got = MCP.install_progress(["=== Step 6: preparing the model for Strata ===",
+    def test_the_progress_figure_follows_the_job_in_quasar_mcp(self):
+        import quasar_mcp as MCP
+        got = MCP.install_progress(["=== Step 6: preparing the model for Quasar ===",
                                     "  MTP draft layer:   1.23 / 5.04 GB (24%)"])
         self.assertEqual(got["download"], {"file": "MTP draft layer", "done_gb": 1.23, "total_gb": 5.04, "percent": 24})
 
@@ -437,7 +437,7 @@ class OneAtATime(unittest.TestCase):
         interp = getattr(sys, "_base_executable", None) or sys.executable
         child_code = ("import sys,time,os; sys.path.insert(0, %r); import mtp_fetch as M; M.exit_with_parent(); "
                       "print('pid', os.getpid(), flush=True); print('up', flush=True); time.sleep(60)" % str(ROOT / "tools"))
-        parent_code = ("import subprocess,sys,os,time; env=dict(os.environ, STRATA_EXIT_WITH_PARENT=str(%s)); "
+        parent_code = ("import subprocess,sys,os,time; env=dict(os.environ, QUASAR_EXIT_WITH_PARENT=str(%s)); "
                        "p=subprocess.Popen([%r,'-c',%r], env=env, stdout=subprocess.PIPE, text=True); "
                        "print('spawned', p.pid, flush=True); print(p.stdout.readline().strip(), flush=True); "
                        "print(p.stdout.readline().strip(), flush=True); sys.stdout.flush(); time.sleep(1); os._exit(0)"
@@ -483,7 +483,7 @@ class OneAtATime(unittest.TestCase):
                          "the download kept running after the process that started it ended")
 
     def test_the_shell_style_flag_still_follows_a_direct_parent(self):
-        """STRATA_EXIT_WITH_PARENT=1 means "whoever started me" and is what the desktop app hands down; it has to
+        """QUASAR_EXIT_WITH_PARENT=1 means "whoever started me" and is what the desktop app hands down; it has to
         keep arming a watch.  The child is started with the base interpreter so nothing sits between the two
         processes here, which is the case where "1" is the correct thing to pass.  Guards the order of the checks
         in exit_with_parent: "1".isdigit() is true, so reading digits first turns "1" into pid 1 and arms nothing."""

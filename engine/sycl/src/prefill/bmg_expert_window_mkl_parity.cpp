@@ -1,7 +1,7 @@
 #include "bmg_expert_window_plan.hpp"
-#include "strata/prefill/bmg_gate_up.hpp"
-#include "strata/prefill/gemm.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/prefill/bmg_gate_up.hpp"
+#include "quasar/prefill/gemm.hpp"
+#include "quasar/sycl_queue.hpp"
 #include <cstdio>
 #include <cmath>
 #include <cstring>
@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace {
-bool check(sycl::queue& q, strata::prefill::Gemm& gemm, int k, int n, bool gate) {
+bool check(sycl::queue& q, quasar::prefill::Gemm& gemm, int k, int n, bool gate) {
     constexpr int capacity = 1539;
     std::mt19937 rng(35923);
     auto upload = [&](size_t length) {
@@ -39,7 +39,7 @@ bool check(sycl::queue& q, strata::prefill::Gemm& gemm, int k, int n, bool gate)
         q.memcpy(a.data(), split, bytes);
         q.memcpy(b.data(), merged, bytes).wait_and_throw();
         const bool equal = std::memcmp(a.data(), b.data(), bytes) == 0;
-        const auto allowed = strata::prefill::bmg_window::merge_products(left, right);
+        const auto allowed = quasar::prefill::bmg_window::merge_products(left, right);
         const bool expected = gate ? allowed.gate : allowed.down;
         std::printf("%s %d+%d allowed=%d byte_equal=%d\n", gate ? "gate/up" : "down", left, right, expected, equal);
         ok &= equal == expected;
@@ -53,9 +53,9 @@ bool check(sycl::queue& q, strata::prefill::Gemm& gemm, int k, int n, bool gate)
 } // namespace
 int main() {
     auto& q = dpct::get_in_order_queue();
-    if (!strata::prefill::bmg_gate_up::supported(q))
+    if (!quasar::prefill::bmg_gate_up::supported(q))
         return 77;
-    strata::prefill::Gemm gemm;
+    quasar::prefill::Gemm gemm;
     std::string err;
     if (!gemm.init(&q, 0, err))
         return 1;

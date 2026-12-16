@@ -57,7 +57,7 @@ class FetchMtp(unittest.TestCase):
 
     def test_the_fetch_says_offline_with_its_own_exit_code(self):
         import mtp_fetch
-        from strata_control import netpolicy
+        from quasar_control import netpolicy
         for kind, code in (("offline", mtp_fetch.OFFLINE), ("no_answer", mtp_fetch.NO_ANSWER)):
             with self.subTest(kind=kind), mock.patch.object(sys, "argv", ["mtp_fetch.py", "inventory", "--out", "x"]), \
                     mock.patch.object(mtp_fetch, "exit_with_parent", lambda: None), \
@@ -82,7 +82,7 @@ class FetchMtp(unittest.TestCase):
     def test_the_source_reaches_the_fetch(self):
         with mock.patch.object(setup, "model_source", lambda: "modelscope"):
             _, calls = self.run_with([0])
-        self.assertEqual(calls[0][1]["STRATA_SOURCE"], "modelscope")
+        self.assertEqual(calls[0][1]["QUASAR_SOURCE"], "modelscope")
 
 
 class RunEndsWithSetup(unittest.TestCase):
@@ -95,15 +95,15 @@ class RunEndsWithSetup(unittest.TestCase):
         with mock.patch.object(setup.subprocess, "run", fake_subprocess_run), mock.patch.object(setup, "say", lambda *a, **k: None), \
                 mock.patch.object(setup.acquisition, "require", lambda *a, **k: None):
             setup.run([sys.executable, "x.py"])
-            self.assertEqual(seen["env"]["STRATA_EXIT_WITH_PARENT"], str(os.getpid()),
+            self.assertEqual(seen["env"]["QUASAR_EXIT_WITH_PARENT"], str(os.getpid()),
                              "setup names the id a tool should follow: its own, not 1, because a venv launcher on Windows "
                              "would be watched in its place (tools/mtp_fetch.py exit_with_parent)")
             self.assertIn("PATH", seen["env"] if os.name != "nt" else {k.upper(): v for k, v in seen["env"].items()})
-            setup.run([sys.executable, "x.py"], env={"B": "2", "STRATA_EXIT_WITH_PARENT": "0"})
-            self.assertEqual(seen["env"]["STRATA_EXIT_WITH_PARENT"], "0", "a value the caller set is kept")
+            setup.run([sys.executable, "x.py"], env={"B": "2", "QUASAR_EXIT_WITH_PARENT": "0"})
+            self.assertEqual(seen["env"]["QUASAR_EXIT_WITH_PARENT"], "0", "a value the caller set is kept")
             self.assertEqual(seen["env"]["B"], "2")
-            setup.run([sys.executable, "x.py"], env={"STRATA_EXIT_WITH_PARENT": "1"})
-            self.assertEqual(seen["env"]["STRATA_EXIT_WITH_PARENT"], str(os.getpid()),
+            setup.run([sys.executable, "x.py"], env={"QUASAR_EXIT_WITH_PARENT": "1"})
+            self.assertEqual(seen["env"]["QUASAR_EXIT_WITH_PARENT"], str(os.getpid()),
                              "the desktop app hands setup the legacy \"1\", and passing it on would make the tool watch its "
                              "launcher instead of setup; setup is the one that knows its own id")
 

@@ -1,8 +1,8 @@
-#include "strata/core/dense_arena.hpp"
+#include "quasar/core/dense_arena.hpp"
 #include <cstdio>
 #include <cstdlib>
 
-using namespace strata::core;
+using namespace quasar::core;
 
 static int fails = 0;
 static void check(bool ok, const char* what) {

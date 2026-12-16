@@ -1,4 +1,4 @@
-"""The native-helper contract (strata_control/native_helpers.py) and its first user, the GGUF preflight helper of #5961, with stand-in
+"""The native-helper contract (quasar_control/native_helpers.py) and its first user, the GGUF preflight helper of #5961, with stand-in
 helper programs (no Rust needed): off unless opted in, never discovered, one versioned envelope, bounded, strict JSON, schema-checked,
 and an exact fallback to the Python reader whenever the contract is broken. A rejection given within the contract stays a rejection."""
 
@@ -13,15 +13,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_control import gguf_preflight, native_helpers
-from strata_control.profiles import ProfileError
+from quasar_control import gguf_preflight, native_helpers
+from quasar_control.profiles import ProfileError
 from tests.terminal.test_own_files import gguf_bytes
 
 
 @unittest.skipIf(os.name == "nt", "script stand-ins for the helper; the Windows helper needs a real .exe")
 class Contract(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="strata-native-")
+        temp = tempfile.TemporaryDirectory(prefix="quasar-native-")
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
         self.helpers = self.dir / "helpers"
@@ -34,8 +34,8 @@ class Contract(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def helper(self, body: str, where: Path | None = None) -> Path:
-        """A stand-in strata-gguf-preflight: records that it ran, then runs `body` (Python) with `argv` in scope."""
-        path = (where or self.helpers) / "strata-gguf-preflight"
+        """A stand-in quasar-gguf-preflight: records that it ran, then runs `body` (Python) with `argv` in scope."""
+        path = (where or self.helpers) / "quasar-gguf-preflight"
         path.write_text(f"#!{sys.executable}\n"
                         "import json, sys, time\n"
                         f"open({str(self.ran)!r}, 'a').write('ran\\n')\n"
@@ -73,7 +73,7 @@ class Contract(unittest.TestCase):
     # ---- a valid answer is used, with the protocol arguments
     def test_a_valid_answer_is_used(self):
         want = self.python_answer()
-        self.helper("assert argv[:3] == ['--strata-protocol', '1', 'inspect'], argv\n" + self.answer({**want, "architecture": "from-helper"}))
+        self.helper("assert argv[:3] == ['--quasar-protocol', '1', 'inspect'], argv\n" + self.answer({**want, "architecture": "from-helper"}))
         self.assertEqual(gguf_preflight.inspect_metadata(self.model)["architecture"], "from-helper")
         self.assertEqual(self.ran_count(), 1)
 

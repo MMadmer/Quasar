@@ -1,4 +1,4 @@
-"""Static contract tests for STRATA_HC_SOA128 in engine/src/kernels/cuda/fused_gr.cu and gr_parity.cpp.
+"""Static contract tests for QUASAR_HC_SOA128 in engine/src/kernels/cuda/fused_gr.cu and gr_parity.cpp.
 
 Guards against four regressions discovered during CUDA 13.3 + W64 validation:
   1. BUG A: 0-ULP down kernels (gr_down_q8_soa128_kernel, gr_down_q8_q4_kernel, gr_down_q8_nospill_kernel,
@@ -8,9 +8,9 @@ Guards against four regressions discovered during CUDA 13.3 + W64 validation:
      <T=1, RPW=1, PFS> instantiation by 1 ULP in rs, so it must be locked like the opt-in kernels.
   2. BUG B: fused_gr_q8_wide (n_tok > 8, W64 / B >= 9) must reject SoA128-repacked pointers via
      hc_soa128_lookup so AoS wide kernels never read SoA128 bytes as FP16 scales.
-  3. BUG C: fused_gr_hc_soa128_enabled() must require hc_q8_tc_mode() == 1 so STRATA_HC_Q8_TC=0|2
+  3. BUG C: fused_gr_hc_soa128_enabled() must require hc_q8_tc_mode() == 1 so QUASAR_HC_Q8_TC=0|2
      never repacks in-place and then falls through to AoS kernels.
-  4. PARITY: gr_parity.cpp must explicitly cover STRATA_HC_SOA128 (T=1..8 and T=16 wide default).
+  4. PARITY: gr_parity.cpp must explicitly cover QUASAR_HC_SOA128 (T=1..8 and T=16 wide default).
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def audit_hc_soa128_sources(fused_gr_src: str, gr_parity_src: str) -> list[str]:
     if en_body and "hc_q8_tc_mode" not in en_body:
         errors.append("BUG_C_TC_MODE_GUARD:fused_gr_hc_soa128_enabled")
 
-    if gr_parity_src and "STRATA_HC_SOA128" not in gr_parity_src:
+    if gr_parity_src and "QUASAR_HC_SOA128" not in gr_parity_src:
         errors.append("MISSING_GR_PARITY_SOA128")
 
     return errors
@@ -106,20 +106,20 @@ class TestHcSoa128Contract(unittest.TestCase):
         # int-0232: the lock moved the default greedy output on CUDA 13.0 (the release toolkit); 13.2+ keeps the drift fix, 13.0 / 12.9 / HIP
         # keep the released order
         src = FUSED_GR.read_text(encoding="utf-8")
-        gate = src.split("#define STRATA_GR_FAST_SSP_LOCKED 1", 1)[0].rsplit("#if", 1)[1]
+        gate = src.split("#define QUASAR_GR_FAST_SSP_LOCKED 1", 1)[0].rsplit("#if", 1)[1]
         self.assertIn("__CUDACC_VER_MINOR__ >= 2", gate)
         self.assertIn("!defined(__HIPCC__)", gate)
         body = extract_function_body(src, "gr_down_q8_fast_kernel")
-        self.assertEqual(body.count("#if STRATA_GR_FAST_SSP_LOCKED"), 2)
+        self.assertEqual(body.count("#if QUASAR_GR_FAST_SSP_LOCKED"), 2)
         self.assertEqual(body.count("gr_ssp4_released(r)"), 2)
         self.assertEqual(body.count("gr_ssp4_locked(r)"), 2)
         self.assertIn("return r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w;", extract_function_body(src, "gr_ssp4_released"))
 
     def test_loader_rejects_failed_inplace_repack(self) -> None:
         loader = (ROOT / "engine/src/core/native_dense.cpp").read_text(encoding="utf-8")
-        repack = loader.split("if (hc_q8_env() && strata::kernels::fused_gr_hc_soa128_enabled())", 1)[1]
+        repack = loader.split("if (hc_q8_env() && quasar::kernels::fused_gr_hc_soa128_enabled())", 1)[1]
         before_registration = repack.split("hc_soa_keys_.push_back", 1)[0]
-        self.assertRegex(before_registration, r"if\s*\(\s*!strata::kernels::fused_gr_hc_soa128_repack_inplace")
+        self.assertRegex(before_registration, r"if\s*\(\s*!quasar::kernels::fused_gr_hc_soa128_repack_inplace")
         self.assertIn("return false;", before_registration)
 
     def test_wide_default_is_not_replaced_by_slices(self) -> None:

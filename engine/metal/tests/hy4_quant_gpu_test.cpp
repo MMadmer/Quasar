@@ -42,7 +42,7 @@ std::vector<double> read_expected(const std::string& path) {
 }
 
 int plane_of(int type) {   // the prepared-x plane the format reads (kernels.h xprep_kind)
-    return strata_hy4_flash_metal::xprep_kind(type);
+    return quasar_hy4_flash_metal::xprep_kind(type);
 }
 
 struct Case {
@@ -92,15 +92,15 @@ int main(int argc, char** argv) {
     cx.lock_safe_math();
     std::printf("device: %s\n", cx.device_name().c_str());
     std::string why;
-    const int lib = cx.compile_try(strata_hy4_flash_metal::hy4_flash_kernel_files(), strata_hy4_flash_metal::hy4_flash_prelude(), false, &why);
+    const int lib = cx.compile_try(quasar_hy4_flash_metal::hy4_flash_kernel_files(), quasar_hy4_flash_metal::hy4_flash_prelude(), false, &why);
     if (lib < 0) {
         std::printf("FAIL: the hy4-flash library does not compile:\n%s\n", why.c_str());
         return 1;
     }
-    std::printf("the hy4-flash library compiled (%zu files, prelude NO_GGML_COMMON)\n", strata_hy4_flash_metal::hy4_flash_kernel_files().size());
+    std::printf("the hy4-flash library compiled (%zu files, prelude NO_GGML_COMMON)\n", quasar_hy4_flash_metal::hy4_flash_kernel_files().size());
     mtl::Pipeline pprep = cx.pipeline(lib, "xprep");
 
-    const strata_hy4_flash_metal::GemvTile tiles[] = {{32, 1, 4, 1}, {8, 1, 4, 1}, {32, 2, 8, 2}, {4, 2, 4, 1}};
+    const quasar_hy4_flash_metal::GemvTile tiles[] = {{32, 1, 4, 1}, {8, 1, 4, 1}, {32, 2, 8, 2}, {4, 2, 4, 1}};
     for (const Case& c : cases) {
         const uint32_t n_in = c.n_in;
         const uint32_t n_out = (uint32_t) (c.want.size() / n_in);

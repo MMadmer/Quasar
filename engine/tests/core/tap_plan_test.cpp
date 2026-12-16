@@ -5,12 +5,12 @@
 //   3. a layer split's stage keeps the taps inside its own range, and its slot0 is the number of taps below it - for both styles,
 //      including a tap at a stage boundary (the next layer lives on the next stage);
 //   4. --draft-tap parses output / block-input / block and refuses anything else.
-#include "strata/core/tap_plan.hpp"
+#include "quasar/core/tap_plan.hpp"
 
 #include <cstdio>
 #include <vector>
 
-namespace tp = strata::core::tap_plan;
+namespace tp = quasar::core::tap_plan;
 
 namespace {
 int g_fail = 0;

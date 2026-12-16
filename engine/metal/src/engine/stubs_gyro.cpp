@@ -5,21 +5,21 @@
 
 #include <cstdint>
 
-#include "strata/kernels/iq_kernels.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
 
-namespace strata::metal_engine {
+namespace quasar::metal_engine {
 void missing(const char* name);
 }
 
-namespace strata::kernels {
+namespace quasar::kernels {
 void hadamard_rows(const float*, float*, int64_t, int64_t, int, const float*, void*) {
-    strata::metal_engine::missing("strata::kernels::hadamard_rows");
+    quasar::metal_engine::missing("quasar::kernels::hadamard_rows");
 }
 void hadamard_rows_f16(uint16_t*, int64_t, int64_t, int, const float*, void*) {
-    strata::metal_engine::missing("strata::kernels::hadamard_rows_f16");
+    quasar::metal_engine::missing("quasar::kernels::hadamard_rows_f16");
 }
 const float* hadamard_device_signs(const float*, int) {
-    strata::metal_engine::missing("strata::kernels::hadamard_device_signs");
+    quasar::metal_engine::missing("quasar::kernels::hadamard_device_signs");
     return nullptr;
 }
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

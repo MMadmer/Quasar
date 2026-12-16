@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import catalog as C
+from quasar_cli.launch import catalog as C
 
 GIB = 2 ** 30
 

@@ -47,7 +47,7 @@
 #include <string>
 #include <vector>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 /// What one run may inject instead of computing it.  A null pointer means "the engine's own".
 struct Inject {
@@ -234,7 +234,7 @@ public:
     /// `rows` is the tower's output for every picture concatenated in prompt order, `out_hidden` floats a
     /// row; `spans` says which prompt positions each picture's rows replace. `axes` is [3][axes_len] -
     /// the 3-axis M-RoPE positions for the PROMPT - and `delta` is what every position past the prompt
-    /// adds, which upstream's contract (include/strata/hy4flash_gguf/vision.hpp) states as "the KV and causal
+    /// adds, which upstream's contract (include/quasar/hy4flash_gguf/vision.hpp) states as "the KV and causal
     /// positions stay sequential; only the RoPE angles use these three planes, with a constant position
     /// offset after the prompt". So pos_b keeps `p0 + t` for the indexer and the cache, and only the two
     /// rope sites read the planes.
@@ -253,4 +253,4 @@ private:
     Impl* im_ = nullptr;
 };
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

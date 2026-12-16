@@ -1,6 +1,6 @@
 """Decode speed of a running Ling serve (the app's instance or a plain `serve/server.py` start of the same run config): a warm-up, then five greedy requests of 256 tokens, with the wall-clock
 tokens per second, the engine's own decode_tok_s of each request (/metrics engine.ling32.last_request), the PCIe link generation and width read while a request runs, and the engine's
-placement line.  Used by ling32-real-run.py (the host's instance) and ling32-direct-bench.py (serve started from the saved run config, the way `strata launch` starts it)."""
+placement line.  Used by ling32-real-run.py (the host's instance) and ling32-direct-bench.py (serve started from the saved run config, the way `quasar launch` starts it)."""
 import json
 import subprocess
 import threading

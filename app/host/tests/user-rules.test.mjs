@@ -15,9 +15,9 @@ import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
-const skip = !process.env.STRATA_HARNESS_DIR || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const skip = !process.env.QUASAR_HARNESS_DIR || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 
-function scratch(t) { const dir = mkdtempSync(join(tmpdir(), 'strata-user-rules-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; }
+function scratch(t) { const dir = mkdtempSync(join(tmpdir(), 'quasar-user-rules-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; }
 
 test('the rules live in the AGENTS.md the Harness reads, and a save round-trips', t => {
   const data = scratch(t), file = rulesFile(data);
@@ -37,7 +37,7 @@ test('a save over a file another window changed is refused and changes nothing',
   rules.write('One', first.revision);                                    // window A saves
   assert.throws(() => rules.write('Two', first.revision), e => e.status === 409 && e.code === 'changed');   // window B still holds the old revision
   assert.equal(readFileSync(file, 'utf8'), 'One');
-  writeFileSync(file, 'edited by hand');                                 // a change outside Strata counts too
+  writeFileSync(file, 'edited by hand');                                 // a change outside Quasar counts too
   assert.throws(() => rules.write('Three', rules.read().revision.replace(/./, c => (c === '0' ? '1' : '0'))), e => e.status === 409);
   assert.equal(rules.read().text, 'edited by hand');
 });
@@ -72,13 +72,13 @@ test('every plain chat path of the host adds the rules block', () => {
 async function freePort() { const s = createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
 
 test('the host route saves the rules and the next chat request carries them; cleared rules give the old prompt byte for byte', { timeout: 60000 }, async t => {
-  const mock = await createMockModelApi(), home = mkdtempSync(join(tmpdir(), 'strata-user-rules-host-'));
+  const mock = await createMockModelApi(), home = mkdtempSync(join(tmpdir(), 'quasar-user-rules-host-'));
   let child, exited;
   t.after(async () => { if (child && child.exitCode === null) { child.kill(); await exited; } await mock.close(); rmSync(home, { recursive: true, force: true, maxRetries: 3 }); });
   mkdirSync(join(home, 'data'));
   writeFileSync(join(home, 'data', 'model-providers.json'), JSON.stringify([{ id: 'fixture', kind: 'custom', name: 'Fixture', baseUrl: mock.baseUrl, protocol: 'openai-chat', apiKey: 'fixture-key', models: [{ id: 'plain', reasoning: false }] }]));
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'models'), STRATA_WORKSPACE: join(home, 'work'), STRATA_SETTINGS_FILE: join(home, 'settings.json'), STRATA_COMPONENTS_DIR: join(home, 'components'), STRATA_CONTROL_DIR: join(home, 'no-control'), STRATA_HARNESS_DIR: join(home, 'no-harness'), STRATA_NATIVE_REPO: join(home, 'no-repo'), STRATA_PORT: String(port), STRATA_SHARE_PORT: String(await freePort()), STRATA_TUNNEL_PORT: String(await freePort()), STRATA_BIND: '127.0.0.1', STRATA_REAL_ENGINE: '0', STRATA_TEST_HARDWARE: ROOMY_HOST, STRATA_AGENT: 'off', STRATA_NO_ACQUIRE: '1' };
+  const env = { ...process.env, QUASAR_HOME: home, QUASAR_MODELS_DIR: join(home, 'models'), QUASAR_WORKSPACE: join(home, 'work'), QUASAR_SETTINGS_FILE: join(home, 'settings.json'), QUASAR_COMPONENTS_DIR: join(home, 'components'), QUASAR_CONTROL_DIR: join(home, 'no-control'), QUASAR_HARNESS_DIR: join(home, 'no-harness'), QUASAR_NATIVE_REPO: join(home, 'no-repo'), QUASAR_PORT: String(port), QUASAR_SHARE_PORT: String(await freePort()), QUASAR_TUNNEL_PORT: String(await freePort()), QUASAR_BIND: '127.0.0.1', QUASAR_REAL_ENGINE: '0', QUASAR_TEST_HARDWARE: ROOMY_HOST, QUASAR_AGENT: 'off', QUASAR_NO_ACQUIRE: '1' };
   child = spawn(process.execPath, ['server/index.mjs'], { cwd: join(import.meta.dirname, '..'), windowsHide: true, stdio: 'ignore', env });
   exited = once(child, 'exit');
   let up = false; for (let n = 0; n < 150 && !up; n++) { try { up = (await fetch(base + '/api/health')).ok; } catch { /* starting */ } if (!up) await new Promise(r => setTimeout(r, 100)); }
@@ -110,7 +110,7 @@ test('the host route saves the rules and the next chat request carries them; cle
 });
 
 test('the real Harness puts the saved rules into the request it sends to the model (agent mode)', { skip, timeout: 180000 }, async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-user-rules-agent-')), ws = join(dir, 'work');
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-user-rules-agent-')), ws = join(dir, 'work');
   mkdirSync(ws, { recursive: true });
   const worker = await startScriptedWorker({ chunkDelayMs: 0 });
   const bridge = createAgentBridge({ dataDir: dir, localInstances: () => [{ id: 'i', label: 'S', baseUrl: worker.url, modelId: 'scripted-model', context: 65536, slots: 1 }], connections: () => [], env: process.env, startTimeoutMs: 120_000 });

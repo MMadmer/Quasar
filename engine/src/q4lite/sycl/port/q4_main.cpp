@@ -1,8 +1,8 @@
-// src/q4lite/sycl/port/q4_main.cpp - strata-q4-lite (Intel SYCL): the Qwen4-35B-A3B .strata engine
+// src/q4lite/sycl/port/q4_main.cpp - quasar-q4-lite (Intel SYCL): the Qwen4-35B-A3B .strata engine
 // (Gates G1, G2, G4, G5, G7, G8 + 4K..128K bench + full Control --serve + Tier A/B 8GB..32GB + MTP + Qwen4-DFlash2).
-#include "strata/ling32/ling32_json.hpp"
-#include "strata/ling32/ling32_sk.hpp"
-#include "strata/q4lite/q4_file.hpp"
+#include "quasar/ling32/ling32_json.hpp"
+#include "quasar/ling32/ling32_sk.hpp"
+#include "quasar/q4lite/q4_file.hpp"
 
 #include "q4_dflash2_sy.hpp"
 #include "q4_engine.hpp"
@@ -12,7 +12,7 @@
 #include "q4_mtp.hpp"
 #include "q4_serve_sy.hpp"
 #include "q4_vision.hpp"
-#include "strata/kernels/ngram.hpp"
+#include "quasar/kernels/ngram.hpp"
 
 #include <cuda_runtime.h>
 
@@ -40,7 +40,7 @@
 #define Q4LITE_VERSION "dev"
 #endif
 
-using namespace strata::q4lite;
+using namespace quasar::q4lite;
 
 namespace {
 
@@ -171,7 +171,7 @@ bool parse_args(int argc, char** argv, Opts& o) {
             if (ar > 0) { w += " "; w += next(); }
             o.ignored.push_back(w);
         }
-        else { std::fprintf(stderr, "strata-q4-lite: unknown option %s\n", a.c_str()); return false; }
+        else { std::fprintf(stderr, "quasar-q4-lite: unknown option %s\n", a.c_str()); return false; }
     }
     if (o.loop_passes < 0) o.loop_passes = o.loop_path.empty() ? 0 : 2;
     return true;
@@ -194,7 +194,7 @@ void topk_row(const float* lg, int V, int K, int* ids, float* vals, float& lse) 
 }
 
 // Gate G1: Section 5 (S5) codec & FWHT-128 selfcheck across CPU and GPU (codes 1..8 incl. S1.5 & S2_E8P)
-int run_selfcheck_reader(const strata::artifact::StrataFileReader& rd, const uint8_t* e8p_override, int device, const char* label) {
+int run_selfcheck_reader(const quasar::artifact::QuasarFileReader& rd, const uint8_t* e8p_override, int device, const char* label) {
     std::string err;
     std::vector<uint8_t> s5;
     if (!rd.read_section(5, s5, err)) {
@@ -211,7 +211,7 @@ int run_selfcheck_reader(const strata::artifact::StrataFileReader& rd, const uin
     uint32_t jl = 0;
     std::memcpy(&jl, s5.data(), 4);
     if (4ull + jl > s5.size()) { std::fprintf(stderr, "selfcheck(%s): Section 5 header truncated\n", label); return 1; }
-    const strata::ling32::json::JVal hdr = strata::ling32::json::json_parse(std::string(reinterpret_cast<const char*>(s5.data()) + 4, jl));
+    const quasar::ling32::json::JVal hdr = quasar::ling32::json::json_parse(std::string(reinterpret_cast<const char*>(s5.data()) + 4, jl));
     const uint8_t* blob = s5.data() + 4 + jl;
     const size_t blob_len = s5.size() - 4 - jl;
     const size_t x_off = static_cast<size_t>(hdr.at("x_offset").i());
@@ -276,7 +276,7 @@ int run_selfcheck_reader(const strata::artifact::StrataFileReader& rd, const uin
         for (size_t i = 0; i < n; ++i) {
             uint16_t fh;
             std::memcpy(&fh, blob + dof + 2 * i, 2);
-            const uint16_t gh = strata::ling32::f32_to_f16_bits(w_gpu[i]);
+            const uint16_t gh = quasar::ling32::f32_to_f16_bits(w_gpu[i]);
             const bool both_zero = ((gh & 0x7FFFu) == 0) && ((fh & 0x7FFFu) == 0);
             const int d = both_zero ? 0 : std::abs(static_cast<int>(gh) - static_cast<int>(fh));
             if (d > 1) ++ulp_bad;
@@ -315,7 +315,7 @@ int run_selfcheck(const Q4File& f, const std::string& mtp_path, int device) {
     }
     int rc = run_selfcheck_reader(f.reader(), e8p_ptr, device, f.man().tier.c_str());
     if (rc == 0 && !mtp_path.empty()) {
-        strata::artifact::StrataFileReader mrd;
+        quasar::artifact::QuasarFileReader mrd;
         if (!mrd.open(mtp_path, err)) { std::fprintf(stderr, "MTP open: %s\n", err.c_str()); return 1; }
         if (mrd.header().sections[5].byte_length >= 4) {
             rc = run_selfcheck_reader(mrd, e8p_ptr, device, "MTP");
@@ -327,8 +327,8 @@ int run_selfcheck(const Q4File& f, const std::string& mtp_path, int device) {
 // Gate G2: PLE-Q4 / PLE-Q8_0 16-row gather parity & DirectFile sanity check
 int run_ple_check(const Q4Cfg& c, const std::string& p1_path, const std::string& p2_path) {
     std::string err;
-    strata::kernels::PleTable t1, t2;
-    strata::kernels::PleIoOptions io;
+    quasar::kernels::PleTable t1, t2;
+    quasar::kernels::PleIoOptions io;
     if (!t1.open(p1_path, err, io)) { std::fprintf(stderr, "PLE1 open failed: %s\n", err.c_str()); return 1; }
     std::printf("PLE1 %s: format=%s rows=%llu\n", p1_path.c_str(), t1.format(), static_cast<unsigned long long>(t1.rows()));
     const bool has_t2 = !p2_path.empty();
@@ -441,23 +441,23 @@ bool prefill_prompt_with_drafters(Q4Engine& eng, MtpEngine* mtp, Q4Dflash2* df2,
 int main(int argc, char** argv) {
     Opts o;
     if (!parse_args(argc, argv, o)) return 2;
-    if (o.version) { std::printf("strata-q4-lite %s\n", Q4LITE_VERSION); return 0; }
+    if (o.version) { std::printf("quasar-q4-lite %s\n", Q4LITE_VERSION); return 0; }
     if (o.features) {
-        std::printf("features vision=1 mtp=1 loop=1 serve=1 dflash2=1 strata_tiers=1 strata_tiers version=%s\n", Q4LITE_VERSION);
+        std::printf("features vision=1 mtp=1 loop=1 serve=1 dflash2=1 quasar_tiers=1 quasar_tiers version=%s\n", Q4LITE_VERSION);
         return 0;
     }
     if (o.info && o.info_kv) {
-        // Control quick capability probe (`strata-q4-lite --info <model> --kv`)
+        // Control quick capability probe (`quasar-q4-lite --info <model> --kv`)
         if (!o.model.empty()) {
             std::string err;
             Q4File f;
             if (!f.open(o.model, err)) { std::fprintf(stderr, "open: %s\n", err.c_str()); return 1; }
         }
-        std::printf("arch=qwen4exp_q4_lite\nserve=1\nimages=1\nmtp=1\nloop=1\ndflash2=1\nstrata_tiers=1\n");
+        std::printf("arch=qwen4exp_q4_lite\nserve=1\nimages=1\nmtp=1\nloop=1\ndflash2=1\nquasar_tiers=1\n");
         return 0;
     }
     if (o.model.empty()) {
-        std::fprintf(stderr, "usage: strata-q4-lite --model FILE.strata [--ple-gguf PLE.gguf] [--mtp MTP.strata] [--dflash2 PACK] [--loop-adapter Loop.safetensors --loop-passes 2] [--vision Vision.strata --image IMG.png] [--serve | MODE]\n");
+        std::fprintf(stderr, "usage: quasar-q4-lite --model FILE.strata [--ple-gguf PLE.gguf] [--mtp MTP.strata] [--dflash2 PACK] [--loop-adapter Loop.safetensors --loop-passes 2] [--vision Vision.strata --image IMG.png] [--serve | MODE]\n");
         return 2;
     }
 
@@ -481,7 +481,7 @@ int main(int argc, char** argv) {
     }
 
     for (const std::string& w : o.ignored) {
-        std::fprintf(stderr, "strata-q4-lite: note: %s is accepted and ignored\n", w.c_str());
+        std::fprintf(stderr, "quasar-q4-lite: note: %s is accepted and ignored\n", w.c_str());
     }
 
     std::string err;
@@ -539,7 +539,7 @@ int main(int argc, char** argv) {
     }
     constexpr int kMaxChunk = 4096;
     if (o.max_tokens > kMaxChunk) {
-        std::fprintf(stderr, "strata-q4-lite: note: clamping --max-tokens %d to %d\n", o.max_tokens, kMaxChunk);
+        std::fprintf(stderr, "quasar-q4-lite: note: clamping --max-tokens %d to %d\n", o.max_tokens, kMaxChunk);
         o.max_tokens = kMaxChunk;
     }
 
@@ -572,7 +572,7 @@ int main(int argc, char** argv) {
     };
 
     // Auto-clamp max_ctx when requested context (e.g. Control's --max-ctx 131072) exceeds card VRAM headroom
-    if (!std::getenv("STRATA_Q4_FORCE_CTX")) {
+    if (!std::getenv("QUASAR_Q4_FORCE_CTX")) {
         // On small cards (< 20 GiB, Tier B), keep at least ~35% of free VRAM for hot experts; on 24-32 GiB cards, ensure trunk + runtime fits in free0.
         const uint64_t min_exp_goal = (free0 < (20ull << 30))
                                       ? std::min<uint64_t>(sec4_b, static_cast<uint64_t>(free0 * 0.38))
@@ -584,7 +584,7 @@ int main(int argc, char** argv) {
                              (target_max_ctx > 8192)  ? 8192  : 4096;
         }
         if (target_max_ctx != o.max_ctx && o.bench_ctx_csv.empty()) {
-            std::fprintf(stderr, "strata-q4-lite: note: clamped --max-ctx %d -> %d to fit %.2f GiB available VRAM\n",
+            std::fprintf(stderr, "quasar-q4-lite: note: clamped --max-ctx %d -> %d to fit %.2f GiB available VRAM\n",
                          o.max_ctx, target_max_ctx, free0 / 1073741824.0);
             o.max_ctx = target_max_ctx;
         }
@@ -608,20 +608,20 @@ int main(int argc, char** argv) {
     lo.expert_frac = o.expert_frac;
     if (o.vram_budget_gb >= 0.0) lo.vram_budget_bytes = static_cast<int64_t>(o.vram_budget_gb * 1073741824.0);
     if (!model.load(f, lo, err)) { std::fprintf(stderr, "load: %s\n", err.c_str()); return 1; }
-    if (!std::getenv("STRATA_Q4_NO_PACK") && !model.build_packed_s8(reserve_b, err)) {
+    if (!std::getenv("QUASAR_Q4_NO_PACK") && !model.build_packed_s8(reserve_b, err)) {
         std::fprintf(stderr, "pack: %s\n", err.c_str());
         return 1;
     }
     std::printf("%s, packed S8 %.2f GiB (reserve %.2f GiB)\n",
                 model.report().c_str(), model.packed_bytes / 1073741824.0, reserve_b / 1073741824.0);
 
-    strata::kernels::PleTable ple;
+    quasar::kernels::PleTable ple;
     if (!o.ple.empty()) {
-        strata::kernels::PleIoOptions io;
+        quasar::kernels::PleIoOptions io;
         std::string pm = o.ple_io;
-        if (const char* env_pm = std::getenv("STRATA_Q4_PLE_IO")) pm = env_pm;
-        if (pm == "ram") { io.mode = strata::kernels::PleIo::Mmap; io.lock = true; }
-        else if (pm == "mmap") { io.mode = strata::kernels::PleIo::Mmap; }
+        if (const char* env_pm = std::getenv("QUASAR_Q4_PLE_IO")) pm = env_pm;
+        if (pm == "ram") { io.mode = quasar::kernels::PleIo::Mmap; io.lock = true; }
+        else if (pm == "mmap") { io.mode = quasar::kernels::PleIo::Mmap; }
         if (!ple.open(o.ple, err, io)) { std::fprintf(stderr, "PLE open: %s\n", err.c_str()); return 1; }
         std::printf("PLE table %s: %llu rows\n", ple.format(), static_cast<unsigned long long>(ple.rows()));
     }
@@ -995,7 +995,7 @@ int main(int argc, char** argv) {
         int n_jobs = 0;
         while (std::getline(jf, line)) {
             if (line.find_first_not_of(" \t\r\n") == std::string::npos) continue;
-            strata::ling32::json::JVal j = strata::ling32::json::json_parse(line);
+            quasar::ling32::json::JVal j = quasar::ling32::json::json_parse(line);
             const std::string id = j.at("id").str();
             std::vector<int> ids;
             for (const auto& v : j.at("full_ids").a) ids.push_back(static_cast<int>(v.i()));

@@ -1,19 +1,19 @@
 # OrcaRouter IQ3_XXS compatibility
 
 This page is for people who want to run `orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF` (**IQ3_XXS**, two shards,
-85.20 GB) with Strata. It is a manual conversion workflow from a [source checkout](SOURCE_INSTALL.md). OrcaRouter is
+85.20 GB) with Quasar. It is a manual conversion workflow from a [source checkout](SOURCE_INSTALL.md). OrcaRouter is
 not an installer menu entry, and there is no `--family orca` command.
 
 ## Quick start
 
-1. Build Strata normally, then pack the model ([Preparation](#preparation)).
+1. Build Quasar normally, then pack the model ([Preparation](#preparation)).
 2. Prepare the optional draft head (MTP) with the same section's commands.
 3. Save the config from [Local server](#local-server) and start the server.
 
 ## How it works
 
-The model has Strata's Qwen4Exp geometry. Ordinary quantization also compresses the hyperconnection, small attention
-and PLE projections, which Strata's kernels read as BF16. `terminal/tools/iq_pack.py --compat-bf16` expands only those
+The model has Quasar's Qwen4Exp geometry. Ordinary quantization also compresses the hyperconnection, small attention
+and PLE projections, which Quasar's kernels read as BF16. `terminal/tools/iq_pack.py --compat-bf16` expands only those
 projections, rounding to BF16 with nearest-even. This adds rounding relative to the GGUF's dequantized weights. It does
 not recover the original BF16 checkpoint or its quality.
 
@@ -48,14 +48,14 @@ draft acceptance and speed for this fine-tune; the original model's numbers do n
 
 ## Local server
 
-Save the following as `strata-orca-iq3_xxs.json` at the repository root. Replace both `/path/to/` entries with the
+Save the following as `quasar-orca-iq3_xxs.json` at the repository root. Replace both `/path/to/` entries with the
 **same first shard**, because Orca's PLE table is in shard 1. The config uses a 32K context and 512-token prefill
 chunks. The expert cache sizes itself to the available VRAM. The expert arena alone needs about 49.8 GiB of free system
 RAM, plus draft and runtime buffers and your other applications.
 
 ```json
 {
-  "exe": "build/strata",
+  "exe": "build/quasar",
   "args": [
     "--pack", "packs/orca-iq3_xxs",
     "--native", "/path/to/Qwen3.8-Flash-Next-Uncensored-IQ3_XXS-00001-of-00002.gguf",
@@ -67,7 +67,7 @@ RAM, plus draft and runtime buffers and your other applications.
   "cwd": ".",
   "tokenizer": "packs/orca-iq3_xxs/tokenizer",
   "model_name": "orcarouter-qwen3.8-flash-next-uncensored-iq3_xxs",
-  "log": "strata-orca-iq3_xxs.log",
+  "log": "quasar-orca-iq3_xxs.log",
   "host": "127.0.0.1",
   "port": 8080
 }
@@ -76,7 +76,7 @@ RAM, plus draft and runtime buffers and your other applications.
 Run it from the repository root:
 
 ```sh
-terminal/.venv/bin/python terminal/serve/server.py --engine strata --config strata-orca-iq3_xxs.json --port 8080
+terminal/.venv/bin/python terminal/serve/server.py --engine quasar --config quasar-orca-iq3_xxs.json --port 8080
 ```
 
 The web interface is at `http://127.0.0.1:8080`. API clients use `http://127.0.0.1:8080/v1`. This example is text-only;

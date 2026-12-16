@@ -23,9 +23,9 @@
 #include <string>
 
 #include "q4_sealkv_bw.hpp"
-#include "strata/kernels/qsa_select.hpp"
+#include "quasar/kernels/qsa_select.hpp"
 
-namespace strata::q4lite {
+namespace quasar::q4lite {
 
 struct AttnShape {
     int nh = 16, nkv = 2, hd = 256, n_rot = 64;
@@ -60,13 +60,13 @@ struct AttnState {
     uint8_t* v_q4 = nullptr;
     uint8_t* k_q4 = nullptr;           // q4_0: K and V both rotated q4_0 (k_q4, v_q4), queries rotated, output rotated back
     SealKvState seal;                  // --kv seal4 | seal2: Blackwell Block-16 FWHT-128 + Lloyd-Max KV cache
-    // STRATA_HALO_Q4 (fast form): compact INT8 indexer blocks + 16-block upper-bound envelopes (null when switch off / exact)
+    // QUASAR_HALO_Q4 (fast form): compact INT8 indexer blocks + 16-block upper-bound envelopes (null when switch off / exact)
     void* ix_i8 = nullptr;
     void* ix_env = nullptr;
-    // STRATA_HALO_Q4: true when KV pools & page_table are owned by StrixRadixPagedArena (non-identity page table)
+    // QUASAR_HALO_Q4: true when KV pools & page_table are owned by StrixRadixPagedArena (non-identity page table)
     bool paged = false;
-    // PR 3.3 (--qsa-lsa / STRATA_QSA_WARD_LSA): opt-in semantic Ward clustering state (null/0 bytes when off)
-    strata::kernels::QsaWardState ward;
+    // PR 3.3 (--qsa-lsa / QUASAR_QSA_WARD_LSA): opt-in semantic Ward clustering state (null/0 bytes when off)
+    quasar::kernels::QsaWardState ward;
 };
 inline bool attn_state_present(const AttnState& s) { return s.k_pool != nullptr || s.k_q != nullptr || s.k_q4 != nullptr || s.seal.k_seal != nullptr; }   // a carved attention layer (any KV format)
 enum AttnKvFormat : int { kKvFp16 = 0, kKvInt8 = 1, kKvFp8 = 2, kKvK8V4 = 3, kKvQ4 = 4, kKvSeal4 = 5, kKvSeal2 = 6 };
@@ -86,7 +86,7 @@ int attn_kv_pool_specs(const AttnShape& s, int max_ctx, KvPoolSpec out[4]);   //
 int attn_kv_pool_specs_ext(const AttnShape& s, int max_ctx, KvPoolSpec out[5], bool elastic_ix);
 bool attn_state_assign_ext(const AttnShape& s, int max_ctx, void* base, uint8_t* const* pools, int n_pools, AttnState& out);
 bool attn_state_assign_ext_ix(const AttnShape& s, int max_ctx, void* base, uint8_t* const* pools, int n_pools, int init_cells, AttnState& out);
-// STRATA_HALO_Q4: paged-arena metadata only (reuses external shared KV pools + external slot page_table; paged = true)
+// QUASAR_HALO_Q4: paged-arena metadata only (reuses external shared KV pools + external slot page_table; paged = true)
 size_t attn_state_bytes_paged_meta(const AttnShape& s, int max_ctx);
 bool attn_state_assign_paged(const AttnShape& s, int max_ctx, void* meta_base, uint8_t* const* pools, int n_pools, int32_t* ext_page_table, AttnState& out);
 void attn_state_reset(const AttnShape& s, const AttnState& st, cudaStream_t stream);
@@ -104,7 +104,7 @@ struct AttnScratch {
     float* attn = nullptr;             // [max_n][nh*hd]
     float* attn_scratch = nullptr;     // attn_batch x per-query split-K partials
     float* v_rot = nullptr;            // [max_n][nkv*hd] the rotated V of --kv k8v4 / q4_0 (null otherwise)
-    void* tp_buf = nullptr;            // STRATA_HALO_Q4 (fast form): two-pass INT8 QSA scratch (null when switch off / exact / max_n < 16)
+    void* tp_buf = nullptr;            // QUASAR_HALO_Q4 (fast form): two-pass INT8 QSA scratch (null when switch off / exact / max_n < 16)
     int max_n = 0, max_blocks = 0, cap = 0, sel_batch = 256, attn_batch = 32;
 };
 size_t attn_scratch_bytes(const AttnShape& s, int max_n, int max_ctx);
@@ -118,7 +118,7 @@ struct AttnWeights {               // device fp32
 };
 void attn_gamma_1pw(const float* w, float* out, int n, cudaStream_t st);   // out = 1 + w (load time)
 
-// once per process before the first call: builds the float64 RoPE table (device) and registers it; sets STRATA_ROPE_TABLE=1 (the fast-math angles of the
+// once per process before the first call: builds the float64 RoPE table (device) and registers it; sets QUASAR_ROPE_TABLE=1 (the fast-math angles of the
 // analytic path are ~1e-3 rad off at 32K).  max_pos >= the largest max_ctx.
 bool attn_global_init(const AttnShape& s, int max_pos, std::string& err);
 void attn_global_release();
@@ -163,7 +163,7 @@ void attn_decode_set_pos(const AttnShape& s, const AttnDecodeDev& d, int pos, cu
 bool attn_decode_dev(const AttnShape& s, const AttnWeights& w, const AttnState& st, AttnScratch& sc, const AttnDecodeDev& d, const float* q_proj, const float* k_proj,
                      const float* v_proj, const float* idx_qk, float* out, cudaStream_t stream, std::string& err,
                      int64_t active_blocks_cap = -1);
-// STRATA_HALO_Q4: single-stream batched decode across B <= 64 independent slots (zero OS threads, zero stream forks/joins;
+// QUASAR_HALO_Q4: single-stream batched decode across B <= 64 independent slots (zero OS threads, zero stream forks/joins;
 // exact same arithmetic as per-slot decode in EXACT and FAST modes)
 bool attn_decode_batch_slots(const AttnShape& s, const AttnWeights& w, const AttnState* const* sts, AttnScratch& sc,
                              const float* q_proj, const float* k_proj, const float* v_proj, const float* idx_qk,
@@ -207,9 +207,9 @@ bool attn_rollback(const AttnShape& s, const AttnWeights& w, const AttnState& st
                    std::string& err, const AttnOptions& opt = AttnOptions());
 
 // PR 3.1 feature switches (off by default when env unset -> 0.2.29 byte-identical):
-//   STRATA_Q4_ELASTIC_IX (exact): allocate/grow ix_pooled in 2 MiB KvElastic VMM chunks.
-//   STRATA_QSA_VERIFY_SHARE (fast mode only; disabled when *_EXACT=1): share anchor QSA block selection across M=2..9 verify rows.
+//   QUASAR_Q4_ELASTIC_IX (exact): allocate/grow ix_pooled in 2 MiB KvElastic VMM chunks.
+//   QUASAR_QSA_VERIFY_SHARE (fast mode only; disabled when *_EXACT=1): share anchor QSA block selection across M=2..9 verify rows.
 bool q4_elastic_ix_enabled();
 bool qsa_verify_share_enabled();
 
-}  // namespace strata::q4lite
+}  // namespace quasar::q4lite

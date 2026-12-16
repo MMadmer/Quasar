@@ -3,10 +3,10 @@
 // the AVX2 multi-token rows (kq256) and against the dot called once a token, one thread, weights in L1 / L2.
 //
 //     kq512_parity [--bench]          exits 77 (skipped) on a CPU without AVX-512 VNNI
-#include "strata/kernels/cpu/expert_layout.hpp"
-#include "strata/kernels/cpu/kq_avx2.hpp"
-#include "strata/kernels/cpu/kq_avx512.hpp"
-#include "strata/kernels/cpu/pool_quant.hpp"
+#include "quasar/kernels/cpu/expert_layout.hpp"
+#include "quasar/kernels/cpu/kq_avx2.hpp"
+#include "quasar/kernels/cpu/kq_avx512.hpp"
+#include "quasar/kernels/cpu/pool_quant.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -17,8 +17,8 @@
 #include <string>
 #include <vector>
 
-namespace cpu = strata::kernels::cpu;
-namespace pq = strata::kernels::cpu::pq;
+namespace cpu = quasar::kernels::cpu;
+namespace pq = quasar::kernels::cpu::pq;
 
 namespace {
 
@@ -93,7 +93,7 @@ std::vector<std::vector<uint8_t>> make_acts(int type, int n, int nt, bool real) 
 
 double now_us() { return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-int check(int type, int n, int rows, int& cases, bool direct) {   // direct: the STRATA_RDNA23 rows (kq_avx512.hpp), the same bits
+int check(int type, int n, int rows, int& cases, bool direct) {   // direct: the QUASAR_RDNA23 rows (kq_avx512.hpp), the same bits
     int bad = 0;
     const pq::Tr tr = pq::traits(type);
     size_t rb = 0;
@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) do_bench = do_bench || std::string(argv[i]) == "--bench";
     std::printf("kq512_parity: %s\n", cpu::cpu_name().c_str());
     int bad = 0, cases = 0;
-    for (const bool direct : {false, true}) {   // the default rows, then the STRATA_RDNA23 rows (a parameter since #795: kq_avx512.cpp reads no setting)
+    for (const bool direct : {false, true}) {   // the default rows, then the QUASAR_RDNA23 rows (a parameter since #795: kq_avx512.cpp reads no setting)
         for (const int n : {256, 512, 2560}) bad += check(12, n, 24, cases, direct);       // gate/up: n_embd 2560 as the model has it, and shorter rows
         for (const int n : {32, 96, 640}) bad += check(7, n, 24, cases, direct);           // down: n_ff 640 (20 blocks), an odd 3-block row
         for (const int n : {32, 96, 640}) bad += check(8, n, 24, cases, direct);

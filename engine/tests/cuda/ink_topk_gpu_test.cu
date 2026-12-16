@@ -42,7 +42,7 @@ static void make_row(std::mt19937_64& rng, int kind, int V, std::vector<float>& 
 }
 
 int main() {
-    strata::ink::InkTopkScratch sc;
+    quasar::ink::InkTopkScratch sc;
     if (!sc.ensure(512)) { std::printf("no scratch\n"); return 2; }
     std::mt19937_64 rng(4242);
     long bad = 0, lists = 0;
@@ -54,7 +54,7 @@ int main() {
         for (int r = 0; r < n; ++r) CK(cudaMemcpy(d + (size_t)r * V, rows[r].data(), (size_t)V * sizeof(float), cudaMemcpyHostToDevice));
         CK(sc.run(d, n, V, 0));
         CK(cudaStreamSynchronize(0));
-        keys.assign(sc.h_out, sc.h_out + (size_t)n * strata::ink::kTopkCand);
+        keys.assign(sc.h_out, sc.h_out + (size_t)n * quasar::ink::kTopkCand);
         fin.assign(sc.h_fin, sc.h_fin + n);
         CK(cudaFree(d));
         return 0;
@@ -81,9 +81,9 @@ int main() {
                 const std::vector<int> want = ref_top_k(rows[r].data(), V, kc);
                 bool ok = (fin[r] != 0);
                 for (int j = 0; j < kc && ok; ++j) {
-                    const uint64_t k = keys[(size_t)r * strata::ink::kTopkCand + j];
-                    if (strata::ink::ink_topk_key_index(k) != want[j]) ok = false;
-                    else if (strata::ink::ink_topk_key_value(k) != rows[r][(size_t)want[j]]) ok = false;   // (-0 == +0 compares equal)
+                    const uint64_t k = keys[(size_t)r * quasar::ink::kTopkCand + j];
+                    if (quasar::ink::ink_topk_key_index(k) != want[j]) ok = false;
+                    else if (quasar::ink::ink_topk_key_value(k) != rows[r][(size_t)want[j]]) ok = false;   // (-0 == +0 compares equal)
                 }
                 if (!ok) { ++bad; std::printf("LIST MISMATCH V=%d kind=%d row=%d\n", V, kind, r); }
             }
@@ -117,9 +117,9 @@ int main() {
             std::vector<float> cv(128, 0.f); std::vector<int32_t> ci(128, 0);
             const int kc = std::min(128, V);
             for (int j = 0; j < kc; ++j) {
-                const uint64_t k = keys[(size_t)step * strata::ink::kTopkCand + j];
-                cv[j] = strata::ink::ink_topk_key_value(k);
-                ci[j] = strata::ink::ink_topk_key_index(k);
+                const uint64_t k = keys[(size_t)step * quasar::ink::kTopkCand + j];
+                cv[j] = quasar::ink::ink_topk_key_value(k);
+                ci[j] = quasar::ink::ink_topk_key_index(k);
             }
             std::vector<float> b = rows[step];
             const int32_t tn = ink2::sample_candidates(cv.data(), ci.data(), V, so, rng_new);
@@ -144,8 +144,8 @@ int main() {
             for (int step = 0; step < 12; ++step) {
                 std::vector<float> cv(128); std::vector<int32_t> ci(128);
                 for (int j = 0; j < 128; ++j) {
-                    const uint64_t k = keys[(size_t)step * strata::ink::kTopkCand + j];
-                    cv[j] = strata::ink::ink_topk_key_value(k); ci[j] = strata::ink::ink_topk_key_index(k);
+                    const uint64_t k = keys[(size_t)step * quasar::ink::kTopkCand + j];
+                    cv[j] = quasar::ink::ink_topk_key_value(k); ci[j] = quasar::ink::ink_topk_key_index(k);
                 }
                 std::vector<float> b = rows[step];
                 const int32_t tn = ink2::sample_candidates(cv.data(), ci.data(), 200058, so, rng_new);

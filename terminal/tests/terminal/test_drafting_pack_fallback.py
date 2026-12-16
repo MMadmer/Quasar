@@ -12,7 +12,7 @@ import sys
 import unittest
 from unittest import mock
 
-from strata_control import drafting
+from quasar_control import drafting
 from tests.terminal import test_drafting_tuned as T
 
 IQ3S, L620, flag = T.IQ3S, T.L620, T.flag
@@ -75,15 +75,15 @@ class FetchReadsTheStartedConfig(unittest.TestCase):
     """runner.card_signals (the launch's fetch and plan) reads the config after serve.server.apply_vision_defaults."""
 
     def signals(self, cfg):
-        from strata_cli.launch import runner
+        from quasar_cli.launch import runner
         with mock.patch.object(drafting, "card_vram_mib", return_value=32607):
             return runner.card_signals(cfg, None, {"backend": cfg.get("backend"), "archs": ["sm_120"]})
 
     @unittest.skipIf(sys.platform == "darwin", "a Mac never raises the reserve for the picture reader (serve.server.vision_on_demand_by_default)")
-    @mock.patch("strata_control.vision_reader.shared_memory_nvidia_host", return_value=False)       # a DGX Spark keeps the reader loaded: no on-demand default, no raised reserve
+    @mock.patch("quasar_control.vision_reader.shared_memory_nvidia_host", return_value=False)       # a DGX Spark keeps the reader loaded: no on-demand default, no raised reserve
     def test_a_reserve_the_start_raises_is_the_one_the_fetch_reads(self, _discrete_card):
         from serve import server
-        vision = {"gpu": True, "exe": "component:strata-vision", "cpu_exe": "component:strata-vision"}
+        vision = {"gpu": True, "exe": "component:quasar-vision", "cpu_exe": "component:quasar-vision"}
         held_room = {"backend": "cuda", "model_name": IQ3S, "args": ["--max-context", "131072", "--vram-reserve-mib", "700"], "vision": dict(vision),
                      "vram_elastic": False}                          # a config that keeps the reader's room: the start raises the reserve to 2048
         args = self.signals(json.loads(json.dumps(held_room)))["args"]

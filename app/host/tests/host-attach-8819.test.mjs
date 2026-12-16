@@ -22,7 +22,7 @@ const HOST_BODY = { ok: true, uptimeSec: 3, backend: 'none', engine: { state: 'i
 
 test('an App Host answers like one, a model server or a stranger does not', async t => {
   const host = await answerWith(HOST_BODY);
-  const model = await answerWith({ status: 'ok', loaded: true, service: 'strata', uptimeSec: 9, ok: true });
+  const model = await answerWith({ status: 'ok', loaded: true, service: 'quasar', uptimeSec: 9, ok: true });
   const stranger = await answerWith('<html>hello</html>');
   const broken = await answerWith(HOST_BODY, 503);
   t.after(() => { for (const s of [host, model, stranger, broken]) s.server.close(); });
@@ -39,8 +39,8 @@ test('an App Host answers like one, a model server or a stranger does not', asyn
 });
 
 function startHost(t, env) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'strata-8819-'))); t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
-  const child = spawn(process.execPath, ['server/index.mjs'], { cwd, env: { ...process.env, STRATA_HOME: home, STRATA_MODELS_DIR: join(home, 'm'), STRATA_BIND: '127.0.0.1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'quasar-8819-'))); t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 3 }));
+  const child = spawn(process.execPath, ['server/index.mjs'], { cwd, env: { ...process.env, QUASAR_HOME: home, QUASAR_MODELS_DIR: join(home, 'm'), QUASAR_BIND: '127.0.0.1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   let err = ''; child.stderr.on('data', d => { err += d; }); child.stdout.on('data', () => {});
   const exited = new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
   t.after(() => { child.kill(); });
@@ -51,15 +51,15 @@ const withTimeout = (promise, ms, what) => Promise.race([promise, new Promise((_
 test('a host whose port is held by an App Host leaves it running and exits 0; held by anything else it fails with 1', async t => {
   const held = await answerWith(HOST_BODY);
   t.after(() => held.server.close());
-  const attach = startHost(t, { STRATA_PORT: String(held.port) });
+  const attach = startHost(t, { QUASAR_PORT: String(held.port) });
   const r = await withTimeout(attach.exited, 60000, 'attach exit: ' + attach.stderr().slice(-300));
   assert.equal(r.code, 0, attach.stderr().slice(-400));
   assert.match(attach.stderr(), /already in use/);
   assert.match(attach.stderr(), /already answers on port/);
 
-  const other = await answerWith('<html>not strata</html>');
+  const other = await answerWith('<html>not quasar</html>');
   t.after(() => other.server.close());
-  const fail = startHost(t, { STRATA_PORT: String(other.port) });
+  const fail = startHost(t, { QUASAR_PORT: String(other.port) });
   const f = await withTimeout(fail.exited, 60000, 'fail exit');
   assert.equal(f.code, 1, fail.stderr().slice(-400));
   assert.doesNotMatch(fail.stderr(), /already answers on port/);
@@ -67,7 +67,7 @@ test('a host whose port is held by an App Host leaves it running and exits 0; he
 
 test('a host started with a pipe as stdin ends when the pipe is closed (the shell is gone), and not before', async t => {
   const port = await freePort();
-  const host = startHost(t, { STRATA_PORT: String(port), STRATA_EXIT_WITH_STDIN: '1' });
+  const host = startHost(t, { QUASAR_PORT: String(port), QUASAR_EXIT_WITH_STDIN: '1' });
   let up = false;
   for (let i = 0; i < 300 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:${port}/api/health`)).ok; } catch { await new Promise(r => setTimeout(r, 100)); } }
   assert.ok(up, 'the host answers: ' + host.stderr().slice(-400));
@@ -80,7 +80,7 @@ test('a host started with a pipe as stdin ends when the pipe is closed (the shel
 
 test('without the variable a closed stdin does not end the host', async t => {
   const port = await freePort();
-  const host = startHost(t, { STRATA_PORT: String(port) });
+  const host = startHost(t, { QUASAR_PORT: String(port) });
   let up = false;
   for (let i = 0; i < 300 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:${port}/api/health`)).ok; } catch { await new Promise(r => setTimeout(r, 100)); } }
   assert.ok(up, host.stderr().slice(-300));

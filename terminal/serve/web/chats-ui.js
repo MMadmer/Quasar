@@ -10,7 +10,7 @@
 // app.js calls initChats() once, from start().
 "use strict";
 
-const H = StrataHistory;
+const H = QuasarHistory;
 const untitled = () => tr("chat.untitled", "New chat");
 const node = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -25,7 +25,7 @@ let chats = [], chat = null, chatId = "";
 let sidebarQuery = "", sidebarOpen = true;
 let undoState = null;                // one change, in memory until a new question, another chat or a reload
 let panel = null;                    // the open "Rewind to here" panel or answer editor: {kind, index, el}
-const chatStore = StrataChatStore.createChatStore({
+const chatStore = QuasarChatStore.createChatStore({
   onProblem(kind) {
     toast("warn", tr("store.title", "Chat list not saved"), kind === "memory"
       ? tr("store.memory", "This browser will not keep the chat list. It stays in memory until you close the page.")
@@ -49,7 +49,7 @@ function stillWriting() { toast("warn", tr("busy.stillWriting", "Still writing")
 
 // ------------------------------------------------------------------ the saved-chats list (#1787)
 // Turning the list on: the chat on the screen becomes the first record. Only when the switch is flipped in this visit: on a page
-// load the list is the list, so a fresh chat stays empty and the single chat of before ("strata.chat") is read once, when the
+// load the list is the list, so a fresh chat stays empty and the single chat of before ("quasar.chat") is read once, when the
 // store is empty.
 async function openChats(fromScreen) {
   await chatStore.start();
@@ -191,7 +191,7 @@ function renameChat(row, c) {
     if (keep) { c.title = input.value.trim(); chatStore.put(H.cleanChat(c)); }
     renderSidebar();
   };
-  const imeKey = StrataIme.watch(input);              // Enter and Escape inside an IME conversion are the IME's (#5071)
+  const imeKey = QuasarIme.watch(input);              // Enter and Escape inside an IME conversion are the IME's (#5071)
   input.addEventListener("keydown", (e) => {
     if (imeKey(e)) return;
     if (e.key === "Enter") { e.preventDefault(); finish(true); }
@@ -348,7 +348,7 @@ function editAnswerAt(i) {
   box.querySelector("[data-edit-cancel]").textContent = tr("cancel", "Cancel");
   save.onclick = () => saveAnswerEdit(i, input.value);
   box.querySelector("[data-edit-cancel]").onclick = closePanel;
-  const imeKey = StrataIme.watch(input);              // an Escape that cancels an IME conversion does not close the editor (#5071)
+  const imeKey = QuasarIme.watch(input);              // an Escape that cancels an IME conversion does not close the editor (#5071)
   input.onkeydown = (e) => {
     if (imeKey(e)) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePanel(); }

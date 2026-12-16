@@ -1,4 +1,4 @@
-// Strata's own CPU row kernels (cpu/own_rows.hpp) against a float64 oracle written from FORMAT-SPEC.md and the activation
+// Quasar's own CPU row kernels (cpu/own_rows.hpp) against a float64 oracle written from FORMAT-SPEC.md and the activation
 // rule of own/act_format.hpp.  No ggml, no model, no GPU.
 //
 //  1. the oracle's block decoders reproduce the golden vectors of the spec bit for bit (real Q4_K / Q6_K / Q8_0 blocks);
@@ -8,8 +8,8 @@
 //     of the float64 value; the tiers equal each other bit for bit; a token's row is the same alone and in a window of
 //     any width, and in any row sub-range;
 //  4. shape limits are rejected with a message.
-#include "strata/hy4flash_gguf/cpu/native_expert.hpp"
-#include "strata/hy4flash_gguf/cpu/own_rows.hpp"
+#include "quasar/hy4flash_gguf/cpu/native_expert.hpp"
+#include "quasar/hy4flash_gguf/cpu/own_rows.hpp"
 
 #include "own_rows_oracle.hpp"
 
@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-namespace cpu = strata::hy4_flash::cpu;
+namespace cpu = quasar::hy4_flash::cpu;
 
 static int g_fail = 0, g_checks = 0;
 static void check(bool ok, const char* fmt, ...) {
@@ -68,7 +68,7 @@ static void test_golden() {
     const Golden list[] = {{"q4k_gate", rows::kTypeQ4_K}, {"q4k_down", rows::kTypeQ4_K}, {"q6k_down", rows::kTypeQ6_K},
                            {"q8_0_ffn", rows::kTypeQ8_0}, {"q8_0_embd", rows::kTypeQ8_0}};
     for (const Golden& g : list) {
-        const std::string base = std::string(STRATA_FORMAT_VECTORS_DIR) + "/" + g.file;
+        const std::string base = std::string(QUASAR_FORMAT_VECTORS_DIR) + "/" + g.file;
         const auto bytes = read_file(base + ".bin");
         const auto want = read_expected(base + ".expected.txt");
         const std::size_t bb = rows::block_bytes(g.type);

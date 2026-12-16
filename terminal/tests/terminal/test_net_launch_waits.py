@@ -1,5 +1,5 @@
 """Item 1 of lane NET: the silent wait in launch step 5. setup.download() against a server that accepts and never answers, a refusing
-port and a working one (the rule's limits scaled down); what `strata launch` shows while setup waits (the waiting line, the heartbeat in
+port and a working one (the rule's limits scaled down); what `quasar launch` shows while setup waits (the waiting line, the heartbeat in
 the download phase, the plain printer); setup's [X] reason in the launch error and the setup log."""
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ import unittest
 from unittest import mock
 
 import setup
-from strata_cli.launch import cmd
-from strata_cli.launch.runner import Event, LaunchError, Runner, capital
-from strata_control import netpolicy, progress_words
+from quasar_cli.launch import cmd
+from quasar_cli.launch.runner import Event, LaunchError, Runner, capital
+from quasar_control import netpolicy, progress_words
 from tests.terminal.test_flow2_022 import Base as FlowBase
 from tests.terminal.test_netpolicy import AT_ONCE_S, REFUSED_WAIT_LINE_S, REFUSED_WINDOW, BlackHole, Server, ok_body, refused_port
 
@@ -23,7 +23,7 @@ def scaled():
     """The rule with sub-second limits: 0.4 s, 0.1 s gap, 0.8 s; the waiting line after 0.2 s, then every 0.3 s."""
     return [mock.patch.object(netpolicy, "CONNECT_LIMITS", (0.4, 0.8)), mock.patch.object(netpolicy, "RETRY_GAP_S", 0.1),
             mock.patch.object(netpolicy, "WAIT_LINE_AFTER_S", 0.2), mock.patch.object(netpolicy, "WAIT_LINE_EVERY_S", 0.3),
-            mock.patch.dict("os.environ", {"STRATA_SOURCE": "huggingface"})]
+            mock.patch.dict("os.environ", {"QUASAR_SOURCE": "huggingface"})]
 
 
 class SetupDownloadWaits(unittest.TestCase):
@@ -37,7 +37,7 @@ class SetupDownloadWaits(unittest.TestCase):
         p = mock.patch.object(netpolicy, "HOSTS", self.memory)
         p.start()
         self.addCleanup(p.stop)
-        t = tempfile.TemporaryDirectory(prefix="strata-netwait-")
+        t = tempfile.TemporaryDirectory(prefix="quasar-netwait-")
         self.addCleanup(t.cleanup)
         self.dir = Path(t.name)
 
@@ -73,11 +73,11 @@ class SetupDownloadWaits(unittest.TestCase):
     def test_a_short_model_list_read_does_not_cost_the_download_its_own_attempt(self):
         """The model-list read at the start of setup (5 s, optional) fails on a black hole; the engine or model download from the same host
         afterwards still gets its own full window and says W3, not W5 (coordinator 11-10)."""
-        from strata_control import transfer
+        from quasar_control import transfer
         hole = BlackHole()
         self.addCleanup(hole.close)
         with self.assertRaises(transfer.TransferError):
-            transfer.read_small(f"http://127.0.0.1:{hole.port}/strata-feed.json", timeout=0.2)
+            transfer.read_small(f"http://127.0.0.1:{hole.port}/quasar-feed.json", timeout=0.2)
         self.assertEqual(len(hole.held), 2)
         code, out, took = self.download(f"http://127.0.0.1:{hole.port}/m/model-00001-of-00002.gguf")
         self.assertEqual(code, 1)

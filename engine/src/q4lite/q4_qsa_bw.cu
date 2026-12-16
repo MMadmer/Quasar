@@ -3,10 +3,10 @@
 #include "q4_bw.hpp"
 #include "q4_prefill.hpp"
 
-#include "strata/kernels/qsa.hpp"
+#include "quasar/kernels/qsa.hpp"
 
 #include <cuda_fp16.h>
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 #include <cuda_fp8.h>
 #endif
 
@@ -15,12 +15,12 @@
 #include <map>
 #include <mutex>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
 namespace {
 
-namespace K = strata::kernels;
+namespace K = quasar::kernels;
 
 constexpr int kIdxDim = 128;
 constexpr int kIdxHeads = 4;
@@ -451,11 +451,11 @@ std::map<int, BwQsaWs>& bw_qsa_map() {
 }
 
 }  // namespace
-#endif  // !defined(STRATA_USE_HIP)
+#endif  // !defined(QUASAR_USE_HIP)
 
 bool bw_qsa_block_topk_256k(const float* scores, const int32_t* steps, int nq, int64_t max_blocks,
                             int64_t cap, int64_t active_blocks, int32_t* ids, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)scores; (void)steps; (void)nq; (void)max_blocks; (void)cap; (void)active_blocks; (void)ids; (void)s;
     return false;
 #else
@@ -470,7 +470,7 @@ bool bw_qsa_block_topk_256k(const float* scores, const int32_t* steps, int nq, i
 bool bw_qsa_two_pass_scores(const float* pooled, const float* dead, const float* q_idx,
                             const int32_t* steps, int nq, int64_t max_blocks, int64_t active_blocks,
                             float* out_scores, cudaStream_t s) {
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     (void)pooled; (void)dead; (void)q_idx; (void)steps; (void)nq; (void)max_blocks; (void)active_blocks; (void)out_scores; (void)s;
     return false;
 #else
@@ -539,7 +539,7 @@ bool bw_qsa_two_pass_scores(const float* pooled, const float* dead, const float*
 }
 
 void bw_qsa_release() {
-#if !defined(STRATA_USE_HIP)
+#if !defined(QUASAR_USE_HIP)
     std::lock_guard<std::mutex> lk(g_bw_qsa_mu);
     if (!bw_qsa_map().empty()) scratch_epoch_bump();
     for (auto& kv : bw_qsa_map()) {
@@ -555,4 +555,4 @@ void bw_qsa_release() {
 #endif
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

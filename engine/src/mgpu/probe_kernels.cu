@@ -2,7 +2,7 @@
 // Compiled as CUDA, or as HIP through the shim (cmake/hip_backend.cmake marks every src/**/*.cu HIP).
 #include "probe_kernels.hpp"
 
-namespace strata::mgpu::detail {
+namespace quasar::mgpu::detail {
 
 __global__ void k_read_mapped(const float4* __restrict__ p, size_t n, float* sink) {
     float acc = 0.0f;
@@ -52,4 +52,4 @@ bool launch_pingpong(volatile uint32_t* out_flag, volatile uint32_t* in_flag, ui
     return cudaGetLastError() == cudaSuccess;
 }
 
-}  // namespace strata::mgpu::detail
+}  // namespace quasar::mgpu::detail

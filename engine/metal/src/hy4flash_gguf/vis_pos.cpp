@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 
 std::string build_image_spans(std::vector<ImageSpan>& out, const int32_t* ids, int64_t n, int32_t image_token,
                               const std::vector<std::pair<int32_t, int32_t>>& pictures, int32_t merge) {
@@ -82,4 +82,4 @@ std::string build_mrope_positions(std::vector<int32_t>& pos, int64_t n, const st
     return {};
 }
 
-}  // namespace strata::hy4_flash
+}  // namespace quasar::hy4_flash

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ling32_regrow_test.py - scratch regrow (tier B / C): the activation scratch of a chunk exists only while a prompt is prefilled, the memory goes back to the expert pool for decode.
-(STRATA_L32_KV_FORCE_RELEASE=1 makes the big set take one chunk of pool slots even where the card has room, so the legs exercise the release and the regrow.)
+(QUASAR_L32_KV_FORCE_RELEASE=1 makes the big set take one chunk of pool slots even where the card has room, so the legs exercise the release and the regrow.)
 
-    python ling32_regrow_test.py STRATA_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
+    python ling32_regrow_test.py QUASAR_LING32_EXE WIDE_FIXTURE WIDE_MTP_FIXTURE WORKDIR
 
 Where the scratch lives changes nothing the kernels compute: every leg with --regrow on must give the same bytes as the same leg with --regrow off (the teacher-forced dump of a 1200-token
 prompt at --chunk 128, and the generated ids).  The legs also check that the machinery ran:  the big scratch set was allocated while the prompt ran (the store released pool chunks for it)
@@ -10,7 +10,7 @@ and the store took them back for decode ("scratch regrow took N dynamic slots").
 
   tier B, plain                              regrow on vs off (dump, ids)
   tier B, a second prompt in the same process  (the jobs run twice: the next prompt takes the memory back, the pool regrows again)
-  tier B, STRATA_L32_LAZY_OOM=1              the first allocation after the store is attached fails once (the release-and-retry path of the big set)
+  tier B, QUASAR_L32_LAZY_OOM=1              the first allocation after the store is attached fails once (the release-and-retry path of the big set)
   tier C (card + RAM + SSD)                  regrow on vs off
   tier B, MTP sidecar speculative decoding   (greedy: exact) regrow on vs the plain run: the same ids (the speculative request keeps its scratch sets, no regrow)
 
@@ -29,7 +29,7 @@ def run(exe, model, work, name, jobs, extra, env_extra=None, mode="jobs"):
     out = os.path.join(work, name)
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ)
-    for k in ("STRATA_L32_LAZY_KV", "STRATA_L32_KV_FORCE_RELEASE", "STRATA_L32_LAZY_OOM", "STRATA_L32_REGROW"):
+    for k in ("QUASAR_L32_LAZY_KV", "QUASAR_L32_KV_FORCE_RELEASE", "QUASAR_L32_LAZY_OOM", "QUASAR_L32_REGROW"):
         env.pop(k, None)
     if env_extra:
         env.update(env_extra)
@@ -64,13 +64,13 @@ def main():
     legs = [
         # name, mode, args, env, regrow expected to run (needs "took" > 0)
         ("ref_b", "jobs", tier_b + ["--regrow", "off"], None, False),
-        ("rg_b", "jobs", tier_b + ["--regrow", "on"], {"STRATA_L32_KV_FORCE_RELEASE": "1"}, True),
+        ("rg_b", "jobs", tier_b + ["--regrow", "on"], {"QUASAR_L32_KV_FORCE_RELEASE": "1"}, True),
         ("ref_gen", "genjobs", tier_b + ["--regrow", "off"], None, False),
-        ("rg_gen", "genjobs", tier_b + ["--regrow", "on"], {"STRATA_L32_KV_FORCE_RELEASE": "1"}, True),
-        ("rg_gen_oom", "genjobs", tier_b + ["--regrow", "on"], {"STRATA_L32_LAZY_OOM": "1"}, True),   # the first allocation after the store is attached fails once: the release-and-retry path (the big set), then the regrow
+        ("rg_gen", "genjobs", tier_b + ["--regrow", "on"], {"QUASAR_L32_KV_FORCE_RELEASE": "1"}, True),
+        ("rg_gen_oom", "genjobs", tier_b + ["--regrow", "on"], {"QUASAR_L32_LAZY_OOM": "1"}, True),   # the first allocation after the store is attached fails once: the release-and-retry path (the big set), then the regrow
         ("ref_c", "jobs", tier_c + ["--regrow", "off"], None, False),
-        ("rg_c", "jobs", tier_c + ["--regrow", "on"], {"STRATA_L32_KV_FORCE_RELEASE": "1"}, None),   # tier C at 0.001 GiB has no pool to release: the two scratch sets run, the pool does not move
-        ("rg_spec_gen", "genjobs", tier_b + ["--regrow", "on", "--mtp", mtp, "--spec", "mtp", "--spec-adaptive"], {"STRATA_L32_KV_FORCE_RELEASE": "1"}, None),
+        ("rg_c", "jobs", tier_c + ["--regrow", "on"], {"QUASAR_L32_KV_FORCE_RELEASE": "1"}, None),   # tier C at 0.001 GiB has no pool to release: the two scratch sets run, the pool does not move
+        ("rg_spec_gen", "genjobs", tier_b + ["--regrow", "on", "--mtp", mtp, "--spec", "mtp", "--spec-adaptive"], {"QUASAR_L32_KV_FORCE_RELEASE": "1"}, None),
     ]
     res = {}
     for name, mode, extra, env, want in legs:

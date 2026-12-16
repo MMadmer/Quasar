@@ -100,7 +100,7 @@ async function pageOn(chatStore, { active = { turns: [] }, replies = {} }) {
 const until = async (check, what, page) => { for (let i = 0; i < 300; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 10)); } assert.fail(`timed out waiting for ${what} (attach calls: ${JSON.stringify(page?.attachCalls)})`); };
 
 test('a chat-wake event from the host adds the reply the agent wrote by itself as a new message', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-wake-ui-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-wake-ui-'));
   const chatStore = createChatStore({ dir });
   let rig;
   try {
@@ -123,7 +123,7 @@ test('a chat-wake event from the host adds the reply the agent wrote by itself a
 });
 
 test('a reply the agent began while the event stream was down is asked for when the stream comes back', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-wake-ui-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-wake-ui-'));
   const chatStore = createChatStore({ dir });
   let rig;
   try {
@@ -147,7 +147,7 @@ test('a reply the agent began while the event stream was down is asked for when 
 });
 
 test('a page that loads while such a turn runs shows it as a new reply; one it already started goes on in the same reply', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'strata-wake-ui-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-wake-ui-'));
   const chatStore = createChatStore({ dir });
   let rig;
   try {

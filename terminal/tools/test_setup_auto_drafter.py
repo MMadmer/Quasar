@@ -1,7 +1,7 @@
 """P14 (0.2.16): setup uses the Terminal's Auto drafter rule.
 
 USERTEST-LIN L2 (p1004, a P100): `./setup.sh` fetched the 5 GB MTP draft layer, where the Terminal's Auto picks DFlash2 (1.2 GB) on the same
-computer. setup.auto_drafter asks strata_control.drafting.choice_of (the rule `strata launch` and the app use) and, when it says DFlash2 and the
+computer. setup.auto_drafter asks quasar_control.drafting.choice_of (the rule `quasar launch` and the app use) and, when it says DFlash2 and the
 MTP layer is not on disk, setup fetches the DFlash2 drafter instead of the layer; if that fetch fails the MTP layer is fetched as before.
 
     python -m unittest tools.test_setup_auto_drafter
@@ -20,7 +20,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import setup  # noqa: E402
-from strata_control import drafting, drafting_fetch  # noqa: E402
+from quasar_control import drafting, drafting_fetch  # noqa: E402
 
 QWEN = {"name": "qwen3.8-flash-next"}
 P100 = {"vram_gb": 16.0, "arch": 60}

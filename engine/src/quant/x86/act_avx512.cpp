@@ -15,7 +15,7 @@
 #include "tier_common.hpp"
 
 #include "../registry.hpp"
-#include "strata/quant/act.hpp"
+#include "quasar/quant/act.hpp"
 
 #if !defined(_MSC_VER) && !(defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__))
 #error "act_avx512.cpp needs AVX-512 F, BW and VL"
@@ -28,7 +28,7 @@
 #define A5_NOFUSE(v) (void)(v)
 #endif
 
-namespace strata::quant {
+namespace quasar::quant {
 namespace avx512 {
 
 namespace {
@@ -66,7 +66,7 @@ inline Q8Block quantize32(const float* x) {
 
 }  // namespace
 
-void quantize_q8_0_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_0_avx512(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT vy, int64_t k) {
     uint8_t* y = (uint8_t*)vy;
     const int64_t nb = k / 32;
     for (int64_t i = 0; i < nb; ++i) {
@@ -77,7 +77,7 @@ void quantize_q8_0_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT 
     }
 }
 
-void quantize_q8_1_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_1_avx512(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT vy, int64_t k) {
     uint8_t* y = (uint8_t*)vy;
     const int64_t nb = k / 32;
     for (int64_t i = 0; i < nb; ++i) {
@@ -90,7 +90,7 @@ void quantize_q8_1_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT 
     }
 }
 
-void quantize_q8_K_avx512(const float* STRATA_RESTRICT x, void* STRATA_RESTRICT vy, int64_t k) {
+void quantize_q8_K_avx512(const float* QUASAR_RESTRICT x, void* QUASAR_RESTRICT vy, int64_t k) {
     uint8_t* y = (uint8_t*)vy;
     const int64_t nb = k / 256;
     const __m512i low_mask = _mm512_set1_epi32(0x007fffff);
@@ -152,4 +152,4 @@ const ActKernel kTable[] = {
 
 ActTable avx512_act_table() noexcept { return {kTable, (int)(sizeof kTable / sizeof kTable[0])}; }
 
-}  // namespace strata::quant
+}  // namespace quasar::quant

@@ -1,4 +1,4 @@
-// hy4_metal_main.cpp - strata-hy4-metal: Hy4-Flash (SQ-64 .strata + Engram-Q8) runner for Apple Silicon (Metal).
+// hy4_metal_main.cpp - quasar-hy4-metal: Hy4-Flash (SQ-64 .strata + Engram-Q8) runner for Apple Silicon (Metal).
 //
 // Same API shape as lane HY4-STRIX's HIP runner (engine/src/hy4flash/run/hy4_graph.hip.h): chunked prefill + decode T=1, fp16 MLA latent KV cache per layer
 // (sparse layers: linear cache, SWA layers: ring), absorbed MLA, IndexPool for positions >= index_topk, LatentMoE, Engram rows from the CPU reader.
@@ -29,7 +29,7 @@
 #include "hy4_manifest.h"
 #include "hy4_metal_vision.h"  // HY4-VISION hook: ViT + image rows + 3D rope (the hooks below are no-ops while Runner::vis is null)
 #include "mtl_rt.h"
-#include "strata/artifact/strata_reader.hpp"
+#include "quasar/artifact/quasar_reader.hpp"
 
 using namespace hy4;
 using mtl::Arg;
@@ -156,7 +156,7 @@ constexpr int MODE_CAUSAL = 0, MODE_WINDOW = 1, MODE_LIST = 2;
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------
 struct Model {
     Manifest man;
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string path;
     uint8_t* base = nullptr;
     size_t fsize = 0;
@@ -640,7 +640,7 @@ public:
             const size_t work_set = cx.recommended_working_set();
             const size_t used_now = cx.allocated();
             size_t budget = (work_set > used_now + (size_t) 4 * 1024 * 1024 * 1024ULL) ? (work_set - used_now - (size_t) 4 * 1024 * 1024 * 1024ULL) : ((size_t) 2 * 1024 * 1024 * 1024ULL);
-            const char* env_gb = getenv("STRATA_METAL_EXP_CACHE_GB");
+            const char* env_gb = getenv("QUASAR_METAL_EXP_CACHE_GB");
             if (env_gb && *env_gb) budget = (size_t) (atof(env_gb) * 1e9);
             // later allocations (further conversation-slot KV sets) must still fit the working set
             size_t extra_kv = 0;
@@ -1395,7 +1395,7 @@ static void top5_line(const float* lg, int V, int pos, std::string& out) {
     out += buf;
 }
 
-// Kernel sources embedded in the binary (build_mac.sh runs embed_metal.py and defines HY4_EMBED_KERNELS): written once to <TMPDIR>/strata-hy4-kernels-<hash>/ and compiled from there at run time
+// Kernel sources embedded in the binary (build_mac.sh runs embed_metal.py and defines HY4_EMBED_KERNELS): written once to <TMPDIR>/quasar-hy4-kernels-<hash>/ and compiled from there at run time
 // (mtl_rt compiles MSL source files; the Command Line Tools have no offline metal compiler, so a metallib cannot be made on this machine). Returns the path of hy4.metal, or "" without embedding.
 #ifdef HY4_EMBED_KERNELS
 #include "hy4_metal_embedded.inc"
@@ -1410,7 +1410,7 @@ static std::string extract_embedded_kernels() {
     snprintf(hx, sizeof hx, "%016llx", (unsigned long long) h);
     std::string base = std::string(tmp && *tmp ? tmp : "/tmp");
     if (base.back() != '/') base += '/';
-    const std::string dir = base + "strata-hy4-kernels-" + hx + "/";
+    const std::string dir = base + "quasar-hy4-kernels-" + hx + "/";
     mkdir(dir.c_str(), 0700);
     for (const auto& f : hy4_emb_files) {
         const std::string path = dir + f.name;
@@ -1438,9 +1438,9 @@ static size_t rss_bytes() {
     return (size_t) ru.ru_maxrss;  // bytes on macOS
 }
 
-// `strata-hy4-metal --info FILE.strata`: one line of key=value facts, no GPU needed (the sidecar manifest is read)
+// `quasar-hy4-metal --info FILE.strata`: one line of key=value facts, no GPU needed (the sidecar manifest is read)
 static int print_info(const std::string& file) {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(file, err)) {
         fprintf(stderr, "open: %s\n", err.c_str());
@@ -1455,9 +1455,9 @@ static int print_info(const std::string& file) {
     return 0;
 }
 
-// `strata-hy4-metal --export-tokenizer FILE.strata DIR`: tokenizer.hf.json + chat_template.jinja from the manifest (Section 0 sidecar), no GPU
+// `quasar-hy4-metal --export-tokenizer FILE.strata DIR`: tokenizer.hf.json + chat_template.jinja from the manifest (Section 0 sidecar), no GPU
 static int export_tokenizer(const std::string& file, const std::string& dir) {
-    strata::artifact::StrataFileReader rd;
+    quasar::artifact::QuasarFileReader rd;
     std::string err;
     if (!rd.open(file, err)) {
         fprintf(stderr, "open: %s\n", err.c_str());
@@ -1481,8 +1481,8 @@ static int export_tokenizer(const std::string& file, const std::string& dir) {
     return 0;
 }
 
-#ifndef STRATA_HY4_VERSION
-#define STRATA_HY4_VERSION "0.1.81"
+#ifndef QUASAR_HY4_VERSION
+#define QUASAR_HY4_VERSION "0.1.81"
 #endif
 
 int main(int argc, char** argv) {
@@ -1581,7 +1581,7 @@ int main(int argc, char** argv) {
             return print_info(nxt());
         }
         else if (a == "--version") {
-            printf("strata-hy4 %s\n", STRATA_HY4_VERSION);
+            printf("quasar-hy4 %s\n", QUASAR_HY4_VERSION);
             return 0;
         } else if (a == "--export-tokenizer") {
             std::string f = nxt();
@@ -1609,7 +1609,7 @@ int main(int argc, char** argv) {
         }
     }
     if (model.empty()) {
-        fprintf(stderr, "usage: strata-hy4-metal --model SQ64.strata --engram Engram-Q8.strata --tokens ids.txt [--gen N] [--chunk N] [--ctx N] [--dump] [--all-logits] [--out dir] [--kernels hy4.metal] [--warm] [--prof|--prof2]\n");
+        fprintf(stderr, "usage: quasar-hy4-metal --model SQ64.strata --engram Engram-Q8.strata --tokens ids.txt [--gen N] [--chunk N] [--ctx N] [--dump] [--all-logits] [--out dir] [--kernels hy4.metal] [--warm] [--prof|--prof2]\n");
         return 2;
     }
     mtl::Context cx;
@@ -1659,7 +1659,7 @@ int main(int argc, char** argv) {
             return 2;
         }
         if (kernels.empty()) {
-            const char* e = getenv("STRATA_HY4_KERNELS");
+            const char* e = getenv("QUASAR_HY4_KERNELS");
             if (e) kernels = e;
             else if (!(kernels = extract_embedded_kernels()).empty()) {
             } else {
@@ -1706,7 +1706,7 @@ int main(int argc, char** argv) {
     if (max_ctx <= 0) max_ctx = T0 + gen + 16;
     tok.reserve(max_ctx + 8);
     if (kernels.empty()) {
-        const char* e = getenv("STRATA_HY4_KERNELS");
+        const char* e = getenv("QUASAR_HY4_KERNELS");
         kernels = e ? e : extract_embedded_kernels();
         if (kernels.empty()) kernels = "hy4.metal";
     }

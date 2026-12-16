@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """build_corpus.py - Build the deterministic Tier A multi-format speculative-editing replay corpus.
 
-Sources >= 50% of trajectories directly from committed Strata repository files and
+Sources >= 50% of trajectories directly from committed Quasar repository files and
 tools/bench/c1json/prompts/*.json, alongside realistic multi-language/multi-format edit
 trajectories, coding-agent BPE-shift transforms (JSON tool calls, unified diffs, line-numbered
 prompts, <think> self-copies, >32K prompts, multi-hunk re-lock, zero-padded IDs), Stage 3B gap
@@ -152,8 +152,8 @@ def build_cases() -> list[dict]:
             add(f"c1_{pid.replace('-', '_')}", "c1json", "none", ptxt, rtxt, real_source=True)
 
     # Real repo files used across verbatim and transformed editing trajectories
-    win_rule_hpp = read_repo("engine/include/strata/spec/window_rule.hpp")
-    sfx_hpp = read_repo("engine/include/strata/spec/suffix_drafter.hpp")
+    win_rule_hpp = read_repo("engine/include/quasar/spec/window_rule.hpp")
+    sfx_hpp = read_repo("engine/include/quasar/spec/suffix_drafter.hpp")
     summ_py = read_repo("tools/bench/c1json/summarize.py")
     c1_run_py = "\n".join(read_repo("tools/bench/c1json/c1json_run.py").splitlines()[:135]) + "\n"
     c1_manifest = read_repo("tools/bench/c1json/prompts/manifest.json")
@@ -205,7 +205,7 @@ def build_cases() -> list[dict]:
         "name: engine-ci\non:\n  push:\n    branches: [main]\n  pull_request:\njobs:\n"
         "  cpu-tests:\n    runs-on: ubuntu-24.04\n    steps:\n"
         "      - uses: actions/checkout@v4\n      - name: Configure\n"
-        "        run: cmake -B build -DSTRATA_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release\n"
+        "        run: cmake -B build -DQUASAR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release\n"
         "      - name: Build\n        run: cmake --build build -j\n"
         "      - name: Test\n        run: ctest --test-dir build --output-on-failure\n"
         "  docs-check:\n    runs-on: ubuntu-24.04\n    steps:\n"
@@ -216,7 +216,7 @@ def build_cases() -> list[dict]:
         yaml_src.replace("ubuntu-24.04", "ubuntu-latest", 1).replace("--output-on-failure", "--output-on-failure -j4", 1), False)
 
     toml_src = (
-        '[package]\nname = "strata-eval"\nversion = "0.2.0"\nedition = "2021"\n\n'
+        '[package]\nname = "quasar-eval"\nversion = "0.2.0"\nedition = "2021"\n\n'
         '[dependencies]\nserde = { version = "1.0", features = ["derive"] }\n'
         'serde_json = "1.0"\ntokio = { version = "1.40", features = ["full"] }\n'
         'tracing = "0.1"\nclap = { version = "4.5", features = ["derive"] }\n\n'
@@ -316,8 +316,8 @@ def build_cases() -> list[dict]:
 
     # ---- 3. Transformed coding-agent trajectories ----
     add("tr_json_cpp", "transform", "json",
-        f"Rewrite engine/include/strata/spec/window_rule.hpp using edit_file:\n{win_rule_hpp}",
-        '<tool_call>\n' + json.dumps({"name": "edit_file", "arguments": {"path": "engine/include/strata/spec/window_rule.hpp", "content": win_rule_edited}}) + '\n</tool_call>',
+        f"Rewrite engine/include/quasar/spec/window_rule.hpp using edit_file:\n{win_rule_hpp}",
+        '<tool_call>\n' + json.dumps({"name": "edit_file", "arguments": {"path": "engine/include/quasar/spec/window_rule.hpp", "content": win_rule_edited}}) + '\n</tool_call>',
         True)
 
     add("tr_json_py", "transform", "json",
@@ -325,7 +325,7 @@ def build_cases() -> list[dict]:
         '<tool_call>\n' + json.dumps({"name": "edit_file", "arguments": {"path": "tools/bench/c1json/c1json_run.py", "content": c1_run_edited}}) + '\n</tool_call>',
         True)
 
-    udiff_cpp = make_unified_diff("engine/include/strata/spec/suffix_drafter.hpp", sfx_hpp, sfx_hpp_edited, ctx=6)
+    udiff_cpp = make_unified_diff("engine/include/quasar/spec/suffix_drafter.hpp", sfx_hpp, sfx_hpp_edited, ctx=6)
     add("tr_udiff_cpp", "transform", "diff",
         f"Return a unified git diff for suffix_drafter.hpp:\n{sfx_hpp}",
         f"```diff\n{udiff_cpp}```\n", True)
@@ -336,7 +336,7 @@ def build_cases() -> list[dict]:
         f"```diff\n{udiff_py}```\n", True)
 
     add("tr_linenum_colon_cpp", "transform", "line",
-        f"File engine/include/strata/spec/window_rule.hpp (line numbered):\n{number_lines(win_rule_hpp, 'colon')}\nOutput the updated file without line numbers.",
+        f"File engine/include/quasar/spec/window_rule.hpp (line numbered):\n{number_lines(win_rule_hpp, 'colon')}\nOutput the updated file without line numbers.",
         f"```cpp\n{win_rule_edited}```\n", True)
 
     add("tr_linenum_arrow_py", "transform", "line",
@@ -355,7 +355,7 @@ def build_cases() -> list[dict]:
 
     add("tr_linenum_to_json", "transform", "json",
         f"Read tool output for window_rule.hpp:\n{number_lines(win_rule_hpp, 'arrow')}\nCall edit_file with the updated file.",
-        '<tool_call>\n' + json.dumps({"name": "edit_file", "arguments": {"path": "engine/include/strata/spec/window_rule.hpp", "content": win_rule_edited}}) + '\n</tool_call>',
+        '<tool_call>\n' + json.dumps({"name": "edit_file", "arguments": {"path": "engine/include/quasar/spec/window_rule.hpp", "content": win_rule_edited}}) + '\n</tool_call>',
         True)
 
     add("tr_linenum_to_udiff", "transform", "diff",
@@ -406,7 +406,7 @@ def build_cases() -> list[dict]:
     )
     add("tr_long_48k_json", "transform", "json",
         f"Target file window_rule.hpp:\n{win_rule_hpp}\n\nOther repository context:\n{pad_block}\nEdit window_rule.hpp via edit_file.",
-        '<tool_call>\n' + json.dumps({"name": "edit_file", "arguments": {"path": "engine/include/strata/spec/window_rule.hpp", "content": win_rule_edited}}) + '\n</tool_call>',
+        '<tool_call>\n' + json.dumps({"name": "edit_file", "arguments": {"path": "engine/include/quasar/spec/window_rule.hpp", "content": win_rule_edited}}) + '\n</tool_call>',
         True)
 
     # Multi-hunk re-lock in a repetitive file where common boilerplate occurs >12 times AFTER the edited function

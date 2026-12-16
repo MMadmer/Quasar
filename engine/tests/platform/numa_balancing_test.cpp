@@ -1,9 +1,9 @@
-// The NUMA-balancing opt-out's decision (include/strata/platform/numa_balancing.hpp): no GPU, no NUMA box needed.
+// The NUMA-balancing opt-out's decision (include/quasar/platform/numa_balancing.hpp): no GPU, no NUMA box needed.
 #include <cstdio>
 
-#include "strata/platform/numa_balancing.hpp"
+#include "quasar/platform/numa_balancing.hpp"
 
-using namespace strata::platform::numa_balancing;
+using namespace quasar::platform::numa_balancing;
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); ++failed; } } while (0)
@@ -21,7 +21,7 @@ int main() {
     CHECK(!want_local(1, 3, false));
     CHECK(!want_local(1, kMpolLocal, false));
     CHECK(!want_local(1, -1, false));       // the policy could not be read
-    // STRATA_NUMA_BALANCING=keep
+    // QUASAR_NUMA_BALANCING=keep
     CHECK(!want_local(1, kMpolDefault, true));
     if (failed) return 1;
     std::printf("numa_balancing_test: ok\n");

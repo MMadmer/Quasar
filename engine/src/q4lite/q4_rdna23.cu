@@ -1,4 +1,4 @@
-// src/q4lite/q4_rdna23.cu - Per-device Real-Card Guard and sub-knobs for STRATA_RDNA23.
+// src/q4lite/q4_rdna23.cu - Per-device Real-Card Guard and sub-knobs for QUASAR_RDNA23.
 #include "q4_rdna23.hpp"
 
 #include <cuda_runtime.h>
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <mutex>
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
 namespace {
 
@@ -28,7 +28,7 @@ bool is_generic_amd_name(const char* name) {
     return std::strcmp(name, "AMD Radeon") == 0 || std::strcmp(name, "AMD Radeon Graphics") == 0;
 }
 
-#if defined(STRATA_USE_HIP) && defined(__linux__)
+#if defined(QUASAR_USE_HIP) && defined(__linux__)
 uint32_t read_pci_device_id(int domain, int bus, int dev) {
     char path[128];
     std::snprintf(path, sizeof(path), "/sys/bus/pci/devices/%04x:%02x:%02x.0/device",
@@ -54,12 +54,12 @@ std::array<bool, 64> g_refused_logged{};
 }  // namespace
 
 bool rdna23_master_enabled() {
-    static const bool on = env_is_one("STRATA_RDNA23");
+    static const bool on = env_is_one("QUASAR_RDNA23");
     return on;
 }
 
 bool rdna23_exact_enabled() {
-    static const bool ex = env_is_one("STRATA_RDNA23_EXACT");
+    static const bool ex = env_is_one("QUASAR_RDNA23_EXACT");
     return ex;
 }
 
@@ -77,7 +77,7 @@ Rdna23DeviceConfig rdna23_check_device(int dev) {
     Rdna23DeviceConfig cfg{};
     cfg.exact = rdna23_exact_enabled();
 
-#if defined(STRATA_USE_HIP)
+#if defined(QUASAR_USE_HIP)
     cudaDeviceProp p{};
     if (cudaGetDeviceProperties(&p, dev) == cudaSuccess) {
         const bool base_ok = !p.integrated && p.warpSize == 32;
@@ -116,22 +116,22 @@ Rdna23DeviceConfig rdna23_check_device(int dev) {
         if (!cfg.active && !g_refused_logged[idx]) {
             g_refused_logged[idx] = true;
             std::fprintf(stderr,
-                         "strata-q4-lite: STRATA_RDNA23=1 refused on device %d (name='%s', arch='%s', mp=%d, vram=%.2f GiB, warp=%d, int=%d)\n",
+                         "quasar-q4-lite: QUASAR_RDNA23=1 refused on device %d (name='%s', arch='%s', mp=%d, vram=%.2f GiB, warp=%d, int=%d)\n",
                          dev, p.name, p.gcnArchName, p.multiProcessorCount,
                          static_cast<double>(p.totalGlobalMem) / 1073741824.0, p.warpSize, p.integrated ? 1 : 0);
         }
     } else if (!g_refused_logged[idx]) {
         g_refused_logged[idx] = true;
-        std::fprintf(stderr, "strata-q4-lite: STRATA_RDNA23=1 refused on device %d (cudaGetDeviceProperties failed)\n", dev);
+        std::fprintf(stderr, "quasar-q4-lite: QUASAR_RDNA23=1 refused on device %d (cudaGetDeviceProperties failed)\n", dev);
     }
 #else
     if (!g_refused_logged[idx]) {
         g_refused_logged[idx] = true;
         cudaDeviceProp p{};
         if (cudaGetDeviceProperties(&p, dev) == cudaSuccess) {
-            std::fprintf(stderr, "strata-q4-lite: STRATA_RDNA23=1 refused on non-HIP device %d (name='%s')\n", dev, p.name);
+            std::fprintf(stderr, "quasar-q4-lite: QUASAR_RDNA23=1 refused on non-HIP device %d (name='%s')\n", dev, p.name);
         } else {
-            std::fprintf(stderr, "strata-q4-lite: STRATA_RDNA23=1 refused on non-HIP device %d\n", dev);
+            std::fprintf(stderr, "quasar-q4-lite: QUASAR_RDNA23=1 refused on non-HIP device %d\n", dev);
         }
     }
 #endif
@@ -142,34 +142,34 @@ Rdna23DeviceConfig rdna23_check_device(int dev) {
 }
 
 bool rdna23_cpu_moe_on(int dev) {
-    static const bool kOn = env_subknob_on("STRATA_RDNA23_CPU_MOE");
+    static const bool kOn = env_subknob_on("QUASAR_RDNA23_CPU_MOE");
     return kOn && rdna23_check_device(dev).active;
 }
 
 bool rdna23_hc_on(int dev) {
-    static const bool kOn = env_subknob_on("STRATA_RDNA23_HC");
+    static const bool kOn = env_subknob_on("QUASAR_RDNA23_HC");
     return kOn && rdna23_check_device(dev).active;
 }
 
 bool rdna23_mtp_on(int dev) {
-    static const bool kOn = env_subknob_on("STRATA_RDNA23_MTP");
+    static const bool kOn = env_subknob_on("QUASAR_RDNA23_MTP");
     return kOn && rdna23_check_device(dev).active;
 }
 
 bool rdna23_pf_direct_on(int dev) {
-    static const bool kOn = env_subknob_on("STRATA_RDNA23_PF_DIRECT");
+    static const bool kOn = env_subknob_on("QUASAR_RDNA23_PF_DIRECT");
     const auto cfg = rdna23_check_device(dev);
     return kOn && cfg.active && cfg.is_rdna3;
 }
 
 bool rdna23_pf_stage_on(int dev) {
-    static const bool kOn = env_subknob_on("STRATA_RDNA23_PF_STAGE");
+    static const bool kOn = env_subknob_on("QUASAR_RDNA23_PF_STAGE");
     return kOn && rdna23_check_device(dev).active;
 }
 
 int rdna23_pf_stage_mib() {
     static const int v = [] {
-        const char* e = std::getenv("STRATA_RDNA23_PF_STAGE_MB");
+        const char* e = std::getenv("QUASAR_RDNA23_PF_STAGE_MB");
         const int n = e && e[0] ? std::atoi(e) : 160;
         return n > 32 ? n : 32;
     }();
@@ -177,9 +177,9 @@ int rdna23_pf_stage_mib() {
 }
 
 bool rdna23_rdna2_pf_on(int dev) {
-    static const bool kOn = env_subknob_on("STRATA_RDNA23_RDNA2_PF");
+    static const bool kOn = env_subknob_on("QUASAR_RDNA23_RDNA2_PF");
     const auto cfg = rdna23_check_device(dev);
     return kOn && cfg.active && cfg.is_rdna2;
 }
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

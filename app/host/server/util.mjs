@@ -1,4 +1,4 @@
-/** Shared helpers for the Strata host. */
+/** Shared helpers for the Quasar host. */
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';

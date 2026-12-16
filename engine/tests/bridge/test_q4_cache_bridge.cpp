@@ -1,4 +1,4 @@
-// tests/bridge/test_q4_cache_bridge.cpp - Strata Cache Bridge (include/strata/bridge/q4_cache_bridge.hpp):
+// tests/bridge/test_q4_cache_bridge.cpp - Quasar Cache Bridge (include/quasar/bridge/q4_cache_bridge.hpp):
 // container round trip and corruption refusal, `.strata` vs GGUF head pairing, RoPE invariance to 2^20, identity
 // bridge, GDN 30 -> 36 / 32 -> 48 transfer timing (CPU, and CUDA when built with it), synthetic needle retention of
 // the predicted indexer keys, L0 token-id recovery, and segment-wise multi-turn idempotence.
@@ -6,9 +6,9 @@
 //   test_q4_cache_bridge                     run every test (exit 0 only when all pass)
 //   test_q4_cache_bridge --write-golden P    write the golden container the Python exporter must reproduce byte for byte
 //   test_q4_cache_bridge --load P            load and validate a container (prints a one-line summary; exit 1 on refusal)
-#include "strata/bridge/q4_cache_bridge.hpp"
+#include "quasar/bridge/q4_cache_bridge.hpp"
 
-#if defined(STRATA_BRIDGE_HAVE_CUDA)
+#if defined(QUASAR_BRIDGE_HAVE_CUDA)
 #include <cuda_runtime.h>
 #endif
 
@@ -24,7 +24,7 @@
 #include <thread>
 #include <vector>
 
-using namespace strata::bridge;
+using namespace quasar::bridge;
 
 namespace {
 
@@ -384,7 +384,7 @@ void test_pairing_rules() {
     for (uint32_t hv : {32u, 48u}) {
         const uint32_t hk = 16, vpk = hv / hk;
         for (uint32_t vh = 0; vh < hv; ++vh) {
-            // strata/kernels/gdn_pairing.hpp: grouped head / (h_v / h_k), tiled head % h_k
+            // quasar/kernels/gdn_pairing.hpp: grouped head / (h_v / h_k), tiled head % h_k
             ok = ok && gdn_key_head(GdnPairing::Grouped, hk, vpk, vh) == vh / (hv / hk);
             ok = ok && gdn_key_head(GdnPairing::Tiled, hk, vpk, vh) == vh % hk;
             for (GdnPairing p : {GdnPairing::Grouped, GdnPairing::Tiled})
@@ -556,7 +556,7 @@ void test_gdn_transfer() {
                static_cast<unsigned>(std::max(1u, std::thread::hardware_concurrency())), ts[0], ts[1], one, gflop,
                D.n_gdn * D.gdn_hk * D.vpk() * S.vpk(), init_ms, ps * S.n_gdn * 4.0 / 1048576.0, pd * D.n_gdn * 4.0 / 1048576.0));
 
-#if defined(STRATA_BRIDGE_HAVE_CUDA)
+#if defined(QUASAR_BRIDGE_HAVE_CUDA)
     int ndev = 0;
     if (cudaGetDeviceCount(&ndev) != cudaSuccess || ndev == 0) {
         std::printf("[SKIP] GDN transfer (CUDA): no CUDA device\n");
@@ -612,7 +612,7 @@ void test_gdn_transfer() {
     cudaFree(d_o);
     gdn_device_destroy(dev);
 #else
-    std::printf("[SKIP] GDN transfer (CUDA): built without STRATA_BRIDGE_HAVE_CUDA\n");
+    std::printf("[SKIP] GDN transfer (CUDA): built without QUASAR_BRIDGE_HAVE_CUDA\n");
 #endif
 }
 

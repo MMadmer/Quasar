@@ -75,9 +75,9 @@ class ChatTemplate:
     def render(self, messages: list[dict], tools: list[dict] | None = None, add_generation_prompt: bool = True,
                **kwargs) -> str:
         # Do not use completed empty assistant turns as examples for the next reply. Keep the final message.
-        # (#843.  STRATA_KEEP_EMPTY_TURNS=1 renders them as before.)
+        # (#843.  QUASAR_KEEP_EMPTY_TURNS=1 renders them as before.)
         messages = [m for i, m in enumerate(messages)
-                    if i == len(messages) - 1 or os.environ.get("STRATA_KEEP_EMPTY_TURNS") == "1" or not (isinstance(m, dict) and m.get("role") == "assistant"
+                    if i == len(messages) - 1 or os.environ.get("QUASAR_KEEP_EMPTY_TURNS") == "1" or not (isinstance(m, dict) and m.get("role") == "assistant"
                                                       and not _text_of(m.get("content")).strip()
                                                       and not _has_image(m.get("content")) and not m.get("tool_calls"))]
         if self._is_hy4 and kwargs:
@@ -94,7 +94,7 @@ class ChatTemplate:
                                     **kwargs)
 
     def _detect_caps(self) -> dict[str, bool]:
-        """llama.cpp's capability names, checked at load time against this template and Strata's tool-call format.
+        """llama.cpp's capability names, checked at load time against this template and Quasar's tool-call format.
         These are rendering hints, not a guarantee that the model will follow a request."""
         def render(messages, tools=None):
             try:
@@ -105,23 +105,23 @@ class ChatTemplate:
                 LOGGER.debug("chat template capability probe failed: %s", exc, exc_info=True)
                 return ""
 
-        user = {"role": "user", "content": "strata_caps_user"}
-        tools = [{"name": f"strata_caps_call_{i}", "description": "strata_caps_description",
+        user = {"role": "user", "content": "quasar_caps_user"}
+        tools = [{"name": f"quasar_caps_call_{i}", "description": "quasar_caps_description",
                   "parameters": {"type": "object", "properties": {"arg": {"type": "string"}}}}
                  for i in range(2)]
         tool_prompt = render([user], tools)
 
         def calls_supported(count):
-            calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}}
+            calls = [{"name": f"quasar_caps_call_{i}", "arguments": {"arg": f"quasar_caps_arg_{i}"}}
                      for i in range(count)]
             messages = [user, {"role": "assistant", "content": "",
                                "tool_calls": [{"function": call} for call in calls]}]
-            replies = [f"strata_caps_result_{i}" for i in range(count)]
+            replies = [f"quasar_caps_result_{i}" for i in range(count)]
             messages += [{"role": "tool", "content": reply} for reply in replies] + [user]
             prompt = render(messages, tools)
             # Instructions include example XML and literal tag names, which are not model output. Parse only
             # complete calls to our probe functions, using the same body parser as OutputParser.
-            bodies = re.findall(r"<tool_call>\s*(<function=strata_caps_call_\d+>.*?</function>)\s*</tool_call>",
+            bodies = re.findall(r"<tool_call>\s*(<function=quasar_caps_call_\d+>.*?</function>)\s*</tool_call>",
                                 prompt, re.S)
             try:
                 parsed = [parse_tool_call(body) for body in bodies]
@@ -130,54 +130,54 @@ class ChatTemplate:
             return [{"name": call.name, "arguments": call.arguments} for call in parsed] == calls \
                 and all(reply in prompt for reply in replies)
 
-        history = [user, {"role": "assistant", "content": "strata_caps_answer",
-                          "reasoning_content": "strata_caps_reasoning"}, user]
+        history = [user, {"role": "assistant", "content": "quasar_caps_answer",
+                          "reasoning_content": "quasar_caps_reasoning"}, user]
         if "<|content_invoke_tool_json|>" in self.source or "tool_declare<|content_xml|>" in self.source:
             def inkling_calls(count):
-                calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}} for i in range(count)]
+                calls = [{"name": f"quasar_caps_call_{i}", "arguments": {"arg": f"quasar_caps_arg_{i}"}} for i in range(count)]
                 messages = [user, {"role": "assistant", "content": "", "tool_calls": [{"function": call} for call in calls]}]
-                messages += [{"role": "tool", "name": f"strata_caps_call_{i}", "content": f"strata_caps_result_{i}"} for i in range(count)] + [user]
+                messages += [{"role": "tool", "name": f"quasar_caps_call_{i}", "content": f"quasar_caps_result_{i}"} for i in range(count)] + [user]
                 prompt = render(messages, tools)
-                return all(f"<|message_model|>strata_caps_call_{i}<|content_invoke_tool_json|>" in prompt
-                           and f"strata_caps_result_{i}" in prompt for i in range(count))
-            return {"supports_tools": all(s in tool_prompt for s in ("strata_caps_call_0", "strata_caps_description", "tool_declare<|content_xml|>")),
+                return all(f"<|message_model|>quasar_caps_call_{i}<|content_invoke_tool_json|>" in prompt
+                           and f"quasar_caps_result_{i}" in prompt for i in range(count))
+            return {"supports_tools": all(s in tool_prompt for s in ("quasar_caps_call_0", "quasar_caps_description", "tool_declare<|content_xml|>")),
                     "supports_tool_calls": inkling_calls(1),
-                    "supports_system_role": "strata_caps_system" in render([{"role": "system", "content": "strata_caps_system"}, user]),
+                    "supports_system_role": "quasar_caps_system" in render([{"role": "system", "content": "quasar_caps_system"}, user]),
                     "supports_parallel_tool_calls": inkling_calls(2),
                     "supports_preserve_reasoning": False}
         if self._is_ling32:                      # Ling-3.2-Air (serve/ling32_dialect.py): `<tool_call>NAME\n<arg_key>K</arg_key>\n<arg_value>V</arg_value>\n</tool_call>`
             def ling_calls(count):
-                calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}} for i in range(count)]
+                calls = [{"name": f"quasar_caps_call_{i}", "arguments": {"arg": f"quasar_caps_arg_{i}"}} for i in range(count)]
                 messages = [user, {"role": "assistant", "content": "", "tool_calls": [{"function": call} for call in calls]}]
-                messages += [{"role": "tool", "content": f"strata_caps_result_{i}"} for i in range(count)] + [user]
+                messages += [{"role": "tool", "content": f"quasar_caps_result_{i}"} for i in range(count)] + [user]
                 prompt = render(messages, tools)
-                return all(f"<tool_call>strata_caps_call_{i}\n<arg_key>arg</arg_key>\n<arg_value>strata_caps_arg_{i}</arg_value>\n</tool_call>" in prompt
-                           and f"strata_caps_result_{i}" in prompt for i in range(count))
-            return {"supports_tools": all(s in tool_prompt for s in ("strata_caps_call_0", "strata_caps_description", "<tool_call>", "<arg_key>")),
+                return all(f"<tool_call>quasar_caps_call_{i}\n<arg_key>arg</arg_key>\n<arg_value>quasar_caps_arg_{i}</arg_value>\n</tool_call>" in prompt
+                           and f"quasar_caps_result_{i}" in prompt for i in range(count))
+            return {"supports_tools": all(s in tool_prompt for s in ("quasar_caps_call_0", "quasar_caps_description", "<tool_call>", "<arg_key>")),
                     "supports_tool_calls": ling_calls(1),
-                    "supports_system_role": "strata_caps_system" in render([{"role": "system", "content": "strata_caps_system"}, user]),
+                    "supports_system_role": "quasar_caps_system" in render([{"role": "system", "content": "quasar_caps_system"}, user]),
                     "supports_parallel_tool_calls": ling_calls(2),
-                    "supports_preserve_reasoning": "strata_caps_reasoning" in render(history, tools)}
+                    "supports_preserve_reasoning": "quasar_caps_reasoning" in render(history, tools)}
         if "<tool_calls{}>" in self.source:      # Hy4-Flash (serve/hy4_dialect.py): its own spelling of the same capabilities
             def hy4_calls(count):
-                calls = [{"name": f"strata_caps_call_{i}", "arguments": {"arg": f"strata_caps_arg_{i}"}} for i in range(count)]
+                calls = [{"name": f"quasar_caps_call_{i}", "arguments": {"arg": f"quasar_caps_arg_{i}"}} for i in range(count)]
                 messages = [user, {"role": "assistant", "content": "", "tool_calls": [{"function": call} for call in calls]}]
-                messages += [{"role": "tool", "content": f"strata_caps_result_{i}"} for i in range(count)] + [user]
+                messages += [{"role": "tool", "content": f"quasar_caps_result_{i}"} for i in range(count)] + [user]
                 prompt = render(messages, tools)
-                return all(f"<tool_call:opensource>strata_caps_call_{i}<arg_key:opensource>arg</arg_key:opensource><arg_value:opensource>strata_caps_arg_{i}" in prompt
-                           and f"strata_caps_result_{i}" in prompt for i in range(count))
-            return {"supports_tools": all(s in tool_prompt for s in ("strata_caps_call_0", "strata_caps_description", "<tool_calls:opensource>")),
+                return all(f"<tool_call:opensource>quasar_caps_call_{i}<arg_key:opensource>arg</arg_key:opensource><arg_value:opensource>quasar_caps_arg_{i}" in prompt
+                           and f"quasar_caps_result_{i}" in prompt for i in range(count))
+            return {"supports_tools": all(s in tool_prompt for s in ("quasar_caps_call_0", "quasar_caps_description", "<tool_calls:opensource>")),
                     "supports_tool_calls": hy4_calls(1),
-                    "supports_system_role": "strata_caps_system" in render([{"role": "system", "content": "strata_caps_system"}, user]),
+                    "supports_system_role": "quasar_caps_system" in render([{"role": "system", "content": "quasar_caps_system"}, user]),
                     "supports_parallel_tool_calls": hy4_calls(2),
-                    "supports_preserve_reasoning": "strata_caps_reasoning" in render(history, tools)}
+                    "supports_preserve_reasoning": "quasar_caps_reasoning" in render(history, tools)}
         return {"supports_tools": all(s in tool_prompt for s in
-                                      ("strata_caps_call_0", "strata_caps_description", "<tool_call>", "<function=")),
+                                      ("quasar_caps_call_0", "quasar_caps_description", "<tool_call>", "<function=")),
                 "supports_tool_calls": calls_supported(1),
-                "supports_system_role": "strata_caps_system" in render(
-                    [{"role": "system", "content": "strata_caps_system"}, user]),
+                "supports_system_role": "quasar_caps_system" in render(
+                    [{"role": "system", "content": "quasar_caps_system"}, user]),
                 "supports_parallel_tool_calls": calls_supported(2),
-                "supports_preserve_reasoning": "strata_caps_reasoning" in render(history)}
+                "supports_preserve_reasoning": "quasar_caps_reasoning" in render(history)}
 
 
 # ------------------------------------------------------------------------------------------------ requests
@@ -988,7 +988,7 @@ def anthropic_to_messages(req: dict, think_unasked: bool = True) -> tuple[list[d
     if isinstance(bt, int) and not isinstance(bt, bool) and bt > 0 and req.get("reasoning_budget_tokens") is None:
         req["reasoning_budget_tokens"] = bt
         if bt == CLIENT_DEFAULT_THINKING_BUDGET:
-            req["strata_default_thinking_budget"] = True       # #7133: Claude Code's own default, not a number somebody chose (Service.reasoning_budget caps only this one)
+            req["quasar_default_thinking_budget"] = True       # #7133: Claude Code's own default, not a number somebody chose (Service.reasoning_budget caps only this one)
     if isinstance(thinking, dict) and thinking.get("type") == "disabled":
         kwargs.update(_OFF_KWARGS)
     elif effort:
@@ -1447,7 +1447,7 @@ def forced_call(tool_choice, tools: list[dict] | None, callable_tools: list[dict
         return CALL_START + "\n"
     if kind == "named" and name in names:
         return CALL_START + f"\n<function={name}>\n"
-    print(f"[strata] tool_choice {json.dumps(tool_choice)[:200]} is not supported here (or names no tool of the "
+    print(f"[quasar] tool_choice {json.dumps(tool_choice)[:200]} is not supported here (or names no tool of the "
           "request): the model decides, as with \"auto\"", flush=True)
     return None
 
@@ -3224,7 +3224,7 @@ class InklingOutputParser(JsonOutputParser):
 
 def parser_for_template(source: str | None):
     """The OutputParser class for a chat template's text, by the tool-call form the template documents (serve/toolformat.py):
-    the JSON form gets JsonOutputParser; the XML form every Strata model ships with, templates without tools, and forms nothing
+    the JSON form gets JsonOutputParser; the XML form every Quasar model ships with, templates without tools, and forms nothing
     here reads keep OutputParser (the same class as before this existed)."""
     from serve import toolformat
     kind = toolformat.tool_format(source or "")

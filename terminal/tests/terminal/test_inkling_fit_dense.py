@@ -1,7 +1,7 @@
 """Inkling-2-Mini fit planner: the dense share of a GGUF build depends on the card class (c60259fa6).
 
 On ONE CUDA card of compute capability 8.0 or newer with no layer split the loader keeps the file's Q8_0 matrices (and the embedding) as they are;
-everywhere else it expands them to BF16 (a larger trunk). The two shares were calibrated on what strata-inkling placed with no cap on the card
+everywhere else it expands them to BF16 (a larger trunk). The two shares were calibrated on what quasar-inkling placed with no cap on the card
 (RTX 3060 Ti 7.66 GiB free, RTX 3060 11.63 GiB free, UD-IQ4_XS and UD-Q4_K_XL alike); one NVFP4 expert takes 4.479 MB on the card."""
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ if str(TERMINAL) not in sys.path:
     sys.path.insert(0, str(TERMINAL))
 
 import setup as S
-from strata_control import inkling_fit as F
+from quasar_control import inkling_fit as F
 
 EXPERT_GB = 4.479e-3
 # experts placed on the card with the planner's cap lifted (drafter off, ctx 32768, free RAM 28 GiB, a card that drives a screen).

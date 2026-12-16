@@ -1,7 +1,7 @@
 /**
- * The desktop shell's own choices, kept in <Strata data folder>/shell-prefs.json (#3402, #3477): the shell reads the file when it starts
- * (the port it asks for, whether closing the window keeps Strata in the tray, the language of the tray menu), before any page exists.
- * The page changes them through the host (POST /api/shell/prefs); a change of the port or the tray applies the next time Strata starts.
+ * The desktop shell's own choices, kept in <Quasar data folder>/shell-prefs.json (#3402, #3477): the shell reads the file when it starts
+ * (the port it asks for, whether closing the window keeps Quasar in the tray, the language of the tray menu), before any page exists.
+ * The page changes them through the host (POST /api/shell/prefs); a change of the port or the tray applies the next time Quasar starts.
  *
  *   { "port": 0 | 1024..65535, "tray": false, "language": "en" }
  *
@@ -46,7 +46,7 @@ export function writeShellPrefs(patch, file = shellPrefsFile()) {
   const next = readShellPrefs(file);
   if (patch && 'port' in patch) {
     const wanted = patch.port === null || patch.port === '' || patch.port === 0 ? 0 : Number(patch.port);
-    if (wanted !== 0 && !validPort(wanted)) throw new Error('Choose a port between 1024 and 65535, or leave it empty to let Strata choose.');
+    if (wanted !== 0 && !validPort(wanted)) throw new Error('Choose a port between 1024 and 65535, or leave it empty to let Quasar choose.');
     next.port = wanted;
   }
   if (patch && 'tray' in patch) next.tray = patch.tray === true;
@@ -62,11 +62,11 @@ export function writeShellPrefs(patch, file = shellPrefsFile()) {
 }
 
 /**
- * What the shell tells the host about this start: STRATA_PORT_NOTICE is "busy:<wanted>:<used>" when the port it wanted was taken
+ * What the shell tells the host about this start: QUASAR_PORT_NOTICE is "busy:<wanted>:<used>" when the port it wanted was taken
  * (set by the shell, never by the person). The page turns it into a sentence in the person's language.
  */
 export function parsePortNotice(value) {
-  // "busy:<wanted>:<used>:terminal": the program on the wanted port is a Strata model server started from the Terminal (#6278).
+  // "busy:<wanted>:<used>:terminal": the program on the wanted port is a Quasar model server started from the Terminal (#6278).
   // "reserved:<wanted>:<used>": nothing listens on the wanted port, the system keeps it back (WSL mirrored networking, Hyper-V, Docker; #7244).
   const m = /^(busy|reserved):(\d{1,5}):(\d{1,5})(:terminal)?$/.exec(String(value ?? ''));
   if (!m || (m[1] === 'reserved' && m[4])) return null;
@@ -78,7 +78,7 @@ export function parsePortNotice(value) {
 
 /** The notification route of the shell's bridge (loopback, token). Null outside the desktop app. */
 export function createShellNotifier({ env = process.env, fetcher = fetch } = {}) {
-  const base = env.STRATA_SHELL_BRIDGE, token = env.STRATA_SHELL_TOKEN;
+  const base = env.QUASAR_SHELL_BRIDGE, token = env.QUASAR_SHELL_TOKEN;
   if (!base || !token || !/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) return null;
   return {
     async notify({ title, body }) {

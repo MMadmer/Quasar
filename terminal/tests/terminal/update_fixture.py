@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT.parent / "tools" / "packaging"))
 
 import feed_tool  # noqa: E402
 import package_engine  # noqa: E402
-from strata_control import components, signing  # noqa: E402
+from quasar_control import components, signing  # noqa: E402
 
 WINDOWS = os.name == "nt"
 
@@ -29,7 +29,7 @@ def local_family() -> dict:
     A stub built for a family this platform refuses is dropped before the test reaches what it is about ("cuda is not a
     supported combination on macos-arm64"). Read at call time, because `fx.cuda_pc` names the machine per case. The Mac
     row is the published feed's own: `backend metal`, `variant ""`, `archs ["apple-gpu"]`, `min_driver {}`
-    (strata-feed.json, release 0.2.4.2)."""
+    (quasar-feed.json, release 0.2.4.2)."""
     if components.host_platform().startswith("macos"):
         return {"backend": "metal", "variant": "", "archs": ("apple-gpu",), "min_driver": {},
                 "library": "libggml-metal.dylib"}
@@ -39,7 +39,7 @@ def local_family() -> dict:
 GOOD_ENGINE = (
     "import sys, os\nfrom pathlib import Path\n"
     "Path(os.environ['FAKE_ENGINE_MARK']).write_text(os.path.abspath(__file__) + '\\n' + ' '.join(sys.argv[1:]))\n"
-    "if '--version' in sys.argv:\n    print('strata-engine stub'); sys.exit(0)\n"
+    "if '--version' in sys.argv:\n    print('quasar-engine stub'); sys.exit(0)\n"
     "print('READY 4096 stop', flush=True)\n"
     "for line in sys.stdin:\n"
     "    if line.strip() == 'QUIT': break\n"
@@ -90,17 +90,17 @@ def build_package(parent: Path, version: str, *, engine_source: str = GOOD_ENGIN
     src.mkdir(parents=True)
     (src / "engine_main.py").write_text(engine_source, encoding="utf-8")
     if WINDOWS:
-        entry = "strata-hy4.cmd" if shape == "hy4" else "strata.cmd"
+        entry = "quasar-hy4.cmd" if shape == "hy4" else "quasar.cmd"
         (src / entry).write_bytes(f'@echo off\r\n"{sys.executable}" "%~dp0engine_main.py" %*\r\n'.encode())
         library = "cudart64_13.dll" if backend == "cuda" else family["library"]
     else:
-        entry = "strata-hy4" if shape == "hy4" else "strata"
+        entry = "quasar-hy4" if shape == "hy4" else "quasar"
         (src / entry).write_text(f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/engine_main.py" "$@"\n')
         (src / entry).chmod(0o755)
         library = "libcudart.so.13" if backend == "cuda" else family["library"]
     if not WINDOWS and backend == "metal":
         # package_engine.py refuses a macOS package with no picture reader (#3697), so a Mac stub carries one
-        reader = src / "strata-vision"
+        reader = src / "quasar-vision"
         reader.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/engine_main.py" "$@"\n')
         reader.chmod(0o755)
     (src / library).write_bytes(os.urandom(padding) if padding else b"a runtime library the stub never loads " * 50)

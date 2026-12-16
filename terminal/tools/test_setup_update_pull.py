@@ -39,10 +39,10 @@ class UpdatePull(unittest.TestCase):
         self.origin.mkdir()
         git(self.origin, "init", "-q", "-b", "main")
         (self.origin / "setup.py").write_text("# v1\n", encoding="utf-8")
-        (self.origin / "CMakeLists.txt").write_text("project(strata VERSION 0.1.0)\n", encoding="utf-8")
+        (self.origin / "CMakeLists.txt").write_text("project(quasar VERSION 0.1.0)\n", encoding="utf-8")
         git(self.origin, "add", "-A")
         git(self.origin, "commit", "-q", "-m", "v1")
-        self.clone = self.tmp / "Strata"
+        self.clone = self.tmp / "Quasar"
         subprocess.run([GIT, "clone", "-q", str(self.origin), str(self.clone)], check=True, capture_output=True)
 
     def update(self, root: Path, file: Path, env=None):
@@ -72,14 +72,14 @@ class UpdatePull(unittest.TestCase):
         rc, call, out = self.update(self.clone, self.clone / "setup.py")
         self.assertEqual(rc, 0)
         self.assertEqual(out.count("\n"), 2, out)                               # "Getting the newest ..." + one summary line
-        self.assertIn("Got the newest Strata (60 files changed).", out)
+        self.assertIn("Got the newest Quasar (60 files changed).", out)
         for noise in ("rename ", "create mode", "Fast-forward", "Updating ", "|"):
             self.assertNotIn(noise, out)
         self.assertTrue((self.clone / "lib" / "f59.txt").is_file())
 
     def test_u1_up_to_date_says_so_in_one_line(self):
         rc, call, out = self.update(self.clone, self.clone / "setup.py")
-        self.assertIn("Strata is up to date.", out)
+        self.assertIn("Quasar is up to date.", out)
         self.assertNotIn("Already up to date", out)
 
     def test_u1_a_failing_pull_still_shows_gits_own_words(self):
@@ -221,7 +221,7 @@ class UpdatePull(unittest.TestCase):
     def test_a_zip_download_says_how_to_get_the_newest_and_goes_on(self):
         zipped = self.tmp / "zip"
         zipped.mkdir()
-        (zipped / "CMakeLists.txt").write_text("project(strata VERSION 0.1.0)\n", encoding="utf-8")
+        (zipped / "CMakeLists.txt").write_text("project(quasar VERSION 0.1.0)\n", encoding="utf-8")
         rc, call, out = self.update(zipped, zipped / "setup.py")
         self.assertIsNone(rc)
         self.assertIn("archive/refs/heads/main.zip", out)

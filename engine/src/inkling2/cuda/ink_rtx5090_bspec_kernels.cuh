@@ -1,5 +1,5 @@
 // engine/src/inkling2/cuda/ink_rtx5090_bspec_kernels.cuh - Low-level Mode-3 Batched Speculative & Fast Q8_ROW Argmax Kernels
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors
 #pragma once
 
 #include <cstdint>
@@ -8,7 +8,7 @@
 #include "ink_kernels.cuh"
 #include "ink_rtx5090_cfg.cuh"
 
-namespace strata::ink::rtx5090 {
+namespace quasar::ink::rtx5090 {
 
 constexpr int kBspecMaxSlots = 64;
 constexpr int kBspecMaxK     = 4;
@@ -486,4 +486,4 @@ __global__ void __launch_bounds__(256) k_ink_screen_eval_q8row(
     }
 }
 
-}  // namespace strata::ink::rtx5090
+}  // namespace quasar::ink::rtx5090

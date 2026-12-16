@@ -1,7 +1,7 @@
-"""Ling-3.2-Air memory-tier fit rule (strata_control/ling32_fit.py), pinned two ways:
+"""Ling-3.2-Air memory-tier fit rule (quasar_control/ling32_fit.py), pinned two ways:
 
 1. against the ENGINE's planner: tests/data/ling32_fit_cases.json holds 328 cases (8..128 GiB cards, 8..256 GiB RAM, every --tier, budgets, contexts, prefetch off) whose
-   expected values come from compiling engine/include/strata/ling32/ling32_tier_planner.hpp and running it over Section 3 of the real SQ-96 file; the Python twin must agree on
+   expected values come from compiling engine/include/quasar/ling32/ling32_tier_planner.hpp and running it over Section 3 of the real SQ-96 file; the Python twin must agree on
    every field of every case (same style as test_hy4_squant_fit.py: a table of hardware classes and the answer the engine gives);
 2. against the numbers P2-RESULTS.md reports for the real file (24 GB + 16 GB RAM: Mode C, 93 ranks...), and the hardware classes of the task (8 / 12 / 16 / 24 / 32 / 48 / 96 GB
    cards, 16..256 GB RAM, unified-memory boxes: DGX Spark, Strix Halo).
@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from strata_control import ling32_family
-from strata_control import ling32_fit as F
+from quasar_control import ling32_family
+from quasar_control import ling32_fit as F
 
 CASES = json.loads((Path(__file__).resolve().parents[1] / "data" / "ling32_fit_cases.json").read_text(encoding="utf-8"))
 GIB = F.GIB
@@ -261,12 +261,12 @@ def test_probe_cap_line_and_the_engine_call():
     from unittest import mock
     done = mock.Mock(stdout="gpu_alloc_cap_gib=62.0 runtime_total_gib=107.9\n", returncode=0)
     with mock.patch.object(subprocess, "run", return_value=done) as run:
-        assert F.probe_cap("/x/strata-ling32") == 62.0
-    assert run.call_args[0][0] == ["/x/strata-ling32", "--probe-cap"]
-    with mock.patch.object(subprocess, "run", return_value=mock.Mock(stdout="strata-ling32: unknown option --probe-cap", returncode=2)):
-        assert F.probe_cap("/x/strata-ling32") is None                         # an engine before the flag: no cap, the launcher plans as before
+        assert F.probe_cap("/x/quasar-ling32") == 62.0
+    assert run.call_args[0][0] == ["/x/quasar-ling32", "--probe-cap"]
+    with mock.patch.object(subprocess, "run", return_value=mock.Mock(stdout="quasar-ling32: unknown option --probe-cap", returncode=2)):
+        assert F.probe_cap("/x/quasar-ling32") is None                         # an engine before the flag: no cap, the launcher plans as before
     with mock.patch.object(subprocess, "run", side_effect=OSError):
-        assert F.probe_cap("/x/strata-ling32") is None
+        assert F.probe_cap("/x/quasar-ling32") is None
     assert F.probe_cap(None) is None
 
 

@@ -11,7 +11,7 @@
 
 #include "ref_quant.h"
 
-namespace strata::metal_engine {
+namespace quasar::metal_engine {
 
 inline bool v6_gu_type(int t) {
     return t == ref::Q2_K || t == ref::Q3_K || t == ref::Q4_K || t == ref::Q5_K || t == ref::Q6_K || t == ref::Q8_0 || t == ref::IQ3_XXS || t == ref::IQ2_S ||
@@ -40,4 +40,4 @@ inline bool v6_prompt_types(int n_layers, LayerFn layer) {
     return other_gu;
 }
 
-}  // namespace strata::metal_engine
+}  // namespace quasar::metal_engine

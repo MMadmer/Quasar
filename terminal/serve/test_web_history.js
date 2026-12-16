@@ -360,9 +360,9 @@ Object.assign(cases, {
     const app = require("node:fs").readFileSync(path.join(__dirname, "web", "app.js"), "utf8").replace(/\r\n/g, "\n");
     const onload = app.slice(app.indexOf("r.onload = () => {\n        const url = r.result;"), app.indexOf("r.readAsDataURL(f);"));
     assert.ok(onload.length > 0, "the picture reader's onload");
-    assert.ok(onload.indexOf("attachments.push(entry)") < onload.indexOf("StrataHistory.makeThumb(url, thumbDeps)"), "attached before the preview");
+    assert.ok(onload.indexOf("attachments.push(entry)") < onload.indexOf("QuasarHistory.makeThumb(url, thumbDeps)"), "attached before the preview");
     assert.doesNotMatch(onload, /await/, "nothing waits for the preview");
-    assert.match(app, /const shownSrc = im\.url \|\| \(StrataHistory\.validThumb\(im\.thumb\) \? im\.thumb : ""\);/);
+    assert.match(app, /const shownSrc = im\.url \|\| \(QuasarHistory\.validThumb\(im\.thumb\) \? im\.thumb : ""\);/);
   },
 });
 

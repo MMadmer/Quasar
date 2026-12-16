@@ -1,4 +1,4 @@
-"""A stand-in for `strata-ling32 --serve` that speaks the engine line protocol of the Ling-3.2-Air engine (serve/ling32_kind.py has the protocol) and answers with canned token ids.
+"""A stand-in for `quasar-ling32 --serve` that speaks the engine line protocol of the Ling-3.2-Air engine (serve/ling32_kind.py has the protocol) and answers with canned token ids.
 
 For tests of serve, Control and the app against this engine's protocol before (and beside) the real runner: it checks the request lines the way the runner does (a bad flag or
 key is an ERR), records every GEN line it got in --record FILE, and replays the token ids of --script FILE (a JSON list of ids, or a list of such lists, one per request in turn,
@@ -12,7 +12,7 @@ Pictures (the form agreed with L32-VISION, serve/ling32_kind.py): with `--vision
 `IMG <i> <n>` per picture (n = LING32_MOCK_IMG_TOKENS, default 196, the 448x448 picture's count) before the first PP and counts the expanded ids (and the newline after <|vision_end|>)
 in the prompt tokens, or `ERR image: ...`.
 
-The stdout lines are the engine's: INFO engine=strata-ling32-serve-0 ... tier=A|B|C ..., READY <ctx> stop, [RESUME n], PP, T, STAT, DONE (11 fields), ERR.  The tier numbers in INFO / STAT
+The stdout lines are the engine's: INFO engine=quasar-ling32-serve-0 ... tier=A|B|C ..., READY <ctx> stop, [RESUME n], PP, T, STAT, DONE (11 fields), ERR.  The tier numbers in INFO / STAT
 come from --tier and from the LING32_MOCK_STAT environment variable ("prefetch_hit=0.4 decode_tps=61.5 ...").
 """
 from __future__ import annotations
@@ -110,7 +110,7 @@ def main(argv=None) -> int:
     has_vision = "--vision" in opts and caps.get("images") == "1"
     device = str(opts.get("--vision-device") or "cpu")
     images_info = f"images=1 vision={'cpu' if device == 'auto' else device}" if has_vision else "images=0"
-    say(f"INFO engine=strata-ling32-serve-0 arch=ling32 backend=cuda model={base} layers=42 vocab=157184 chunk={chunk} session_reuse=1 tier={tier} "
+    say(f"INFO engine=quasar-ling32-serve-0 arch=ling32 backend=cuda model={base} layers=42 vocab=157184 chunk={chunk} session_reuse=1 tier={tier} "
         f"vram_ranks={nums['vram_ranks']} ram_ranks={nums['ram_ranks']} ssd_ranks={nums['ssd_ranks']} dyn_slots={nums['dyn_slots']} lookahead_k={nums['lookahead_k']} "
         f"prefetch={nums['prefetch']} turbo_ssd={1 if '--turbo-ssd' in opts else 0} spec={spec_word} " + (f"h2d_gbps={caps['h2d_gbps']} " if "h2d_gbps" in caps else "") + images_info)
     say(f"READY {ctx} stop")

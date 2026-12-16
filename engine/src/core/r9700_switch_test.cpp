@@ -1,11 +1,11 @@
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 // SPDX-License-Identifier: MIT
 //
-// src/core/r9700_switch_test.cpp - the STRATA_R9700_Q4 resolution (no GPU needed):
-//   main `strata` engine (strata/core/r9700_q4.hpp): unset -> EXACT on a validated R9700, =0 -> off, =1 -> fast,
-//   =1 + STRATA_R9700_Q4_EXACT=1 -> exact, EXACT alone -> exact, and every card that is not an R9700 is refused;
-//   strata-q4-lite (src/q4lite/q4_r9700_env.hpp): unset -> off.
-#include "strata/core/r9700_q4.hpp"
+// src/core/r9700_switch_test.cpp - the QUASAR_R9700_Q4 resolution (no GPU needed):
+//   main `quasar` engine (quasar/core/r9700_q4.hpp): unset -> EXACT on a validated R9700, =0 -> off, =1 -> fast,
+//   =1 + QUASAR_R9700_Q4_EXACT=1 -> exact, EXACT alone -> exact, and every card that is not an R9700 is refused;
+//   quasar-q4-lite (src/q4lite/q4_r9700_env.hpp): unset -> off.
+#include "quasar/core/r9700_q4.hpp"
 #include "q4_r9700_env.hpp"
 
 #include <cstdint>
@@ -14,8 +14,8 @@
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 
-namespace sc = strata::core;
-namespace ql = strata::q4lite::r9700;
+namespace sc = quasar::core;
+namespace ql = quasar::q4lite::r9700;
 
 static constexpr uint64_t GiB = 1024ull * 1024ull * 1024ull;
 
@@ -58,7 +58,7 @@ int main() {
     CHECK(!sc::r9700_card_props_ok(nullptr, 0, 32 * GiB, 64));
 
     // --- what runs (main engine)
-    CHECK(effective(nullptr, nullptr, "gfx1201", 0, 32 * GiB, 64) == 1);   // unset + R9700 + strata: EXACT
+    CHECK(effective(nullptr, nullptr, "gfx1201", 0, 32 * GiB, 64) == 1);   // unset + R9700 + quasar: EXACT
     CHECK(effective("0", nullptr, "gfx1201", 0, 32 * GiB, 64) == 0);       // =0: stock
     CHECK(effective("1", nullptr, "gfx1201", 0, 32 * GiB, 64) == 2);       // =1: fast
     CHECK(effective("1", "1", "gfx1201", 0, 32 * GiB, 64) == 1);
@@ -67,7 +67,7 @@ int main() {
     CHECK(effective("1", nullptr, "gfx1151", 1, 96 * GiB, 40) == 0);       // =1 on Strix Halo: refused
     CHECK(effective("1", "1", "gfx1100", 0, 20 * GiB, 84) == 0);           // =1 EXACT=1 on a 7900 XT: refused
 
-    // --- strata-q4-lite: no default (unset stays off)
+    // --- quasar-q4-lite: no default (unset stays off)
     CHECK(ql::resolve_mode(nullptr, nullptr) == -1);
     CHECK(ql::resolve_mode("", "") == -1);
     CHECK(ql::resolve_mode("0", nullptr) == -1);

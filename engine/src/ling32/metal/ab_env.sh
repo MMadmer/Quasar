@@ -2,7 +2,7 @@
 # ab_env.sh PAIRS PROMPT BIN "ENV_A" "ENV_B": interleaved A / B of the 1 / 2 / 3 / 4 / 6 / 8-row step times in ms (--bench-rows, after a PROMPT-token prompt, ctx 131072, chunk 4096; the metric is the 1-row step, smaller is faster),
 # one binary, two environment settings (e.g. "L32_GEMV_UB=1" and "L32_GEMV_UB=4"; kernels are compiled at run time with the setting).  Call it through l32run.sh (GPU lock) / bg_run3.sh.
 PAIRS=$1; TOK=$2; BIN=$3; EA=$4; EB=$5
-M=$HOME/strata-mac/ling32/models/Ling-3.2-Air-SQ-96.strata
+M=$HOME/quasar-mac/ling32/models/Ling-3.2-Air-SQ-96.strata
 ra=(); rb=()
 for i in $(seq 1 $PAIRS); do
   for w in A B; do

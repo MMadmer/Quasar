@@ -17,9 +17,9 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/iq_kernels.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/iq_kernels.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
 
 #include <algorithm>
 #include <array>
@@ -32,7 +32,7 @@
 #include <string>
 #include <vector>
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 
 namespace {
 
@@ -705,7 +705,7 @@ int main(int argc, char** argv) {
        "stream");
     std::mt19937 rng(18);
     for (int t : {16, 17, 18, 20, 21, 22, 23, 29, 42, 12, 13,
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
                   14,
 #endif
                   8, 7, 6, 40}) {
@@ -719,7 +719,7 @@ int main(int argc, char** argv) {
     // Unsloth K-quants + Q8_0 + NVFP4 (with non-unit tail scales)
     for (const auto& pr : std::vector<std::pair<int, int>>{
              {12, 8}, {12, 7}, {13, 8},
-#ifdef STRATA_Q6K_EXPERTS
+#ifdef QUASAR_Q6K_EXPERTS
              {14, 8},
 #endif
              {8, 8}, {40, 40}, {40, 8}, {12, 40}}) {

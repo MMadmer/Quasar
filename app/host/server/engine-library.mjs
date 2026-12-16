@@ -1,13 +1,13 @@
 import { plainEngineError } from './update-messages.mjs';
 
 /**
- * Settings > Engine: the engines installed on this computer, switched and deleted through Control (`strata components engines | use | remove`),
+ * Settings > Engine: the engines installed on this computer, switched and deleted through Control (`quasar components engines | use | remove`),
  * the same code the Terminal runs. This module only asks, and turns Control's answer into plain words; it never touches an engine folder itself.
  * Nothing here downloads: a switch uses what is installed.
  */
 
 const FAMILIES = ['qwen'];
-/** The engine of a Qwen4 model shape (strata_control/engine_library.py SHAPE_PREFIX, shape_engine.SHAPE_RE). */
+/** The engine of a Qwen4 model shape (quasar_control/engine_library.py SHAPE_PREFIX, shape_engine.SHAPE_RE). */
 const SHAPE_FAMILY = /^shape:[a-z][a-z0-9_]{1,21}[a-z0-9]$/;
 
 /** { status, body } for GET /api/engines. Without Control (a source checkout) the list is not available and the page says so. */
@@ -26,7 +26,7 @@ export async function listEngines(control) {
  * answers at once with the one next step (stop it first); a delete of an engine nothing uses is allowed, Control refuses the one in use.
  */
 export async function changeEngine(control, action, body, { modelsRunning = () => false } = {}) {
-  if (typeof control?.useEngine !== 'function') return { status: 501, body: { error: 'Engines can be switched and deleted in the installed Strata app.' } };
+  if (typeof control?.useEngine !== 'function') return { status: 501, body: { error: 'Engines can be switched and deleted in the installed Quasar app.' } };
   const family = body?.family, folder = body?.folder;
   if (!(FAMILIES.includes(family) || SHAPE_FAMILY.test(String(family ?? ''))) || typeof folder !== 'string' || !/^[0-9A-Za-z][\w.+-]*$/.test(folder)) {
     return { status: 400, body: { error: 'Choose an engine from the list.' } };

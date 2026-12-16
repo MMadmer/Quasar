@@ -59,7 +59,7 @@ class BundledSystemLibraries(unittest.TestCase):
 
     def test_a_script_with_collect_libs_packs_the_notices_of_the_built_in_list(self):
         """libatomic.so.1 and libgomp.so.1 are bundled by collect_libs.py without any flag (BUNDLE_FROM_SYSTEM): whatever packs its output
-        has to pass --include 'licenses/*', or the copy ships without its notice (#7189: strata-inkling needs libgomp.so.1)."""
+        has to pass --include 'licenses/*', or the copy ships without its notice (#7189: quasar-inkling needs libgomp.so.1)."""
         seen = 0
         for p in scripts():
             text = p.read_text(encoding="utf-8", errors="replace")
@@ -131,7 +131,7 @@ class VendorNotices(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             stage = Path(tmp) / "stage"
             stage.mkdir()
-            for n in ("strata-hy4", "libiomp5.so", "libsycl.so.8", "libz.so.1", "VCOMP140.DLL"):
+            for n in ("quasar-hy4", "libiomp5.so", "libsycl.so.8", "libz.so.1", "VCOMP140.DLL"):
                 (stage / n).write_bytes(b"x")
             root = Path(tmp) / "oneapi"
             (root / "licensing" / "2026.1").mkdir(parents=True)
@@ -146,7 +146,7 @@ class VendorNotices(unittest.TestCase):
             self.assertNotIn("libz.so.1", text)
             plain = Path(tmp) / "plain"
             plain.mkdir()
-            (plain / "strata").write_bytes(b"x")
+            (plain / "quasar").write_bytes(b"x")
             self.assertEqual(add_notices.add(plain, []), [])
             self.assertFalse((plain / "licenses").exists())
 
@@ -162,7 +162,7 @@ class VendorNotices(unittest.TestCase):
         import package_engine
         with tempfile.TemporaryDirectory() as tmp:
             staging = Path(tmp)
-            files = [{"path": "strata-inkling.exe"}, {"path": "VCOMP140.DLL"}, {"path": "MSVCP140.dll"}, {"path": "cudart64_13.dll"}]
+            files = [{"path": "quasar-inkling.exe"}, {"path": "VCOMP140.DLL"}, {"path": "MSVCP140.dll"}, {"path": "cudart64_13.dll"}]
             added = package_engine._vc_runtime_notice(staging, "windows-x86_64", files)
             self.assertEqual([a["path"] for a in added], ["licenses/microsoft-vc-runtime.txt"])
             text = (staging / "licenses" / "microsoft-vc-runtime.txt").read_text(encoding="utf-8")
@@ -170,7 +170,7 @@ class VendorNotices(unittest.TestCase):
             self.assertIn("  MSVCP140.dll\n", text)
             self.assertNotIn("cudart", text)
             self.assertEqual(package_engine._vc_runtime_notice(staging / "x", "linux-x86_64", files), [])           # other platforms: nothing
-            self.assertEqual(package_engine._vc_runtime_notice(staging / "y", "windows-x86_64", [{"path": "strata.exe"}]), [])   # no VC DLL: nothing
+            self.assertEqual(package_engine._vc_runtime_notice(staging / "y", "windows-x86_64", [{"path": "quasar.exe"}]), [])   # no VC DLL: nothing
 
 
 if __name__ == "__main__":

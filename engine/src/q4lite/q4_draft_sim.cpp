@@ -5,9 +5,9 @@
 //                [--cost "2:6.23,3:7.02,..."] [--mtp-tok R] [--mtp-ms MS] [--min-n N] [--v2 0|1]
 // FILE: three lines per prompt: '#name', prompt ids, greedy output ids (comma or space separated).
 #include "q4_draft.hpp"
-#include "strata/spec/draft_policy.hpp"
-#include "strata/spec/pack_bpe_codec.hpp"
-#include "strata/spec/suffix_drafter.hpp"
+#include "quasar/spec/draft_policy.hpp"
+#include "quasar/spec/pack_bpe_codec.hpp"
+#include "quasar/spec/suffix_drafter.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-using namespace strata::q4lite;
+using namespace quasar::q4lite;
 
 static std::vector<int> parse(const std::string& s) {
     std::vector<int> v;
@@ -55,8 +55,8 @@ int main(int argc, char** argv) {
         else if (a == "--tokenizer" && i + 1 < argc) tok_dir = argv[++i];
         else if (a == "--policy") use_policy = true;
         else if (a == "--lookup-sizes" && i + 1 < argc) lookup_sizes = argv[++i];
-        else if (a == "--v2" && i + 1 < argc) strata::spec::SuffixDrafter::set_v2_default(std::atoi(argv[++i]) != 0);
-        else if (a == "--v3" && i + 1 < argc) strata::spec::SuffixDrafter::set_v3_default(std::atoi(argv[++i]) != 0);
+        else if (a == "--v2" && i + 1 < argc) quasar::spec::SuffixDrafter::set_v2_default(std::atoi(argv[++i]) != 0);
+        else if (a == "--v3" && i + 1 < argc) quasar::spec::SuffixDrafter::set_v3_default(std::atoi(argv[++i]) != 0);
         else if (a == "--cost" && i + 1 < argc) {
             cost.clear();
             std::stringstream ss(argv[++i]);
@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
             }
         }
     }
-    strata::spec::PackBpeCodec codec;
+    quasar::spec::PackBpeCodec codec;
     if (!tok_dir.empty()) {
         std::string bpe_err;
         if (!codec.load(tok_dir, bpe_err)) {
@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
         while (std::getline(ss, item, ',')) {
             const int t = std::atoi(item.c_str());
             if (t >= 1 && t < 64) size_mask_lo |= (1ull << t);
-            else if (t >= 64 && t <= strata::spec::DraftPolicy::kMaxT) size_mask_hi |= (1ull << (t - 64));
+            else if (t >= 64 && t <= quasar::spec::DraftPolicy::kMaxT) size_mask_hi |= (1ull << (t - 64));
         }
     }
     FILE* f = std::fopen(argv[1], "r");
@@ -111,9 +111,9 @@ int main(int argc, char** argv) {
         HostDrafter hd(cfg, prompt.size() + out.size() + 64);
         if (codec.ready()) hd.set_shadow_codec(codec.shadow_codec());
         hd.set_prompt_len(prompt.size());
-        strata::spec::DraftPolicy policy(std::clamp(cfg.max_t, 2, strata::spec::DraftPolicy::kMaxT));
+        quasar::spec::DraftPolicy policy(std::clamp(cfg.max_t, 2, quasar::spec::DraftPolicy::kMaxT));
         if (use_policy) {
-            std::vector<double> ctab((size_t) std::clamp(cfg.max_t, 2, strata::spec::DraftPolicy::kMaxT));
+            std::vector<double> ctab((size_t) std::clamp(cfg.max_t, 2, quasar::spec::DraftPolicy::kMaxT));
             for (size_t t = 0; t < ctab.size(); ++t) ctab[t] = c_of((int) t + 1) + mtp_ms;
             policy.set_fixed_costs(ctab.data(), (int) ctab.size(), 0);
             if (size_mask_lo != 0 || size_mask_hi != 0) policy.set_sizes(size_mask_lo, size_mask_hi);

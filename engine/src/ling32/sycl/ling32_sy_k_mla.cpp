@@ -13,7 +13,7 @@
 #include <mutex>
 #include <tuple>
 
-namespace strata::ling32::gpu {
+namespace quasar::ling32::gpu {
 namespace {
 
 inline float bf16f(uint16_t b) { return sycl::bit_cast<float>(static_cast<uint32_t>(b) << 16); }
@@ -63,7 +63,7 @@ RopeTab& rope_table(double theta, int rope, int rope_f32, int max_ctx) {
     static std::mutex mu;
     static std::map<std::tuple<double, int, int, int, int>, RopeTab> tabs;
     std::lock_guard<std::mutex> g(mu);
-    const auto key = std::make_tuple(theta, rope, rope_f32, max_ctx, strata::sy::cur_dev());
+    const auto key = std::make_tuple(theta, rope, rope_f32, max_ctx, quasar::sy::cur_dev());
     auto it = tabs.find(key);
     if (it != tabs.end()) return it->second;
     RopeTab t;
@@ -257,4 +257,4 @@ void mla_out(const float* ctx, const uint16_t* wv_b, const float* gate_logit, fl
     });
 }
 
-}  // namespace strata::ling32::gpu
+}  // namespace quasar::ling32::gpu

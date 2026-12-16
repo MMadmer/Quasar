@@ -27,10 +27,10 @@ def build_rich_prompts(seed: int = 20261118) -> Dict[str, List[Dict]]:
     agent_tasks = [
         ("database_audit", "PostgreSQL", "orders", "total_revenue", "Q4 2026"),
         ("k8s_triage", "Kubernetes", "payment-gateway", "CrashLoopBackOff", "us-east-1"),
-        ("ci_pipeline", "GitHub Actions", "strata-engine", "CUDA sm_120 build", "main"),
+        ("ci_pipeline", "GitHub Actions", "quasar-engine", "CUDA sm_120 build", "main"),
         ("incident_rca", "Prometheus", "api-latency-p99", ">450ms spike", "eu-central-1"),
         ("git_bisect", "Git", "src/quant/sk_codecs.cpp", "AVX-512 VNNI regression", "engine/hy4-flash"),
-        ("file_refactor", "Ripgrep", "include/strata/", "PleReader 4-module API", "v1.0"),
+        ("file_refactor", "Ripgrep", "include/quasar/", "PleReader 4-module API", "v1.0"),
         ("security_scan", "Trivy", "docker/runtime:cuda12.8", "CVE-2026-1042", "prod"),
         ("cost_optimizer", "Vast.ai", "4x RTX PRO 6000", "hourly budget tracker", "session-B"),
         ("log_parser", "ClickHouse", "inference_metrics", "tok_per_sec_p50", "last 24h"),

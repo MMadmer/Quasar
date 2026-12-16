@@ -13,7 +13,7 @@ owner-PC uplink to a rented box is about 0.7 MB/s). `start` runs build_appimage.
 lines as they appear and ends with BUILD-APPIMAGE-DONE / BUILD-APPIMAGE-FAIL (exit 0 / 1); a dropped connection only delays it. `fetch` copies the
 AppImage, REPORT.txt, the file list and the logs back.
 
-The ssh key is ~/.ssh/strata_cloud_ed25519 (override with STRATA_BUILDER_KEY). Nothing here reads or prints a key.
+The ssh key is ~/.ssh/quasar_cloud_ed25519 (override with QUASAR_BUILDER_KEY). Nothing here reads or prints a key.
 """
 import argparse
 import hashlib
@@ -42,7 +42,7 @@ def sha256(path):
 
 class Builder:
     def __init__(self, host, port, state):
-        key = os.environ.get("STRATA_BUILDER_KEY", str(Path.home() / ".ssh" / "strata_cloud_ed25519"))
+        key = os.environ.get("QUASAR_BUILDER_KEY", str(Path.home() / ".ssh" / "quasar_cloud_ed25519"))
         self.host, self.port, self.state = host, str(port), state
         self.opts = ["-i", key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
                      "-o", "ServerAliveInterval=15", "-o", "StrictHostKeyChecking=accept-new"]

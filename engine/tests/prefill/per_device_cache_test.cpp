@@ -12,7 +12,7 @@
 
 int main() {
     for (int first = 0; first < 2; ++first) {
-        strata::prefill::PerDeviceCache<int> cache;
+        quasar::prefill::PerDeviceCache<int> cache;
         std::atomic<int> builds[2]{};
         const int& initial = cache.get(first, [&] { ++builds[first]; return first ? 120 : 86; });
         assert(initial == (first ? 120 : 86));

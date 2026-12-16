@@ -13,7 +13,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
-namespace strata_vit {
+namespace quasar_vit {
 
 bool image_decode(const uint8_t* data, size_t n, ImageU8& out, std::string& err) {
     int nx = 0, ny = 0, nc = 0;
@@ -61,4 +61,4 @@ bool prepare_image(const ImageU8& src, const VitGeometry& g, int min_tokens, int
     return true;
 }
 
-}  // namespace strata_vit
+}  // namespace quasar_vit

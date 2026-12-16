@@ -2,13 +2,13 @@
  * Inference bridge.
  *
  * Preference order:
- *   1. the Strata engine — the C++ engine behind Strata's own Python API worker. This is the
- *      product's inference path and is tried first. `STRATA_SERVER_URL` names it explicitly;
- *      otherwise the Strata worker's default loopback address is probed.
- *   2. the engine Strata supervises itself (llama.cpp), when one is configured
+ *   1. the Quasar engine — the C++ engine behind Quasar's own Python API worker. This is the
+ *      product's inference path and is tried first. `QUASAR_SERVER_URL` names it explicitly;
+ *      otherwise the Quasar worker's default loopback address is probed.
+ *   2. the engine Quasar supervises itself (llama.cpp), when one is configured
  *   3. a *different* OpenAI-compatible server already running on localhost, but only when it
  *      identifies itself as one; a host that merely answers a port is not adopted silently
- *   4. a clearly-labelled demo engine — **development only**. A packaged or `STRATA_REAL_ENGINE=1`
+ *   4. a clearly-labelled demo engine — **development only**. A packaged or `QUASAR_REAL_ENGINE=1`
  *      run never reaches this branch: it raises a typed error instead, so no simulated answer can
  *      enter a production success path.
  */
@@ -18,8 +18,8 @@ import { which } from './util.mjs';
 import { cancelOnAbort } from './stream-abort.mjs';
 import { samplingFromExpert } from './agent/llm-shape.mjs';
 
-/** Where Strata's own API worker listens by default (`serve/server.py`, `--port 8095`). */
-const STRATA_DEFAULT_URL = 'http://127.0.0.1:8095/v1';
+/** Where Quasar's own API worker listens by default (`serve/server.py`, `--port 8095`). */
+const QUASAR_DEFAULT_URL = 'http://127.0.0.1:8095/v1';
 
 const CANDIDATES = [
   { name: 'llama.cpp', url: 'http://127.0.0.1:8080/v1' },
@@ -41,44 +41,44 @@ let checkedAt = 0;
 /**
  * True when this process must not simulate inference.
  *
- * Packaged builds are always real. `STRATA_REAL_ENGINE` can force it either way for development,
+ * Packaged builds are always real. `QUASAR_REAL_ENGINE` can force it either way for development,
  * but it can never turn a packaged build back into demo mode — that is the guarantee acceptance
  * checklist row U12 asks for ("no success path using demo responses/metrics").
  */
 export function requiresRealEngine() {
-  if (process.env.STRATA_FORCE_DEMO === '1' && process.env.STRATA_PACKAGED !== '1') return false;
-  if (process.env.STRATA_REAL_ENGINE === '1') return true;
-  return process.env.STRATA_PACKAGED === '1';
+  if (process.env.QUASAR_FORCE_DEMO === '1' && process.env.QUASAR_PACKAGED !== '1') return false;
+  if (process.env.QUASAR_REAL_ENGINE === '1') return true;
+  return process.env.QUASAR_PACKAGED === '1';
 }
 
-/** Where the Strata API worker is, if it was named explicitly. */
-function strataUrl() {
-  const raw = process.env.STRATA_SERVER_URL?.trim();
-  if (!raw) return STRATA_DEFAULT_URL;
+/** Where the Quasar API worker is, if it was named explicitly. */
+function quasarUrl() {
+  const raw = process.env.QUASAR_SERVER_URL?.trim();
+  if (!raw) return QUASAR_DEFAULT_URL;
   return raw.replace(/\/+$/, '').endsWith('/v1') ? raw.replace(/\/+$/, '') : `${raw.replace(/\/+$/, '')}/v1`;
 }
 
 /**
- * Probe a loopback endpoint and confirm it really is a Strata worker.
+ * Probe a loopback endpoint and confirm it really is a Quasar worker.
  *
- * A bare OpenAI-compatible listener is not enough: Strata's worker answers `/v1/status` with its
- * own shape (it carries `service: "strata"` and the reported context). Adopting an unrelated
+ * A bare OpenAI-compatible listener is not enough: Quasar's worker answers `/v1/status` with its
+ * own shape (it carries `service: "quasar"` and the reported context). Adopting an unrelated
  * server because it happens to hold the port is exactly the silent substitution the architecture
  * forbids, so the identity check is required.
  */
-async function probeStrata(baseUrl) {
+async function probeQuasar(baseUrl) {
   try {
     const res = await fetch(`${baseUrl.replace(/\/v1$/, '')}/v1/status`, { signal: AbortSignal.timeout(900) });
     if (!res.ok) return null;
     const status = await res.json().catch(() => null);
     if (!status || typeof status !== 'object') return null;
-    if (status.service !== 'strata') return null;
+    if (status.service !== 'quasar') return null;
     const models = await fetch(`${baseUrl}/models`, { signal: AbortSignal.timeout(900) })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
     return {
-      kind: 'strata',
-      name: 'Strata engine',
+      kind: 'quasar',
+      name: 'Quasar engine',
       baseUrl,
       models: (models?.data ?? []).map((m) => m.id).filter(Boolean),
       modelId: status.model ?? null,
@@ -92,10 +92,10 @@ async function probeStrata(baseUrl) {
 }
 
 export async function detectBackend({ force = false } = {}) {
-  // 1. Strata's own engine, always first: it is the product's inference path.
-  const strata = await probeStrata(strataUrl());
-  if (strata) {
-    backend = strata;
+  // 1. Quasar's own engine, always first: it is the product's inference path.
+  const quasar = await probeQuasar(quasarUrl());
+  if (quasar) {
+    backend = quasar;
     checkedAt = Date.now();
     return backend;
   }
@@ -109,7 +109,7 @@ export async function detectBackend({ force = false } = {}) {
     const status = supervisor.status();
     backend = {
       kind: 'engine',
-      name: 'Strata engine · llama.cpp',
+      name: 'Quasar engine · llama.cpp',
       baseUrl: `http://127.0.0.1:${status.port}/v1`,
       models: status.modelId ? [status.modelId] : [],
     };
@@ -143,12 +143,12 @@ export async function detectBackend({ force = false } = {}) {
   if (requiresRealEngine()) {
     backend = {
       kind: 'unavailable',
-      name: 'No Strata engine',
+      name: 'No Quasar engine',
       baseUrl: null,
       models: [],
       error:
-        `No Strata engine answered at ${strataUrl()} and no supervised engine is running. ` +
-        'Start Strata (or load a model) and retry. Simulated output is disabled in this build.',
+        `No Quasar engine answered at ${quasarUrl()} and no supervised engine is running. ` +
+        'Start Quasar (or load a model) and retry. Simulated output is disabled in this build.',
     };
     checkedAt = Date.now();
     return backend;
@@ -156,7 +156,7 @@ export async function detectBackend({ force = false } = {}) {
 
   backend = {
     kind: 'demo',
-    name: 'Strata demo engine',
+    name: 'Quasar demo engine',
     baseUrl: null,
     models: [],
     binary: null,
@@ -172,7 +172,7 @@ export function currentBackend() {
     const status = supervisor.status();
     return {
       kind: 'engine',
-      name: 'Strata engine · llama.cpp',
+      name: 'Quasar engine · llama.cpp',
       baseUrl: `http://127.0.0.1:${status.port}/v1`,
       models: status.modelId ? [status.modelId] : [],
     };
@@ -210,7 +210,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function streamChat({ message, history = [], systemPrompt = '', modelLabel, onFrame, signal, engine, candidates = [] }) {
   const be = await detectBackend();
 
-  if (be.kind === 'strata') {
+  if (be.kind === 'quasar') {
     return proxyCompletion({
       baseUrl: be.baseUrl,
       message,
@@ -220,7 +220,7 @@ export async function streamChat({ message, history = [], systemPrompt = '', mod
       signal,
       supervised: false,
       engine,
-      modelId: be.modelId || 'strata',
+      modelId: be.modelId || 'quasar',
     });
   }
 
@@ -241,7 +241,7 @@ export async function streamChat({ message, history = [], systemPrompt = '', mod
 
   if (be.kind === 'unavailable') {
     // Fail loudly and specifically. This is a real, non-simulated error path.
-    throw new Error(be.error ?? 'No Strata engine is available.');
+    throw new Error(be.error ?? 'No Quasar engine is available.');
   }
 
   return demoCompletion({ message, modelLabel, onFrame, signal, engine, candidates });
@@ -327,7 +327,7 @@ export async function proxyCompletion({ baseUrl, message, history = [], systemPr
           continue;
         }
         if (parsed.error) throw new Error(parsed.error.message ?? 'Inference failed.');
-        if(parsed.strata_mcp)onFrame({type:'native-tool',event:parsed.strata_mcp});
+        if(parsed.quasar_mcp)onFrame({type:'native-tool',event:parsed.quasar_mcp});
         if(parsed.timings)timings=parsed.timings;
         if(parsed.choices?.[0]?.finish_reason)finishReason=parsed.choices[0].finish_reason;
 
@@ -540,12 +540,12 @@ async function demoCompletion({ message, modelLabel, onFrame, signal, engine, ca
 
 /**
  * The start-up line "inference · ...". The worker that serves a model is only running once a model is loaded, so on a restart nothing answers
- * at the worker's address even though the engine is installed and usable; the line says that instead of "No Strata engine".
+ * at the worker's address even though the engine is installed and usable; the line says that instead of "No Quasar engine".
  * `engine` is Control's answer (null when there is no Control, as in a source checkout).
  */
 export function inferenceLine({ backend, engine = null, settled = true }) {
   if (!settled) return 'unpacking the bundled engine… (about a minute the first time)';
-  if (backend?.kind !== 'unavailable' || !engine) return backend?.name ?? 'No Strata engine';
-  if (engine.usable) return `Strata engine${engine.engine?.version ? ' ' + engine.engine.version : ''} is installed; no model is loaded yet`;
-  return engine.notice ? `No Strata engine for this PC. ${engine.notice}` : backend.name;
+  if (backend?.kind !== 'unavailable' || !engine) return backend?.name ?? 'No Quasar engine';
+  if (engine.usable) return `Quasar engine${engine.engine?.version ? ' ' + engine.engine.version : ''} is installed; no model is loaded yet`;
+  return engine.notice ? `No Quasar engine for this PC. ${engine.notice}` : backend.name;
 }

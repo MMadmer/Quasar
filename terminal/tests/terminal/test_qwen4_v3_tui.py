@@ -1,5 +1,5 @@
-"""The models screen of `strata launch` for an installed Qwen4-35B-A3B Compact or Balanced that is still the v2 file: it says "Update available: v3", the v2 file keeps working, and `u` runs the update
-(strata_cli/tier_update_cmd.py, the same code the app's Update button runs) after a question."""
+"""The models screen of `quasar launch` for an installed Qwen4-35B-A3B Compact or Balanced that is still the v2 file: it says "Update available: v3", the v2 file keeps working, and `u` runs the update
+(quasar_cli/tier_update_cmd.py, the same code the app's Update button runs) after a question."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli import tier_update_cmd
-from strata_cli.launch import settings as S
+from quasar_cli import tier_update_cmd
+from quasar_cli.launch import settings as S
 from tests.terminal.launch_support import text_of
 from tests.terminal.test_launch_tui import Base, make_ctx, press
 
@@ -31,7 +31,7 @@ async def on_compact(app, pilot) -> None:
 class V3UpdateOnTheModelScreen(Base):
     def setUp(self):
         super().setUp()
-        p = mock.patch.dict(os.environ, {"STRATA_QWEN4_SHOW": "1"})
+        p = mock.patch.dict(os.environ, {"QUASAR_QWEN4_SHOW": "1"})
         p.start()
         self.addCleanup(p.stop)
 
@@ -79,7 +79,7 @@ class V3UpdateOnTheModelScreen(Base):
         ctx, row = self.ctx_with_update()
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
-        cfg = Path(td.name) / "strata-qwen4-35b-a3b-compact.json"
+        cfg = Path(td.name) / "quasar-qwen4-35b-a3b-compact.json"
         cfg.write_text("{}", encoding="utf-8")
         calls = []
 
@@ -109,7 +109,7 @@ class V3UpdateOnTheModelScreen(Base):
         ctx, row = self.ctx_with_update()
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
-        cfg = Path(td.name) / "strata-qwen4-35b-a3b-compact.json"
+        cfg = Path(td.name) / "quasar-qwen4-35b-a3b-compact.json"
         cfg.write_text("{}", encoding="utf-8")
         ctx.catalog.installed_config = lambda tag: cfg
         calls = []

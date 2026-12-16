@@ -57,7 +57,7 @@ export function createUserRules({ file }) {
     return read();
   }
 
-  /** The block the plain chat paths add after Strata's own prompt: '' when there are no rules, so nothing changes then. */
+  /** The block the plain chat paths add after Quasar's own prompt: '' when there are no rules, so nothing changes then. */
   function promptBlock() {
     const text = current().trim();
     return text ? `The person you are helping set these rules for every answer:\n${text}` : '';

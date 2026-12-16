@@ -1,4 +1,4 @@
-"""(#8489) A profile value a person set by hand (`strata profile set NAME parallel=1`, the control app, an edit) is never overwritten by a launch.
+"""(#8489) A profile value a person set by hand (`quasar profile set NAME parallel=1`, the control app, an edit) is never overwritten by a launch.
 
 A launch used to replace the profile's overrides as a set (host, port, parallel from the launch's own choice): `parallel=1` set by hand was back at
 16 after the next launch, and `max_queue` was dropped. The profile now records which overrides were set by hand (`hand_set`); a launch keeps those and says in
@@ -15,10 +15,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import settings as S
-from strata_cli.launch.runner import Runner
-from strata_control import profiles
-from strata_control import qwen4_family as F
+from quasar_cli.launch import settings as S
+from quasar_cli.launch.runner import Runner
+from quasar_control import profiles
+from quasar_control import qwen4_family as F
 from tests.terminal.launch_support import Home, catalog
 from tests.terminal.test_qwen4_parallel_backend import CFG, HW_NVIDIA, ready
 import serve.server  # noqa: F401
@@ -38,7 +38,7 @@ class HandSetSurvivesLaunch(unittest.TestCase):
     def launch(self, *, port=8080, parallel=None):
         s = S.LaunchSettings(family="qwen4-35b-a3b", model="Compact", context=32768, tune="skip", parallel=parallel, port=port)
         r = Runner(s, catalog=catalog(HW_NVIDIA), emit=self.lines.append)
-        with mock.patch("strata_cli.launch.runner.engine_backend", lambda: "cuda"):
+        with mock.patch("quasar_cli.launch.runner.engine_backend", lambda: "cuda"):
             r.ensure_profile(self.cfg)
         return r, profiles.load(r.profile)[0]
 
@@ -61,7 +61,7 @@ class HandSetSurvivesLaunch(unittest.TestCase):
         [line] = self.said()
         self.assertIn(f"parallel=1", line)
         self.assertIn(f"would have used parallel={launch_wrote}", line)
-        self.assertIn(f"strata profile set {r.profile} parallel=<value>", line)
+        self.assertIn(f"quasar profile set {r.profile} parallel=<value>", line)
 
     def test_a_hand_set_value_equal_to_the_launchs_choice_says_nothing(self):
         r, prof = self.launch()

@@ -1,4 +1,4 @@
-// src/kernels/mmvq_kreg_parity.cpp - the KREG small-batch MMVQ kernels (STRATA_MMVQ_KREG=1) against a float64
+// src/kernels/mmvq_kreg_parity.cpp - the KREG small-batch MMVQ kernels (QUASAR_MMVQ_KREG=1) against a float64
 // reference, against the default kernels and against themselves one column at a time.
 //
 //     mmvq_kreg_parity [--selftest]                      the checks below (ctest runs it with --selftest)
@@ -6,7 +6,7 @@
 //                                                        (types=12,13,14,23 ncols=1,2,3,4,6 shape=all|qkv|...|head)
 //
 // Everything goes through the public native_mmvq; native_mmvq_set_kreg switches the KREG kernels on and off (the
-// STRATA_MMVQ_KREG latch is not read). For Q4_K, Q5_K, Q6_K and IQ4_XS at 1-8 columns:
+// QUASAR_MMVQ_KREG latch is not read). For Q4_K, Q5_K, Q6_K and IQ4_XS at 1-8 columns:
 //
 //   1. KREG against a float64 reference that dequantizes the SAME weight blocks (ggml's dequantize_row_* formulas)
 //      and the SAME Q8_1 bytes the kernels read, so only the kernels' FP32 arithmetic is under test. Bound per
@@ -32,8 +32,8 @@
 #define DPCT_PROFILING_ENABLED
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
-#include "strata/kernels/f16_bits.hpp"
-#include "strata/kernels/native_mmvq.hpp"
+#include "quasar/kernels/f16_bits.hpp"
+#include "quasar/kernels/native_mmvq.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -48,7 +48,7 @@
 
 namespace {
 
-namespace k = strata::kernels;
+namespace k = quasar::kernels;
 namespace sx = sycl::ext::oneapi::experimental;
 
 struct Format {

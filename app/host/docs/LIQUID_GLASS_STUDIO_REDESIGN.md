@@ -1,17 +1,17 @@
-# Strata Liquid Glass & Enterprise Fluency Redesign Specification
+# Quasar Liquid Glass & Enterprise Fluency Redesign Specification
 
 **References studied:**
-1. **Strata Host UI (`app/host/src/`)** — `kit/tokens.css`, `kit/components.css`, `app.css`, `annotation-fixes.css`, `liquid.css`, all screen & chat components, and live Playwright captures.
+1. **Quasar Host UI (`app/host/src/`)** — `kit/tokens.css`, `kit/components.css`, `app.css`, `annotation-fixes.css`, `liquid.css`, all screen & chat components, and live Playwright captures.
 2. **Unsloth Studio (`unslothai/unsloth/tree/main/studio/frontend`)** — `index.css`, `shadcn-tailwind.css`, `components/ui/{button,card,dialog,dropdown-menu,copyable-error-chip,error-details}.tsx`, `components/assistant-ui/{reasoning,message-timing,tool-group}.tsx`, `features/chat/shared-composer.tsx`.
 3. **Apple Liquid Glass Overview (`developer.apple.com/documentation/technologyoverviews/liquid-glass`)** — Layer separation (floating glass control layer over crisp content layer), concentric corner geometry, optical specular rims, adaptive translucency, and tactile capsule controls.
 
 ---
 
-## 1. Critique of Current Strata Design
+## 1. Critique of Current Quasar Design
 
 ### 1.1 "Outline Soup" — Excessive Borders & Confused Control Roles
 - **Every secondary button is an outlined wireframe box:** `.st-btn--secondary` currently paints a visible `1px solid var(--st-hairline-strong)` border over a near-flat fill, making toolbars (`Expert mode`, `Save snapshot`, `Cloudflare tunnel`, `Connect an app`, `Storage settings`, `Other local models…`) read as rows of competing rectangular/pill outlines.
-- **Buttons and value pickers look identical:** In Unsloth Studio (`button.tsx`), **buttons are filled soft-wash capsules without borders** (`btn-fill`), whereas **borders are reserved for fields and value pickers** (`Select`, `input`, `FamilySwitch`, `VersionPicker`). In Strata today, both carry borders, destroying visual hierarchy.
+- **Buttons and value pickers look identical:** In Unsloth Studio (`button.tsx`), **buttons are filled soft-wash capsules without borders** (`btn-fill`), whereas **borders are reserved for fields and value pickers** (`Select`, `input`, `FamilySwitch`, `VersionPicker`). In Quasar today, both carry borders, destroying visual hierarchy.
 - **Box-inside-a-box on Models:** `NativeModels.tsx` wraps a single `"Connect an API model"` button inside its own bordered `<section className="st-card">`, creating an empty card frame around one pill button.
 - **Flat dark-mode primary buttons:** `[data-theme='dark'] .st-btn--primary` uses a flat 22% green mix with a flat green border, lacking the optical top rim, inner depth, and crisp typography (`600` weight) of Apple's `.glassProminent` buttons.
 

@@ -26,10 +26,10 @@
 #include <vector>
 
 #include "hy4_cpu_experts.h"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 using namespace hy4;
-using strata::quant::sk::SkCode;
+using quasar::quant::sk::SkCode;
 
 static double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -89,8 +89,8 @@ static void ram_line(const char* tag) {
 
 // quantize-dequantize 1536 floats with the same Q8_1_G64 rule the evaluator uses (for the tight "same activations" check)
 static void qdq(float* x, int mode = 1) {  // mode 1: one Q8_1 term, mode 2: two terms (x = da*qa + db*qb, qb = Q8_1 of the residual)
-    strata::quant::sk::BlockQ8_1_G64 blk[24], blk2[24];
-    strata::quant::sk::quantize_q8_1_g64(x, blk, 1536);
+    quasar::quant::sk::BlockQ8_1_G64 blk[24], blk2[24];
+    quasar::quant::sk::quantize_q8_1_g64(x, blk, 1536);
     float res[1536];
     for (int b = 0; b < 24; ++b)
         for (int i = 0; i < 64; ++i) {
@@ -99,7 +99,7 @@ static void qdq(float* x, int mode = 1) {  // mode 1: one Q8_1 term, mode 2: two
             x[b * 64 + i] = dq;
         }
     if (mode == 2) {
-        strata::quant::sk::quantize_q8_1_g64(res, blk2, 1536);
+        quasar::quant::sk::quantize_q8_1_g64(res, blk2, 1536);
         for (int b = 0; b < 24; ++b)
             for (int i = 0; i < 64; ++i) x[b * 64 + i] += blk2[b].d * (float)blk2[b].qs[i];
     }
@@ -117,12 +117,12 @@ static void reference(const CpuExperts& cx, int layer, int T, const float* z, co
             if (idx[q] < 0 || idx[q] >= 512) continue;
             CpuExpertView v = cx.view(layer, idx[q]);
             if (!v.body) continue;
-            const size_t gb = strata::quant::sk::superblock_bytes((SkCode)v.gu_code) * 6, db = strata::quant::sk::superblock_bytes((SkCode)v.dn_code) * 6;
+            const size_t gb = quasar::quant::sk::superblock_bytes((SkCode)v.gu_code) * 6, db = quasar::quant::sk::superblock_bytes((SkCode)v.dn_code) * 6;
             for (int d = 0; d < 1536; ++d) sq[d] = h2f(((const uint16_t*)v.body)[d]);
             std::vector<float> zt(z + (size_t)t * 1536, z + (size_t)(t + 1) * 1536);
             if (qact) qdq(zt.data(), qact);
             for (int r = 0; r < 3072; ++r) {
-                strata::quant::sk::dequant_sk_row(v.body + 3072 + (size_t)r * gb, (SkCode)v.gu_code, row.data(), 1536);
+                quasar::quant::sk::dequant_sk_row(v.body + 3072 + (size_t)r * gb, (SkCode)v.gu_code, row.data(), 1536);
                 double a = 0;
                 for (int k = 0; k < 1536; ++k) a += (double)row[k] * zt[k];
                 gu[r] = a;
@@ -135,7 +135,7 @@ static void reference(const CpuExperts& cx, int layer, int T, const float* z, co
             std::vector<float> hf(h.begin(), h.end());
             if (qact) qdq(hf.data(), qact);
             for (int r = 0; r < 1536; ++r) {
-                strata::quant::sk::dequant_sk_row(v.body + v.dn_off + (size_t)r * db, (SkCode)v.dn_code, row.data(), 1536);
+                quasar::quant::sk::dequant_sk_row(v.body + v.dn_off + (size_t)r * db, (SkCode)v.dn_code, row.data(), 1536);
                 double a = 0;
                 for (int k = 0; k < 1536; ++k) a += (double)row[k] * hf[k];
                 out[(size_t)t * 1536 + r] += (double)w[q] * a;
@@ -405,9 +405,9 @@ static int test_bench(const std::string& path, int nlayers, int nth) {
     const Sc scs[] = {{"spread", 1, 200, false}, {"spread", 4, 200, false}, {"spread", 8, 200, false}, {"spread", 64, 12, false},
                       {"same16", 16, 12, true}, {"same16", 64, 8, true}, {"same16", 512, 4, true},
                       {"spread(all512)", 512, 4, false}};
-    const bool no512 = std::getenv("STRATA_BENCH_NO512") != nullptr;  // skip the T=512 scenarios (slow on the library kernel)
-    const int maxt = std::getenv("STRATA_BENCH_MAXT") ? std::atoi(std::getenv("STRATA_BENCH_MAXT")) : 1 << 30;  // skip scenarios with larger T
-    const int gap_us = std::getenv("STRATA_BENCH_GAP_US") ? std::atoi(std::getenv("STRATA_BENCH_GAP_US")) : 0;  // idle gap between jobs (emulates GPU work: pool threads go to sleep)
+    const bool no512 = std::getenv("QUASAR_BENCH_NO512") != nullptr;  // skip the T=512 scenarios (slow on the library kernel)
+    const int maxt = std::getenv("QUASAR_BENCH_MAXT") ? std::atoi(std::getenv("QUASAR_BENCH_MAXT")) : 1 << 30;  // skip scenarios with larger T
+    const int gap_us = std::getenv("QUASAR_BENCH_GAP_US") ? std::atoi(std::getenv("QUASAR_BENCH_GAP_US")) : 0;  // idle gap between jobs (emulates GPU work: pool threads go to sleep)
     for (const Sc& sc : scs) {
         const int T = sc.T, reps = sc.reps;
         if (no512 && T >= 512) continue;
@@ -421,8 +421,8 @@ static int test_bench(const std::string& path, int nlayers, int nth) {
         std::vector<double> ms;
         std::vector<float> out((size_t)T * 1536);
         double bytes_total = 0, wall_total = 0, ph[5] = {0, 0, 0, 0, 0};
-        // STRATA_BENCH_K = number of experts per token actually evaluated on the CPU (slots 0..K-1; the rest are skipped), default all 16
-        const int Kx = std::getenv("STRATA_BENCH_K") ? std::atoi(std::getenv("STRATA_BENCH_K")) : 16;
+        // QUASAR_BENCH_K = number of experts per token actually evaluated on the CPU (slots 0..K-1; the rest are skipped), default all 16
+        const int Kx = std::getenv("QUASAR_BENCH_K") ? std::atoi(std::getenv("QUASAR_BENCH_K")) : 16;
         std::vector<uint8_t> use;
         if (Kx < 16) {
             use.assign((size_t)T * 16, 0);
@@ -579,9 +579,9 @@ static void print_cold_stats(const char* tag, const CpuExpertStats& s) {
 // cold vs all-resident must be bit-exact (bodies from the arena, from the slot cache and from the file give identical results)
 static int test_cold(const std::string& path, int nth) {
 #ifdef _WIN32
-    _putenv_s("STRATA_CPUEXP_COLD_CACHE_MB", "16");  // 4 slots of ~4 MB: forces many waves and evictions
+    _putenv_s("QUASAR_CPUEXP_COLD_CACHE_MB", "16");  // 4 slots of ~4 MB: forces many waves and evictions
 #else
-    setenv("STRATA_CPUEXP_COLD_CACHE_MB", "16", 1);  // 4 slots of ~4 MB: forces many waves and evictions
+    setenv("QUASAR_CPUEXP_COLD_CACHE_MB", "16", 1);  // 4 slots of ~4 MB: forces many waves and evictions
 #endif
     Rng rng(5);
     const int layers[2] = {3, 7};
@@ -860,7 +860,7 @@ int main(int argc, char** argv) {
     if (argc < 3) { std::printf("usage: %s <model.strata> <num|bench|stress|cold|coldbench|coldio|coldsim> [nlayers] [threads]\n", argv[0]); return 2; }
     const std::string path = argv[1], mode = argv[2];
     const int nl = argc > 3 ? std::atoi(argv[3]) : 10, nth = argc > 4 ? std::atoi(argv[4]) : 6;
-    std::printf("isa %s, threads %d\n", strata::quant::sk::active_sk_isa(), nth);
+    std::printf("isa %s, threads %d\n", quasar::quant::sk::active_sk_isa(), nth);
     if (mode == "kernels") {
         std::string rep;
         const bool ok = CpuExperts::selftest_kernels(rep);

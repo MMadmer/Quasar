@@ -65,12 +65,12 @@ class LastRun(unittest.TestCase):
 
     def test_the_words_are_plain(self):
         for words in (lastrun.OOMD_WORDS, lastrun.UNCLEAN_WORDS):
-            self.assertTrue(words.startswith("[strata] "))
+            self.assertTrue(words.startswith("[quasar] "))
             for jargon in ("SIGKILL", "cgroup", "PSI", "pid", "exit code", "-9"):
                 self.assertNotIn(jargon, words)
 
     def test_a_marker_of_a_server_that_still_runs_is_left_alone(self):
-        from strata_control import procs
+        from quasar_control import procs
         mine = lastrun.marker_path("launch-x", self.base)
         mine.write_text(json.dumps({"pid": os.getpid(), "token": procs.start_token(os.getpid()), "started": time.time(), "profile": "launch-x"}), encoding="utf-8")
         self.assertIsNone(self.begin())
@@ -105,11 +105,11 @@ class LastRun(unittest.TestCase):
             self.assertIsNone(lastrun.begin("p", state_base=self.base))
 
     def test_only_a_real_engine_server_and_only_when_not_turned_off(self):
-        self.assertTrue(lastrun.wants(["--engine", "strata", "--config", "c"]))
-        self.assertTrue(lastrun.wants(["--engine=strata"]))
+        self.assertTrue(lastrun.wants(["--engine", "quasar", "--config", "c"]))
+        self.assertTrue(lastrun.wants(["--engine=quasar"]))
         self.assertFalse(lastrun.wants(["--engine", "mock"]))
         self.assertFalse(lastrun.wants([]))
-        with mock.patch.dict(os.environ, {"STRATA_LASTRUN": "0"}):
+        with mock.patch.dict(os.environ, {"QUASAR_LASTRUN": "0"}):
             self.assertIsNone(self.begin())
         with mock.patch.object(lastrun.sys, "platform", "win32"):
             self.assertIsNone(self.begin())

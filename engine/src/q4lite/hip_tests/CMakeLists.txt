@@ -18,16 +18,16 @@ set(l32_src "${engine_root}/src/ling32")
 set(tests_dir "${engine_root}/tests/q4lite")
 
 set(_zd "${engine_root}/third_party/zstd-dec")
-add_library(strata_zstd_dec STATIC
+add_library(quasar_zstd_dec STATIC
   ${_zd}/common/debug.c ${_zd}/common/entropy_common.c ${_zd}/common/error_private.c ${_zd}/common/fse_decompress.c
   ${_zd}/common/xxhash.c ${_zd}/common/zstd_common.c ${_zd}/decompress/huf_decompress.c ${_zd}/decompress/zstd_ddict.c
   ${_zd}/decompress/zstd_decompress.c ${_zd}/decompress/zstd_decompress_block.c)
-target_include_directories(strata_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
-target_compile_definitions(strata_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
+target_include_directories(quasar_zstd_dec PUBLIC ${_zd} ${_zd}/common ${_zd}/decompress)
+target_compile_definitions(quasar_zstd_dec PRIVATE ZSTD_DISABLE_ASM=1)
 
-add_library(q4k_core STATIC ${engine_root}/src/artifact/strata_reader.cpp ${engine_root}/src/platform/direct_file.cpp ${q4_src}/q4_moe_cpu.cpp ${l32_src}/ling32_cpu_expert.cpp)
+add_library(q4k_core STATIC ${engine_root}/src/artifact/quasar_reader.cpp ${engine_root}/src/platform/direct_file.cpp ${q4_src}/q4_moe_cpu.cpp ${l32_src}/ling32_cpu_expert.cpp)
 target_include_directories(q4k_core PUBLIC ${engine_root}/include ${q4_src} ${l32_src})
-target_link_libraries(q4k_core PUBLIC strata_zstd_dec Threads::Threads)
+target_link_libraries(q4k_core PUBLIC quasar_zstd_dec Threads::Threads)
 set_source_files_properties(${l32_src}/ling32_cpu_expert.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma;-mf16c;-ffp-contract=off")
 set_source_files_properties(${q4_src}/q4_moe_cpu.cpp PROPERTIES COMPILE_OPTIONS "-mfma;-ffp-contract=off")
 
@@ -39,11 +39,11 @@ add_test(NAME q4_codec_test COMMAND q4_codec_test ${tests_dir}/data/golden_codec
 set(CMAKE_HIP_STANDARD 17)
 enable_language(HIP)
 find_package(hip CONFIG REQUIRED)
-set(_hc "${engine_root}/include/strata/hip_compat")
+set(_hc "${engine_root}/include/quasar/hip_compat")
 set_source_files_properties(${q4_src}/q4_moe.cu PROPERTIES LANGUAGE HIP)
 add_library(q4h_hip_rt INTERFACE)
 target_include_directories(q4h_hip_rt BEFORE INTERFACE "${_hc}" "${engine_root}/include")
-target_compile_definitions(q4h_hip_rt INTERFACE STRATA_USE_HIP=1 STRATA_WMMA_GFX11=1)
+target_compile_definitions(q4h_hip_rt INTERFACE QUASAR_USE_HIP=1 QUASAR_WMMA_GFX11=1)
 file(TO_CMAKE_PATH "${_hc}/cuda_runtime.h" _hc_force)
 target_compile_options(q4h_hip_rt INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:-include>" "$<$<COMPILE_LANGUAGE:CXX>:${_hc_force}>"
                                             "$<$<COMPILE_LANGUAGE:HIP>:-include>" "$<$<COMPILE_LANGUAGE:HIP>:${_hc_force}>" "$<$<COMPILE_LANGUAGE:HIP>:-w>")

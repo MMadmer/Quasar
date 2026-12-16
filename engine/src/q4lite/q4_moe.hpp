@@ -29,13 +29,13 @@
 #include "ling32_kernels.hpp"
 #include "q4_codec.hpp"
 
-namespace strata::q4lite {
-using ExpertDesc = strata::ling32::ExpertDesc;
+namespace quasar::q4lite {
+using ExpertDesc = quasar::ling32::ExpertDesc;
 }
 
-namespace strata::q4lite::gpu {
+namespace quasar::q4lite::gpu {
 
-using Q8Blk = strata::ling32::gpu::Q8Blk;   // 64-wide Q8_1 block: int8 qs[64], float d, float s (72 B)
+using Q8Blk = quasar::ling32::gpu::Q8Blk;   // 64-wide Q8_1 block: int8 qs[64], float d, float s (72 B)
 
 bool moe_init(int device = -1);
 // Replace the built-in E8P codebook by the file's sq.e8p_tables (2048 bytes on the host) for the current device; the two are identical in the shipped files.
@@ -72,7 +72,7 @@ struct GroupWork {
     __half *xh = nullptr, *xl = nullptr, *xm = nullptr;
     float* xs = nullptr;
     size_t x_cap = 0;   // elements per term
-    // STRATA_RDNA23: per-code compacted tile lists (allocated lazily when STRATA_RDNA23 is active)
+    // QUASAR_RDNA23: per-code compacted tile lists (allocated lazily when QUASAR_RDNA23 is active)
     int *code_tile_e = nullptr, *code_tile_j = nullptr, *code_ntiles = nullptr;
     int code_stride = 0;
     bool use_code_lists = false;
@@ -90,7 +90,7 @@ void grouped_gu_q8(const GroupWork& w, const uint8_t* sec4, const ExpertDesc* de
 void grouped_dn_q8(const GroupWork& w, const uint8_t* sec4, const ExpertDesc* desc, int layer_base, const uint8_t* const* slab_ptrs, int P, int top_k, int D, int I, const Q8Blk* act, float* ye,
                    cudaStream_t s);
 
-// STRATA_RDNA23: RDNA2 (gfx1031) 0-ULP LDS-tiled TN=32 grouped experts & compacted per-code TC routing
+// QUASAR_RDNA23: RDNA2 (gfx1031) 0-ULP LDS-tiled TN=32 grouped experts & compacted per-code TC routing
 void rdna2_grouped_route(GroupWork& w, const int* idx, const ExpertDesc* desc, int layer_base, const uint8_t* const* slab_ptrs, int P, cudaStream_t s);
 void rdna2_grouped_gu(const GroupWork& w, const uint8_t* sec4, const ExpertDesc* desc, int layer_base, const uint8_t* const* slab_ptrs, int P, int top_k, int D, int I, const float* x, float* gu,
                       cudaStream_t s, int host_ntiles = -1);
@@ -136,4 +136,4 @@ void decode_sb(int code, const uint8_t* blocks, int n_sb, float* out, cudaStream
 void dot_rows(int code, const uint8_t* W, int rows, int K, const float* x, const Q8Blk* q8, float* out, cudaStream_t s);
 }  // namespace debug
 
-}  // namespace strata::q4lite::gpu
+}  // namespace quasar::q4lite::gpu

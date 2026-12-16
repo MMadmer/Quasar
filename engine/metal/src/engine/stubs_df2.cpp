@@ -2,15 +2,15 @@
 // Verifier::record_window and Prefill::run_impl call them, but on Metal neither runs: the decode window and the prompt chunks are
 // metal/src/engine/window.cpp, which writes the taps itself (dflash2.inc).  They exist so the shared host files link.
 
-#include "strata/kernels/dflash2.hpp"
+#include "quasar/kernels/dflash2.hpp"
 
-namespace strata::metal_engine { void missing(const char* name); }
+namespace quasar::metal_engine { void missing(const char* name); }
 
-namespace strata::kernels {
+namespace quasar::kernels {
 void df2_tap_gr(const float*, int64_t, const float*, int64_t, const float*, int64_t, float*, int64_t, int, int64_t, int, void*) {
-    strata::metal_engine::missing("strata::kernels::df2_tap_gr");
+    quasar::metal_engine::missing("quasar::kernels::df2_tap_gr");
 }
 void df2_tap_rows(const float*, float*, int64_t, int64_t, int, int, void*) {
-    strata::metal_engine::missing("strata::kernels::df2_tap_rows");
+    quasar::metal_engine::missing("quasar::kernels::df2_tap_rows");
 }
-}  // namespace strata::kernels
+}  // namespace quasar::kernels

@@ -1,4 +1,4 @@
-// FIX-APP-0216 A6, live check with the real Harness (skipped unless STRATA_HARNESS_DIR names a built Harness, like agent-blocked-live.test.mjs): one running turn of a chat, the page
+// FIX-APP-0216 A6, live check with the real Harness (skipped unless QUASAR_HARNESS_DIR names a built Harness, like agent-blocked-live.test.mjs): one running turn of a chat, the page
 // that started it plus two pages that take it over (one attaches early, one late, one of them leaves early), and every page that stayed has the whole reply, the catch-up having gone
 // to the newcomer only. The model is the scripted worker (SCRIPT:slow: 120 text chunks, 40 ms apart); the Harness, the gateway client, the session follows and the bridge are real.
 import test from 'node:test';
@@ -10,13 +10,13 @@ import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.QUASAR_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 test('real Harness: pages that join a running turn all get the live frames; the page that started it keeps them; a page that leaves drops out alone', { skip, timeout: 120_000 }, async t => {
   const worker = await startScriptedWorker({});
-  const dir = mkdtempSync(join(tmpdir(), 'strata-attachlive-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-attachlive-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   const local = [{ id: 'inst-1', label: 'Scripted', baseUrl: worker.url, modelId: 'scripted-model', context: 32768, slots: 2 }];
   const bridge = createAgentBridge({ dataDir: dir, localInstances: () => local, connections: () => [], env: process.env, startTimeoutMs: 90_000 });

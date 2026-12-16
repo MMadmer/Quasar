@@ -1,18 +1,18 @@
 // engine/src/inkling2/hip/ink_hip_hybrid.hpp
-// Strata Predictive CPU/RAM Hybrid Engine for AMD HIP (8-16 GB discrete RDNA2/RDNA3/RDNA4 + DDR4/DDR5):
+// Quasar Predictive CPU/RAM Hybrid Engine for AMD HIP (8-16 GB discrete RDNA2/RDNA3/RDNA4 + DDR4/DDR5):
 //   1. Coherent Host Doorbell + Spin-Wait AVX-512/AVX2 CPU Expert Worker Pool (computes RAM experts in parallel
 //      with GPU VRAM experts and returns only 9 KB/tok instead of streaming 4.5 MB expert weights over PCIe!).
 //   2. Early-Router + 3x-Loop Predictive Async DMA Prefetcher (hipMemcpyAsync on dedicated dma_stream_ into an
 //      elastic VRAM cache slot ring with decayed-frequency promotion & per-slot hipEvent_t readiness).
 //   3. Chunked Double-Buffered GPU Matrix-Core Expert Streaming during Prefill (overlaps PCIe H2D into
 //      d_stage[2] with GPU unpack + hipBLASLt/WMMA compute on stream_!).
-// MIT License - Copyright (c) 2026 Niko1221 and the Strata contributors.
+// MIT License - Copyright (c) 2026 Niko1221 and the Quasar contributors.
 #pragma once
 
 #include "ink_hip_common.hip.h"
 #include "ink_hip_promote_policy.h"
-#include "strata/inkling2/inkling2_loop.hpp"
-#include "strata/quant/sk_codecs.hpp"
+#include "quasar/inkling2/inkling2_loop.hpp"
+#include "quasar/quant/sk_codecs.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -26,9 +26,9 @@
 #include <thread>
 #include <vector>
 
-namespace strata::inkling2::hip {
+namespace quasar::inkling2::hip {
 
-// STRATA_HIP_HYB_PROF=1: time split of the hybrid decode MoE step (B <= 16), printed every 480 MoE visits (10 tokens).
+// QUASAR_HIP_HYB_PROF=1: time split of the hybrid decode MoE step (B <= 16), printed every 480 MoE visits (10 tokens).
 struct HybProf {
     bool on = false;
     double route_sync = 0, launch_to_wait = 0, cpu_wait = 0, rest = 0;   // seconds, summed
@@ -37,7 +37,7 @@ struct HybProf {
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
     HybProf() {
-        const char* e = std::getenv("STRATA_HIP_HYB_PROF");
+        const char* e = std::getenv("QUASAR_HIP_HYB_PROF");
         on = e && e[0] == '1';
     }
     void report() {
@@ -50,7 +50,7 @@ struct HybProf {
     }
 };
 
-// Persistent spin-wait CPU worker pool executing RAM-resident experts via strata::inkling2::eval_inkling2_expert_batch
+// Persistent spin-wait CPU worker pool executing RAM-resident experts via quasar::inkling2::eval_inkling2_expert_batch
 // (AVX-512 VNNI / AVX2 / FMA) in parallel with GPU VRAM expert execution!
 class HybridCpuExpertPool {
 public:
@@ -114,10 +114,10 @@ public:
         if (split_enabled_ && n_threads_ >= 2) {
             bool ok = true;
             for (const auto& j : *jobs) {
-                const auto gu = static_cast<strata::quant::sk::SkCode>(j.gu_code);
-                const auto dn = static_cast<strata::quant::sk::SkCode>(j.dn_code);
+                const auto gu = static_cast<quasar::quant::sk::SkCode>(j.gu_code);
+                const auto dn = static_cast<quasar::quant::sk::SkCode>(j.dn_code);
                 if (j.tok_idx.size() != 1 || !j.body || (static_cast<size_t>(D) % 8) != 0 || (static_cast<size_t>(inter) % 64) != 0 ||
-                    !strata::inkling2::expert_m1_splittable(gu, dn, j.body, static_cast<size_t>(D), static_cast<size_t>(inter))) {
+                    !quasar::inkling2::expert_m1_splittable(gu, dn, j.body, static_cast<size_t>(D), static_cast<size_t>(inter))) {
                     ok = false;
                     break;
                 }
@@ -204,21 +204,21 @@ private:
                 if (t >= split_ntask_) break;
                 const size_t ji = static_cast<size_t>(t) / S, sl = static_cast<size_t>(t) % S;
                 const CpuJob& job = (*jobs_)[ji];
-                const auto gu_c = static_cast<strata::quant::sk::SkCode>(job.gu_code);
-                const auto dn_c = static_cast<strata::quant::sk::SkCode>(job.dn_code);
+                const auto gu_c = static_cast<quasar::quant::sk::SkCode>(job.gu_code);
+                const auto dn_c = static_cast<quasar::quant::sk::SkCode>(job.dn_code);
                 float* gu = job_gu_.data() + ji * 2 * inter;
                 float* act = job_act_.data() + ji * inter;
                 size_t a = 0, b = 0;
                 if (phase == 0) {
                     slice(2 * inter, sl, a, b);
-                    strata::inkling2::expert_m1_gu_rows(job.body, gu_c, x_in_ + static_cast<size_t>(job.tok_idx[0]) * D,
+                    quasar::inkling2::expert_m1_gu_rows(job.body, gu_c, x_in_ + static_cast<size_t>(job.tok_idx[0]) * D,
                                                         D, inter, a, b, gu);
                 } else if (phase == 1) {
                     slice(inter, sl, a, b);
-                    strata::inkling2::expert_m1_act(gu, a, b, act);
+                    quasar::inkling2::expert_m1_act(gu, a, b, act);
                 } else {
                     slice(D, sl, a, b);
-                    strata::inkling2::expert_m1_dn_rows(job.body, dn_c, job.dn_offset, act, D, inter, a, b,
+                    quasar::inkling2::expert_m1_dn_rows(job.body, dn_c, job.dn_offset, act, D, inter, a, b,
                                                         job_y_.data() + ji * D);
                 }
                 ph_done_[phase].fetch_add(1, std::memory_order_release);
@@ -280,13 +280,13 @@ private:
                 const int m = static_cast<int>(job.tok_idx.size());
                 if (m <= 0 || !job.body) continue;
 
-                const auto gu = static_cast<strata::quant::sk::SkCode>(job.gu_code);
-                const auto dn = static_cast<strata::quant::sk::SkCode>(job.dn_code);
+                const auto gu = static_cast<quasar::quant::sk::SkCode>(job.gu_code);
+                const auto dn = static_cast<quasar::quant::sk::SkCode>(job.dn_code);
                 if (m == 1) {
                     if (y_local.size() < static_cast<size_t>(D_)) y_local.resize(D_);
                     const int b = job.tok_idx[0];
                     const float w = job.tok_w[0];
-                    strata::inkling2::eval_inkling2_expert(
+                    quasar::inkling2::eval_inkling2_expert(
                         job.body, gu, dn, job.dn_offset,
                         x_in_ + static_cast<size_t>(b) * D_, D_, inter_, y_local.data());
                     float* dst = tbuf + static_cast<size_t>(b) * D_;
@@ -300,7 +300,7 @@ private:
                                     x_in_ + static_cast<size_t>(job.tok_idx[i]) * D_,
                                     static_cast<size_t>(D_) * sizeof(float));
                     }
-                    strata::inkling2::eval_inkling2_expert_batch(
+                    quasar::inkling2::eval_inkling2_expert_batch(
                         job.body, gu, dn, job.dn_offset,
                         x_gather.data(), m, D_, inter_, y_local.data());
                     for (int i = 0; i < m; ++i) {
@@ -328,7 +328,7 @@ private:
     std::condition_variable cv_;
 
     bool in_flight_ = false;
-    bool split_enabled_ = [] { const char* e = std::getenv("STRATA_HIP_CPU_SPLIT"); return !(e && e[0] == '0'); }();
+    bool split_enabled_ = [] { const char* e = std::getenv("QUASAR_HIP_CPU_SPLIT"); return !(e && e[0] == '0'); }();
     bool split_ = false;
     size_t split_slices_ = 1;
     int split_ntask_ = 0;
@@ -368,7 +368,7 @@ public:
         }
         // Double-buffered GPU staging for chunked prefill Matrix-Core expert streaming!
         for (int i = 0; i < 2; ++i) {
-            if (strata::hip_uma::alloc_gpu_buffer(d_stage_[i], slot_stride_, is_uma_) != hipSuccess ||
+            if (quasar::hip_uma::alloc_gpu_buffer(d_stage_[i], slot_stride_, is_uma_) != hipSuccess ||
                 hipEventCreateWithFlags(&stage_ev_[i], hipEventDisableTiming) != hipSuccess ||
                 hipEventCreateWithFlags(&compute_ev_[i], hipEventDisableTiming) != hipSuccess) {
                 err = "hybrid: failed to allocate double-buffered prefill staging";
@@ -381,7 +381,7 @@ public:
         const int n_slots = static_cast<int>(cache_budget_bytes / slot_stride_);
         if (n_slots > 0) {
             const size_t ring_bytes = static_cast<size_t>(n_slots) * slot_stride_;
-            if (strata::hip_uma::alloc_gpu_buffer(d_cache_ring_, ring_bytes, is_uma_) == hipSuccess) {
+            if (quasar::hip_uma::alloc_gpu_buffer(d_cache_ring_, ring_bytes, is_uma_) == hipSuccess) {
                 slots_.resize(n_slots);
                 for (int i = 0; i < n_slots; ++i) {
                     (void)hipEventCreateWithFlags(&slots_[i].ready_ev, hipEventDisableTiming);
@@ -412,8 +412,8 @@ public:
             hipHostMalloc(&h_y_,     static_cast<size_t>(nb) * nd * sizeof(float), flags) != hipSuccess ||
             hipHostMalloc(&h_ids_,   static_cast<size_t>(nb) * top_k * sizeof(int32_t), flags) != hipSuccess ||
             hipHostMalloc(&h_ws_,    static_cast<size_t>(nb) * top_k * sizeof(float), flags) != hipSuccess ||
-            strata::hip_uma::alloc_gpu_buffer(d_step_exps_, 128u * sizeof(GpuExpertDesc), is_uma_) != hipSuccess ||
-            strata::hip_uma::alloc_gpu_buffer(d_cpu_y_, static_cast<size_t>(nb) * nd * sizeof(float), is_uma_) != hipSuccess) {
+            quasar::hip_uma::alloc_gpu_buffer(d_step_exps_, 128u * sizeof(GpuExpertDesc), is_uma_) != hipSuccess ||
+            quasar::hip_uma::alloc_gpu_buffer(d_cpu_y_, static_cast<size_t>(nb) * nd * sizeof(float), is_uma_) != hipSuccess) {
             free_doorbell();
             return false;
         }
@@ -430,7 +430,7 @@ public:
         if (s < 0) return nullptr;
         auto& sl = slots_[s];
         if (sl.dma_in_flight) {
-            // #6671: wait for the copy by default (see ink_hip_promote_policy.h); STRATA_INK_PROMOTE_ASYNC=1 polls (timing dependent)
+            // #6671: wait for the copy by default (see ink_hip_promote_policy.h); QUASAR_INK_PROMOTE_ASYNC=1 polls (timing dependent)
             static const bool async_poll = ink_hip::ink_hip_promote_async_poll();
             if (async_poll) {
                 if (hipEventQuery(sl.ready_ev) != hipSuccess) return nullptr;
@@ -464,7 +464,7 @@ public:
         for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
             auto& sl = slots_[i];
             if (sl.dma_in_flight) {
-                // the victim must not depend on which copies happen to be done: wait (STRATA_INK_PROMOTE_ASYNC=1 skips the running ones)
+                // the victim must not depend on which copies happen to be done: wait (QUASAR_INK_PROMOTE_ASYNC=1 skips the running ones)
                 static const bool async_poll = ink_hip::ink_hip_promote_async_poll();
                 if (async_poll) {
                     if (hipEventQuery(sl.ready_ev) != hipSuccess) continue;
@@ -546,13 +546,13 @@ public:
         for (int i = 0; i < 2; ++i) {
             if (stage_ev_[i]) { (void)hipEventDestroy(stage_ev_[i]); stage_ev_[i] = nullptr; }
             if (compute_ev_[i]) { (void)hipEventDestroy(compute_ev_[i]); compute_ev_[i] = nullptr; }
-            strata::hip_uma::free_gpu_buffer(d_stage_[i]);
+            quasar::hip_uma::free_gpu_buffer(d_stage_[i]);
         }
         for (auto& sl : slots_) {
             if (sl.ready_ev) (void)hipEventDestroy(sl.ready_ev);
         }
         slots_.clear();
-        strata::hip_uma::free_gpu_buffer(d_cache_ring_);
+        quasar::hip_uma::free_gpu_buffer(d_cache_ring_);
         dir_to_slot_.clear();
         decayed_freq_.clear();
         free_doorbell();
@@ -565,8 +565,8 @@ private:
         if (h_y_)   { (void)hipHostFree(h_y_);   h_y_ = nullptr; }
         if (h_ids_) { (void)hipHostFree(h_ids_); h_ids_ = nullptr; }
         if (h_ws_)  { (void)hipHostFree(h_ws_);  h_ws_ = nullptr; }
-        strata::hip_uma::free_gpu_buffer(d_step_exps_);
-        strata::hip_uma::free_gpu_buffer(d_cpu_y_);
+        quasar::hip_uma::free_gpu_buffer(d_step_exps_);
+        quasar::hip_uma::free_gpu_buffer(d_cpu_y_);
         db_cap_B_ = db_cap_D_ = 0;
     }
 
@@ -574,10 +574,10 @@ private:
     bool is_uma_ = false;
     size_t slot_stride_ = 0;
     hipStream_t dma_stream_ = nullptr;
-    strata::hip_uma::GpuBuffer d_stage_[2];
+    quasar::hip_uma::GpuBuffer d_stage_[2];
     hipEvent_t stage_ev_[2]{};
     hipEvent_t compute_ev_[2]{};
-    strata::hip_uma::GpuBuffer d_cache_ring_;
+    quasar::hip_uma::GpuBuffer d_cache_ring_;
     std::vector<CacheSlot> slots_;
     std::vector<int> dir_to_slot_;
     std::vector<float> decayed_freq_;
@@ -590,9 +590,9 @@ private:
     void* h_y_ = nullptr;
     void* h_ids_ = nullptr;
     void* h_ws_ = nullptr;
-    strata::hip_uma::GpuBuffer d_step_exps_;
-    strata::hip_uma::GpuBuffer d_cpu_y_;
+    quasar::hip_uma::GpuBuffer d_step_exps_;
+    quasar::hip_uma::GpuBuffer d_cpu_y_;
     HybridCpuExpertPool cpu_pool_;
 };
 
-}  // namespace strata::inkling2::hip
+}  // namespace quasar::inkling2::hip

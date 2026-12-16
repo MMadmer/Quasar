@@ -20,7 +20,7 @@ A new model ships as a signed feed update with the optional `models` member (pac
 fails when Control would leave one out.
 
 ``keygen`` never prints the secret and refuses to write inside a git checkout or over an existing file. The public file's
-entry goes into ``strata_control/update_keys.json`` (``keys``) once, in the commit that ships the first signed release.
+entry goes into ``quasar_control/update_keys.json`` (``keys``) once, in the commit that ships the first signed release.
 The Tauri updater key is a different key (minisign, made by ``tauri signer generate``); its public half goes in
 ``tauri.conf.json`` and in ``update_keys.json`` as ``app_minisign_public``.
 """
@@ -45,7 +45,7 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "terminal"          # the Terminal's source tree: the same layout as the archive
 sys.path.insert(0, str(ROOT))
 
-from strata_control import engine_component as ec, feed as feedmod, signing  # noqa: E402
+from quasar_control import engine_component as ec, feed as feedmod, signing  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import elf_check  # noqa: E402
 
@@ -85,7 +85,7 @@ def keygen(out: Path, *, allow_git: bool = False) -> dict:
     with os.fdopen(fd, "w", encoding="utf-8") as stream:
         json.dump(key, stream, indent=1)
         stream.write("\n")
-    from strata_control import private_files
+    from quasar_control import private_files
     private_files.restrict_to_current_user(secret, directory=False)          # 0600, or a protected ACL on Windows
     public.write_text(json.dumps({"keys": [signing.public_part(key)]}, indent=1) + "\n", encoding="utf-8")
     return signing.public_part(key)
@@ -131,10 +131,10 @@ GZIP_BLOCK = 4 << 20        # bytes of the tar per gzip member when several thre
 
 
 def gzip_threads() -> int:
-    """How many threads compress a tar.gz: 1 (the single-stream gzip, byte for byte as before) unless STRATA_PACK_THREADS asks for more. OPT-IN
+    """How many threads compress a tar.gz: 1 (the single-stream gzip, byte for byte as before) unless QUASAR_PACK_THREADS asks for more. OPT-IN
     (coordinator 11-10): a threaded archive is several gzip members, and every published client that unpacks a package must be shown to read
     those before this may become the default."""
-    raw = os.environ.get("STRATA_PACK_THREADS", "").strip()
+    raw = os.environ.get("QUASAR_PACK_THREADS", "").strip()
     if raw.isdigit() and int(raw) >= 1:
         return min(int(raw), 64)
     return 1
@@ -217,12 +217,12 @@ def _tree(folder: Path, *, links: bool = False) -> list[tuple[str, Path]]:
     return found
 
 
-def pack_engine(folder: Path, out: Path, fmt: str = "tar.gz", *, url_prefix: str = "engine/", prefix: str = "strata-engine") -> dict:
+def pack_engine(folder: Path, out: Path, fmt: str = "tar.gz", *, url_prefix: str = "engine/", prefix: str = "quasar-engine") -> dict:
     """Archive a (signed) engine package folder and return its feed entry. The archive holds the folder's files at its root. The package of a model shape (package_engine.py --shape)
-    gets its component's name as the archive prefix (strata-q4-lite-<version>-...) and its entry names the ``shape``: it goes into the feed member ``shape_engines``."""
+    gets its component's name as the archive prefix (quasar-q4-lite-<version>-...) and its entry names the ``shape``: it goes into the feed member ``shape_engines``."""
     folder = Path(folder)
     component = ec.read_manifest_any(folder)
-    if component.shape and prefix == "strata-engine":
+    if component.shape and prefix == "quasar-engine":
         prefix = component.id
     files = _tree(folder)
     installed = sum(p.stat().st_size for _, p in files)
@@ -243,17 +243,17 @@ def pack_engine(folder: Path, out: Path, fmt: str = "tar.gz", *, url_prefix: str
         entry["shape"] = component.shape
     words = (getattr(component, "raw", None) or {}).get("features")
     if isinstance(words, (list, tuple)) and words:
-        entry["features"] = sorted(str(w) for w in words)           # what the package declares (strata_on_main, strata_tiers): a PC judges the engine it is about to install from the signed feed
+        entry["features"] = sorted(str(w) for w in words)           # what the package declares (quasar_on_main, quasar_tiers): a PC judges the engine it is about to install from the signed feed
     (Path(out) / (name + ".entry.json")).write_text(json.dumps(entry, indent=1) + "\n", encoding="utf-8")
     return entry
 
 
 def pack_control(folder: Path, out: Path, *, version: str, platform: str, fmt: str = "tar.gz",
-                 entry_file: str = "strata.py", url_prefix: str = "control/") -> dict:
+                 entry_file: str = "quasar.py", url_prefix: str = "control/") -> dict:
     folder = Path(folder)
     files = _tree(folder, links=True)
     installed = sum(p.stat().st_size for _, p in files if not p.is_symlink())
-    name = f"strata-control-{version}-{platform}.{fmt}"
+    name = f"quasar-control-{version}-{platform}.{fmt}"
     archive = Path(out) / name
     _write_archive(files, archive, fmt, entry_file)
     entry = {"platform": platform, "format": fmt, "url": f"{url_prefix}{name}", "size": archive.stat().st_size,
@@ -264,7 +264,7 @@ def pack_control(folder: Path, out: Path, *, version: str, platform: str, fmt: s
 
 def pack_drafter(pack: Path, out: Path, *, version: str, backends: list[str], url_prefix: str = "", base: str = "", licence: str = "", notes: str = "") -> dict:
     """Copy a DFlash2 drafter file into `out` (a flat release asset, as it is hosted) and write its feed entry (`<name>.entry.json`). The file is not an archive: the
-    client checks its size and SHA-256 against the signed feed AND against the pin in strata_control/drafting.py."""
+    client checks its size and SHA-256 against the signed feed AND against the pin in quasar_control/drafting.py."""
     pack = Path(pack)
     Path(out).mkdir(parents=True, exist_ok=True)
     target = Path(out) / pack.name
@@ -291,10 +291,10 @@ DSV41_BASE_EXAMPLE = "https://github.com/Niko1221/Strata/releases/download/<DSV4
 
 
 def carried_dsv41(previous_feed: Path, base: str) -> dict:
-    """The ``dsv41`` member of a published feed, frozen (owner 11-11, "Keep frozen"): Strata 0.2.13 and earlier read it to keep their DeepSeek
-    engine; this Strata never does.  Every entry is kept as it was, except a relative ``url`` (a flat release asset, resolved against the feed's
+    """The ``dsv41`` member of a published feed, frozen (owner 11-11, "Keep frozen"): Quasar 0.2.13 and earlier read it to keep their DeepSeek
+    engine; this Quasar never does.  Every entry is kept as it was, except a relative ``url`` (a flat release asset, resolved against the feed's
     own release): it becomes ``base`` + url, the release that really holds the archive, because the new feed sits in a newer release that does
-    not.  Absolute https URLs are what those Controls accept (strata_control/transfer.py resolve_ref since 0.2.7).  ``base`` must be a real https
+    not.  Absolute https URLs are what those Controls accept (quasar_control/transfer.py resolve_ref since 0.2.7).  ``base`` must be a real https
     release folder: the placeholder in DSV41_BASE_EXAMPLE stops the build."""
     if not isinstance(base, str) or not base.startswith("https://") or "<" in base or ">" in base or not base.endswith("/"):
         raise SystemExit(f"--carry-dsv41-base must be the https folder of the release that holds the DeepSeek archives, ending in '/' "
@@ -321,13 +321,13 @@ def build_feed(out: Path, *, key: dict, sequence: int, channel: str = "stable", 
                shapes_dir: Path | None = None, dsv41_member: dict | None = None) -> dict:
     now = now or dt.datetime.now(dt.timezone.utc)
     install_manifest = ""
-    document: dict = {"schema_version": feedmod.SCHEMA_VERSION, "feed": "strata-updates", "channel": channel,
+    document: dict = {"schema_version": feedmod.SCHEMA_VERSION, "feed": "quasar-updates", "channel": channel,
                       "sequence": sequence, "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                       "expires_at": (now + dt.timedelta(days=expires_days)).strftime("%Y-%m-%dT%H:%M:%SZ") if expires_days else None}
     if engine_dir:
         document["engine"] = {"packages": [json.loads(p.read_text(encoding="utf-8"))
                                            for p in sorted(Path(engine_dir).glob("*.entry.json"))]}
-    if dsv41_member:                              # the frozen DeepSeek engine packages of Strata 0.2.13 and earlier (carried_dsv41)
+    if dsv41_member:                              # the frozen DeepSeek engine packages of Quasar 0.2.13 and earlier (carried_dsv41)
         document["dsv41"] = dsv41_member
     if shapes_dir:                                # the engines of model shapes (feed member shape_engines): each entry must name a shape
         entries = []
@@ -473,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
     pe.add_argument("--out", type=Path, required=True)
     pe.add_argument("--format", choices=feedmod.FORMATS, default="tar.gz")
     pe.add_argument("--url-prefix", default="engine/", help='where the archive sits relative to the feed ("" for flat GitHub release assets)')
-    pe.add_argument("--prefix", default="strata-engine", help="archive name prefix")
+    pe.add_argument("--prefix", default="quasar-engine", help="archive name prefix")
     pd = sub.add_parser("pack-drafter", help="a DFlash2 drafter file as a feed entry (feed member drafters)")
     pd.add_argument("pack", type=Path)
     pd.add_argument("--out", type=Path, required=True)
@@ -499,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
     bf.add_argument("--channel", default="stable")
     bf.add_argument("--engine", type=Path)
     bf.add_argument("--carry-dsv41", type=Path, metavar="PREVIOUS-FEED",
-                    help="the last published strata-feed.json: its dsv41 member (the DeepSeek engine of Strata 0.2.13 and earlier) is carried over, frozen")
+                    help="the last published quasar-feed.json: its dsv41 member (the DeepSeek engine of Quasar 0.2.13 and earlier) is carried over, frozen")
     bf.add_argument("--carry-dsv41-base", metavar="URL", help="the https folder of the release that holds those archives, e.g. " + DSV41_BASE_EXAMPLE)
     bf.add_argument("--no-dsv41-carry", action="store_true", help="build the feed without the frozen DeepSeek member (a test feed, or the owner's choice)")
     bf.add_argument("--shapes", type=Path, help="folder of the model-shape engines' .entry.json files (feed member shape_engines; pack-engine writes them for a package made with package_engine.py --shape)")
@@ -541,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({k: entry[k] for k in ("version", "platform", "size", "sha256")}, indent=1))
     elif a.cmd == "build-feed":
         if bool(a.carry_dsv41) == bool(a.no_dsv41_carry):
-            raise SystemExit("build-feed: say what happens to the frozen DeepSeek member: --carry-dsv41 <the last strata-feed.json> --carry-dsv41-base "
+            raise SystemExit("build-feed: say what happens to the frozen DeepSeek member: --carry-dsv41 <the last quasar-feed.json> --carry-dsv41-base "
                              f"{DSV41_BASE_EXAMPLE} (with the tag of the release that holds the archives), or --no-dsv41-carry")
         member = carried_dsv41(a.carry_dsv41, a.carry_dsv41_base) if a.carry_dsv41 else None
         doc = build_feed(a.out, key=_load_key(a.key), sequence=a.sequence, channel=a.channel, engine_dir=a.engine,

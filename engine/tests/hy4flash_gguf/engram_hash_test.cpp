@@ -1,5 +1,5 @@
 // Check Engram row hashing, history padding and embedding masks.
-#include "strata/hy4flash_gguf/engram.hpp"
+#include "quasar/hy4flash_gguf/engram.hpp"
 
 #include <cstdio>
 #include <string>
@@ -15,8 +15,8 @@ void check(bool ok, const std::string& what) {
 }
 
 /// hy4-flash's shape, with made-up constants: enough to exercise the hash's structure without a model.
-strata::hy4_flash::EngramHashParams synthetic() {
-    strata::hy4_flash::EngramHashParams p;
+quasar::hy4_flash::EngramHashParams synthetic() {
+    quasar::hy4_flash::EngramHashParams p;
     p.ngram_size = 3;
     p.heads_per_ngram = 8;
     p.columns = 16;
@@ -30,11 +30,11 @@ strata::hy4_flash::EngramHashParams synthetic() {
 }
 
 void structure() {
-    strata::hy4_flash::EngramHashParams p = synthetic();
+    quasar::hy4_flash::EngramHashParams p = synthetic();
     std::string err;
     check(p.check(err), "a complete parameter set is accepted" + (err.empty() ? "" : ": " + err));
 
-    strata::hy4_flash::EngramHashParams bad = p;
+    quasar::hy4_flash::EngramHashParams bad = p;
     bad.multipliers.pop_back();
     check(!bad.check(err), "one multiplier short is refused (they come from the file, not from a formula)");
     bad = p;
@@ -56,7 +56,7 @@ void structure() {
     // err still holds the message from the last negative case above; clear it so a success does not report
     // someone else's error text.
     err.clear();
-    const bool ran = strata::hy4_flash::engram_row_ids(p, toks, pos, prev, nullptr, 4, ids, valid, err);
+    const bool ran = quasar::hy4_flash::engram_row_ids(p, toks, pos, prev, nullptr, 4, ids, valid, err);
     check(ran, ran ? "the hash runs" : "the hash runs: " + err);
     check(ids.size() == 64 && valid.size() == 64, "16 columns for each of 4 tokens");
 
@@ -84,7 +84,7 @@ void structure() {
 
     // A position with no n-gram marks every column invalid.
     const uint8_t embd[4] = {0, 1, 0, 0};
-    check(strata::hy4_flash::engram_row_ids(p, toks, pos, prev, embd, 4, ids, valid, err), "with an embd flag");
+    check(quasar::hy4_flash::engram_row_ids(p, toks, pos, prev, embd, 4, ids, valid, err), "with an embd flag");
     bool masked = true;
     for (int c = 0; c < 16; ++c) masked &= valid[(size_t) (1 * 16 + c)] == 0.f;
     for (int c = 0; c < 16; ++c) masked &= valid[(size_t) (0 * 16 + c)] == 1.f;
@@ -97,13 +97,13 @@ void structure() {
 
     // Unsigned wrap: a token whose id times the multiplier overflows must not produce a negative row. This is
     // the one place a signed type would silently change the hash.
-    strata::hy4_flash::EngramHashParams big = p;
+    quasar::hy4_flash::EngramHashParams big = p;
     const int32_t huge[1] = {2000000000};
     const int32_t zero_pos[1] = {0};
     const int32_t no_prev[2] = {0, 0};
     std::vector<int64_t> bids;
     std::vector<float> bvalid;
-    check(strata::hy4_flash::engram_row_ids(big, huge, zero_pos, no_prev, nullptr, 1, bids, bvalid, err),
+    check(quasar::hy4_flash::engram_row_ids(big, huge, zero_pos, no_prev, nullptr, 1, bids, bvalid, err),
           "a token whose product overflows 64 bits still hashes");
     bool nonneg = true;
     for (int64_t v : bids) nonneg &= v >= 0;

@@ -1,17 +1,17 @@
-#include "strata/hy4flash_gguf/conversation_cache.hpp"
-#include "strata/hy4flash_gguf/kv_cache.hpp"
-#include "strata/hy4flash_gguf/indexer.hpp"
+#include "quasar/hy4flash_gguf/conversation_cache.hpp"
+#include "quasar/hy4flash_gguf/kv_cache.hpp"
+#include "quasar/hy4flash_gguf/indexer.hpp"
 #include "own/device.hpp"
-#include "strata/core/conversation_memory.hpp"
-#include "strata/hy4flash_gguf/mtp.hpp"
-#include "strata/hy4flash_gguf/serve.hpp"
+#include "quasar/core/conversation_memory.hpp"
+#include "quasar/hy4flash_gguf/mtp.hpp"
+#include "quasar/hy4flash_gguf/serve.hpp"
 
 #include <cuda_runtime.h>
 #include <algorithm>
 #include <cstdio>
 #include <stdexcept>
 
-namespace strata::hy4_flash {
+namespace quasar::hy4_flash {
 namespace {
 void checked(cudaError_t status) {
     if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
@@ -56,7 +56,7 @@ ConversationCache::ConversationCache(int mib, int slots)
     : budget_(size_t(mib) << 20), slots_(slots) {}
 
 void ConversationCache::event(const char* name, int tokens) const {
-    std::fprintf(stderr, "strata serve: conversation cache: %s %d tokens; parked=%zu bytes=%zu evictions=%zu\n",
+    std::fprintf(stderr, "quasar serve: conversation cache: %s %d tokens; parked=%zu bytes=%zu evictions=%zu\n",
                  name, tokens, entries_.size(), used_, evictions_);
 }
 
@@ -111,14 +111,14 @@ int ConversationCache::resume(const ServeState& s, float* hidden, const std::vec
         incoming.splice(incoming.end(), entries_, donor);
     }
     bool park = capture && need <= budget_ - held;
-    if (park || !incoming.empty()) checked(strata::hy4_flash::own::device_sync());
+    if (park || !incoming.empty()) checked(quasar::hy4_flash::own::device_sync());
     if (park) {
         while (entries_.size() >= slots_ || used_ > budget_ - held - need) {
             used_ -= entries_.front().bytes;
             entries_.pop_front();
             ++evictions_;
         }
-        park = strata::core::conversation_memory_admit(strata::core::available_host_bytes(), need, 0);
+        park = quasar::core::conversation_memory_admit(quasar::core::available_host_bytes(), need, 0);
     }
     if (park) {
         try {
@@ -160,4 +160,4 @@ int ConversationCache::resume(const ServeState& s, float* hidden, const std::vec
     }
     return best;
 }
-} // namespace strata::hy4_flash
+} // namespace quasar::hy4_flash

@@ -1,4 +1,4 @@
-"""Strata Quant (.strata v1.0) S_K codecs, 64-wide Block-Hadamard (s_xform=2),
+"""Quasar Quant (.strata v1.0) S_K codecs, 64-wide Block-Hadamard (s_xform=2),
 q8_1 activation quantizer, exact dot products, and in-HBM Block-LDL + MACaQ flip refinement.
 
 Exact super-block byte sizes (256 weights = 4 sub-groups of 64 weights, 6 B header):

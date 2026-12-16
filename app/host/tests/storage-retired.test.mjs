@@ -1,4 +1,4 @@
-// #6048: after 0.2.14 the DeepSeek models of an earlier Strata (strata_control/retired.py) disappeared from Settings -> Storage, so their
+// #6048: after 0.2.14 the DeepSeek models of an earlier Quasar (quasar_control/retired.py) disappeared from Settings -> Storage, so their
 // files (138 GB and 155 GB for the reporter) could no longer be seen or freed there; the Models page only says "no longer supported".
 // Storage lists them again, with Control's own line (no new text), their size when it is known, and the usual Delete, which opens the same
 // confirmation as any model (nothing is deleted without it). The files are never touched otherwise.

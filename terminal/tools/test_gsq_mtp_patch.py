@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 import gsq_mtp_patch as G  # noqa: E402
 import mtp_fetch  # noqa: E402
-from strata_control import netpolicy  # noqa: E402
+from quasar_control import netpolicy  # noqa: E402
 
 OFFSET, SIZE = 3_000_000, 3_700_000          # a 3.7 MB stand-in: the "draft layer" is the last 0.7 MB
 
@@ -135,7 +135,7 @@ class RealNumbers(unittest.TestCase):
     """The offsets and hashes setup pins for the three GSQ-RCO files agree with the published patch manifest (the draft layer is the last stretch of each file)."""
 
     def test_the_stretch_is_the_same_length_in_every_file(self):
-        from strata_control import qwen4_family as F
+        from quasar_control import qwen4_family as F
         for b in F.GSQ_BUILDS:
             row = F.GGUF_QUANTS[b]
             if "mtp_patch" not in row:                       # GSQ-RCO-Q2_K_XL (Intel Arc, 0.1.78) and SC117's abliterated files and UkisAI's Swift files were never offered with the old draft layer: no older file to patch

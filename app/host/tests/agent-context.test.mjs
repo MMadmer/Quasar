@@ -10,12 +10,12 @@ import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 import { buildProfile } from '../server/agent/profile.mjs';
-import { guardPressureCompaction } from '../server/agent/plugins/strata-compaction.mjs';
-import { apply as applyContextPlugin, projectForeignReasoning } from '../server/agent/plugins/strata-context.mjs';
+import { guardPressureCompaction } from '../server/agent/plugins/quasar-compaction.mjs';
+import { apply as applyContextPlugin, projectForeignReasoning } from '../server/agent/plugins/quasar-context.mjs';
 import { clipMessage, densityOf, estimateMessage, isContextOverflow, pressureNow, promptTokensOf, splitMessages, summaryBudget, usageOfEvent, SUMMARY_LANGUAGE_RULE, withSummaryLanguage } from '../server/agent/context-budget.mjs';
 
-const HARNESS = process.env.STRATA_HARNESS_DIR;
-const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
+const HARNESS = process.env.QUASAR_HARNESS_DIR;
+const skip = !HARNESS || !resolveHarness({ env: process.env }).ok ? 'QUASAR_HARNESS_DIR is not set to a built Harness' : false;
 
 test('#8798 a compaction request only forces off when the exact model supports it', async () => {
   for (const [label, info, compactionReasoning, expected] of [
@@ -117,7 +117,7 @@ test('only the default agent request gets the raised reply ceiling at 512K', asy
     modelOf: () => ({ contextWindow: 524288, maxTokens: 32768 }),
     streamWithSnapshot: options => options,
   };
-  const provider = 'strata-local';
+  const provider = 'quasar-local';
   const llm = {
     adapters: new Map([[provider, { adapter }]]),
     prepareCall: async () => ({ stream: options => adapter.streamWithSnapshot(options) }),
@@ -134,8 +134,8 @@ test('only the default agent request gets the raised reply ceiling at 512K', asy
 
 test('the profile loads the context plugin, so compaction and /compact read the measured prompt', () => {
   const profile = buildProfile({ local: [{ id: 'a', modelId: 'm', baseUrl: 'http://x', context: 65536 }], connections: [] });
-  assert.match(profile.patch, /"id": "strata-context"/);
-  assert.match(profile.patch, /strata-context\.mjs/);
+  assert.match(profile.patch, /"id": "quasar-context"/);
+  assert.match(profile.patch, /quasar-context\.mjs/);
 });
 
 test('density: the engine said 59,048 tokens for a prompt the Harness priced at 31,794', () => {
@@ -230,7 +230,7 @@ test('a late context refusal retries only the unsummarised messages', async t =>
   applyContextPlugin({ llm, inject: () => {} });
   const final = [];
   for await (const chunk of llm.stream({
-    purpose: 'compaction', provider: 'strata-local', model: 'fixture', sessionId: 'late-summary-refusal',
+    purpose: 'compaction', provider: 'quasar-local', model: 'fixture', sessionId: 'late-summary-refusal',
     messages: [...history, line('Condense this history.')], maxTokens: 256,
   })) final.push(chunk);
   t.diagnostic(JSON.stringify({ attempts: calls.length, sourceParts: calls.map(call => call.parts),
@@ -246,7 +246,7 @@ test('a late context refusal retries only the unsummarised messages', async t =>
 /** The scripted model server counting like the engine (3 characters a token here: logs and code) in a 32K window. */
 async function rig(t, { window = 32768, charsPerToken = 3, noCount = false, remote = false } = {}) {
   const worker = await startScriptedWorker({ window, charsPerToken, noCount });
-  const dir = mkdtempSync(join(tmpdir(), 'strata-ctx-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-ctx-'));
   const ws = join(dir, 'ws'); mkdirSync(ws, { recursive: true });
   const choice = remote ? { connectionId: 'summary-test', modelId: 'scripted-model' } : undefined;
   const bridge = createAgentBridge({ dataDir: dir,
@@ -265,7 +265,7 @@ const dense = 'q=0x1f ok;';   // 10 characters: 2.5 tokens by the Harness price,
 test('model switching in the real Harness preserves tool evidence without replaying foreign reasoning', { skip }, async t => {
   const first = await startScriptedWorker({ model: 'model-a', chunkDelayMs: 5 });
   const second = await startScriptedWorker({ model: 'model-b', chunkDelayMs: 5 });
-  const dir = mkdtempSync(join(tmpdir(), 'strata-model-switch-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quasar-model-switch-'));
   writeFileSync(join(dir, 'evidence.txt'), 'HANDOFF_EVIDENCE\n');
   const bridge = createAgentBridge({ dataDir: dir, localInstances: () => [
     { id: 'a', label: 'Model A', baseUrl: first.url, modelId: 'model-a', context: 32768 },
@@ -291,7 +291,7 @@ test('the plugin loads in the real Harness (a plugin that fails to import would 
   const { send, harnessLog } = await rig(t);
   const frames = await send('SCRIPT:echo hello');
   assert.equal(frames.at(-1).type, 'done');
-  assert.doesNotMatch(harnessLog(), /did not activate|failed to import|strata-context/, harnessLog());
+  assert.doesNotMatch(harnessLog(), /did not activate|failed to import|quasar-context/, harnessLog());
 });
 
 test('the packaged Harness skips a tiny compaction source between tool steps at 512K', { skip }, async (t) => {

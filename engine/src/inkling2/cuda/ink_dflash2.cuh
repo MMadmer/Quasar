@@ -1,10 +1,10 @@
 // engine/src/inkling2/cuda/ink_dflash2.cuh - opt-in DFlash 2 block-diffusion drafter for Inkling 2 (CUDA)
 //
 // MIT License
-// Copyright (c) 2026 Niko1221 and the Strata contributors
+// Copyright (c) 2026 Niko1221 and the Quasar contributors
 //
 // The drafter follows tjm8874's DFlash 2 implementation for the checkpoint incoai/Inkling-2-Mini-DFlash2 (Apache-2.0); the licence notices are in notices/.
-// Strata's own parts: the loader of the sidecar safetensors file, Q8 row-scaled block weights with a dp4a skinny GEMV, per-slot
+// Quasar's own parts: the loader of the sidecar safetensors file, Q8 row-scaled block weights with a dp4a skinny GEMV, per-slot
 // sliding-window rings, the batched block attention and the hooks into the existing drafting paths.
 //
 // What it is: 5 non-causal sliding-window (2048) transformer layers (32 query / 8 KV heads of 128, SwiGLU 6912, RoPE theta 1e4), each of whose two
@@ -25,7 +25,7 @@
 #include "ink_dflash2_kernels.cuh"
 #include "../../image/vae/safetensors_lite.hpp"
 
-namespace strata::ink {
+namespace quasar::ink {
 
 struct InkDFlash2 {
     InkCudaRunner& r;
@@ -40,10 +40,10 @@ struct InkDFlash2 {
     float theta = 10000.0f;
     int mask_id = 200056;
     bool host_codebooks = false;
-    double conf_pow = std::getenv("STRATA_INK_DFLASH2_CONF_POW") ? std::atof(std::getenv("STRATA_INK_DFLASH2_CONF_POW")) : 1.0;   // < 1 trusts the selector more
-    bool w4 = false;   // 4-bit block weights (tight-VRAM cards; STRATA_INK_DFLASH2_W4=0|1)
+    double conf_pow = std::getenv("QUASAR_INK_DFLASH2_CONF_POW") ? std::atof(std::getenv("QUASAR_INK_DFLASH2_CONF_POW")) : 1.0;   // < 1 trusts the selector more
+    bool w4 = false;   // 4-bit block weights (tight-VRAM cards; QUASAR_INK_DFLASH2_W4=0|1)
     bool f32 = false;  // NV-OLDER: a card below sm_80: the BF16 matrices are held as FP32 and multiplied with cuBLAS FP32 (see df2_f32_path), the head screen is a dp4a kernel
-    bool screen_cublas = false;   // the head screen runs through the cuBLAS INT8 GEMM (sm_80+; STRATA_INK_DFLASH2_SCREEN=cublas|kernel decides)
+    bool screen_cublas = false;   // the head screen runs through the cuBLAS INT8 GEMM (sm_80+; QUASAR_INK_DFLASH2_SCREEN=cublas|kernel decides)
     float *d_ix_f = nullptr, *d_icn_f = nullptr;   // f32 form of the ingest inputs
     Df2Variant var;
     __nv_bfloat16* d_xb = nullptr;   // bf16 copy of the activation for the bf16 variant
@@ -106,9 +106,9 @@ struct InkDFlash2 {
     bool draft_b1_graph_tried = false;
     std::vector<int32_t> ing_src_, ing_sl_, ing_ps_, ing_cnt_, ing_seq_sl_, ing_seq_ps_;
     std::vector<int64_t> ing_mx_, ing_mn_;
-    // stats (STRATA_INK_DFLASH2_PROF=1: GPU time of the ingest and draft calls, printed every 200 drafts and at exit)
+    // stats (QUASAR_INK_DFLASH2_PROF=1: GPU time of the ingest and draft calls, printed every 200 drafts and at exit)
     long n_drafts_run = 0, n_ingest_rows = 0;
-    bool prof = std::getenv("STRATA_INK_DFLASH2_PROF") != nullptr;
+    bool prof = std::getenv("QUASAR_INK_DFLASH2_PROF") != nullptr;
     std::vector<std::pair<cudaEvent_t, cudaEvent_t>> prof_pend;
     double prof_ingest_ms = 0, prof_draft_ms = 0;
     long prof_ingest_calls = 0;
@@ -152,8 +152,8 @@ struct InkDFlash2 {
     }
 
     bool load(const std::string& path, int slots, std::string& err) {
-        strata::image::StFile st;
-        const std::string he = strata::image::st_read_header(path, st);
+        quasar::image::StFile st;
+        const std::string he = quasar::image::st_read_header(path, st);
         if (!he.empty()) { err = "dflash2 file: " + he; return false; }
         max_slots = std::max(1, std::min(slots, 64));
         V = m.man.c.vocab_unpadded;
@@ -161,7 +161,7 @@ struct InkDFlash2 {
         V_gemm = V_u & ~3;   // the int8 tensor-core GEMM wants multiples of 4: the last <= 3 vocabulary rows (never drafted) are left out of the candidates
         f32 = m.sm_cc < 80;
         screen_cublas = m.sm_cc >= 61 && m.sm_cc != 70;   // the cuBLAS INT8 GEMM exists from sm_61; sm_60 (P100, emulated dp4a) and sm_70 (V100: hardware dp4a, the kernel is 0.4 ms a draft faster than the cuBLAS INT8 GEMM) run the dp4a kernel
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_SCREEN")) {   // for the A/B of the two screens (the cuBLAS INT8 GEMM wants sm_61 or newer)
+        if (const char* e = std::getenv("QUASAR_INK_DFLASH2_SCREEN")) {   // for the A/B of the two screens (the cuBLAS INT8 GEMM wants sm_61 or newer)
             if (std::string(e) == "kernel") screen_cublas = false;
             else if (std::string(e) == "cublas" && m.sm_cc >= 61) screen_cublas = true;
         }
@@ -169,7 +169,7 @@ struct InkDFlash2 {
             err = "the DFlash 2 drafter needs the Q8 unembed screen and an sm_60+ card";
             return false;
         }
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_F32")) {   // test hook: the FP32 form on an sm_80+ card too
+        if (const char* e = std::getenv("QUASAR_INK_DFLASH2_F32")) {   // test hook: the FP32 form on an sm_80+ card too
             if (std::string(e) == "1") f32 = true;
         }
         df2_f32_path() = f32;
@@ -183,7 +183,7 @@ struct InkDFlash2 {
                 err = "dflash2 file: tensor " + name + " has another type or size";
                 return false;
             }
-            const std::string e = strata::image::st_read_tensor(path, st, it->second, host);
+            const std::string e = quasar::image::st_read_tensor(path, st, it->second, host);
             if (!e.empty()) { err = "dflash2 file: " + e; return false; }
             return true;
         };
@@ -194,7 +194,7 @@ struct InkDFlash2 {
                 err = "dflash2 file: tensor " + name + " is missing or has another type or size";
                 return false;
             }
-            const std::string e = strata::image::st_read_tensor(path, st, it->second, host);
+            const std::string e = quasar::image::st_read_tensor(path, st, it->second, host);
             if (!e.empty()) { err = "dflash2 file: " + e; return false; }
             return true;
         };
@@ -344,7 +344,7 @@ struct InkDFlash2 {
             (void)ink_cuda_mem_info(&vf, &vt);
             host_codebooks = m.all_sf4_vram || (vt > 0 && vt < (24ull << 30));   // 206 MiB that 16 GB cards cannot spare; 7 x 17 rows of 512 B per draft
         }
-        if (const char* e = std::getenv("STRATA_INK_DFLASH2_CODEBOOK")) host_codebooks = (std::string(e) == "host");
+        if (const char* e = std::getenv("QUASAR_INK_DFLASH2_CODEBOOK")) host_codebooks = (std::string(e) == "host");
         for (int which = 0; which < 2; ++which) {
             const std::string name = which == 0 ? "candidate_selector.predecessor_codebook" : "candidate_selector.successor_codebook";
             const size_t n = (size_t)V * df2::kRank;
@@ -371,16 +371,16 @@ struct InkDFlash2 {
             cudaFree(d_t);
         }
         if (!alloc_scratch(err)) return false;
-        if (const char* dump = std::getenv("STRATA_INK_DFLASH2_DUMP")) {
+        if (const char* dump = std::getenv("QUASAR_INK_DFLASH2_DUMP")) {
             if (!dump_sidecar(dump)) std::fprintf(stderr, "[InkDFlash2] could not write %s\n", dump);
             else std::fprintf(stderr, "[InkDFlash2] wrote the pre-quantized sidecar %s\n", dump);
         }
         return true;
     }
 
-    // Writes the weights as they sit on the card (the engine's own quantization) as a safetensors file: format "strata-dflash2-q1".
+    // Writes the weights as they sit on the card (the engine's own quantization) as a safetensors file: format "quasar-dflash2-q1".
     // bf16 / f32 tensors under the checkpoint's names; a quantized matrix NAME as NAME.q (I8 or U8 codes), NAME.s (F32 row scales, F16 scales per 32, or UE4M3 scales per 16),
-    // NAME.o (F32 tensor scale, SF4 only); __metadata__ {"format": "strata-dflash2-q1", "variant": "q8" | "q4" | "sf4" | "mix" | "mixq4" | "bf16"}.
+    // NAME.o (F32 tensor scale, SF4 only); __metadata__ {"format": "quasar-dflash2-q1", "variant": "q8" | "q4" | "sf4" | "mix" | "mixq4" | "bf16"}.
     bool dump_sidecar(const std::string& path_out) {
         if (f32) return false;   // the matrices sit as FP32 here; the sidecar format is BF16
         struct It { std::string name, dtype; std::vector<int64_t> shape; const void* dev; const void* host; size_t bytes; };
@@ -429,7 +429,7 @@ struct InkDFlash2 {
         std::string vname;
         if (var.attn == var.ffn) vname = names[var.attn];
         else vname = (var.attn == 1 && var.ffn == 3) ? "mix" : ((var.attn == 1 && var.ffn == 2) ? "mixq4" : "mixed");
-        std::string js = "{\"__metadata__\":{\"format\":\"strata-dflash2-q1\",\"variant\":\"" + vname + "\"}";
+        std::string js = "{\"__metadata__\":{\"format\":\"quasar-dflash2-q1\",\"variant\":\"" + vname + "\"}";
         size_t off = 0;
         for (const It& it : its) {
             js += ",\"" + it.name + "\":{\"dtype\":\"" + it.dtype + "\",\"shape\":[";
@@ -942,4 +942,4 @@ struct InkDFlash2 {
     }
 };
 
-}  // namespace strata::ink
+}  // namespace quasar::ink

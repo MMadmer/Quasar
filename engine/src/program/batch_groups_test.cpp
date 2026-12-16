@@ -3,19 +3,19 @@
 //   1. `auto` picks the most groups, at most one per stage, that divide the slots;
 //   2. a layer split with --batch >= 2 and no --batch-groups means `auto` (0.1.41);
 //   3. --batch-mtp (or --adapt-async 1) turns that default into one group, and says which feature did it;
-//      with STRATA_PIPED_MTP and one slot per group, --batch-mtp keeps the pipeline and drafts in it;
+//      with QUASAR_PIPED_MTP and one slot per group, --batch-mtp keeps the pipeline and drafts in it;
 //   4. a number or `auto` given explicitly is honoured, with or without those features;
 //   5. no layer split: the number given (1) stays;
-//   6. STRATA_PIPE_ADAPT_EVERY: off unless a positive number; a round is due after N group windows, never with the tier
+//   6. QUASAR_PIPE_ADAPT_EVERY: off unless a positive number; a round is due after N group windows, never with the tier
 //      off, beside --adapt-async, while a prompt is read or while the last round's copies are in flight;
-//   7. STRATA_PIPE_ADAPT_EVERY=auto: starts at kPipeAdaptStart; a round that moved nearly all it may halves the
+//   7. QUASAR_PIPE_ADAPT_EVERY=auto: starts at kPipeAdaptStart; a round that moved nearly all it may halves the
 //      interval, one that moved little doubles it, both within kPipeAdaptMin..kPipeAdaptMax.
-#include "strata/program/batch_groups.hpp"
-#include "strata/core/batch_rows.hpp"
+#include "quasar/program/batch_groups.hpp"
+#include "quasar/core/batch_rows.hpp"
 
 #include <cstdio>
 
-namespace bg = strata::program::batch_groups;
+namespace bg = quasar::program::batch_groups;
 
 namespace {
 int g_fail = 0;
@@ -41,8 +41,8 @@ int main() {
     int rows[16]; int64_t pos[16] = {};
     for (int i = 0; i < 16; ++i) rows[i] = i;
     const int fallback = bg::mtp_fallback_rows(16, 2, 8, 16);
-    check(!strata::core::batch_rows_error(rows, 16, pos, 16, fallback, 0, true, 16) &&
-          !strata::core::batch_rows_error(rows + 8, 8, pos, 16, fallback, 8, true, 16),
+    check(!quasar::core::batch_rows_error(rows, 16, pos, 16, fallback, 0, true, 16) &&
+          !quasar::core::batch_rows_error(rows + 8, 8, pos, 16, fallback, 8, true, 16),
           "fallback verifier and handoff accept admissions and the second group");
     check(bg::wide_batch_rows(true, 8, 4, 16) == 16, "wide DF2: four slots can use all 16 rows");
     check(bg::wide_batch_rows(false, 8, 4, 16) == 8, "wide native MTP retains its prior reservation");
@@ -82,34 +82,34 @@ int main() {
         i.mtp_serial = true;
         r = bg::resolve(i);
         check(r.groups == 1 && r.from_auto && r.serial == bg::Serial::BatchMtp && r.would_be == 2 && !r.mtp_dropped,
-              "STRATA_BATCH_MTP_SERIAL: one group, because of --batch-mtp");
+              "QUASAR_BATCH_MTP_SERIAL: one group, because of --batch-mtp");
         check(bg::serial_what(r.serial)[0] == '-', "the reason names the feature");
     }
-    {   // STRATA_PIPED_MTP: the pipelined groups draft too, with any number of slots per group
+    {   // QUASAR_PIPED_MTP: the pipelined groups draft too, with any number of slots per group
         bg::Input i = in(4, 3);
         i.batch_mtp = true;
         i.mtp_piped = true;
         auto r = bg::resolve(i);
         check(r.groups == 4 && r.mtp_piped && !r.mtp_dropped && r.serial == bg::Serial::None,
-              "STRATA_PIPED_MTP, 4 slots on 4 GPUs: 4 groups of 1 slot, and the drafts stay");
+              "QUASAR_PIPED_MTP, 4 slots on 4 GPUs: 4 groups of 1 slot, and the drafts stay");
         i.batch = 8;   // two slots per group: the group's window carries both slots' rows, each with its own drafts
         r = bg::resolve(i);
         check(r.groups == 4 && r.mtp_piped && !r.mtp_dropped && r.serial == bg::Serial::None,
-              "STRATA_PIPED_MTP, 8 slots on 4 GPUs: 4 groups of 2 slots, and the drafts stay");
+              "QUASAR_PIPED_MTP, 8 slots on 4 GPUs: 4 groups of 2 slots, and the drafts stay");
         i.batch = 4;
         i.mtp_serial = true;   // asked for the serial windows: those win
         r = bg::resolve(i);
         check(r.groups == 1 && !r.mtp_piped && r.serial == bg::Serial::BatchMtp,
-              "STRATA_PIPED_MTP with STRATA_BATCH_MTP_SERIAL: one serial group");
+              "QUASAR_PIPED_MTP with QUASAR_BATCH_MTP_SERIAL: one serial group");
         i.mtp_serial = false;
         i.batch_mtp = false;
         r = bg::resolve(i);
-        check(r.groups == 4 && !r.mtp_piped && !r.mtp_dropped, "STRATA_PIPED_MTP without --batch-mtp: nothing to draft");
+        check(r.groups == 4 && !r.mtp_piped && !r.mtp_dropped, "QUASAR_PIPED_MTP without --batch-mtp: nothing to draft");
         i.batch_mtp = true;
         i.set = true;
         i.given = 1;   // one group: the serial windows, where --batch-mtp's own drafts run
         r = bg::resolve(i);
-        check(r.groups == 1 && !r.mtp_piped && !r.mtp_dropped, "STRATA_PIPED_MTP, --batch-groups 1: the serial path, --batch-mtp runs there");
+        check(r.groups == 1 && !r.mtp_piped && !r.mtp_dropped, "QUASAR_PIPED_MTP, --batch-groups 1: the serial path, --batch-mtp runs there");
     }
     {   // 0.1.49.2 port: --batch-groups given EXPLICITLY (a number or `auto`) must not silently
         // drop the drafts: the operator asked for those groups, and one slot per group still drafts.
@@ -121,31 +121,31 @@ int main() {
         i.given = 4;
         auto r = bg::resolve(i);
         check(r.groups == 4 && r.mtp_piped && !r.mtp_dropped && r.serial == bg::Serial::None,
-              "STRATA_PIPED_MTP, --batch-groups auto given: 4 groups of 1 slot, and the drafts stay");
+              "QUASAR_PIPED_MTP, --batch-groups auto given: 4 groups of 1 slot, and the drafts stay");
         i.auto_given = false;  // --batch-groups 4
         r = bg::resolve(i);
         check(r.groups == 4 && r.mtp_piped && !r.mtp_dropped && r.serial == bg::Serial::None,
-              "STRATA_PIPED_MTP, --batch-groups 4 given: 4 groups of 1 slot, and the drafts stay");
+              "QUASAR_PIPED_MTP, --batch-groups 4 given: 4 groups of 1 slot, and the drafts stay");
         i.given = 2;           // two slots per group: the group's window carries both slots' rows
         r = bg::resolve(i);
         check(r.groups == 2 && r.mtp_piped && !r.mtp_dropped,
-              "STRATA_PIPED_MTP, --batch-groups 2 given: 2 groups of 2 slots, and the drafts stay");
+              "QUASAR_PIPED_MTP, --batch-groups 2 given: 2 groups of 2 slots, and the drafts stay");
     }
-    {   // 0.2.7: two NVIDIA cards pipeline by default; the serial default is opt-in (STRATA_BATCH_GROUPS_NV_SERIAL=1, STRATA_DEFAULTS=026)
+    {   // 0.2.7: two NVIDIA cards pipeline by default; the serial default is opt-in (QUASAR_BATCH_GROUPS_NV_SERIAL=1, QUASAR_DEFAULTS=026)
         check(!bg::nv_serial_wanted(nullptr, false), "NV_SERIAL unset: the pipeline");
         check(!bg::nv_serial_wanted("", false), "NV_SERIAL empty: the pipeline");
         check(!bg::nv_serial_wanted("0", false), "NV_SERIAL=0: the pipeline");
         check(bg::nv_serial_wanted("1", false), "NV_SERIAL=1: serial");
         check(bg::nv_serial_wanted("yes", false), "NV_SERIAL=yes: serial");
-        check(bg::nv_serial_wanted(nullptr, true), "STRATA_DEFAULTS=026: serial (v0.2.6's behaviour)");
-        check(!bg::nv_serial_wanted("0", true), "an explicit NV_SERIAL=0 wins over STRATA_DEFAULTS=026");
-        check(bg::nv_serial_wanted("", true), "NV_SERIAL empty and STRATA_DEFAULTS=026: serial");
+        check(bg::nv_serial_wanted(nullptr, true), "QUASAR_DEFAULTS=026: serial (v0.2.6's behaviour)");
+        check(!bg::nv_serial_wanted("0", true), "an explicit NV_SERIAL=0 wins over QUASAR_DEFAULTS=026");
+        check(bg::nv_serial_wanted("", true), "NV_SERIAL empty and QUASAR_DEFAULTS=026: serial");
         bg::Input i = in(4, 1);
         i.nv_serial_faster = bg::nv_serial_wanted(nullptr, false);
         auto r = bg::resolve(i);
         check(r.groups == 2 && r.serial == bg::Serial::None, "2 cards, 4 slots, nothing given: 2 pipelined groups, whatever the residency");
     }
-    {   // STRATA_PIPED_MTP unset: nothing changes, whatever --batch-mtp and the groups say
+    {   // QUASAR_PIPED_MTP unset: nothing changes, whatever --batch-mtp and the groups say
         bg::Input i = in(4, 1);
         i.batch_mtp = true;
         auto r = bg::resolve(i);
@@ -162,7 +162,7 @@ int main() {
         i.mtp_serial = true;
         r = bg::resolve(i);
         check(r.groups == 1 && !r.mtp_piped && !r.mtp_dropped && r.serial == bg::Serial::BatchMtp,
-              "unset, STRATA_BATCH_MTP_SERIAL: one serial group (as before)");
+              "unset, QUASAR_BATCH_MTP_SERIAL: one serial group (as before)");
     }
     {
         bg::Input i = in(2, 1);
@@ -176,7 +176,7 @@ int main() {
         i.adapt_async = true;
         check(bg::resolve(i).serial == bg::Serial::AdaptAsync, "both: --adapt-async 1 still gives one group");
         i.mtp_serial = true;
-        check(bg::resolve(i).serial == bg::Serial::BatchMtp, "both with STRATA_BATCH_MTP_SERIAL: --batch-mtp is named");
+        check(bg::resolve(i).serial == bg::Serial::BatchMtp, "both with QUASAR_BATCH_MTP_SERIAL: --batch-mtp is named");
     }
     {   // nothing to give way: the slots do not divide, so auto is one group anyway and there is nothing to say
         bg::Input i = in(3, 1);
@@ -232,7 +232,7 @@ int main() {
         check(bg::resolve(i).groups == 2, "an explicit number without a split is returned (the engine warns)");
     }
 
-    // STRATA_PIPE_ADAPT_EVERY
+    // QUASAR_PIPE_ADAPT_EVERY
     check(bg::pipe_adapt_every(nullptr) == 0 && bg::pipe_adapt_every("") == 0 && bg::pipe_adapt_every("0") == 0,
           "pipe adapt: unset, empty or 0 is off");
     check(bg::pipe_adapt_every("-5") == 0 && bg::pipe_adapt_every("off") == 0, "pipe adapt: negative or not a number is off");
@@ -267,7 +267,7 @@ int main() {
         check(!bg::pipe_adapt_due(q), "pipe adapt: never while the last round's copies are in flight");
     }
 
-    // STRATA_PIPE_ADAPT_EVERY=auto
+    // QUASAR_PIPE_ADAPT_EVERY=auto
     check(bg::pipe_adapt_auto("auto") && !bg::pipe_adapt_auto("64") && !bg::pipe_adapt_auto(nullptr) && !bg::pipe_adapt_auto(""),
           "pipe adapt auto: only the word auto");
     check(bg::pipe_adapt_every("auto") == bg::kPipeAdaptStart, "pipe adapt auto: starts at its first interval");
@@ -282,7 +282,7 @@ int main() {
     check(bg::pipe_adapt_next(0, 96, 96) == 0 && bg::pipe_adapt_next(32, 96, 0) == 32,
           "pipe adapt auto: nothing to adjust when the rounds or the swaps are off");
 
-    // STRATA_SLOT_READ_WIDE / STRATA_SLOT_READ_AHEAD (#5866, #5868): off unless set, and only beside what they build on
+    // QUASAR_SLOT_READ_WIDE / QUASAR_SLOT_READ_AHEAD (#5866, #5868): off unless set, and only beside what they build on
     check(!bg::switch_on(nullptr) && !bg::switch_on("") && !bg::switch_on("0") && bg::switch_on("1") && bg::switch_on("2"),
           "slot read switches: unset, empty and 0 are off");
     check(!bg::slot_read_wide_on(nullptr, nullptr) && !bg::slot_read_wide_on("1", nullptr) && !bg::slot_read_wide_on(nullptr, "1") &&
@@ -292,22 +292,22 @@ int main() {
           !bg::slot_read_ahead_on("1", "1", "0") && bg::slot_read_ahead_on("1", "1", "1"),
           "slot read ahead: only with the slot read, the wide read and its own switch");
 
-    // STRATA_DF2_MAX_ACTIVE_SLOTS / STRATA_DF2_BATCH_AUTO (#8956): opt-in batch DFlash2 backoff
+    // QUASAR_DF2_MAX_ACTIVE_SLOTS / QUASAR_DF2_BATCH_AUTO (#8956): opt-in batch DFlash2 backoff
     check(bg::df2_max_active_slots(nullptr, nullptr, true) == 0 &&
           bg::df2_max_active_slots("", "", true) == 0 &&
           bg::df2_max_active_slots(nullptr, "0", true) == 0,
           "df2 backoff: unset defaults stay off");
     check(bg::df2_max_active_slots(nullptr, "1", true) == bg::kDf2AutoMaxActiveSlots,
-          "df2 backoff: STRATA_DF2_BATCH_AUTO=1 defaults to 4 active slots on native GGUF");
+          "df2 backoff: QUASAR_DF2_BATCH_AUTO=1 defaults to 4 active slots on native GGUF");
     check(bg::df2_max_active_slots(nullptr, "1", false) == 0,
-          "df2 backoff: STRATA_DF2_BATCH_AUTO=1 stays off on non-native packs unless explicit threshold set");
+          "df2 backoff: QUASAR_DF2_BATCH_AUTO=1 stays off on non-native packs unless explicit threshold set");
     check(bg::df2_max_active_slots("6", nullptr, false) == 6 &&
           bg::df2_max_active_slots("4", "1", true) == 4 &&
           bg::df2_max_active_slots("8", "1", true) == 8,
-          "df2 backoff: explicit STRATA_DF2_MAX_ACTIVE_SLOTS sets threshold");
+          "df2 backoff: explicit QUASAR_DF2_MAX_ACTIVE_SLOTS sets threshold");
     check(bg::df2_max_active_slots("0", "1", true) == 0 &&
           bg::df2_max_active_slots("-2", "1", true) == 0,
-          "df2 backoff: explicit <=0 disables STRATA_DF2_BATCH_AUTO=1");
+          "df2 backoff: explicit <=0 disables QUASAR_DF2_BATCH_AUTO=1");
     check(!bg::df2_batch_backoff(16, 0) && !bg::df2_batch_backoff(1, 4) && !bg::df2_batch_backoff(4, 4),
           "df2 backoff: active <= threshold or disabled keeps DFlash2 active");
     check(bg::df2_batch_backoff(5, 4) && bg::df2_batch_backoff(16, 4) && bg::df2_batch_backoff(32, 4),

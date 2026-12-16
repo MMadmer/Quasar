@@ -1,4 +1,4 @@
-// src/q4lite/q4_moe_cpu_rdna23.cpp - the STRATA_RDNA23 hybrid MoE worker pool (bit-exact against the scalar CPU expert of q4_moe_cpu.cpp).
+// src/q4lite/q4_moe_cpu_rdna23.cpp - the QUASAR_RDNA23 hybrid MoE worker pool (bit-exact against the scalar CPU expert of q4_moe_cpu.cpp).
 //
 // Compiled for the baseline ISA: the pool, its threads, the CPU check, the tables and the self-test run on any x86-64 (and are reached by every
 // q4lite build), so none of them may sit in a wide-ISA file (#795).  The AVX-512 kernels are q4_moe_cpu_rdna23_avx512.cpp's, the only file built
@@ -29,12 +29,12 @@
 #define Q4_RDNA23_USE_AVX512 0
 #endif
 
-namespace strata::q4lite::cpu {
+namespace quasar::q4lite::cpu {
 
 namespace {
 
 int detect_default_threads() {
-    if (const char* e = std::getenv("STRATA_RDNA23_THREADS")) {
+    if (const char* e = std::getenv("QUASAR_RDNA23_THREADS")) {
         const int v = std::atoi(e);
         if (v > 0) return std::min(v, 64);
     }
@@ -612,4 +612,4 @@ bool rdna23_cpu_moe_selftest(std::string& report) {
 #endif
 }
 
-}  // namespace strata::q4lite::cpu
+}  // namespace quasar::q4lite::cpu

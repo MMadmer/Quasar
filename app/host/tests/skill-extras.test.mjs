@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { copySkillExtras, materializeSkills } from '../server/skill-files.mjs';
 import { skillInfoFrom } from '../server/agent/skills-used.mjs';
 
-const scratch = () => mkdtempSync(join(tmpdir(), 'strata-skill-extras-'));
+const scratch = () => mkdtempSync(join(tmpdir(), 'quasar-skill-extras-'));
 const cleanup = dir => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* best effort */ } };
 const put = (file, text) => { mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(file, text); };
 

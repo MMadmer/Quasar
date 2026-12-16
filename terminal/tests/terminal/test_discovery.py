@@ -1,5 +1,5 @@
-"""Tester report 2026-10-18, T03 / T04 / T05: existing models are found the same way by the launch screens, `strata models list`, the
-own-files import and `strata launch` (strata_control/discovery.py), with a mock of the desktop app's folders and a Gyro-S file header
+"""Tester report 2026-10-18, T03 / T04 / T05: existing models are found the same way by the launch screens, `quasar models list`, the
+own-files import and `quasar launch` (quasar_control/discovery.py), with a mock of the desktop app's folders and a Gyro-S file header
 (TQK6 / TQK7 experts, the one-file layout)."""
 
 from __future__ import annotations
@@ -15,10 +15,10 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from strata_cli.launch import modelstate, settings as S
-from strata_cli.launch.catalog import Catalog
-from strata_cli.launch.runner import Runner
-from strata_control import discovery, models
+from quasar_cli.launch import modelstate, settings as S
+from quasar_cli.launch.catalog import Catalog
+from quasar_cli.launch.runner import Runner
+from quasar_control import discovery, models
 from tests.terminal.launch_support import HW_12
 
 GYRO_S = "Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf"
@@ -58,19 +58,19 @@ class GuiLayout(unittest.TestCase):
     """The desktop app's folders, as the Windows (and Linux) app lays them out, plus an empty Terminal folder."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="strata-discovery-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="quasar-discovery-")
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
         self.base = base
         self.env = {"LOCALAPPDATA": str(base / "local"), "XDG_DATA_HOME": str(base / "local"), "APPDATA": str(base / "roaming"),
                     "XDG_CONFIG_HOME": str(base / "config"), "USERPROFILE": str(base / "home"), "HOME": str(base / "home"),
                     "XDG_STATE_HOME": str(base / "state"), "XDG_DOCUMENTS_DIR": ""}
-        settings = Path(self.env["APPDATA"]) / "Strata" if os.name == "nt" else Path(self.env["XDG_CONFIG_HOME"]) / "strata"
+        settings = Path(self.env["APPDATA"]) / "Quasar" if os.name == "nt" else Path(self.env["XDG_CONFIG_HOME"]) / "quasar"
         self.settings_path = settings / "settings.json"
         patch = mock.patch.dict(os.environ, self.env)
         patch.start()
         self.addCleanup(patch.stop)
-        for key in ("STRATA_INSTALL_DIR", "STRATA_SETTINGS_FILE", "STRATA_COMPONENTS_DIR", "STRATA_DOCUMENTS_DIR"):
+        for key in ("QUASAR_INSTALL_DIR", "QUASAR_SETTINGS_FILE", "QUASAR_COMPONENTS_DIR", "QUASAR_DOCUMENTS_DIR"):
             patch = mock.patch.dict(os.environ)
             patch.start()
             self.addCleanup(patch.stop)
@@ -86,12 +86,12 @@ class GuiLayout(unittest.TestCase):
         real = Path(models.__file__).resolve().parents[1]
         shutil.copy(real / "setup.py", self.terminal)
         (self.terminal / "tools").mkdir()
-        shutil.copy(real / "tools" / "strata_mcp.py", self.terminal / "tools")
-        p = mock.patch("strata_cli.launch.catalog.installer_folder", return_value=self.terminal)
+        shutil.copy(real / "tools" / "quasar_mcp.py", self.terminal / "tools")
+        p = mock.patch("quasar_cli.launch.catalog.installer_folder", return_value=self.terminal)
         p.start()
         self.addCleanup(p.stop)
         self.install = discovery.app_install_dir()
-        self.docs = base / "home" / "Documents" / "Strata"
+        self.docs = base / "home" / "Documents" / "Quasar"
         gyro = self.docs / "Models" / "gyro-Gyro-S"
         gyro.mkdir(parents=True)
         self.gguf = gyro / GYRO_S
@@ -108,11 +108,11 @@ class GuiLayout(unittest.TestCase):
         engine.write_bytes(b"e")
         tok = self.docs / "packs" / "gyro-gyro-s" / "tokenizer"
         (tok / "vocab.json").write_text("{}")
-        self.cfg = {"exe": "component:strata-engine", "tokenizer": str(tok), "model_name": "qwen3.8-flash-next-gyro-gyro-s",
+        self.cfg = {"exe": "component:quasar-engine", "tokenizer": str(tok), "model_name": "qwen3.8-flash-next-gyro-gyro-s",
                     "args": ["--pack", str(self.docs / "packs" / "gyro-gyro-s"), "--native", str(self.gguf), "--ple-gguf", str(self.gguf),
                              "--mtp", str(self.docs / "mtp" / "rt"), "--max-context", "131072", "--kv", "int8", "--vision"],
                     "vision": {"exe": str(engine), "mmproj": str(self.mmproj), "model": str(self.gguf), "gpu": False}}
-        self.config_path = self.install / "strata-gyro-gyro-s.json"
+        self.config_path = self.install / "quasar-gyro-gyro-s.json"
         self.config_path.write_text(json.dumps(self.cfg))
         (self.install.parent / "app-settings.json").write_text(json.dumps({"data_dir": str(self.docs), "installs": [str(self.install)]}))
 
@@ -136,7 +136,7 @@ class GuiLayout(unittest.TestCase):
     def test_cli_list_names_where_it_looked_when_nothing_is_found(self):
         self.config_path.unlink()
         out = io.StringIO()
-        from strata_cli.cli import main
+        from quasar_cli.cli import main
         with redirect_stdout(out):
             code = main(["models", "list"])
         self.assertEqual(code, 0)
@@ -150,9 +150,9 @@ class GuiLayout(unittest.TestCase):
         self.assertEqual([p.source for p in discovery.places(explicit=str(other))], ["explicit"])
 
     def test_a_remembered_older_install_and_the_app_install_are_both_listed(self):
-        old = self.base / "T-Strata"
+        old = self.base / "T-Quasar"
         old.mkdir()
-        (old / "strata-qwen-iq3_xxs.json").write_text(json.dumps({"exe": "e", "tokenizer": "t", "args": []}))
+        (old / "quasar-qwen-iq3_xxs.json").write_text(json.dumps({"exe": "e", "tokenizer": "t", "args": []}))
         settings = self.settings_path
         settings.parent.mkdir(parents=True)
         settings.write_text(json.dumps({"installs": [str(old)]}))
@@ -161,11 +161,11 @@ class GuiLayout(unittest.TestCase):
         self.assertEqual(got["install_dir_source"], "remembered")
 
     def test_inside_the_app_an_older_install_is_still_not_adopted(self):
-        old = self.base / "T-Strata"
+        old = self.base / "T-Quasar"
         old.mkdir()
-        (old / "strata-x.json").write_text(json.dumps({"exe": "e", "tokenizer": "t", "args": []}))
+        (old / "quasar-x.json").write_text(json.dumps({"exe": "e", "tokenizer": "t", "args": []}))
         app_settings = self.install.parent / "app-settings.json"
-        with mock.patch.dict(os.environ, {"STRATA_SETTINGS_FILE": str(app_settings)}):
+        with mock.patch.dict(os.environ, {"QUASAR_SETTINGS_FILE": str(app_settings)}):
             settings = self.settings_path
             settings.parent.mkdir(parents=True)
             settings.write_text(json.dumps({"installs": [str(old)]}))
@@ -204,7 +204,7 @@ class GuiLayout(unittest.TestCase):
         plan = models.plan_import(str(folder))
         self.assertIn("multiple_model_groups", plan["issues"])
         self.assertEqual(sorted((h["family"], h["model"]) for h in plan["folder_holds"]), [("gyro", "Gyro-M"), ("gyro", "Gyro-S")])
-        from strata_cli.cli import _import_problem
+        from quasar_cli.cli import _import_problem
         text = _import_problem(plan)
         self.assertIn("more than one model", text)
         self.assertIn("holds 2 models", text)
@@ -256,7 +256,7 @@ class GuiLayout(unittest.TestCase):
         self.assertEqual(plan["issues"], [])
         self.assertEqual(plan["candidate_selection"]["basis"], "same_layout_other_build")
         self.assertEqual(plan["candidate_selection"]["model"], "Gyro-S")           # the closest by expert formats
-        self.assertTrue(any("not exactly a build Strata has tested" in m for m in plan["messages"]))
+        self.assertTrue(any("not exactly a build Quasar has tested" in m for m in plan["messages"]))
         self.assertIn("unrecognized_or_unsupported_model_variant", models.plan_import(str(folder))["issues"])   # the real table has 1224 tensors
 
     # ---- T05: where it is, what is missing
@@ -336,7 +336,7 @@ class NestedModelsDirs(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.data = Path(self.tmp.name) / "Strata-data"
+        self.data = Path(self.tmp.name) / "Quasar-data"
         self.inner = self.data / "models" / "models"
         self.tag = self.inner / "coder-IQ1_M"
         self.tag.mkdir(parents=True)
@@ -413,26 +413,26 @@ class NestedModelsDirs(unittest.TestCase):
 
 
 class ComponentStoreLookup(unittest.TestCase):
-    """#6732: `strata launch --model` run by a component install must read the model's settings from that store's own
+    """#6732: `quasar launch --model` run by a component install must read the model's settings from that store's own
     install folder, not from a dev checkout listed earlier in the settings file's ``installs`` — the launch then re-derived
     the profile's engine fields onto the checkout and served that build's older engine while the active component was newer."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="strata-discovery-6732-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="quasar-discovery-6732-")
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
         self.env = {"LOCALAPPDATA": str(base / "local"), "APPDATA": str(base / "roaming")}
-        self.store = base / "local" / "Strata"
+        self.store = base / "local" / "Quasar"
         self.control = self.store / "components" / "control" / "0.1.66-windows-x86_64-cuda-cuda13"     # the running package's folder
         self.control.mkdir(parents=True)
         self.own = self.store / "install"
         self.own.mkdir(parents=True)
-        self.checkout = base / "repos" / "Strata" / "terminal"                                        # an older dev setup, remembered first
+        self.checkout = base / "repos" / "Quasar" / "terminal"                                        # an older dev setup, remembered first
         self.checkout.mkdir(parents=True)
-        (self.own / "strata-iq3_s.json").write_text(json.dumps({"exe": "component:strata-engine", "args": []}), encoding="utf-8")
-        (self.checkout / "strata-iq3_s.json").write_text(json.dumps({"exe": str(self.checkout / "engine" / "strata.exe"), "args": []}),
+        (self.own / "quasar-iq3_s.json").write_text(json.dumps({"exe": "component:quasar-engine", "args": []}), encoding="utf-8")
+        (self.checkout / "quasar-iq3_s.json").write_text(json.dumps({"exe": str(self.checkout / "engine" / "quasar.exe"), "args": []}),
                                                           encoding="utf-8")
-        settings = Path(self.env["APPDATA"]) / "Strata"
+        settings = Path(self.env["APPDATA"]) / "Quasar"
         settings.mkdir(parents=True)
         (settings / "settings.json").write_text(json.dumps({"installs": [str(self.checkout), str(self.own)]}), encoding="utf-8")
 

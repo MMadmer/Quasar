@@ -6,11 +6,11 @@
 //
 // Every row the synthetic table holds encodes its own index, so a wrong offset, a straddle mishandled or a
 // dedup slot mixed up shows as a mismatch rather than as plausible data.
-#include "strata/artifact/gguf_reader.hpp"
-#include "strata/core/progress.hpp"
-#include "strata/kernels/ngram.hpp"
-#include "strata/ngram/ple_reader.hpp"
-#include "strata/platform/direct_file.hpp"
+#include "quasar/artifact/gguf_reader.hpp"
+#include "quasar/core/progress.hpp"
+#include "quasar/kernels/ngram.hpp"
+#include "quasar/ngram/ple_reader.hpp"
+#include "quasar/platform/direct_file.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -26,9 +26,9 @@
 #include <set>
 #include <vector>
 
-namespace ng = strata::ngram;
-namespace k = strata::kernels;
-using strata::platform::now_us;
+namespace ng = quasar::ngram;
+namespace k = quasar::kernels;
+using quasar::platform::now_us;
 
 namespace {
 
@@ -147,7 +147,7 @@ std::string write_format_table(const std::string& dir, const k::PleFormatInfo& f
     const auto str = [&](const char* s) { return le((uint64_t) std::strlen(s), 8) + std::string(s); };
     const uint64_t n_kv = f.needs_scale ? 3 : 1;
     std::string head = "GGUF" + le(3u, 4) + le(1ull, 8) + le(n_kv, 8);
-    head += str("general.architecture") + le(8u, 4) + str("strata-ple");
+    head += str("general.architecture") + le(8u, 4) + str("quasar-ple");
     if (f.needs_scale) {
         const float scale = 0.75f;
         uint32_t sb;
@@ -224,10 +224,10 @@ void format_round_trip(const std::string& dir, const k::PleFormatInfo& f, uint32
             if (mode == k::PleIo::Mmap) br[5000] = rows + 7;   // out of range (mapped): zeros, as read_row gives
             std::vector<float> bo(nr * k::PLE_HEAD_DIM);
             std::string e2;
-            const uint64_t pb0 = strata::core::progress().beats.load();
+            const uint64_t pb0 = quasar::core::progress().beats.load();
             CHECK(t.gather_batch(br.data(), nt, bo.data(), e2), "%s: %s: gather_batch: %s", f.name, name, e2.c_str());
             // #4682 (mapped table: #3952): one beat for the serve watchdog per 4096-row window, so demand faults that are slow but moving are not "no progress"
-            if (mode == k::PleIo::Mmap) CHECK(strata::core::progress().beats.load() - pb0 >= 3, "%s: %s: gather_batch beat %llu times for 3 windows", f.name, name, (unsigned long long) (strata::core::progress().beats.load() - pb0));
+            if (mode == k::PleIo::Mmap) CHECK(quasar::core::progress().beats.load() - pb0 >= 3, "%s: %s: gather_batch beat %llu times for 3 windows", f.name, name, (unsigned long long) (quasar::core::progress().beats.load() - pb0));
             size_t bad = 0;
             for (size_t i = 0; i < nr && !g_fail; ++i) {
                 if (br[i] >= rows) {
@@ -508,7 +508,7 @@ void ple_files_are_told_from_model_shards(const std::string& dir) {
     const FixtureTensor proj{"blk.0.attn_qkv.weight", {32, 32}, F32, 32 * 32 * 4};
     struct Case { const char* what; const char* arch; std::vector<FixtureTensor> ts; bool split; bool table_only; const char* open_error; };
     const std::vector<Case> cases = {
-        {"a tools/ple_fp8_pack.py table (architecture strata-ple)", "strata-ple", {table}, false, true, nullptr},
+        {"a tools/ple_fp8_pack.py table (architecture quasar-ple)", "quasar-ple", {table}, false, true, nullptr},
         {"a published PLE GGUF: the model's architecture, the one table tensor", "qwen35moe", {table}, false, true, nullptr},
         {"an Unsloth engram table: no architecture, split keys, the one Q8_0 table tensor", nullptr, {table_q8}, true, true, nullptr},
         {"a model shard that also holds the table", "qwen35moe", {table, proj}, false, false, nullptr},
@@ -528,7 +528,7 @@ void ple_files_are_told_from_model_shards(const std::string& dir) {
         if (path.empty()) continue;
         bool table_only = false;
         try {
-            strata::GgufFile g(path);
+            quasar::GgufFile g(path);
             table_only = k::ple_gguf_table_only(g);
         } catch (const std::exception& e) {
             CHECK(false, "%s: the GGUF does not parse: %s", c.what, e.what());
@@ -697,9 +697,9 @@ int selftest(const std::string& dir, uint32_t rb) {
         CHECK(rd.open(path, HEADER, N, 16, 0, err, thr, rb), "open: %s", err.c_str());
         std::vector<uint32_t> rows(16);
         for (auto& r : rows) r = rng() % N;
-        const uint64_t b0 = strata::core::progress().beats.load();
+        const uint64_t b0 = quasar::core::progress().beats.load();
         check_rows(rd, rows, N, rb, "beats");
-        CHECK(strata::core::progress().beats.load() > b0, "no progress beat from 16 completed table reads (threaded %d)", (int) thr);
+        CHECK(quasar::core::progress().beats.load() > b0, "no progress beat from 16 completed table reads (threaded %d)", (int) thr);
     }
     // fault injection: a 3 ms delay must be observed, and must not change the bytes
     for (bool thr : {false, true}) {

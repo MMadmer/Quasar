@@ -1,4 +1,4 @@
-"""Round 0213 QATUI: `strata bench run --profile` ended with SIGTERM must end the engine it started, like Ctrl+C does.
+"""Round 0213 QATUI: `quasar bench run --profile` ended with SIGTERM must end the engine it started, like Ctrl+C does.
 
 Found on l620 (Linux, CUDA) and m1001 (macOS): after `kill -TERM <bench pid>` the runner was gone and its server and engine kept the port and the GPU
 (only KeyboardInterrupt was handled, so the `finally` that stops the engine never ran). The driver below runs the real `bench run` command line in a
@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from strata_cli import bench_standard  # noqa: E402
+from quasar_cli import bench_standard  # noqa: E402
 
 POSIX = os.name != "nt"
 
@@ -29,7 +29,7 @@ import os, subprocess, sys, time
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, sys.argv[1])
-from strata_cli import bench_standard as bs, cli
+from quasar_cli import bench_standard as bs, cli
 mode, pidfile, ready = sys.argv[2], sys.argv[3], sys.argv[4]
 kid = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], start_new_session=True)
 Path(pidfile).write_text(str(kid.pid))
@@ -46,8 +46,8 @@ def slow_wait(*a, **k):                        # the model is still loading when
     Path(ready).write_text("x")
     time.sleep(120)
 
-patches = [mock.patch("strata_cli.cli._source", return_value=(Path("p.json"), None, None, {})),
-           mock.patch("strata_cli.cli._launch_plan", return_value=(plan, [])),
+patches = [mock.patch("quasar_cli.cli._source", return_value=(Path("p.json"), None, None, {})),
+           mock.patch("quasar_cli.cli._launch_plan", return_value=(plan, [])),
            mock.patch.object(bs.Target, "get", lambda self, path, timeout=10: None)]
 if mode == "loading":                          # the REAL start_engine, with the child it would start and a wait that never ends
     patches += [mock.patch.object(bs.subprocess, "Popen", lambda *a, **k: kid), mock.patch.object(bs, "_start_wait", slow_wait)]
@@ -75,7 +75,7 @@ def alive(pid: int) -> bool:
 @unittest.skipUnless(POSIX, "SIGTERM is a POSIX signal; Windows ends the tree through a job object (test_bench_stop.py)")
 class TermEndsTheEngine(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-benchterm-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-benchterm-")
         self.addCleanup(self.temp.cleanup)
         self.pidfile = Path(self.temp.name) / "kid.pid"
         self.ready = Path(self.temp.name) / "ready"

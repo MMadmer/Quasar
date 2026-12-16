@@ -1,4 +1,4 @@
-"""The settings register must list exactly the STRATA_* settings the engine reads (tools/settings_register.py, terminal/data/settings-register.json).
+"""The settings register must list exactly the QUASAR_* settings the engine reads (tools/settings_register.py, terminal/data/settings-register.json).
 
 Fails when
   * the engine reads a setting that is not in the register (add it: python tools/settings_register.py, then set its status);
@@ -67,7 +67,7 @@ class SettingsRegister(unittest.TestCase):
 
     def test_green_context_numbers(self):
         reads, _ = sr.scan_engine()
-        for name, default in (("STRATA_GREEN_PREFILL_SMS", "0"), ("STRATA_GREEN_PREFILL_MIN_TOKENS", "512")):
+        for name, default in (("QUASAR_GREEN_PREFILL_SMS", "0"), ("QUASAR_GREEN_PREFILL_MIN_TOKENS", "512")):
             entry = next(e for e in self.entries if e["name"] == name)
             self.assertEqual(sr._merge_parse(reads[name]), ("int", None, default))
             self.assertEqual({site["backend"] for site in reads[name]}, {"cuda"})
@@ -75,8 +75,8 @@ class SettingsRegister(unittest.TestCase):
 
     def test_scan_sees_the_known_shapes(self):
         # guards the scanner itself: a plain getenv, a helper, and an off-switch
-        self.assertIn("STRATA_HIPBLASLT_TUNING", self.engine)
-        self.assertIn("STRATA_KVA", self.engine)
+        self.assertIn("QUASAR_HIPBLASLT_TUNING", self.engine)
+        self.assertIn("QUASAR_KVA", self.engine)
         self.assertGreater(len(self.engine), 900)
 
 
@@ -89,13 +89,13 @@ class LaunchSettings(unittest.TestCase):
     def test_ling_options_are_all_there(self):
         names = {e["name"] for e in sr.launch_settings() if e.get("family") == "ling-3.2-air"}
         for want in ("--thinking on|off", "--tier auto|A|B|C", "--vram-budget-gib N", "--ram-budget-gib N", "--turbo-ssd", "--cpu-coexec N", "--mtp auto/on/off", "--map-experts",
-                     "STRATA_LING32_SOURCE", "STRATA_LING32_SHOW"):
+                     "QUASAR_LING32_SOURCE", "QUASAR_LING32_SHOW"):
             self.assertIn(want, names)
         self.assertFalse([n for n in names if "dfly" in n.lower()])                       # no DFly for Ling
 
     def test_every_ling_flag_of_the_launcher_is_registered(self):
         import re
-        cmd = (sr.ROOT / "terminal" / "strata_cli" / "launch" / "cmd.py").read_text(encoding="utf-8")
+        cmd = (sr.ROOT / "terminal" / "quasar_cli" / "launch" / "cmd.py").read_text(encoding="utf-8")
         flags = set(re.findall(r'add_argument\("(--[a-z0-9-]+)"', cmd))
         text = " ".join(e["name"] for e in sr.launch_settings())
         for flag in ("--thinking", "--tier", "--vram-budget-gib", "--ram-budget-gib", "--turbo-ssd", "--cpu-coexec"):
@@ -114,13 +114,13 @@ class LaunchSettings(unittest.TestCase):
 
     def test_qwen4_options_are_all_there(self):
         names = {e["name"] for e in sr.launch_settings() if e.get("family") == "qwen4-35b-a3b"}
-        for want in ("--effort off|low|high|xhigh", "--thinking on|off", "--loop on|off", "--ple q4|q8", "--model Compact|Balanced|Ultra|UD-Q4_K_XL", "--mtp auto/on/off", "--vision on/off/gpu/cpu", "STRATA_QWEN4_SOURCE",
-                     "STRATA_QWEN4_SHOW", "qwen4_mtp (run config key)", "qwen4_loop (run config key)", "effort (run config key)"):
+        for want in ("--effort off|low|high|xhigh", "--thinking on|off", "--loop on|off", "--ple q4|q8", "--model Compact|Balanced|Ultra|UD-Q4_K_XL", "--mtp auto/on/off", "--vision on/off/gpu/cpu", "QUASAR_QWEN4_SOURCE",
+                     "QUASAR_QWEN4_SHOW", "qwen4_mtp (run config key)", "qwen4_loop (run config key)", "effort (run config key)"):
             self.assertIn(want, names)
 
     def test_every_qwen4_flag_of_the_launcher_is_registered(self):
         import re
-        cmd = (sr.ROOT / "terminal" / "strata_cli" / "launch" / "cmd.py").read_text(encoding="utf-8")
+        cmd = (sr.ROOT / "terminal" / "quasar_cli" / "launch" / "cmd.py").read_text(encoding="utf-8")
         flags = set(re.findall(r'add_argument\("(--[a-z0-9-]+)"', cmd))
         text = " ".join(e["name"] for e in sr.launch_settings() if e.get("family") == "qwen4-35b-a3b")
         for flag in ("--effort", "--loop", "--ple"):

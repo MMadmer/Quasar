@@ -1,9 +1,9 @@
-"""#4463: `strata update` on a source install.
+"""#4463: `quasar update` on a source install.
 
 Gap 1: with no folder named, it used the per-user component folder even when the checkout has its own engine store (`engine-feed`, which setup.py
 fills); the download, its half-written state and its part file then sat in a folder the checkout never read.
 Gap 2: the busy check did not see an engine the desktop app's source install had started (it runs serve/server.py directly, which took no lease), so
-`strata update` test-started a second copy of the model beside it.
+`quasar update` test-started a second copy of the model beside it.
 
     python -m pytest tests/terminal/test_update_source_install.py
 """
@@ -14,14 +14,14 @@ from pathlib import Path
 from unittest import mock
 
 from serve import server
-from strata_cli import update_cmd
-from strata_control import engine_component as ec
-from strata_control import updater
+from quasar_cli import update_cmd
+from quasar_control import engine_component as ec
+from quasar_control import updater
 
 
 class DefaultFolder(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-updsrc-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-updsrc-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.user = self.root / "user-components"
@@ -67,9 +67,9 @@ class DefaultFolder(unittest.TestCase):
 
 class AppLaunchedEngine(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="strata-updsrc-rt-")
+        self.temp = tempfile.TemporaryDirectory(prefix="quasar-updsrc-rt-")
         self.addCleanup(self.temp.cleanup)
-        env = mock.patch.dict(os.environ, {"STRATA_RUNTIME_DIR": str(Path(self.temp.name) / "runtime")})
+        env = mock.patch.dict(os.environ, {"QUASAR_RUNTIME_DIR": str(Path(self.temp.name) / "runtime")})
         env.start()
         self.addCleanup(env.stop)
 
@@ -86,7 +86,7 @@ class AppLaunchedEngine(unittest.TestCase):
         self.assertEqual(updater.serving_now(), [], "the lease is released when the server ends")
 
     def test_serving_does_not_depend_on_the_lease(self):
-        from strata_control import runtime
+        from quasar_control import runtime
         with mock.patch.object(runtime, "acquire_activity_lease", side_effect=runtime.ProfileError("a managed runtime or calibration owns the local engine lease", 6)), \
                 mock.patch.object(server, "_main", return_value=7):
             self.assertEqual(server.main([]), 7)

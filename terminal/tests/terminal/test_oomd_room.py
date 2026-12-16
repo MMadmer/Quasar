@@ -93,7 +93,7 @@ class MakeRoom(unittest.TestCase):
 
     def test_in_a_container_a_small_cache_and_a_switch_leave_it_alone(self):
         self.assertEqual(self.boxed(free=10 * GIB, cache=GIB // 2), 0)
-        self.assertEqual(self.boxed(free=10 * GIB, env={"STRATA_OOMD_ROOM": "0"}), 0)
+        self.assertEqual(self.boxed(free=10 * GIB, env={"QUASAR_OOMD_ROOM": "0"}), 0)
         self.assertEqual(self.boxed(free=10 * GIB, in_box=False), 0, "neither below a user manager nor in a container")
         self.assertEqual(self.dropped, [])
 
@@ -119,7 +119,7 @@ class MakeRoom(unittest.TestCase):
     def test_not_below_the_user_manager_or_with_oomd_off_it_does_nothing(self):
         with mock.patch.object(op, "applicable", return_value=None):
             self.assertEqual(op.make_room(["--native", str(self.model)], self.said.append, {}, drop=self.dropped.append), 0)
-        self.assertEqual(self.room(env={"STRATA_OOMD_ROOM": "0"}), 0)
+        self.assertEqual(self.room(env={"QUASAR_OOMD_ROOM": "0"}), 0)
         self.assertEqual(self.dropped, [])
 
     def test_a_small_gain_is_not_announced(self):
@@ -269,7 +269,7 @@ class RealDrop(unittest.TestCase):
     def test_the_server_calls_it_before_it_starts_the_engine(self):
         text = (ROOT / "serve" / "server.py").read_text(encoding="utf-8")
         room = text.index("oomd_pacer.make_room(args)")
-        self.assertLess(room, text.index("self.proc = popen(\"the Strata engine\""))
+        self.assertLess(room, text.index("self.proc = popen(\"the Quasar engine\""))
         self.assertGreater(room, text.index("end_leftover_engines(exe)"))
 
 

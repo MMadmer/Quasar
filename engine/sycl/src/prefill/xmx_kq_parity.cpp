@@ -1,4 +1,4 @@
-// xmx_kq_parity: the kquants' grouped expert products (kq_group.hpp: xmx::grouped_f16, the path of STRATA_PF_XMX=1) against the
+// xmx_kq_parity: the kquants' grouped expert products (kq_group.hpp: xmx::grouped_f16, the path of QUASAR_PF_XMX=1) against the
 // current path (Gemm::f16, one expert at a time), on the real expert matrices of a GGUF and the same FP16 inputs.
 //   xmx_kq_parity <model.gguf> [mean_rows=40,160,300] [n_group=16] [first_expert=0]
 // For each distinct (gate/up, down) type pair of the file (its first layer with that pair), a group of n_group experts with
@@ -7,11 +7,11 @@
 // Per expert and product it prints max |new - cur|, max |cur|, the share of outputs that differ in any bit, and, on the first 4 rows,
 // the max error of each arm against an FP64 host product of the same FP16 values.  Gate/up runs grouped only while the group's mean
 // rows stay below xmx::gu_max_mean() (as in the prompt path); above it both arms are Gemm::f16 (shown as "same path").
-#include "strata/kernels/iq_dequant_expert.hpp"
-#include "strata/prefill/gemm.hpp"
-#include "strata/prefill/kernels.hpp"
-#include "strata/prefill/xmx_moe.hpp"
-#include "strata/sycl_queue.hpp"
+#include "quasar/kernels/iq_dequant_expert.hpp"
+#include "quasar/prefill/gemm.hpp"
+#include "quasar/prefill/kernels.hpp"
+#include "quasar/prefill/xmx_moe.hpp"
+#include "quasar/sycl_queue.hpp"
 #include <sycl/sycl.hpp>
 #include <dpct/dpct.hpp>
 #include <algorithm>
@@ -115,11 +115,11 @@ int main(int argc, char** argv) {
     if (argc < 2) { std::fprintf(stderr, "usage: xmx_kq_parity <model.gguf> [mean_rows=40,160,300] [n_group=16] [first_expert=0]\n"); return 2; }
     std::vector<int> means;
     { std::string m = argc > 2 ? argv[2] : "40,160,300"; size_t p = 0; while (p < m.size()) { means.push_back(std::atoi(m.c_str() + p)); p = m.find(',', p); if (p == std::string::npos) break; ++p; } }
-    const int G = std::min(argc > 3 ? std::atoi(argv[3]) : 16, strata::prefill::xmx::kMaxGroup);
+    const int G = std::min(argc > 3 ? std::atoi(argv[3]) : 16, quasar::prefill::xmx::kMaxGroup);
     const int e0 = argc > 4 ? std::atoi(argv[4]) : 0;
     sycl::queue* q = &dpct::get_in_order_queue();
     std::printf("xmx_kq_parity: device %s, sg16 kernels %d, gu_max_mean %d\n", q->get_device().get_info<sycl::info::device::name>().c_str(),
-                (int) strata::prefill::xmx::sg16_built(), strata::prefill::xmx::gu_max_mean());
+                (int) quasar::prefill::xmx::sg16_built(), quasar::prefill::xmx::gu_max_mean());
     Gguf g;
     if (!g.open(argv[1])) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 2; }
     std::map<std::pair<uint32_t, uint32_t>, int> first;
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
         const Tensor* dt = g.find("blk." + std::to_string(l) + ".ffn_down_exps.weight");
         if (gt && dt && !first.count({gt->type, dt->type})) first[{gt->type, dt->type}] = l;
     }
-    strata::prefill::Gemm gemm;
+    quasar::prefill::Gemm gemm;
     std::string err;
     if (!gemm.init(q, 1 << 22, err)) { std::fprintf(stderr, "gemm init: %s\n", err.c_str()); return 2; }
     double worst_rel = 0;
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
             q->memcpy(bg + sg.size() + su.size(), sd.data(), sd.size()).wait();
             dgu[i] = sycl::malloc_device<uint16_t>((size_t) NF2 * K, *q);
             dd[i] = sycl::malloc_device<uint16_t>((size_t) K * NF, *q);
-            strata::kernels::iq_dequant_expert_f16((int) tg.type, (int) td.type, bg, bg + sg.size(), bg + sg.size() + su.size(), NF, K, dgu[i],
+            quasar::kernels::iq_dequant_expert_f16((int) tg.type, (int) td.type, bg, bg + sg.size(), bg + sg.size() + su.size(), NF, K, dgu[i],
                                                    dd[i], q);
             q->wait();
             hgu[i].resize((size_t) NF2 * K);
@@ -176,18 +176,18 @@ int main(int argc, char** argv) {
             float* Dc = sycl::malloc_device<float>((size_t) tot * K, *q);
             float* Dn = sycl::malloc_device<float>((size_t) tot * K, *q);
             q->memcpy(X, hx.data(), hx.size() * 2).wait();
-            const bool gu_grouped = tot / G < strata::prefill::xmx::gu_max_mean();
+            const bool gu_grouped = tot / G < quasar::prefill::xmx::gu_max_mean();
             // current path: one expert at a time
             int64_t o = 0;
             for (int i = 0; i < G; ++i) { gemm.f16(X + o * K, dgu[i], GUc + o * NF2, cnt[i], NF2, K); o += cnt[i]; }
-            strata::prefill::swiglu_interleaved(GUc, H, tot, q);
+            quasar::prefill::swiglu_interleaved(GUc, H, tot, q);
             o = 0;
             for (int i = 0; i < G; ++i) { gemm.f16(H + o * NF, dd[i], Dc + o * K, cnt[i], K, NF); o += cnt[i]; }
             // new path: grouped (gate/up below gu_max_mean as in the prompt path), the same H for down
             std::vector<const uint16_t*> wg(dgu.begin(), dgu.end()), wd(dd.begin(), dd.end());
-            if (gu_grouped) strata::prefill::xmx::grouped_f16(X, wg.data(), cnt.data(), G, GUn, NF2, K, q);
+            if (gu_grouped) quasar::prefill::xmx::grouped_f16(X, wg.data(), cnt.data(), G, GUn, NF2, K, q);
             else { o = 0; for (int i = 0; i < G; ++i) { gemm.f16(X + o * K, dgu[i], GUn + o * NF2, cnt[i], NF2, K); o += cnt[i]; } }
-            strata::prefill::xmx::grouped_f16(H, wd.data(), cnt.data(), G, Dn, K, NF, q);
+            quasar::prefill::xmx::grouped_f16(H, wd.data(), cnt.data(), G, Dn, K, NF, q);
             q->wait();
             std::vector<float> gc((size_t) tot * NF2), gn(gc.size()), dc((size_t) tot * K), dn(dc.size());
             std::vector<uint16_t> hh((size_t) tot * NF);

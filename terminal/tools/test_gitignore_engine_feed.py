@@ -19,7 +19,7 @@ class EngineFeedIsIgnored(unittest.TestCase):
         return r.returncode == 0
 
     def test_the_download_folder_is_ignored(self):
-        for path in ("terminal/engine-feed/strata-engine/strata.exe", "engine-feed/strata-engine/strata.exe"):
+        for path in ("terminal/engine-feed/quasar-engine/quasar.exe", "engine-feed/quasar-engine/quasar.exe"):
             with self.subTest(path=path):
                 self.assertTrue(self.ignored(path))
 
