@@ -1128,6 +1128,24 @@ int main() {
         check(slots.put(std::move(p4)) && !slots.make_room(one) && slots.size() == 1 && slots.evictions() == 0,
               "one slot, held by a pin: refused, nothing evicted");
     }
+    {   // keep_from: a park for a conversation idle since serial S evicts only entries parked before S, never newer ones
+        const size_t one = image({1,2,3}).bytes();
+        ConversationCache c(one * 2, 4);
+        check(c.put(image({1,2,3})), "an old conversation is parked");
+        const uint64_t idle_since = c.next_serial();
+        check(c.put(image({4,5,6})), "a newer conversation is parked after the slot went idle");
+        c.keep_from(idle_since);
+        check(c.make_room(one) && c.size() == 1 && c.evictions() == 1, "room is made by evicting the older entry only");
+        check(c.best(std::vector<int32_t>{4,5,6,1}, {}, true).tokens == 3, "the newer conversation stays parked");
+        check(c.put(image({7,8,9})) && c.size() == 2, "the slot's image is parked beside it");
+        check(!c.make_room(one) && c.size() == 2 && c.evictions() == 1,
+              "with only newer entries left, the park is refused and nothing is evicted");
+        check(c.oldest_evictable_bytes() == 0 && c.evictable_bytes() == 0, "the RAM gate sees nothing it may evict either");
+        c.keep_from(c.next_serial() - 1);
+        check(c.oldest_evictable_bytes() == one && c.evictable_bytes() == one, "an entry parked before the serial may go");
+        c.keep_from(0);
+        check(c.make_room(one) && c.size() == 1 && c.evictions() == 2, "cleared, eviction is oldest first again");
+    }
     {   // successive extensions of one conversation with every slot full: nothing is spilled; two conversations: the evicted one is
         const size_t one = image({1,2,3}).bytes();
         ConversationCache c(one * 8, 3);

@@ -498,9 +498,15 @@ public:
 
     // Reserve before allocating a snapshot. held is an incoming image removed
     // with take() but still alive during the exchange; count it against RAM too.
+    /// The serial the next parked entry gets: entries parked from now on have this serial or a larger one.
+    uint64_t next_serial() const { return next_serial_; }
+    /// While set (not 0), entries with this serial or a larger one are never evicted, as a pinned one: a park made for
+    /// a conversation idle since `serial` may push out only entries parked before it (0 clears it).
+    void keep_from(uint64_t serial) { keep_from_ = serial; }
+
     bool make_room(size_t incoming, size_t held = 0) {
         if (!enabled() || held > budget_ || incoming > budget_ - held) return false;
-        auto stays = [&](size_t i) { return entries_[i].pinned() || (guarded_ != 0 && serials_[i] == guarded_); };
+        auto stays = [&](size_t i) { return kept_at(i); };
         if (guarded_ != 0 && index_of(guarded_) != SIZE_MAX) {
             // with everything else gone, would it fit beside the entries that stay (the guarded donor and any pinned
             // shared prefix)?  If not, evict nothing
@@ -547,7 +553,7 @@ public:
     /// The bytes the next evict_oldest() frees (0: nothing can go) - for the RAM gate's progress check (evict_for_ram)
     size_t oldest_evictable_bytes() const {
         for (size_t i = 0; i < entries_.size(); ++i)
-            if (!entries_[i].pinned() && !(guarded_ != 0 && serials_[i] == guarded_)) return entries_[i].bytes();
+            if (!kept_at(i)) return entries_[i].bytes();
         return 0;
     }
     /// #2253 (PR by alanthinker, from Arthur031221's #1394): what evict_oldest() could give back in all - every parked entry
@@ -556,7 +562,7 @@ public:
     size_t evictable_bytes() const {
         size_t n = 0;
         for (size_t i = 0; i < entries_.size(); ++i)
-            if (!entries_[i].pinned() && !(guarded_ != 0 && serials_[i] == guarded_)) n += entries_[i].bytes();
+            if (!kept_at(i)) n += entries_[i].bytes();
         return n;
     }
 
@@ -760,7 +766,7 @@ private:
     bool drop_oldest() {
         // the oldest entry that holds no pinned shared prefix and is not the guarded (borrowed) donor
         for (size_t i = 0; i < entries_.size(); ++i) {
-            if (entries_[i].pinned() || (guarded_ != 0 && serials_[i] == guarded_)) continue;
+            if (kept_at(i)) continue;
             bytes_ -= entries_[i].bytes();
             SavedConversation victim = sink_ ? std::move(entries_[i]) : SavedConversation{};
             erase(i);
@@ -778,7 +784,11 @@ private:
     int64_t min_tokens_ = 0;   // --conversation-cache-min-tokens: 0 parks every conversation, whatever its size
     std::deque<SavedConversation> entries_; // least recently active first
     std::deque<uint64_t> serials_;          // entries_[i]'s identity, never reused
-    uint64_t next_serial_ = 1, guarded_ = 0;
+    uint64_t next_serial_ = 1, guarded_ = 0, keep_from_ = 0;
+    // an entry no eviction may take: a pinned shared prefix, the guarded donor, or one parked at or after keep_from_
+    bool kept_at(size_t i) const {
+        return entries_[i].pinned() || (guarded_ != 0 && serials_[i] == guarded_) || (keep_from_ != 0 && serials_[i] >= keep_from_);
+    }
     bool guard_blocked_ = false;
     ConversationKvReuse reuse_;
     SegmentPoolBudget* pool_ = nullptr;   // QUASAR_PARK_SEGPOOL_MIB (not owned)

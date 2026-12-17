@@ -80,6 +80,19 @@ QUASAR_PREFILL_CPU_SHARE_BATCH=1   QUASAR_BATCH_MTP_MIN_P=0.6
 
 [docs/BATCHING.md](BATCHING.md) describes them.
 
+After several requests the idle slots keep the conversations they served last, and their elastic K/V keeps the VRAM it
+took from the expert cache. A request that ran alone afterwards decoded with fewer experts on the GPU: two idle slots of
+about 200K tokens held about 320 of the 1,600 expert slots, and decoding fell from 55-65 to 34-39 tok/s. Now a lone
+request releases every slot that has been idle for 30 seconds (`QUASAR_SLOT_RELEASE_IDLE_S`; 0 turns this off) and whose
+K/V maps more than 32,768 cells (`QUASAR_SLOT_RELEASE_MIN_CELLS`): its K/V goes back to the expert cache once its
+conversation is safe. Either the main sessions already hold it up to one of their checkpoints, or it is parked in the
+conversation cache. That park may evict only conversations parked before the slot went idle; when it does not fit, the
+slot keeps its conversation and is not tried again until it is used. A request that continues from a slot (a reply moved
+back to one request, or that slot's next turn) releases nothing, nor does a slot that a prompt read or a co-read still
+waits for. Parking 200K tokens takes 2-4.5 s; the next turn is then restored from the cache in well under a second
+instead of being read again. The server is not told: its view of what each slot holds (`held_tokens` in `/metrics`) can
+show a released slot as still holding its conversation.
+
 ## What did not help on this laptop
 
 Measured and left out, so that nobody has to repeat it:

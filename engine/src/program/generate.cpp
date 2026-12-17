@@ -19818,6 +19818,15 @@ int main(int argc, char** argv) {
             int pen_n = 0;                 ///< its request's penalty window (penalty_last_n) when it has a repeat / frequency / presence penalty, else 0
             bool cached = false;           ///< idle, and its sessions still hold `ids`
             uint64_t cached_tick = 0;      ///< monotonic LRU tick (set on activation and finish/cache)
+            Clock::time_point touched{};   ///< when cached_tick was last set: how long an idle slot has kept its conversation
+            uint64_t parked_from = 0;      ///< the conversation cache's next serial then: entries parked later are newer than this slot
+            bool park_tried = false;       ///< a lone request tried to park it since (see the slot release in the request path)
+            void touch(uint64_t& clock, uint64_t serial) {
+                cached_tick = ++clock;
+                touched = Clock::now();
+                parked_from = serial;
+                park_tried = false;
+            }
             bool commit_pending = false;   ///< pmtp: deferred batch_commit_rows queued on vk.stream() until pmtp_settle()
             bool shared_kv_release_pending = false; ///< pmtp: release shared KV pages after pmtp_settle() syncs vk.stream()
             bool pad_ready = false;         ///< idle slot's sampler has been reset to plain greedy, with no bias
@@ -21232,7 +21241,7 @@ int main(int argc, char** argv) {
                         std::printf("BDONE %d %lld %s %.1f%s\n", b, (long long) sl.produced, fin, ms, quasar::program::bdone_drafts_text(sl.drafts_off, sl.drafts_acc).c_str());
                         sl.active = false;
                         sl.cached = o.prompt_cache > 0 && !sl.img && !sl.tainted;
-                        if (sl.cached) sl.cached_tick = ++slot_cache_clock;
+                        if (sl.cached) sl.touch(slot_cache_clock, conversations.next_serial());
                         if (slot_kv_elastic && !sl.cached && !in_prompt_read) shrink_slot_kv(b, slot_kv_init);
                         else prepare_finished_pad(b);
                         if (!sl.cached) shared_kv_pending_release.push_back(b);
@@ -21842,7 +21851,7 @@ int main(int argc, char** argv) {
                     // a cache again (#857), as on the pipelined path without drafts: final once its commits have run
                     // (pmtp_settle, before anything reads the slot's sessions)
                     sl.cached = o.prompt_cache > 0 && !sl.img && !sl.tainted;
-                    if (sl.cached) sl.cached_tick = ++slot_cache_clock;
+                    if (sl.cached) sl.touch(slot_cache_clock, conversations.next_serial());
                     else sl.shared_kv_release_pending = true;
                     blk.ended = true;
                 };
@@ -22088,7 +22097,7 @@ int main(int argc, char** argv) {
                         // drafts): its state is final once its last window has left the last stage.  A later group window whose pad
                         // row writes this slot clears the flag (below, where the group starts), so a stale state is never reused
                         sl.cached = o.prompt_cache > 0 && !sl.img && !sl.tainted;
-                        if (sl.cached) sl.cached_tick = ++slot_cache_clock;
+                        if (sl.cached) sl.touch(slot_cache_clock, conversations.next_serial());
                         prepare_finished_pad(b);
                         if (!sl.cached) release_slot_shared_kv(b);
                     } else {
@@ -23976,7 +23985,7 @@ int main(int argc, char** argv) {
                     sl.checks = std::move(kept);
                     sl.cvec = held_cvec;
                     sl.active = true;
-                    sl.cached_tick = ++slot_cache_clock;
+                    sl.touch(slot_cache_clock, conversations.next_serial());
                     sl.req_gen = next_batch_gen++;
                     sl.prompt_len = (size_t) n;
                     sl.x = (int32_t) ids[(size_t) rd_from];
@@ -24840,6 +24849,73 @@ int main(int argc, char** argv) {
                         std::fflush(stdout);
                         return 1;
                     }
+                }
+            }
+            // A lone request (GEN) runs on the main sessions while the idle slots keep the conversations they served
+            // last, and their elastic K/V (QUASAR_SLOT_KV_ELASTIC) holds VRAM the expert cache lent it.  The lone request
+            // then decodes with fewer experts on the GPU: on an 8 GB card two idle slots of ~200K tokens held ~320 of
+            // 1,600 expert slots, and decoding fell from 55-65 to 34-39 tok/s.  A slot idle for QUASAR_SLOT_RELEASE_IDLE_S
+            // seconds (default 30; 0 turns this off) whose K/V maps more than QUASAR_SLOT_RELEASE_MIN_CELLS cells
+            // (default 32768) gives that VRAM back here, once its conversation is safe: held by the main sessions up to
+            // one of their checkpoints, or parked.  Its park may evict only entries parked before the slot went idle, so
+            // it never pushes out a conversation used since; a slot whose park is refused keeps its conversation and is
+            // not tried again until it is used.  Nothing is released for a request that continues from a slot (a reply
+            // moved back to the solo path, or that slot's next turn), so such a move never waits for a park.
+            if (slot_kv_elastic && admit_slot < 0 && slot_source < 0 && !bslot_ss.empty() && !batch_on()) {
+                static const double release_idle_s = [] {
+                    const char* v = std::getenv("QUASAR_SLOT_RELEASE_IDLE_S");
+                    return v != nullptr && *v != '\0' ? std::atof(v) : 30.0;
+                }();
+                static const int64_t release_min_cells = [] {
+                    const char* v = std::getenv("QUASAR_SLOT_RELEASE_MIN_CELLS");
+                    return v != nullptr && *v != '\0' ? (int64_t) std::atoll(v) : (int64_t) 32768;
+                }();
+                struct KeepNewer {   // the park's evictions spare entries newer than the slot; cleared on every way out
+                    quasar::core::ConversationCache& c;
+                    ~KeepNewer() { c.keep_from(0); }
+                };
+                const auto now = Clock::now();
+                for (int b = 0; release_idle_s > 0 && b < (int) bs.size(); ++b) {
+                    BSlot& sl = bs[(size_t) b];
+                    if (!sl.cached || sl.partial || co_held(b) || sl.commit_pending || sl.shared_kv_release_pending ||
+                        b == lent_slot || std::chrono::duration<double>(now - sl.touched).count() < release_idle_s)
+                        continue;
+                    const quasar::core::SessionState& s0 = *bslot_ss[0][(size_t) b];
+                    const int64_t mapped = s0.qsa_alloc > 0
+                                               ? quasar::core::qsa_state_elastic_cells(s0.qsa_states[s0.qsa_ord0]) : 0;
+                    if (mapped <= std::max(slot_kv_init, release_min_cells)) continue;
+                    const int64_t held = (int64_t) sl.ids.size();
+                    // the main sessions hold the slot's state when this prompt starts with its tokens, they were read
+                    // with the same control vector, and a checkpoint of theirs covers them (a STOP during this prompt's
+                    // read leaves the main sessions at such a checkpoint, not at `live`)
+                    const bool in_main = held <= resume && sl.cvec == cvec_cached && starts_with(sl.ids, {}) &&
+#ifdef QUASAR_WITH_LOOP
+                                         loop_key_cached == 0 &&
+#endif
+                                         std::any_of(checks.begin(), checks.end(), [&](const ConvCheckpoint& c) {
+                                             return (int64_t) c.ids.size() >= held && c.imgs.empty();
+                                         });
+                    if (!in_main) {
+                        if (sl.park_tried) continue;
+                        sl.park_tried = true;
+                        {
+                            conversations.keep_from(sl.parked_from);
+                            const KeepNewer keep{conversations};
+                            park_slot(b);
+                        }
+                        if (!conversations.holds(sl.ids, {}, sl.cvec)) {
+                            std::fprintf(stderr, "quasar serve: idle slot %d kept for a lone request: its %lld tokens "
+                                                 "could not be parked\n", b, (long long) held);
+                            continue;
+                        }
+                    }
+                    sl.cached = false;
+                    release_slot_shared_kv(b);
+                    shrink_slot_kv(b, slot_kv_init);
+                    std::fprintf(stderr, "quasar serve: idle slot %d released for a lone request (%lld tokens%s, %lld cells "
+                                         "mapped); %lld of %lld expert cache slots hold experts\n",
+                                 b, (long long) held, in_main ? ", held by the main sessions" : ", parked", (long long) mapped,
+                                 (long long) (kvg.lo + (xcache.slots() - kvg.top)), (long long) xcache.slots());
                 }
             }
             int64_t reread_to = -1;   // QUASAR_CKPT_REREAD only: read [0, reread_to) again instead of restoring
@@ -25841,7 +25917,7 @@ int main(int argc, char** argv) {
                         sl = BSlot{};
                         sl.ids.assign(c->ids.begin(), c->ids.end() - 1);
                         sl.cached = true;
-                        sl.cached_tick = ++slot_cache_clock;
+                        sl.touch(slot_cache_clock, conversations.next_serial());
                         sl.co_pending = true;
                         sl.co_until_window = co_windows + 256;
                         sl.co_until_time = Clock::now() + std::chrono::seconds(5);
@@ -26013,7 +26089,7 @@ int main(int argc, char** argv) {
                         sl = BSlot{};
                         sl.ids = std::move(pre);
                         sl.cached = true;
-                        sl.cached_tick = ++slot_cache_clock;
+                        sl.touch(slot_cache_clock, conversations.next_serial());
                         sl.partial = true;
                         sl.partial_from0 = read_from == 0 || resumed_from0;
                         if (planned) sl.partial_plan = plan;   // the resend reads the rest in these chunks
@@ -29957,7 +30033,7 @@ int main(int argc, char** argv) {
                     sl.pad_bias_free = req_bias.empty();
                     const auto tc2 = Clock::now();   // (the slot's old checkpoints freed)
                     sl.active = true;
-                    sl.cached_tick = ++slot_cache_clock;
+                    sl.touch(slot_cache_clock, conversations.next_serial());
                     sl.req_gen = next_batch_gen++;
                     sl.prompt_len = live.size();
                     sl.x = x;
