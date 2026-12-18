@@ -21,7 +21,7 @@ Tokens per second.
 | Reading that prompt | 2,040 / 1,900 |
 
 **Before the fork was renamed**, one run per cell, 128K context, one request. "Strata" is version 0.1.78 as its setup
-configured it, "fork" is the branch `rtx3070-laptop`:
+configured it, "fork" is Quasar before the rename:
 
 | Prompt | Strata | Fork |
 | --- | ---: | ---: |

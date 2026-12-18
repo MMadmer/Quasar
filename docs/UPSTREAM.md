@@ -26,7 +26,7 @@ git merge upstream
 git worktree remove ../upstream
 ```
 
-`check_rename.py` must list nothing but links to the repository. Use the scripts of the `quasar` branch, also when it has changed since the last merge.
+`check_rename.py` must list nothing but links to the repository. Use the scripts of the `main` branch, also when it has changed since the last merge.
 
 ## What keeps the old name
 

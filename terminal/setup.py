@@ -9162,7 +9162,7 @@ def update_pull(argv: list) -> int | None:
     if repo is None:
         if source_download():
             say("  This copy of Quasar was not made with git, so it cannot fetch new files itself. Download the newest one:")
-            say("    https://github.com/MMadmer/Quasar/archive/refs/heads/quasar.zip")
+            say("    https://github.com/MMadmer/Quasar/archive/refs/heads/main.zip")
             say(f"  unzip it anywhere and run {'START-HERE.bat' if WIN else './setup.sh'} in it: it finds the model files in Quasar-data")
             say("  and sets itself up the same way - nothing big is downloaded again.")
             say("  Checking this copy's engine and settings meanwhile ...")

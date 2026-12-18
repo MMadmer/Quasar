@@ -175,7 +175,7 @@ function checklist(missing) {
   return missing.map((m) => '- [ ] ' + m).join('\n');
 }
 
-const CONTRIB = 'https://github.com/MMadmer/Quasar/blob/quasar/.github/CONTRIBUTING.md';
+const CONTRIB = 'https://github.com/MMadmer/Quasar/blob/main/.github/CONTRIBUTING.md';
 
 function intakeComment(isPull, missing) {
   return [
