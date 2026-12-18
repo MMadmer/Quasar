@@ -96,7 +96,7 @@ quasar launch --show-key
 | `--engine-path FILE` | An engine program you built yourself (`quasar.exe`), used instead of the downloaded engine package. For Hy4-Flash and Qwen4-35B-A3B. The libraries it needs, and `quasar-vision.exe` for pictures, lie in the same folder. |
 | `--data-dir DIR`, `--move-data` | Where new downloads go. `--move-data` also moves the models you already have. |
 | `--context SIZE` | `32k`, `64k`, `128k`, `256k` or a number of tokens. |
-| `--kv FORMAT` | Conversation memory format: `int8` (default), `q4_0` (half the memory), `k8v4`, `fp16`. |
+| `--kv FORMAT` | Conversation memory format. On Flash-Next, use `int8` (default), `q4_0`, `k8v4` or `fp16`. On Qwen3.6 and Ornith, the engine defaults to `fp32`. Use `int8` or `fp8` for `fp8`, `q4_0` for `fp4`, or `fp16`. |
 | `--vision off\|on\|gpu\|cpu` | Picture reading. Default: on when the model and the engine can. |
 | `--parallel N` | Requests answered at the same time, 1 to 64. Inkling-2-Mini runs up to 64; the Qwen engine keeps 16 on NVIDIA and AMD cards and 8 elsewhere (a layer split over several cards can run more); Hy4-Flash answers one. Launch says in plain words when a family or a card cannot hold N (Inkling: when the slots do not fit the card at the chosen context, or leave less of the model in graphics memory). Default: fit to your card; one at a time with DFlash2 (the Auto drafter where the engine has it). |
 | `--mtp on\|off` | The draft layer. `off` saves about 1 GB of graphics memory and is slower. Default: on. |

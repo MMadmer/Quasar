@@ -1,14 +1,14 @@
 # Set up Quasar for a user
 
 > **The installers, the one-line commands and the update feed linked on this page belong to Strata and install Strata.**
-> Quasar has no installers or packages yet: [build it and install it over an installation of Strata](RTX3070_LAPTOP.md#build).
+> Quasar is released as an archive for Windows x64 and RTX 30: [README.md](../README.md#install). It has none of the installers named below.
 
-Use this guide when a user asks an AI agent to install Quasar (version 0.2.33). There are two release routes. Pick
+Use this guide when a user asks an AI agent to install Quasar (version 0.2.34). There are two release routes. Pick
 one; do not start from a source checkout.
 
 - **The Terminal and `quasar launch`** (below). This is the route for an agent that has a shell.
-- **The desktop app.** One installer per system: `Quasar-0.2.33-windows-x64-setup.exe`,
-  `Quasar-0.2.33-linux-x86_64.AppImage`, `Quasar-0.2.33-macos-arm64.dmg`, from the
+- **The desktop app.** One installer per system: `Quasar-0.2.34-windows-x64-setup.exe`,
+  `Quasar-0.2.34-linux-x86_64.AppImage`, `Quasar-0.2.34-macos-arm64.dmg`, from the
   [latest release](https://github.com/Niko1221/Strata/releases/latest). The Windows and Linux installers carry no
   engine: on first start the app shows the engine for the user's graphics card and downloads it, or installs a file the
   user already has ("I already have the file"). Details: [INSTALL.md](INSTALL.md).

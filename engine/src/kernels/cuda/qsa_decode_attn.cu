@@ -6,6 +6,8 @@
 #include "quasar/core/per_device_flag.hpp"
 #include "quasar/core/sm75_series.hpp"
 #include "quasar/core/sm120_series.hpp"
+#include "quasar/core/kqp_parallel.hpp"
+#include "quasar/core/kqp_amd.hpp"
 #include "quasar/core/geometry.hpp"
 #include "quasar/kernels/dp4a.hpp"
 #include "quasar/kernels/kv_q8.hpp"
@@ -2327,7 +2329,8 @@ bool pre75_slots_on() {
         const char* b = std::getenv("QUASAR_BATCH_QSA_STREAM_OPT");
         if (b != nullptr && std::atoi(b) != 0) return true;
         const char* w = std::getenv("QUASAR_QSA_ATTN_BATCH64");
-        return w != nullptr && w[0] == '1' && w[1] == '\0';
+        if (w != nullptr && w[0] != '\0') return w[0] == '1' && w[1] == '\0';
+        return quasar::core::kqp_parallel_active() || quasar::core::kqp_amd_batch();
     }();
     return on;
 }
@@ -2651,7 +2654,7 @@ bool qsa_decode_attn_slots(const float* q, const QsaAttnSlotPools& pools, const 
     static const bool batch64 = [] {
         const char* v = std::getenv("QUASAR_QSA_ATTN_BATCH64");
         if (v != nullptr && v[0] != '\0') return v[0] == '1' && v[1] == '\0';
-        return quasar::core::r9700_q4_active();
+        return quasar::core::r9700_q4_active() || quasar::core::kqp_parallel_active() || quasar::core::kqp_amd_batch();
     }();
     // The compact descriptor does not carry upstream's optional FP8 flag.
     bool fp8 = false;

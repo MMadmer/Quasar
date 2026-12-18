@@ -42,6 +42,11 @@ macro(quasar_hip_pf_own)
     add_library(quasar_pf_own STATIC ${_quasar_pf_own_sources} src/prefill/mmq_absent.cpp src/prefill/moe_fp4_tc_absent.cpp src/prefill/dense_fp4_tc_absent.cpp src/prefill/moe_fp8_mxf_tc_absent.cpp)
     target_include_directories(quasar_pf_own PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ggml" PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_compile_definitions(quasar_pf_own PRIVATE GGML_USE_HIP=1)
+    # PP890: the fused prompt kernels' gfx1150 sections (moe_fused_iq.cu) were never compiled: the define reached quasar_prefill through quasar_hip_runtime but not this
+    # library.  A build without gfx1150 in its list compiles the same translation units as before.
+    if("gfx1150" IN_LIST QUASAR_HIP_ARCH_LIST)
+      target_compile_definitions(quasar_pf_own PRIVATE QUASAR_HIP_GFX1150=1)
+    endif()
     target_link_libraries(quasar_pf_own PUBLIC quasar_quant hip::host roc::hipblas)
     target_link_libraries(quasar_prefill PUBLIC quasar_pf_own)
     target_compile_definitions(quasar_prefill PUBLIC QUASAR_PREFILL_FUSED=1)
@@ -92,6 +97,9 @@ macro(quasar_hip_prompt_tests)
     add_test(NAME hip_prefill_expert_paths_bench COMMAND hip_prefill_expert_paths_bench --quick)
     set_tests_properties(hip_prefill_expert_paths_bench PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     list(APPEND _quasar_hip_tests hip_prefill_expert_paths_bench)
+    add_executable(hip_kqp_wmma_exact_test tests/cuda/hip_kqp_wmma_exact_test.cpp)
+    target_link_libraries(hip_kqp_wmma_exact_test PRIVATE quasar_kernels quasar_hip_runtime)
+    list(APPEND _quasar_hip_tests hip_kqp_wmma_exact_test)
     # the hyper-connection read's fused up projection + mix (gr_upmix, QUASAR_HC_UPMIX) on gfx11: BF16 images against the default pair, and the FP16 prompt
     # path's FP16 images (QUASAR_HIP_PROMPT_F16=1) against the FP64 reference; exit 77 off gfx11 / without a card
     set_source_files_properties(src/prefill/gr_upmix_parity.cu PROPERTIES LANGUAGE HIP INCLUDE_DIRECTORIES "${QUASAR_HIP_COMPAT_INCLUDE_DIR}")

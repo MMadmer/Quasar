@@ -1,7 +1,7 @@
 # Taking changes from Strata
 
 Quasar was forked from [Strata](https://github.com/Niko1221/Strata) 0.1.82 (commit `51c71e19b`) and renamed; the
-last version taken is 0.2.33 (commit `4f07a6b18`). Quasar has the number of the Strata version it
+last version taken is 0.2.34 (commit `eb6613fa6`). Quasar has the number of the Strata version it
 contains, the same one for the engine, the server and the release. Engine versions 0.1.x in these documents, with the
 measurements made with them, are Strata's.
 

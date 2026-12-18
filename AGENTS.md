@@ -3,7 +3,7 @@
 > **The installers, the one-line commands and the update feed linked on this page belong to Strata and install Strata.**
 > Quasar is released as an archive for Windows x64 and RTX 30: [README.md](README.md#install). It has none of the installers named below.
 
-Version 0.2.33, engine 0.2.33. The public model families are
+Version 0.2.34, engine 0.2.34. The public model families are
 Qwen3.8-Flash-Next and Qwen3.6-35B-A3B. Read **[docs/AI_REFERENCE.md](docs/AI_REFERENCE.md)** for model availability, APIs, hardware limits and
 source-backed claims.
 
@@ -16,7 +16,7 @@ Quasar has three parts:
 
 - **The app** (`app/desktop`, the Tauri shell; `app/host`, the Node host and the web UI). It is for people who do
   not want a terminal. One installer per system ([latest release](https://github.com/Niko1221/Strata/releases/latest)):
-  `Quasar-0.2.33-windows-x64-setup.exe`, `Quasar-0.2.33-linux-x86_64.AppImage`, `Quasar-0.2.33-macos-arm64.dmg`.
+  `Quasar-0.2.34-windows-x64-setup.exe`, `Quasar-0.2.34-linux-x86_64.AppImage`, `Quasar-0.2.34-macos-arm64.dmg`.
   The Windows and Linux installers carry no engine: the app downloads the engine for the graphics card on first
   start, or installs a file the user already has. The Mac dmg keeps its small Metal engine inside.
 - **The Terminal** (`quasar.py`, `quasar_cli/`, `quasar_control/`): the `quasar` command. It sets up a model, serves

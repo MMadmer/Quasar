@@ -42,6 +42,9 @@
 #include "quasar/core/halo_q4.hpp"
 #include "quasar/core/q4_opt.hpp"
 #include "quasar/core/r9700_q4.hpp"
+#include "quasar/core/kqp_amd.hpp"
+#include "quasar/core/kqp_cuda.hpp"
+#include "quasar/core/kqp_parallel.hpp"
 #include "s26_tsum.cuh"
 #if !defined(QUASAR_HIP_GFX906)
 #include "q8_1_il.cuh"
@@ -2520,8 +2523,10 @@ template<typename F, int NCOLS>
 void launch_multi_r97_wide_n(const void* weights, const void* x_q8_1, float* y, int n_in, int n_out, cudaStream_t s) {
     const auto* w = static_cast<const typename F::Block*>(weights);
     const auto* x = static_cast<const Q81Block*>(x_q8_1);
+    const bool r97_grp = quasar::core::r9700_q4_mmvq_grp() || quasar::core::kqp_amd_dec();
+    const bool r97_lds = quasar::core::r9700_q4_mmvq_lds() || quasar::core::kqp_amd_dec();
     if constexpr (std::is_same_v<F, IQ4XSTraits>) {
-        if (quasar::core::r9700_q4_mmvq_grp()) {
+        if (r97_grp) {
             if (n_in == 2048) {
                 const unsigned grid = unsigned((n_out + 7) / 8);
                 native_mmvq_iq4xs_r97_grp_kernel<NCOLS, true><<<dim3(grid), dim3(512), 0, s>>>(w, x, y, n_in, n_out);
@@ -2536,7 +2541,7 @@ void launch_multi_r97_wide_n(const void* weights, const void* x_q8_1, float* y, 
     }
 
     if constexpr (std::is_same_v<F, SmallTraits<Q80Block, 8>>) {
-        if (quasar::core::r9700_q4_mmvq_lds()) {
+        if (r97_lds) {
             if constexpr (NCOLS == 16) {
                 if (n_in == 512) {
                     const unsigned grid = unsigned((n_out + 7) / 8);
@@ -2555,7 +2560,7 @@ void launch_multi_r97_wide_n(const void* weights, const void* x_q8_1, float* y, 
     }
     const dim3 threads(WARP, WARPS);
     if constexpr (kR97LdsDenseFmt<F>) {
-        if (quasar::core::r9700_q4_mmvq_lds()) {
+        if (r97_lds) {
             const unsigned grid = unsigned((n_out + 1) / 2);
             native_mmvq_r97_lds_kernel<F, NCOLS><<<dim3(grid), threads, 0, s>>>(w, x, y, n_in, n_out);
             return;
@@ -2571,7 +2576,10 @@ void launch_multi(const void* weights, const void* x_q8_1, float* y, int n_in, i
     const auto s = static_cast<cudaStream_t>(stream);
 #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     if constexpr (kR97WideDenseFmt<F>) {
-        if (ncols > 16 && g_multi_exact && quasar::core::r9700_q4_mmvq_wide()) {
+        const bool r97_wide = quasar::core::r9700_q4_mmvq_wide() || quasar::core::kqp_amd_dec();
+        const bool r97_grp  = quasar::core::r9700_q4_mmvq_grp()  || quasar::core::kqp_amd_dec();
+        const bool r97_lds  = quasar::core::r9700_q4_mmvq_lds()  || quasar::core::kqp_amd_dec();
+        if (ncols > 16 && g_multi_exact && r97_wide) {
             const std::size_t x_col_bytes = std::size_t(n_in / 32) * sizeof(Q81Block);
             const auto* xb = static_cast<const uint8_t*>(x_q8_1);
             for (int c0 = 0; c0 < ncols; c0 += 16) {
@@ -2582,10 +2590,10 @@ void launch_multi(const void* weights, const void* x_q8_1, float* y, int n_in, i
             return;
         }
         constexpr bool kR97GrpFmt = std::is_same_v<F, SmallTraits<Q80Block, 8>> || std::is_same_v<F, IQ4XSTraits>;
-        if (g_multi_exact && quasar::core::r9700_q4_mmvq_wide() &&
+        if (g_multi_exact && r97_wide &&
             ((ncols >= 9 && ncols <= 16) ||
-             (ncols >= 4 && ncols <= 8 && ((kR97GrpFmt && quasar::core::r9700_q4_mmvq_grp()) ||
-                                           (kR97LdsDenseFmt<F> && quasar::core::r9700_q4_mmvq_lds()))))) {
+             (ncols >= 4 && ncols <= 8 && ((kR97GrpFmt && r97_grp) ||
+                                           (kR97LdsDenseFmt<F> && r97_lds))))) {
             switch (ncols) {
                 case 4:  launch_multi_r97_wide_n<F, 4> (weights, x_q8_1, y, n_in, n_out, s); return;
                 case 5:  launch_multi_r97_wide_n<F, 5> (weights, x_q8_1, y, n_in, n_out, s); return;
@@ -4049,13 +4057,91 @@ __global__ void native_q6_k_packed_r97_direct_kernel(const int* __restrict__ ql,
         __syncthreads();
     }
 }
+__launch_bounds__(WARPS * WARP, 2)
+__global__ void native_q6_k_packed_r97_t32_kernel(const int* __restrict__ ql, const int* __restrict__ qh,
+                                                  const int8_t* __restrict__ sc, const half* __restrict__ dpl,
+                                                  const Q81Block* __restrict__ x, float* __restrict__ y,
+                                                  int n_in, int n_out, int ncols, int row_step) {
+    const int tid = WARP * int(threadIdx.y) + int(threadIdx.x);
+    const int nb = n_in / 256;
+    const int x_stride = n_in / Q8K;
+    const int iqs = tid % 32;
+    const int iqs8 = iqs % 8;
+    const int bq8_offset = 4 * (iqs / 16) + (iqs % 16) / 8;
+    const int scale_offset = 8 * (iqs / 16) + (iqs % 16) / 4;
+    const int vh_shift = 2 * ((iqs % 16) / 8);
+    const int qh_word = 8 * (iqs / 16) + iqs8;
+    const int hi_cols = ncols - 16;
+    __shared__ float partial[WARPS - 1][16][WARP];
+    for (int row = int(blockIdx.x); row < n_out; row += row_step) {
+        float tmp0[16], tmp1[16];
+#pragma unroll
+        for (int j = 0; j < 16; ++j) { tmp0[j] = 0.0f; tmp1[j] = 0.0f; }
+#pragma unroll 1
+        for (int kbx = tid / 32; kbx < nb; kbx += WARPS * WARP / 32) {
+            const std::size_t block = std::size_t(row) * nb + kbx;
+            const int vl = QUASAR_Q8P_LOAD(ql + block * 32 + iqs);
+            const int vh = QUASAR_Q8P_LOAD(qh + block * 16 + qh_word) >> vh_shift;
+            const int vi0 = __vsubss4((vl & 0x0f0f0f0f) | ((vh << 4) & 0x30303030), 0x20202020);
+            const int vi1 = __vsubss4(((vl >> 4) & 0x0f0f0f0f) | (((vh >> 4) << 4) & 0x30303030), 0x20202020);
+            const int8_t* scales = sc + block * 16 + scale_offset;
+            const int sc0 = scales[0], sc1 = scales[4];
+            const float d = dpl[block];
+            const int kby = kbx * 8;
+            r97_q6p_apply4_dir<0,  16>(tmp0, vi0, vi1, sc0, sc1, d, x, x_stride, kby, bq8_offset, iqs8);
+            r97_q6p_apply4_dir<4,  16>(tmp0, vi0, vi1, sc0, sc1, d, x, x_stride, kby, bq8_offset, iqs8);
+            r97_q6p_apply4_dir<8,  16>(tmp0, vi0, vi1, sc0, sc1, d, x, x_stride, kby, bq8_offset, iqs8);
+            r97_q6p_apply4_dir<12, 16>(tmp0, vi0, vi1, sc0, sc1, d, x, x_stride, kby, bq8_offset, iqs8);
+            const Q81Block* x_hi = x + std::size_t(16) * x_stride;
+            if (hi_cols == 16) {
+                r97_q6p_apply4_dir<0,  16>(tmp1, vi0, vi1, sc0, sc1, d, x_hi, x_stride, kby, bq8_offset, iqs8);
+                r97_q6p_apply4_dir<4,  16>(tmp1, vi0, vi1, sc0, sc1, d, x_hi, x_stride, kby, bq8_offset, iqs8);
+                r97_q6p_apply4_dir<8,  16>(tmp1, vi0, vi1, sc0, sc1, d, x_hi, x_stride, kby, bq8_offset, iqs8);
+                r97_q6p_apply4_dir<12, 16>(tmp1, vi0, vi1, sc0, sc1, d, x_hi, x_stride, kby, bq8_offset, iqs8);
+            } else {
+                for (int j = 0; j < hi_cols; ++j) {
+                    const Q81Block* xj = x_hi + std::size_t(j) * x_stride + kby;
+                    const int u0 = reinterpret_cast<const int*>(xj[bq8_offset].qs)[iqs8];
+                    const int u1 = reinterpret_cast<const int*>(xj[bq8_offset + 2].qs)[iqs8];
+                    const float d80 = __low2float(xj[bq8_offset].ds);
+                    const float d81 = __low2float(xj[bq8_offset + 2].ds);
+                    float sumf = 0.0f;
+                    sumf += d80 * (QUASAR_DP4A(vi0, u0, 0) * sc0);
+                    sumf += d81 * (QUASAR_DP4A(vi1, u1, 0) * sc1);
+                    tmp1[j] += d * sumf;
+                }
+            }
+        }
+        auto emit16 = [&](float (&acc)[16], int j_off, int n_valid) {
+            if (threadIdx.y > 0) {
+#pragma unroll
+                for (int j = 0; j < 16; ++j) partial[threadIdx.y - 1][j][threadIdx.x] = acc[j];
+            }
+            __syncthreads();
+            if (threadIdx.y == 0) {
+#pragma unroll
+                for (int j = 0; j < 16; ++j) {
+#pragma unroll
+                    for (int l = 0; l < WARPS - 1; ++l) acc[j] += partial[l][j][threadIdx.x];
+                }
+                const float sum = s26ts::tsum<16>(acc, int(threadIdx.x));
+                const int j = s26ts::tsum_token<16>(int(threadIdx.x));
+                if (int(threadIdx.x) == s26ts::tsum_lane<16>(j) && j < n_valid)
+                    y[std::size_t(j_off + j) * n_out + row] = sum;
+            }
+            __syncthreads();
+        };
+        emit16(tmp0, 0, 16);
+        emit16(tmp1, 16, hi_cols);
+    }
+}
 #endif
 
 template<int NCOLS>
 void q6_packed_launch(const Q6Packed& w, const Q81Block* x, float* y, cudaStream_t s) {
 #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
     if constexpr (NCOLS >= 4 && NCOLS <= 16) {
-        if (quasar::core::r9700_q4_q6p_r97()) {
+        if (quasar::core::r9700_q4_q6p_r97() || quasar::core::kqp_amd_dec()) {
             const int grid = (std::min)(w.n_out, q6p_grid());
             native_q6_k_packed_r97_direct_kernel<NCOLS><<<unsigned(grid), dim3(WARP, WARPS), 0, s>>>(
                 w.ql, w.qh, w.sc, w.d, x, y, w.n_in, w.n_out, grid);
@@ -4077,12 +4163,38 @@ bool q6_packed_mmvq(const void* weights, const void* x_q8_1, float* y, int n_in,
     if (registry.empty() || g_q6_bypass || (ncols > 1 && !g_multi_exact)) return false;
     const auto found = registry.find(weights);
     if (found == registry.end() || found->second.n_in != n_in || found->second.n_out != n_out) return false;
-    validate_shape(n_in, ncols, 256);
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    const int q6_max_cols = (quasar::core::r9700_q4_q6p_r97() || quasar::core::kqp_amd_dec()) ? 128 : MAX_NCOLS;
+#else
+    const int q6_max_cols = MAX_NCOLS;
+#endif
+    validate_shape(n_in, ncols, 256, q6_max_cols);
     validate_pointer(x_q8_1);
     validate_pointer(y);
     validate_stream(stream);
     const auto* x = static_cast<const Q81Block*>(x_q8_1);
     const auto s = static_cast<cudaStream_t>(stream);
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (ncols > 16 && (quasar::core::r9700_q4_q6p_r97() || quasar::core::kqp_amd_dec())) {
+        const auto& w = found->second;
+        const int grid = (std::min)(w.n_out, q6p_grid());
+        const std::size_t x_col_blk = std::size_t(n_in / Q8K);
+        for (int c0 = 0; c0 < ncols; c0 += 32) {
+            const int rem = ncols - c0;
+            const int chunk = rem > 32 ? 32 : rem;
+            const Q81Block* xc = x + std::size_t(c0) * x_col_blk;
+            float* yc = y + std::size_t(c0) * std::size_t(n_out);
+            if (chunk > 16) {
+                native_q6_k_packed_r97_t32_kernel<<<unsigned(grid), dim3(WARP, WARPS), 0, s>>>(
+                    w.ql, w.qh, w.sc, w.d, xc, yc, w.n_in, w.n_out, chunk, grid);
+            } else {
+                q6_packed_mmvq(weights, xc, yc, n_in, n_out, chunk, stream);
+            }
+        }
+        launch_check();
+        return true;
+    }
+#endif
     switch (ncols) {
         case 1: q6_packed_launch<1>(found->second, x, y, s); break;
         case 2: q6_packed_launch<2>(found->second, x, y, s); break;
@@ -4810,13 +4922,14 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
     // only where both calls would run native_mmvq_multi_kernel<F, ncols, WARPS, 1> (exact layout, not packed)
     const int max_pair =
 #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
-        quasar::core::r9700_q4_mmvq_wide() ? 16 : 8;
+        quasar::core::kqp_amd_wmma_dense() ? 128 :
+        ((quasar::core::r9700_q4_mmvq_wide() || quasar::core::kqp_amd_dec()) ? 16 : 8);
 #else
         8;
 #endif
     const int min_pair =
 #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
-        quasar::core::r9700_q4_mmvq_lds() ? 1 : 2;
+        (quasar::core::r9700_q4_mmvq_lds() || quasar::core::kqp_amd_dec()) ? 1 : 2;
 #else
         2;
 #endif
@@ -4825,6 +4938,15 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
         return false;
     const auto& reg = q8_packed_registry();
     if (reg.count(w1) || reg.count(w2)) return false;
+#if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
+    if (ncols >= 4 && quasar::core::kqp_amd_wmma_dense()) {
+        if (dense_i8_tc_mmvq_pair_exact_r97(ggml_type, w1, w2, x_q8_1, y1, y2, n_in, n_out, ncols, stream)) {
+            launch_check();
+            return true;
+        }
+    }
+    if (ncols > 16) return false;
+#endif
     const auto* a = static_cast<const Q80Block*>(w1);
     const auto* b = static_cast<const Q80Block*>(w2);
     const auto* x = static_cast<const Q81Block*>(x_q8_1);
@@ -4838,7 +4960,8 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
     }
 #endif
 #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
-    if ((ncols == 1 || ncols == 16) && quasar::core::r9700_q4_mmvq_lds()) {
+    const bool r97_lds = quasar::core::r9700_q4_mmvq_lds() || quasar::core::kqp_amd_dec();
+    if ((ncols == 1 || ncols == 16) && r97_lds) {
         const unsigned grid = unsigned(2 * ((n_out + 3) / 4));
         if (ncols == 1)
             native_mmvq_q8_0_grp_lds_r97_kernel<1,  true><<<grid, 256, 0, s>>>(a, x, y1, n_in, n_out, b, y2);
@@ -4847,7 +4970,7 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
         launch_check();
         return true;
     }
-    if (ncols >= 4 && ncols <= 15 && quasar::core::r9700_q4_mmvq_lds()) {
+    if (ncols >= 4 && ncols <= 15 && r97_lds) {
         const unsigned grid = unsigned(2 * ((n_out + 1) / 2));
         const dim3 threads(WARP, WARPS);
         switch (ncols) {
@@ -4911,7 +5034,7 @@ void native_q8_0_mmvq(const void* weights, const void* x_q8_1, float* y,
     if (q8_packed_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) return;   // QUASAR_Q8_PACKED=1 tensors
     if (ncols >= 8 && rdna_q80_wmma_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) { launch_check(); return; }
 #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
-    if (ncols == 1 && n_in == 512 && n_out > 0 && quasar::core::r9700_q4_mmvq_lds()) {
+    if (ncols == 1 && n_in == 512 && n_out > 0 && (quasar::core::r9700_q4_mmvq_lds() || quasar::core::kqp_amd_dec())) {
         const auto* w = static_cast<const Q80Block*>(weights);
         const auto* x = static_cast<const Q81Block*>(x_q8_1);
         const unsigned grid = unsigned((n_out + 7) / 8);
@@ -5022,6 +5145,23 @@ static bool dense_i8_tc_q8_only_allow(int ggml_type, int n_out, int ncols) {
 
 void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* y,
                  int n_in, int n_out, int ncols, void* stream) {
+#if !defined(__HIPCC__)
+    // 0.000000-ULP exact CUDA path under QUASAR_KQP_CUDA=1 / QUASAR_KQP_PARALLEL=1 (EXACT):
+    // handles Q8_0 (dense/trunk/HC) and Q6_K (LM head) across T=8..128 bit-identically to T=1 DP4A.
+    const bool kqp_exact = quasar::core::kqp_cuda_exact() || quasar::core::kqp_parallel_exact();
+    if (kqp_exact) {
+        if (n_out >= 256 && ncols >= 8 && ncols <= 128 &&
+            (ggml_type == 8 || ggml_type == 14) && dense_i8_tc_decode_enabled()) {
+            const int8_t* qs = nullptr;
+            const bool inplace = ggml_type == 8 && native_q8_0_packed_lookup(weights, &qs, nullptr, nullptr, nullptr) &&
+                                 qs == weights;
+            if (!inplace && dense_i8_tc_mmvq_exact_cuda(ggml_type, weights, x_q8_1, y, n_in, n_out, ncols, stream)) {
+                quasar::dispatch::kernel(quasar::dispatch::kDense, 30, ggml_type, n_in, n_out, ncols);
+                return;
+            }
+        }
+    } else
+#endif
     // Clean-room MIT coalesced INT8 Tensor Core path (sm_80+: RTX 3090 & RTX 5090):
     // Evaluates T >= min_t (default 3; QUASAR_DENSE_I8_TC=0 disables; QUASAR_DENSE_I8_TC_MIN_T overrides)
     // up to T=16 in a single coalesced smem-staged weight pass using mma.m16n8k32/k16.
@@ -5039,14 +5179,32 @@ void native_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* 
         }
     }
 #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
-    if (n_out >= 256 && ncols >= quasar::core::r9700_q4_dense_wmma_min_t() && ncols <= 64 &&
-        quasar::core::r9700_q4_dense_exact_wmma()) {
+    if (n_out >= 256 && ncols <= 128 &&
+        ((quasar::core::kqp_amd_wmma_dense() && ncols >= 4) ||
+         (quasar::core::r9700_q4_dense_exact_wmma() && ncols >= quasar::core::r9700_q4_dense_wmma_min_t() && ncols <= 64))) {
         if (dense_i8_tc_mmvq_exact_r97(ggml_type, weights, x_q8_1, y, n_in, n_out, ncols, stream)) {
             quasar::dispatch::kernel(quasar::dispatch::kDense, 30, ggml_type, n_in, n_out, ncols);
             return;
         }
     }
+    if (ggml_type == 14 && ncols > 16 && ncols <= 128 && (quasar::core::r9700_q4_q6p_r97() || quasar::core::kqp_amd_dec())) {
+        if (q6_packed_mmvq(weights, x_q8_1, y, n_in, n_out, ncols, stream)) {
+            quasar::dispatch::kernel(quasar::dispatch::kDense, 0, ggml_type, n_in, n_out, ncols);
+            return;
+        }
+    }
 #endif
+    // W=128 (ncols in 65..128): run ceil(ncols / 64) passes of dense_i8_tc_mmvq(64) instead of falling through to MAX_NCOLS=16.
+    if (ncols > 64 && n_out >= 256 && dense_i8_tc_type_ok(ggml_type) && dense_i8_tc_decode_enabled() &&
+        dense_i8_tc_q8_only_allow(ggml_type, n_out, 64)) {
+        const std::size_t col_blocks = std::size_t(n_in / Q8K);
+        for (int j = 0; j < ncols; j += 64) {
+            const int nj = (ncols - j < 64) ? (ncols - j) : 64;
+            native_mmvq(ggml_type, weights, static_cast<const Q81Block*>(x_q8_1) + std::size_t(j) * col_blocks,
+                        y + std::size_t(j) * std::size_t(n_out), n_in, n_out, nj, stream);
+        }
+        return;
+    }
     // more columns than one launch takes: ceil(ncols / MAX_NCOLS) passes over the same weights.  Every column of a
     // multi-column pass is bitwise the single-column result (bench/micro/native_mmvq_multi.cpp), so the split changes no
     // arithmetic.  Column j starts at activation block j * (n_in / Q8K) and writes y + j * n_out.  (Never reached by a

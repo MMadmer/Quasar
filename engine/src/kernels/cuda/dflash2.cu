@@ -5,6 +5,7 @@
 #include "quasar/kernels/dp4a.hpp"
 #include "quasar/kernels/gfx_arch.hpp"
 #include "quasar/kernels/pdl.hpp"
+#include "quasar/core/kqp_cuda.hpp"
 #include "quasar/core/per_device_flag.hpp"
 #include "quasar/core/r9700_q4_draft.hpp"
 #include "quasar/core/sm120_series.hpp"
@@ -3068,7 +3069,8 @@ bool df2_attn_split_opt_on() {
 bool df2_kv_fuse_opt_on() {
     static const bool on = [] {
         const char* e = std::getenv("QUASAR_DF2_KV_FUSE");
-        return e != nullptr && e[0] == '1';
+        if (e != nullptr && e[0] != '\0') return e[0] == '1';
+        return quasar::core::kqp_cuda_active();
     }();
     return on;
 }
