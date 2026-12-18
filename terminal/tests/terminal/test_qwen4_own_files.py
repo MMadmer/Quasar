@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import setup                                                    # noqa: E402
-from quasar_cli.launch import modelstate, settings              # noqa: E402
+from quasar_cli.launch import modelstate, runner, settings      # noqa: E402
 from quasar_control import drafter_source, model_scan, models, prepared_files, qwen4_family, qwen4_own_files   # noqa: E402
 from quasar_control.profiles import ProfileError                # noqa: E402
 
@@ -177,6 +177,26 @@ class LaunchName(unittest.TestCase):
         one = settings.LaunchSettings(**common, custom_id="custom-one", custom_label="One")
         two = settings.LaunchSettings(**common, custom_id="custom-two", custom_label="Two")
         self.assertEqual([settings.unnamed_launch(s) for s in (one, two, settings.LaunchSettings(**common))], ["One 256K", "Two 256K", "UD-Q4_K_M 256K"])
+
+
+class EngineBeside(Base):
+    def engine(self, **chosen):
+        run = runner.Runner.__new__(runner.Runner)
+        run.s = settings.LaunchSettings(**{"family": qwen4_family.FAMILY, "model": "UD-Q4_K_M", **chosen})
+        with mock.patch.object(runner.Runner, "catalog", mock.Mock(src=self.root / "terminal")):
+            return run.local_engine()
+
+    def test_the_engine_beside_the_terminal_is_used_for_gguf_builds_only(self):
+        self.assertIsNone(self.engine())
+        program = self.root / "engine" / ("quasar.exe" if sys.platform == "win32" else "quasar")
+        program.parent.mkdir()
+        program.write_bytes(b"engine")
+        self.assertEqual(self.engine(), program)
+        self.assertIsNone(self.engine(model=qwen4_family.BUILDS[0]))
+        self.assertIsNone(self.engine(family="qwen", model="IQ3_S"))
+
+    def test_a_named_engine_comes_first(self):
+        self.assertEqual(self.engine(engine_path=sys.executable), Path(sys.executable))
 
 
 class LocalEngine(unittest.TestCase):

@@ -8,7 +8,7 @@ Part of the speed comes from other contributors' branches, listed under [Credits
 Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11, Qwen4-35B-A3B Q4_K_M with MTP drafts.
 Tokens per second.
 
-**Quasar 0.2.0**, 256K context, up to three requests at once:
+**Quasar 0.2.33**, 256K context, up to three requests at once:
 
 | Test | Result |
 | --- | ---: |
@@ -126,34 +126,20 @@ cmake --build build --target quasar
 
 ## Install
 
-Quasar has no ready packages yet, so its own setup cannot download an engine. The steps below start from an installation
-of [Strata](https://github.com/Niko1221/Strata).
-
-1. Prepare the model with the setup of Strata, and stop the model.
-2. Create an engine folder with the built `quasar.exe`. Copy into it, from
-   `components\shapes\q4_lite\engine\<version>-windows-x86_64-cuda-cuda13` of the installation, the NVIDIA and Microsoft
-   libraries and, for pictures, `strata-vision.exe` under the name `quasar-vision.exe`.
-3. Take the server of this branch: `git archive quasar terminal` unpacked into a folder of its own. The server of Strata
-   does not pass its settings on under the names that `quasar.exe` reads.
-4. Copy the model's configuration file from `install`. In the copy, set `"exe"` to the new `quasar.exe`, `"exe"`
-   inside `"vision"` to `quasar-vision.exe` and `"cwd"` to the unpacked `terminal`, and add the settings above.
-5. Start the server with the Python of the installation:
+1. Unpack `Quasar-<version>-windows-x64-rtx30.zip` from [Releases](https://github.com/MMadmer/Quasar/releases). It holds the
+   engine, the server and its Python.
+2. For an engine of your own, replace `engine\quasar.exe` in that folder with the built one.
+3. Run in the folder:
 
 ```text
-python terminal\serve\server.py --engine quasar --config <copied file> --port 8091 --lazy --idle-unload 900
+quasar launch --model-path <model folder> --context 256k
 ```
 
-For model files of your own, `launch` replaces steps 4 and 5. Run it in the unpacked `terminal` folder; it prepares that model
-and starts it:
+It prepares the model and starts it with standard settings, not the ones listed above. Another engine program can also be
+named with `--engine-path <file>`.
 
-```text
-python quasar.py launch --model-path <folder> --engine-path <engine folder>\quasar.exe --custom-label "My model" --context 256k --vision on --port 8091 --no-tui
-```
-
-It writes the standard settings, not the ones listed above.
-
-`STRATA_...` settings in the configuration file or in the environment count under their new names, except those that name
-folders, files or download addresses. The installation of Strata stays as it was; to go back, start it again.
+`STRATA_...` settings in a configuration file or in the environment count under their new names, except those that name
+folders, files or download addresses. An installation of Strata is not changed.
 
 ## Credits
 

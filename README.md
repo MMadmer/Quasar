@@ -4,8 +4,9 @@ An engine and server that run **Qwen4-35B-A3B** on a laptop with an 8 GB RTX 30 
 per second for one request, and about 87 for three at once. Agents connect through an OpenAI- and Anthropic-compatible
 API.
 
-Quasar is a fork of [Strata](https://github.com/Niko1221/Strata), developed on its own since version 0.2.0. It keeps the
-other models and platforms of Strata, but only the configuration above is tuned and tested here.
+Quasar is a fork of [Strata](https://github.com/Niko1221/Strata), developed on its own. A release of Quasar
+has the number of the Strata version it contains. It keeps the other models and platforms of Strata, but only the
+configuration above is tuned and tested here.
 
 [Settings](docs/RTX3070_LAPTOP.md#settings) · [Build](docs/RTX3070_LAPTOP.md#build) ·
 [Documentation](docs/README.md) · [Issues](https://github.com/MMadmer/Quasar/issues)
@@ -14,7 +15,7 @@ other models and platforms of Strata, but only the configuration above is tuned 
 
 Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11, Qwen4-35B-A3B Q4_K_M, 256K context. Tokens per second.
 
-| Test | Strata 0.1.78, as its setup configures it | Quasar 0.2.0 |
+| Test | Strata 0.1.78, as its setup configures it | Quasar 0.2.33 |
 | --- | ---: | ---: |
 | Code, one request | 61.7 | **88-100** |
 | Three requests at once, together | not measured | **87** |
@@ -43,15 +44,27 @@ Most engine changes are off until their settings are added.
 
 ## Requirements
 
-- Windows x64 and an NVIDIA RTX 30 card.
-- 64 GB of RAM for the settings as written.
-- The model prepared by the setup of Strata.
+- Windows x64 and an NVIDIA RTX 30 card, driver 580 or newer.
+- 64 GB of RAM.
+- A GGUF of Qwen4-35B-A3B, for example
+  [Swift-Qwen4-35B-A3B-Heretic](https://huggingface.co/Madmer/Swift-Qwen4-35B-A3B-Heretic-GGUF).
 
 ## Install
 
-There is no ready-made installer yet, and no packages to download. [Build the engine](docs/RTX3070_LAPTOP.md#build) and
-follow [the installation steps](docs/RTX3070_LAPTOP.md#install); they start from an installation of Strata. Its settings
-(`STRATA_...`) are accepted by the server of Quasar.
+Download `Quasar-<version>-windows-x64-rtx30.zip` from [Releases](https://github.com/MMadmer/Quasar/releases), unpack it and
+run in its folder:
+
+```text
+quasar launch --model-path <model folder> --context 256k
+```
+
+The first start prepares the model. The server then answers on `http://127.0.0.1:8080`. `quasar launch --stop` stops it, and
+`quasar launch` without arguments opens a menu.
+
+The release runs with standard settings. The speeds above were measured with
+[settings for that laptop](docs/RTX3070_LAPTOP.md#settings).
+
+For another card, [build the engine](docs/RTX3070_LAPTOP.md#build) yourself.
 
 ## Branches
 

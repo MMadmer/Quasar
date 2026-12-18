@@ -1,9 +1,9 @@
 # AGENTS.md
 
 > **The installers, the one-line commands and the update feed linked on this page belong to Strata and install Strata.**
-> Quasar has no installers or packages yet: [build it and install it over an installation of Strata](docs/RTX3070_LAPTOP.md#build).
+> Quasar is released as an archive for Windows x64 and RTX 30: [README.md](README.md#install). It has none of the installers named below.
 
-Version 0.2.33, engine 0.1.83. The public model families are
+Version 0.2.33, engine 0.2.33. The public model families are
 Qwen3.8-Flash-Next and Qwen3.6-35B-A3B. Read **[docs/AI_REFERENCE.md](docs/AI_REFERENCE.md)** for model availability, APIs, hardware limits and
 source-backed claims.
 

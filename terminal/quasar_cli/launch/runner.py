@@ -1307,10 +1307,17 @@ class Runner:
 
     # ---- 1. the engine
     def local_engine(self) -> Path | None:
-        """--engine-path for Qwen4-35B-A3B: the engine program the person built, used instead of the engine package; None without one."""
+        """The engine program used instead of the engine package for Qwen4-35B-A3B: --engine-path, else, for a GGUF build, the one in the folder
+        `engine` beside this one (a Quasar release for Windows has it there). None without either."""
+        from quasar_control import qwen4_family
         chosen = getattr(self.s, "engine_path", None)
-        if not chosen or S.is_hy4_gguf(self.s):
+        if S.is_hy4_gguf(self.s):
             return None
+        if not chosen:
+            if not (self.is_qwen4() and qwen4_family.is_gguf_build(self.s.model)):
+                return None
+            beside = Path(self.catalog.src).parent / "engine" / ("quasar.exe" if os.name == "nt" else "quasar")
+            return beside if beside.is_file() else None
         if not self.is_qwen4():
             raise LaunchError("--engine-path is for hy4-flash and Qwen4-35B-A3B.", "Leave it out for this model.", 2)
         exe = Path(os.path.abspath(os.path.expanduser(str(chosen))))
