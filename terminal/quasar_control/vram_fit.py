@@ -311,7 +311,8 @@ def batch_mtp_fit(cfg: dict, args: list, vram_mib: float | None, backend: str | 
         return None, ""
     if "--batch-mtp" not in args and os.environ.get("QUASAR_BATCH_MTP", "0") in ("", "0"):
         return None, ""
-    if os.environ.get("QUASAR_SLOT_KV_ELASTIC", "0") not in ("", "0") or os.environ.get("QUASAR_SHARED_KV_POOL", "0") not in ("", "0"):
+    env = {**os.environ, **(cfg.get("env") or {})}      # the engine gets both: the run config's own values too
+    if any(str(env.get(k) or "0") != "0" for k in ("QUASAR_SLOT_KV_ELASTIC", "QUASAR_SHARED_KV_POOL")):
         return None, ""
 
     def flag(name):

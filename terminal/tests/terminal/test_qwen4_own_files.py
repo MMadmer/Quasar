@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 import setup                                                    # noqa: E402
 from quasar_cli.launch import modelstate, runner, settings      # noqa: E402
-from quasar_control import drafter_source, model_scan, models, prepared_files, qwen4_family, qwen4_own_files   # noqa: E402
+from quasar_control import drafter_source, model_scan, models, prepared_files, qwen4_family, qwen4_own_files, vram_fit   # noqa: E402
 from quasar_control.profiles import ProfileError                # noqa: E402
 
 TABLE = "per_layer_token_embd.weight"
@@ -197,6 +197,22 @@ class EngineBeside(Base):
 
     def test_a_named_engine_comes_first(self):
         self.assertEqual(self.engine(engine_path=sys.executable), Path(sys.executable))
+
+
+class ParallelDrafts(unittest.TestCase):
+    ARGS = ["--max-context", "262144", "--batch-mtp"]
+
+    def fit(self, env=None):
+        cfg = {"model_name": "Qwen4-35B-A3B", "arch": "qwen4exp_q4_lite", "parallel": 3, "env": env or {}}
+        with mock.patch.dict("os.environ", {}, clear=True):
+            return vram_fit.fit_start(cfg, list(self.ARGS), 8192.0, "cuda")[0]
+
+    def test_chat_memory_that_grows_on_demand_keeps_the_drafts(self):
+        self.assertIn("--batch-mtp", self.fit({"QUASAR_SLOT_KV_ELASTIC": "1"}))
+
+    def test_reserved_chat_memory_that_does_not_fit_drops_them(self):
+        self.assertNotIn("--batch-mtp", self.fit())
+        self.assertNotIn("--batch-mtp", self.fit({"QUASAR_SLOT_KV_ELASTIC": "0"}))
 
 
 class LocalEngine(unittest.TestCase):

@@ -8,13 +8,14 @@ Part of the speed comes from other contributors' branches, listed under [Credits
 Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11, Qwen4-35B-A3B Q4_K_M with MTP drafts.
 Tokens per second.
 
-**Quasar 0.2.33**, 256K context, up to three requests at once:
+**Quasar**, 256K context, up to three requests at once. The rows for prose and for long prompts were measured with engine
+0.2.0, the rows for code and for three requests also with 0.2.34:
 
 | Test | Result |
 | --- | ---: |
 | One request: code | 88-100 |
 | One request: prose, explanations, agent answers | 75-95 |
-| Three requests, together | 87-88 |
+| Three requests, together | 87-93 |
 | Three requests before the two groups of a window | 71 |
 | After a prompt of 88K / 186K tokens | 82-89 / 78-88 |
 | Reading that prompt | 2,040 / 1,900 |

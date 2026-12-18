@@ -15,10 +15,10 @@ configuration above is tuned and tested here.
 
 Core i7-11800H, RTX 3070 Laptop 8 GB, 64 GB DDR4-3200, Windows 11, Qwen4-35B-A3B Q4_K_M, 256K context. Tokens per second.
 
-| Test | Strata 0.1.78, as its setup configures it | Quasar 0.2.33 |
+| Test | Strata 0.1.78, as its setup configures it | Quasar |
 | --- | ---: | ---: |
 | Code, one request | 61.7 | **88-100** |
-| Three requests at once, together | not measured | **87** |
+| Three requests at once, together | not measured | **87-93** |
 | After a prompt of 88K tokens | not measured | **82-89** |
 | Reading that prompt | not measured | **2,040** |
 
