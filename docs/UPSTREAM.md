@@ -5,8 +5,8 @@ last version taken is 0.2.34 (commit `eb6613fa6`). Quasar has the number of the 
 contains, the same one for the engine, the server and the release. Engine versions 0.1.x in these documents, with the
 measurements made with them, are Strata's.
 
-The branch `upstream` holds each taken Strata version after `tools/quasar/rename_upstream.py` and nothing else. A merge
-into `quasar` then compares renamed files with renamed files, so only the real changes can conflict.
+The local branch `upstream` holds each taken Strata version after `tools/quasar/rename_upstream.py` and nothing else. It is
+not published: its last commit is the second parent of the last such merge in `main`. A merge into `main` then compares renamed files with renamed files, so only the real changes can conflict.
 
 ## A new version
 

@@ -66,15 +66,10 @@ The release runs with standard settings. The speeds above were measured with
 
 For another card, [build the engine](docs/RTX3070_LAPTOP.md#build) yourself.
 
-## Branches
-
-- `quasar`: this engine.
-- `upstream`: the taken Strata versions under the new name. See [docs/UPSTREAM.md](docs/UPSTREAM.md).
-- `rtx3070-laptop`: the fork before it was renamed.
-
 ## Credits
 
 - [Niko1221](https://github.com/Niko1221/Strata) and the Strata contributors: the engine Quasar is based on.
+  [docs/UPSTREAM.md](docs/UPSTREAM.md) describes how new versions are taken.
 - [NentoR](https://github.com/nentor): the RTX 30 kernels, [pull request 8778](https://github.com/Niko1221/Strata/pull/8778).
 - [Zachary Blasczyk](https://github.com/zacharyblasczyk): the dense weight arena and the CUDA stack setting.
 - [Madmer](https://github.com/MMadmer): Quasar, its changes, settings and measurements.
