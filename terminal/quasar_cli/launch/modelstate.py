@@ -179,16 +179,27 @@ def assess(catalog, family: str | None, model: str | None, *, vision: str = "off
             fam_mod = inkling_family if family == "inkling-2-mini" else ling32_family if family == "ling-3.2-air" else qwen4_family if family == "qwen4-35b-a3b" else hy4_family
             p = Path(model_path)
             own_dir = p if p.is_dir() else p.parent
-            if wants_pictures and not reader_present(catalog, family, [data, *data_places(catalog, data)], own=own_dir):
+            own_roles = {}
+            if family == "qwen4-35b-a3b" and p.is_file() and p.suffix.lower() == ".gguf":
+                from quasar_control import qwen4_own_files
+                own_roles = qwen4_own_files.roles(p)                  # the files setup takes, whatever their names
+            if wants_pictures and "mmproj" not in own_roles and not reader_present(catalog, family, [data, *data_places(catalog, data)], own=own_dir):
                 st.parts.append(Part("mmproj", "the picture reader", round(fam_mod.FILES[fam_mod.VISION_FILE][0] / 1e9, 2)))
             if family == "qwen4-35b-a3b" and model:
                 quasar_dirs = [Path(d) / "models" / qwen4_family.FAMILY for d in data_places(catalog, data) if d]
                 full = qwen4_ple_part(model, ple, [own_dir, *quasar_dirs])
                 if full is not None:
                     st.parts.append(full)
-                elif qwen4_family.is_gguf_build(model) and qwen4_family.gguf_ple_choice(model, ple) == "default" and not qwen4_family.ple_have_own(model, [own_dir, *quasar_dirs])("shard2"):
+                elif "shard2" not in own_roles and qwen4_family.is_gguf_build(model) and qwen4_family.gguf_ple_choice(model, ple) == "default" and not qwen4_family.ple_have_own(model, [own_dir, *quasar_dirs])("shard2"):
                     # the standard table missing from the person's folder: setup downloads it into Quasar's folder (the same rule as the chosen one)
                     st.parts.append(Part("ple", "the standard word table", round(qwen4_family.gguf_files(model)["shard2"][1] / 1e9, 1)))
+                if own_roles and mtp != "off":
+                    from quasar_control import qwen4_fit
+                    draft_bytes = qwen4_fit.gguf_mtp_fetch_bytes(model)
+                    here = (own_dir / qwen4_family.gguf_mtp_rt_name(model) / "dense.bin").is_file() or any(
+                        qwen4_own_files.draft_layer(d, model) for d in data_places(catalog, data) if d)
+                    if draft_bytes and not here:
+                        st.parts.append(Part("mtp", "the draft layer", round(draft_bytes / 1e9, 2)))
             return st
         first = _first_gguf(Path(model_path))
         beside = discovery.prepared_beside(first, data_places(catalog, data)) if first else {}     # the model folder's own layout, then --data-dir and the remembered folder (where setup writes the draft layer)

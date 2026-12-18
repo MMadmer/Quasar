@@ -144,6 +144,13 @@ def unnamed_hy4_gguf_name(s) -> str | None:
     return HY4_GGUF_LAUNCH_NAME if is_hy4_gguf(s) and not getattr(s, "custom_id", None) else None
 
 
+def unnamed_launch(s) -> str:
+    """The name of a launch whose settings carry none: "<model> <context>", with the person's own name for a custom build, so that two
+    builds with the settings of the same published model do not share a saved launch."""
+    own = getattr(s, "custom_label", None) if getattr(s, "custom_id", None) else None
+    return unnamed_hy4_gguf_name(s) or f"{own or s.model or 'model'} {context_label(s.context)}"
+
+
 def is_hy4_gguf(s) -> bool:
     if s.family != "hy4-flash":
         return False

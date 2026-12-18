@@ -635,6 +635,33 @@ def known_set_by_header(first_shard: Any) -> str | None:
         return None
 
 
+def _qwen4_candidate(shards: list[Path], experts: set[str], tensors: int, messages: list[str]) -> dict | None:
+    """A Qwen4-35B-A3B GGUF, by the shape in its header: a published build (its name and size), or the person's own build, which runs with the
+    settings of the closest published one. The model has to be in one file; its PLE table may be inside it or beside it."""
+    from quasar_control import model_scan, qwen4_family, qwen4_own_files
+    trunks = [p for p in shards if not qwen4_own_files.is_ple_table(p)]
+    ident = model_scan.identity(trunks[0]) if len(trunks) == 1 else {}
+    if not qwen4_own_files.is_model(ident):
+        return None
+    model = trunks[0]
+    common = {"family": qwen4_family.FAMILY, "expected_expert_types": sorted(experts), "expected_tensor_count": tensors}
+    for build in qwen4_family.GGUF_BUILDS:
+        name, size = qwen4_family.gguf_files(build)["shard1"][:2]
+        if model.name == name.rsplit("/", 1)[-1] and model.stat().st_size == size:
+            return {**common, "model": build, "basis": "published_file_name",
+                    "setup_args_hint": ["--family", qwen4_family.FAMILY, "--model", build, "--gguf-dir", str(model.parent)]}
+    build = qwen4_own_files.base_build(model, ident)
+    table = qwen4_own_files.roles(model).get("shard2")
+    if table is None:
+        messages.append("The PLE table is not beside the model: setup downloads the published one.")
+    elif table != model:
+        messages.append(f"{table.name} is the PLE table of the model.")
+    messages.append(f"This is not a build Quasar has tested; it has the layout of Qwen4-35B-A3B, so Quasar runs it with the settings of {build}. "
+                    "Check a few answers before you rely on it.")
+    return {**common, "model": build, "basis": "same_layout_other_build", "setup_path": str(model),
+            "setup_args_hint": ["--family", qwen4_family.FAMILY, "--model", build, "--gguf-dir", str(model)]}
+
+
 def _candidate_by_layout(shards: list[Path], tensors: int, payload: int, experts: set[str]) -> dict | None:
     """A qwen4exp file set that is no build Quasar has tested (a fine-tune, a K-quant mix from another maker) but has the layout of one
     (#3651 #3777): the closest row by expert formats, then by size. Quasar uses the files as that model and says so; it never refuses a
@@ -861,7 +888,15 @@ def _list_gguf(folder: Path) -> tuple[list[Path], list[str], bool]:
                 shards.append(Path(entry.path))
     except OSError:
         raise ProfileError("cannot inspect GGUF directory", 5) from None
-    return shards, readers, cut
+    return _without_tables(shards), readers, cut
+
+
+def _without_tables(shards: list[Path]) -> list[Path]:
+    """The files without separate Qwen4-35B-A3B PLE tables, whatever their names: a table is no second model. A table that is a numbered part
+    of a set stays with its set, and a folder of nothing but tables is left as it is, so that the missing files can be named."""
+    from quasar_control import qwen4_own_files
+    models = [members for members in _split_groups(shards).values() if not all(map(qwen4_own_files.is_ple_table, members))]
+    return [item for members in models for item in members] or shards
 
 
 def _folders_with_models(root: Path) -> list[Path]:
@@ -1032,7 +1067,8 @@ def plan_import(raw_path: str) -> dict:
         if path.name.lower().startswith("mmproj"):
             raise ProfileError("this is a picture reader (mmproj), not a model. Choose the model's own "
                                ".gguf file; Quasar finds the reader next to it", 5)
-        if PLE_TABLE.fullmatch(path.name.lower()):
+        from quasar_control import qwen4_own_files
+        if PLE_TABLE.fullmatch(path.name.lower()) or (not SHARD.fullmatch(path.name) and qwen4_own_files.is_ple_table(path)):
             raise ProfileError("this is the per-layer embeddings (PLE) table of a Qwen4-35B-A3B build, not a model. Choose the model's own "
                                ".strata or .gguf file; Quasar finds the table next to it", 5)
         if INKLING_AUX_GGUF.fullmatch(path.name.lower()) or DRAFT_LAYER.fullmatch(path.name.lower()):
@@ -1169,6 +1205,12 @@ def plan_import(raw_path: str) -> dict:
             candidate["launch_only"] = True
             messages.append(f'Hy4-Flash GGUF runs from the terminal in this release: quasar launch --family hy4-flash --model-path "{shards[0]}"')
     if candidate is None and metadata is not None and not issues and metadata["architecture"] == "qwen4exp":
+        candidate = _qwen4_candidate(shards, observed_experts, observed_tensor_count, messages)
+        for row in projectors if candidate and candidate.get("setup_path") else []:      # an own build takes the reader that lies beside it, under any name
+            if row["status"] == "other_name":
+                words = f"{row['name']} is the picture reader of the model."
+                messages[messages.index(row["plain"])] = row["plain"] = words
+    if candidate is None and metadata is not None and not issues and metadata["architecture"] == "qwen4exp":
         candidate = _candidate_by_header(shards, observed_tensor_count, observed_payload, observed_experts)
         if candidate is None:
             candidate = _candidate_by_layout(shards, observed_tensor_count, observed_payload, observed_experts)
@@ -1193,6 +1235,7 @@ def plan_import(raw_path: str) -> dict:
     return {"source": str(path), "model_dir": str(model_dir), "scope": "local_gguf_candidate", "files": files,
             "file_count": len(files), "total_bytes": total_bytes, "file_kind": "gguf",
             "custom": bool(candidate and candidate.get("custom")),
+            **({"setup_path": candidate["setup_path"]} if candidate and candidate.get("setup_path") else {}),
             "metadata": metadata, "candidate_selection": candidate,
             "plain_issues": list(dict.fromkeys((missing_words(missing_shards) if (i == "incomplete_or_invalid_shard_set" and missing_shards) else plain_issue(i)) for i in issues)),
             "observed_expert_types": sorted(observed_experts),

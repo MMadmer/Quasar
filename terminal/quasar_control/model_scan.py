@@ -35,6 +35,7 @@ MAX_FILES = 5000
 SHARD = re.compile(r"^(?P<base>.+)-(?P<no>\d{5})-of-(?P<count>\d{5})\.gguf$", re.I)
 KNOWN_ARCHS = {"qwen4exp", "qwen35moe", "hy_v4_flash", "inkling2", "inkling2_loop", "qwen3vl_moe", "qwen3moe", "bailing_moe_v3"}
 PLE_TENSOR = re.compile(r"per_layer_token_embd|ple_embd|ngram", re.I)
+PLE_TABLE_TENSOR = re.compile(r"per_layer_token_embd\.weight")
 MTP_TENSOR = re.compile(r"(^|\.)mtp\.|nextn|eh_proj", re.I)
 
 V2_NOTE = "This is the earlier v2 file. It works as it is; a v3 file is available."
@@ -58,7 +59,7 @@ def _read_gguf(path: Path) -> dict:
         if tensors > MAX_TENSORS or keys > MAX_METADATA_KEYS:
             raise ValueError("a GGUF header that is too large to read")
         want_str = {"general.architecture", "general.name", "general.basename", "clip.projector_type"}
-        want_int = {"general.file_type", "split.no", "split.count", "split.tensors.count"}
+        want_int = {"general.file_type", "split.no", "split.count", "split.tensors.count", "qwen4exp.block_count", "qwen4exp.expert_count"}
         sizes = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 10: "<Q", 11: "<q"}
         meta: dict = {}
         for _ in range(keys):
@@ -74,15 +75,23 @@ def _read_gguf(path: Path) -> dict:
             else:
                 r.value(kind)
         names: list[str] = []
+        offsets: list[int] = []
+        tables: list[int] = []
         for i in range(tensors):
             name = r.string(capture=True) or ""
             dims = r.u32()
-            r.skip(8 * dims + 4 + 8)
+            r.skip(8 * dims + 4)
+            offsets.append(r.u64())
+            if PLE_TABLE_TENSOR.fullmatch(name):
+                tables.append(offsets[-1])
             if i < 6 or PLE_TENSOR.search(name) or MTP_TENSOR.search(name):
                 if len(names) < 40:
                     names.append(name)
+    # the table's size up to the next tensor; it matters only beside a model, so a table that comes last counts up to the end of the file
+    ends = sorted(offsets)[1:] + [size]
+    ple_bytes = sum(next(e for e in ends if e > start) - start for start in tables)
     arch = meta.get("general.architecture")
-    return {"format": "gguf", "version": version, "arch": arch, "name": meta.get("general.name") or meta.get("general.basename"),
+    return {"format": "gguf", "blocks": meta.get("qwen4exp.block_count"), "experts": meta.get("qwen4exp.expert_count"), "ple_bytes": ple_bytes, "version": version, "arch": arch, "name": meta.get("general.name") or meta.get("general.basename"),
             "file_type": meta.get("general.file_type"), "split_no": meta.get("split.no"), "split_count": meta.get("split.count"),
             "projector": meta.get("clip.projector_type"), "tensors": int(tensors), "tensor_names": names}
 

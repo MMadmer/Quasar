@@ -125,7 +125,7 @@ def add_parsers(sp: argparse._SubParsersAction) -> list[argparse.ArgumentParser]
     g.add_argument("--dsv41-package", metavar="FILE", help=argparse.SUPPRESS)        # DeepSeek (no longer run): accepted, answered in plain words
     g.add_argument("--model-path", metavar="PATH", help="use model files you already have: a folder of shards, or one .gguf or .strata file (your own fine-tune, merge or quantization of a model Quasar runs)")
     g.add_argument("--custom-label", metavar="NAME", help="with --model-path: the name your own build is listed under (default: the file's own name). It gets a run config of its own; the official build is never replaced and your files are never copied or deleted")
-    g.add_argument("--engine-path", metavar="FILE", help="hy4-flash: locally built Quasar engine (default: build-local-h20/quasar or build/quasar)")
+    g.add_argument("--engine-path", metavar="FILE", help="an engine program you built, instead of the engine package: hy4-flash (default: build-local-h20/quasar or build/quasar) and Qwen4-35B-A3B")
     g.add_argument("--pack-path", metavar="DIR", help="hy4-flash: prepared pack (default: pack beside the GGUF); missing packs are prepared locally")
     g.add_argument("--expert-vram", type=float, metavar="GiB", help="hy4-flash: resident GPU expert budget")
     g.add_argument("--resident-experts", action=argparse.BooleanOptionalAction, default=None,
@@ -526,8 +526,10 @@ def apply_defaults(s: S.LaunchSettings, catalog) -> tuple[S.LaunchSettings, list
                                     "A card with more memory takes 128K; --context sets another size."))
     elif s.drafting == "dfly":
         raise ValueError("--drafting dfly requires --family hy4-flash and --dfly-model GGUF")
-    elif s.resident_experts or any(getattr(s, k) is not None for k in ("engine_path", "pack_path", "expert_vram", "dfly_model")):
-        raise ValueError("--engine-path, --pack-path, --expert-vram, --dfly-model and --resident-experts are currently hy4-flash launch options.")
+    elif s.engine_path is not None and s.family != "qwen4-35b-a3b" and not s.model_path:
+        raise ValueError("--engine-path is for hy4-flash and Qwen4-35B-A3B.")
+    elif s.resident_experts or any(getattr(s, k) is not None for k in ("pack_path", "expert_vram", "dfly_model")):
+        raise ValueError("--pack-path, --expert-vram, --dfly-model and --resident-experts are currently hy4-flash launch options.")
     if s.family == "hy4-flash" and not s.model and not s.model_path:
         from quasar_control import hy4_fit
         cards = comp.usable_gpus
@@ -1127,7 +1129,7 @@ def run_launch(a: argparse.Namespace) -> int:
             from quasar_cli.launch import access
             s.api_key, s.no_key = access.new_key(), False
         if not s.name:
-            s.name = S.unnamed_hy4_gguf_name(s) or f"{s.model or 'model'} {S.context_label(s.context)}"
+            s.name = S.unnamed_launch(s)
         move_data = _move_data_choice(a, s, catalog, machine)
         runner.s, runner.move_data = s, move_data
         if a.plan:

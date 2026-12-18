@@ -1306,11 +1306,27 @@ class Runner:
                 self.notices.append(note)
 
     # ---- 1. the engine
+    def local_engine(self) -> Path | None:
+        """--engine-path for Qwen4-35B-A3B: the engine program the person built, used instead of the engine package; None without one."""
+        chosen = getattr(self.s, "engine_path", None)
+        if not chosen or S.is_hy4_gguf(self.s):
+            return None
+        if not self.is_qwen4():
+            raise LaunchError("--engine-path is for hy4-flash and Qwen4-35B-A3B.", "Leave it out for this model.", 2)
+        exe = Path(os.path.abspath(os.path.expanduser(str(chosen))))
+        if not exe.is_file():
+            raise LaunchError(f"--engine-path: there is no file {exe}.", "Name the engine program itself, for example quasar.exe.", 2)
+        return exe
+
     def ensure_engine(self) -> None:
         if S.is_hy4_gguf(self.s):
             from quasar_control import hy4_flash
             exe = hy4_flash.engine_path(self.s, self.catalog.src)
             self.emit("engine", f"Using local hy4-flash engine: {exe}", 100)
+            return
+        local = self.local_engine()
+        if local is not None:
+            self.emit("engine", f"Using your own engine: {local}", 100)
             return
         self.warn_wsl_amd()
         shape = self.model_shape()
@@ -1708,6 +1724,9 @@ class Runner:
                 args += ["--gguf-dir", str(p if p.is_dir() else p.parent)]
         elif self.is_qwen4():
             args += self.installed_gguf_args(model)
+        local = self.local_engine()
+        if local is not None:
+            args += ["--engine-path", str(local)]
         if s.custom_label:                                # the person's own files, named: setup writes a run config of its own (quasar-<family>custom-<name>.json), never the official one
             args += ["--custom-label", s.custom_label]
         if self.feed:                                     # --feed / QUASAR_UPDATE_FEED: setup reads the signed feed from there too
@@ -2787,6 +2806,9 @@ class Runner:
         self.say_remembered_cards(base)
         self.apply_four_card(cfg)
         self.apply_split_engine(cfg)
+        local = self.local_engine()
+        if local is not None:
+            cfg["exe"] = str(local)                          # also for a model that was installed with another engine
         wait = self.start_wait()
         if wait > 600 and not cfg.get("engine_ready_s"):     # the server's own wait for the engine (900 s) must not end before the start's
             cfg["engine_ready_s"] = wait + 60
@@ -3629,9 +3651,12 @@ class Runner:
             parts = [p for p in parts if p["kind"] not in ("mtp", "mmproj")]
         gb = round(sum(p["gb"] for p in parts), 1)
         engine, here = True, []
+        local = self.local_engine()
         try:
             shape = self.model_shape()
-            if shape:
+            if local is not None:
+                pass
+            elif shape:
                 from quasar_control import shape_engine
                 try:
                     found = shape_engine.find(shape, Path(self.components_dir) if self.components_dir else None, full=False, title=self.model_title())

@@ -91,8 +91,9 @@ quasar launch --show-key
 | --- | --- |
 | `--preset NAME` | Start a saved preset. Other flags change that start only; add `--save-preset` to keep them. |
 | `--family`, `--model` | The model family and size, for example `qwen`, `q2_0`. Any case. |
-| `--model-path PATH` | Use model files you already have: a folder of shards, or one `.gguf` or `.strata` file. Your own fine-tunes, merges and other quantizations of a model Quasar runs work too: they are used where they are, listed as a custom build next to the official one, and never copied. |
+| `--model-path PATH` | Use model files you already have: a folder of shards, or one `.gguf` or `.strata` file. Your own fine-tunes, merges and other quantizations of a model Quasar runs work too: they are used where they are, listed as a custom build next to the official one, and never copied. A Qwen4-35B-A3B GGUF may have its n-gram (PLE) table inside or in a separate file in the same folder, under any name; see [QWEN4_35B.md](QWEN4_35B.md#your-own-gguf-files). |
 | `--custom-label NAME` | The name of your custom build in the lists (default: the file name). It gets its own settings file; the official install of that model is not changed. `quasar models remove ID` takes it out of the list and leaves your files. |
+| `--engine-path FILE` | An engine program you built yourself (`quasar.exe`), used instead of the downloaded engine package. For Hy4-Flash and Qwen4-35B-A3B. The libraries it needs, and `quasar-vision.exe` for pictures, lie in the same folder. |
 | `--data-dir DIR`, `--move-data` | Where new downloads go. `--move-data` also moves the models you already have. |
 | `--context SIZE` | `32k`, `64k`, `128k`, `256k` or a number of tokens. |
 | `--kv FORMAT` | Conversation memory format: `int8` (default), `q4_0` (half the memory), `k8v4`, `fp16`. |

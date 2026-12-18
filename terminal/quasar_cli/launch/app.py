@@ -247,7 +247,7 @@ class Ctx:
     # ---- names and warnings
     def default_name(self) -> str:
         s = self.settings
-        base = f"{s.model or 'my model'} {S.context_label(s.context)}"
+        base = S.unnamed_launch(s) if s.model else f"my model {S.context_label(s.context)}"
         names = {p.name for p in store.list_presets()}
         if base not in names:
             return base
@@ -707,7 +707,7 @@ def run_tui(settings: S.LaunchSettings | None, *, catalog: Catalog | None = None
     if settings is not None:
         s, notes = apply_defaults(s, catalog)
         if not s.name:
-            s.name = f"{s.model or 'model'} {S.context_label(s.context)}"
+            s.name = S.unnamed_launch(s)
         if save:
             store.save(s, s.name)
     ctx = Ctx(catalog=catalog, computer=computer, rows=rows, settings=s, glyphs=Glyphs(), feed=feed, move_data=move_data, retune=retune, restart=restart,

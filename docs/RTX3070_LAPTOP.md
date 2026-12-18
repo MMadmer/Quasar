@@ -143,6 +143,15 @@ of [Strata](https://github.com/Niko1221/Strata).
 python terminal\serve\server.py --engine quasar --config <copied file> --port 8091 --lazy --idle-unload 900
 ```
 
+For model files of your own, `launch` replaces steps 4 and 5. Run it in the unpacked `terminal` folder; it prepares that model
+and starts it:
+
+```text
+python quasar.py launch --model-path <folder> --engine-path <engine folder>\quasar.exe --custom-label "My model" --context 256k --vision on --port 8091 --no-tui
+```
+
+It writes the standard settings, not the ones listed above.
+
 `STRATA_...` settings in the configuration file or in the environment count under their new names, except those that name
 folders, files or download addresses. The installation of Strata stays as it was; to go back, start it again.
 

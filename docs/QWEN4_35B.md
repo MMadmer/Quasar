@@ -506,6 +506,23 @@ quasar launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS-abliterated
 **Measured** by a community tester, not by us (issue #9237, RTX 4080 SUPER, IQ3_XXS, set up as a custom build): refusals on 24 gray-area
 prompts went from 14 to 1 with thinking off, a 45-task quality check scored 135/135 like ISTA's file, and the speed was the same.
 
+### Your own GGUF files
+
+`quasar launch` runs a fine-tune, a merge or another quantization of Qwen4-35B-A3B from your own folder:
+
+```text
+quasar launch --model-path <folder> --custom-label "My model"
+```
+
+- The files are recognised by their headers, so their names do not matter. The folder holds one model file. With several
+  models in it, name the file instead of the folder.
+- The n-gram (PLE) table may be inside the model file or in a separate file beside it. With several tables, the largest one
+  is used. When there is none, setup downloads the published table.
+- A picture reader is recognised as `mmproj*.gguf` in the same folder.
+- The model runs with the settings of the smallest published build that is not smaller than the file.
+- Every own model has a prepared folder of its own, so two of them can be installed side by side. Your files are only read.
+- The draft layer is taken from a model that is already prepared here; otherwise setup downloads it. `--mtp off` does without it.
+
 ## 15. EXACT by default on a Strix Halo and an RX 7900 (the .strata builds)
 
 The Compact, Balanced and Ultra builds (quasar-q4-lite, HIP, engine 0.1.76 or newer) start with the engine's EXACT form on two cards. The Control sets the switches in the engine's environment at every start; the engine itself stays opt-in for a bare command line.

@@ -8354,7 +8354,7 @@ def run_tag(a, family: str, fam: dict, model: str) -> str:
     except ValueError:                                 # a family Quasar's engines do not run a custom build of
         fail(f"{family} cannot be set up from your own files with --custom-label", "use one of: " + ", ".join(sorted(custom_models.SUPPORTED_FAMILIES)))
     _CUSTOM.clear()
-    _CUSTOM.update(label=label, family=family, model=model, source=source)
+    _CUSTOM.update(label=label, family=family, model=model, source=source, tag=tag.lower())
     ok(f"custom build: {label} (run as {family} {model}; its own settings file, {official} is not touched)")
     return tag
 
@@ -12079,7 +12079,12 @@ def qwen4_prepared_folder(a, folder: Path, own: bool, data: Path, build: str | N
     models folder.  A download into Quasar's own folder keeps them beside the files, as always."""
     if not own or getattr(a, "prepared_beside_files", False) or (folder / qwen4_family.gguf_trunk_view(build)).is_file():
         return folder
-    return data / "models" / qwen4_family.FAMILY / "prepared" / qwen4_family._quant(build)
+    prepared = data / "models" / qwen4_family.FAMILY / "prepared"
+    shared = prepared / qwen4_family._quant(build)
+    shard1 = own_file_map(a).get("shard1") if _CUSTOM.get("tag") and custom_requested(a) else None
+    if shard1 is None or prepared_files.source_state(shared / qwen4_family.gguf_trunk_view(build), shard1, qwen4_family.gguf_split_args(build)) == "same":
+        return shared
+    return prepared / _CUSTOM["tag"]                           # a custom build: the folder of the published size may hold the view of another model
 
 
 def qwen4_gguf_fetch(a, role: str, folder: Path, own: bool, build: str | None = None, patch: bool = True) -> Path:
@@ -12945,6 +12950,9 @@ def install_qwen4_gguf(a, family, fam, gpu, hip, amd, cuda_tk, port, adopted, *,
     data0, _ = data_folder_for(a)
     prep = qwen4_prepared_folder(a, folder, own, data0, model)       # the files the install makes: not in the person's own folder unless asked
     rt_home = folder if (folder / qwen4_family.gguf_mtp_rt_name(model) / "dense.bin").is_file() else prep
+    if rt_home == prep and _CUSTOM.get("tag") and drafter_source.state(prep / qwen4_family.gguf_mtp_rt_name(model), model) == "missing":
+        from quasar_control import qwen4_own_files
+        rt_home = qwen4_own_files.draft_layer(data0, model) or prep  # a custom build uses the draft layer that is already here for another model
     mtp_rt_name = qwen4_family.gguf_mtp_rt_name(model)                # mtp-rt (the BF16 route), mtp-rt-blk40 for a build whose draft layer is in its file
     prep_need = 0.0                                                  # what lands in `prep` (a folder of Quasar's own when the person's files stay untouched)
     if mtp_mode != "off" and not defer_mtp and mac_gguf:
@@ -13213,7 +13221,7 @@ def qwen4_engine_first(a, fam, gpu, hip, amd, cuda_tk, backend: str):
     SHAPE_ENGINE["shape"], SHAPE_ENGINE["title"] = qwen4_family.SHAPE, fam["title"]
     say()
     say("  The engine first: pictures, the draft layer and the route depend on what it declares.")
-    res = engine_step(a, gpu, hip, amd, cuda_tk, "none")
+    res = qwen4_engine_result(a, gpu, hip, amd, cuda_tk)
     a._qwen4_engine_first = res
     return res
 
@@ -13238,6 +13246,12 @@ def qwen4_gguf_engine_gate(model, backend) -> None:
 
 def qwen4_engine_result(a, gpu, hip, amd, cuda_tk):
     """The engine step of a Qwen4 install: what qwen4_engine_first already did, else the step itself (a Mac, `--build`, a caller that did not run the first one)."""
+    if getattr(a, "engine_path", None):                         # --engine-path: the person's own build; nothing is fetched or compared with the feed
+        exe = Path(os.path.abspath(os.path.expanduser(a.engine_path)))
+        if not exe.is_file():
+            fail(f"--engine-path: there is no file {exe}", "name the engine program itself, for example quasar.exe")
+        SHAPE_ENGINE["local_exe"] = exe
+        return None, exe.parent, {"component": "local"}, [], gpu, "none"
     res = getattr(a, "_qwen4_engine_first", None)
     return res if res is not None else engine_step(a, gpu, hip, amd, cuda_tk, "none")
 
@@ -15841,6 +15855,7 @@ def main() -> int:
                          "or the release's (as `quasar update --feed`; a folder is a local test feed)")
     ap.add_argument("--gguf-dir", help="use GGUF files you already have (a folder with every shard: "
                                        "<name>-00001-of-0000N.gguf ... -0000N-of-0000N.gguf)")
+    ap.add_argument("--engine-path", metavar="FILE", help="Qwen4-35B-A3B GGUF: an engine program you built (quasar.exe); the engine package is not downloaded")
     ap.add_argument("--gguf-file", action="append", metavar="ROLE=PATH",
                     help="with --gguf-dir (Qwen4 GGUF builds): a file of yours under a name of its own, by role (shard1, shard2, mmproj, mtp): "
                          "`quasar scan` finds them by content and passes them. Used where it is: never copied, renamed or changed")
@@ -15993,6 +16008,10 @@ def main() -> int:
             if _shard and (_OWN_FIRST.with_name(f"{_shard.group(1)}-00001-of-{_shard.group(2)}.gguf")).is_file():
                 _OWN_FIRST = _OWN_FIRST.with_name(f"{_shard.group(1)}-00001-of-{_shard.group(2)}.gguf")
             a.gguf_dir = str(_OWN_FIRST.parent)
+            if a.family == qwen4_family.FAMILY and qwen4_family.is_gguf_build(a.model):      # the files beside it, by what is in them
+                from quasar_control import qwen4_own_files
+                given = own_file_map(a)
+                a.gguf_file = [*(a.gguf_file or []), *(f"{role}={path}" for role, path in qwen4_own_files.roles(_OWN_FIRST).items() if role not in given)]
     if getattr(a, "gguf_dir", None):                   # the person's own files: their finish marks go to Quasar's marks/, never beside them
         own_files_in(a.gguf_dir)
     if getattr(a, "dsv41_package", None):              # DeepSeek's engine package: no longer offered (quasar_control/retired.py)
