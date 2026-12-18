@@ -33,8 +33,11 @@
 #include "quasar/kernels/verify_kernels.hpp"
 #include "quasar/kernels/pdl.hpp"
 #include "quasar/core/sm120_series.hpp"
+#include "quasar/core/kqp_cuda.hpp"
+#include "quasar/core/kqp_parallel.hpp"
 #include "quasar/core/nv8211.hpp"
 #include "quasar/core/r9700_q4.hpp"
+#include "quasar/core/kqp_amd.hpp"
 #include "quasar/kernels/q8_1_finite.hpp"
 #include <atomic>
 
@@ -604,6 +607,9 @@ static int mode() {
     if (e != nullptr && e[0] != '\0') {
         want = std::atoi(e);
         if (want <= 0) return 0;
+    } else if (quasar::core::kqp_cuda_exact() || quasar::core::kqp_parallel_exact()) {
+        // In 0-ULP EXACT mode, skip non-0-ULP sh_w64_tc so T>=24 falls through to 0-ULP exact Q8_0 TC in native_mmvq.
+        return 0;
     }
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) { (void) cudaGetLastError(); return 0; }
@@ -1885,7 +1891,8 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
         native_mmvq_il(nw.up_type, nw.up_data, x_q8_1, nw.q8_1_il, up, (int) n_embd, (int) n_ff, n_tok, stream);
     } else if (!((pair
 #if defined(__HIPCC__) && !defined(QUASAR_HIP_GFX906)
-                  || (quasar::core::r9700_q4_mmvq_lds() && n_tok <= 16)
+                  || ((quasar::core::r9700_q4_mmvq_lds() || quasar::core::kqp_amd_dec()) && n_tok <= 16)
+                  || (quasar::core::kqp_amd_wmma_dense() && n_tok >= 4 && n_tok <= 128)
 #endif
                  ) && nw.gate_type == nw.up_type &&
                  native_mmvq_pair(nw.gate_type, nw.gate_data, nw.up_data, x_q8_1, gate, up, (int) n_embd, (int) n_ff,

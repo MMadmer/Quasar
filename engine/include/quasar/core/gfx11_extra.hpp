@@ -56,7 +56,11 @@ inline std::vector<std::pair<std::string, std::string>> gfx11_discrete_exact_env
         {"QUASAR_Q8_PACKED", "1"},
         {"QUASAR_Q6_PACKED", "1"},
         {"QUASAR_MMVF_ROWS", "1"},
+#if !(defined(QUASAR_Q4_OPT) && defined(QUASAR_USE_HIP))
+        // not in the HIP Qwen4 (q4_lite) build: an RX 7900 XT, Compact, decode +17 % / +21 % / +26 % / +29 % at d0 / 1K / 4K / 16K without it, prompt equal,
+        // the same ids 12 of 12 (LITE-OUT boxia, 2026-12-16; R9700 and Strix Halo alike, see arch_defaults.cpp)
         {"QUASAR_ATTN_LANECELL", "1"},
+#endif
         {"QUASAR_ATTN_MERGE_V2", "1"},
         {"QUASAR_EXPERT_V2", "1"},
         {"QUASAR_EXPERT_V2K", "1"},

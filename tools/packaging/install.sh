@@ -177,7 +177,19 @@ main() {
   rm -rf "$dest"
   mv "$dest.incoming" "$dest"
   ln -sfn "$dest" "$DATA_DIR/terminal/current"
-  ln -sf "$DATA_DIR/terminal/current/bin/quasar" "$BIN_DIR/quasar"
+  # #9456: a `quasar` in the bin folder that is not Quasar's own link (another program of that name, a folder, a link elsewhere) is kept:
+  # it is moved aside with a note, never overwritten. Quasar's link from an earlier install (any data folder) is simply replaced.
+  link="$BIN_DIR/quasar"
+  if [ -e "$link" ] || [ -L "$link" ]; then
+    case "$(readlink "$link" 2>/dev/null || true)" in
+      */terminal/current/bin/quasar) ;;
+      *) kept="$link.before-quasar"; n=1
+         while [ -e "$kept" ] || [ -L "$kept" ]; do n=$((n + 1)); kept="$link.before-quasar-$n"; done
+         mv "$link" "$kept" || die "$link is not Quasar's and could not be moved aside. Move it yourself, or set QUASAR_BIN_DIR to put Quasar's link in another folder."
+         say "Note: $link was another program, not Quasar's link. It is kept as $kept." ;;
+    esac
+  fi
+  ln -sfn "$DATA_DIR/terminal/current/bin/quasar" "$link"
   case ":$PATH:" in
     *":$BIN_DIR:"*) say "Installed. Run: quasar launch" ;;
     *) say "Installed. Run: $BIN_DIR/quasar launch"

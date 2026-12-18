@@ -24,6 +24,6 @@ inline constexpr int kWindowMaxT = QUASAR_VERIFY_MAX_T;
 /// The most batch slots a single Strix Halo engine may hold under QUASAR_HALO_Q4=1 (rotated in kWindowMaxT windows).
 inline constexpr int kBatchMaxSlots = 64;
 
-static_assert(kWindowMaxT == 8 || kWindowMaxT == 12 || kWindowMaxT == 16 || kWindowMaxT == 32 || kWindowMaxT == 64, "QUASAR_VERIFY_MAX_T is 8, 12, 16, 32 or 64");
+static_assert(kWindowMaxT == 8 || kWindowMaxT == 12 || kWindowMaxT == 16 || kWindowMaxT == 32 || kWindowMaxT == 64 || kWindowMaxT == 128, "QUASAR_VERIFY_MAX_T is 8, 12, 16, 32, 64 or 128");
 
 }  // namespace quasar::kernels

@@ -97,10 +97,16 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  # the harness pastes window.cpp's geometry block (MAXT = kWindowMaxT): build it with the engine's window (the cache entry is declared again below, next to quasar_metal_host)
+  set(QUASAR_WINDOW_MAX_T "8" CACHE STRING "rows of a Metal verify / batch window: 8, 16, 32, or 64")
+  set(_quasar_pw_defines)
+  if(NOT QUASAR_WINDOW_MAX_T STREQUAL "8")
+    set(_quasar_pw_defines --define "QUASAR_VERIFY_MAX_T=${QUASAR_WINDOW_MAX_T}")
+  endif()
   add_test(NAME prompt_workspace_growth
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_prompt_workspace.py"
       --cxx "${CMAKE_OBJCXX_COMPILER}" --runtime "$<TARGET_FILE:mtl_rt>" --runtime-core "$<TARGET_FILE:mtl_rt_core>"
-      --build-dir "${CMAKE_BINARY_DIR}/prompt-workspace-test")
+      --build-dir "${CMAKE_BINARY_DIR}/prompt-workspace-test" ${_quasar_pw_defines})
   set_tests_properties(prompt_workspace_growth PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
 endif()
 
@@ -238,8 +244,15 @@ add_library(quasar_metal_host STATIC ${QUASAR_METAL_HOST_SOURCES})
 target_include_directories(quasar_metal_host PUBLIC ${QUASAR_ROOT}/include ${S}/core ${QUASAR_ROOT}/third_party/ggml)
 # `quasar --version`: the release script passes the engine version (tools/packaging/mac/build_engine.sh: -DQUASAR_METAL_VERSION=<version>-metal), as the
 # other backends take theirs from the build; a plain cmake build keeps the default below.
-set(QUASAR_METAL_VERSION "0.1.83-metal" CACHE STRING "the version `quasar --version` prints (the release script passes <engine version>-metal)")
+set(QUASAR_METAL_VERSION "0.1.84-metal" CACHE STRING "the version `quasar --version` prints (the release script passes <engine version>-metal)")
+set(QUASAR_WINDOW_MAX_T "8" CACHE STRING "rows of a Metal verify / batch window: 8, 16, 32, or 64")
 target_compile_definitions(quasar_metal_host PUBLIC QUASAR_NATIVE_EXPERTS=1 QUASAR_HAVE_DFLASH2=1 QUASAR_VERSION="${QUASAR_METAL_VERSION}")
+if(QUASAR_WINDOW_MAX_T STREQUAL "16" OR QUASAR_WINDOW_MAX_T STREQUAL "32" OR QUASAR_WINDOW_MAX_T STREQUAL "64")
+  target_compile_definitions(quasar_metal_host PUBLIC QUASAR_VERIFY_MAX_T=${QUASAR_WINDOW_MAX_T})
+  message(STATUS "Quasar Metal: wide verify / batch window compiled in (QUASAR_VERIFY_MAX_T=${QUASAR_WINDOW_MAX_T}; gated at runtime by QUASAR_KQP_METAL=1)")
+elseif(NOT QUASAR_WINDOW_MAX_T STREQUAL "8")
+  message(FATAL_ERROR "QUASAR_WINDOW_MAX_T must be 8, 16, 32, or 64 (got '${QUASAR_WINDOW_MAX_T}')")
+endif()
 target_compile_options(quasar_metal_host PRIVATE -Wno-unused-parameter -Wno-deprecated-declarations)
 target_link_libraries(quasar_metal_host PUBLIC quasar_gpu_metal)
 if(TARGET ggml-base)   # the ggml-cpu pool (QUASAR_OWN_CPU_QUANT=OFF) or a test build: ggml's headers and libraries, as before

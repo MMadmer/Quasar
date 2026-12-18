@@ -18,7 +18,7 @@ quasar launch --status
 **I cannot find `START-HERE.bat` or `SETUP.bat`.**
 Open the installed Quasar app, or run `quasar launch`. Those wrappers are in the source repository and are not the
 startup path for the app. For a fresh desktop install, download the one installer for your system
-(`Quasar-0.2.33-windows-x64-setup.exe`, `Quasar-0.2.33-linux-x86_64.AppImage` or `Quasar-0.2.33-macos-arm64.dmg`), not a
+(`Quasar-0.2.34-windows-x64-setup.exe`, `Quasar-0.2.34-linux-x86_64.AppImage` or `Quasar-0.2.34-macos-arm64.dmg`), not a
 `quasar-engine-…` archive.
 
 **`quasar` is not found.**

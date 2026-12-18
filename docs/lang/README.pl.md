@@ -116,7 +116,7 @@ Nie wiesz, co się zmieści? [Wybierz model do swojego komputera](../MODELS.md#p
 Zainstaluj aplikację, wybierz model i zacznij rozmawiać. Dla każdego systemu jest jeden instalator. Przy pierwszym
 uruchomieniu aplikacja pobiera silnik dla twojej karty graficznej. [Pomoc z instalatorem](../INSTALL.md#the-app).
 
-<sub>Pliki: `Quasar-0.2.33-windows-x64-setup.exe` · `Quasar-0.2.33-linux-x86_64.AppImage` · `Quasar-0.2.33-macos-arm64.dmg`</sub>
+<sub>Pliki: `Quasar-0.2.34-windows-x64-setup.exe` · `Quasar-0.2.34-linux-x86_64.AppImage` · `Quasar-0.2.34-macos-arm64.dmg`</sub>
 
 <p align="center">
   <img src="../media/app-chat.png" width="900" alt="Aplikacja Quasar na komputer: czat i podgląd kodu na żywo obok siebie">

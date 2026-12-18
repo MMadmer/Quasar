@@ -130,6 +130,12 @@ endif()
 if(CMAKE_HIP_ARCHITECTURES MATCHES "gfx11")
   target_compile_definitions(quasar_hip_runtime INTERFACE QUASAR_WMMA_GFX11=1)
 endif()
+# gfx1150 (Strix Point, Radeon 890M / 880M): the host paths that treat it like the Strix Halo are compiled only into a build whose
+# list has gfx1150 (QUASAR_HIP_GFX1150), so every build without it compiles to the same translation units as before.
+if("gfx1150" IN_LIST QUASAR_HIP_ARCH_LIST)
+  target_compile_definitions(quasar_hip_runtime INTERFACE QUASAR_HIP_GFX1150=1)
+  message(STATUS "Quasar: gfx1150 (Strix Point) host paths compiled in (QUASAR_HIP_GFX1150)")
+endif()
 target_link_libraries(quasar_hip_runtime INTERFACE hip::host)
 # The shim renames the CUDA runtime to HIP, force-included into every host and device source. On Windows the host
 # compiler is ROCm's clang++ too (tools/hip/build_windows.bat: CMake refuses to mix cl.exe with Clang HIP), which takes
